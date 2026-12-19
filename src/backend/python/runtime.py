@@ -177,6 +177,15 @@ class Token(_t.NamedTuple):
     text: str
 
 
+class ActionError(Exception):
+    """Raised by extern implementations to report an error at the rule being reduced
+    (or at the token, for a token conversion)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
 class _ActionError(Exception):
     def __init__(self, message: str, loc: Loc) -> None:
         super().__init__(message)
@@ -306,7 +315,10 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             loc = Loc(pos, end)
             conv = t.convert.get(last_acc)
             try:
-                value = conv(lexeme, loc, externs) if conv is not None else None
+                try:
+                    value = conv(lexeme, loc, externs) if conv is not None else None
+                except ActionError as ae:
+                    raise _ActionError(ae.message, loc) from None
             except _ActionError as e:
                 info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), _py_repr(lexeme))
                 yield Token(1, info, loc, lexeme)
@@ -673,7 +685,10 @@ def _reduce(env: Env, prod: int) -> Env:
         assert f.below is not None
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
-    value = fn(vals, locs, loc, env._externs)
+    try:
+        value = fn(vals, locs, loc, env._externs)
+    except ActionError as e:
+        raise _ActionError(e.message, loc) from None
     return _dc.replace(env, _top=_Frame(t.goto[f.state][lhs], value, loc, f))
 
 

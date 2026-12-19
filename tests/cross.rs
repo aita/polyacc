@@ -620,6 +620,129 @@ fn cross_shapes() {
     });
 }
 
+#[test]
+fn cross_mini() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "examples/mini.polyacc",
+        starts: &[("program", "Program"), ("repl", "Repl")],
+        vocab: &[
+            "let", "x", "=", "+=", "1", "2.5", "\"s\"", "\"\\q\"", "fn", "(", ")", "{", "}", "[", "]", ",", ";", ";", ":", ".",
+            "=>", "+", "*", "==", "<", "&&", "!", "-", "++", "if", "else", "while", "for", "in", "return", "break", "nil", "$",
+        ],
+        py_externs: r#"
+class Ext:
+    def unescape(self, a0: str) -> str:
+        out = []
+        i = 1
+        while i < len(a0) - 1:
+            c = a0[i]
+            if c == "\\":
+                d = a0[i + 1]
+                i += 2
+                if d == "n":
+                    out.append("\n")
+                elif d == "t":
+                    out.append("\t")
+                elif d == "r":
+                    out.append("\r")
+                elif d == '"' or d == "\\":
+                    out.append(d)
+                else:
+                    raise m.ActionError("invalid escape sequence")
+            else:
+                out.append(c)
+                i += 1
+        return "".join(out)
+
+X = (Ext(),)
+"#,
+        go_externs: r#"
+type ext struct{}
+
+func (ext) Unescape(a0 string) string {
+	var b strings.Builder
+	for i := 1; i < len(a0)-1; i++ {
+		c := a0[i]
+		if c != '\\' {
+			b.WriteByte(c)
+			continue
+		}
+		i++
+		switch a0[i] {
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		case 'r':
+			b.WriteByte('\r')
+		case '"', '\\':
+			b.WriteByte(a0[i])
+		default:
+			panic(&m.ActionError{Message: "invalid escape sequence"})
+		}
+	}
+	return b.String()
+}
+
+var X ext
+"#,
+        rs_externs: r#"
+struct Ext;
+
+impl m::Externs for Ext {
+    fn unescape(&self, a0: String) -> Result<String, String> {
+        let mut out = String::new();
+        let mut it = a0[1..a0.len() - 1].chars();
+        while let Some(c) = it.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match it.next() {
+                Some('n') => out.push('\n'),
+                Some('t') => out.push('\t'),
+                Some('r') => out.push('\r'),
+                Some(d @ ('"' | '\\')) => out.push(d),
+                _ => return Err("invalid escape sequence".to_string()),
+            }
+        }
+        Ok(out)
+    }
+}
+"#,
+        c_externs: r#"
+static const char *ext_unescape(void *ctx, MiniArena *arena, const char *a0, const char **out) {
+    size_t n = strlen(a0);
+    char *b = mini_arena_alloc(arena, n);
+    size_t k = 0;
+    (void)ctx;
+    for (size_t i = 1; i + 1 < n; i++) {
+        char c = a0[i];
+        if (c != '\\') {
+            b[k++] = c;
+            continue;
+        }
+        switch (a0[++i]) {
+        case 'n': b[k++] = '\n'; break;
+        case 't': b[k++] = '\t'; break;
+        case 'r': b[k++] = '\r'; break;
+        case '"': case '\\': b[k++] = a0[i]; break;
+        default: return "invalid escape sequence";
+        }
+    }
+    b[k] = 0;
+    *out = b;
+    return NULL;
+}
+
+static const MiniExterns X = {NULL, ext_unescape};
+"#,
+    });
+}
+
 /// Go-specific API tests (`go test`) against the generated calc package.
 #[test]
 fn go_calc_api() {
