@@ -1,0 +1,1026 @@
+// ---------------------------------------------------------------------------
+// polyacc runtime (Go). Generated code; do not edit.
+// ---------------------------------------------------------------------------
+
+// Pos is a source position. Offset is a UTF-8 byte offset; Line / Col are 1-based (Col counts characters).
+type Pos struct {
+	Offset int
+	Line   int
+	Col    int
+}
+
+func (p Pos) String() string { return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Col) }
+
+// Loc is a half-open range [Start, End).
+type Loc struct {
+	Start Pos
+	End   Pos
+}
+
+func (l Loc) String() string { return l.Start.String() + "-" + l.End.String() }
+
+// StartPos is the position of the first character.
+var StartPos = Pos{0, 1, 1}
+
+// NoLoc is the empty location at the start of the input.
+var NoLoc = Loc{StartPos, StartPos}
+
+// SyntaxError is one lexical, syntax, or semantic-action error.
+// It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
+// Found is the display name of the offending token ("" for action errors).
+type SyntaxError struct {
+	Loc      Loc
+	Message  string
+	Expected []string
+	Found    string
+}
+
+func (e *SyntaxError) Error() string { return e.Loc.Start.String() + ": " + e.Message }
+
+// ParseResult is the result of a recovering parse.
+// Accepted is false when recovery failed; Value is then the zero value.
+// Errors lists every reported error in input order.
+type ParseResult[T any] struct {
+	Value    T
+	Errors   []*SyntaxError
+	Accepted bool
+}
+
+// OK reports whether the input was accepted without any error.
+func (r ParseResult[T]) OK() bool { return r.Accepted && len(r.Errors) == 0 }
+
+// Token is one token. Kind is a TokenKind value; Kind 1 (ERROR) carries a *SyntaxError.
+type Token struct {
+	Kind  int
+	Value any
+	Loc   Loc
+	Text  string
+}
+
+type tyActionError struct {
+	message string
+	loc     Loc
+}
+
+// ActionError can be panicked by extern implementations to report an error at the current rule.
+type ActionError struct{ Message string }
+
+// tyFail reports an error from a semantic action. It never returns.
+func tyFail[T any](message string, loc Loc) T {
+	panic(&tyActionError{message, loc})
+}
+
+// tyAs converts a stack value to its static type (nil becomes the zero value).
+func tyAs[T any](v any) T {
+	if v == nil {
+		var z T
+		return z
+	}
+	return v.(T)
+}
+
+func tyPtr[T any](v T) *T { return &v }
+
+func tyCons[T any](h T, t []T) []T {
+	r := make([]T, 0, len(t)+1)
+	r = append(r, h)
+	return append(r, t...)
+}
+
+func tyAppend[T any](a, b []T) []T {
+	r := make([]T, 0, len(a)+len(b))
+	r = append(r, a...)
+	return append(r, b...)
+}
+
+func tyRev[T any](a []T) []T {
+	r := make([]T, len(a))
+	for i, x := range a {
+		r[len(a)-1-i] = x
+	}
+	return r
+}
+
+func tyConcat(a []string) string { return strings.Join(a, "") }
+
+func tyStringOfInt(n int64) string { return strconv.FormatInt(n, 10) }
+
+func tyIsDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func tyIntOfString(s string, loc Loc) int64 {
+	d := strings.TrimPrefix(s, "-")
+	if !tyIsDigits(d) {
+		panic(&tyActionError{"readInt: invalid integer " + tyPyRepr(s), loc})
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		panic(&tyActionError{"readInt: integer out of range " + tyPyRepr(s), loc})
+	}
+	return n
+}
+
+func tyFloatOfString(s string, loc Loc) float64 {
+	t := strings.TrimLeft(s, "+-")
+	if len(t) < len(s)-1 || !tyIsFloatSyntax(t) {
+		panic(&tyActionError{"readFloat: invalid float " + tyPyRepr(s), loc})
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil && !strings.Contains(err.Error(), "range") {
+		panic(&tyActionError{"readFloat: invalid float " + tyPyRepr(s), loc})
+	}
+	return f
+}
+
+// [0-9]+(\.[0-9]*)? | \.[0-9]+, then an optional exponent
+func tyIsFloatSyntax(s string) bool {
+	i := 0
+	digits := func() int {
+		j := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		return i - j
+	}
+	m := digits()
+	if i < len(s) && s[i] == '.' {
+		i++
+		m += digits()
+	}
+	if m == 0 {
+		return false
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		if digits() == 0 {
+			return false
+		}
+	}
+	return i == len(s)
+}
+
+// tyPyRepr quotes a string the way Python's repr does (for messages identical across languages).
+func tyPyRepr(s string) string {
+	q := byte('\'')
+	if strings.ContainsRune(s, '\'') && !strings.ContainsRune(s, '"') {
+		q = '"'
+	}
+	var b strings.Builder
+	b.WriteByte(q)
+	for _, r := range s {
+		switch {
+		case r == '\\':
+			b.WriteString(`\\`)
+		case r == rune(q):
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f:
+			b.WriteString(`\x` + tyHex2(int(r)))
+		case r == utf8.RuneError:
+			b.WriteRune(0xFFFD)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte(q)
+	return b.String()
+}
+
+func tyHex2(n int) string {
+	const h = "0123456789abcdef"
+	return string([]byte{h[n>>4], h[n&15]})
+}
+
+// tyRangeLoc is the location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol.
+func tyRangeLoc(locs []Loc, lo, hi int, loc Loc) Loc {
+	if lo < hi {
+		return Loc{locs[lo].Start, locs[hi-1].End}
+	}
+	p := loc.Start
+	if lo > 0 {
+		p = locs[lo-1].End
+	}
+	return Loc{p, p}
+}
+
+// ---------------- Lexing ----------------
+
+type tyConverter func(s string, loc Loc, x Externs) any
+
+type tyLexTables struct {
+	byteClass  []uint16
+	numClasses int
+	trans      []int32
+	// -1: not accepting, -2: skip, >= 0: terminal
+	accept  []int32
+	convert map[int]tyConverter
+}
+
+func tyAdvance(data string, pos Pos, n int) Pos {
+	line, col := pos.Line, pos.Col
+	end := pos.Offset + n
+	for i := pos.Offset; i < end; i++ {
+		b := data[i]
+		if b == '\n' {
+			line++
+			col = 1
+		} else if b&0xC0 != 0x80 {
+			col++
+		}
+	}
+	return Pos{end, line, col}
+}
+
+func tyConvert(conv tyConverter, s string, loc Loc, x Externs) (v any, err *SyntaxError) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch e := r.(type) {
+			case *tyActionError:
+				err = &SyntaxError{e.loc, e.message, []string{}, tyPyRepr(s)}
+			case *ActionError:
+				err = &SyntaxError{loc, e.Message, []string{}, tyPyRepr(s)}
+			default:
+				panic(r)
+			}
+		}
+	}()
+	return conv(s, loc, x), nil
+}
+
+func tyLex(t *tyLexTables, data string, x Externs) []Token {
+	var out []Token
+	n := len(data)
+	pos := StartPos
+	for pos.Offset < n {
+		start := pos.Offset
+		state := 0
+		i := start
+		lastLen, lastAcc := -1, int32(-1)
+		for {
+			a := t.accept[state]
+			if a != -1 && i > start {
+				lastLen = i - start
+				lastAcc = a
+			}
+			if i >= n {
+				break
+			}
+			nxt := t.trans[state*t.numClasses+int(t.byteClass[data[i]])]
+			if nxt < 0 {
+				break
+			}
+			state = int(nxt)
+			i++
+		}
+		if lastLen < 0 {
+			// Lexical error: skip one character and hand an error token to the parser
+			r, w := utf8.DecodeRuneInString(data[start:])
+			if r == utf8.RuneError {
+				w = 1
+			}
+			end := tyAdvance(data, pos, w)
+			loc := Loc{pos, end}
+			ch := tyPyRepr(string(r))
+			info := &SyntaxError{loc, "unexpected character " + ch, []string{}, ch}
+			out = append(out, Token{1, info, loc, data[start:end.Offset]})
+			pos = end
+			continue
+		}
+		end := tyAdvance(data, pos, lastLen)
+		if lastAcc >= 0 {
+			lexeme := strings.ToValidUTF8(data[start:end.Offset], "�")
+			loc := Loc{pos, end}
+			var value any
+			if conv := t.convert[int(lastAcc)]; conv != nil {
+				v, err := tyConvert(conv, lexeme, loc, x)
+				if err != nil {
+					out = append(out, Token{1, err, loc, lexeme})
+					pos = end
+					continue
+				}
+				value = v
+			}
+			out = append(out, Token{int(lastAcc), value, loc, lexeme})
+		}
+		pos = end
+	}
+	return append(out, Token{0, nil, Loc{pos, pos}, ""})
+}
+
+// ---------------- Parsing (checkpoint style) ----------------
+
+type tyActionFn func(v []any, l []Loc, loc Loc, x Externs) any
+
+type tyProd struct {
+	lhs int
+	n   int
+	fn  tyActionFn
+}
+
+type tyParseTables struct {
+	// >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2)
+	action       []map[int]int
+	gotoTab      []map[int]int
+	prods        []tyProd
+	termNames    []string
+	stateSymbols []string
+	stateItems   [][][2]int
+	prodLhs      []string
+	prodRhs      [][]string
+}
+
+type tyFrame struct {
+	state int
+	value any
+	loc   Loc
+	below *tyFrame
+}
+
+// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
+const tyErrShifts = 3
+
+type tyErrList struct {
+	info *SyntaxError
+	rest *tyErrList
+}
+
+func (e *tyErrList) list() []*SyntaxError {
+	out := []*SyntaxError{}
+	for ; e != nil; e = e.rest {
+		out = append(out, e.info)
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+// Element is one stack entry: the LR state, the grammar symbol it was entered on, its value and location.
+type Element struct {
+	State  int
+	Symbol string
+	Value  any
+	Loc    Loc
+}
+
+// Item is an LR(0) item: production number and dot position.
+type Item struct {
+	Production int
+	Dot        int
+	Lhs        string
+	Rhs        []string
+}
+
+func (it Item) String() string {
+	parts := append([]string{}, it.Rhs[:it.Dot]...)
+	parts = append(parts, ".")
+	parts = append(parts, it.Rhs[it.Dot:]...)
+	return it.Lhs + " -> " + strings.Join(parts, " ")
+}
+
+// Env is the parser state. It is immutable, so a saved Env can be resumed at any time.
+type Env struct {
+	tables    *tyParseTables
+	top       *tyFrame
+	lookahead *Token
+	externs   Externs
+	errShifts int
+	errors    *tyErrList
+}
+
+func (e *Env) with() *Env { c := *e; return &c }
+
+// State is the current LR state.
+func (e *Env) State() int { return e.top.state }
+
+// Lookahead is the token being decided on, or nil.
+func (e *Env) Lookahead() *Token { return e.lookahead }
+
+// Errors are the errors reported so far, in input order.
+func (e *Env) Errors() []*SyntaxError { return e.errors.list() }
+
+// ExpectedTokens are the names of the terminals acceptable in this state (excluding error).
+func (e *Env) ExpectedTokens() []string {
+	row := e.tables.action[e.top.state]
+	keys := make([]int, 0, len(row))
+	for k := range row {
+		if k != 1 {
+			keys = append(keys, k)
+		}
+	}
+	sort.Ints(keys)
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = e.tables.termNames[k]
+	}
+	return out
+}
+
+// Acceptable reports whether feeding terminal kind next leads to at least one shift (or accept).
+func (e *Env) Acceptable(kind int) bool {
+	t := e.tables
+	top := e.top
+	for {
+		code, ok := t.action[top.state][kind]
+		if !ok {
+			return false
+		}
+		if code >= -1 {
+			return true
+		}
+		p := t.prods[-code-2]
+		f := top
+		for i := 0; i < p.n; i++ {
+			f = f.below
+		}
+		top = &tyFrame{t.gotoTab[f.state][p.lhs], nil, f.loc, f}
+	}
+}
+
+// Top is the top of the stack, or nil if the stack holds only the start state.
+func (e *Env) Top() *Element {
+	f := e.top
+	if f.below == nil {
+		return nil
+	}
+	return &Element{f.state, e.tables.stateSymbols[f.state], f.value, f.loc}
+}
+
+// Pop is this state with the top stack entry removed, or nil if the stack holds only the start state.
+func (e *Env) Pop() *Env {
+	if e.top.below == nil {
+		return nil
+	}
+	c := e.with()
+	c.top = e.top.below
+	return c
+}
+
+// Stack lists the stack entries from bottom to top (the start state is not included).
+func (e *Env) Stack() []Element {
+	var out []Element
+	for f := e.top; f.below != nil; f = f.below {
+		out = append(out, Element{f.state, e.tables.stateSymbols[f.state], f.value, f.loc})
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+// Items are the kernel LR(0) items of a state; a negative state means the current one.
+func (e *Env) Items(state int) []Item {
+	if state < 0 {
+		state = e.top.state
+	}
+	t := e.tables
+	var out []Item
+	for _, pd := range t.stateItems[state] {
+		out = append(out, Item{pd[0], pd[1], t.prodLhs[pd[0]], t.prodRhs[pd[0]]})
+	}
+	return out
+}
+
+// Checkpoint is one step of the parser: *InputNeeded, *Shifting, *AboutToReduce, *HandlingError, *Accepted or *Rejected.
+type Checkpoint interface{ isCheckpoint() }
+
+// InputNeeded: the parser needs the next token (see Offer).
+type InputNeeded struct{ Env *Env }
+
+// Shifting: a token (or the error symbol) is about to be shifted.
+type Shifting struct{ Before, After *Env }
+
+// AboutToReduce: a production is about to be reduced.
+type AboutToReduce struct {
+	Env        *Env
+	Production int
+}
+
+// HandlingError: an error was detected. Resume performs yacc-style recovery.
+// Error is the error that this step reports, or nil when the report is suppressed
+// (fewer than 3 tokens shifted since the previous error) or was already made by the lexer.
+type HandlingError struct {
+	Env   *Env
+	Error *SyntaxError
+	// value of the error symbol to shift
+	info *SyntaxError
+	// number of stack entries to drop first (the right-hand side of a failed action)
+	pop int
+	// the lookahead is a lexer error token: consume it rather than keep it
+	consume bool
+}
+
+// Accepted: the input was accepted.
+type Accepted struct {
+	Value  any
+	Errors []*SyntaxError
+}
+
+// Rejected: recovery failed. Error is the first reported error.
+type Rejected struct {
+	Error  *SyntaxError
+	Errors []*SyntaxError
+}
+
+func (*InputNeeded) isCheckpoint()   {}
+func (*Shifting) isCheckpoint()      {}
+func (*AboutToReduce) isCheckpoint() {}
+func (*HandlingError) isCheckpoint() {}
+func (*Accepted) isCheckpoint()      {}
+func (*Rejected) isCheckpoint()      {}
+
+// Offer feeds the next token.
+func (c *InputNeeded) Offer(tok Token) Checkpoint {
+	e := c.Env.with()
+	if tok.Kind == 1 {
+		// An error token from the lexer has already been diagnosed: record it as is
+		e.errors = &tyErrList{tyTokenError(&tok), e.errors}
+	}
+	e.lookahead = &tok
+	return tyDecide(e)
+}
+
+// Resume continues after the shift.
+func (c *Shifting) Resume() Checkpoint { return tyDecide(c.After) }
+
+// Resume performs the reduction.
+func (c *AboutToReduce) Resume() (cp Checkpoint) {
+	defer func() {
+		if r := recover(); r != nil {
+			var info *SyntaxError
+			switch e := r.(type) {
+			case *tyActionError:
+				info = &SyntaxError{e.loc, e.message, []string{}, ""}
+			case *ActionError:
+				info = &SyntaxError{tyRhsLoc(c.Env, c.Production), e.Message, []string{}, ""}
+			default:
+				panic(r)
+			}
+			cp = &HandlingError{c.Env, info, info, c.Env.tables.prods[c.Production].n, false}
+		}
+	}()
+	return tyDecide(tyReduce(c.Env, c.Production))
+}
+
+// Resume performs one round of error recovery.
+func (c *HandlingError) Resume() Checkpoint { return tyRecover(c) }
+
+func tyStart(t *tyParseTables, state int, x Externs) *InputNeeded {
+	return &InputNeeded{&Env{t, &tyFrame{state, nil, NoLoc, nil}, nil, x, 0, nil}}
+}
+
+func tyTokenError(tok *Token) *SyntaxError {
+	if e, ok := tok.Value.(*SyntaxError); ok {
+		return e
+	}
+	return &SyntaxError{tok.Loc, "invalid token", []string{}, tyPyRepr(tok.Text)}
+}
+
+func tyDecide(env *Env) Checkpoint {
+	la := env.lookahead
+	if la == nil {
+		return &InputNeeded{env}
+	}
+	t := env.tables
+	code, ok := t.action[env.top.state][la.Kind]
+	if !ok {
+		if la.Kind == 1 {
+			return &HandlingError{env, nil, tyTokenError(la), 0, true}
+		}
+		info := tySyntaxError(env)
+		if env.errShifts == 0 {
+			return &HandlingError{env, info, info, 0, false}
+		}
+		// Suppressed: the error symbol keeps carrying the most recently reported error
+		last := info
+		if env.errors != nil {
+			last = env.errors.info
+		}
+		return &HandlingError{env, nil, last, 0, false}
+	}
+	if code >= 0 {
+		var value any
+		n := env.errShifts
+		if la.Kind == 1 {
+			value = tyTokenError(la)
+			n = tyErrShifts
+		} else {
+			value = la.Value
+			if n > 0 {
+				n--
+			}
+		}
+		after := &Env{t, &tyFrame{code, value, la.Loc, env.top}, nil, env.externs, n, env.errors}
+		return &Shifting{env, after}
+	}
+	if code == -1 {
+		return &Accepted{env.top.value, env.Errors()}
+	}
+	return &AboutToReduce{env, -code - 2}
+}
+
+func tyOnlyReduction(row map[int]int) int {
+	prod := -1
+	for _, code := range row {
+		if code > -2 || (prod >= 0 && -code-2 != prod) {
+			return -1
+		}
+		prod = -code - 2
+	}
+	return prod
+}
+
+// tyRecover is yacc-style recovery: pop to a state that can shift error, then shift it.
+// See the Python runtime for the exact rules; both must behave identically.
+func tyRecover(h *HandlingError) Checkpoint {
+	e := h.Env
+	t := e.tables
+	errors := e.errors
+	if h.Error != nil {
+		errors = &tyErrList{h.Error, errors}
+	}
+	var lo, hi *Pos
+	cover := func(l Loc) {
+		if lo == nil || l.Start.Offset < lo.Offset {
+			s := l.Start
+			lo = &s
+		}
+		if hi == nil || l.End.Offset > hi.Offset {
+			x := l.End
+			hi = &x
+		}
+	}
+	reject := func() Checkpoint {
+		errs := errors.list()
+		first := h.info
+		if len(errs) > 0 {
+			first = errs[0]
+		}
+		return &Rejected{first, errs}
+	}
+	top := e.top
+	for i := 0; i < h.pop; i++ {
+		cover(top.loc)
+		top = top.below
+	}
+	la := e.lookahead
+	if la != nil {
+		cover(la.Loc)
+		if h.consume {
+			la = nil
+		} else if e.errShifts == tyErrShifts {
+			// Recovery just happened and this token still does not fit: discard it
+			if la.Kind == 0 {
+				return reject()
+			}
+			la = nil
+		}
+	}
+	popped := false
+	var code int
+	for {
+		row := t.action[top.state]
+		if c, ok := row[1]; ok && c >= 0 {
+			code = c
+			break
+		}
+		red := -1
+		if !popped {
+			red = tyOnlyReduction(row)
+		}
+		if red >= 0 {
+			// Default reduction: the state can only reduce, so finish that phrase instead of discarding it
+			env := e.with()
+			env.top = top
+			if next, info := tyTryReduce(env, red); info == nil {
+				top = next.top
+			} else {
+				errors = &tyErrList{info, errors}
+				for i := 0; i < t.prods[red].n; i++ {
+					cover(top.loc)
+					top = top.below
+				}
+				popped = true
+			}
+			continue
+		}
+		if top.below == nil {
+			return reject()
+		}
+		cover(top.loc)
+		top = top.below
+		popped = true
+	}
+	if lo == nil {
+		l, h := top.loc.End, top.loc.End
+		lo, hi = &l, &h
+	}
+	after := &Env{t, &tyFrame{code, h.info, Loc{*lo, *hi}, top}, la, e.externs, tyErrShifts, errors}
+	return &Shifting{e, after}
+}
+
+func tyTryReduce(env *Env, prod int) (next *Env, info *SyntaxError) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch e := r.(type) {
+			case *tyActionError:
+				info = &SyntaxError{e.loc, e.message, []string{}, ""}
+			case *ActionError:
+				info = &SyntaxError{tyRhsLoc(env, prod), e.Message, []string{}, ""}
+			default:
+				panic(r)
+			}
+		}
+	}()
+	return tyReduce(env, prod), nil
+}
+
+func tyRhsLoc(env *Env, prod int) Loc {
+	n := env.tables.prods[prod].n
+	f := env.top
+	if n == 0 {
+		return Loc{f.loc.End, f.loc.End}
+	}
+	end := f.loc.End
+	for i := 1; i < n; i++ {
+		f = f.below
+	}
+	return Loc{f.loc.Start, end}
+}
+
+func tyReduce(env *Env, prod int) *Env {
+	t := env.tables
+	p := t.prods[prod]
+	vals := make([]any, p.n)
+	locs := make([]Loc, p.n)
+	f := env.top
+	for i := p.n - 1; i >= 0; i-- {
+		vals[i] = f.value
+		locs[i] = f.loc
+		f = f.below
+	}
+	var loc Loc
+	if p.n > 0 {
+		loc = Loc{locs[0].Start, locs[p.n-1].End}
+	} else {
+		loc = Loc{f.loc.End, f.loc.End}
+	}
+	value := p.fn(vals, locs, loc, env.externs)
+	c := env.with()
+	c.top = &tyFrame{t.gotoTab[f.state][p.lhs], value, loc, f}
+	return c
+}
+
+func tySyntaxError(env *Env) *SyntaxError {
+	la := env.lookahead
+	found := "end of input"
+	if la.Kind != 0 {
+		found = env.tables.termNames[la.Kind]
+	}
+	expected := env.ExpectedTokens()
+	msg := "unexpected " + found
+	if len(expected) > 0 {
+		msg += "; expected " + strings.Join(expected, ", ")
+	}
+	return &SyntaxError{la.Loc, msg, expected, found}
+}
+
+// tyRun parses without recovery and stops at the first error.
+func tyRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, error) {
+	var cp Checkpoint = tyStart(t, state, x)
+	i := 0
+	for {
+		switch c := cp.(type) {
+		case *InputNeeded:
+			tok := tokens[i]
+			if i < len(tokens)-1 {
+				i++
+			}
+			if tok.Kind == 1 {
+				return nil, tyTokenError(&tok)
+			}
+			cp = c.Offer(tok)
+		case *HandlingError:
+			if c.Error != nil {
+				return nil, c.Error
+			}
+			return nil, c.info
+		case *Shifting:
+			cp = c.Resume()
+		case *AboutToReduce:
+			cp = c.Resume()
+		case *Accepted:
+			return c.Value, nil
+		case *Rejected:
+			return nil, c.Error
+		}
+	}
+}
+
+// tyRunRecover parses with error recovery.
+func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, []*SyntaxError, bool) {
+	var cp Checkpoint = tyStart(t, state, x)
+	i := 0
+	for {
+		switch c := cp.(type) {
+		case *InputNeeded:
+			tok := tokens[i]
+			if i < len(tokens)-1 {
+				i++
+			}
+			cp = c.Offer(tok)
+		case *Shifting:
+			cp = c.Resume()
+		case *AboutToReduce:
+			cp = c.Resume()
+		case *HandlingError:
+			cp = c.Resume()
+		case *Accepted:
+			return c.Value, c.Errors, true
+		case *Rejected:
+			return nil, c.Errors, false
+		}
+	}
+}
+
+// ---------------- Actions for EBNF expansions ----------------
+
+// A list under construction: reversed linked list
+type tyBuilder struct {
+	head any
+	tail *tyBuilder
+}
+
+func tyMNone(v []any, l []Loc, loc Loc, x Externs) any  { return nil }
+func tyMFirst(v []any, l []Loc, loc Loc, x Externs) any { return v[0] }
+
+func tyMSome[T any](v []any, l []Loc, loc Loc, x Externs) any {
+	return tyPtr(tyAs[T](v[0]))
+}
+
+func tyMEmpty[T any](v []any, l []Loc, loc Loc, x Externs) any { return []T{} }
+
+func tyMSingle(v []any, l []Loc, loc Loc, x Externs) any { return &tyBuilder{v[0], nil} }
+
+func tyMCons(li, ei int) tyActionFn {
+	return func(v []any, l []Loc, loc Loc, x Externs) any {
+		b, _ := v[li].(*tyBuilder)
+		return &tyBuilder{v[ei], b}
+	}
+}
+
+func tyMFreeze[T any](v []any, l []Loc, loc Loc, x Externs) any {
+	n := 0
+	b, _ := v[0].(*tyBuilder)
+	for c := b; c != nil; c = c.tail {
+		n++
+	}
+	out := make([]T, n)
+	for c := b; c != nil; c = c.tail {
+		n--
+		out[n] = tyAs[T](c.head)
+	}
+	return out
+}
+
+// ---------------- S-expressions (canonical form for cross-language tests) ----------------
+
+func tySexpStr(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch {
+		case r == '"':
+			b.WriteString(`\"`)
+		case r == '\\':
+			b.WriteString(`\\`)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f:
+			b.WriteString(`\u{` + strconv.FormatInt(int64(r), 16) + `}`)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+// tySexpFloat formats a float like Python's repr.
+func tySexpFloat(f float64) string {
+	switch {
+	case math.IsNaN(f):
+		return "nan"
+	case math.IsInf(f, 1):
+		return "inf"
+	case math.IsInf(f, -1):
+		return "-inf"
+	}
+	s := strconv.FormatFloat(f, 'e', -1, 64)
+	mant, exps, _ := strings.Cut(s, "e")
+	exp, _ := strconv.Atoi(exps)
+	neg := strings.HasPrefix(mant, "-")
+	mant = strings.TrimPrefix(mant, "-")
+	digits := strings.Replace(mant, ".", "", 1)
+	var out string
+	if exp < -4 || exp >= 16 {
+		m := digits[:1]
+		if len(digits) > 1 {
+			m += "." + digits[1:]
+		}
+		sign := "+"
+		if exp < 0 {
+			sign = "-"
+			exp = -exp
+		}
+		e := strconv.Itoa(exp)
+		if len(e) < 2 {
+			e = "0" + e
+		}
+		out = m + "e" + sign + e
+	} else if exp < 0 {
+		out = "0." + strings.Repeat("0", -exp-1) + digits
+	} else if len(digits) <= exp+1 {
+		out = digits + strings.Repeat("0", exp+1-len(digits)) + ".0"
+	} else {
+		out = digits[:exp+1] + "." + digits[exp+1:]
+	}
+	if neg {
+		out = "-" + out
+	}
+	return out
+}
+
+func tySexpBool(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
+func tySexpLoc(l Loc) string {
+	return "@" + strconv.Itoa(l.Start.Line) + ":" + strconv.Itoa(l.Start.Col) + "-" + strconv.Itoa(l.End.Line) + ":" + strconv.Itoa(l.End.Col)
+}
+
+func tySexpList[T any](xs []T, f func(T) string) string {
+	parts := make([]string, len(xs))
+	for i, x := range xs {
+		parts[i] = f(x)
+	}
+	return "[" + strings.Join(parts, " ") + "]"
+}
+
+func tySexpOptPtr[T any](x *T, f func(T) string) string {
+	if x == nil {
+		return "None"
+	}
+	return "(Some " + f(*x) + ")"
+}
+
+func tySexpNode(name string, parts ...string) string {
+	if len(parts) == 0 {
+		return name
+	}
+	return "(" + name + " " + strings.Join(parts, " ") + ")"
+}
+
+func tySexpRecord(name string, parts ...string) string {
+	if len(parts) == 0 {
+		return "{" + name + "}"
+	}
+	return "{" + name + " " + strings.Join(parts, " ") + "}"
+}
+
+func tySexpSyntaxError(e *SyntaxError) string {
+	return tySexpRecord("SyntaxError",
+		":loc "+tySexpLoc(e.Loc),
+		":message "+tySexpStr(e.Message),
+		":expected "+tySexpList(e.Expected, tySexpStr),
+		":found "+tySexpStr(e.Found))
+}
+
+// ---------------------------------------------------------------------------
+// end of polyacc runtime
+// ---------------------------------------------------------------------------

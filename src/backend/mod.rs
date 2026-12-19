@@ -1,5 +1,6 @@
 //! Code generation: per-language emitters and naming shared across languages.
 
+pub mod go;
 pub mod python;
 
 use crate::elab::Checked;
