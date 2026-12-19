@@ -2,6 +2,7 @@
 
 pub mod go;
 pub mod python;
+pub mod rust;
 
 use crate::elab::Checked;
 use crate::grammar::Grammar;

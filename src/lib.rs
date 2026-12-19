@@ -61,6 +61,11 @@ pub fn compile_go(name: &str, src: &str) -> Result<backend::OutputFile, Vec<Stri
     compile(name, src, backend::go::unsupported, backend::go::generate)
 }
 
+/// Generate a Rust parser module from a spec. On error, return the diagnostics in one-line format.
+pub fn compile_rust(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
+    compile(name, src, backend::rust::unsupported, backend::rust::generate)
+}
+
 type Unsupported = fn(&elab::Checked, &grammar::Grammar) -> Vec<String>;
 type Generate = fn(&elab::Checked, &grammar::Grammar, &grammar::lalr::Tables) -> backend::OutputFile;
 

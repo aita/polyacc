@@ -1,0 +1,981 @@
+// ---------------------------------------------------------------------------
+// polyacc runtime (Rust). Generated code; do not edit.
+// ---------------------------------------------------------------------------
+
+/// A source position. `offset` is a UTF-8 byte offset; `line` / `col` are 1-based (`col` counts characters).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Pos {
+    pub offset: usize,
+    pub line: usize,
+    pub col: usize,
+}
+
+impl fmt::Display for Pos {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.line, self.col)
+    }
+}
+
+/// Half-open range [start, end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Loc {
+    pub start: Pos,
+    pub end: Pos,
+}
+
+impl fmt::Display for Loc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}-{}", self.start, self.end)
+    }
+}
+
+pub const START_POS: Pos = Pos { offset: 0, line: 1, col: 1 };
+pub const NO_LOC: Loc = Loc { start: START_POS, end: START_POS };
+
+/// Immutable list (cheap to clone).
+pub type List<T> = Rc<[T]>;
+
+/// One lexical, syntax, or semantic-action error.
+/// It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
+/// `found` is the display name of the offending token ("" for action errors).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SyntaxError {
+    pub loc: Loc,
+    pub message: String,
+    pub expected: List<String>,
+    pub found: String,
+}
+
+impl fmt::Display for SyntaxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.loc.start, self.message)
+    }
+}
+
+impl std::error::Error for SyntaxError {}
+
+/// Result of a recovering parse. `accepted` is false when recovery failed (`value` is then None).
+/// `errors` lists every reported error in input order.
+#[derive(Clone, Debug)]
+pub struct ParseResult<T> {
+    pub value: Option<T>,
+    pub errors: Vec<SyntaxError>,
+    pub accepted: bool,
+}
+
+impl<T> ParseResult<T> {
+    /// Accepted without any error.
+    pub fn ok(&self) -> bool {
+        self.accepted && self.errors.is_empty()
+    }
+}
+
+/// A semantic value on the parser stack.
+pub type Value = Rc<dyn Any>;
+
+/// One token. `kind` is a `TOK_*` constant; kind 1 (ERROR) carries a `SyntaxError`.
+#[derive(Clone)]
+pub struct Token {
+    pub kind: usize,
+    pub value: Value,
+    pub loc: Loc,
+    pub text: String,
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Token({}, {:?}, {})", self.kind, self.text, self.loc)
+    }
+}
+
+impl Token {
+    /// A token with a typed value.
+    pub fn new<T: 'static>(kind: usize, value: T, loc: Loc, text: &str) -> Token {
+        Token { kind, value: Rc::new(value), loc, text: text.to_string() }
+    }
+}
+
+/// Error raised by a semantic action or a conversion function.
+#[derive(Clone, Debug)]
+pub struct ActionError {
+    pub message: String,
+    pub loc: Loc,
+}
+
+type TyResult<T> = Result<T, ActionError>;
+
+fn ty_err(message: &str, loc: Loc) -> ActionError {
+    ActionError { message: message.to_string(), loc }
+}
+
+fn ty_get<T: Clone + 'static>(v: &Value) -> T {
+    v.downcast_ref::<T>().expect("polyacc: unexpected value type on the stack").clone()
+}
+
+fn ty_val<T: 'static>(v: T) -> Value {
+    Rc::new(v)
+}
+
+fn ty_unit() -> Value {
+    Rc::new(())
+}
+
+fn ty_cons<T: Clone>(h: T, t: &List<T>) -> List<T> {
+    std::iter::once(h).chain(t.iter().cloned()).collect()
+}
+
+fn ty_append<T: Clone>(a: &List<T>, b: &List<T>) -> List<T> {
+    a.iter().chain(b.iter()).cloned().collect()
+}
+
+fn ty_rev<T: Clone>(a: &List<T>) -> List<T> {
+    a.iter().rev().cloned().collect()
+}
+
+fn ty_concat(a: &List<String>) -> String {
+    a.concat()
+}
+
+fn ty_is_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn ty_int_of_string(s: &str, loc: Loc) -> TyResult<i64> {
+    if !ty_is_digits(s.strip_prefix('-').unwrap_or(s)) {
+        return Err(ty_err(&format!("readInt: invalid integer {}", ty_py_repr(s)), loc));
+    }
+    s.parse::<i64>().map_err(|_| ty_err(&format!("readInt: integer out of range {}", ty_py_repr(s)), loc))
+}
+
+/// `[0-9]+(\.[0-9]*)? | \.[0-9]+`, then an optional exponent
+fn ty_is_float_syntax(s: &[u8]) -> bool {
+    let mut i = 0;
+    let digits = |i: &mut usize| {
+        let j = *i;
+        while *i < s.len() && s[*i].is_ascii_digit() {
+            *i += 1;
+        }
+        *i - j
+    };
+    let mut m = digits(&mut i);
+    if i < s.len() && s[i] == b'.' {
+        i += 1;
+        m += digits(&mut i);
+    }
+    if m == 0 {
+        return false;
+    }
+    if i < s.len() && (s[i] == b'e' || s[i] == b'E') {
+        i += 1;
+        if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
+            i += 1;
+        }
+        if digits(&mut i) == 0 {
+            return false;
+        }
+    }
+    i == s.len()
+}
+
+fn ty_float_of_string(s: &str, loc: Loc) -> TyResult<f64> {
+    let t = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if !ty_is_float_syntax(t.as_bytes()) {
+        return Err(ty_err(&format!("readFloat: invalid float {}", ty_py_repr(s)), loc));
+    }
+    s.parse::<f64>().map_err(|_| ty_err(&format!("readFloat: invalid float {}", ty_py_repr(s)), loc))
+}
+
+/// Quote a string the way Python's repr does (for messages identical across languages).
+fn ty_py_repr(s: &str) -> String {
+    let q = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
+    let mut b = String::new();
+    b.push(q);
+    for r in s.chars() {
+        match r {
+            '\\' => b.push_str("\\\\"),
+            '\n' => b.push_str("\\n"),
+            '\t' => b.push_str("\\t"),
+            '\r' => b.push_str("\\r"),
+            r if r == q => {
+                b.push('\\');
+                b.push(r);
+            }
+            r if (r as u32) < 0x20 || r as u32 == 0x7f => b.push_str(&format!("\\x{:02x}", r as u32)),
+            r => b.push(r),
+        }
+    }
+    b.push(q);
+    b
+}
+
+/// Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol.
+fn ty_range_loc(locs: &[Loc], lo: usize, hi: usize, loc: Loc) -> Loc {
+    if lo < hi {
+        return Loc { start: locs[lo].start, end: locs[hi - 1].end };
+    }
+    let p = if lo > 0 { locs[lo - 1].end } else { loc.start };
+    Loc { start: p, end: p }
+}
+
+// ---------------- Lexing ----------------
+
+type TyConvertFn = fn(usize, &str, Loc, &dyn Externs) -> Option<TyResult<Value>>;
+
+struct TyLexTables {
+    byte_class: &'static [u16],
+    num_classes: usize,
+    trans: &'static [i32],
+    // -1: not accepting, -2: skip, >= 0: terminal
+    accept: &'static [i32],
+    convert: TyConvertFn,
+}
+
+fn ty_advance(data: &[u8], pos: Pos, n: usize) -> Pos {
+    let (mut line, mut col) = (pos.line, pos.col);
+    let end = pos.offset + n;
+    for &b in &data[pos.offset..end] {
+        if b == b'\n' {
+            line += 1;
+            col = 1;
+        } else if b & 0xC0 != 0x80 {
+            col += 1;
+        }
+    }
+    Pos { offset: end, line, col }
+}
+
+fn ty_lex(t: &TyLexTables, text: &str, x: &dyn Externs) -> Vec<Token> {
+    let data = text.as_bytes();
+    let n = data.len();
+    let mut out = Vec::new();
+    let mut pos = START_POS;
+    while pos.offset < n {
+        let start = pos.offset;
+        let mut state = 0usize;
+        let mut i = start;
+        let (mut last_len, mut last_acc) = (usize::MAX, -1i32);
+        loop {
+            let a = t.accept[state];
+            if a != -1 && i > start {
+                last_len = i - start;
+                last_acc = a;
+            }
+            if i >= n {
+                break;
+            }
+            let nxt = t.trans[state * t.num_classes + t.byte_class[data[i] as usize] as usize];
+            if nxt < 0 {
+                break;
+            }
+            state = nxt as usize;
+            i += 1;
+        }
+        if last_len == usize::MAX {
+            // Lexical error: skip one character and hand an error token to the parser
+            let ch = text[start..].chars().next().unwrap();
+            let end = ty_advance(data, pos, ch.len_utf8());
+            let loc = Loc { start: pos, end };
+            let r = ty_py_repr(&ch.to_string());
+            let info = SyntaxError { loc, message: format!("unexpected character {}", r), expected: Rc::from(vec![]), found: r };
+            out.push(Token { kind: 1, value: Rc::new(info), loc, text: ch.to_string() });
+            pos = end;
+            continue;
+        }
+        let end = ty_advance(data, pos, last_len);
+        if last_acc >= 0 {
+            let lexeme = &text[start..end.offset];
+            let loc = Loc { start: pos, end };
+            let kind = last_acc as usize;
+            match (t.convert)(kind, lexeme, loc, x) {
+                None => out.push(Token { kind, value: ty_unit(), loc, text: lexeme.to_string() }),
+                Some(Ok(v)) => out.push(Token { kind, value: v, loc, text: lexeme.to_string() }),
+                Some(Err(e)) => {
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: ty_py_repr(lexeme) };
+                    out.push(Token { kind: 1, value: Rc::new(info), loc, text: lexeme.to_string() });
+                }
+            }
+        }
+        pos = end;
+    }
+    out.push(Token { kind: 0, value: ty_unit(), loc: Loc { start: pos, end: pos }, text: String::new() });
+    out
+}
+
+// ---------------- Parsing (checkpoint style) ----------------
+
+type TyActionFn = fn(&[Value], &[Loc], Loc, &dyn Externs) -> TyResult<Value>;
+
+struct TyParseTables {
+    // >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2); sorted by terminal
+    action: &'static [&'static [(usize, i32)]],
+    goto: &'static [&'static [(usize, usize)]],
+    // (lhs, rhs length, action)
+    prods: &'static [(usize, usize, TyActionFn)],
+    term_names: &'static [&'static str],
+    state_symbols: &'static [&'static str],
+    state_items: &'static [&'static [(usize, usize)]],
+    prod_lhs: &'static [&'static str],
+    prod_rhs: &'static [&'static [&'static str]],
+}
+
+impl TyParseTables {
+    fn action(&self, state: usize, term: usize) -> Option<i32> {
+        let row = self.action[state];
+        row.binary_search_by_key(&term, |&(t, _)| t).ok().map(|i| row[i].1)
+    }
+    fn goto(&self, state: usize, nt: usize) -> usize {
+        let row = self.goto[state];
+        row[row.binary_search_by_key(&nt, |&(n, _)| n).expect("polyacc: missing goto")].1
+    }
+}
+
+struct TyFrame {
+    state: usize,
+    value: Value,
+    loc: Loc,
+    below: Option<Rc<TyFrame>>,
+}
+
+/// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
+const TY_ERR_SHIFTS: usize = 3;
+
+struct TyErrList {
+    info: SyntaxError,
+    rest: Option<Rc<TyErrList>>,
+}
+
+fn ty_errs(mut e: &Option<Rc<TyErrList>>) -> Vec<SyntaxError> {
+    let mut out = Vec::new();
+    while let Some(c) = e {
+        out.push(c.info.clone());
+        e = &c.rest;
+    }
+    out.reverse();
+    out
+}
+
+/// One stack entry: the LR state, the grammar symbol it was entered on, its value and location.
+#[derive(Clone)]
+pub struct Element {
+    pub state: usize,
+    pub symbol: &'static str,
+    pub value: Value,
+    pub loc: Loc,
+}
+
+/// An LR(0) item: production number and dot position.
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub production: usize,
+    pub dot: usize,
+    pub lhs: &'static str,
+    pub rhs: &'static [&'static str],
+}
+
+impl fmt::Display for Item {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts: Vec<&str> = self.rhs[..self.dot].to_vec();
+        parts.push(".");
+        parts.extend_from_slice(&self.rhs[self.dot..]);
+        write!(f, "{} -> {}", self.lhs, parts.join(" "))
+    }
+}
+
+/// Parser state. It is persistent: cloning is cheap and a saved state can be resumed at any time.
+#[derive(Clone)]
+pub struct Env<'a> {
+    tables: &'static TyParseTables,
+    top: Rc<TyFrame>,
+    lookahead: Option<Token>,
+    externs: &'a dyn Externs,
+    err_shifts: usize,
+    errors: Option<Rc<TyErrList>>,
+}
+
+impl<'a> Env<'a> {
+    pub fn state(&self) -> usize {
+        self.top.state
+    }
+
+    pub fn lookahead(&self) -> Option<&Token> {
+        self.lookahead.as_ref()
+    }
+
+    /// Errors reported so far, in input order.
+    pub fn errors(&self) -> Vec<SyntaxError> {
+        ty_errs(&self.errors)
+    }
+
+    /// Names of the terminals acceptable in this state (excluding error).
+    pub fn expected_tokens(&self) -> Vec<String> {
+        self.tables.action[self.top.state].iter().filter(|&&(k, _)| k != 1).map(|&(k, _)| self.tables.term_names[k].to_string()).collect()
+    }
+
+    /// Whether feeding terminal `kind` next leads to at least one shift (or accept).
+    pub fn acceptable(&self, kind: usize) -> bool {
+        let t = self.tables;
+        let mut top = self.top.clone();
+        loop {
+            let Some(code) = t.action(top.state, kind) else { return false };
+            if code >= -1 {
+                return true;
+            }
+            let (lhs, n, _) = t.prods[(-code - 2) as usize];
+            let mut f = top.clone();
+            for _ in 0..n {
+                f = f.below.clone().unwrap();
+            }
+            top = Rc::new(TyFrame { state: t.goto(f.state, lhs), value: ty_unit(), loc: f.loc, below: Some(f.clone()) });
+        }
+    }
+
+    /// Top of the stack, or None if the stack holds only the start state.
+    pub fn top(&self) -> Option<Element> {
+        let f = &self.top;
+        f.below.as_ref()?;
+        Some(Element { state: f.state, symbol: self.tables.state_symbols[f.state], value: f.value.clone(), loc: f.loc })
+    }
+
+    /// This state with the top stack entry removed, or None if the stack holds only the start state.
+    pub fn pop(&self) -> Option<Env<'a>> {
+        let below = self.top.below.clone()?;
+        let mut e = self.clone();
+        e.top = below;
+        Some(e)
+    }
+
+    /// Stack entries from bottom to top (the start state is not included).
+    pub fn stack(&self) -> Vec<Element> {
+        let mut out = Vec::new();
+        let mut f = self.top.clone();
+        while let Some(b) = f.below.clone() {
+            out.push(Element { state: f.state, symbol: self.tables.state_symbols[f.state], value: f.value.clone(), loc: f.loc });
+            f = b;
+        }
+        out.reverse();
+        out
+    }
+
+    /// Kernel LR(0) items of a state (the current state by default).
+    pub fn items(&self, state: Option<usize>) -> Vec<Item> {
+        let t = self.tables;
+        t.state_items[state.unwrap_or(self.top.state)]
+            .iter()
+            .map(|&(p, dot)| Item { production: p, dot, lhs: t.prod_lhs[p], rhs: t.prod_rhs[p] })
+            .collect()
+    }
+}
+
+/// An error was detected. `resume()` performs yacc-style recovery.
+/// `error` is the error that this step reports, or None when the report is suppressed
+/// (fewer than 3 tokens shifted since the previous error) or was already made by the lexer.
+#[derive(Clone)]
+pub struct HandlingError<'a> {
+    pub env: Env<'a>,
+    pub error: Option<SyntaxError>,
+    // value of the error symbol to shift
+    info: SyntaxError,
+    // number of stack entries to drop first (the right-hand side of a failed action)
+    pop: usize,
+    // the lookahead is a lexer error token: consume it rather than keep it
+    consume: bool,
+}
+
+/// One step of the parser.
+#[derive(Clone)]
+pub enum Checkpoint<'a> {
+    /// The parser needs the next token (see `offer`).
+    InputNeeded(Env<'a>),
+    /// A token (or the error symbol) is about to be shifted.
+    Shifting { before: Env<'a>, after: Env<'a> },
+    /// A production is about to be reduced.
+    AboutToReduce { env: Env<'a>, production: usize },
+    /// An error was detected.
+    HandlingError(HandlingError<'a>),
+    /// The input was accepted.
+    Accepted { value: Value, errors: Vec<SyntaxError> },
+    /// Recovery failed. `error` is the first reported error.
+    Rejected { error: SyntaxError, errors: Vec<SyntaxError> },
+}
+
+impl<'a> Checkpoint<'a> {
+    /// Feed the next token (only valid on InputNeeded).
+    pub fn offer(&self, tok: Token) -> Checkpoint<'a> {
+        let Checkpoint::InputNeeded(env) = self else { panic!("offer: the parser does not need input") };
+        let mut e = env.clone();
+        if tok.kind == 1 {
+            // An error token from the lexer has already been diagnosed: record it as is
+            e.errors = Some(Rc::new(TyErrList { info: ty_token_error(&tok), rest: e.errors.take() }));
+        }
+        e.lookahead = Some(tok);
+        ty_decide(e)
+    }
+
+    /// Continue (only valid on Shifting, AboutToReduce and HandlingError).
+    pub fn resume(&self) -> Checkpoint<'a> {
+        match self {
+            Checkpoint::Shifting { after, .. } => ty_decide(after.clone()),
+            Checkpoint::AboutToReduce { env, production } => match ty_reduce(env, *production) {
+                Ok(e) => ty_decide(e),
+                Err(e) => {
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                    let n = env.tables.prods[*production].1;
+                    Checkpoint::HandlingError(HandlingError { env: env.clone(), error: Some(info.clone()), info, pop: n, consume: false })
+                }
+            },
+            Checkpoint::HandlingError(h) => ty_recover(h),
+            _ => panic!("resume: nothing to resume"),
+        }
+    }
+}
+
+fn ty_start<'a>(t: &'static TyParseTables, state: usize, x: &'a dyn Externs) -> Checkpoint<'a> {
+    Checkpoint::InputNeeded(Env {
+        tables: t,
+        top: Rc::new(TyFrame { state, value: ty_unit(), loc: NO_LOC, below: None }),
+        lookahead: None,
+        externs: x,
+        err_shifts: 0,
+        errors: None,
+    })
+}
+
+fn ty_token_error(tok: &Token) -> SyntaxError {
+    match tok.value.downcast_ref::<SyntaxError>() {
+        Some(e) => e.clone(),
+        None => SyntaxError { loc: tok.loc, message: "invalid token".into(), expected: Rc::from(vec![]), found: ty_py_repr(&tok.text) },
+    }
+}
+
+fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
+    let Some(la) = env.lookahead.clone() else { return Checkpoint::InputNeeded(env) };
+    let t = env.tables;
+    let Some(code) = t.action(env.top.state, la.kind) else {
+        if la.kind == 1 {
+            return Checkpoint::HandlingError(HandlingError { info: ty_token_error(&la), env, error: None, pop: 0, consume: true });
+        }
+        let info = ty_syntax_error(&env);
+        if env.err_shifts == 0 {
+            return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, consume: false });
+        }
+        // Suppressed: the error symbol keeps carrying the most recently reported error
+        let last = env.errors.as_ref().map(|e| e.info.clone()).unwrap_or(info);
+        return Checkpoint::HandlingError(HandlingError { env, error: None, info: last, pop: 0, consume: false });
+    };
+    if code >= 0 {
+        let (value, n): (Value, usize) =
+            if la.kind == 1 { (Rc::new(ty_token_error(&la)), TY_ERR_SHIFTS) } else { (la.value.clone(), env.err_shifts.saturating_sub(1)) };
+        let mut after = env.clone();
+        after.top = Rc::new(TyFrame { state: code as usize, value, loc: la.loc, below: Some(env.top.clone()) });
+        after.lookahead = None;
+        after.err_shifts = n;
+        return Checkpoint::Shifting { before: env, after };
+    }
+    if code == -1 {
+        return Checkpoint::Accepted { value: env.top.value.clone(), errors: env.errors() };
+    }
+    Checkpoint::AboutToReduce { env, production: (-code - 2) as usize }
+}
+
+fn ty_only_reduction(row: &[(usize, i32)]) -> Option<usize> {
+    let mut prod: Option<usize> = None;
+    for &(_, code) in row {
+        if code > -2 {
+            return None;
+        }
+        let p = (-code - 2) as usize;
+        if prod.is_some_and(|q| q != p) {
+            return None;
+        }
+        prod = Some(p);
+    }
+    prod
+}
+
+/// yacc-style recovery: pop to a state that can shift error, then shift it.
+/// See the Python runtime for the exact rules; all languages must behave identically.
+fn ty_recover<'a>(h: &HandlingError<'a>) -> Checkpoint<'a> {
+    let e = &h.env;
+    let t = e.tables;
+    let mut errors = e.errors.clone();
+    if let Some(err) = &h.error {
+        errors = Some(Rc::new(TyErrList { info: err.clone(), rest: errors }));
+    }
+    let mut span: Option<(Pos, Pos)> = None;
+    let mut cover = |l: Loc| {
+        span = Some(match span {
+            None => (l.start, l.end),
+            Some((lo, hi)) => {
+                (if l.start.offset < lo.offset { l.start } else { lo }, if l.end.offset > hi.offset { l.end } else { hi })
+            }
+        });
+    };
+    let reject = |errors: &Option<Rc<TyErrList>>| {
+        let errs = ty_errs(errors);
+        let first = errs.first().cloned().unwrap_or_else(|| h.info.clone());
+        Checkpoint::Rejected { error: first, errors: errs }
+    };
+    let mut top = e.top.clone();
+    for _ in 0..h.pop {
+        cover(top.loc);
+        top = top.below.clone().unwrap();
+    }
+    let mut la = e.lookahead.clone();
+    if let Some(tok) = &e.lookahead {
+        cover(tok.loc);
+        if h.consume {
+            la = None;
+        } else if e.err_shifts == TY_ERR_SHIFTS {
+            // Recovery just happened and this token still does not fit: discard it
+            if tok.kind == 0 {
+                return reject(&errors);
+            }
+            la = None;
+        }
+    }
+    let mut popped = false;
+    let code = loop {
+        let row = t.action[top.state];
+        if let Some(c) = t.action(top.state, 1) {
+            if c >= 0 {
+                break c as usize;
+            }
+        }
+        let red = if popped { None } else { ty_only_reduction(row) };
+        if let Some(red) = red {
+            // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
+            let mut env = e.clone();
+            env.top = top.clone();
+            match ty_reduce(&env, red) {
+                Ok(next) => top = next.top,
+                Err(err) => {
+                    let info = SyntaxError { loc: err.loc, message: err.message, expected: Rc::from(vec![]), found: String::new() };
+                    errors = Some(Rc::new(TyErrList { info, rest: errors }));
+                    for _ in 0..t.prods[red].1 {
+                        cover(top.loc);
+                        top = top.below.clone().unwrap();
+                    }
+                    popped = true;
+                }
+            }
+            continue;
+        }
+        let Some(below) = top.below.clone() else { return reject(&errors) };
+        cover(top.loc);
+        top = below;
+        popped = true;
+    };
+    let (lo, hi) = span.unwrap_or((top.loc.end, top.loc.end));
+    let mut after = e.clone();
+    after.top = Rc::new(TyFrame { state: code, value: Rc::new(h.info.clone()), loc: Loc { start: lo, end: hi }, below: Some(top) });
+    after.lookahead = la;
+    after.err_shifts = TY_ERR_SHIFTS;
+    after.errors = errors;
+    Checkpoint::Shifting { before: e.clone(), after }
+}
+
+fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
+    let t = env.tables;
+    let (lhs, n, fun) = t.prods[prod];
+    let mut vals: Vec<Value> = Vec::with_capacity(n);
+    let mut locs: Vec<Loc> = Vec::with_capacity(n);
+    let mut f = env.top.clone();
+    for _ in 0..n {
+        vals.push(f.value.clone());
+        locs.push(f.loc);
+        f = f.below.clone().unwrap();
+    }
+    vals.reverse();
+    locs.reverse();
+    let loc = if n > 0 { Loc { start: locs[0].start, end: locs[n - 1].end } } else { Loc { start: f.loc.end, end: f.loc.end } };
+    let value = fun(&vals, &locs, loc, env.externs)?;
+    let mut e = env.clone();
+    e.top = Rc::new(TyFrame { state: t.goto(f.state, lhs), value, loc, below: Some(f) });
+    Ok(e)
+}
+
+fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
+    let la = env.lookahead.as_ref().unwrap();
+    let found = if la.kind == 0 { "end of input".to_string() } else { env.tables.term_names[la.kind].to_string() };
+    let expected = env.expected_tokens();
+    let mut msg = format!("unexpected {}", found);
+    if !expected.is_empty() {
+        msg.push_str("; expected ");
+        msg.push_str(&expected.join(", "));
+    }
+    SyntaxError { loc: la.loc, message: msg, expected: Rc::from(expected), found }
+}
+
+/// Parse without recovery: stop at the first error.
+fn ty_run(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x: &dyn Externs) -> Result<Value, SyntaxError> {
+    let mut it = tokens.into_iter();
+    let mut last: Option<Token> = None;
+    let mut cp = ty_start(t, state, x);
+    loop {
+        cp = match &cp {
+            Checkpoint::InputNeeded(_) => {
+                let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+                last = Some(tok.clone());
+                if tok.kind == 1 {
+                    return Err(ty_token_error(&tok));
+                }
+                cp.offer(tok)
+            }
+            Checkpoint::HandlingError(h) => return Err(h.error.clone().unwrap_or_else(|| h.info.clone())),
+            Checkpoint::Accepted { value, .. } => return Ok(value.clone()),
+            Checkpoint::Rejected { error, .. } => return Err(error.clone()),
+            _ => cp.resume(),
+        }
+    }
+}
+
+/// Parse with error recovery.
+fn ty_run_recover(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x: &dyn Externs) -> (Option<Value>, Vec<SyntaxError>, bool) {
+    let mut it = tokens.into_iter();
+    let mut last: Option<Token> = None;
+    let mut cp = ty_start(t, state, x);
+    loop {
+        cp = match &cp {
+            Checkpoint::InputNeeded(_) => {
+                let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+                last = Some(tok.clone());
+                cp.offer(tok)
+            }
+            Checkpoint::Accepted { value, errors } => return (Some(value.clone()), errors.clone(), true),
+            Checkpoint::Rejected { errors, .. } => return (None, errors.clone(), false),
+            _ => cp.resume(),
+        }
+    }
+}
+
+// ---------------- Actions for EBNF expansions ----------------
+
+/// A list under construction: reversed linked list
+struct TyBuilder {
+    head: Value,
+    tail: Option<Rc<TyBuilder>>,
+}
+
+fn ty_m_unit(_v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(ty_unit())
+}
+
+fn ty_m_first(v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(v[0].clone())
+}
+
+fn ty_m_none<T: 'static>(_v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(Rc::new(None::<T>))
+}
+
+fn ty_m_some<T: Clone + 'static>(v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(Rc::new(Some(ty_get::<T>(&v[0]))))
+}
+
+fn ty_m_empty<T: 'static>(_v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    let l: List<T> = Rc::from(Vec::new());
+    Ok(Rc::new(l))
+}
+
+fn ty_m_nil(_v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(Rc::new(None::<Rc<TyBuilder>>))
+}
+
+fn ty_m_single(v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    Ok(Rc::new(Some(Rc::new(TyBuilder { head: v[0].clone(), tail: None }))))
+}
+
+fn ty_m_cons<const LI: usize, const EI: usize>(v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    let tail = ty_get::<Option<Rc<TyBuilder>>>(&v[LI]);
+    Ok(Rc::new(Some(Rc::new(TyBuilder { head: v[EI].clone(), tail }))))
+}
+
+fn ty_m_freeze<T: Clone + 'static>(v: &[Value], _l: &[Loc], _loc: Loc, _x: &dyn Externs) -> TyResult<Value> {
+    let mut items: Vec<T> = Vec::new();
+    let mut b = ty_get::<Option<Rc<TyBuilder>>>(&v[0]);
+    while let Some(c) = b {
+        items.push(ty_get::<T>(&c.head));
+        b = c.tail.clone();
+    }
+    items.reverse();
+    let l: List<T> = Rc::from(items);
+    Ok(Rc::new(l))
+}
+
+// ---------------- S-expressions (canonical form for cross-language tests) ----------------
+
+/// Canonical S-expression (identical across target languages). Automatic location fields are omitted.
+pub trait Sexp {
+    fn sexp(&self) -> String;
+    /// Form used at the top level: an option is shown as its value.
+    fn sexp_top(&self) -> String {
+        self.sexp()
+    }
+}
+
+/// Convert a value to its canonical S-expression.
+pub fn to_sexp<T: Sexp + ?Sized>(v: &T) -> String {
+    v.sexp_top()
+}
+
+fn ty_sexp_str(s: &str) -> String {
+    let mut b = String::from("\"");
+    for r in s.chars() {
+        match r {
+            '"' => b.push_str("\\\""),
+            '\\' => b.push_str("\\\\"),
+            '\n' => b.push_str("\\n"),
+            '\t' => b.push_str("\\t"),
+            '\r' => b.push_str("\\r"),
+            r if (r as u32) < 0x20 || r as u32 == 0x7f => b.push_str(&format!("\\u{{{:x}}}", r as u32)),
+            r => b.push(r),
+        }
+    }
+    b.push('"');
+    b
+}
+
+/// Format a float like Python's repr.
+fn ty_sexp_float(f: f64) -> String {
+    if f.is_nan() {
+        return "nan".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    let s = format!("{:e}", f);
+    let (mant, exp) = s.split_once('e').unwrap();
+    let mut exp: i32 = exp.parse().unwrap();
+    let neg = mant.starts_with('-');
+    let digits: String = mant.trim_start_matches('-').replace('.', "");
+    let out = if !(-4..16).contains(&exp) {
+        let mut m = digits[..1].to_string();
+        if digits.len() > 1 {
+            m.push('.');
+            m.push_str(&digits[1..]);
+        }
+        let sign = if exp < 0 { '-' } else { '+' };
+        exp = exp.abs();
+        format!("{}e{}{:02}", m, sign, exp)
+    } else if exp < 0 {
+        format!("0.{}{}", "0".repeat((-exp - 1) as usize), digits)
+    } else if digits.len() <= exp as usize + 1 {
+        format!("{}{}.0", digits, "0".repeat(exp as usize + 1 - digits.len()))
+    } else {
+        format!("{}.{}", &digits[..exp as usize + 1], &digits[exp as usize + 1..])
+    };
+    if neg {
+        format!("-{}", out)
+    } else {
+        out
+    }
+}
+
+fn ty_sexp_node(name: &str, parts: &[String]) -> String {
+    if parts.is_empty() {
+        name.to_string()
+    } else {
+        format!("({} {})", name, parts.join(" "))
+    }
+}
+
+fn ty_sexp_record(name: &str, parts: &[String]) -> String {
+    if parts.is_empty() {
+        format!("{{{}}}", name)
+    } else {
+        format!("{{{} {}}}", name, parts.join(" "))
+    }
+}
+
+impl Sexp for i64 {
+    fn sexp(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl Sexp for f64 {
+    fn sexp(&self) -> String {
+        ty_sexp_float(*self)
+    }
+}
+
+impl Sexp for bool {
+    fn sexp(&self) -> String {
+        if *self { "true" } else { "false" }.into()
+    }
+}
+
+impl Sexp for String {
+    fn sexp(&self) -> String {
+        ty_sexp_str(self)
+    }
+}
+
+impl Sexp for () {
+    fn sexp(&self) -> String {
+        "()".into()
+    }
+}
+
+impl Sexp for Loc {
+    fn sexp(&self) -> String {
+        format!("@{}:{}-{}:{}", self.start.line, self.start.col, self.end.line, self.end.col)
+    }
+}
+
+impl<T: Sexp> Sexp for Rc<[T]> {
+    fn sexp(&self) -> String {
+        format!("[{}]", self.iter().map(|x| x.sexp()).collect::<Vec<_>>().join(" "))
+    }
+}
+
+impl<T: Sexp> Sexp for Option<T> {
+    fn sexp(&self) -> String {
+        match self {
+            None => "None".into(),
+            Some(x) => format!("(Some {})", x.sexp()),
+        }
+    }
+    fn sexp_top(&self) -> String {
+        match self {
+            None => "None".into(),
+            Some(x) => x.sexp(),
+        }
+    }
+}
+
+macro_rules! ty_sexp_tuple {
+    ($($t:ident $i:tt),+) => {
+        impl<$($t: Sexp),+> Sexp for ($($t,)+) {
+            fn sexp(&self) -> String {
+                let parts: Vec<String> = vec![$(self.$i.sexp()),+];
+                format!("#({})", parts.join(" "))
+            }
+        }
+    };
+}
+ty_sexp_tuple!(A 0, B 1);
+ty_sexp_tuple!(A 0, B 1, C 2);
+ty_sexp_tuple!(A 0, B 1, C 2, D 3);
+ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4);
+ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
+ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+
+impl Sexp for SyntaxError {
+    fn sexp(&self) -> String {
+        ty_sexp_record(
+            "SyntaxError",
+            &[
+                format!(":loc {}", self.loc.sexp()),
+                format!(":message {}", self.message.sexp()),
+                format!(":expected {}", self.expected.sexp()),
+                format!(":found {}", self.found.sexp()),
+            ],
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// end of polyacc runtime
+// ---------------------------------------------------------------------------
