@@ -1,7 +1,7 @@
 # polyacc design document (v0.3)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M2 done** (spec checking, lexer DFA, LALR(1), Python code generation, yacc-style error recovery, inspection API). See §11.
+> Status: **M3 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python and Go** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
@@ -218,7 +218,7 @@ ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
 
 ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
 
-**As of M1**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python emitter lifts statements directly from the typed actions. It will become a shared pass in M3 / M4 when Go and C are added.
+**As of M3**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python and Go emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). A shared pass is planned for M4, when C and Rust are added.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
@@ -237,10 +237,13 @@ Grammar IR essentials:
 | `Bool` | `bool` | `bool` | `bool` | `bool` |
 | `String` | `str` | `string` | `TyStr {const char*; size_t}` (arena) | `String` |
 | `[T]` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` | `Vec<T>` |
-| `Maybe T` | `T \| None` | nil for pointer types, `*T` for value types | `T*` (NULL) or `{bool has; T val;}` | `Option<T>` |
-| enum | `enum.Enum` | `type Binop int` + `const` | `enum` | `#[derive(Copy, Eq, ..)] enum` |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + structs | `struct { tag; loc; union {...} }` | `enum` (`Box` where recursive) |
-| record | `@dataclass(frozen=True, slots=True)` | `struct` | `struct` | `struct` |
+| `Maybe T` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T*` (NULL) or `{bool has; T val;}` | `Option<T>` |
+| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct` | `(A, B)` |
+| `()` | `tuple[()]` | `struct{}` | — | `()` |
+| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `enum` | `#[derive(Copy, Eq, ..)] enum` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | `struct { tag; loc; union {...} }` | `enum` (`Box` where recursive) |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | `struct` | `struct` |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | | |
 | `Loc` | `Loc` (NamedTuple) | `Loc` struct | `Loc` struct | `Loc` (`Copy`) |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
@@ -257,8 +260,20 @@ class Binop(Expr):
 
 ```go
 // Go
-type Binop struct { Op BinopKind; Lhs Expr; Rhs Expr; L Loc }
-func (*Binop) isExpr() {}
+type Expr interface {
+	tyTag() int
+	Location() Loc
+}
+
+type Binop struct {
+	Op  BinopKind
+	Lhs Expr
+	Rhs Expr
+	L   Loc // automatic location (not compared by ToSexp)
+}
+
+func (*Binop) tyTag() int         { return 3 }
+func (n *Binop) Location() Loc    { return n.L }
 ```
 
 ```c
@@ -340,7 +355,32 @@ class FrozenList(Sequence[T]):
 - `Maybe (Maybe T)` cannot be represented in Python, so generation reports an error.
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
 
-### 6.4 Parser runtime (all languages)
+### 6.4 Go output (implemented in M3)
+
+`polyacc build calc.polyacc --target go -o out/calc` writes a single file `out/calc/calc.go`: `package calc`, standard library only, Go 1.21+ (generics). The output passes `go vet`; when `gofmt` is on the `PATH` the CLI also formats it.
+
+| Public name | Purpose |
+|---|---|
+| `Parse<Start>(text[, x]) (T, error)` | Parse the whole input; stops at the first error (`error` is a `*SyntaxError`) |
+| `Parse<Start>Tokens(tokens []Token[, x]) (T, error)` | Parse a token sequence produced by an external lexer |
+| `TryParse<Start>(text[, x]) ParseResult[T]` / `TryParse<Start>Tokens(...)` | Parse with error recovery (§7.2) |
+| `ParseResult[T]` | `Value T`, `Errors []*SyntaxError`, `Accepted bool`, `OK()` |
+| `Tokenize(text[, x]) []Token` | Run the generated lexer; the last token is EOF |
+| `Start<Start>([x]) *InputNeeded` | Entry point of the checkpoint API (§8) |
+| `ToSexp(v any) string` | Canonical S-expression, identical to the Python backend's `to_sexp` |
+| `TokEOF`, `TokERROR`, `TokNUM`, `TokPLUS`, ... | Terminal numbers (`Token.Kind`) |
+| `Externs` | Interface of the `extern` declarations (methods are capitalized: `hex` → `Hex`). An implementation may panic with `*ActionError` to report an error at the current rule |
+| `Pos`, `Loc`, `Token`, `SyntaxError`, `Env`, `Element`, `Item`, `Checkpoint` and its cases | Runtime |
+
+- Naming: type and constructor names keep their spelling; on a clash the later name gets `_` (calc's constructor `Binop` becomes `Binop_`, as in Python). Record fields and constructor labels are CamelCase; positional arguments are `F0`, `F1`, ...
+- Every constructor struct has `Location() Loc`. It returns the automatic field `L`, or the user's own `loc : loc` field when there is one.
+- `case` compiles to tag tests (`v.tyTag() == k`) and type assertions. `if`, `case` and calls become statements that assign temporaries, since Go has no conditional expressions.
+- Action errors and failing conversions panic with an internal error value that the runtime recovers. User code never sees the panic: it becomes a `SyntaxError` and enters recovery exactly as in Python.
+- Lists are slices and are treated as immutable: `:` and `++` copy.
+- The runtime lives in `src/backend/go/runtime.go` and is embedded verbatim. All internal names start with `ty`, so they cannot clash with generated names.
+- Messages are byte-identical to Python's, including Python-style `repr` quoting in lexer and `readInt` messages and Python's float formatting in `ToSexp`.
+
+### 6.5 Parser runtime (all languages)
 
 Each target embeds a **dependency-free runtime** in the generated output.
 
@@ -456,7 +496,7 @@ production_rhs / production_lhs / symbol_name
   - Python: a `Literal`-typed tag and the value
   - C: a tag and a `union`
 - For this the Core IR keeps the kernel items of each state and the type of each symbol (§5).
-- **Python (M2)** implements: `env.acceptable(kind)`, `env.expected_tokens()`, `env.top() -> Element | None`, `env.pop() -> Env | None`, `env.stack() -> list[Element]` (bottom to top), `env.items(state=None) -> list[Item]` (kernel items; `str(item)` prints `expr -> "(" . expr ")"`), `env.errors`. `Element` is `(state, symbol, value, loc)`; `symbol` is the display name of the grammar symbol, including helper symbols created by EBNF expansion (e.g. `list_rev(stmt)`). Values are untyped (`object`); typed symbol kinds come with the Go / Rust backends.
+- **Python (M2) and Go (M3)** implement: `env.acceptable(kind)`, `env.expected_tokens()`, `env.top() -> Element | None`, `env.pop() -> Env | None`, `env.stack() -> list[Element]` (bottom to top), `env.items(state=None) -> list[Item]` (kernel items; `str(item)` prints `expr -> "(" . expr ")"`), `env.errors` (Go: `Acceptable`, `ExpectedTokens`, `Top`, `Pop`, `Stack`, `Items(-1)`, `Errors`). `Element` is `(state, symbol, value, loc)`; `symbol` is the display name of the grammar symbol, including helper symbols created by EBNF expansion (e.g. `list_rev(stmt)`). Values are untyped (`object`); typed symbol kinds come with the Go / Rust backends.
 
 ### 8.3 Example (Python, current API)
 
@@ -500,22 +540,28 @@ polyacc/
       mod.rs              naming shared by all languages (TokenKind names, ...)
       python/mod.rs       Python emitter
       python/runtime.py   Python runtime (embedded in the output)
+      go/mod.rs           Go emitter
+      go/runtime.go       Go runtime (embedded in the output)
     main.rs               CLI: check / dump / lex / states / build
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover)
+  tests/cross.rs          cross-language conformance (Python vs Go) and Go API tests (go test)
+  tests/cross/*.inputs    hand-written inputs for the conformance tests
+  tests/go/               Go test files
 ```
 
-Currently a single crate. It will be split into `polyacc-core` and `polyacc-backend-*` once there are two or more backends (M3). No external crates are used.
+Still a single crate with no external crates. Splitting it into `polyacc-core` and `polyacc-backend-*` is deferred until the crate gets hard to navigate.
 
 ## 10. Testing strategy
 
 - Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
 - UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
-- Cross-language conformance tests (from M3):
+- Cross-language conformance tests (implemented in M3 for Python and Go, `tests/cross.rs`):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
-  2. The same inputs are parsed in all four languages; S-expressions, error lists and recovered ASTs must match exactly.
-  3. Inputs are random sentences generated from the grammar, plus corrupted variants (for error recovery).
+  2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery.
+  4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `gcc -Wall -Wextra -Werror`, `cargo clippy -D warnings`
 
 ## 11. Milestones
@@ -525,7 +571,7 @@ Currently a single crate. It will be split into `polyacc-core` and `polyacc-back
 | **M0** | `.polyacc` syntax, type checking, exhaustiveness, grammar checks, **lexer DFA**, typing of `error`, CLI (`check` / `dump` / `lex`) | **done** |
 | **M1** | EBNF expansion, LALR(1), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
-| M3 | **Go** backend, cross-language tests | |
+| **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | M4 | **C** backend (arena) and **Rust** backend | |
 | M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |
 
@@ -534,5 +580,4 @@ Currently a single crate. It will be split into `polyacc-core` and `polyacc-back
 1. **Arithmetic in the action language**: not included yet (`+` etc. would be confusing next to grammar literals). If needed, add built-ins such as `int_add` or real operators.
 2. **LALR(1) vs. IELR / canonical LR(1)**: start with LALR(1) and invest in conflict reporting.
 3. **Node identity**: should AST nodes get unique IDs (to use as dictionary keys in later analyses)?
-4. **Go options**: pointers, or an `Option[T]` in the runtime?
-5. **Tool name**: polyacc is a working name.
+4. ~~**Go options**: pointers, or an `Option[T]` in the runtime?~~ Decided in M3: nil for variants and records, `*T` otherwise.

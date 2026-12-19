@@ -1,0 +1,18 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+1
+1 + 2 * 3
+-x * (y - 3) / 4
+let x = 1 in x + 2
+if a then b else if c then d
+def f(a, b) = a + b; def g() = f(1, 2); g()
+f()
+f(1, g(2, 3), -4)
+1 +
+1 + * 2
+)
+let in
+1\n+\n# comment\n2
+@
+99999999999999999999
+x ↑ y
+"é" + 1

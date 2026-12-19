@@ -1,0 +1,1197 @@
+//! Go backend: generates a single Go file (one package) with the types, lexer, parser tables,
+//! runtime and the public API (`Parse<Start>`, `TryParse<Start>`, `Start<Start>`, `Tokenize`, `ToSexp`).
+
+use super::{camel_case, terminal_idents, OutputFile};
+use crate::ast::BinOp;
+use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
+use crate::elab::{Checked, Convert, LexTarget};
+use crate::grammar::lalr::{Action, Tables};
+use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, FIRST_TOKEN};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
+
+const RUNTIME: &str = include_str!("runtime.go");
+
+const KEYWORDS: &[&str] = &[
+    "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for", "func", "go", "goto", "if",
+    "import", "interface", "map", "package", "range", "return", "select", "struct", "switch", "type", "var",
+];
+
+/// Predeclared identifiers, imported packages and the runtime's names.
+const RESERVED: &[&str] = &[
+    "any", "bool", "byte", "comparable", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16", "int32",
+    "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "true", "false", "iota", "nil", "append",
+    "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print", "println",
+    "real", "recover", "math", "sort", "strconv", "strings", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
+    "ParseResult", "Token", "ActionError", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
+    "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_",
+];
+
+/// Constructs that cannot be represented in Go.
+pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
+    fn nested_option(t: &Ty) -> bool {
+        match t {
+            Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
+            Ty::List(x) => nested_option(x),
+            Ty::Tuple(ts) => ts.iter().any(nested_option),
+            _ => false,
+        }
+    }
+    let mut tys: Vec<(String, Ty)> = Vec::new();
+    for d in &c.types.decls {
+        match &d.kind {
+            TypeKind::Variant(cs) => {
+                for ct in cs {
+                    for t in ct.payload.tys() {
+                        tys.push((format!("constructor `{}`", ct.name), t));
+                    }
+                }
+            }
+            TypeKind::Record(fs) => {
+                for f in fs {
+                    tys.push((format!("field `{}.{}`", d.name, f.name), f.ty.clone()));
+                }
+            }
+            TypeKind::Pending => {}
+        }
+    }
+    for n in &g.nonterms {
+        tys.push((format!("`{}`", n.name), n.ty.clone()));
+    }
+    tys.into_iter()
+        .filter(|(_, t)| nested_option(t))
+        .map(|(w, t)| format!("{} has type `{}`; nested options are not supported by the Go backend", w, c.types.show(&t)))
+        .collect()
+}
+
+pub fn generate(c: &Checked, g: &Grammar, t: &Tables) -> OutputFile {
+    let names = Names::new(c, g);
+    let mut e = Emitter { c, g, t, n: &names, out: String::new(), tuples: BTreeSet::new() };
+    e.emit_all();
+    OutputFile { path: format!("{}.go", package_name(&c.name)), contents: e.out }
+}
+
+pub fn package_name(grammar: &str) -> String {
+    let s: String = grammar.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+    if s.is_empty() || s.chars().next().unwrap().is_ascii_digit() || KEYWORDS.contains(&s.as_str()) {
+        format!("p{}", s)
+    } else {
+        s
+    }
+}
+
+// ---------------- Names ----------------
+
+struct Names {
+    /// TypeId -> Go type name (declared name, without `*`)
+    ty: Vec<String>,
+    /// (TypeId, constructor) -> struct name (variants) or constant name (enums)
+    ctor: HashMap<(TypeId, usize), String>,
+    term: Vec<String>,
+    syntax_error: TypeId,
+    kinds: Vec<Kind>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Enum,
+    Variant,
+    Record,
+    SyntaxError,
+    Pending,
+}
+
+impl Names {
+    fn new(c: &Checked, g: &Grammar) -> Names {
+        let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+        let mut claim = |base: String| {
+            let mut cand = base.clone();
+            while taken.contains(&cand) || cand.starts_with("ty") || cand.starts_with("Tok") {
+                cand.push('_');
+            }
+            taken.insert(cand.clone());
+            cand
+        };
+        let mut ty = Vec::new();
+        let mut kinds = Vec::new();
+        for (i, d) in c.types.decls.iter().enumerate() {
+            if TypeId(i as u32) == c.syntax_error_type {
+                ty.push("SyntaxError".to_string());
+                kinds.push(Kind::SyntaxError);
+                continue;
+            }
+            kinds.push(match &d.kind {
+                TypeKind::Variant(_) if d.is_enum() => Kind::Enum,
+                TypeKind::Variant(_) => Kind::Variant,
+                TypeKind::Record(_) => Kind::Record,
+                TypeKind::Pending => Kind::Pending,
+            });
+            ty.push(claim(camel_case(&d.name)));
+        }
+        let mut ctor = HashMap::new();
+        for (i, d) in c.types.decls.iter().enumerate() {
+            if let TypeKind::Variant(cs) = &d.kind {
+                for (k, ct) in cs.iter().enumerate() {
+                    ctor.insert((TypeId(i as u32), k), claim(ct.name.clone()));
+                }
+            }
+        }
+        let term = terminal_idents(g, c).into_iter().map(|t| format!("Tok{}", t)).collect();
+        Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds }
+    }
+
+    fn kind(&self, id: TypeId) -> Kind {
+        self.kinds[id.0 as usize]
+    }
+
+    /// Exported field name.
+    fn field(name: &str) -> String {
+        let f = camel_case(name);
+        let f = if f.is_empty() { "F".to_string() } else { f };
+        if f == "L" || f == "Location" {
+            format!("{}_", f)
+        } else {
+            f
+        }
+    }
+
+    fn ctor_fields(c: &Checked, ty: TypeId, k: usize) -> Vec<String> {
+        match &c.types.ctor(ty, k).payload {
+            Payload::None => vec![],
+            Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("F{}", i)).collect(),
+            Payload::Record(fs) => fs.iter().map(|f| Self::field(&f.name)).collect(),
+        }
+    }
+
+    /// The location of a constructor: Err(user field) if it has `loc :: Loc`, Ok(auto field) otherwise.
+    fn ctor_loc(c: &Checked, ty: TypeId, k: usize) -> Result<String, String> {
+        if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
+            if let Some(f) = fs.iter().find(|f| f.name == "loc" && f.ty == Ty::Loc) {
+                return Err(Self::field(&f.name));
+            }
+        }
+        Ok("L".into())
+    }
+
+    fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
+        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+    }
+
+    /// Whether values of this type can be nil (options of them need no extra pointer).
+    fn nilable(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Named(id) => matches!(self.kind(*id), Kind::Variant | Kind::Record | Kind::SyntaxError),
+            _ => false,
+        }
+    }
+
+    fn go(&self, t: &Ty) -> String {
+        match t {
+            Ty::Int => "int64".into(),
+            Ty::Float => "float64".into(),
+            Ty::Bool => "bool".into(),
+            Ty::String => "string".into(),
+            Ty::Loc => "Loc".into(),
+            Ty::Unit => "struct{}".into(),
+            Ty::Named(id) => match self.kind(*id) {
+                Kind::Record | Kind::SyntaxError => format!("*{}", self.ty[id.0 as usize]),
+                _ => self.ty[id.0 as usize].clone(),
+            },
+            Ty::List(x) => format!("[]{}", self.go(x)),
+            Ty::Option(x) => {
+                if self.nilable(x) {
+                    self.go(x)
+                } else {
+                    format!("*{}", self.go(x))
+                }
+            }
+            Ty::Tuple(ts) => format!("Tuple{}[{}]", ts.len(), ts.iter().map(|t| self.go(t)).collect::<Vec<_>>().join(", ")),
+            Ty::Var(_) | Ty::Error => "any".into(),
+        }
+    }
+}
+
+pub fn go_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for ch in s.chars() {
+        match ch {
+            '\\' => o.push_str("\\\\"),
+            '"' => o.push_str("\\\""),
+            '\n' => o.push_str("\\n"),
+            '\t' => o.push_str("\\t"),
+            '\r' => o.push_str("\\r"),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                let _ = write!(o, "\\x{:02x}", c as u32);
+            }
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+fn go_float(f: f64) -> String {
+    if f.is_nan() {
+        return "math.NaN()".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { "math.Inf(1)".into() } else { "math.Inf(-1)".into() };
+    }
+    let s = format!("{:?}", f);
+    if s.contains('.') || s.contains('e') {
+        s
+    } else {
+        format!("{}.0", s)
+    }
+}
+
+fn is_simple(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Collect the tuple arities used by a type.
+fn tuple_arities(t: &Ty, out: &mut BTreeSet<usize>) {
+    match t {
+        Ty::Tuple(ts) => {
+            out.insert(ts.len());
+            ts.iter().for_each(|t| tuple_arities(t, out));
+        }
+        Ty::List(x) | Ty::Option(x) => tuple_arities(x, out),
+        _ => {}
+    }
+}
+
+fn expr_tuple_arities(e: &TExpr, out: &mut BTreeSet<usize>) {
+    tuple_arities(&e.ty, out);
+    let mut sub = |x: &TExpr| expr_tuple_arities(x, out);
+    match &e.kind {
+        TExprKind::Ctor { args, .. } => args.iter().for_each(sub),
+        TExprKind::Record { fields, .. } => fields.iter().for_each(sub),
+        TExprKind::Field { expr, .. } => sub(expr),
+        TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => es.iter().for_each(sub),
+        TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => {
+            sub(a);
+            sub(b);
+        }
+        TExprKind::Some(a) | TExprKind::Not(a) => sub(a),
+        TExprKind::If(a, b, c) => {
+            sub(a);
+            sub(b);
+            sub(c);
+        }
+        TExprKind::Match(s, arms) => {
+            sub(s);
+            arms.iter().for_each(|(_, b)| expr_tuple_arities(b, out));
+        }
+        _ => {}
+    }
+}
+
+// ---------------- Whole file ----------------
+
+struct Emitter<'a> {
+    c: &'a Checked,
+    g: &'a Grammar,
+    t: &'a Tables,
+    n: &'a Names,
+    out: String,
+    tuples: BTreeSet<usize>,
+}
+
+impl<'a> Emitter<'a> {
+    fn line(&mut self, s: impl AsRef<str>) {
+        self.out.push_str(s.as_ref());
+        self.out.push('\n');
+    }
+
+    fn emit_all(&mut self) {
+        let c = self.c;
+        self.line(format!("// Package {} is the {} parser. Generated by polyacc; do not edit.", package_name(&c.name), c.name));
+        self.line(format!("package {}", package_name(&c.name)));
+        self.line("");
+        self.line("import (");
+        for imp in ["math", "sort", "strconv", "strings", "unicode/utf8"] {
+            self.line(format!("\t{}", go_str(imp)));
+        }
+        self.line(")");
+        self.line("");
+        self.out.push_str(RUNTIME);
+        self.line("");
+        self.collect_tuples();
+        self.token_kinds();
+        self.tuple_types();
+        self.types();
+        self.externs();
+        self.actions_and_tables();
+        self.lexer();
+        self.sexp();
+        self.api();
+    }
+
+    fn collect_tuples(&mut self) {
+        let mut out = BTreeSet::new();
+        for d in &self.c.types.decls {
+            match &d.kind {
+                TypeKind::Variant(cs) => cs.iter().flat_map(|ct| ct.payload.tys()).for_each(|t| tuple_arities(&t, &mut out)),
+                TypeKind::Record(fs) => fs.iter().for_each(|f| tuple_arities(&f.ty, &mut out)),
+                TypeKind::Pending => {}
+            }
+        }
+        for nt in &self.g.nonterms {
+            tuple_arities(&nt.ty, &mut out);
+        }
+        for r in &self.c.rules {
+            for a in &r.alts {
+                expr_tuple_arities(&a.action, &mut out);
+                for it in &a.items {
+                    tuple_arities(&it.ty, &mut out);
+                }
+            }
+        }
+        for x in &self.c.externs {
+            x.params.iter().chain(std::iter::once(&x.ret)).for_each(|t| tuple_arities(t, &mut out));
+        }
+        self.tuples = out;
+    }
+
+    fn token_kinds(&mut self) {
+        self.line("// Token kinds (Token.Kind).");
+        self.line("const (");
+        for (i, name) in self.n.term.clone().iter().enumerate() {
+            let disp = &self.g.terminals[i].name;
+            self.line(format!("\t{} = {} // {}", name, i, disp));
+        }
+        self.line(")");
+        self.line("");
+    }
+
+    fn tuple_types(&mut self) {
+        for &n in &self.tuples.clone() {
+            let params: Vec<String> = (0..n).map(|i| format!("A{}", i)).collect();
+            self.line(format!("// Tuple{} is an immutable {}-tuple.", n, n));
+            self.line(format!("type Tuple{}[{} any] struct {{", n, params.join(", ")));
+            for (i, p) in params.iter().enumerate() {
+                self.line(format!("\tF{} {}", i, p));
+            }
+            self.line("}");
+            self.line("");
+        }
+    }
+
+    fn types(&mut self) {
+        let c = self.c;
+        for (i, d) in c.types.decls.iter().enumerate() {
+            let id = TypeId(i as u32);
+            if id == c.syntax_error_type {
+                continue;
+            }
+            let name = self.n.ty[i].clone();
+            match &d.kind {
+                TypeKind::Variant(cs) if d.is_enum() => {
+                    self.line(format!("// {} is the enum `{}`.", name, d.name));
+                    self.line(format!("type {} int", name));
+                    self.line("");
+                    self.line("const (");
+                    for k in 0..cs.len() {
+                        let cn = &self.n.ctor[&(id, k)];
+                        if k == 0 {
+                            self.line(format!("\t{} {} = iota", cn, name));
+                        } else {
+                            self.line(format!("\t{}", cn));
+                        }
+                    }
+                    self.line(")");
+                    self.line("");
+                    self.line(format!("func (v {}) String() string {{", name));
+                    self.line("\tswitch v {");
+                    for (k, ct) in cs.iter().enumerate() {
+                        self.line(format!("\tcase {}:", self.n.ctor[&(id, k)]));
+                        self.line(format!("\t\treturn {}", go_str(&ct.name)));
+                    }
+                    self.line("\t}");
+                    self.line(format!("\treturn \"{}(\" + strconv.Itoa(int(v)) + \")\"", name));
+                    self.line("}");
+                    self.line("");
+                }
+                TypeKind::Variant(cs) => {
+                    self.line(format!("// {} is the variant type `{}`: one of {}.", name, d.name, {
+                        let v: Vec<String> = (0..cs.len()).map(|k| format!("*{}", self.n.ctor[&(id, k)])).collect();
+                        v.join(", ")
+                    }));
+                    self.line(format!("type {} interface {{", name));
+                    self.line("\ttyTag() int");
+                    self.line("\t// Location is the source range the node was built from.");
+                    self.line("\tLocation() Loc");
+                    self.line("}");
+                    self.line("");
+                    for (k, ct) in cs.iter().enumerate() {
+                        let cn = self.n.ctor[&(id, k)].clone();
+                        self.line(format!("// {} is the constructor `{}` of `{}`.", cn, ct.name, d.name));
+                        self.line(format!("type {} struct {{", cn));
+                        let fields = Names::ctor_fields(c, id, k);
+                        for (f, ty) in fields.iter().zip(ct.payload.tys()) {
+                            self.line(format!("\t{} {}", f, self.n.go(&ty)));
+                        }
+                        let loc = Names::ctor_loc(c, id, k);
+                        if let Ok(lf) = &loc {
+                            self.line(format!("\t{} Loc // automatic location (not compared by ToSexp)", lf));
+                        }
+                        self.line("}");
+                        self.line("");
+                        self.line(format!("func (*{}) tyTag() int {{ return {} }}", cn, k));
+                        let lf = match loc {
+                            Ok(f) | Err(f) => f,
+                        };
+                        self.line(format!("func (n *{}) Location() Loc {{ return n.{} }}", cn, lf));
+                        self.line("");
+                    }
+                }
+                TypeKind::Record(fs) => {
+                    self.line(format!("// {} is the record type `{}` (used as *{}).", name, d.name, name));
+                    self.line(format!("type {} struct {{", name));
+                    for (f, fd) in Names::record_fields(c, id).iter().zip(fs) {
+                        self.line(format!("\t{} {}", f, self.n.go(&fd.ty)));
+                    }
+                    self.line("}");
+                    self.line("");
+                }
+                TypeKind::Pending => {}
+            }
+        }
+    }
+
+    fn externs(&mut self) {
+        let c = self.c;
+        if c.externs.is_empty() {
+            self.line("// Externs is empty: the grammar declares no extern functions.");
+            self.line("type Externs interface{}");
+            self.line("");
+            return;
+        }
+        self.line("// Externs are the extern functions declared in the grammar. Implementations may panic");
+        self.line("// with *ActionError to report an error at the rule being reduced.");
+        self.line("type Externs interface {");
+        for x in &c.externs {
+            let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!("a{} {}", i, self.n.go(t))).collect();
+            self.line(format!("\t{}({}) {}", Names::field(&x.name), ps.join(", "), self.n.go(&x.ret)));
+        }
+        self.line("}");
+        self.line("");
+    }
+
+    fn actions_and_tables(&mut self) {
+        let mut fns = Vec::new();
+        for p in 0..self.g.prods.len() {
+            fns.push(self.production_fn(p));
+        }
+        let g = self.g;
+        let t = self.t;
+        self.line("var tyTables = &tyParseTables{");
+        self.line("\taction: []map[int]int{");
+        for row in &t.action {
+            let cells: Vec<String> = row
+                .iter()
+                .map(|(term, a)| {
+                    let code = match a {
+                        Action::Shift(s) => *s as i64,
+                        Action::Accept => -1,
+                        Action::Reduce(p) => -(*p as i64) - 2,
+                    };
+                    format!("{}: {}", term, code)
+                })
+                .collect();
+            self.line(format!("\t\t{{{}}},", cells.join(", ")));
+        }
+        self.line("\t},");
+        self.line("\tgotoTab: []map[int]int{");
+        for row in &t.goto {
+            let cells: Vec<String> = row.iter().map(|(n, s)| format!("{}: {}", n, s)).collect();
+            self.line(format!("\t\t{{{}}},", cells.join(", ")));
+        }
+        self.line("\t},");
+        self.line("\tprods: []tyProd{");
+        for (p, f) in fns.iter().enumerate() {
+            let pr = &g.prods[p];
+            self.line(format!("\t\t{{{}, {}, {}}}, // {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
+        }
+        self.line("\t},");
+        let names: Vec<String> =
+            (0..g.terminals.len()).map(|i| if i == 0 { go_str("end of input") } else { go_str(&g.terminals[i].name) }).collect();
+        self.line(format!("\ttermNames: []string{{{}}},", names.join(", ")));
+        let state_syms: Vec<String> = t
+            .states
+            .iter()
+            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
+                Some(&(p, d)) => go_str(g.sym_name(g.prods[p].rhs[d - 1])),
+                None => go_str(""),
+            })
+            .collect();
+        self.line(format!("\tstateSymbols: []string{{{}}},", state_syms.join(", ")));
+        self.line("\tstateItems: [][][2]int{");
+        for st in &t.states {
+            let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("{{{}, {}}}", p, d)).collect();
+            self.line(format!("\t\t{{{}}},", its.join(", ")));
+        }
+        self.line("\t},");
+        let lhs: Vec<String> = g.prods.iter().map(|pr| go_str(&g.nonterms[pr.lhs].name)).collect();
+        self.line(format!("\tprodLhs: []string{{{}}},", lhs.join(", ")));
+        self.line("\tprodRhs: [][]string{");
+        for pr in &g.prods {
+            let rhs: Vec<String> = pr.rhs.iter().map(|&x| go_str(g.sym_name(x))).collect();
+            self.line(format!("\t\t{{{}}},", rhs.join(", ")));
+        }
+        self.line("\t},");
+        self.line("}");
+        self.line("");
+    }
+
+    /// Emit the action function for a production and return the expression to put in the table.
+    fn production_fn(&mut self, p: usize) -> String {
+        let pr = &self.g.prods[p];
+        let lhs_ty = &self.g.nonterms[pr.lhs].ty;
+        let elem = |t: &Ty| match t {
+            Ty::List(x) | Ty::Option(x) => (**x).clone(),
+            _ => unreachable!("macro nonterminal of unexpected type"),
+        };
+        match &pr.action {
+            ProdAction::Accept | ProdAction::OptNone | ProdAction::BuilderNil => "tyMNone".into(),
+            ProdAction::Identity => "tyMFirst".into(),
+            ProdAction::OptSome => {
+                let x = elem(lhs_ty);
+                if self.n.nilable(&x) {
+                    "tyMFirst".into()
+                } else {
+                    format!("tyMSome[{}]", self.n.go(&x))
+                }
+            }
+            ProdAction::ListEmpty => format!("tyMEmpty[{}]", self.n.go(&elem(lhs_ty))),
+            ProdAction::ListFreeze => format!("tyMFreeze[{}]", self.n.go(&elem(lhs_ty))),
+            ProdAction::BuilderSingle => "tyMSingle".into(),
+            ProdAction::BuilderCons { list, elem } => format!("tyMCons({}, {})", list, elem),
+            ProdAction::User(ua) => {
+                let name = format!("tyA{}", p);
+                let mut f = FnGen::new(self.c, self.n);
+                let r = f.user_action(ua, "loc_".into());
+                let _ = writeln!(self.out, "// {}", self.g.show_prod(p, None));
+                let _ = writeln!(self.out, "func {}(v_ []any, l_ []Loc, loc_ Loc, x_ Externs) any {{", name);
+                for l in &f.lines {
+                    self.out.push_str(l);
+                    self.out.push('\n');
+                }
+                let _ = writeln!(self.out, "\treturn {}", r);
+                self.line("}");
+                self.line("");
+                name
+            }
+        }
+    }
+
+    fn lexer(&mut self) {
+        let Some(l) = &self.c.lexer else { return };
+        let d = &l.dfa;
+        let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
+        let mut trans = Vec::new();
+        for row in &d.trans {
+            for t in row {
+                trans.push(t.map(|t| t as i64).unwrap_or(-1).to_string());
+            }
+        }
+        let accept: Vec<String> = d
+            .accept
+            .iter()
+            .map(|a| match a.map(|p| l.targets[p]) {
+                None => "-1".to_string(),
+                Some(LexTarget::Skip(_)) => "-2".to_string(),
+                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
+            })
+            .collect();
+        self.line("var tyLexer = &tyLexTables{");
+        self.line(format!("\tbyteClass: []uint16{{{}}},", classes.join(", ")));
+        self.line(format!("\tnumClasses: {},", d.num_classes));
+        self.line(format!("\ttrans: []int32{{{}}},", trans.join(", ")));
+        self.line(format!("\taccept: []int32{{{}}},", accept.join(", ")));
+        self.line("\tconvert: map[int]tyConverter{");
+        for (k, tok) in self.c.tokens.iter().enumerate() {
+            let body = match tok.convert {
+                None => continue,
+                Some(Convert::Identity) => "return s".to_string(),
+                Some(Convert::Builtin(Builtin::IntOfString)) => "return tyIntOfString(s, l)".to_string(),
+                Some(Convert::Builtin(Builtin::FloatOfString)) => "return tyFloatOfString(s, l)".to_string(),
+                Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Extern(i)) => format!("return x.{}(s)", Names::field(&self.c.externs[i].name)),
+            };
+            self.line(format!("\t\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));
+        }
+        self.line("\t},");
+        self.line("}");
+        self.line("");
+    }
+
+    // ---------------- S-expressions ----------------
+
+    /// Go expression computing the S-expression of `acc` (of type `t`). `depth` keeps closure parameters distinct.
+    fn sx(&self, t: &Ty, acc: &str, depth: usize) -> String {
+        match t {
+            Ty::Int => format!("tyStringOfInt({})", acc),
+            Ty::Float => format!("tySexpFloat({})", acc),
+            Ty::Bool => format!("tySexpBool({})", acc),
+            Ty::String => format!("tySexpStr({})", acc),
+            Ty::Unit => "\"()\"".into(),
+            Ty::Loc => format!("tySexpLoc({})", acc),
+            Ty::Named(id) if *id == self.n.syntax_error => format!("tySexpSyntaxError({})", acc),
+            Ty::Named(id) => format!("tySexpT{}({})", id.0, acc),
+            Ty::List(x) => {
+                let p = format!("e{}", depth);
+                format!("tySexpList({}, func({} {}) string {{ return {} }})", acc, p, self.n.go(x), self.sx(x, &p, depth + 1))
+            }
+            Ty::Option(x) => {
+                if self.n.nilable(x) {
+                    format!(
+                        "func() string {{ if {} == nil {{ return \"None\" }}; return \"(Some \" + {} + \")\" }}()",
+                        acc,
+                        self.sx(x, acc, depth + 1)
+                    )
+                } else {
+                    let p = format!("e{}", depth);
+                    format!("tySexpOptPtr({}, func({} {}) string {{ return {} }})", acc, p, self.n.go(x), self.sx(x, &p, depth + 1))
+                }
+            }
+            Ty::Tuple(ts) => {
+                let parts: Vec<String> =
+                    ts.iter().enumerate().map(|(i, t)| self.sx(t, &format!("{}.F{}", acc, i), depth + 1)).collect();
+                format!("\"#(\" + {} + \")\"", parts.join(" + \" \" + "))
+            }
+            Ty::Var(_) | Ty::Error => "\"?\"".into(),
+        }
+    }
+
+    fn sexp(&mut self) {
+        let c = self.c;
+        for (i, d) in c.types.decls.iter().enumerate() {
+            let id = TypeId(i as u32);
+            if id == c.syntax_error_type {
+                continue;
+            }
+            let ty = Ty::Named(id);
+            match &d.kind {
+                TypeKind::Variant(cs) if d.is_enum() => {
+                    self.line(format!("func tySexpT{}(v {}) string {{ return v.String() }}", i, self.n.go(&ty)));
+                    let _ = cs;
+                }
+                TypeKind::Variant(cs) => {
+                    self.line(format!("func tySexpT{}(v {}) string {{", i, self.n.go(&ty)));
+                    self.line("\tswitch n := v.(type) {");
+                    for (k, ct) in cs.iter().enumerate() {
+                        self.line(format!("\tcase *{}:", self.n.ctor[&(id, k)]));
+                        let fields = Names::ctor_fields(c, id, k);
+                        let mut parts = vec![go_str(&ct.name)];
+                        for (j, (f, fty)) in fields.iter().zip(ct.payload.tys()).enumerate() {
+                            let s = self.sx(&fty, &format!("n.{}", f), 0);
+                            match &ct.payload {
+                                Payload::Record(fs) => parts.push(format!("{} + {}", go_str(&format!(":{} ", fs[j].name)), s)),
+                                _ => parts.push(s),
+                            }
+                        }
+                        self.line("\t\t_ = n");
+                        self.line(format!("\t\treturn tySexpNode({})", parts.join(", ")));
+                    }
+                    self.line("\t}");
+                    self.line("\tpanic(\"unreachable\")");
+                    self.line("}");
+                }
+                TypeKind::Record(fs) => {
+                    self.line(format!("func tySexpT{}(n {}) string {{", i, self.n.go(&ty)));
+                    let mut parts = vec![go_str(&d.name)];
+                    for (f, fd) in Names::record_fields(c, id).iter().zip(fs) {
+                        parts.push(format!("{} + {}", go_str(&format!(":{} ", fd.name)), self.sx(&fd.ty, &format!("n.{}", f), 0)));
+                    }
+                    self.line(format!("\treturn tySexpRecord({})", parts.join(", ")));
+                    self.line("}");
+                }
+                TypeKind::Pending => continue,
+            }
+            self.line("");
+        }
+        // ToSexp: dispatch on the dynamic type
+        let mut cases: Vec<(String, String)> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut add = |gt: String, body: String, cases: &mut Vec<(String, String)>| {
+            if seen.insert(gt.clone()) {
+                cases.push((gt, body));
+            }
+        };
+        let mut tys: Vec<Ty> = Vec::new();
+        for (i, d) in c.types.decls.iter().enumerate() {
+            if !matches!(d.kind, TypeKind::Pending) {
+                tys.push(Ty::Named(TypeId(i as u32)));
+            }
+        }
+        for &s in &c.starts {
+            tys.push(c.rules[s].ty.clone());
+        }
+        tys.extend([Ty::Int, Ty::Float, Ty::Bool, Ty::String, Ty::Loc, Ty::Unit]);
+        for t in &tys {
+            match t {
+                // A top-level option is shown as its value (as in the Python backend)
+                Ty::Option(x) if !self.n.nilable(x) => {
+                    add(self.n.go(t), format!("if x == nil {{ return \"None\" }}; return {}", self.sx(x, "(*x)", 0)), &mut cases)
+                }
+                Ty::Option(x) => add(self.n.go(x), format!("return {}", self.sx(x, "x", 0)), &mut cases),
+                _ => add(self.n.go(t), format!("return {}", self.sx(t, "x", 0)), &mut cases),
+            }
+        }
+        self.line("// ToSexp converts a value to a canonical S-expression (automatic location fields are omitted).");
+        self.line("// A top-level option is shown as its value; nil is None.");
+        self.line("func ToSexp(v any) string {");
+        self.line("\tswitch x := v.(type) {");
+        self.line("\tcase nil:");
+        self.line("\t\treturn \"None\"");
+        for (gt, body) in cases {
+            self.line(format!("\tcase {}:", gt));
+            self.line(format!("\t\t{}", body));
+        }
+        self.line("\t}");
+        self.line("\tpanic(\"ToSexp: unsupported value\")");
+        self.line("}");
+        self.line("");
+    }
+
+    fn api(&mut self) {
+        let c = self.c;
+        let has_ext = !c.externs.is_empty();
+        let ext_param = if has_ext { ", x Externs" } else { "" };
+        let ext_arg = if has_ext { "x" } else { "nil" };
+        if c.lexer.is_some() {
+            self.line("// Tokenize splits the input into tokens. The last token is EOF; lexical errors become ERROR tokens.");
+            self.line(format!("func Tokenize(text string{}) []Token {{ return tyLex(tyLexer, text, {}) }}", ext_param, ext_arg));
+            self.line("");
+        }
+        for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
+            let r = &c.rules[rule];
+            let ret = self.n.go(&r.ty);
+            let state = self.t.start_states[k];
+            let base = camel_case(&r.name);
+            let base = if base.is_empty() { "Start".to_string() } else { base };
+            if c.lexer.is_some() {
+                self.line(format!("// Parse{} parses the whole input as `{}`. It stops at the first error (a *SyntaxError).", base, r.name));
+                self.line(format!("func Parse{}(text string{}) ({}, error) {{", base, ext_param, ret));
+                self.line(format!("\treturn Parse{}Tokens(tyLex(tyLexer, text, {}){})", base, ext_arg, if has_ext { ", x" } else { "" }));
+                self.line("}");
+                self.line("");
+                self.line(format!("// TryParse{} parses the whole input as `{}` with error recovery.", base, r.name));
+                self.line(format!("func TryParse{}(text string{}) ParseResult[{}] {{", base, ext_param, ret));
+                self.line(format!(
+                    "\treturn TryParse{}Tokens(tyLex(tyLexer, text, {}){})",
+                    base,
+                    ext_arg,
+                    if has_ext { ", x" } else { "" }
+                ));
+                self.line("}");
+                self.line("");
+            }
+            self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer. It must end with EOF (kind 0).", base));
+            self.line(format!("func Parse{}Tokens(tokens []Token{}) ({}, error) {{", base, ext_param, ret));
+            self.line(format!("\tv, err := tyRun(tyTables, {}, tokens, {})", state, ext_arg));
+            self.line("\tif err != nil {");
+            self.line(format!("\t\tvar z {}", ret));
+            self.line("\t\treturn z, err");
+            self.line("\t}");
+            self.line(format!("\treturn tyAs[{}](v), nil", ret));
+            self.line("}");
+            self.line("");
+            self.line(format!("// TryParse{}Tokens parses a token sequence with error recovery. ERROR tokens are reported as errors.", base));
+            self.line(format!("func TryParse{}Tokens(tokens []Token{}) ParseResult[{}] {{", base, ext_param, ret));
+            self.line(format!("\tv, errs, ok := tyRunRecover(tyTables, {}, tokens, {})", state, ext_arg));
+            self.line(format!("\treturn ParseResult[{}]{{tyAs[{}](v), errs, ok}}", ret, ret));
+            self.line("}");
+            self.line("");
+            self.line(format!("// Start{} is the entry point of the checkpoint API.", base));
+            self.line(format!("func Start{}({}) *InputNeeded {{ return tyStart(tyTables, {}, {}) }}", base, ext_param.trim_start_matches(", "), state, ext_arg));
+            self.line("");
+        }
+    }
+}
+
+// ---------------- Action bodies ----------------
+
+/// Action context: slot values and locations, and `$loc`.
+struct Ctx {
+    slots: Vec<String>,
+    slot_locs: Vec<String>,
+    loc: String,
+}
+
+struct FnGen<'a> {
+    c: &'a Checked,
+    n: &'a Names,
+    lines: Vec<String>,
+    indent: usize,
+    used: HashSet<String>,
+    scope: Vec<(String, String)>,
+}
+
+impl<'a> FnGen<'a> {
+    fn new(c: &'a Checked, n: &'a Names) -> Self {
+        let mut used: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+        used.extend(n.ty.iter().cloned());
+        used.extend(n.ctor.values().cloned());
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![] }
+    }
+
+    fn emit(&mut self, s: impl AsRef<str>) {
+        self.lines.push(format!("{}{}", "\t".repeat(self.indent), s.as_ref()));
+    }
+
+    fn fresh(&mut self, base: &str) -> String {
+        let mut base = base.to_string();
+        if base.starts_with("ty") || base.starts_with("Tok") || base.starts_with("Tuple") {
+            base = format!("u_{}", base);
+        }
+        let mut cand = base.clone();
+        let mut k = 2;
+        while self.used.contains(&cand) {
+            cand = format!("{}_{}", base, k);
+            k += 1;
+        }
+        self.used.insert(cand.clone());
+        cand
+    }
+
+    fn lookup(&self, user: &str) -> String {
+        self.scope.iter().rev().find(|(u, _)| u == user).map(|(_, p)| p.clone()).expect("unbound local after type checking")
+    }
+
+    /// Declare a variable and mark it used.
+    fn declare(&mut self, base: &str, ty: &Ty, value: &str) -> String {
+        let v = self.fresh(base);
+        let gt = self.n.go(ty);
+        self.emit(format!("var {} {} = {}", v, gt, value));
+        v
+    }
+
+    fn block(&mut self, f: impl FnOnce(&mut Self) -> String) -> (Vec<String>, String) {
+        let saved = std::mem::take(&mut self.lines);
+        self.indent += 1;
+        let r = f(self);
+        self.indent -= 1;
+        let body = std::mem::replace(&mut self.lines, saved);
+        (body, r)
+    }
+
+    fn user_action(&mut self, ua: &UserAction, loc: String) -> String {
+        let alt = &self.c.rules[ua.rule].alts[ua.alt];
+        let mut slots = Vec::new();
+        let mut slot_locs = Vec::new();
+        for (i, src) in ua.slots.iter().enumerate() {
+            let item = &alt.items[i];
+            match src {
+                SlotSrc::Rhs(j) => {
+                    let get = format!("tyAs[{}](v_[{}])", self.n.go(&item.ty), j);
+                    match &item.binder {
+                        Some(b) => {
+                            let v = self.declare(b, &item.ty, &get);
+                            self.emit(format!("_ = {}", v));
+                            slots.push(v);
+                        }
+                        None => slots.push(get),
+                    }
+                    slot_locs.push(format!("l_[{}]", j));
+                }
+                SlotSrc::Inline(inner) => {
+                    let lv = self.fresh("loc");
+                    self.emit(format!("var {} Loc = tyRangeLoc(l_, {}, {}, loc_)", lv, inner.range.0, inner.range.1));
+                    self.emit(format!("_ = {}", lv));
+                    let r = self.user_action(inner, lv.clone());
+                    let v = self.declare(item.binder.as_deref().unwrap_or("inl"), &item.ty, &r);
+                    self.emit(format!("_ = {}", v));
+                    slots.push(v);
+                    slot_locs.push(lv);
+                }
+            }
+        }
+        let cx = Ctx { slots, slot_locs, loc };
+        self.expr(&alt.action, &cx)
+    }
+
+    fn expr(&mut self, e: &TExpr, cx: &Ctx) -> String {
+        let c = self.c;
+        match &e.kind {
+            TExprKind::Var(VarRef::Slot(i)) => cx.slots[*i].clone(),
+            TExprKind::Var(VarRef::Local(n)) => self.lookup(n),
+            TExprKind::Int(n) => {
+                if *n < 0 {
+                    format!("({})", n)
+                } else {
+                    n.to_string()
+                }
+            }
+            TExprKind::Float(f) => go_float(*f),
+            TExprKind::Str(s) => go_str(s),
+            TExprKind::Bool(b) => b.to_string(),
+            TExprKind::Unit => "struct{}{}".into(),
+            TExprKind::Ctor { ty, ctor, args } => {
+                if c.types.get(*ty).is_enum() {
+                    return self.n.ctor[&(*ty, *ctor)].clone();
+                }
+                let fields = Names::ctor_fields(c, *ty, *ctor);
+                let mut parts: Vec<String> = Vec::new();
+                for (a, f) in args.iter().zip(&fields) {
+                    let v = self.expr(a, cx);
+                    parts.push(format!("{}: {}", f, v));
+                }
+                if let Ok(lf) = Names::ctor_loc(c, *ty, *ctor) {
+                    parts.push(format!("{}: {}", lf, cx.loc));
+                }
+                format!("&{}{{{}}}", self.n.ctor[&(*ty, *ctor)], parts.join(", "))
+            }
+            TExprKind::Record { ty, fields } => {
+                let names = Names::record_fields(c, *ty);
+                let mut parts = Vec::new();
+                for (f, n) in fields.iter().zip(&names) {
+                    let v = self.expr(f, cx);
+                    parts.push(format!("{}: {}", n, v));
+                }
+                format!("&{}{{{}}}", self.n.ty[ty.0 as usize], parts.join(", "))
+            }
+            TExprKind::Field { expr, ty, field } => {
+                let v = self.expr(expr, cx);
+                let f = &Names::record_fields(c, *ty)[*field];
+                if is_simple(&v) {
+                    format!("{}.{}", v, f)
+                } else {
+                    format!("({}).{}", v, f)
+                }
+            }
+            TExprKind::Tuple(es) => {
+                let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
+                format!("{}{{{}}}", self.n.go(&e.ty), parts.join(", "))
+            }
+            TExprKind::List(es) => {
+                let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
+                format!("{}{{{}}}", self.n.go(&e.ty), parts.join(", "))
+            }
+            TExprKind::Cons(h, t) => {
+                let hv = self.expr(h, cx);
+                let tv = self.expr(t, cx);
+                let Ty::List(et) = &e.ty else { unreachable!() };
+                format!("tyCons[{}]({}, {})", self.n.go(et), hv, tv)
+            }
+            TExprKind::Append(a, b) => {
+                let av = self.expr(a, cx);
+                let bv = self.expr(b, cx);
+                let Ty::List(et) = &e.ty else { unreachable!() };
+                format!("tyAppend[{}]({}, {})", self.n.go(et), av, bv)
+            }
+            TExprKind::None => "nil".into(),
+            TExprKind::Some(x) => {
+                let v = self.expr(x, cx);
+                if self.n.nilable(&x.ty) {
+                    v
+                } else {
+                    format!("tyPtr[{}]({})", self.n.go(&x.ty), v)
+                }
+            }
+            TExprKind::Call(callee, args) => {
+                let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
+                let call = match callee {
+                    Callee::Builtin(Builtin::IntOfString) => format!("tyIntOfString({}, {})", a[0], cx.loc),
+                    Callee::Builtin(Builtin::FloatOfString) => format!("tyFloatOfString({}, {})", a[0], cx.loc),
+                    Callee::Builtin(Builtin::StringOfInt) => format!("tyStringOfInt({})", a[0]),
+                    Callee::Builtin(Builtin::StringConcat) => format!("tyConcat({})", a[0]),
+                    Callee::Builtin(Builtin::ListRev) => {
+                        let Ty::List(et) = &e.ty else { unreachable!() };
+                        format!("tyRev[{}]({})", self.n.go(et), a[0])
+                    }
+                    Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
+                    Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
+                };
+                // Hoist calls into statements so they are evaluated left to right in every language
+                self.declare("c", &e.ty, &call)
+            }
+            TExprKind::Let(p, e1, e2) => {
+                let v = self.expr(e1, cx);
+                let v = if is_simple(&v) { v } else { self.declare("t", &e1.ty, &v) };
+                let depth = self.scope.len();
+                let mut conds = Vec::new();
+                let mut binds = Vec::new();
+                self.pat(p, &v, &e1.ty, &mut conds, &mut binds);
+                self.bind(binds);
+                let r = self.expr(e2, cx);
+                self.scope.truncate(depth);
+                r
+            }
+            TExprKind::If(cond, t, f) => {
+                let cv = self.expr(cond, cx);
+                let r = self.fresh("r");
+                let gt = self.n.go(&e.ty);
+                let (tb, tv) = self.block(|s| s.expr(t, cx));
+                let (fb, fv) = self.block(|s| s.expr(f, cx));
+                self.emit(format!("var {} {}", r, gt));
+                self.emit(format!("if {} {{", cv));
+                self.lines.extend(tb);
+                self.indent += 1;
+                self.emit(format!("{} = {}", r, tv));
+                self.indent -= 1;
+                self.emit("} else {");
+                self.lines.extend(fb);
+                self.indent += 1;
+                self.emit(format!("{} = {}", r, fv));
+                self.indent -= 1;
+                self.emit("}");
+                r
+            }
+            TExprKind::Match(scrut, arms) => {
+                let sv = self.expr(scrut, cx);
+                let sv = self.declare("s", &scrut.ty, &sv);
+                self.emit(format!("_ = {}", sv));
+                let r = self.fresh("r");
+                let gt = self.n.go(&e.ty);
+                self.emit(format!("var {} {}", r, gt));
+                let mut first = true;
+                let mut closed = false;
+                let mut opened = false;
+                for (p, body) in arms {
+                    let mut conds = Vec::new();
+                    let mut binds = Vec::new();
+                    self.pat(p, &sv, &scrut.ty, &mut conds, &mut binds);
+                    let depth = self.scope.len();
+                    let catch_all = conds.is_empty();
+                    if catch_all && first {
+                        self.emit("{");
+                    } else if catch_all {
+                        self.emit("} else {");
+                    } else if first {
+                        self.emit(format!("if {} {{", conds.join(" && ")));
+                    } else {
+                        self.emit(format!("}} else if {} {{", conds.join(" && ")));
+                    }
+                    opened = true;
+                    self.indent += 1;
+                    self.bind(binds);
+                    let v = self.expr(body, cx);
+                    self.emit(format!("{} = {}", r, v));
+                    self.indent -= 1;
+                    self.scope.truncate(depth);
+                    first = false;
+                    if catch_all {
+                        closed = true;
+                        break;
+                    }
+                }
+                if !closed {
+                    self.emit("} else {");
+                    self.emit("\tpanic(\"unreachable\")");
+                }
+                if opened {
+                    self.emit("}");
+                }
+                r
+            }
+            TExprKind::Binary(op, a, b) => {
+                let av = self.expr(a, cx);
+                match op {
+                    BinOp::Eq | BinOp::Ne => {
+                        let bv = self.expr(b, cx);
+                        format!("({} {} {})", av, if *op == BinOp::Eq { "==" } else { "!=" }, bv)
+                    }
+                    BinOp::And | BinOp::Or => {
+                        let (bb, bv) = self.block(|s| s.expr(b, cx));
+                        let goop = if *op == BinOp::And { "&&" } else { "||" };
+                        if bb.is_empty() {
+                            return format!("({} {} {})", av, goop, bv);
+                        }
+                        // The right operand needs statements: express short-circuiting with if
+                        let r = self.declare("r", &Ty::Bool, &av);
+                        self.emit(format!("if {}{} {{", if *op == BinOp::And { "" } else { "!" }, r));
+                        self.lines.extend(bb);
+                        self.indent += 1;
+                        self.emit(format!("{} = {}", r, bv));
+                        self.indent -= 1;
+                        self.emit("}");
+                        r
+                    }
+                }
+            }
+            TExprKind::Not(a) => {
+                let v = self.expr(a, cx);
+                format!("(!{})", v)
+            }
+            TExprKind::Error(msg) => {
+                // Hoisted like a call, so errors are raised in the same order as in other languages
+                let m = self.expr(msg, cx);
+                let call = format!("tyFail[{}]({}, {})", self.n.go(&e.ty), m, cx.loc);
+                self.declare("c", &e.ty, &call)
+            }
+            TExprKind::Loc(None) => cx.loc.clone(),
+            TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
+        }
+    }
+
+    fn bind(&mut self, binds: Vec<(String, String, Ty)>) {
+        for (user, acc, ty) in binds {
+            let v = self.declare(&user, &ty, &acc);
+            self.emit(format!("_ = {}", v));
+            self.scope.push((user, v));
+        }
+    }
+
+    /// Turn a pattern into conditions and bindings. Conditions are ordered for short-circuit evaluation.
+    fn pat(&mut self, p: &TPat, acc: &str, ty: &Ty, conds: &mut Vec<String>, binds: &mut Vec<(String, String, Ty)>) {
+        let c = self.c;
+        match p {
+            TPat::Wild | TPat::Unit => {}
+            TPat::Var(x) => binds.push((x.clone(), acc.to_string(), ty.clone())),
+            TPat::As(x, inner) => {
+                binds.push((x.clone(), acc.to_string(), ty.clone()));
+                self.pat(inner, acc, ty, conds, binds);
+            }
+            TPat::Int(n) => conds.push(format!("{} == {}", acc, if *n < 0 { format!("({})", n) } else { n.to_string() })),
+            TPat::Str(s) => conds.push(format!("{} == {}", acc, go_str(s))),
+            TPat::Bool(b) => conds.push(if *b { acc.to_string() } else { format!("!{}", acc) }),
+            TPat::Tuple(ps) => {
+                let Ty::Tuple(ts) = ty else { unreachable!() };
+                for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
+                    self.pat(p, &format!("{}.F{}", acc, i), t, conds, binds);
+                }
+            }
+            TPat::Ctor { ty: tid, ctor, args } => {
+                if c.types.get(*tid).is_enum() {
+                    conds.push(format!("{} == {}", acc, self.n.ctor[&(*tid, *ctor)]));
+                    return;
+                }
+                let cls = self.n.ctor[&(*tid, *ctor)].clone();
+                conds.push(format!("{}.tyTag() == {}", acc, ctor));
+                let fields = Names::ctor_fields(c, *tid, *ctor);
+                let tys = c.types.ctor(*tid, *ctor).payload.tys();
+                for ((p, f), t) in args.iter().zip(&fields).zip(&tys) {
+                    if matches!(p, TPat::Wild) {
+                        continue;
+                    }
+                    self.pat(p, &format!("{}.(*{}).{}", acc, cls, f), t, conds, binds);
+                }
+            }
+            TPat::Record { ty: tid, fields } => {
+                let names = Names::record_fields(c, *tid);
+                let tys: Vec<Ty> = c.types.record_fields(*tid).unwrap().iter().map(|f| f.ty.clone()).collect();
+                for ((p, f), t) in fields.iter().zip(&names).zip(&tys) {
+                    self.pat(p, &format!("{}.{}", acc, f), t, conds, binds);
+                }
+            }
+            TPat::Nil => conds.push(format!("len({}) == 0", acc)),
+            TPat::Cons(h, tl) => {
+                let Ty::List(et) = ty else { unreachable!() };
+                conds.push(format!("len({}) > 0", acc));
+                self.pat(h, &format!("{}[0]", acc), et, conds, binds);
+                self.pat(tl, &format!("{}[1:]", acc), ty, conds, binds);
+            }
+            TPat::None => conds.push(format!("{} == nil", acc)),
+            TPat::Some(inner) => {
+                let Ty::Option(it) = ty else { unreachable!() };
+                conds.push(format!("{} != nil", acc));
+                let inner_acc = if self.n.nilable(it) { acc.to_string() } else { format!("(*{})", acc) };
+                self.pat(inner, &inner_acc, it, conds, binds);
+            }
+        }
+    }
+}

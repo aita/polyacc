@@ -1,0 +1,38 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+one	42
+one	0x1f
+one	1.5
+one	yes
+one	abc
+one	(1, x)
+one	[1 2 [3]]
+one	opt w 7
+one	opt w
+one	count(1, 2, 3)
+one	count()
+one	pair 1 2
+one	pair [1] [2 3]
+one	pair (1, x) y
+one	rev [1 2 3]
+one	info a 0
+one	info b 5
+one	boom
+one	eq a a
+one	eq a b
+one	~ hello
+one	@
+one	big ok
+one	big abc
+one	big 99999999999999999999
+one	? 1
+one	# 2
+one	! 3
+one	99999999999999999999
+one	1.0
+one	123456789.125
+one	0.0001
+top	1, 2, 3
+top	1, boom, 3
+top	1,
+top	
+one	$ 1

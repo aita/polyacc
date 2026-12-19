@@ -11,7 +11,7 @@ usage:
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
   polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
-  polyacc build  <spec.polyacc> --target python [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go [-o <dir>]
                                            Generate a parser
 options:
   --short                                  Print diagnostics in one-line format";
@@ -95,25 +95,34 @@ fn main() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some("python") | Some("py") => {
-                    let problems = polyacc::backend::python::unsupported(&checked, &g);
+                Some(tgt @ ("python" | "py" | "go")) => {
+                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::lalr::Tables) -> polyacc::backend::OutputFile;
+                    let (problems, f): (Vec<String>, Gen) = if tgt == "go" {
+                        (polyacc::backend::go::unsupported(&checked, &g), polyacc::backend::go::generate)
+                    } else {
+                        (polyacc::backend::python::unsupported(&checked, &g), polyacc::backend::python::generate)
+                    };
                     if !problems.is_empty() {
                         for p in problems {
                             eprintln!("error: {}", p);
                         }
                         return ExitCode::from(1);
                     }
-                    let f = polyacc::backend::python::generate(&checked, &g, &tables);
+                    let f = f(&checked, &g, &tables);
                     let path = std::path::Path::new(&out_dir).join(&f.path);
                     if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
                         eprintln!("error: cannot write {}: {}", path.display(), e);
                         return ExitCode::from(2);
                     }
+                    if tgt == "go" {
+                        // Best effort: align the output the way gofmt does (the code is valid either way)
+                        let _ = std::process::Command::new("gofmt").arg("-w").arg(&path).status();
+                    }
                     eprintln!("wrote {} ({} states, {} productions)", path.display(), tables.states.len(), g.prods.len());
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go)", other);
                     ExitCode::from(2)
                 }
                 None => {
