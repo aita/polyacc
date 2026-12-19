@@ -11,7 +11,7 @@ usage:
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
   polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
-  polyacc build  <spec.polyacc> --target python|go [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go|rust [-o <dir>]
                                            Generate a parser
 options:
   --short                                  Print diagnostics in one-line format";
@@ -95,10 +95,12 @@ fn main() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some(tgt @ ("python" | "py" | "go")) => {
+                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs")) => {
                     type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::lalr::Tables) -> polyacc::backend::OutputFile;
                     let (problems, f): (Vec<String>, Gen) = if tgt == "go" {
                         (polyacc::backend::go::unsupported(&checked, &g), polyacc::backend::go::generate)
+                    } else if tgt == "rust" || tgt == "rs" {
+                        (polyacc::backend::rust::unsupported(&checked, &g), polyacc::backend::rust::generate)
                     } else {
                         (polyacc::backend::python::unsupported(&checked, &g), polyacc::backend::python::generate)
                     };
@@ -122,7 +124,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go, rust)", other);
                     ExitCode::from(2)
                 }
                 None => {

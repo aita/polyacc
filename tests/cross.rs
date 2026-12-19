@@ -1,4 +1,4 @@
-//! Cross-language conformance tests: the same inputs are parsed by the generated Python and Go parsers,
+//! Cross-language conformance tests: the same inputs are parsed by the generated Python, Go and Rust parsers,
 //! and the outputs (S-expressions of the results, error lists, and first-error messages) must be identical.
 //!
 //! Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus random token sequences.
@@ -48,6 +48,7 @@ struct Spec {
     vocab: &'static [&'static str],
     py_externs: &'static str,
     go_externs: &'static str,
+    rs_externs: &'static str,
 }
 
 const PY_DRIVER: &str = r##"
@@ -146,6 +147,93 @@ func main() {
 }
 "##;
 
+const RS_DRIVER: &str = r##"mod MODULE;
+use MODULE as m;
+
+EXTERNS
+
+/// Parse one JSON line of the form ["start", "input"].
+fn json_pair(line: &str) -> (String, String) {
+    let mut out = Vec::new();
+    let mut it = line.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut s = String::new();
+        loop {
+            match it.next().unwrap() {
+                '"' => break,
+                '\\' => match it.next().unwrap() {
+                    'n' => s.push('\n'),
+                    't' => s.push('\t'),
+                    'r' => s.push('\r'),
+                    'u' => {
+                        let h: String = (0..4).map(|_| it.next().unwrap()).collect();
+                        s.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
+                    }
+                    c => s.push(c),
+                },
+                c => s.push(c),
+            }
+        }
+        out.push(s);
+    }
+    (out[0].clone(), out[1].clone())
+}
+
+fn emit(start: &str, src: &str) {
+    let mut out: Vec<String> = Vec::new();
+    let (accepted, value, errs, strict): (bool, Option<String>, Vec<String>, String) = match start {
+CASES
+        _ => panic!("unknown start {}", start),
+    };
+    if accepted {
+        out.push("accepted".into());
+        out.push(format!("value {}", value.unwrap()));
+    } else {
+        out.push("rejected".into());
+    }
+    for e in errs {
+        out.push(format!("error {}", e));
+    }
+    out.push(strict);
+    let toks: Vec<String> = m::tokenize(src XARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    out.push(format!("tokens {}", toks.join(" ")));
+    println!("{}", out.join("\n"));
+}
+
+fn main() {
+    let path = std::env::args().nth(1).unwrap();
+    for (i, line) in std::fs::read_to_string(path).unwrap().lines().enumerate() {
+        let (start, src) = json_pair(line);
+        println!("# {}", i);
+        emit(&start, &src);
+    }
+}
+"##;
+
+/// Compare another language's output with Python's.
+fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
+    if py_out == other {
+        return;
+    }
+    let (pl, gl): (Vec<&str>, Vec<&str>) = (py_out.lines().collect(), other.lines().collect());
+    let i = pl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(pl.len().min(gl.len()));
+    let case = pl[..i].iter().rev().find(|l| l.starts_with("# ")).copied().unwrap_or("?");
+    let idx: usize = case.trim_start_matches("# ").parse().unwrap_or(0);
+    panic!(
+        "{}: Python and {} disagree on case {} {:?}\n  python: {}\n  {}: {}",
+        name,
+        lang,
+        case,
+        cases.get(idx),
+        pl.get(i).unwrap_or(&"<end>"),
+        lang,
+        gl.get(i).unwrap_or(&"<end>")
+    );
+}
+
 fn run_spec(spec: &Spec) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec_path = root.join(spec.path);
@@ -216,20 +304,48 @@ fn run_spec(spec: &Spec) {
     assert!(r.status.success(), "go driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let go_out = String::from_utf8(r.stdout).unwrap();
 
-    if py_out != go_out {
-        let (pl, gl): (Vec<&str>, Vec<&str>) = (py_out.lines().collect(), go_out.lines().collect());
-        let i = pl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(pl.len().min(gl.len()));
-        let case = pl[..i].iter().rev().find(|l| l.starts_with("# ")).copied().unwrap_or("?");
-        let idx: usize = case.trim_start_matches("# ").parse().unwrap_or(0);
-        panic!(
-            "{}: Python and Go disagree on case {} {:?}\n  python: {}\n  go:     {}",
-            name,
-            case,
-            cases.get(idx),
-            pl.get(i).unwrap_or(&"<end>"),
-            gl.get(i).unwrap_or(&"<end>")
+    compare(&name, "Go", &cases, &py_out, &go_out);
+
+    // Rust
+    let rs = polyacc::compile_rust(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let module = rs.path.trim_end_matches(".rs").to_string();
+    let rdir = dir.join("rust");
+    std::fs::create_dir_all(&rdir).unwrap();
+    std::fs::write(rdir.join(&rs.path), &rs.contents).unwrap();
+    let has_ext = !spec.rs_externs.is_empty();
+    let xarg = if has_ext { ", &Ext" } else { "" };
+    let mut cases_rs = String::new();
+    for (rule, _) in spec.starts {
+        let _ = writeln!(cases_rs, "        {:?} => {{", rule);
+        let _ = writeln!(cases_rs, "            let r = m::try_parse_{}(src{});", rule, xarg);
+        let _ = writeln!(
+            cases_rs,
+            "            let strict = match m::parse_{}(src{}) {{ Ok(v) => format!(\"strict ok {{}}\", m::to_sexp(&v)), Err(e) => format!(\"strict error {{}}\", e) }};",
+            rule, xarg
         );
+        let _ = writeln!(
+            cases_rs,
+            "            (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), strict)"
+        );
+        let _ = writeln!(cases_rs, "        }}");
     }
+    let driver = RS_DRIVER
+        .replace("MODULE", &module)
+        .replace("EXTERNS", spec.rs_externs)
+        .replace("CASES\n", &cases_rs)
+        .replace(" XARG", xarg);
+    std::fs::write(rdir.join("main.rs"), driver).unwrap();
+    let r = Command::new("rustc")
+        .args(["--edition", "2021", "-D", "warnings", "-O", "main.rs", "-o", "driver"])
+        .current_dir(&rdir)
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(rdir.join("driver")).arg("../inputs.jsonl").current_dir(&rdir).output().unwrap();
+    assert!(r.status.success(), "rust driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let rs_out = String::from_utf8(r.stdout).unwrap();
+    compare(&name, "Rust", &cases, &py_out, &rs_out);
+
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
     eprintln!("{}: {} cases agree", name, n);
@@ -254,6 +370,7 @@ fn cross_calc() {
         vocab: &["1", "x", "f", "+", "-", "*", "/", "(", ")", ",", "=", "let", "in", "if", "then", "else", "def", ";", "@", "99999999999999999999"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
+        rs_externs: "",
     });
 }
 
@@ -292,6 +409,21 @@ func (ext) Mk(a0 string, a1 int64) m.V { return &m.P{F0: &m.S{F0: a0}, F1: &m.I{
 
 var X ext
 "#,
+        rs_externs: r#"
+struct Ext;
+
+impl m::Externs for Ext {
+    fn hex(&self, a0: String) -> Result<i64, String> {
+        i64::from_str_radix(&a0[2..], 16).map_err(|e| e.to_string())
+    }
+
+    fn mk(&self, a0: String, a1: i64) -> Result<m::V, String> {
+        let s = m::V::new(m::VKind::S(a0), m::NO_LOC);
+        let i = m::V::new(m::VKind::I(a1), m::NO_LOC);
+        Ok(m::V::new(m::VKind::P(s, i), m::NO_LOC))
+    }
+}
+"#,
     });
 }
 
@@ -306,6 +438,7 @@ fn cross_recover() {
         vocab: &["print", "x", "=", "1", "+", "(", ")", ";", ";", "check", "0", "5", "$"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
+        rs_externs: "",
     });
 }
 
@@ -327,4 +460,21 @@ fn go_calc_api() {
     std::fs::copy(root.join("tests/go/calc_test.go"), dir.join("calc/calc_test.go")).unwrap();
     let r = Command::new("go").args(["test", "./..."]).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "go test failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// Rust-specific API tests (`rustc --test`) against the generated calc module.
+#[test]
+fn rust_calc_api() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
+    std::fs::copy(root.join("tests/rust/calc_api.rs"), dir.join("main.rs")).unwrap();
+    let r = Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "--test", "main.rs", "-o", "t"]).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "rust API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
