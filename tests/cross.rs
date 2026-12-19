@@ -1,4 +1,4 @@
-//! Cross-language conformance tests: the same inputs are parsed by the generated Python, Go and Rust parsers,
+//! Cross-language conformance tests: the same inputs are parsed by the generated Python, Go, Rust and C parsers,
 //! and the outputs (S-expressions of the results, error lists, and first-error messages) must be identical.
 //!
 //! Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus random token sequences.
@@ -42,13 +42,14 @@ fn json_str(s: &str) -> String {
 
 struct Spec {
     path: &'static str,
-    /// Start symbols as (rule name, Go name)
+    /// Start symbols as (rule name, Go function suffix)
     starts: &'static [(&'static str, &'static str)],
     /// Vocabulary for random inputs
     vocab: &'static [&'static str],
     py_externs: &'static str,
     go_externs: &'static str,
     rs_externs: &'static str,
+    c_externs: &'static str,
 }
 
 const PY_DRIVER: &str = r##"
@@ -213,6 +214,99 @@ fn main() {
 }
 "##;
 
+const C_DRIVER: &str = r##"#include "MODULE.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+EXTERNS
+
+/* Parse a JSON string starting at *p (just after the opening quote) into buf. */
+static char *json_str(const char **p) {
+    const char *s = *p;
+    char *out = malloc(strlen(s) * 3 + 1);
+    size_t n = 0;
+    while (*s != '"') {
+        if (*s != '\\') {
+            out[n++] = *s++;
+            continue;
+        }
+        s++;
+        switch (*s++) {
+        case 'n': out[n++] = '\n'; break;
+        case 't': out[n++] = '\t'; break;
+        case 'r': out[n++] = '\r'; break;
+        case 'u': {
+            unsigned c = (unsigned)strtoul((char[]){s[0], s[1], s[2], s[3], 0}, NULL, 16);
+            s += 4;
+            if (c < 0x80) {
+                out[n++] = (char)c;
+            } else if (c < 0x800) {
+                out[n++] = (char)(0xC0 | (c >> 6));
+                out[n++] = (char)(0x80 | (c & 0x3F));
+            } else {
+                out[n++] = (char)(0xE0 | (c >> 12));
+                out[n++] = (char)(0x80 | ((c >> 6) & 0x3F));
+                out[n++] = (char)(0x80 | (c & 0x3F));
+            }
+            break;
+        }
+        default: out[n++] = s[-1]; break;
+        }
+    }
+    out[n] = 0;
+    *p = s + 1;
+    return out;
+}
+
+static void emit(const char *start, const char *src) {
+    PArena *a = P_arena_new();
+    size_t len = strlen(src);
+    if (0) {
+    }
+CASES
+    else {
+        abort();
+    }
+    PTokens toks = P_tokenize(a, src, len XARG);
+    printf("tokens");
+    for (size_t i = 0; i < toks.len; i++) {
+        printf("%s%d:%s", i ? " " : " ", toks.items[i].kind, P_loc_string(a, toks.items[i].loc));
+    }
+    printf("\n");
+    P_arena_free(a);
+}
+
+int main(int argc, char **argv) {
+    (void)argc;
+    FILE *f = fopen(argv[1], "rb");
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *data = malloc((size_t)size + 1);
+    if (fread(data, 1, (size_t)size, f) != (size_t)size) abort();
+    data[size] = 0;
+    fclose(f);
+    int i = 0;
+    for (char *line = data; *line; i++) {
+        char *nl = strchr(line, '\n');
+        *nl = 0;
+        const char *p = strchr(line, '"') + 1;
+        char *start = json_str(&p);
+        p = strchr(p, '"') + 1;
+        char *src = json_str(&p);
+        printf("# %d\n", i);
+        emit(start, src);
+        free(start);
+        free(src);
+        line = nl + 1;
+    }
+    free(data);
+    return 0;
+}
+"##;
+
 /// Compare another language's output with Python's.
 fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
     if py_out == other {
@@ -346,6 +440,56 @@ fn run_spec(spec: &Spec) {
     let rs_out = String::from_utf8(r.stdout).unwrap();
     compare(&name, "Rust", &cases, &py_out, &rs_out);
 
+    // C
+    if has("gcc", "--version") {
+        let files = polyacc::compile_c(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let cdir = dir.join("c");
+        std::fs::create_dir_all(&cdir).unwrap();
+        for f in &files {
+            std::fs::write(cdir.join(&f.path), &f.contents).unwrap();
+        }
+        let module = files[0].path.trim_end_matches(".h").to_string();
+        let lower = format!("{}_", module);
+        let camel = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
+        let has_ext = !spec.c_externs.is_empty();
+        let xarg = if has_ext { ", &X" } else { "" };
+        let mut cases_c = String::new();
+        for (rule, _) in spec.starts {
+            let gname = format!("{}{}", rule[..1].to_ascii_uppercase(), &rule[1..]);
+            let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
+            let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, xarg);
+            let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
+            let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
+            let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
+            let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
+            let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
+            let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, xarg, lower, rule);
+            let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}error_string(a, e));", lower);
+            let _ = writeln!(cases_c, "    }}");
+        }
+        let driver = C_DRIVER
+            .replace("MODULE", &module)
+            .replace("EXTERNS", spec.c_externs)
+            .replace("CASES\n", &cases_c)
+            .replace(" XARG", xarg)
+            .replace("PArena", &format!("{}Arena", camel))
+            .replace("PTokens", &format!("{}Tokens", camel))
+            .replace("P_", &lower);
+        std::fs::write(cdir.join("main.c"), driver).unwrap();
+        let r = Command::new("gcc")
+            .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", "main.c", &files[1].path, "-o", "driver"])
+            .current_dir(&cdir)
+            .output()
+            .unwrap();
+        assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        let r = Command::new(cdir.join("driver")).arg("../inputs.jsonl").current_dir(&cdir).output().unwrap();
+        assert!(r.status.success(), "C driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        let c_out = String::from_utf8(r.stdout).unwrap();
+        compare(&name, "C", &cases, &py_out, &c_out);
+    } else {
+        eprintln!("gcc not found; skipping C");
+    }
+
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
     eprintln!("{}: {} cases agree", name, n);
@@ -371,6 +515,7 @@ fn cross_calc() {
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
+        c_externs: "",
     });
 }
 
@@ -424,6 +569,22 @@ impl m::Externs for Ext {
     }
 }
 "#,
+        c_externs: r#"
+static const char *ext_hex(void *ctx, FeatArena *arena, const char *a0, int64_t *out) {
+    (void)ctx, (void)arena;
+    *out = (int64_t)strtoll(a0 + 2, NULL, 16);
+    return NULL;
+}
+
+static const char *ext_mk(void *ctx, FeatArena *arena, const char *a0, int64_t a1, FeatV **out) {
+    FeatLoc z = {{0, 1, 1}, {0, 1, 1}};
+    (void)ctx;
+    *out = feat_v_p(arena, z, feat_v_s(arena, z, a0), feat_v_i(arena, z, a1));
+    return NULL;
+}
+
+static const FeatExterns X = {NULL, ext_hex, ext_mk};
+"#,
     });
 }
 
@@ -439,6 +600,23 @@ fn cross_recover() {
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
+        c_externs: "",
+    });
+}
+
+#[test]
+fn cross_shapes() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/shapes.polyacc",
+        starts: &[("shape", "Shape"), ("pair", "Pair"), ("opt", "Opt"), ("pos", "Pos_")],
+        vocab: &["dot", "box", "tag", "if", "pos", "?", "(", ")", ",", "1", "0", "22", "ab", "yes", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
     });
 }
 
@@ -477,4 +655,34 @@ fn rust_calc_api() {
     assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "rust API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// C-specific API tests against the generated calc parser, built with sanitizers when available.
+#[test]
+fn c_calc_api() {
+    if !has("gcc", "--version") {
+        eprintln!("gcc not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let files = polyacc::compile_c("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    for f in &files {
+        std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+    }
+    std::fs::copy(root.join("tests/c/calc_api.c"), dir.join("main.c")).unwrap();
+    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "main.c", "calc.c", "-o", "t"];
+    let mut args: Vec<&str> = base.to_vec();
+    args.push("-fsanitize=address,undefined");
+    let mut r = Command::new("gcc").args(&args).current_dir(&dir).output().unwrap();
+    if !r.status.success() {
+        // Sanitizers may be unavailable; build without them
+        r = Command::new("gcc").args(base).current_dir(&dir).output().unwrap();
+    }
+    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "C API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }

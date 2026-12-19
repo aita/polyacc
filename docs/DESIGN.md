@@ -1,7 +1,7 @@
-# polyacc design document (v0.3)
+# polyacc design document (v0.4)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M3 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python and Go** code generation with cross-language conformance tests). See §11.
+> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust and C** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
@@ -218,7 +218,7 @@ ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
 
 ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
 
-**As of M3**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python and Go emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). A shared pass is planned for M4, when C and Rust are added.
+**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust and C emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
@@ -235,16 +235,16 @@ Grammar IR essentials:
 | `Int` | `int` | `int64` | `int64_t` | `i64` |
 | `Float` | `float` | `float64` | `double` | `f64` |
 | `Bool` | `bool` | `bool` | `bool` | `bool` |
-| `String` | `str` | `string` | `TyStr {const char*; size_t}` (arena) | `String` |
-| `[T]` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` | `Vec<T>` |
-| `Maybe T` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T*` (NULL) or `{bool has; T val;}` | `Option<T>` |
-| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct` | `(A, B)` |
-| `()` | `tuple[()]` | `struct{}` | — | `()` |
-| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `enum` | `#[derive(Copy, Eq, ..)] enum` |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | `struct { tag; loc; union {...} }` | `enum` (`Box` where recursive) |
-| record | `@dataclass(frozen=True, slots=True)` | `*struct` | `struct` | `struct` |
-| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | | |
-| `Loc` | `Loc` (NamedTuple) | `Loc` struct | `Loc` struct | `Loc` (`Copy`) |
+| `String` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` |
+| `[T]` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` |
+| `Maybe T` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` |
+| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) |
+| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` |
+| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` |
+| `Loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
 
@@ -277,35 +277,34 @@ func (n *Binop) Location() Loc    { return n.L }
 ```
 
 ```c
-/* C */
-typedef struct Expr {
-    ExprTag tag;
-    Loc loc;
-    union { struct { BinopKind op; struct Expr *lhs, *rhs; } binop; /* ... */ } u;
-} Expr;
+/* C (grammar Calc: every public name starts with Calc / calc_ / CALC_) */
+struct CalcExpr {
+    CalcExprTag tag;            /* CALC_EXPR_NUM, CALC_EXPR_BINOP, ... */
+    CalcLoc loc;
+    union {
+        struct { int64_t f0; } num;
+        struct { CalcBinop op; CalcExpr *lhs; CalcExpr *rhs; } binop;
+        /* ... */
+    } u;
+};
+CalcExpr *calc_expr_binop(CalcArena *a, CalcLoc loc, CalcBinop op, CalcExpr *lhs, CalcExpr *rhs);
 ```
 
 ```rust
 // Rust
-#[derive(Debug, Clone, PartialEq)]
-pub struct Expr { pub kind: ExprKind, pub loc: Loc }
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+pub struct Expr(Rc<ExprNode>);          // Deref to ExprNode; equality ignores locations
+pub struct ExprNode { pub kind: ExprKind, pub loc: Loc }
+#[derive(Clone, Debug, PartialEq)]
 pub enum ExprKind {
     Num(i64),
-    Binop { op: BinopKind, lhs: Box<Expr>, rhs: Box<Expr> },
-    If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
+    Binop { op: Binop, lhs: Expr, rhs: Expr },
+    If(Expr, Expr, Option<Expr>),
     // ...
 }
 ```
 
-**Rust notes**
-- Variant types with locations are wrapped in a struct with `kind` and `loc`; with `%locations off` they are plain enums.
-- `Box` is inserted only for fields that directly contain a type in the same strongly connected component of the type dependency graph. `Vec<T>` is already indirect, so it gets no `Box`. `Option<T>` is not indirect, so a recursive one becomes `Option<Box<T>>`.
-- Semantic value stack: a generated `enum Value { V0(Expr), V1(Vec<Expr>), ... }` with one member per type appearing in the grammar, unpacked with `match` on reduce.
-- Externs: the user implements a generated `trait Externs` and passes it to the parser.
-- Since polyacc itself is written in Rust, its own spec could eventually be written in `.polyacc` and bootstrapped.
-
-**Name clashes**: each language's reserved words and naming conventions (exported names are capitalized in Go, C needs prefixes, Rust has `type`, `fn`, ...) are handled in one place by the emitter's namer. In Python, a clash appends `_` (e.g. if both a type `Binop` and a constructor `Binop` exist, the constructor class becomes `Binop_`).
+**Name clashes**: each language's reserved words and naming conventions (exported names are capitalized in Go, C needs prefixes, Rust has `type`, `fn`, ...) are handled by each emitter's namer, which appends `_` on a clash (Rust `fn` → `fn_`, C `main` → `main_`, a C type `Pos` → `CalcPos_` because the runtime defines `CalcPos`). In Python, a clash appends `_` (e.g. if both a type `Binop` and a constructor `Binop` exist, the constructor class becomes `Binop_`).
 
 ### 6.2 Python `FrozenList`
 
@@ -378,9 +377,56 @@ class FrozenList(Sequence[T]):
 - Action errors and failing conversions panic with an internal error value that the runtime recovers. User code never sees the panic: it becomes a `SyntaxError` and enters recovery exactly as in Python.
 - Lists are slices and are treated as immutable: `:` and `++` copy.
 - The runtime lives in `src/backend/go/runtime.go` and is embedded verbatim. All internal names start with `ty`, so they cannot clash with generated names.
-- Messages are byte-identical to Python's, including Python-style `repr` quoting in lexer and `readInt` messages and Python's float formatting in `ToSexp`.
+- Messages are byte-identical to Python's, including the shared Python-`repr`-style quoting in lexer and `readInt` messages (only ASCII control characters are escaped, in every language) and Python's float formatting in `ToSexp`.
+- A start rule whose function names would clash with the runtime (`pos` → `StartPos`) gets `_` (`ParsePos_`, `StartPos_`).
 
-### 6.5 Parser runtime (all languages)
+### 6.5 Rust output (implemented in M4)
+
+`polyacc build calc.polyacc --target rust -o out/` writes a single module file `out/calc.rs` (use it with `mod calc;`). No external crates; it compiles with `-D warnings`.
+
+| Public name | Purpose |
+|---|---|
+| `parse_<start>(text[, x]) -> Result<T, SyntaxError>` | Parse the whole input; stops at the first error |
+| `parse_<start>_tokens(tokens: Vec<Token>[, x])` | Parse a token sequence produced by an external lexer |
+| `try_parse_<start>(text[, x]) -> ParseResult<T>` / `try_parse_<start>_tokens(...)` | Parse with error recovery (§7.2) |
+| `ParseResult<T>` | `value: Option<T>`, `errors: Vec<SyntaxError>`, `accepted`, `ok()` |
+| `tokenize(text[, x]) -> Vec<Token>` | Run the generated lexer |
+| `start_<start>([x]) -> Checkpoint` | Entry point of the checkpoint API (§8); `Checkpoint` is an enum with `offer` and `resume` |
+| `to_sexp(&v)` | Canonical S-expression (the `Sexp` trait is implemented for every generated type) |
+| `TOK_EOF`, `TOK_NUM`, ... | Terminal numbers (`Token::kind`) |
+| `Externs` | Trait of the `extern` declarations; each method returns `Result<T, String>` (an `Err` is reported at the current rule). `x` is a `&dyn Externs` |
+| `Value`, `value_as::<T>(&v)` | Semantic values on the stack (`Rc<dyn Any>`), as seen through the inspection API |
+
+- Values are immutable and cheap to clone: variants and records are `Rc` wrappers, lists are `Rc<[T]>`. Equality ignores automatic locations.
+- Variants are a wrapper struct plus a `…Kind` enum whose variants are named after the constructors, so they need no renaming.
+- Actions are expressions that use `?` to propagate errors; values are cloned at each use.
+
+### 6.6 C output (implemented in M4)
+
+`polyacc build calc.polyacc --target c -o out/` writes `out/calc.h` and `out/calc.c`: C11, the standard library only, clean with `gcc`/`clang -std=c11 -Wall -Wextra -Werror -pedantic`. All public names start with a prefix derived from the grammar name (`Calc`, `calc_`, `CALC_`); internal ones are `static` and start with `ty`.
+
+| Public name | Purpose |
+|---|---|
+| `calc_arena_new()` / `calc_arena_free(a)` | Every value, string, token and parser state lives in an arena and is freed with it |
+| `bool calc_parse_<start>(a, text, len[, x], T *out, CalcSyntaxError **err)` | Parse the whole input; stops at the first error |
+| `calc_parse_<start>_tokens(a, tokens[, x], out, err)` | Parse a token sequence produced by an external lexer |
+| `Calc<Start>Result calc_try_parse_<start>(a, text, len[, x])` / `..._tokens` | Parse with error recovery (§7.2); `value`, `errors`, `accepted` |
+| `CalcTokens calc_tokenize(a, text, len[, x])` | Run the generated lexer |
+| `CalcCheckpoint calc_start_<start>(a[, x])`, `calc_offer`, `calc_resume` | Checkpoint API (§8): a struct with a `kind` (`CALC_INPUT_NEEDED`, ...) and an immutable `env` |
+| `calc_env_*` | Inspection: `expected_tokens`, `acceptable`, `top`, `pop`, `stack`, `items`, `errors`, `lookahead` |
+| `calc_sexp_<type>(a, v)`, `calc_sexp_start_<start>(a, v)`, `calc_sexp_syntax_error(a, e)` | Canonical S-expressions |
+| `calc_<type>_<ctor>(a, loc, ...)`, `calc_<record>_new(a, ...)` | Constructors (for externs and tests) |
+| `CALC_TOK_*` | Terminal numbers (`CalcToken.kind`) |
+| `CalcExterns` | A struct of function pointers plus `void *ctx`. Each function receives `ctx` and the arena, writes its result to `*out` and returns NULL, or returns an error message reported at the current rule |
+
+- Semantic values on the stack are `void *` pointing to a value in the arena (`*(T *)value`), so the runtime is untyped; the generated actions and helpers (`ty_cons_<t>`, `ty_freeze_<t>`, ...) are typed.
+- Actions return `bool`: a failing conversion, extern or `error` stores the message and returns false. Calls are lifted into statements in source order, so errors match the other languages.
+- `case` compiles to tag tests (`v->tag == CALC_EXPR_NUM`) and field accesses (`v->u.binop.lhs`); strings are compared with `strcmp`.
+- A variant's `loc` is the automatic location, or the constructor's own `loc :: Loc` field when it has one.
+- Nested options are supported (`Maybe (Maybe T)` is a `has`/`val` struct around a nullable pointer or another struct).
+- The runtime lives in `src/backend/c/runtime.h`, `runtime_api.h` and `runtime.c`. The emitter replaces the placeholder prefixes `TyP` / `tyP_` / `TYP_` with the grammar's prefix.
+
+### 6.7 Parser runtime (all languages)
 
 Each target embeds a **dependency-free runtime** in the generated output.
 
@@ -542,13 +588,19 @@ polyacc/
       python/runtime.py   Python runtime (embedded in the output)
       go/mod.rs           Go emitter
       go/runtime.go       Go runtime (embedded in the output)
+      rust/mod.rs         Rust emitter
+      rust/runtime.rs     Rust runtime (embedded in the output)
+      c/mod.rs            C emitter
+      c/runtime.h, runtime_api.h, runtime.c
+                          C runtime (prefixes substituted, embedded in the output)
     main.rs               CLI: check / dump / lex / states / build
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover)
-  tests/cross.rs          cross-language conformance (Python vs Go) and Go API tests (go test)
-  tests/cross/*.inputs    hand-written inputs for the conformance tests
-  tests/go/               Go test files
+  tests/cross.rs          cross-language conformance (Python vs Go, Rust and C) and per-language API tests
+  tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
+  tests/go/, tests/rust/, tests/c/
+                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan)
 ```
 
 Still a single crate with no external crates. Splitting it into `polyacc-core` and `polyacc-backend-*` is deferred until the crate gets hard to navigate.
@@ -557,12 +609,13 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 
 - Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
 - UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
-- Cross-language conformance tests (implemented in M3 for Python and Go, `tests/cross.rs`):
+- Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery.
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. Specs: `examples/calc.polyacc`, `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) and `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords).
   4. Not yet: generating random *valid* sentences from the grammar.
-- Linting generated code: `mypy --strict`, `go vet`, `gcc -Wall -Wextra -Werror`, `cargo clippy -D warnings`
+- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
+- The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
 
 ## 11. Milestones
 
@@ -572,7 +625,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M1** | EBNF expansion, LALR(1), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
-| M4 | **C** backend (arena) and **Rust** backend | |
+| **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |
 
 ## 12. Open questions

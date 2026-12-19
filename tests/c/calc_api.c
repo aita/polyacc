@@ -1,0 +1,131 @@
+/* C-specific API tests against the generated calc parser (built with -std=c11 -Werror -pedantic). */
+#include "calc.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures = 0;
+
+#define CHECK(cond)                                                    \
+    do {                                                               \
+        if (!(cond)) {                                                 \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #cond); \
+            failures++;                                                \
+        }                                                              \
+    } while (0)
+
+#define STREQ(a, b) (strcmp((a), (b)) == 0)
+
+static void test_typed_result(void) {
+    CalcArena *a = calc_arena_new();
+    const char *src = "def f(x) = x * 2; f(1 + 2)";
+    CalcProgram *p = NULL;
+    CalcSyntaxError *err = NULL;
+    CHECK(calc_parse_program(a, src, strlen(src), &p, &err));
+    CHECK(err == NULL);
+    CHECK(p->defs.len == 1 && STREQ(p->defs.items[0]->name, "f"));
+    CHECK(p->defs.items[0]->params.len == 1 && STREQ(p->defs.items[0]->params.items[0], "x"));
+    CHECK(STREQ(calc_loc_string(a, p->defs.items[0]->loc), "1:1-1:18"));
+    CalcExpr *call = p->main_;
+    CHECK(call->tag == CALC_EXPR_CALL && STREQ(call->u.call.fn, "f") && call->u.call.args.len == 1);
+    CalcExpr *b = call->u.call.args.items[0];
+    CHECK(b->tag == CALC_EXPR_BINOP && b->u.binop.op == CALC_BINOP_ADD);
+    CHECK(STREQ(calc_loc_string(a, b->loc), "1:21-1:26"));
+    CHECK(b->u.binop.lhs->tag == CALC_EXPR_NUM && b->u.binop.lhs->u.num.f0 == 1);
+    calc_arena_free(a);
+}
+
+static void test_errors(void) {
+    CalcArena *a = calc_arena_new();
+    const char *src = "1 + * 2";
+    CalcProgram *p = NULL;
+    CalcSyntaxError *err = NULL;
+    CHECK(!calc_parse_program(a, src, strlen(src), &p, &err));
+    CHECK(p == NULL && err != NULL);
+    CHECK(STREQ(err->found, "\"*\""));
+    CHECK(STREQ(calc_error_string(a, err), "1:5: unexpected \"*\"; expected NUM, IDENT, \"-\", \"(\", \"let\", \"if\""));
+    CalcProgramResult r = calc_try_parse_program(a, src, strlen(src));
+    CHECK(!r.accepted && r.errors.len == 1 && r.value == NULL);
+    r = calc_try_parse_program(a, "1 + 2", 5);
+    CHECK(r.accepted && r.errors.len == 0);
+    CHECK(STREQ(calc_sexp_start_program(a, r.value), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"));
+    calc_arena_free(a);
+}
+
+static void test_constructors(void) {
+    CalcArena *a = calc_arena_new();
+    CalcLoc z = {{0, 1, 1}, {0, 1, 1}};
+    CalcExpr *e = calc_expr_binop(a, z, CALC_BINOP_MUL, calc_expr_num(a, z, 6), calc_expr_neg(a, z, calc_expr_var(a, z, "x")));
+    CHECK(STREQ(calc_sexp_expr(a, e), "(Binop :op Mul :lhs (Num 6) :rhs (Neg (Var \"x\")))"));
+    CalcExpr *i = calc_expr_if(a, z, calc_expr_num(a, z, 1), calc_expr_num(a, z, 2), NULL);
+    CHECK(STREQ(calc_sexp_expr(a, i), "(If (Num 1) (Num 2) None)"));
+    calc_arena_free(a);
+}
+
+/* Run the checkpoint loop to the end. */
+static CalcCheckpoint drive(CalcArena *a, CalcCheckpoint cp, const char *src) {
+    CalcTokens toks = calc_tokenize(a, src, strlen(src));
+    size_t i = 0;
+    for (;;) {
+        switch (cp.kind) {
+        case CALC_INPUT_NEEDED:
+            cp = calc_offer(cp, toks.items[i++]);
+            break;
+        case CALC_SHIFTING:
+        case CALC_ABOUT_TO_REDUCE:
+        case CALC_HANDLING_ERROR:
+            cp = calc_resume(cp);
+            break;
+        default:
+            return cp;
+        }
+    }
+}
+
+static void test_checkpoints_are_persistent(void) {
+    CalcArena *a = calc_arena_new();
+    /* Feed "1" and stop before EOF */
+    CalcCheckpoint cp = calc_start_program(a);
+    CalcTokens toks = calc_tokenize(a, "1", 1);
+    for (size_t i = 0; toks.items[i].kind != CALC_TOK_EOF; i++) {
+        cp = calc_offer(cp, toks.items[i]);
+        while (cp.kind == CALC_SHIFTING || cp.kind == CALC_ABOUT_TO_REDUCE) cp = calc_resume(cp);
+    }
+    CHECK(cp.kind == CALC_INPUT_NEEDED);
+    CalcCheckpoint saved = cp;
+    CalcCheckpoint r1 = drive(a, saved, "* 3");
+    CalcCheckpoint r2 = drive(a, saved, "- 4");
+    CHECK(r1.kind == CALC_ACCEPTED && r2.kind == CALC_ACCEPTED);
+    CHECK(STREQ(calc_sexp_program(a, *(CalcProgram **)r1.value), "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}"));
+    CHECK(STREQ(calc_sexp_program(a, *(CalcProgram **)r2.value), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}"));
+    CalcCheckpoint r3 = drive(a, saved, ")");
+    CHECK(r3.kind == CALC_REJECTED && STREQ(r3.error->found, "\")\""));
+
+    const CalcEnv *env = saved.env;
+    CalcList_str exp = calc_env_expected_tokens(env);
+    CHECK(exp.len > 0 && STREQ(exp.items[0], "end of input"));
+    CHECK(calc_env_acceptable(env, CALC_TOK_PLUS) && !calc_env_acceptable(env, CALC_TOK_NUM));
+    CalcElement top;
+    CHECK(calc_env_top(env, &top) && STREQ(top.symbol, "NUM") && *(int64_t *)top.value == 1);
+    CalcItems items = calc_env_items(env, -1);
+    CHECK(items.len == 1 && STREQ(calc_item_string(a, items.items[0]), "expr -> NUM ."));
+    const CalcEnv *popped = calc_env_pop(env);
+    CHECK(popped && calc_env_top(popped, &top) && STREQ(top.symbol, "list(def)"));
+    CHECK(calc_env_stack(env).len == 2);
+    CHECK(!calc_env_top(calc_start_program(a).env, &top) && calc_env_pop(calc_start_program(a).env) == NULL);
+    calc_arena_free(a);
+}
+
+int main(void) {
+    test_typed_result();
+    test_errors();
+    test_constructors();
+    test_checkpoints_are_persistent();
+    if (failures) {
+        fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    printf("ok\n");
+    return 0;
+}

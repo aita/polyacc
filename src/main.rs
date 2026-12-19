@@ -11,7 +11,7 @@ usage:
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
   polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
-  polyacc build  <spec.polyacc> --target python|go|rust [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go|rust|c [-o <dir>]
                                            Generate a parser
 options:
   --short                                  Print diagnostics in one-line format";
@@ -95,14 +95,13 @@ fn main() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs")) => {
-                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::lalr::Tables) -> polyacc::backend::OutputFile;
-                    let (problems, f): (Vec<String>, Gen) = if tgt == "go" {
-                        (polyacc::backend::go::unsupported(&checked, &g), polyacc::backend::go::generate)
-                    } else if tgt == "rust" || tgt == "rs" {
-                        (polyacc::backend::rust::unsupported(&checked, &g), polyacc::backend::rust::generate)
-                    } else {
-                        (polyacc::backend::python::unsupported(&checked, &g), polyacc::backend::python::generate)
+                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c")) => {
+                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::lalr::Tables) -> Vec<polyacc::backend::OutputFile>;
+                    let (problems, f): (Vec<String>, Gen) = match tgt {
+                        "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
+                        "rust" | "rs" => (polyacc::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::rust::generate(c, g, t)]),
+                        "c" => (polyacc::backend::c::unsupported(&checked, &g), polyacc::backend::c::generate),
+                        _ => (polyacc::backend::python::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::python::generate(c, g, t)]),
                     };
                     if !problems.is_empty() {
                         for p in problems {
@@ -110,21 +109,22 @@ fn main() -> ExitCode {
                         }
                         return ExitCode::from(1);
                     }
-                    let f = f(&checked, &g, &tables);
-                    let path = std::path::Path::new(&out_dir).join(&f.path);
-                    if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
-                        eprintln!("error: cannot write {}: {}", path.display(), e);
-                        return ExitCode::from(2);
+                    for f in f(&checked, &g, &tables) {
+                        let path = std::path::Path::new(&out_dir).join(&f.path);
+                        if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
+                            eprintln!("error: cannot write {}: {}", path.display(), e);
+                            return ExitCode::from(2);
+                        }
+                        if tgt == "go" {
+                            // Best effort: align the output the way gofmt does (the code is valid either way)
+                            let _ = std::process::Command::new("gofmt").arg("-w").arg(&path).status();
+                        }
+                        eprintln!("wrote {} ({} states, {} productions)", path.display(), tables.states.len(), g.prods.len());
                     }
-                    if tgt == "go" {
-                        // Best effort: align the output the way gofmt does (the code is valid either way)
-                        let _ = std::process::Command::new("gofmt").arg("-w").arg(&path).status();
-                    }
-                    eprintln!("wrote {} ({} states, {} productions)", path.display(), tables.states.len(), g.prods.len());
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go, rust)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go, rust, c)", other);
                     ExitCode::from(2)
                 }
                 None => {

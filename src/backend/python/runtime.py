@@ -194,18 +194,42 @@ _INT_RE = _re.compile(r"-?[0-9]+")
 _FLOAT_RE = _re.compile(r"[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?")
 
 
+def _py_repr(s: str) -> str:
+    """Quote a string like repr() does for printable text. Only ASCII control characters are escaped,
+    so the result is identical in every target language."""
+    q = '"' if "'" in s and '"' not in s else "'"
+    out = [q]
+    for ch in s:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == q:
+            out.append("\\" + ch)
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(ch)
+    out.append(q)
+    return "".join(out)
+
+
 def _int_of_string(s: str, loc: Loc) -> int:
     if not _INT_RE.fullmatch(s):
-        raise _ActionError(f"readInt: invalid integer {s!r}", loc)
+        raise _ActionError(f"readInt: invalid integer {_py_repr(s)}", loc)
     v = int(s)
     if not -(2**63) <= v < 2**63:
-        raise _ActionError(f"readInt: integer out of range {s!r}", loc)
+        raise _ActionError(f"readInt: integer out of range {_py_repr(s)}", loc)
     return v
 
 
 def _float_of_string(s: str, loc: Loc) -> float:
     if not _FLOAT_RE.fullmatch(s):
-        raise _ActionError(f"readFloat: invalid float {s!r}", loc)
+        raise _ActionError(f"readFloat: invalid float {_py_repr(s)}", loc)
     return float(s)
 
 
@@ -272,7 +296,7 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             w = len(ch.encode("utf-8")) if ch != "�" else 1
             end = _advance(data, pos, w)
             loc = Loc(pos, end)
-            info = SyntaxErrorInfo(loc, f"unexpected character {ch!r}", FrozenList(), repr(ch))
+            info = SyntaxErrorInfo(loc, f"unexpected character {_py_repr(ch)}", FrozenList(), _py_repr(ch))
             yield Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace"))
             pos = end
             continue
@@ -284,7 +308,7 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             try:
                 value = conv(lexeme, loc, externs) if conv is not None else None
             except _ActionError as e:
-                info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), repr(lexeme))
+                info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), _py_repr(lexeme))
                 yield Token(1, info, loc, lexeme)
                 pos = end
                 continue
@@ -522,7 +546,7 @@ def _start(tables: _ParseTables, state: int, externs: object) -> InputNeeded:
 def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
     if isinstance(tok.value, SyntaxErrorInfo):
         return tok.value
-    return SyntaxErrorInfo(tok.loc, "invalid token", FrozenList(), repr(tok.text))
+    return SyntaxErrorInfo(tok.loc, "invalid token", FrozenList(), _py_repr(tok.text))
 
 
 def _decide(env: Env) -> Checkpoint:
