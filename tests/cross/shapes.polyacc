@@ -1,0 +1,35 @@
+-- For cross-language tests: tuples, options of every kind, and names that clash with target-language keywords
+grammar Shapes
+
+data Shape
+  = Dot
+  | Box { match :: Int, static :: [(Int, String)] }
+  | Tag (String, Maybe Int)
+  | If (Maybe Shape)
+data Pos = Pos { fn :: String, while :: Maybe (Int, Shape), len :: Bool }
+
+token N :: Int    = /[0-9]+/
+token W :: String = /[a-z]+/
+token "(" ")" "," "?" "box" "tag" "if" "dot" "pos"
+skip /\s+/
+
+start shape
+start pair
+start opt
+start pos
+
+rule shape :: Shape =
+  | "dot"                     { Dot }
+  | "box" n=N ps=list(pair)   { Box { match = n, static = ps } }
+  | "tag" w=W o=option(N)     { Tag (w, o) }
+  | "if" s=option(shape)      { If s }
+
+rule pair :: (Int, String) = | "(" n=N "," w=W ")" { (n, w) }
+
+rule opt :: Maybe Int =
+  | "?"   { Nothing }
+  | n=N   { if n == 0 then Nothing else Just n }
+
+rule pos :: Pos =
+  | "pos" w=W s=option(shape)
+      { Pos { fn = w, while = case s of { Just x -> Just (length [x, x], x); Nothing -> Nothing }, len = w == "yes" } }

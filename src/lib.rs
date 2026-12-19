@@ -1,4 +1,4 @@
-//! polyacc: generates parsers (Python and Go; C and Rust planned) from a spec of typed ADTs and a grammar.
+//! polyacc: generates parsers (Python, Go, Rust and C) from a spec of typed ADTs and a grammar.
 //!
 //! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LALR(1) -> code generation.
 
@@ -66,10 +66,15 @@ pub fn compile_rust(name: &str, src: &str) -> Result<backend::OutputFile, Vec<St
     compile(name, src, backend::rust::unsupported, backend::rust::generate)
 }
 
-type Unsupported = fn(&elab::Checked, &grammar::Grammar) -> Vec<String>;
-type Generate = fn(&elab::Checked, &grammar::Grammar, &grammar::lalr::Tables) -> backend::OutputFile;
+/// Generate a C parser (`<name>.h` and `<name>.c`) from a spec. On error, return the diagnostics in one-line format.
+pub fn compile_c(name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<String>> {
+    compile(name, src, backend::c::unsupported, backend::c::generate)
+}
 
-fn compile(name: &str, src: &str, unsupported: Unsupported, generate: Generate) -> Result<backend::OutputFile, Vec<String>> {
+type Unsupported = fn(&elab::Checked, &grammar::Grammar) -> Vec<String>;
+type Generate<T> = fn(&elab::Checked, &grammar::Grammar, &grammar::lalr::Tables) -> T;
+
+fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generate<T>) -> Result<T, Vec<String>> {
     let out = check(name, src);
     let errors: Vec<String> = out
         .diags

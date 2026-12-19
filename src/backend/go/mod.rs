@@ -772,7 +772,17 @@ impl<'a> Emitter<'a> {
             let ret = self.n.go(&r.ty);
             let state = self.t.start_states[k];
             let base = camel_case(&r.name);
-            let base = if base.is_empty() { "Start".to_string() } else { base };
+            let mut base = if base.is_empty() { "Start".to_string() } else { base };
+            // Avoid the runtime's names (e.g. `StartPos` for a start rule `pos`) and the generated types
+            let clash = |b: &str| {
+                ["Parse", "TryParse", "Start"].iter().any(|p| {
+                    let f = format!("{}{}", p, b);
+                    RESERVED.contains(&f.as_str()) || self.n.ty.contains(&f) || self.n.ctor.values().any(|c| *c == f)
+                })
+            };
+            while clash(&base) {
+                base.push('_');
+            }
             if c.lexer.is_some() {
                 self.line(format!("// Parse{} parses the whole input as `{}`. It stops at the first error (a *SyntaxError).", base, r.name));
                 self.line(format!("func Parse{}(text string{}) ({}, error) {{", base, ext_param, ret));

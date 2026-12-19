@@ -1,0 +1,18 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+shape	dot
+shape	box 1
+shape	box 1 (2, ab) (3, cd)
+shape	tag ab
+shape	tag ab 7
+shape	if
+shape	if if dot
+shape	if box 2 (1, x
+pair	(1, ab)
+pair	(1 ab)
+opt	?
+opt	0
+opt	5
+opt	
+pos	pos yes
+pos	pos no tag x 1
+pos	pos x if
