@@ -137,7 +137,7 @@ impl Names {
         }
     }
 
-    /// Name of the automatic location field. Not added if the user already has `loc :: Loc`.
+    /// Name of the automatic location field. Not added if the user already has `loc: loc`.
     fn auto_loc(c: &Checked, ty: TypeId, k: usize) -> Option<String> {
         if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
             if let Some(f) = fs.iter().find(|f| f.name == "loc") {

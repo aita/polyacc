@@ -120,11 +120,11 @@ func tyIsDigits(s string) bool {
 func tyIntOfString(s string, loc Loc) int64 {
 	d := strings.TrimPrefix(s, "-")
 	if !tyIsDigits(d) {
-		panic(&tyActionError{"readInt: invalid integer " + tyPyRepr(s), loc})
+		panic(&tyActionError{"parse_int: invalid integer " + tyPyRepr(s), loc})
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		panic(&tyActionError{"readInt: integer out of range " + tyPyRepr(s), loc})
+		panic(&tyActionError{"parse_int: integer out of range " + tyPyRepr(s), loc})
 	}
 	return n
 }
@@ -132,11 +132,11 @@ func tyIntOfString(s string, loc Loc) int64 {
 func tyFloatOfString(s string, loc Loc) float64 {
 	t := strings.TrimLeft(s, "+-")
 	if len(t) < len(s)-1 || !tyIsFloatSyntax(t) {
-		panic(&tyActionError{"readFloat: invalid float " + tyPyRepr(s), loc})
+		panic(&tyActionError{"parse_float: invalid float " + tyPyRepr(s), loc})
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil && !strings.Contains(err.Error(), "range") {
-		panic(&tyActionError{"readFloat: invalid float " + tyPyRepr(s), loc})
+		panic(&tyActionError{"parse_float: invalid float " + tyPyRepr(s), loc})
 	}
 	return f
 }

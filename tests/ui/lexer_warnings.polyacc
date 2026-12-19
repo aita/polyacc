@@ -1,10 +1,10 @@
 grammar G
-data T = T
-token IDENT :: String = /[a-z]+/
+type T = T
+token IDENT: string = /[a-z]+/
 token KW_ABC = /abc/
 token "if"
-token EXT :: Int
+token EXT: int
 skip /[ \t]+/
 skip /[ ]/
 start s
-rule s :: T = | IDENT KW_ABC "if" EXT { T }
+rule s = | IDENT KW_ABC "if" EXT { T }

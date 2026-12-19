@@ -30,8 +30,8 @@ conflicts.polyacc:15:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"=="` (
   note: shift:  e -> e . "==" e
   note: example: "if" e "then" e "else" e . "+"
   note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:19:19: error: reduce/reduce conflict on end of input, `"+"`, `"*"`, `"then"`, `"else"`, `"=="`
-  18:19: conflicts with this alternative (chosen)
+conflicts.polyacc:19:14: error: reduce/reduce conflict on end of input, `"+"`, `"*"`, `"then"`, `"else"`, `"=="`
+  18:14: conflicts with this alternative (chosen)
   note: reduce: one -> NUM .
   note: reduce: two -> NUM .
   note: example: "x" NUM . EOF

@@ -83,7 +83,7 @@ assert str(one("x").loc) == "1:1-1:2"
 e = err("boom")
 assert e.message == "boom!" and str(e.loc) == "1:1-1:5", (e.message, e.loc)
 e = err("big zz")
-assert e.message.startswith("readInt: "), e.message
+assert e.message.startswith("parse_int: "), e.message
 assert one("big ok") == I(1)
 e = err("99999999999999999999")
 assert "out of range" in e.message and str(e.loc) == "1:1-1:21", (e.message, e.loc)

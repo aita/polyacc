@@ -100,7 +100,7 @@ pub struct TypeDecl {
     pub name: String,
     pub span: Span,
     pub kind: TypeKind,
-    /// Constructor name of a record type (`data T = C { ... }`); empty otherwise
+    /// Constructor name of a record type (`type T = { ... }`: the type name); empty otherwise
     pub ctor: String,
     /// Whether it is a builtin (`SyntaxError`)
     pub builtin: bool,
@@ -123,11 +123,11 @@ pub struct TypeTable {
     pub record_ctors: HashMap<String, TypeId>,
 }
 
-pub const PRIMITIVE_TYPES: &[&str] = &["Int", "Float", "Bool", "String", "Loc"];
-pub const TYPE_CONSTRUCTORS: &[&str] = &["Maybe"];
+pub const PRIMITIVE_TYPES: &[&str] = &["int", "float", "bool", "string", "loc"];
+pub const TYPE_CONSTRUCTORS: &[&str] = &["List", "Option"];
 pub const SYNTAX_ERROR_TYPE: &str = "SyntaxError";
-/// Constructors of the built-in types `Bool` and `Maybe`
-pub const BUILTIN_CTORS: &[&str] = &["True", "False", "Just", "Nothing"];
+/// Constructors of the built-in type `Option`
+pub const BUILTIN_CTORS: &[&str] = &["Some", "None"];
 
 impl TypeTable {
     pub fn get(&self, id: TypeId) -> &TypeDecl {
@@ -181,25 +181,18 @@ impl TypeTable {
 
     pub fn show(&self, ty: &Ty) -> String {
         match ty {
-            Ty::Int => "Int".into(),
-            Ty::Float => "Float".into(),
-            Ty::Bool => "Bool".into(),
-            Ty::String => "String".into(),
-            Ty::Loc => "Loc".into(),
+            Ty::Int => "int".into(),
+            Ty::Float => "float".into(),
+            Ty::Bool => "bool".into(),
+            Ty::String => "string".into(),
+            Ty::Loc => "loc".into(),
             Ty::Unit => "()".into(),
             Ty::Named(id) => self.get(*id).name.clone(),
-            Ty::List(t) => format!("[{}]", self.show(t)),
-            Ty::Option(t) => format!("Maybe {}", self.show_atomic(t)),
+            Ty::List(t) => format!("List<{}>", self.show(t)),
+            Ty::Option(t) => format!("Option<{}>", self.show(t)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| self.show(t)).collect::<Vec<_>>().join(", ")),
-            Ty::Var(v) => format!("t{}", v),
+            Ty::Var(_) => "_".into(),
             Ty::Error => "?".into(),
-        }
-    }
-
-    fn show_atomic(&self, ty: &Ty) -> String {
-        match ty {
-            Ty::Option(_) => format!("({})", self.show(ty)),
-            _ => self.show(ty),
         }
     }
 }
@@ -305,12 +298,12 @@ impl Builtin {
 
     pub fn name(self) -> &'static str {
         match self {
-            Builtin::IntOfString => "readInt",
-            Builtin::FloatOfString => "readFloat",
-            Builtin::StringOfInt => "showInt",
+            Builtin::IntOfString => "parse_int",
+            Builtin::FloatOfString => "parse_float",
+            Builtin::StringOfInt => "int_to_string",
             Builtin::StringConcat => "concat",
             Builtin::ListRev => "reverse",
-            Builtin::ListLength => "length",
+            Builtin::ListLength => "len",
         }
     }
 

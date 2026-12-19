@@ -1,13 +1,13 @@
 grammar G
-data Stmt
-  = Expr Int
-  | Bad { loc :: Loc, msg :: String, expected :: [String] }
-token N :: Int = /[0-9]+/
+type Stmt =
+  | Expr(int)
+  | Bad { loc: loc, msg: string, expected: List<string> }
+token N: int = /[0-9]+/
 token ";"
 start stmts
-rule stmts :: [Stmt] = | ss=list(stmt) { ss }
-rule stmt :: Stmt =
-  | n=N ";"        { Expr n }
-  | e=error ";"    { Bad { loc = e.loc, msg = e.message, expected = e.expected } }
-  | e=error        { Bad { loc = $loc(e), msg = e.found, expected = [] } }
-  | e=error N      { Bad { loc = $loc(x), msg = e.nope, expected = [] } }
+rule stmts = | ss=list(stmt) { ss }
+rule stmt =
+  | n=N ";"        { Expr(n) }
+  | e=error ";"    { Bad { loc: e.loc, msg: e.message, expected: e.expected } }
+  | e=error        { Bad { loc: $loc(e), msg: e.found, expected: [] } }
+  | e=error N      { Bad { loc: $loc(x), msg: e.nope, expected: [] } }

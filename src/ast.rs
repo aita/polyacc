@@ -23,11 +23,13 @@ pub enum Decl {
 
 // ---------- Types ----------
 
-/// `data T = C1 A B | C2 { f :: T }`
+/// `type T = | C1(A, B) | C2 { f: T }`, or `type alias T = { f: A }` (`record`; then `ctors`
+/// holds a single constructor named `T` with the fields).
 #[derive(Debug, Clone)]
 pub struct TypeDef {
     pub name: Name,
     pub ctors: Vec<CtorDef>,
+    pub record: bool,
     pub span: Span,
 }
 
@@ -59,12 +61,10 @@ pub struct TypeExpr {
 
 #[derive(Debug, Clone)]
 pub enum TypeExprKind {
-    /// `Int`, `Expr`, ...
+    /// `int`, `Expr`, ...
     Name(String),
-    /// `Maybe T` (the head applied to arguments)
+    /// `List<T>`, `Option<T>` (the head applied to arguments)
     App(Name, Vec<TypeExpr>),
-    /// `[T]`
-    List(Box<TypeExpr>),
     /// `(A, B)`; `()` is the empty tuple
     Tuple(Vec<TypeExpr>),
 }
@@ -133,7 +133,6 @@ pub struct ExternDecl {
 pub struct RuleDecl {
     pub name: Name,
     pub inline: bool,
-    pub ty: TypeExpr,
     pub alts: Vec<Alt>,
     pub span: Span,
 }
@@ -195,25 +194,27 @@ pub enum ExprKind {
     Int(i64),
     Float(f64),
     Str(String),
+    Bool(bool),
     Unit,
-    /// `C e1 e2` (also `True`, `Nothing`, `Just e`)
+    /// `C`, `C(e1, e2)` (also `None`, `Some(e)`)
     Ctor(Name, Vec<Expr>),
-    /// `C { f = e, g }`
+    /// `C { f: e, g }`
     CtorRecord(Name, Vec<(Name, Expr)>),
     Field(Box<Expr>, Name),
     Tuple(Vec<Expr>),
     List(Vec<Expr>),
-    /// `x : xs`
+    /// `[x, ..xs]`
     Cons(Box<Expr>, Box<Expr>),
     /// `a ++ b` (lists or strings)
     Append(Box<Expr>, Box<Expr>),
     Call(Name, Vec<Expr>),
-    Let(Pat, Box<Expr>, Box<Expr>),
+    /// `{ let p: T = e; body }`
+    Let(Pat, Option<TypeExpr>, Box<Expr>, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
-    Case(Box<Expr>, Vec<(Pat, Expr)>),
+    Match(Box<Expr>, Vec<(Pat, Expr)>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
-    /// `error msg`
+    /// `error(msg)`
     Error(Box<Expr>),
     /// `$loc` / `$loc(x)`
     Loc(Option<Name>),
@@ -231,15 +232,17 @@ pub enum PatKind {
     Var(String),
     Int(i64),
     Str(String),
+    Bool(bool),
     Unit,
-    /// `C p1 p2` (also `True`, `Nothing`, `Just p`)
+    /// `C`, `C(p1, p2)` (also `None`, `Some(p)`)
     Ctor(Name, Vec<Pat>),
-    /// `C { f = p, g }`; `C {}` matches any arguments
-    CtorRecord(Name, Vec<(Name, Pat)>),
+    /// `C { f: p, g, .. }` (the flag is `..`); `C(..)` is `C { .. }`
+    CtorRecord(Name, Vec<(Name, Pat)>, bool),
     Tuple(Vec<Pat>),
     List(Vec<Pat>),
+    /// `[p, ..rest]`
     Cons(Box<Pat>, Box<Pat>),
-    /// `x@p`
+    /// `x @ p`
     As(Name, Box<Pat>),
     /// `p1 | p2`
     Or(Vec<Pat>),

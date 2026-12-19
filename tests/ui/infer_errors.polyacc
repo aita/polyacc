@@ -1,0 +1,14 @@
+grammar G
+type T = A(List<int>) | B(Option<T>)
+token X Y Z
+start s
+rule s =
+  | X e=empty              { A([]) }
+  | Y n=nothing            { B(None) }
+  | Z p=pair               { A(p ++ [1]) }
+  | X Y e=empty Z          { if e == e then A([]) else A([]) }
+// Never constrained by any use: cannot be inferred
+rule empty = | X { [] }
+rule nothing = | Y { None }
+// `++` on two operands of an unknown type: decided by the use in `s`
+rule pair = | X a=list(X) b=list(X) { [] ++ [] }

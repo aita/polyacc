@@ -164,7 +164,7 @@ impl Names {
         }
     }
 
-    /// The location of a constructor: Err(user field) if it has `loc :: Loc`, Ok(auto field) otherwise.
+    /// The location of a constructor: Err(user field) if it has `loc: loc`, Ok(auto field) otherwise.
     fn ctor_loc(c: &Checked, ty: TypeId, k: usize) -> Result<String, String> {
         if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
             if let Some(f) = fs.iter().find(|f| f.name == "loc" && f.ty == Ty::Loc) {

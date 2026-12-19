@@ -1,13 +1,13 @@
 grammar G
-data T = A | B T
+type T = A | B(T)
 token X
 token Y
-token V :: String
+token V: string
 %left X
 %right UMINUS UNUSEDPREC
 start s
 start s
-rule s :: T = | X { A } | l=loop { l } | r=rec_inline { r } | v=V X { A }
-rule loop :: T = | l=loop { B l }
-rule orphan :: T = | X v=X { A }
-%inline rule rec_inline :: T = | r=rec_inline { r }
+rule s = | X { A } | l=loop { l } | r=rec_inline { r } | v=V X { A }
+rule loop = | l=loop { B(l) }
+rule orphan = | X v=X { A }
+%inline rule rec_inline = | r=rec_inline { r }

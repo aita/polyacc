@@ -1,27 +1,28 @@
 grammar G
-data Color = Red | Green | Blue
-data Shape
-  = Circle Int
-  | Rect { w :: Int, h :: Int }
+type Color = Red | Green | Blue
+type Shape =
+  | Circle(int)
+  | Rect { w: int, h: int }
 
-token C :: String = /c/
-token N :: Int = /[0-9]+/
+token C: string = /c/
+token N: int = /[0-9]+/
 start top
-rule top :: Shape =
-  | c=col n=N   { case c of { Red -> Circle n; Green -> Circle 0 } }
-  | c=col       { case Just c of { Just Red -> Circle 1; Nothing -> Circle 2 } }
-  | xs=list(N)  { case xs of { [] -> Circle 0; x : _ -> Circle x; [x] -> Circle x } }
-  | c=col N N   { let Red = c in Circle 0 }
-  | c=col C     { if c == Red then Circle 1 else Circle 2 }
+rule top =
+  | c=col n=N   { match c with Red -> Circle(n) | Green -> Circle(0) }
+  | c=col       { match Some(c) with Some(Red) -> Circle(1) | None -> Circle(2) }
+  | xs=list(N)  { match xs with [] -> Circle(0) | [x, ..] -> Circle(x) | [x] -> Circle(x) }
+  | c=col N N   { let Red = c in Circle(0) }
+  | c=col C     { if c == Red then Circle(1) else Circle(2) }
   | s=top C     { if s == s then s else s }
-  | s=top N C   { case s of { Rect { w = 0 } -> s; Circle _ -> s } }
-  | c=col C C   { case c of { Red | Green -> Circle 0; Green | Blue -> Circle 1 } }
-  | c=col N N N { case c of { Red | Red -> Circle 0; _ -> Circle 1 } }
-  | s=top C C   { case s of { Circle x | Rect { w = x, h = y } -> Circle x } }
-  | s=top C N   { case s of { Circle x | Rect { w = _ } -> Circle 0 } }
-  | s=top N N   { let Circle x | Rect { w = x } = s in Circle x }
-  | s=top C C C { case s of { r@(Circle x) -> r; r@(Rect {}) -> r } }
-  | s=top N N N { case s of { x@(Circle x) -> x; Rect {} -> s } }
-  | s=top N C N { case s of { Circle -> s; Rect a b c -> s; Circle {} -> s } }
+  | s=top N C   { match s with Rect { w: 0, .. } -> s | Circle(_) -> s }
+  | c=col C C   { match c with Red | Green -> Circle(0) | Green | Blue -> Circle(1) }
+  | c=col N N N { match c with Red | Red -> Circle(0) | _ -> Circle(1) }
+  | s=top C C   { match s with Circle(x) | Rect { w: x, h: y } -> Circle(x) }
+  | s=top C N   { match s with Circle(x) | Rect { w: _, .. } -> Circle(0) }
+  | s=top N N   { let Circle(x) | Rect { w: x, .. } = s in Circle(x) }
+  | s=top C C C { match s with r @ Circle(x) -> r | r @ Rect { .. } -> r }
+  | s=top N N N { match s with x @ Circle(x) -> x | Rect { .. } -> s }
+  | s=top N C N { match s with Circle -> s | Rect(a, b, c) -> s | Circle(..) -> s }
+  | s=top C N C { match s with Rect { w } -> s | _ -> s }
 
-rule col :: Color = | C { Red }
+rule col = | C { Red }

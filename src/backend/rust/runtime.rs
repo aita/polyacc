@@ -142,9 +142,9 @@ fn ty_is_digits(s: &str) -> bool {
 
 fn ty_int_of_string(s: &str, loc: Loc) -> TyResult<i64> {
     if !ty_is_digits(s.strip_prefix('-').unwrap_or(s)) {
-        return Err(ty_err(&format!("readInt: invalid integer {}", ty_py_repr(s)), loc));
+        return Err(ty_err(&format!("parse_int: invalid integer {}", ty_py_repr(s)), loc));
     }
-    s.parse::<i64>().map_err(|_| ty_err(&format!("readInt: integer out of range {}", ty_py_repr(s)), loc))
+    s.parse::<i64>().map_err(|_| ty_err(&format!("parse_int: integer out of range {}", ty_py_repr(s)), loc))
 }
 
 /// `[0-9]+(\.[0-9]*)? | \.[0-9]+`, then an optional exponent
@@ -180,9 +180,9 @@ fn ty_is_float_syntax(s: &[u8]) -> bool {
 fn ty_float_of_string(s: &str, loc: Loc) -> TyResult<f64> {
     let t = s.strip_prefix(['+', '-']).unwrap_or(s);
     if !ty_is_float_syntax(t.as_bytes()) {
-        return Err(ty_err(&format!("readFloat: invalid float {}", ty_py_repr(s)), loc));
+        return Err(ty_err(&format!("parse_float: invalid float {}", ty_py_repr(s)), loc));
     }
-    s.parse::<f64>().map_err(|_| ty_err(&format!("readFloat: invalid float {}", ty_py_repr(s)), loc))
+    s.parse::<f64>().map_err(|_| ty_err(&format!("parse_float: invalid float {}", ty_py_repr(s)), loc))
 }
 
 /// Quote a string the way Python's repr does (for messages identical across languages).

@@ -98,7 +98,7 @@ impl<'d> Parser<'d> {
 
     fn at_decl_start(&self) -> bool {
         match self.peek() {
-            Tok::Kw(Kw::Data | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Grammar) => true,
+            Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Grammar) => true,
             Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline"),
             Tok::Eof => true,
             _ => false,
@@ -137,7 +137,7 @@ impl<'d> Parser<'d> {
 
     fn decl(&mut self) -> PResult<Decl> {
         match self.peek().clone() {
-            Tok::Kw(Kw::Data) => self.data_decl(),
+            Tok::Kw(Kw::Type) => self.type_decl(),
             Tok::Kw(Kw::Token) => self.token_decl(),
             Tok::Kw(Kw::Skip) => {
                 self.bump();
@@ -204,56 +204,77 @@ impl<'d> Parser<'d> {
                     Err(())
                 }
             },
-            _ => self.err("a declaration (`data`, `token`, `skip`, `rule`, `start`, `extern`, `%left`, ...)"),
+            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `%left`, ...)"),
         }
     }
 
-    fn data_decl(&mut self) -> PResult<Decl> {
-        let kw = self.bump().span; // data
+    /// `type T = | C1 | C2(A, B) | C3 { f: A }` or `type T = { f: A, g: B }` (record).
+    fn type_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // type
         let name = self.uident("a type name (capitalized identifier)")?;
+        if self.at(&Tok::LBrace) {
+            let sp = self.span();
+            self.diags.error(sp, format!("expected `=`: a record type is declared as `type {} = {{ field: T, ... }}`", name.node));
+            return Err(());
+        }
         self.expect(&Tok::Eq, "`=`")?;
+        if self.at(&Tok::LBrace) {
+            let fields = self.record_fields()?;
+            let span = kw.to(self.prev_span());
+            let ctor = CtorDef { name: name.clone(), args: CtorArgs::Record(fields), span };
+            return Ok(Decl::Data(TypeDef { name, ctors: vec![ctor], record: true, span }));
+        }
+        self.eat(&Tok::Bar);
         let mut ctors = vec![self.ctor_def()?];
         while self.eat(&Tok::Bar) {
             ctors.push(self.ctor_def()?);
         }
         let span = kw.to(self.prev_span());
-        Ok(Decl::Data(TypeDef { name, ctors, span }))
+        Ok(Decl::Data(TypeDef { name, ctors, record: false, span }))
     }
 
     fn ctor_def(&mut self) -> PResult<CtorDef> {
         let name = self.uident("a constructor name (capitalized identifier)")?;
         let args = if self.at(&Tok::LBrace) {
             CtorArgs::Record(self.record_fields()?)
-        } else {
+        } else if self.eat(&Tok::LParen) {
             let mut tys = Vec::new();
-            // A lowercase name cannot start a declaration, so it can only be a misspelled type here
-            while self.starts_type_atom() || matches!(self.peek(), Tok::LIdent(_)) {
-                tys.push(self.type_atom()?);
+            while !self.at(&Tok::RParen) {
+                tys.push(self.type_expr()?);
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
             }
+            self.expect(&Tok::RParen, "`,` or `)`")?;
             if tys.is_empty() {
-                CtorArgs::None
-            } else {
-                CtorArgs::Tuple(tys)
+                let sp = name.span.to(self.prev_span());
+                self.diags.error(sp, format!("a constructor without arguments is written just `{}`", name.node));
+                return Err(());
+            }
+            CtorArgs::Tuple(tys)
+        } else {
+            match self.peek() {
+                Tok::UIdent(_) | Tok::LIdent(_) | Tok::LBracket => {
+                    let sp = self.span();
+                    self.diags.error(sp, format!("constructor arguments are written in parentheses, e.g. `{}(int, string)`", name.node));
+                    return Err(());
+                }
+                _ => CtorArgs::None,
             }
         };
         let span = name.span.to(self.prev_span());
         Ok(CtorDef { name, args, span })
     }
 
-    /// `{ f :: T, g, h :: U }`
+    /// `{ f: T, g: U }`
     fn record_fields(&mut self) -> PResult<Vec<FieldDef>> {
         self.expect(&Tok::LBrace, "`{`")?;
         let mut fields = Vec::new();
         while !self.at(&Tok::RBrace) {
-            let mut names = vec![self.lident("a field name")?];
-            while self.eat(&Tok::Comma) {
-                names.push(self.lident("a field name")?);
-            }
-            self.expect(&Tok::ColonColon, "`::` and the field type")?;
+            let name = self.lident("a field name")?;
+            self.expect(&Tok::Colon, "`:` and the field type")?;
             let ty = self.type_expr()?;
-            for name in names {
-                fields.push(FieldDef { name, ty: ty.clone() });
-            }
+            fields.push(FieldDef { name, ty });
             if !self.eat(&Tok::Comma) {
                 break;
             }
@@ -262,62 +283,41 @@ impl<'d> Parser<'d> {
         Ok(fields)
     }
 
-    fn starts_type_atom(&self) -> bool {
-        matches!(self.peek(), Tok::UIdent(_) | Tok::LBracket | Tok::LParen)
-    }
-
-    /// A type, possibly applied: `Maybe Expr`, `[Expr]`, `(Int, String)`.
+    /// A type: `int`, `Expr`, `List<Expr>`, `Option<T>`, `(int, string)`, `()`.
     fn type_expr(&mut self) -> PResult<TypeExpr> {
-        if let Tok::UIdent(s) = self.peek().clone() {
-            let sp = self.bump().span;
-            let mut args = Vec::new();
-            while self.starts_type_atom() {
-                args.push(self.type_atom()?);
-            }
-            if args.is_empty() {
-                return Ok(TypeExpr { kind: TypeExprKind::Name(s), span: sp });
-            }
-            let span = sp.to(args.last().unwrap().span);
-            return Ok(TypeExpr { kind: TypeExprKind::App(Spanned::new(s, sp), args), span });
-        }
-        self.type_atom()
-    }
-
-    fn type_atom(&mut self) -> PResult<TypeExpr> {
         let lo = self.span();
         match self.peek().clone() {
-            Tok::UIdent(s) => {
+            Tok::UIdent(s) | Tok::LIdent(s) => {
                 self.bump();
-                Ok(TypeExpr { kind: TypeExprKind::Name(s), span: lo })
-            }
-            Tok::LBracket => {
-                self.bump();
-                let inner = self.type_expr()?;
-                let hi = self.expect(&Tok::RBracket, "`]`")?;
-                Ok(TypeExpr { kind: TypeExprKind::List(Box::new(inner)), span: lo.to(hi) })
+                if !self.eat(&Tok::Lt) {
+                    return Ok(TypeExpr { kind: TypeExprKind::Name(s), span: lo });
+                }
+                let mut args = vec![self.type_expr()?];
+                while self.eat(&Tok::Comma) {
+                    args.push(self.type_expr()?);
+                }
+                let hi = self.expect(&Tok::Gt, "`,` or `>`")?;
+                Ok(TypeExpr { kind: TypeExprKind::App(Spanned::new(s, lo), args), span: lo.to(hi) })
             }
             Tok::LParen => {
                 self.bump();
-                if self.at(&Tok::RParen) {
-                    let hi = self.bump().span;
-                    return Ok(TypeExpr { kind: TypeExprKind::Tuple(vec![]), span: lo.to(hi) });
-                }
-                let first = self.type_expr()?;
-                if self.at(&Tok::Comma) {
-                    let mut tys = vec![first];
-                    while self.eat(&Tok::Comma) {
-                        tys.push(self.type_expr()?);
+                let mut tys = Vec::new();
+                while !self.at(&Tok::RParen) {
+                    tys.push(self.type_expr()?);
+                    if !self.eat(&Tok::Comma) {
+                        break;
                     }
-                    let hi = self.expect(&Tok::RParen, "`)`")?;
-                    return Ok(TypeExpr { kind: TypeExprKind::Tuple(tys), span: lo.to(hi) });
                 }
                 let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
-                let mut t = first;
-                t.span = lo.to(hi);
-                Ok(t)
+                if tys.len() == 1 {
+                    let mut t = tys.pop().unwrap();
+                    t.span = lo.to(hi);
+                    return Ok(t);
+                }
+                Ok(TypeExpr { kind: TypeExprKind::Tuple(tys), span: lo.to(hi) })
             }
-            Tok::LIdent(s) => {
-                self.diags.error(lo, format!("type names are capitalized; did you mean `{}`?", capitalize(&s)));
+            Tok::LBracket => {
+                self.diags.error(lo, "list types are written `List<T>`");
                 Err(())
             }
             _ => self.err("a type"),
@@ -350,7 +350,7 @@ impl<'d> Parser<'d> {
                         literal = Some(Spanned::new(l.clone(), lsp));
                         pattern = Some(Spanned::new(PatternSrc::Literal(l), lsp));
                     }
-                    let ty = if self.eat(&Tok::ColonColon) { Some(self.type_expr()?) } else { None };
+                    let ty = if self.eat(&Tok::Colon) { Some(self.type_expr()?) } else { None };
                     let mut convert = None;
                     if self.eat(&Tok::Eq) {
                         if pattern.is_some() {
@@ -385,21 +385,27 @@ impl<'d> Parser<'d> {
         Ok(Decl::Tokens(items))
     }
 
+    /// `extern f(string, int) -> T`
     fn extern_decl(&mut self) -> PResult<Decl> {
         let kw = self.bump().span;
         let name = self.lident("a function name")?;
-        self.expect(&Tok::ColonColon, "`::`")?;
-        let mut tys = vec![self.type_expr()?];
-        while self.eat(&Tok::Arrow) {
-            tys.push(self.type_expr()?);
+        self.expect(&Tok::LParen, "`(` and the parameter types, e.g. `extern f(string) -> int`")?;
+        let mut params = Vec::new();
+        while !self.at(&Tok::RParen) {
+            params.push(self.type_expr()?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
         }
-        if tys.len() < 2 {
-            let sp = tys[0].span;
-            self.diags.error(sp, "an extern must be a function type such as `String -> Int`");
+        self.expect(&Tok::RParen, "`,` or `)`")?;
+        if params.is_empty() {
+            let sp = kw.to(self.prev_span());
+            self.diags.error(sp, "an extern function needs at least one parameter");
             return Err(());
         }
-        let ret = tys.pop().unwrap();
-        Ok(Decl::Extern(ExternDecl { name, params: tys, ret, span: kw.to(self.prev_span()) }))
+        self.expect(&Tok::Arrow, "`->` and the result type")?;
+        let ret = self.type_expr()?;
+        Ok(Decl::Extern(ExternDecl { name, params, ret, span: kw.to(self.prev_span()) }))
     }
 
     fn rule_decl(&mut self, inline: bool) -> PResult<Decl> {
@@ -410,8 +416,14 @@ impl<'d> Parser<'d> {
             self.diags.error(sp, "user-defined parameterized rules are not supported yet");
             return Err(());
         }
-        self.expect(&Tok::ColonColon, "`::` and the result type of the rule")?;
-        let ty = self.type_expr()?;
+        if self.at(&Tok::Colon) {
+            let sp = self.span();
+            self.diags.push(
+                crate::diag::Diagnostic::error(sp, "rules have no type annotation")
+                    .note("the result type is inferred from the actions; write `rule name = | ...`"),
+            );
+            return Err(());
+        }
         self.expect(&Tok::Eq, "`=`")?;
         let mut alts = Vec::new();
         let leading_bar = self.eat(&Tok::Bar);
@@ -422,7 +434,7 @@ impl<'d> Parser<'d> {
         while self.eat(&Tok::Bar) {
             alts.push(self.alt()?);
         }
-        Ok(Decl::Rule(RuleDecl { name, inline, ty, alts, span: kw.to(self.prev_span()) }))
+        Ok(Decl::Rule(RuleDecl { name, inline, alts, span: kw.to(self.prev_span()) }))
     }
 
     fn alt(&mut self) -> PResult<Alt> {
@@ -506,48 +518,52 @@ impl<'d> Parser<'d> {
         }
     }
 
-
     // ---------- Expressions ----------
     //
-    // Operators follow Haskell's fixities:
-    //   infixr 2 ||    infixr 3 &&    infix 4 == /=    infixr 5 : ++
-    // Application binds tighter than any operator, and `.field` tighter than application.
-    // `let`, `if` and `case` may appear as an operand and extend as far right as possible.
+    //   expr    := binary operators, loosest first:
+    //                ||  (left)   &&  (left)   == !=  (non-associative)   ++  (right)
+    //   unary   := '!' unary | postfix
+    //   postfix := primary ('.' field)*
+    //   primary := literal | x | f(e, ...) | C | C(e, ...) | C { f: e, g } | (e) | (e, ...) | ()
+    //            | [e, ...] | [e, ..xs] | error(e) | $loc | $loc(x)
+    //            | let p (: T)? = e in e | if e then e else e | match e with | p -> e | ...
+    //
+    // `let`, `if` and `match` extend as far to the right as possible (also as an operand), as in
+    // ML: a `match` nested in an arm takes all the following arms, so parenthesize it.
 
     pub fn expr(&mut self) -> PResult<Expr> {
-        self.infix(0)
+        self.binary(0)
     }
 
     fn op_info(&self) -> Option<(u8, bool)> {
         // (precedence, right-associative)
         Some(match self.peek() {
-            Tok::OrOr => (2, true),
-            Tok::AndAnd => (3, true),
-            Tok::EqEq | Tok::NotEq => (4, false),
-            Tok::Colon | Tok::PlusPlus => (5, true),
+            Tok::OrOr => (1, false),
+            Tok::AndAnd => (2, false),
+            Tok::EqEq | Tok::NotEq => (3, false),
+            Tok::PlusPlus => (4, true),
             _ => return None,
         })
     }
 
-    fn infix(&mut self, min: u8) -> PResult<Expr> {
-        let mut l = self.lexp()?;
+    fn binary(&mut self, min: u8) -> PResult<Expr> {
+        let mut l = self.unary()?;
         while let Some((prec, right)) = self.op_info() {
             if prec < min {
                 break;
             }
             let op = self.bump();
-            let r = self.infix(if right { prec } else { prec + 1 })?;
+            let r = self.binary(if right { prec } else { prec + 1 })?;
             let span = l.span.to(r.span);
             let kind = match op.tok {
                 Tok::OrOr => ExprKind::Binary(BinOp::Or, Box::new(l), Box::new(r)),
                 Tok::AndAnd => ExprKind::Binary(BinOp::And, Box::new(l), Box::new(r)),
                 Tok::EqEq => ExprKind::Binary(BinOp::Eq, Box::new(l), Box::new(r)),
                 Tok::NotEq => ExprKind::Binary(BinOp::Ne, Box::new(l), Box::new(r)),
-                Tok::Colon => ExprKind::Cons(Box::new(l), Box::new(r)),
                 _ => ExprKind::Append(Box::new(l), Box::new(r)),
             };
             l = Expr { kind, span };
-            if !right && self.op_info().map(|(p, _)| p) == Some(prec) {
+            if prec == 3 && matches!(self.peek(), Tok::EqEq | Tok::NotEq) {
                 let sp = self.span();
                 self.diags.error(sp, format!("{} cannot be chained; add parentheses", self.peek().describe()));
                 return Err(());
@@ -556,128 +572,14 @@ impl<'d> Parser<'d> {
         Ok(l)
     }
 
-    /// `let`, `if`, `case`, or an application.
-    fn lexp(&mut self) -> PResult<Expr> {
-        let lo = self.span();
-        match self.peek() {
-            Tok::Kw(Kw::Let) => {
-                self.bump();
-                let mut binds = Vec::new();
-                if self.eat(&Tok::LBrace) {
-                    while !self.at(&Tok::RBrace) {
-                        binds.push(self.let_bind()?);
-                        if !self.eat(&Tok::Semi) {
-                            break;
-                        }
-                    }
-                    self.expect(&Tok::RBrace, "`;` or `}`")?;
-                    if binds.is_empty() {
-                        let sp = self.prev_span();
-                        self.diags.error(lo.to(sp), "`let { }` needs at least one binding");
-                        return Err(());
-                    }
-                } else {
-                    binds.push(self.let_bind()?);
-                }
-                self.expect(&Tok::Kw(Kw::In), "`in`")?;
-                let mut body = self.expr()?;
-                for (p, e) in binds.into_iter().rev() {
-                    let span = lo.to(body.span);
-                    body = Expr { kind: ExprKind::Let(p, Box::new(e), Box::new(body)), span };
-                }
-                Ok(body)
-            }
-            Tok::Kw(Kw::If) => {
-                self.bump();
-                let c = self.expr()?;
-                self.expect(&Tok::Kw(Kw::Then), "`then`")?;
-                let t = self.expr()?;
-                self.expect(&Tok::Kw(Kw::Else), "`else` (every `if` needs an `else` branch)")?;
-                let e = self.expr()?;
-                let span = lo.to(e.span);
-                Ok(Expr { kind: ExprKind::If(Box::new(c), Box::new(t), Box::new(e)), span })
-            }
-            Tok::Kw(Kw::Case) => {
-                self.bump();
-                let scrut = self.expr()?;
-                self.expect(&Tok::Kw(Kw::Of), "`of`")?;
-                self.expect(&Tok::LBrace, "`{` (alternatives are written `case e of { p -> e; ... }`)")?;
-                let mut arms = Vec::new();
-                while !self.at(&Tok::RBrace) {
-                    let p = self.pattern()?;
-                    self.expect(&Tok::Arrow, "`->`")?;
-                    let e = self.expr()?;
-                    arms.push((p, e));
-                    if !self.eat(&Tok::Semi) {
-                        break;
-                    }
-                }
-                let hi = self.expect(&Tok::RBrace, "`;` or `}`")?;
-                if arms.is_empty() {
-                    self.diags.error(lo.to(hi), "`case` needs at least one alternative");
-                    return Err(());
-                }
-                Ok(Expr { kind: ExprKind::Case(Box::new(scrut), arms), span: lo.to(hi) })
-            }
-            _ => self.app_expr(),
+    fn unary(&mut self) -> PResult<Expr> {
+        if self.at(&Tok::Bang) {
+            let lo = self.bump().span;
+            let e = self.unary()?;
+            let span = lo.to(e.span);
+            return Ok(Expr { kind: ExprKind::Not(Box::new(e)), span });
         }
-    }
-
-    fn let_bind(&mut self) -> PResult<(Pat, Expr)> {
-        let p = self.pattern()?;
-        self.expect(&Tok::Eq, "`=`")?;
-        let e = self.expr()?;
-        Ok((p, e))
-    }
-
-    fn starts_atom(&self) -> bool {
-        matches!(
-            self.peek(),
-            Tok::LIdent(_) | Tok::UIdent(_) | Tok::Int(_) | Tok::Float(_) | Tok::Str(_) | Tok::Dollar(_) | Tok::LParen | Tok::LBracket
-        )
-    }
-
-    fn app_expr(&mut self) -> PResult<Expr> {
-        let lo = self.span();
-        match self.peek() {
-            Tok::Kw(Kw::Not) => {
-                self.bump();
-                let e = self.postfix_expr()?;
-                let span = lo.to(e.span);
-                return Ok(Expr { kind: ExprKind::Not(Box::new(e)), span });
-            }
-            Tok::Kw(Kw::Error) => {
-                self.bump();
-                if !self.starts_atom() {
-                    return self.err("a message after `error`");
-                }
-                let e = self.postfix_expr()?;
-                let span = lo.to(e.span);
-                return Ok(Expr { kind: ExprKind::Error(Box::new(e)), span });
-            }
-            _ => {}
-        }
-        let head = self.postfix_expr()?;
-        if !self.starts_atom() {
-            return Ok(head);
-        }
-        let mut args = Vec::new();
-        while self.starts_atom() {
-            args.push(self.postfix_expr()?);
-        }
-        let span = head.span.to(args.last().unwrap().span);
-        match head.kind {
-            ExprKind::Var(name) => Ok(Expr { kind: ExprKind::Call(Spanned::new(name, head.span), args), span }),
-            ExprKind::Ctor(name, none) if none.is_empty() => Ok(Expr { kind: ExprKind::Ctor(name, args), span }),
-            _ => {
-                self.diags.error(head.span, "only functions and constructors can be applied to arguments");
-                Err(())
-            }
-        }
-    }
-
-    fn postfix_expr(&mut self) -> PResult<Expr> {
-        let mut e = self.atom()?;
+        let mut e = self.primary()?;
         while self.eat(&Tok::Dot) {
             let f = self.lident("a field name after `.`")?;
             let span = e.span.to(f.span);
@@ -686,26 +588,49 @@ impl<'d> Parser<'d> {
         Ok(e)
     }
 
-    fn atom(&mut self) -> PResult<Expr> {
+    fn args(&mut self, close: Tok, what: &str) -> PResult<(Vec<Expr>, Span)> {
+        let mut es = Vec::new();
+        while !self.at(&close) {
+            es.push(self.expr()?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let hi = self.expect(&close, what)?;
+        Ok((es, hi))
+    }
+
+    fn primary(&mut self) -> PResult<Expr> {
         let lo = self.span();
         let mk = |kind, span| Ok(Expr { kind, span });
         match self.peek().clone() {
             Tok::LIdent(s) => {
                 self.bump();
+                if self.eat(&Tok::LParen) {
+                    let (args, hi) = self.args(Tok::RParen, "`,` or `)`")?;
+                    return mk(ExprKind::Call(Spanned::new(s, lo), args), lo.to(hi));
+                }
                 mk(ExprKind::Var(s), lo)
             }
             Tok::UIdent(s) => {
                 self.bump();
                 let name = Spanned::new(s, lo);
-                if self.at(&Tok::LBrace) {
-                    self.bump();
+                if self.eat(&Tok::LParen) {
+                    let (args, hi) = self.args(Tok::RParen, "`,` or `)`")?;
+                    if args.is_empty() {
+                        self.diags.error(lo.to(hi), format!("a constructor without arguments is written just `{}`", name.node));
+                        return Err(());
+                    }
+                    return mk(ExprKind::Ctor(name, args), lo.to(hi));
+                }
+                if self.eat(&Tok::LBrace) {
                     let mut fields = Vec::new();
                     while !self.at(&Tok::RBrace) {
                         let f = self.lident("a field name")?;
-                        let e = if self.eat(&Tok::Eq) {
+                        let e = if self.eat(&Tok::Colon) {
                             self.expr()?
                         } else {
-                            // Punning: `C { x }` means `C { x = x }`
+                            // Shorthand: `C { x }` means `C { x: x }`
                             Expr { kind: ExprKind::Var(f.node.clone()), span: f.span }
                         };
                         fields.push((f, e));
@@ -730,13 +655,17 @@ impl<'d> Parser<'d> {
                 self.bump();
                 mk(ExprKind::Str(s), lo)
             }
+            Tok::Kw(Kw::True) | Tok::Kw(Kw::False) => {
+                let b = self.bump().tok == Tok::Kw(Kw::True);
+                mk(ExprKind::Bool(b), lo)
+            }
             Tok::Dollar(name) => {
                 self.bump();
                 if name != "loc" {
                     self.diags.error(lo, format!("unknown special variable `${}` (only `$loc` is available)", name));
                     return Err(());
                 }
-                // `$loc(x)`, with or without spaces. Write `($loc)` to pass `$loc` followed by `(x)`.
+                // `$loc(x)`, with or without spaces.
                 if self.at(&Tok::LParen) && matches!(self.peek_at(1), Tok::LIdent(_)) && self.peek_at(2) == &Tok::RParen {
                     self.bump();
                     let x = self.lident("a binder name")?;
@@ -747,93 +676,131 @@ impl<'d> Parser<'d> {
             }
             Tok::LParen => {
                 self.bump();
-                if self.at(&Tok::RParen) {
-                    let hi = self.bump().span;
-                    return mk(ExprKind::Unit, lo.to(hi));
-                }
-                let first = self.expr()?;
-                if self.at(&Tok::Comma) {
-                    let mut es = vec![first];
-                    while self.eat(&Tok::Comma) {
-                        es.push(self.expr()?);
+                let (mut es, hi) = self.args(Tok::RParen, "`,` or `)`")?;
+                match es.len() {
+                    0 => mk(ExprKind::Unit, lo.to(hi)),
+                    1 if self.toks[self.pos - 2].tok != Tok::Comma => {
+                        let mut e = es.pop().unwrap();
+                        e.span = lo.to(hi);
+                        Ok(e)
                     }
-                    let hi = self.expect(&Tok::RParen, "`)`")?;
-                    return mk(ExprKind::Tuple(es), lo.to(hi));
+                    _ => mk(ExprKind::Tuple(es), lo.to(hi)),
                 }
-                let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
-                let mut e = first;
-                e.span = lo.to(hi);
-                Ok(e)
             }
             Tok::LBracket => {
                 self.bump();
-                let mut es = Vec::new();
-                while !self.at(&Tok::RBracket) {
-                    es.push(self.expr()?);
-                    if !self.eat(&Tok::Comma) {
+                self.list_expr(lo)
+            }
+            Tok::LBrace => {
+                self.diags.push(
+                    crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
+                        .note("braces only delimit actions and records; use `let x = e in ...` to bind values"),
+                );
+                Err(())
+            }
+            Tok::Kw(Kw::Let) => {
+                self.bump();
+                let p = self.pattern()?;
+                let ty = if self.eat(&Tok::Colon) { Some(self.type_expr()?) } else { None };
+                self.expect(&Tok::Eq, "`=`")?;
+                let e = self.expr()?;
+                self.expect(&Tok::Kw(Kw::In), "`in`")?;
+                let body = self.expr()?;
+                let span = lo.to(body.span);
+                mk(ExprKind::Let(p, ty, Box::new(e), Box::new(body)), span)
+            }
+            Tok::Kw(Kw::If) => {
+                self.bump();
+                let c = self.expr()?;
+                self.expect(&Tok::Kw(Kw::Then), "`then`")?;
+                let t = self.expr()?;
+                if !self.eat(&Tok::Kw(Kw::Else)) {
+                    let sp = self.span();
+                    self.diags.error(sp, format!("expected `else`, found {} (every `if` needs an `else` branch)", self.peek().describe()));
+                    return Err(());
+                }
+                let e = self.expr()?;
+                let span = lo.to(e.span);
+                mk(ExprKind::If(Box::new(c), Box::new(t), Box::new(e)), span)
+            }
+            Tok::Kw(Kw::Match) => {
+                self.bump();
+                let scrut = self.expr()?;
+                self.expect(&Tok::Kw(Kw::With), "`with`")?;
+                self.eat(&Tok::Bar);
+                let mut arms = Vec::new();
+                loop {
+                    let p = self.pattern()?;
+                    self.expect(&Tok::Arrow, "`->`")?;
+                    let e = self.expr()?;
+                    arms.push((p, e));
+                    if !self.eat(&Tok::Bar) {
                         break;
                     }
                 }
-                let hi = self.expect(&Tok::RBracket, "`,` or `]`")?;
-                mk(ExprKind::List(es), lo.to(hi))
+                let span = lo.to(self.prev_span());
+                mk(ExprKind::Match(Box::new(scrut), arms), span)
+            }
+            Tok::Kw(Kw::Error) => {
+                self.bump();
+                self.expect(&Tok::LParen, "`(` and a message, e.g. `error(\"bad input\")`")?;
+                let e = self.expr()?;
+                let hi = self.expect(&Tok::RParen, "`)`")?;
+                mk(ExprKind::Error(Box::new(e)), lo.to(hi))
             }
             _ => self.err("an expression"),
         }
     }
 
+    /// After `[`: `[a, b]` or `[a, b, ..rest]`.
+    fn list_expr(&mut self, lo: Span) -> PResult<Expr> {
+        let mut es = Vec::new();
+        let mut rest = None;
+        while !self.at(&Tok::RBracket) {
+            if self.eat(&Tok::DotDot) {
+                rest = Some(self.expr()?);
+                break;
+            }
+            es.push(self.expr()?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let hi = self.expect(&Tok::RBracket, if rest.is_some() { "`]` (`..rest` must come last)" } else { "`,` or `]`" })?;
+        let span = lo.to(hi);
+        let Some(mut tail) = rest else {
+            return Ok(Expr { kind: ExprKind::List(es), span });
+        };
+        if es.is_empty() {
+            self.diags.error(span, "`[..xs]` needs at least one element before `..`");
+            return Err(());
+        }
+        for e in es.into_iter().rev() {
+            tail = Expr { kind: ExprKind::Cons(Box::new(e), Box::new(tail)), span };
+        }
+        Ok(tail)
+    }
+
     // ---------- Patterns ----------
     //
-    //   pattern := cons ('|' cons)*        or-pattern
-    //   cons    := app (':' cons)?
-    //   app     := Ctor apat+ | apat
-    //   apat    := x | x@apat | _ | Ctor | Ctor { f = p, ... } | literal | () | (p) | (p, ...) | [p, ...]
+    //   pattern := single ('|' single)*        or-pattern
+    //   single  := x @ single | _ | x | literal | () | (p) | (p, ...) | [p, ...] | [p, ..rest]
+    //            | C | C(p, ...) | C(..) | C { f: p, g, .. }
 
     fn pattern(&mut self) -> PResult<Pat> {
-        let first = self.cons_pat()?;
+        let first = self.single_pat()?;
         if !self.at(&Tok::Bar) {
             return Ok(first);
         }
         let mut ps = vec![first];
         while self.eat(&Tok::Bar) {
-            ps.push(self.cons_pat()?);
+            ps.push(self.single_pat()?);
         }
         let span = ps[0].span.to(ps.last().unwrap().span);
         Ok(Pat { kind: PatKind::Or(ps), span })
     }
 
-    fn cons_pat(&mut self) -> PResult<Pat> {
-        let l = self.app_pat()?;
-        if self.eat(&Tok::Colon) {
-            let r = self.cons_pat()?;
-            let span = l.span.to(r.span);
-            return Ok(Pat { kind: PatKind::Cons(Box::new(l), Box::new(r)), span });
-        }
-        Ok(l)
-    }
-
-    fn starts_pat_atom(&self) -> bool {
-        matches!(
-            self.peek(),
-            Tok::Underscore | Tok::LIdent(_) | Tok::UIdent(_) | Tok::Int(_) | Tok::Str(_) | Tok::LParen | Tok::LBracket
-        )
-    }
-
-    fn app_pat(&mut self) -> PResult<Pat> {
-        if let (Tok::UIdent(s), next) = (self.peek().clone(), self.peek_at(1)) {
-            if next != &Tok::LBrace {
-                let sp = self.bump().span;
-                let mut args = Vec::new();
-                while self.starts_pat_atom() {
-                    args.push(self.pat_atom()?);
-                }
-                let span = args.last().map(|a| sp.to(a.span)).unwrap_or(sp);
-                return Ok(Pat { kind: PatKind::Ctor(Spanned::new(s, sp), args), span });
-            }
-        }
-        self.pat_atom()
-    }
-
-    fn pat_atom(&mut self) -> PResult<Pat> {
+    fn single_pat(&mut self) -> PResult<Pat> {
         let lo = self.span();
         let mk = |kind, span| Ok(Pat { kind, span });
         match self.peek().clone() {
@@ -844,7 +811,7 @@ impl<'d> Parser<'d> {
             Tok::LIdent(s) => {
                 self.bump();
                 if self.eat(&Tok::At) {
-                    let inner = self.pat_atom()?;
+                    let inner = self.single_pat()?;
                     let span = lo.to(inner.span);
                     return mk(PatKind::As(Spanned::new(s, lo), Box::new(inner)), span);
                 }
@@ -853,11 +820,36 @@ impl<'d> Parser<'d> {
             Tok::UIdent(s) => {
                 self.bump();
                 let name = Spanned::new(s, lo);
+                if self.eat(&Tok::LParen) {
+                    if self.at(&Tok::DotDot) && self.peek_at(1) == &Tok::RParen {
+                        self.bump();
+                        let hi = self.bump().span;
+                        return mk(PatKind::CtorRecord(name, vec![], true), lo.to(hi));
+                    }
+                    let mut ps = Vec::new();
+                    while !self.at(&Tok::RParen) {
+                        ps.push(self.pattern()?);
+                        if !self.eat(&Tok::Comma) {
+                            break;
+                        }
+                    }
+                    let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
+                    if ps.is_empty() {
+                        self.diags.error(lo.to(hi), format!("a constructor without arguments is written just `{}`", name.node));
+                        return Err(());
+                    }
+                    return mk(PatKind::Ctor(name, ps), lo.to(hi));
+                }
                 if self.eat(&Tok::LBrace) {
                     let mut fields = Vec::new();
+                    let mut rest = false;
                     while !self.at(&Tok::RBrace) {
-                        let f = self.lident("a field name")?;
-                        let p = if self.eat(&Tok::Eq) {
+                        if self.eat(&Tok::DotDot) {
+                            rest = true;
+                            break;
+                        }
+                        let f = self.lident("a field name or `..`")?;
+                        let p = if self.eat(&Tok::Colon) {
                             self.pattern()?
                         } else {
                             Pat { kind: PatKind::Var(f.node.clone()), span: f.span }
@@ -867,8 +859,8 @@ impl<'d> Parser<'d> {
                             break;
                         }
                     }
-                    let hi = self.expect(&Tok::RBrace, "`,` or `}`")?;
-                    return mk(PatKind::CtorRecord(name, fields), lo.to(hi));
+                    let hi = self.expect(&Tok::RBrace, if rest { "`}` (`..` must come last)" } else { "`,` or `}`" })?;
+                    return mk(PatKind::CtorRecord(name, fields, rest), lo.to(hi));
                 }
                 mk(PatKind::Ctor(name, vec![]), lo)
             }
@@ -880,47 +872,58 @@ impl<'d> Parser<'d> {
                 self.bump();
                 mk(PatKind::Str(s), lo)
             }
+            Tok::Kw(Kw::True) | Tok::Kw(Kw::False) => {
+                let b = self.bump().tok == Tok::Kw(Kw::True);
+                mk(PatKind::Bool(b), lo)
+            }
             Tok::LParen => {
                 self.bump();
-                if self.at(&Tok::RParen) {
-                    let hi = self.bump().span;
-                    return mk(PatKind::Unit, lo.to(hi));
-                }
-                let first = self.pattern()?;
-                if self.at(&Tok::Comma) {
-                    let mut ps = vec![first];
-                    while self.eat(&Tok::Comma) {
-                        ps.push(self.pattern()?);
+                let mut ps = Vec::new();
+                let mut trailing = false;
+                while !self.at(&Tok::RParen) {
+                    ps.push(self.pattern()?);
+                    trailing = self.eat(&Tok::Comma);
+                    if !trailing {
+                        break;
                     }
-                    let hi = self.expect(&Tok::RParen, "`)`")?;
-                    return mk(PatKind::Tuple(ps), lo.to(hi));
                 }
                 let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
-                let mut p = first;
-                p.span = lo.to(hi);
-                Ok(p)
+                match ps.len() {
+                    0 => mk(PatKind::Unit, lo.to(hi)),
+                    1 if !trailing => {
+                        let mut p = ps.pop().unwrap();
+                        p.span = lo.to(hi);
+                        Ok(p)
+                    }
+                    _ => mk(PatKind::Tuple(ps), lo.to(hi)),
+                }
             }
             Tok::LBracket => {
                 self.bump();
                 let mut ps = Vec::new();
+                let mut rest = None;
                 while !self.at(&Tok::RBracket) {
+                    if self.at(&Tok::DotDot) {
+                        let dsp = self.bump().span;
+                        rest = Some(if self.at(&Tok::RBracket) { Pat { kind: PatKind::Wild, span: dsp } } else { self.single_pat()? });
+                        break;
+                    }
                     ps.push(self.pattern()?);
                     if !self.eat(&Tok::Comma) {
                         break;
                     }
                 }
-                let hi = self.expect(&Tok::RBracket, "`,` or `]`")?;
-                mk(PatKind::List(ps), lo.to(hi))
+                let hi = self.expect(&Tok::RBracket, if rest.is_some() { "`]` (`..rest` must come last)" } else { "`,` or `]`" })?;
+                let span = lo.to(hi);
+                let Some(mut tail) = rest else {
+                    return mk(PatKind::List(ps), span);
+                };
+                for p in ps.into_iter().rev() {
+                    tail = Pat { kind: PatKind::Cons(Box::new(p), Box::new(tail)), span };
+                }
+                Ok(tail)
             }
             _ => self.err("a pattern"),
         }
-    }
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().chain(c).collect(),
-        None => String::new(),
     }
 }

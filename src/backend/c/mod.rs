@@ -253,7 +253,7 @@ impl Names {
         }
     }
 
-    /// Index of a constructor's user `loc :: Loc` field, if any (it becomes the node's location).
+    /// Index of a constructor's user `loc: loc` field, if any (it becomes the node's location).
     fn ctor_user_loc(c: &Checked, ty: TypeId, k: usize) -> Option<usize> {
         if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
             return fs.iter().position(|f| f.name == "loc" && f.ty == Ty::Loc);

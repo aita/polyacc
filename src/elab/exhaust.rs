@@ -229,33 +229,49 @@ impl<'a> Cx<'a> {
             TPat::As(_, p) => self.show(p, ty),
             TPat::Int(n) => n.to_string(),
             TPat::Str(s) => format!("{:?}", s),
-            TPat::Bool(b) => if *b { "True" } else { "False" }.into(),
+            TPat::Bool(b) => b.to_string(),
             TPat::Unit => "()".into(),
             TPat::Tuple(ps) => {
                 let tys = self.sub_tys(ty, &Con::Tuple(ps.len()));
                 format!("({})", ps.iter().zip(&tys).map(|(p, t)| self.show(p, t)).collect::<Vec<_>>().join(", "))
             }
-            TPat::Nil => "[]".into(),
-            TPat::Cons(h, t) => {
-                let tys = self.sub_tys(ty, &Con::Cons);
-                let hs = self.show(h, &tys[0]);
-                let hs = if matches!(**h, TPat::Cons(..)) { format!("({})", hs) } else { hs };
-                format!("{} : {}", hs, self.show(t, &tys[1]))
+            TPat::Nil | TPat::Cons(..) => {
+                // `[a, b]`, or `[a, b, ..rest]` when the tail is not a fixed-length list
+                let mut items = Vec::new();
+                let mut cur = p;
+                let mut cur_ty = ty.clone();
+                loop {
+                    match cur {
+                        TPat::Cons(h, t) => {
+                            let tys = self.sub_tys(&cur_ty, &Con::Cons);
+                            items.push(self.show(h, &tys[0]));
+                            cur = t;
+                            cur_ty = tys[1].clone();
+                        }
+                        TPat::Nil => break,
+                        other => {
+                            let rest = self.show(other, &cur_ty);
+                            items.push(if rest == "_" { "..".into() } else { format!("..{}", rest) });
+                            break;
+                        }
+                    }
+                }
+                format!("[{}]", items.join(", "))
             }
-            TPat::None => "Nothing".into(),
+            TPat::None => "None".into(),
             TPat::Some(p) => {
                 let tys = self.sub_tys(ty, &Con::Some);
-                format!("Just {}", self.show_atomic(p, &tys[0]))
+                format!("Some({})", self.show(p, &tys[0]))
             }
             TPat::Ctor { ty: id, ctor, args } => {
                 let c = self.types.ctor(*id, *ctor);
                 let tys = c.payload.tys();
                 match &c.payload {
                     Payload::None => c.name.clone(),
-                    _ if args.iter().all(|a| matches!(a, TPat::Wild)) => format!("{} {{}}", c.name),
+                    Payload::Tuple(_) if args.iter().all(|a| matches!(a, TPat::Wild)) => format!("{}(..)", c.name),
                     Payload::Tuple(_) => {
-                        let parts: Vec<String> = args.iter().zip(&tys).map(|(p, t)| self.show_atomic(p, t)).collect();
-                        format!("{} {}", c.name, parts.join(" "))
+                        let parts: Vec<String> = args.iter().zip(&tys).map(|(p, t)| self.show(p, t)).collect();
+                        format!("{}({})", c.name, parts.join(", "))
                     }
                     Payload::Record(fs) => format!("{} {}", c.name, self.show_fields(fs.iter().map(|f| f.name.as_str()), args, &tys)),
                 }
@@ -274,23 +290,14 @@ impl<'a> Cx<'a> {
             .zip(args)
             .zip(tys)
             .filter(|((_, p), _)| !matches!(p, TPat::Wild))
-            .map(|((n, p), t)| format!("{} = {}", n, self.show(p, t)))
+            .map(|((n, p), t)| format!("{}: {}", n, self.show(p, t)))
             .collect();
-        if parts.is_empty() {
-            "{}".into()
-        } else {
+        if parts.len() == args.len() {
             format!("{{ {} }}", parts.join(", "))
-        }
-    }
-
-    fn show_atomic(&self, p: &TPat, ty: &Ty) -> String {
-        let s = self.show(p, ty);
-        match p {
-            TPat::Cons(..) | TPat::Some(_) => format!("({})", s),
-            TPat::Ctor { args, .. } if !args.is_empty() => format!("({})", s),
-            TPat::Record { .. } => format!("({})", s),
-            TPat::As(_, q) => self.show_atomic(q, ty),
-            _ => s,
+        } else if parts.is_empty() {
+            "{ .. }".into()
+        } else {
+            format!("{{ {}, .. }}", parts.join(", "))
         }
     }
 }
