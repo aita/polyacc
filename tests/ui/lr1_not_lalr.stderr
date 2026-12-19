@@ -1,5 +1,5 @@
-lr1_not_lalr.polyacc:8:17: error: reduce/reduce conflict on `"c"`, `"d"`
-  7:17: conflicts with this alternative (chosen)
+lr1_not_lalr.polyacc:8:12: error: reduce/reduce conflict on `"c"`, `"d"`
+  7:12: conflicts with this alternative (chosen)
   note: reduce: e -> "e" .
   note: reduce: f -> "e" .
   note: example: "a" "e" . "c"

@@ -1,8 +1,8 @@
--- LR(1), but LALR(1) state merging causes a reduce/reduce conflict (Dragon Book, Example 4.58)
+// LR(1), but LALR(1) state merging causes a reduce/reduce conflict (Dragon Book, Example 4.58)
 grammar G
-data T = T
+type T = T
 token "a" "b" "c" "d" "e"
 start s
-rule s :: T = | "a" e "c" { T } | "a" f "d" { T } | "b" f "c" { T } | "b" e "d" { T }
-rule e :: T = | "e" { T }
-rule f :: T = | "e" { T }
+rule s = | "a" e "c" { T } | "a" f "d" { T } | "b" f "c" { T } | "b" e "d" { T }
+rule e = | "e" { T }
+rule f = | "e" { T }

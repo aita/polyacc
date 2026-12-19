@@ -7,7 +7,7 @@
 
 polyacc is a yacc-style LR parser generator with two additions:
 
-1. **The AST is defined as algebraic data types** (Haskell-style `data` declarations). Types are defined once, and type definitions for each target language are generated.
+1. **The AST is defined as algebraic data types** (`type` declarations with Rust-like constructors). Types are defined once, and type definitions for each target language are generated.
 2. **Semantic actions are written in a small expression language inside the DSL, not in the target language.** One specification therefore yields parsers and lexers for **Python / Go / C / Rust**. Actions are type-checked, so mistakes are caught before any code is generated.
 
 ```
@@ -50,12 +50,12 @@ Backends **only see the Core IR**. Adding a language means writing an emitter an
 
 ## 3. Specification language (.polyacc)
 
-The declaration part follows yacc. Types and actions use a **Haskell-like** syntax: `data` declarations, juxtaposition for constructor application, `case ... of { ... }` with explicit braces (there is no layout rule), and `::` for type annotations.
+The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like and use no braces: `let x = e in ...`, `if c then a else b`, `match e with | p -> e | ...`. Braces only delimit actions and records. Rules carry no type annotation: their result types are **inferred** from the actions.
 
 Complete examples:
 
 - [`examples/calc.polyacc`](../examples/calc.polyacc): a small expression language (55 LALR states).
-- [`examples/mini.polyacc`](../examples/mini.polyacc): the larger reference spec, a small scripting language with functions, lambdas, records, arrays, loops, compound assignment and error recovery (85 productions, 163 states). It shows how to turn an expression into an assignment target with `case`, or-patterns and `error`, how to keep postfix operators (calls, indexing, fields) above the binary-operator precedence table, and an `extern` conversion (`unescape`) that reports errors. [`examples/mini.input`](../examples/mini.input) is a sample program.
+- [`examples/mini.polyacc`](../examples/mini.polyacc): the larger reference spec, a small scripting language with functions, lambdas, records, arrays, loops, compound assignment and error recovery (85 productions, 163 states). It shows how to turn an expression into an assignment target with `match`, or-patterns and `error`, how to keep postfix operators (calls, indexing, fields) above the binary-operator precedence table, and an `extern` conversion (`unescape`) that reports errors. [`examples/mini.input`](../examples/mini.input) is a sample program.
 
 Extern implementations report errors in a language-specific way: Python raises `ActionError(message)`, Go panics with `*ActionError`, Rust returns `Err(message)`, and C returns the message (NULL on success). The error is located at the rule being reduced, or at the token for a token conversion.
 
@@ -64,114 +64,116 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Declaration | Example | Meaning |
 |---|---|---|
 | Header | `grammar Calc` | Module name of the output. Exactly once, at the top of the file |
-| Data types | `data Expr = Num Int \| ...` | Algebraic data types (§3.2) |
-| Tokens | `token NUM :: Int = /[0-9]+/` | Value type and pattern (§3.6) |
+| Variant types | `type Expr = Num(int) \| ...` | Algebraic data types (§3.2) |
+| Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
+| Tokens | `token NUM: int = /[0-9]+/` | Value type and pattern (§3.6) |
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
 | Precedence | `%left "+" "-"` / `%right UMINUS` | Same as yacc; later lines bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
-| Externals | `extern parseFloat :: String -> Float` | Implemented by the user in each language |
-| Rules | `rule expr :: Expr = \| ... { action }` | The result type is mandatory. `%inline rule` also exists |
+| Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language |
+| Rules | `rule expr = \| ... { action }` | The result type is inferred. `%inline rule` also exists |
 
-Comments are `-- ...` to the end of the line and `{- ... -}`, which nest. Keywords: `grammar data token skip start rule extern let in case of if then else error not`.
+Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern let in if then else match with error true false`.
 
 ### 3.2 Types
 
-```haskell
-data Binop = Add | Sub | Mul | Div                     -- only nullary constructors → enum
+```rust
+type Binop = Add | Sub | Mul | Div                  // only nullary constructors → enum
 
-data Expr
-  = Num Int                                            -- positional fields
-  | Binop { op :: Binop, lhs :: Expr, rhs :: Expr }    -- named fields
-  | If Expr Expr (Maybe Expr)
+type Expr =
+  | Num(int)                                        // positional fields
+  | Binop { op: Binop, lhs: Expr, rhs: Expr }       // named fields
+  | If(Expr, Expr, Option<Expr>)
 
-data Def = Def { name :: String, params :: [String], body :: Expr, loc :: Loc }   -- record type
+type Def = { name: string, params: List<string>, body: Expr, loc: loc }   // record type
 ```
 
-- Built-in types: `Int` (64-bit), `Float`, `Bool`, `String`, `Loc`, `()`, `SyntaxError` (§7).
-- Type formers: `[T]` (list), `Maybe T`, tuples `(A, B)`. Constructor fields are type atoms, so `Maybe T` must be parenthesized there: `If Expr Expr (Maybe Expr)`.
-- A `data` declaration with **a single constructor with named fields** is a **record type**: it becomes a plain record (dataclass, struct) in every target, and its fields can be read with `e.field`. The constructor name is usually the type name but may differ. Any other `data` is a variant type (an enum if all constructors are nullary).
-- Field names may share a type: `{ name, label :: String }`.
+- Built-in types: `int` (64-bit), `float`, `bool`, `string`, `loc`, `()`, `SyntaxError` (§7).
+- Type formers: `List<T>`, `Option<T>`, tuples `(A, B)`. A constructor with a single tuple argument is written `Tag((string, int))`.
+- `type T = | C1 | C2(...) | ...` declares a **variant type** (an enum if all constructors are nullary); the leading `|` is optional.
+- `type T = { f: A, g: B }` declares a **record type**: it becomes a plain record (dataclass, struct) in every target, and its fields can be read with `e.field`. Its values are always built with the type name: `T { f: a, g: b }`.
 - Type names are **visible in the whole file** (mutual recursion needs no special syntax).
-- **Constructor names must be unique across the whole specification.** This lets constructors determine their type. `True`, `False`, `Just` and `Nothing` are built in.
+- **Constructor names must be unique across the whole specification** (a record type's name counts as its constructor). This lets constructors determine their type. `Some` and `None` are built in.
 - Named fields of a variant constructor are not a first-class record value; they can be read by pattern matching only.
 - No user-defined type parameters or type synonyms in v1.
 
 ### 3.3 Rules and actions
 
-```haskell
-rule expr :: Expr =
-  | a=expr o=binop b=expr       { Binop { op = o, lhs = a, rhs = b } }
-  | "-" e=expr %prec UMINUS     { Neg e }
+```rust
+rule expr =
+  | a=expr o=binop b=expr       { Binop { op: o, lhs: a, rhs: b } }
+  | "-" e=expr %prec UMINUS     { Neg(e) }
   | "(" e=expr ")"              { e }
-  | e=error                     { ErrorExpr e.loc }       -- error recovery, §7
+  | e=error                     { ErrorExpr(e.loc) }      // error recovery, §7
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
-- `$loc` is the location of the whole rule, `$loc(x)` that of binder `x`. Spaces are allowed (`$loc (x)`); write `($loc)` to pass `$loc` to a constructor followed by a parenthesized variable.
-- The braces delimit the action; record syntax inside an action always follows a constructor name (`Def { ... }`), so there are no `{ { ... } }` double braces.
+- `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
+- The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
+- **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
 
 ### 3.4 EBNF sugar
 
 | Sugar | Value type |
 |---|---|
-| `option(X)` | `Maybe T` |
-| `list(X)` / `nonempty_list(X)` | `[T]` |
-| `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `[T]` |
+| `option(X)` | `Option<T>` |
+| `list(X)` / `nonempty_list(X)` | `List<T>` |
+| `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `List<T>` |
 | `%inline rule` | Expanded at each use site (must not be recursive) |
 
 User-defined parameterized rules come in M5.
 
 ### 3.5 Action language
 
-A **pure, always-terminating** Haskell-like expression language. No recursive functions, no lambdas, no partial application, no layout rule.
+A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions. No recursive functions, no lambdas, no statements.
 
 ```
-e ::= x | 123 | 1.5 | "s" | ()
-    | C e1 ... en                   -- constructor, fully applied (also True, False, Nothing, Just e)
-    | C { l = e, l, ... }           -- named fields (`l` alone is punning for `l = l`)
+e ::= x | 123 | 1.5 | "s" | true | false | ()
+    | C | C(e, ...)                 -- constructor, fully applied (also None, Some(e))
+    | C { l: e, l, ... }            -- named fields (`l` alone is short for `l: l`); records: T { ... }
     | e.l                           -- field of a record type
     | (e, e, ...) | [e, ...]
-    | let p = e in e                -- p must be irrefutable
-    | let { p = e; p = e } in e     -- sequential bindings
+    | [e, ..., ..xs]                -- the elements prepended to the list xs
+    | let p (: T)? = e in e         -- p must be irrefutable
     | if e then e else e
-    | case e of { p -> e; ... }     -- checked for exhaustiveness and redundancy; a trailing `;` is allowed
-    | f e1 ... en                   -- built-in or extern function, fully applied
-    | error e                       -- e :: String; reported as a syntax error
-    | not e
-    | e : e | e ++ e                -- cons; ++ concatenates lists or strings
-    | e == e | e /= e               -- Int / Float / Bool / String / enum types only
+    | match e with | p -> e | ...   -- checked for exhaustiveness and redundancy; the first `|` is optional
+    | f(e, ...)                     -- built-in or extern function, fully applied
+    | error(e)                      -- e: string; reported as a syntax error
+    | !e
+    | e ++ e                        -- concatenates lists or strings
+    | e == e | e != e               -- int / float / bool / string / enum types only
     | e && e | e || e
     | $loc | $loc(x)
 
-p ::= x | _ | 123 | "s" | ()
-    | C p1 ... pn                   -- also True, False, Nothing, Just p
-    | C { l = p, l, ... }           -- named fields; C {} matches any constructor C regardless of its fields
-    | (p, ...) | [p, ...] | p : p
-    | x@p                           -- as-pattern
-    | p | p                         -- or-pattern (in `case` only); every alternative binds the same variables
+p ::= x | _ | 123 | "s" | true | false | ()
+    | C | C(p, ...) | C(..)         -- also None, Some(p); C(..) ignores all arguments
+    | C { l: p, l, .. }             -- named fields; `..` ignores the fields not mentioned
+    | (p, ...) | [p, ...] | [p, ..., ..rest]
+    | x @ p                         -- as-pattern
+    | p | p                         -- or-pattern (in `match` only); every alternative binds the same variables
 ```
 
-- Precedence follows Haskell's fixities: application and `.field` bind tightest (`f x.y` is `f (x.y)`; `C { .. }` binds tighter than application), then `infixr 5 : ++`, `infix 4 == /=`, `infixr 3 &&`, `infixr 2 ||`. `let`, `if` and `case` extend as far right as possible, also as the right operand of an operator.
-- `error` and `not` take one argument, like functions: `error ("unknown function " ++ f)`.
+- Precedence, loosest first: `||`, `&&`, `==` `!=` (non-associative), `++` (right-associative), then prefix `!`, then `.field`.
+- `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. As in OCaml, a `match` inside an arm takes all the arms that follow, so parenthesize a nested `match`: `| A -> (match y with ...) | B -> ...`.
 - Or-patterns are expanded into one alternative each during elaboration (the body is shared), so the backends never see them. Redundancy is reported per alternative.
-- Built-in functions: `readInt :: String -> Int`, `readFloat :: String -> Float`, `showInt :: Int -> String`, `concat :: [String] -> String`, `reverse :: [a] -> [a]`, `length :: [a] -> Int`. `s1 ++ s2` on strings is `concat [s1, s2]`.
+- Built-in functions: `parse_int(string) -> int`, `parse_float(string) -> float`, `int_to_string(int) -> string`, `concat(List<string>) -> string`, `reverse(List<T>) -> List<T>`, `len(List<T>) -> int`. `s1 ++ s2` on strings is `concat([s1, s2])`.
 
-Type checking is bidirectional (the rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...`) are errors. Whether `++` works on lists or strings is decided by its left operand.
+Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
 ### 3.6 Lexing (implemented in M0)
 
-```haskell
-token NUM   :: Int    = /[0-9]+/               -- value made by the default conversion readInt
-token IDENT :: String = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX   :: Int    = /0x[0-9a-f]+/ => hex   -- explicit conversion function
-token "+" "let"                                -- literals: the text is the pattern
-token PLUS "+"                                 -- named literal
-token EXT   :: String                          -- no pattern: supplied by an external lexer
+```rust
+token NUM: int      = /[0-9]+/                 // value made by the default conversion parse_int
+token IDENT: string = /[a-zA-Z_][a-zA-Z0-9_]*/
+token HEX: int      = /0x[0-9a-f]+/ => hex     // explicit conversion function
+token "+" "let"                                // literals: the text is the pattern
+token PLUS "+"                                 // named literal
+token EXT: string                              // no pattern: supplied by an external lexer
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 ```
 
-- A regex literal `/.../` may only follow `skip` or the `=` of a token declaration; elsewhere `/` starts the operator `/=`.
+- `/.../` is a regex literal; `//` and `/*` start comments.
 - **Longest match.** For equal lengths, **literal > regex**, then **declaration order**. So `"let"` beats IDENT, and `letx` is an IDENT.
 - Regexes work on bytes. Supported: `. [..] [^..] ( ) | * + ? {n} {n,} {n,m}`, `\n \t \r \0 \xHH \d \w \s \D \W \S`, and escaped punctuation. UTF-8 characters may appear as literals but not inside character classes (v2). No anchors.
 - Pipeline: Thompson NFA → byte equivalence classes → subset construction → Moore minimization. The calc example yields 31 states and 24 byte classes.
@@ -179,7 +181,7 @@ skip /#[^\n]*/
   - A pattern matching the empty string is an error (the lexer would loop).
   - A token that **can never be produced** because it always loses on priority is warned about, naming the winner (e.g. `/abc/` shadowed by an earlier IDENT).
   - Mixing pattern-less tokens with the generated lexer is warned about.
-  - Conversion functions must have type `String -> T`; types without a default conversion need one.
+  - Conversion functions must have type `(string) -> T`; types without a default conversion need one.
 - Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
 - `polyacc lex spec.polyacc input` runs the DFA directly. It is the reference implementation for cross-language tests.
 
@@ -188,9 +190,9 @@ skip /#[^\n]*/
 | Area | Checks |
 |---|---|
 | Names | Duplicate / undefined types, constructors, fields, tokens, literals, rules, externs and precedence names. Built-in names cannot be redefined |
-| Types | Unknown types, type arguments on anything but `Maybe` |
+| Types | Unknown types, type arguments on anything but `List` and `Option`, rule result types that cannot be inferred |
 | Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
-| Patterns | `case` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let` |
+| Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
 | Lexing | §3.6 |
 | LALR(1) conflicts | §4.1 |
@@ -229,7 +231,7 @@ Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
 - `%inline` is expanded into all combinations. An action slot is `SlotSrc::Rhs(i)` or `SlotSrc::Inline(…)`, the latter being the result of the inlined alternative's action. The inlined `$loc` is computed from the part of the expanded right-hand side it covers.
 - List sugar expands into a left-recursive helper symbol (a reversed linked list) plus a rule that freezes it. This keeps the stack shallow and preserves the persistence of `Env` (§8).
-- **Evaluation order is left to right.** Calls that may fail (`readInt`, externs) and `error` are always lifted into statements, so every language evaluates them in the same order and reports the same error.
+- **Evaluation order is left to right.** Calls that may fail (`parse_int`, externs) and `error` are always lifted into statements, so every language evaluates them in the same order and reports the same error.
 
 ## 6. Mapping to target languages
 
@@ -237,19 +239,19 @@ Grammar IR essentials:
 
 | polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) |
 |---|---|---|---|---|
-| `Int` | `int` | `int64` | `int64_t` | `i64` |
-| `Float` | `float` | `float64` | `double` | `f64` |
-| `Bool` | `bool` | `bool` | `bool` | `bool` |
-| `String` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` |
-| `[T]` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` |
-| `Maybe T` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` |
+| `int` | `int` | `int64` | `int64_t` | `i64` |
+| `float` | `float` | `float64` | `double` | `f64` |
+| `bool` | `bool` | `bool` | `bool` | `bool` |
+| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` |
+| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` |
+| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` |
 | `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) |
 | `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` |
 | enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` |
 | variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` |
 | record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) |
 | `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` |
-| `Loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) |
+| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
 
@@ -355,9 +357,9 @@ class FrozenList(Sequence[T]):
 | `ActionError(message)` | Raised by extern implementations to report an error at the current rule (or token) |
 | `Pos`, `Loc`, `FrozenList`, `Token`, `Env`, `Element`, `Item`, `Checkpoint` and its cases | Runtime |
 
-- Every variant constructor automatically gets a `loc` field (keyword-only, excluded from comparison and repr). If the constructor already has its own `loc :: Loc` field, none is added.
-- `case` is compiled to tag tests and bindings. Python's `match` statement is not used because it cannot tell `Just x` from `Nothing` in `T | None`.
-- `Maybe (Maybe T)` cannot be represented in Python, so generation reports an error.
+- Every variant constructor automatically gets a `loc` field (keyword-only, excluded from comparison and repr). If the constructor already has its own `loc: loc` field, none is added.
+- `match` is compiled to tag tests and bindings. Python's `match` statement is not used because it cannot tell `Some(x)` from `None` in `T | None`.
+- `Option<Option<T>>` cannot be represented in Python, so generation reports an error.
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
 
 ### 6.4 Go output (implemented in M3)
@@ -379,11 +381,11 @@ class FrozenList(Sequence[T]):
 
 - Naming: type and constructor names keep their spelling; on a clash the later name gets `_` (calc's constructor `Binop` becomes `Binop_`, as in Python). Record fields and constructor labels are CamelCase; positional arguments are `F0`, `F1`, ...
 - Every constructor struct has `Location() Loc`. It returns the automatic field `L`, or the user's own `loc : loc` field when there is one.
-- `case` compiles to tag tests (`v.tyTag() == k`) and type assertions. `if`, `case` and calls become statements that assign temporaries, since Go has no conditional expressions.
+- `match` compiles to tag tests (`v.tyTag() == k`) and type assertions. `if`, `match` and calls become statements that assign temporaries, since Go has no conditional expressions.
 - Action errors and failing conversions panic with an internal error value that the runtime recovers. User code never sees the panic: it becomes a `SyntaxError` and enters recovery exactly as in Python.
 - Lists are slices and are treated as immutable: `:` and `++` copy.
 - The runtime lives in `src/backend/go/runtime.go` and is embedded verbatim. All internal names start with `ty`, so they cannot clash with generated names.
-- Messages are byte-identical to Python's, including the shared Python-`repr`-style quoting in lexer and `readInt` messages (only ASCII control characters are escaped, in every language) and Python's float formatting in `ToSexp`.
+- Messages are byte-identical to Python's, including the shared Python-`repr`-style quoting in lexer and `parse_int` messages (only ASCII control characters are escaped, in every language) and Python's float formatting in `ToSexp`.
 - A start rule whose function names would clash with the runtime (`pos` → `StartPos`) gets `_` (`ParsePos_`, `StartPos_`).
 
 ### 6.5 Rust output (implemented in M4)
@@ -427,9 +429,9 @@ class FrozenList(Sequence[T]):
 
 - Semantic values on the stack are `void *` pointing to a value in the arena (`*(T *)value`), so the runtime is untyped; the generated actions and helpers (`ty_cons_<t>`, `ty_freeze_<t>`, ...) are typed.
 - Actions return `bool`: a failing conversion, extern or `error` stores the message and returns false. Calls are lifted into statements in source order, so errors match the other languages.
-- `case` compiles to tag tests (`v->tag == CALC_EXPR_NUM`) and field accesses (`v->u.binop.lhs`); strings are compared with `strcmp`.
-- A variant's `loc` is the automatic location, or the constructor's own `loc :: Loc` field when it has one.
-- Nested options are supported (`Maybe (Maybe T)` is a `has`/`val` struct around a nullable pointer or another struct).
+- `match` compiles to tag tests (`v->tag == CALC_EXPR_NUM`) and field accesses (`v->u.binop.lhs`); strings are compared with `strcmp`.
+- A variant's `loc` is the automatic location, or the constructor's own `loc: loc` field when it has one.
+- Nested options are supported (`Option<Option<T>>` is a `has`/`val` struct around a nullable pointer or another struct).
 - The runtime lives in `src/backend/c/runtime.h`, `runtime_api.h` and `runtime.c`. The emitter replaces the placeholder prefixes `TyP` / `tyP_` / `TYP_` with the grammar's prefix.
 
 ### 6.7 Parser runtime (all languages)
@@ -456,15 +458,15 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 
 ### 7.2 L1: the `error` symbol (spec side implemented in M0)
 
-```haskell
-rule stmt :: Stmt =
-  | e=expr ";"        { Expr e }
-  | e=error ";"       { Bad { loc = e.loc, msg = e.message } }
+```rust
+rule stmt =
+  | e=expr ";"        { Expr(e) }
+  | e=error ";"       { Bad { loc: e.loc, msg: e.message } }
 ```
 
 - Binding `error` gives a value of the built-in record type **`SyntaxError`**:
-  ```haskell
-  data SyntaxError = SyntaxError { loc :: Loc, message :: String, expected :: [String], found :: String }
+  ```rust
+  type SyntaxError = { loc: loc, message: string, expected: List<string>, found: string }
   ```
 - Whether the AST has error nodes is up to the user, who adds a constructor to the ADT (`Bad` above). Error nodes go into the tree **without giving up type safety**.
 - The driver behaves like bison:
@@ -475,7 +477,7 @@ rule stmt :: Stmt =
   5. Shift `error` and continue with the lookahead. Steps 2–5 repeat until a token fits, so input is discarded one token at a time.
 - **Value and location of `error`**: the value is the most recently reported `SyntaxError` (also while reports are suppressed and while tokens are being discarded), so `e.loc` is where the error was detected. `$loc(e)` spans everything the error symbol replaced: the popped stack entries, the offending lookahead and the discarded tokens.
 - **Lexical errors**: the lexer skips one character and passes an `error` token (kind 1) whose value is the `SyntaxError`. The parser records it once (never suppressed). If the state can shift `error`, the token is shifted as the `error` symbol; otherwise recovery starts and the token is consumed. Conversion failures in token conversion functions (e.g. integer overflow) are handled the same way.
-- **Action errors** (`error message`, `readInt` failure, ...) work like bison's `YYERROR`: the error is recorded (never suppressed), the right-hand side of the failed reduction is popped and recovery continues from step 2.
+- **Action errors** (`error(message)`, `parse_int` failure, ...) work like bison's `YYERROR`: the error is recorded (never suppressed), the right-hand side of the failed reduction is popped and recovery continues from step 2.
 - Recovery always terminates: every round either consumes input, or shifts `error` with `err_shifts = 3`, after which a failing lookahead is discarded.
 - The recovering entry point returns the result together with the error list; the plain entry point stops at the first error:
   - Python: `try_parse_<start>() -> ParseResult(value, errors, accepted)` / `parse_<start>()` raises `ParseError` (implemented)
@@ -490,9 +492,9 @@ In the spirit of grmtools' CPCT+, search from the error point for a **minimum-co
 
 Inserting a token or nonterminal requires a value for it, provided by declarations:
 
-```haskell
+```rust
 %missing IDENT = { "<missing>" }
-%missing expr  = { Missing $loc }
+%missing expr  = { Missing($loc) }
 ```
 
 Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe.

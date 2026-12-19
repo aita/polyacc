@@ -198,6 +198,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         rules: vec![],
         rule_by_name: HashMap::new(),
         lex_order: vec![],
+        u: Unifier::default(),
+        deferred: vec![],
     };
     e.run(spec);
     let lexer = e.build_lexer();
@@ -232,6 +234,10 @@ struct Elab<'d> {
     rule_by_name: HashMap<String, usize>,
     /// Lexical patterns in declaration order
     lex_order: Vec<LexTarget>,
+    /// Type variables shared by all actions (rule result types are inferred)
+    u: Unifier,
+    /// Checks that need fully inferred types, run after all actions are checked
+    deferred: Vec<expr::Deferred>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -305,12 +311,14 @@ impl<'d> Elab<'d> {
         if self.starts.is_empty() {
             self.diags.push(Diagnostic::error(spec.name.span, "no start rule").note("declare one with `start <rule>`"));
         }
-        // 8. Rule bodies and actions
-        for (r, id) in rule_decls.iter().zip(&rule_ids) {
-            if let Some(id) = id {
-                self.define_rule(r, *id);
+        // 8. Rule bodies and actions. Rules are checked callees first, so that the result
+        //    types of the rules an action refers to are mostly known by then.
+        for k in rule_order(&rule_decls) {
+            if let Some(id) = rule_ids[k] {
+                self.define_rule(rule_decls[k], id);
             }
         }
+        self.finish_inference();
         // 9. Whole-grammar checks
         if !self.diags.has_errors() {
             self.grammar_checks();
@@ -338,7 +346,7 @@ impl<'d> Elab<'d> {
 
     fn declare_type(&mut self, td: &ast::TypeDef) -> Option<TypeId> {
         let name = &td.name.node;
-        if PRIMITIVE_TYPES.contains(&name.as_str()) || TYPE_CONSTRUCTORS.contains(&name.as_str()) || name == SYNTAX_ERROR_TYPE || name == "List" {
+        if PRIMITIVE_TYPES.contains(&name.as_str()) || TYPE_CONSTRUCTORS.contains(&name.as_str()) || name == SYNTAX_ERROR_TYPE {
             self.diags.error(td.name.span, format!("`{}` is a built-in type name and cannot be redefined", name));
             return None;
         }
@@ -377,8 +385,8 @@ impl<'d> Elab<'d> {
     }
 
     fn define_type(&mut self, td: &ast::TypeDef, id: TypeId) {
-        // `data T = C { ... }`: a single constructor with named fields makes a record type
-        if let [c] = td.ctors.as_slice() {
+        // `type T = { ... }`: a record type, whose values are built as `T { ... }`
+        if let (true, [c]) = (td.record, td.ctors.as_slice()) {
             if let CtorArgs::Record(fs) = &c.args {
                 if self.claim_ctor(&c.name) {
                     self.types.record_ctors.insert(c.name.node.clone(), id);
@@ -421,49 +429,7 @@ impl<'d> Elab<'d> {
     }
 
     fn resolve_type(&mut self, t: &TypeExpr) -> Ty {
-        match &t.kind {
-            TypeExprKind::Name(n) => match n.as_str() {
-                "Int" => Ty::Int,
-                "Float" => Ty::Float,
-                "Bool" => Ty::Bool,
-                "String" => Ty::String,
-                "Loc" => Ty::Loc,
-                "Maybe" => {
-                    self.diags.error(t.span, "`Maybe` needs an element type, e.g. `Maybe Int`");
-                    Ty::Error
-                }
-                _ => match self.types.by_name.get(n) {
-                    Some(&id) => Ty::Named(id),
-                    None => {
-                        let mut d = Diagnostic::error(t.span, format!("unknown type `{}`", n));
-                        if n == "List" {
-                            d = d.note("list types are written `[T]`");
-                        } else if n == "Unit" {
-                            d = d.note("the unit type is written `()`");
-                        }
-                        self.diags.push(d);
-                        Ty::Error
-                    }
-                },
-            },
-            TypeExprKind::App(head, args) => {
-                let tys: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
-                match head.node.as_str() {
-                    "Maybe" if tys.len() == 1 => Ty::option(tys.into_iter().next().unwrap()),
-                    "Maybe" => {
-                        self.diags.error(t.span, "`Maybe` takes exactly one type argument");
-                        Ty::Error
-                    }
-                    other => {
-                        self.diags.error(head.span, format!("`{}` takes no type arguments (only `Maybe` does)", other));
-                        Ty::Error
-                    }
-                }
-            }
-            TypeExprKind::List(inner) => Ty::list(self.resolve_type(inner)),
-            TypeExprKind::Tuple(ts) if ts.is_empty() => Ty::Unit,
-            TypeExprKind::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.resolve_type(t)).collect()),
-        }
+        resolve_type(&self.types, self.diags, t)
     }
 
     // ---------- extern ----------
@@ -581,7 +547,7 @@ impl<'d> Elab<'d> {
     fn token_convert(&mut self, t: &ast::TokenDecl, ty: &Ty, has_value: bool, has_pattern: bool) -> Option<Convert> {
         if let Some(f) = &t.convert {
             if !has_value {
-                self.diags.error(f.span, "this token has no type, so there is no value to convert; add `:: Type`");
+                self.diags.error(f.span, "this token has no type, so there is no value to convert; add `: T` after the token name");
                 return None;
             }
             let ok_sig = |params: &[Ty], ret: &Ty| params == [Ty::String] && ret == ty;
@@ -597,10 +563,10 @@ impl<'d> Elab<'d> {
                     return Some(Convert::Extern(i));
                 }
             } else {
-                self.diags.push(Diagnostic::error(f.span, format!("unknown function `{}`", f.node)).note("declare it with `extern name :: String -> Type`"));
+                self.diags.push(Diagnostic::error(f.span, format!("unknown function `{}`", f.node)).note("declare it with `extern name(string) -> T`"));
                 return None;
             }
-            let want = format!("String -> {}", self.types.show(ty));
+            let want = format!("(string) -> {}", self.types.show(ty));
             self.diags.error(f.span, format!("conversion function `{}` must have type `{}`", f.node, want));
             return None;
         }
@@ -614,7 +580,7 @@ impl<'d> Elab<'d> {
             _ => {
                 let span = t.ty.as_ref().map(|t| t.span).unwrap_or(t.span);
                 let d = Diagnostic::error(span, format!("no default conversion from the matched text to `{}`", self.types.show(ty)))
-                    .note(format!("add `=> f` after the pattern, with `extern f :: String -> {}`", self.types.show(ty)));
+                    .note(format!("add `=> f` after the pattern, with `extern f(string) -> {}`", self.types.show(ty)));
                 self.diags.push(d);
                 None
             }
@@ -670,7 +636,7 @@ impl<'d> Elab<'d> {
             self.diags.push(d);
             return None;
         }
-        let ty = self.resolve_type(&r.ty);
+        let ty = self.u.fresh();
         let id = self.rules.len();
         self.rule_by_name.insert(n.clone(), id);
         self.rules.push(RuleInfo { name: n.clone(), inline: r.inline, ty, alts: vec![], span: r.name.span });
@@ -779,7 +745,7 @@ impl<'d> Elab<'d> {
                         if let (Some(b), Sym::Token(t)) = (&it.binder, &sym) {
                             if !self.tokens[*t].has_value {
                                 let d = Diagnostic::warning(b.span, format!("token `{}` carries no value; `{}` is always `()`", self.tokens[*t].display(), b.node))
-                                    .note("give the token a type, e.g. `token NAME :: String = /.../`");
+                                    .note("give the token a type, e.g. `token NAME: string = /.../`");
                                 self.diags.push(d);
                             }
                         }
@@ -812,7 +778,7 @@ impl<'d> Elab<'d> {
             }
             let slots: Vec<(Option<String>, Ty)> = items.iter().map(|i| (i.binder.clone(), i.ty.clone())).collect();
             let action = {
-                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags);
+                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags, &mut self.u, &mut self.deferred);
                 ck.check_action(&alt.action, &rule_ty, &slots)
             };
             // Warn about unused bindings (except `_x`)
@@ -826,6 +792,38 @@ impl<'d> Elab<'d> {
             alts.push(AltInfo { items, prec, action, span: alt.span });
         }
         self.rules[id].alts = alts;
+    }
+
+    /// Resolve the inferred types of rules, binders and actions, then run the deferred checks.
+    fn finish_inference(&mut self) {
+        let had_errors = self.diags.has_errors();
+        let mut any_unresolved = false;
+        for r in 0..self.rules.len() {
+            let ty = self.u.zonk(&self.rules[r].ty);
+            if ty.has_var() && !had_errors {
+                any_unresolved = true;
+                let msg = format!("cannot infer the result type of rule `{}` (`{}`)", self.rules[r].name, self.types.show(&ty));
+                let d = Diagnostic::error(self.rules[r].span, msg)
+                    .note("its actions only produce values such as `[]` or `None`; give one a type, e.g. `let v: List<int> = [] in v`");
+                self.diags.push(d);
+            }
+            self.rules[r].ty = ty;
+        }
+        for r in 0..self.rules.len() {
+            let mut alts = std::mem::take(&mut self.rules[r].alts);
+            for alt in &mut alts {
+                for it in &mut alt.items {
+                    it.ty = self.u.zonk(&it.ty);
+                }
+                // Report uninferrable expressions only when nothing else went wrong
+                let mut reported = had_errors || any_unresolved;
+                expr::zonk_expr(&self.u, &self.types, self.diags, &mut alt.action, &mut reported);
+            }
+            self.rules[r].alts = alts;
+        }
+        for d in std::mem::take(&mut self.deferred) {
+            expr::run_deferred(&self.types, &self.u, self.diags, d);
+        }
     }
 
     // ---------- Whole grammar ----------
@@ -1016,12 +1014,101 @@ fn uses_var(e: &ast::Expr, x: &str) -> bool {
     match &e.kind {
         K::Var(v) => v == x,
         K::Loc(Some(n)) => n.node == x,
-        K::Int(_) | K::Float(_) | K::Str(_) | K::Unit | K::Loc(None) => false,
+        K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
         K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
         K::Field(e, _) | K::Not(e) | K::Error(e) => uses_var(e, x),
         K::Ctor(_, es) | K::Tuple(es) | K::List(es) | K::Call(_, es) => es.iter().any(|e| uses_var(e, x)),
-        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, a, b) => uses_var(a, x) || uses_var(b, x),
+        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => uses_var(a, x) || uses_var(b, x),
         K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
-        K::Case(s, arms) => uses_var(s, x) || arms.iter().any(|(_, e)| uses_var(e, x)),
+        K::Match(s, arms) => uses_var(s, x) || arms.iter().any(|(_, e)| uses_var(e, x)),
+    }
+}
+
+/// Order in which to check rule bodies: a depth-first post-order over the rule references,
+/// so that a rule is checked after the rules it uses (except within a cycle).
+fn rule_order(rules: &[&ast::RuleDecl]) -> Vec<usize> {
+    let index: HashMap<&str, usize> = rules.iter().enumerate().map(|(i, r)| (r.name.node.as_str(), i)).collect();
+    fn refs<'a>(s: &'a ast::Symbol, out: &mut Vec<&'a str>) {
+        match &s.kind {
+            SymbolKind::Nonterminal(n) => out.push(n),
+            SymbolKind::Apply(_, args) => args.iter().for_each(|a| refs(a, out)),
+            _ => {}
+        }
+    }
+    fn visit(i: usize, rules: &[&ast::RuleDecl], index: &HashMap<&str, usize>, seen: &mut Vec<bool>, out: &mut Vec<usize>) {
+        if seen[i] {
+            return;
+        }
+        seen[i] = true;
+        let mut names = Vec::new();
+        for alt in &rules[i].alts {
+            for it in &alt.items {
+                refs(&it.sym, &mut names);
+            }
+        }
+        for n in names {
+            if let Some(&j) = index.get(n) {
+                visit(j, rules, index, seen, out);
+            }
+        }
+        out.push(i);
+    }
+    let mut seen = vec![false; rules.len()];
+    let mut out = Vec::new();
+    for i in 0..rules.len() {
+        visit(i, rules, &index, &mut seen, &mut out);
+    }
+    out
+}
+
+/// Resolve a written type.
+pub fn resolve_type(types: &TypeTable, diags: &mut Diagnostics, t: &TypeExpr) -> Ty {
+    match &t.kind {
+        TypeExprKind::Name(n) => match n.as_str() {
+            "int" => Ty::Int,
+            "float" => Ty::Float,
+            "bool" => Ty::Bool,
+            "string" => Ty::String,
+            "loc" => Ty::Loc,
+            "List" | "Option" => {
+                diags.error(t.span, format!("`{}` needs an element type, e.g. `{}<int>`", n, n));
+                Ty::Error
+            }
+            _ => match types.by_name.get(n) {
+                Some(&id) => Ty::Named(id),
+                None => {
+                    let mut d = Diagnostic::error(t.span, format!("unknown type `{}`", n));
+                    let lower = n.to_lowercase();
+                    if PRIMITIVE_TYPES.contains(&lower.as_str()) {
+                        d = d.note(format!("built-in types are lowercase: `{}`", lower));
+                    } else if n == "Maybe" {
+                        d = d.note("optional types are written `Option<T>`");
+                    } else if n == "Unit" || n == "unit" {
+                        d = d.note("the unit type is written `()`");
+                    } else if let Some(c) = types.by_name.keys().find(|k| k.to_lowercase() == lower) {
+                        d = d.note(format!("did you mean `{}`?", c));
+                    }
+                    diags.push(d);
+                    Ty::Error
+                }
+            },
+        },
+        TypeExprKind::App(head, args) => {
+            let tys: Vec<Ty> = args.iter().map(|a| resolve_type(types, diags, a)).collect();
+            match head.node.as_str() {
+                "List" | "Option" if tys.len() != 1 => {
+                    diags.error(t.span, format!("`{}` takes exactly one type argument", head.node));
+                    Ty::Error
+                }
+                "List" => Ty::list(tys.into_iter().next().unwrap()),
+                "Option" => Ty::option(tys.into_iter().next().unwrap()),
+                other => {
+                    diags.error(head.span, format!("`{}` takes no type arguments (only `List` and `Option` do)", other));
+                    Ty::Error
+                }
+            }
+        }
+        TypeExprKind::Tuple(ts) if ts.is_empty() => Ty::Unit,
+        TypeExprKind::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| resolve_type(types, diags, t)).collect()),
     }
 }

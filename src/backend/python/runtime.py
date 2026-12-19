@@ -229,16 +229,16 @@ def _py_repr(s: str) -> str:
 
 def _int_of_string(s: str, loc: Loc) -> int:
     if not _INT_RE.fullmatch(s):
-        raise _ActionError(f"readInt: invalid integer {_py_repr(s)}", loc)
+        raise _ActionError(f"parse_int: invalid integer {_py_repr(s)}", loc)
     v = int(s)
     if not -(2**63) <= v < 2**63:
-        raise _ActionError(f"readInt: integer out of range {_py_repr(s)}", loc)
+        raise _ActionError(f"parse_int: integer out of range {_py_repr(s)}", loc)
     return v
 
 
 def _float_of_string(s: str, loc: Loc) -> float:
     if not _FLOAT_RE.fullmatch(s):
-        raise _ActionError(f"readFloat: invalid float {_py_repr(s)}", loc)
+        raise _ActionError(f"parse_float: invalid float {_py_repr(s)}", loc)
     return float(s)
 
 

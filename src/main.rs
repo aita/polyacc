@@ -2,7 +2,7 @@ use std::process::ExitCode;
 use polyacc::diag;
 use polyacc::elab::{Checked, LexTarget};
 use polyacc::elab::types::TypeKind;
-use polyacc::elab::types::{Payload, Ty};
+use polyacc::elab::types::Payload;
 use polyacc::span::SourceFile;
 
 const USAGE: &str = "\
@@ -137,16 +137,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// A type as a constructor argument (parenthesized unless atomic).
-fn show_atom(c: &Checked, t: &Ty) -> String {
-    let s = c.types.show(t);
-    if matches!(t, Ty::Option(_)) {
-        format!("({})", s)
-    } else {
-        s
-    }
-}
-
 fn dump(c: &Checked) {
     println!("grammar {}", c.name);
     println!("\n# types");
@@ -161,19 +151,19 @@ fn dump(c: &Checked) {
                 for ct in cs {
                     let p = match &ct.payload {
                         Payload::None => String::new(),
-                        Payload::Tuple(ts) => ts.iter().map(|t| format!(" {}", show_atom(c, t))).collect(),
+                        Payload::Tuple(ts) => format!("({})", ts.iter().map(|t| c.types.show(t)).collect::<Vec<_>>().join(", ")),
                         Payload::Record(fs) => format!(
                             " {{ {} }}",
-                            fs.iter().map(|f| format!("{} :: {}", f.name, c.types.show(&f.ty))).collect::<Vec<_>>().join(", ")
+                            fs.iter().map(|f| format!("{}: {}", f.name, c.types.show(&f.ty))).collect::<Vec<_>>().join(", ")
                         ),
                     };
                     println!("    | {}{}", ct.name, p);
                 }
             }
             TypeKind::Record(fs) => {
-                println!("  {} (record, constructor {})", t.name, t.ctor);
+                println!("  {} (record)", t.name);
                 for f in fs {
-                    println!("    {} :: {}", f.name, c.types.show(&f.ty));
+                    println!("    {}: {}", f.name, c.types.show(&f.ty));
                 }
             }
             TypeKind::Pending => {}
@@ -181,7 +171,7 @@ fn dump(c: &Checked) {
     }
     println!("\n# tokens");
     for t in &c.tokens {
-        let ty = if t.has_value { format!(" :: {}", c.types.show(&t.ty)) } else { String::new() };
+        let ty = if t.has_value { format!(": {}", c.types.show(&t.ty)) } else { String::new() };
         let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
         println!("  {}{}{}", t.display(), ty, src);
     }
@@ -189,7 +179,7 @@ fn dump(c: &Checked) {
     for r in &c.rules {
         let inline = if r.inline { "%inline " } else { "" };
         let start = if c.starts.iter().any(|&s| c.rules[s].name == r.name) { "  [start]" } else { "" };
-        println!("  {}{} :: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
+        println!("  {}{}: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
     }
     if let Some(l) = &c.lexer {
         println!("\n# lexer");

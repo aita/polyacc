@@ -1,21 +1,21 @@
--- recover.polyacc — yacc-style error recovery with the `error` symbol
+// recover.polyacc — yacc-style error recovery with the `error` symbol
 
 grammar Recover
 
-data Stmt
-  = Print Expr
-  | Assign String Expr
-  | Bad { msg :: String, at :: Loc, span :: Loc }
+type Stmt =
+  | Print(Expr)
+  | Assign(string, Expr)
+  | Bad { msg: string, at: loc, span: loc }
 
-data Expr
-  = Num Int
-  | Var String
-  | Add Expr Expr
-  | Paren Expr
-  | ErrExpr String
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Add(Expr, Expr)
+  | Paren(Expr)
+  | ErrExpr(string)
 
-token NUM   :: Int    = /[0-9]+/
-token IDENT :: String = /[a-z]+/
+token NUM: int      = /[0-9]+/
+token IDENT: string = /[a-z]+/
 token "print" "=" "+" "(" ")" ";" "check"
 skip /[ \t\r\n]+/
 
@@ -23,18 +23,18 @@ skip /[ \t\r\n]+/
 
 start prog
 
-rule prog :: [Stmt] =
+rule prog =
   | ss=list(stmt) { ss }
 
-rule stmt :: Stmt =
-  | "print" e=expr ";"        { Print e }
-  | x=IDENT "=" e=expr ";"    { Assign x e }
-  | "check" n=NUM ";"         { if n == 0 then error "check failed" else Print (Num n) }
-  | e=error ";"               { Bad { msg = e.message, at = e.loc, span = $loc(e) } }
+rule stmt =
+  | "print" e=expr ";"        { Print(e) }
+  | x=IDENT "=" e=expr ";"    { Assign(x, e) }
+  | "check" n=NUM ";"         { if n == 0 then error("check failed") else Print(Num(n)) }
+  | e=error ";"               { Bad { msg: e.message, at: e.loc, span: $loc(e) } }
 
-rule expr :: Expr =
-  | n=NUM                     { Num n }
-  | x=IDENT                   { Var x }
-  | a=expr "+" b=expr         { Add a b }
-  | "(" e=expr ")"            { Paren e }
-  | "(" e=error ")"           { ErrExpr e.found }
+rule expr =
+  | n=NUM                     { Num(n) }
+  | x=IDENT                   { Var(x) }
+  | a=expr "+" b=expr         { Add(a, b) }
+  | "(" e=expr ")"            { Paren(e) }
+  | "(" e=error ")"           { ErrExpr(e.found) }

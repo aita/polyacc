@@ -12,22 +12,119 @@ pub struct ExprChecker<'a> {
     pub types: &'a TypeTable,
     pub externs: &'a [ExternInfo],
     pub diags: &'a mut Diagnostics,
-    u: Unifier,
+    u: &'a mut Unifier,
+    deferred: &'a mut Vec<Deferred>,
     scopes: Vec<(String, Ty, VarRef)>,
     slot_names: Vec<(String, usize)>,
+}
+
+/// A check that needs the final types, run once every action has been checked
+/// (rule result types are inferred, so a scrutinee's type may not be known yet).
+pub enum Deferred {
+    /// Exhaustiveness and redundancy of a `match`
+    Match {
+        span: Span,
+        scrut: Ty,
+        pats: Vec<TPat>,
+        /// Pattern span of each written arm
+        arms: Vec<Span>,
+        /// For each expanded arm: (index of the written arm, span of its pattern)
+        origin: Vec<(usize, Span)>,
+    },
+    /// `==` / `!=` on a comparable type
+    Compare { span: Span, ty: Ty, op: BinOp },
+}
+
+pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: Deferred) {
+    match d {
+        Deferred::Match { span, scrut, pats, arms, origin } => {
+            let st = u.zonk(&scrut);
+            if st.has_var() || st.is_error() {
+                return;
+            }
+            let res = exhaust::analyze(types, &st, &pats);
+            if let Some(w) = res.missing {
+                diags.push(Diagnostic::error(span, "this `match` is not exhaustive").note(format!("for example, `{}` is not matched", w)));
+            }
+            for (ai, psp) in arms.iter().enumerate() {
+                let mine: Vec<usize> = (0..origin.len()).filter(|&k| origin[k].0 == ai).collect();
+                let dead: Vec<usize> = mine.iter().copied().filter(|k| res.redundant.contains(k)).collect();
+                if !dead.is_empty() && dead.len() == mine.len() {
+                    diags.warning(*psp, "this arm is unreachable");
+                } else {
+                    for k in dead {
+                        if origin[k].1 != *psp {
+                            diags.warning(origin[k].1, "this pattern is unreachable");
+                        }
+                    }
+                }
+            }
+        }
+        Deferred::Compare { span, ty, op } => {
+            let zt = u.zonk(&ty);
+            let ok = match &zt {
+                Ty::Int | Ty::Float | Ty::Bool | Ty::String | Ty::Unit | Ty::Error | Ty::Var(_) => true,
+                Ty::Named(id) => types.get(*id).is_enum(),
+                _ => false,
+            };
+            if !ok {
+                let msg = format!(
+                    "`{}` cannot compare values of type `{}`; only int, float, bool, string and enum types can be compared",
+                    if op == BinOp::Eq { "==" } else { "!=" },
+                    types.show(&zt)
+                );
+                diags.error(span, msg);
+            }
+        }
+    }
+}
+
+/// Replace type variables in a checked action with their solutions. Reports the first
+/// expression whose type is still unknown, unless `reported` is already set.
+pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mut TExpr, reported: &mut bool) {
+    e.ty = u.zonk(&e.ty);
+    if e.ty.has_var() && !*reported {
+        *reported = true;
+        let msg = format!("cannot infer the type of this expression (`{}`)", types.show(&e.ty));
+        diags.push(Diagnostic::error(e.span, msg).note("give it a type with `let`, e.g. `let v: List<int> = [] in v`"));
+    }
+    let mut kids: Vec<&mut TExpr> = Vec::new();
+    match &mut e.kind {
+        TExprKind::Ctor { args, .. } => kids.extend(args.iter_mut()),
+        TExprKind::Record { fields, .. } => kids.extend(fields.iter_mut()),
+        TExprKind::Field { expr, .. } => kids.push(expr),
+        TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => kids.extend(es.iter_mut()),
+        TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => {
+            kids.push(a);
+            kids.push(b);
+        }
+        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Error(a) => kids.push(a),
+        TExprKind::If(a, b, c) => {
+            kids.push(a);
+            kids.push(b);
+            kids.push(c);
+        }
+        TExprKind::Match(s, arms) => {
+            kids.push(s);
+            kids.extend(arms.iter_mut().map(|(_, e)| e));
+        }
+        _ => {}
+    }
+    for k in kids {
+        zonk_expr(u, types, diags, k, reported);
+    }
 }
 
 /// A symbol on the rule's right-hand side: (binding name, type).
 pub type Slots = [(Option<String>, Ty)];
 
 impl<'a> ExprChecker<'a> {
-    pub fn new(types: &'a TypeTable, externs: &'a [ExternInfo], diags: &'a mut Diagnostics) -> Self {
-        ExprChecker { types, externs, diags, u: Unifier::default(), scopes: vec![], slot_names: vec![] }
+    pub fn new(types: &'a TypeTable, externs: &'a [ExternInfo], diags: &'a mut Diagnostics, u: &'a mut Unifier, deferred: &'a mut Vec<Deferred>) -> Self {
+        ExprChecker { types, externs, diags, u, deferred, scopes: vec![], slot_names: vec![] }
     }
 
-    /// Check a single action.
+    /// Check a single action. Its types are resolved later, by `zonk_expr`.
     pub fn check_action(&mut self, e: &Expr, expected: &Ty, slots: &Slots) -> TExpr {
-        self.u = Unifier::default();
         self.scopes.clear();
         self.slot_names.clear();
         for (i, (name, ty)) in slots.iter().enumerate() {
@@ -36,10 +133,7 @@ impl<'a> ExprChecker<'a> {
                 self.slot_names.push((n.clone(), i));
             }
         }
-        let mut t = self.check(e, expected);
-        let mut reported = false;
-        self.zonk_expr(&mut t, &mut reported);
-        t
+        self.check(e, expected)
     }
 
     // ---------- Helpers ----------
@@ -62,40 +156,6 @@ impl<'a> ExprChecker<'a> {
 
     fn err_expr(&self, span: Span) -> TExpr {
         TExpr { kind: TExprKind::Unit, ty: Ty::Error, span }
-    }
-
-    fn zonk_expr(&mut self, e: &mut TExpr, reported: &mut bool) {
-        e.ty = self.u.zonk(&e.ty);
-        if e.ty.has_var() && !*reported {
-            *reported = true;
-            let msg = format!("cannot infer the type of this expression (`{}`)", self.types.show(&e.ty));
-            self.diags.error(e.span, msg);
-        }
-        let mut kids: Vec<&mut TExpr> = Vec::new();
-        match &mut e.kind {
-            TExprKind::Ctor { args, .. } => kids.extend(args.iter_mut()),
-            TExprKind::Record { fields, .. } => kids.extend(fields.iter_mut()),
-            TExprKind::Field { expr, .. } => kids.push(expr),
-            TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => kids.extend(es.iter_mut()),
-            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => {
-                kids.push(a);
-                kids.push(b);
-            }
-            TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Error(a) => kids.push(a),
-            TExprKind::If(a, b, c) => {
-                kids.push(a);
-                kids.push(b);
-                kids.push(c);
-            }
-            TExprKind::Match(s, arms) => {
-                kids.push(s);
-                kids.extend(arms.iter_mut().map(|(_, e)| e));
-            }
-            _ => {}
-        }
-        for k in kids {
-            self.zonk_expr(k, reported);
-        }
     }
 
     // ---------- Expressions ----------
@@ -124,6 +184,7 @@ impl<'a> ExprChecker<'a> {
             ExprKind::Float(f) => self.lit(TExprKind::Float(*f), Ty::Float, span, exp),
             ExprKind::Str(s) => self.lit(TExprKind::Str(s.clone()), Ty::String, span, exp),
             ExprKind::Unit => self.lit(TExprKind::Unit, Ty::Unit, span, exp),
+            ExprKind::Bool(b) => self.lit(TExprKind::Bool(*b), Ty::Bool, span, exp),
             ExprKind::Ctor(name, args) => self.check_ctor(span, name, args, exp),
             ExprKind::CtorRecord(name, inits) => self.check_ctor_record(span, name, inits, exp),
             ExprKind::Field(inner, label) => {
@@ -203,8 +264,16 @@ impl<'a> ExprChecker<'a> {
                     self.u.unify(&t, exp).ok();
                 }
                 let tl = self.check(l, &t);
+                // If the left operand's type is not known yet, let the right one decide.
+                let mut tr_early = None;
+                if matches!(self.u.resolve(&t), Ty::Var(_)) {
+                    tr_early = Some(self.check(r, &t));
+                }
                 if self.u.resolve(&t) == Ty::String {
-                    let tr = self.check(r, &Ty::String);
+                    let tr = match tr_early {
+                        Some(tr) => tr,
+                        None => self.check(r, &Ty::String),
+                    };
                     self.expect(span, &Ty::String, exp);
                     let mut parts = Vec::new();
                     for x in [tl, tr] {
@@ -224,22 +293,30 @@ impl<'a> ExprChecker<'a> {
                 if self.u.unify(&t, &ty).is_err() {
                     let msg = format!("`++` joins lists or strings, but this has type `{}`", self.show(&t));
                     self.diags.error(l.span, msg);
-                    let t = self.u.fresh();
-                    self.check(r, &t);
+                    if tr_early.is_none() {
+                        let t = self.u.fresh();
+                        self.check(r, &t);
+                    }
                     return self.err_expr(span);
                 }
-                let tr = self.check(r, &ty);
+                let tr = match tr_early {
+                    Some(tr) => tr,
+                    None => self.check(r, &ty),
+                };
                 self.expect(span, &ty, exp);
                 self.mk(TExprKind::Append(Box::new(tl), Box::new(tr)), ty, span)
             }
             ExprKind::Call(name, args) => self.check_call(span, name.node.as_str(), name.span, args, exp),
-            ExprKind::Let(p, e1, e2) => {
-                let t = self.u.fresh();
+            ExprKind::Let(p, ann, e1, e2) => {
+                let t = match ann {
+                    Some(te) => super::resolve_type(self.types, self.diags, te),
+                    None => self.u.fresh(),
+                };
                 let te1 = self.check(e1, &t);
                 let mut binds = Vec::new();
                 let tp = self.check_pat(p, &t, &mut binds);
                 if !tp.is_irrefutable() {
-                    self.diags.error(p.span, "this pattern may not match; use `case` instead of `let`");
+                    self.diags.error(p.span, "this pattern may not match; use `match` instead of `let`");
                 }
                 let depth = self.scopes.len();
                 for (n, ty, _) in binds {
@@ -256,7 +333,7 @@ impl<'a> ExprChecker<'a> {
                 let tf = self.check(f, exp);
                 self.mk(TExprKind::If(Box::new(tc), Box::new(tt), Box::new(tf)), exp.clone(), span)
             }
-            ExprKind::Case(scrut, arms) => {
+            ExprKind::Match(scrut, arms) => {
                 let t = self.u.fresh();
                 let ts = self.check(scrut, &t);
                 let mut tarms = Vec::new();
@@ -286,29 +363,9 @@ impl<'a> ExprChecker<'a> {
                         origin.push((ai, sp));
                     }
                 }
-                let st = self.u.zonk(&t);
-                if !st.has_var() && !st.is_error() {
-                    let pats: Vec<TPat> = tarms.iter().map(|(p, _)| p.clone()).collect();
-                    let res = exhaust::analyze(self.types, &st, &pats);
-                    if let Some(w) = res.missing {
-                        self.diags.push(
-                            Diagnostic::error(span, "this `case` is not exhaustive").note(format!("for example, `{}` is not matched", w)),
-                        );
-                    }
-                    for (ai, (p, _)) in arms.iter().enumerate() {
-                        let mine: Vec<usize> = (0..origin.len()).filter(|&k| origin[k].0 == ai).collect();
-                        let dead: Vec<usize> = mine.iter().copied().filter(|k| res.redundant.contains(k)).collect();
-                        if !dead.is_empty() && dead.len() == mine.len() {
-                            self.diags.warning(p.span, "this alternative is unreachable");
-                        } else {
-                            for k in dead {
-                                if origin[k].1 != p.span {
-                                    self.diags.warning(origin[k].1, "this pattern is unreachable");
-                                }
-                            }
-                        }
-                    }
-                }
+                let pats: Vec<TPat> = tarms.iter().map(|(p, _)| p.clone()).collect();
+                let arm_spans = arms.iter().map(|(p, _)| p.span).collect();
+                self.deferred.push(Deferred::Match { span, scrut: t.clone(), pats, arms: arm_spans, origin });
                 self.mk(TExprKind::Match(Box::new(ts), tarms), exp.clone(), span)
             }
             ExprKind::Binary(op, l, r) => match op {
@@ -322,20 +379,7 @@ impl<'a> ExprChecker<'a> {
                     let t = self.u.fresh();
                     let tl = self.check(l, &t);
                     let tr = self.check(r, &t);
-                    let zt = self.u.zonk(&t);
-                    let ok = match &zt {
-                        Ty::Int | Ty::Float | Ty::Bool | Ty::String | Ty::Unit | Ty::Error => true,
-                        Ty::Named(id) => self.types.get(*id).is_enum(),
-                        _ => false,
-                    };
-                    if !ok {
-                        let msg = format!(
-                            "`{}` cannot compare values of type `{}`; only Int, Float, Bool, String and enum types can be compared",
-                            if *op == BinOp::Eq { "==" } else { "/=" },
-                            self.types.show(&zt)
-                        );
-                        self.diags.error(span, msg);
-                    }
+                    self.deferred.push(Deferred::Compare { span, ty: t.clone(), op: *op });
                     self.expect(span, &Ty::Bool, exp);
                     self.mk(TExprKind::Binary(*op, Box::new(tl), Box::new(tr)), Ty::Bool, span)
                 }
@@ -365,7 +409,7 @@ impl<'a> ExprChecker<'a> {
         self.mk(kind, ty, span)
     }
 
-    /// `C e1 ... en`
+    /// `C(e1, ..., en)`
     fn check_ctor(&mut self, span: Span, name: &crate::ast::Name, args: &[Expr], exp: &Ty) -> TExpr {
         let n = name.node.as_str();
         let want = |this: &mut Self, k: usize| -> bool {
@@ -380,20 +424,14 @@ impl<'a> ExprChecker<'a> {
             false
         };
         match n {
-            "True" | "False" => {
-                if !want(self, 0) {
-                    return self.err_expr(span);
-                }
-                return self.lit(TExprKind::Bool(n == "True"), Ty::Bool, span, exp);
-            }
-            "Nothing" => {
+            "None" => {
                 if !want(self, 0) {
                     return self.err_expr(span);
                 }
                 let a = self.u.fresh();
                 return self.lit(TExprKind::None, Ty::option(a), span, exp);
             }
-            "Just" => {
+            "Some" => {
                 if !want(self, 1) {
                     return self.err_expr(span);
                 }
@@ -433,7 +471,7 @@ impl<'a> ExprChecker<'a> {
         self.mk(TExprKind::Ctor { ty: tid, ctor: idx, args: targs }, ty, span)
     }
 
-    /// `C { f = e, ... }`
+    /// `C { f: e, ... }`
     fn check_ctor_record(&mut self, span: Span, name: &crate::ast::Name, inits: &[(crate::ast::Name, Expr)], exp: &Ty) -> TExpr {
         let n = name.node.as_str();
         let fail = |this: &mut Self| {
@@ -473,13 +511,13 @@ impl<'a> ExprChecker<'a> {
             }
             Payload::Tuple(ts) => {
                 let example: Vec<String> = (0..ts.len()).map(|i| ((b'a' + (i % 26) as u8) as char).to_string()).collect();
-                self.diags.error(span, format!("constructor `{}` has no named fields; pass its arguments positionally, `{} {}`", n, n, example.join(" ")));
+                self.diags.error(span, format!("constructor `{}` has no named fields; pass its arguments positionally, `{}({})`", n, n, example.join(", ")));
                 fail(self)
             }
         }
     }
 
-    /// Check `{ l = e; ... }` with fields sorted into declaration order.
+    /// Check `{ l: e, ... }` with fields sorted into declaration order.
     fn record_inits(&mut self, span: Span, fields: &[Field], inits: &[(crate::ast::Name, Expr)], what: &str) -> Option<Vec<TExpr>> {
         let mut out: Vec<Option<TExpr>> = vec![None; fields.len()];
         let mut ok = true;
@@ -526,7 +564,7 @@ impl<'a> ExprChecker<'a> {
             if is_var {
                 d = d.note(format!("`{}` is a variable, not a function; constructors must be capitalized", name));
             } else {
-                d = d.note("declare it with `extern name :: Arg -> Result`");
+                d = d.note("declare it with `extern name(arg) -> result`");
             }
             self.diags.push(d);
             for a in args {
@@ -590,7 +628,7 @@ impl<'a> ExprChecker<'a> {
                 TPat::As(x.node.clone(), Box::new(self.check_pat(inner, ty, binds)))
             }
             PatKind::Or(_) => {
-                self.diags.error(span, "or-patterns are only allowed in `case` alternatives");
+                self.diags.error(span, "or-patterns are only allowed in `match` arms");
                 TPat::Wild
             }
             PatKind::Int(n) => {
@@ -604,6 +642,10 @@ impl<'a> ExprChecker<'a> {
             PatKind::Unit => {
                 self.expect(span, &Ty::Unit, ty);
                 TPat::Unit
+            }
+            PatKind::Bool(b) => {
+                self.expect(span, &Ty::Bool, ty);
+                TPat::Bool(*b)
             }
             PatKind::Tuple(ps) => {
                 let tys: Vec<Ty> = ps.iter().map(|_| self.u.fresh()).collect();
@@ -633,15 +675,14 @@ impl<'a> ExprChecker<'a> {
                 let arity_err = |this: &mut Self, k: usize| {
                     let mut d = Diagnostic::error(span, format!("constructor `{}` expects {} argument(s), but the pattern has {}", n, k, args.len()));
                     if k > 0 {
-                        d = d.note(format!("write `{} {{}}` to ignore all of them", n));
+                        d = d.note(format!("write `{}(..)` to ignore all of them", n));
                     }
                     this.diags.push(d);
                 };
                 match n {
-                    "True" | "False" | "Nothing" | "Just" => {
+                    "None" | "Some" => {
                         let (k, pty) = match n {
-                            "True" | "False" => (0, Ty::Bool),
-                            "Nothing" => (0, Ty::option(self.u.fresh())),
+                            "None" => (0, Ty::option(self.u.fresh())),
                             _ => (1, Ty::option(self.u.fresh())),
                         };
                         self.expect(span, &pty, ty);
@@ -650,9 +691,7 @@ impl<'a> ExprChecker<'a> {
                             return TPat::Wild;
                         }
                         return match n {
-                            "True" => TPat::Bool(true),
-                            "False" => TPat::Bool(false),
-                            "Nothing" => TPat::None,
+                            "None" => TPat::None,
                             _ => {
                                 let Ty::Option(a) = pty else { unreachable!() };
                                 TPat::Some(Box::new(self.check_pat(&args[0], &a, binds)))
@@ -684,17 +723,16 @@ impl<'a> ExprChecker<'a> {
                 let ps = args.iter().zip(&tys).map(|(p, t)| self.check_pat(p, t, binds)).collect();
                 TPat::Ctor { ty: tid, ctor: idx, args: ps }
             }
-            PatKind::CtorRecord(name, fps) => {
+            PatKind::CtorRecord(name, fps, rest) => {
                 let n = name.node.as_str();
                 if let Some(&tid) = self.types.record_ctors.get(n) {
                     self.expect(span, &Ty::Named(tid), ty);
                     let fields = self.types.record_fields(tid).unwrap().to_vec();
-                    let ps = self.field_pats(&fields, fps, n, binds);
+                    let ps = self.field_pats(span, &fields, fps, *rest, n, binds);
                     return TPat::Record { ty: tid, fields: ps };
                 }
                 let builtin = match n {
-                    "True" | "False" => Some(Ty::Bool),
-                    "Nothing" | "Just" => Some(Ty::option(self.u.fresh())),
+                    "None" | "Some" => Some(Ty::option(self.u.fresh())),
                     _ => None,
                 };
                 if let Some(bt) = builtin {
@@ -703,9 +741,7 @@ impl<'a> ExprChecker<'a> {
                         self.diags.error(span, format!("constructor `{}` has no named fields", n));
                     }
                     return match n {
-                        "True" => TPat::Bool(true),
-                        "False" => TPat::Bool(false),
-                        "Nothing" => TPat::None,
+                        "None" => TPat::None,
                         _ => TPat::Some(Box::new(TPat::Wild)),
                     };
                 }
@@ -716,7 +752,7 @@ impl<'a> ExprChecker<'a> {
                 self.expect(span, &Ty::Named(tid), ty);
                 let payload = self.types.ctor(tid, idx).payload.clone();
                 let args = match &payload {
-                    Payload::Record(fs) => self.field_pats(fs, fps, n, binds),
+                    Payload::Record(fs) => self.field_pats(span, fs, fps, *rest, n, binds),
                     _ if fps.is_empty() => vec![TPat::Wild; payload.arity()],
                     _ => {
                         self.diags.error(span, format!("constructor `{}` has no named fields", n));
@@ -728,7 +764,15 @@ impl<'a> ExprChecker<'a> {
         }
     }
 
-    fn field_pats(&mut self, fields: &[Field], fps: &[(crate::ast::Name, Pat)], what: &str, binds: &mut Vec<(String, Ty, Span)>) -> Vec<TPat> {
+    fn field_pats(
+        &mut self,
+        span: Span,
+        fields: &[Field],
+        fps: &[(crate::ast::Name, Pat)],
+        rest: bool,
+        what: &str,
+        binds: &mut Vec<(String, Ty, Span)>,
+    ) -> Vec<TPat> {
         let mut out = vec![TPat::Wild; fields.len()];
         let mut seen = vec![false; fields.len()];
         for (label, p) in fps {
@@ -742,6 +786,15 @@ impl<'a> ExprChecker<'a> {
                     out[i] = self.check_pat(p, &fty, binds);
                 }
                 None => self.diags.error(label.span, format!("`{}` has no field `{}`", what, label.node)),
+            }
+        }
+        if !rest {
+            let missing: Vec<&str> = fields.iter().zip(&seen).filter(|(_, s)| !**s).map(|(f, _)| f.name.as_str()).collect();
+            if !missing.is_empty() {
+                self.diags.push(
+                    Diagnostic::error(span, format!("pattern does not mention field(s) of `{}`: {}", what, missing.join(", ")))
+                        .note("add `..` to ignore the remaining fields"),
+                );
             }
         }
         out
@@ -775,11 +828,11 @@ pub fn expand_or(p: &Pat) -> Vec<Pat> {
     match &p.kind {
         PatKind::Or(ps) => ps.iter().flat_map(expand_or).collect(),
         PatKind::Ctor(n, args) => product(args.iter().map(expand_or).collect()).into_iter().map(|a| mk(PatKind::Ctor(n.clone(), a))).collect(),
-        PatKind::CtorRecord(n, fps) => {
+        PatKind::CtorRecord(n, fps, rest) => {
             let names: Vec<_> = fps.iter().map(|(f, _)| f.clone()).collect();
             product(fps.iter().map(|(_, p)| expand_or(p)).collect())
                 .into_iter()
-                .map(|a| mk(PatKind::CtorRecord(n.clone(), names.iter().cloned().zip(a).collect())))
+                .map(|a| mk(PatKind::CtorRecord(n.clone(), names.iter().cloned().zip(a).collect(), *rest)))
                 .collect()
         }
         PatKind::Tuple(ps) => product(ps.iter().map(expand_or).collect()).into_iter().map(|a| mk(PatKind::Tuple(a))).collect(),

@@ -187,7 +187,7 @@ static bool ty_int_of_string(TyCtx *cx, const char *s, TyPLoc loc, int64_t *out)
     const char *d = s[0] == '-' ? s + 1 : s;
     if (!ty_is_digits(d)) {
         TyBuf b = {cx->arena, 0, 0, 0};
-        ty_buf_str(&b, "readInt: invalid integer ");
+        ty_buf_str(&b, "parse_int: invalid integer ");
         ty_buf_str(&b, ty_py_repr(cx->arena, s));
         return ty_fail(cx, ty_buf_done(&b), loc);
     }
@@ -197,7 +197,7 @@ static bool ty_int_of_string(TyCtx *cx, const char *s, TyPLoc loc, int64_t *out)
         unsigned dig = (unsigned)(*d - '0');
         if (v > (lim - dig) / 10) {
             TyBuf b = {cx->arena, 0, 0, 0};
-            ty_buf_str(&b, "readInt: integer out of range ");
+            ty_buf_str(&b, "parse_int: integer out of range ");
             ty_buf_str(&b, ty_py_repr(cx->arena, s));
             return ty_fail(cx, ty_buf_done(&b), loc);
         }
@@ -230,7 +230,7 @@ static bool ty_float_of_string(TyCtx *cx, const char *s, TyPLoc loc, double *out
     const char *t = (s[0] == '+' || s[0] == '-') ? s + 1 : s;
     if (!ty_is_float_syntax(t)) {
         TyBuf b = {cx->arena, 0, 0, 0};
-        ty_buf_str(&b, "readFloat: invalid float ");
+        ty_buf_str(&b, "parse_float: invalid float ");
         ty_buf_str(&b, ty_py_repr(cx->arena, s));
         return ty_fail(cx, ty_buf_done(&b), loc);
     }

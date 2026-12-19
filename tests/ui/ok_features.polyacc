@@ -1,36 +1,44 @@
-{- A combination of features that should type-check
-   {- block comments nest -} -}
+/* A combination of features that should type-check
+   /* block comments nest */ */
 grammar G
-data Kind = KInt | KStr
-data V
-  = I Int
-  | S String
-  | L [V]
-  | P V V
-  | R { k :: Kind, items :: [V], tag :: Maybe String, at :: Loc }
-data Info = Info { name, label :: String, size :: Int }
-token N :: Int = /[0-9]+/
-token W :: String = /[a-z]+/
-token F :: Float = /[0-9]+\.[0-9]+/
-token "," "(" ")" "[" "]" "?" "!" "*"
-extern mk :: String -> Int -> V
+type Kind = KInt | KStr
+type V =
+  | I(int)
+  | S(string)
+  | L(List<V>)
+  | P(V, V)
+  | R { k: Kind, items: List<V>, tag: Option<string>, at: loc }
+type Info = { name: string, label: string, size: int }
+token N: int = /[0-9]+/
+token W: string = /[a-z]+/
+token F: float = /[0-9]+\.[0-9]+/
+token "," "(" ")" "[" "]" "?" "!" "*" "#"
+extern mk(string, int) -> V
 skip /\s+/
 start top
-rule top :: [V] = | xs=separated_nonempty_list(",", item) { reverse (reverse xs) }
-rule item :: V =
-  | n=N                       { I n }
-  | w=W                       { if w == "x" && not (w /= "y") then S w else mk w (length [1, 2]) }
-  | "(" a=item "," b=item ")" { P a b }
-  | "[" xs=list(item) "]"     { L xs }
-  | "?" w=W o=option(N) "!"   { R { k = KInt, items = [], tag = case o of { Just _ -> Just w; Nothing -> Nothing }, at = $loc (w) } }
-  | "!" a=item b=item         { case (a, b) of {
-                                  (I x, I y) -> I (readInt (concat [showInt x, showInt y]));
-                                  (L xs, L (y : ys)) -> L (xs ++ y : ys);
-                                  (R { k = KStr, items }, _) -> L items;
-                                  (P (I x) _, _) | (_, P _ (I x)) -> I x;
-                                  (whole@(L []), _) -> whole;
-                                  _ -> let (p, q) = (a, b) in P q p; } }
-  | f=F                       { R { k = KStr, items = [S "f"], tag = Nothing, at = $loc(f) } }
-  | "(" ")"                   { let r = Info { name = "unit", label = "u", size = 0 } in S (r.name ++ r.label) }
-  | "*" w=W                   { let { r = Info w w 1; Info { size = n } = r } in if n == 1 then S w else error ("bad " ++ w) }
-  | e=error                   { S e.message }
+rule top = | xs=separated_nonempty_list(",", item) { reverse(reverse(xs)) }
+rule item =
+  | n=N                       { I(n) }
+  | w=W                       { if w == "x" && !(w != "y") then S(w) else mk(w, len([1, 2])) }
+  | "(" a=item "," b=item ")" { P(a, b) }
+  | "[" xs=list(item) "]"     { L(xs) }
+  | "?" w=W o=option(N) "!"   { R { k: KInt, items: [], tag: (match o with Some(_) -> Some(w) | None -> None), at: $loc (w) } }
+  | "!" a=item b=item         { match (a, b) with
+                                | (I(x), I(y)) -> I(parse_int(concat([int_to_string(x), int_to_string(y)])))
+                                | (L(xs), L([y, ..ys])) -> L(xs ++ [y, ..ys])
+                                | (R { k: KStr, items, .. }, _) -> L(items)
+                                | (P(I(x), _), _) | (_, P(_, I(x))) -> I(x)
+                                | (whole @ L([]), _) -> whole
+                                | _ -> let (p, q) = (a, b) in P(q, p) }
+  | f=F                       { R { k: KStr, items: [S("f")], tag: None, at: $loc(f) } }
+  | "(" ")"                   { let r = Info { name: "unit", label: "u", size: 0 } in S(r.name ++ r.label) }
+  | "*" w=W                   { let r = Info { name: w, label: w, size: 1 } in
+                                let Info { size: n, .. } = r in
+                                if n == 1 then S(w) else if n == 2 then S("two") else error("bad " ++ w) }
+  | "#" x=opt                 { match x with Some(v) -> v | None -> S("none") }
+  | e=error                   { S(e.message) }
+// The result type of `opt` is inferred from its use in `item`
+rule opt =
+  | "?"                       { None }
+  | "!" e=empty               { e }
+rule empty = | "[" "]"        { let v: Option<V> = None in v }

@@ -6,7 +6,7 @@ use crate::span::Span;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kw {
     Grammar,
-    Data,
+    Type,
     Token,
     Skip,
     Start,
@@ -14,20 +14,21 @@ pub enum Kw {
     Extern,
     Let,
     In,
-    Case,
-    Of,
     If,
     Then,
     Else,
+    Match,
+    With,
     Error,
-    Not,
+    True,
+    False,
 }
 
 impl Kw {
     fn from_str(s: &str) -> Option<Kw> {
         Some(match s {
             "grammar" => Kw::Grammar,
-            "data" => Kw::Data,
+            "type" => Kw::Type,
             "token" => Kw::Token,
             "skip" => Kw::Skip,
             "start" => Kw::Start,
@@ -35,13 +36,14 @@ impl Kw {
             "extern" => Kw::Extern,
             "let" => Kw::Let,
             "in" => Kw::In,
-            "case" => Kw::Case,
-            "of" => Kw::Of,
             "if" => Kw::If,
             "then" => Kw::Then,
             "else" => Kw::Else,
+            "match" => Kw::Match,
+            "with" => Kw::With,
             "error" => Kw::Error,
-            "not" => Kw::Not,
+            "true" => Kw::True,
+            "false" => Kw::False,
             _ => return None,
         })
     }
@@ -70,10 +72,13 @@ pub enum Tok {
     AndAnd,
     OrOr,
     Colon,
-    ColonColon,
     Semi,
     Comma,
     Dot,
+    DotDot,
+    Bang,
+    Lt,
+    Gt,
     LParen,
     RParen,
     LBrace,
@@ -110,11 +115,14 @@ fn punct_str(t: &Tok) -> &'static str {
         Tok::Bar => "|",
         Tok::Eq => "=",
         Tok::EqEq => "==",
-        Tok::NotEq => "/=",
+        Tok::NotEq => "!=",
         Tok::AndAnd => "&&",
         Tok::OrOr => "||",
         Tok::Colon => ":",
-        Tok::ColonColon => "::",
+        Tok::DotDot => "..",
+        Tok::Bang => "!",
+        Tok::Lt => "<",
+        Tok::Gt => ">",
         Tok::Semi => ";",
         Tok::Comma => ",",
         Tok::Dot => ".",
@@ -142,7 +150,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
     let b = src.as_bytes();
     let mut i = 0;
     let mut out = Vec::new();
-    let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'\'';
+    let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
 
     while i < b.len() {
         let c = b[i];
@@ -152,25 +160,25 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             i += 1;
             continue;
         }
-        // Line comment `-- ...`
-        if c == b'-' && b.get(i + 1) == Some(&b'-') {
+        // Line comment `// ...`
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
             while i < b.len() && b[i] != b'\n' {
                 i += 1;
             }
             continue;
         }
-        // Block comment `{- ... -}`, may nest
-        if c == b'{' && b.get(i + 1) == Some(&b'-') {
+        // Block comment `/* ... */`, may nest
+        if c == b'/' && b.get(i + 1) == Some(&b'*') {
             let mut depth = 0;
             loop {
                 if i >= b.len() {
                     diags.error(Span::new(start, start + 2), "unterminated comment");
                     break;
                 }
-                if b[i] == b'{' && b.get(i + 1) == Some(&b'-') {
+                if b[i] == b'/' && b.get(i + 1) == Some(&b'*') {
                     depth += 1;
                     i += 2;
-                } else if b[i] == b'-' && b.get(i + 1) == Some(&b'}') {
+                } else if b[i] == b'*' && b.get(i + 1) == Some(&b'/') {
                     depth -= 1;
                     i += 2;
                     if depth == 0 {
@@ -275,10 +283,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             push(&mut out, Tok::Str(s), i);
             continue;
         }
-        // A regex literal can only follow `skip` or the `=` of a token declaration;
-        // elsewhere `/` is the start of `/=`.
-        let regex_pos = matches!(out.last(), Some(Token { tok: Tok::Kw(Kw::Skip) | Tok::Eq, .. }));
-        if c == b'/' && regex_pos {
+        if c == b'/' {
             // Regex literal. Keep its contents verbatim.
             i += 1;
             let mut closed = false;
@@ -328,14 +333,14 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
         let two = |a: u8, bb: u8| c == a && b.get(i + 1) == Some(&bb);
         let (tok, len) = if two(b'=', b'=') {
             (Tok::EqEq, 2)
-        } else if two(b'/', b'=') {
+        } else if two(b'!', b'=') {
             (Tok::NotEq, 2)
+        } else if two(b'.', b'.') {
+            (Tok::DotDot, 2)
         } else if two(b'&', b'&') {
             (Tok::AndAnd, 2)
         } else if two(b'|', b'|') {
             (Tok::OrOr, 2)
-        } else if two(b':', b':') {
-            (Tok::ColonColon, 2)
         } else if two(b'-', b'>') {
             (Tok::Arrow, 2)
         } else if two(b'=', b'>') {
@@ -357,6 +362,9 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                 b'[' => Tok::LBracket,
                 b']' => Tok::RBracket,
                 b'@' => Tok::At,
+                b'!' => Tok::Bang,
+                b'<' => Tok::Lt,
+                b'>' => Tok::Gt,
                 _ => {
                     let ch = src[i..].chars().next().unwrap();
                     diags.error(Span::new(i, i + ch.len_utf8()), format!("unexpected character `{}`", ch));
@@ -387,12 +395,10 @@ mod tests {
     #[test]
     fn basic() {
         assert_eq!(
-            toks("rule e :: Expr = | n=NUM { Num n } {- c {- nested -} -} -- line\n%left \"+\" skip /[0-9]+/ $loc a /= b ++ c"),
+            toks("rule e = | n=NUM { Num(n) } /* c /* nested */ */ // line\n%left \"+\" skip /[0-9]+/ $loc a != b ++ c[x, ..y] List<T> !true"),
             vec![
                 Tok::Kw(Kw::Rule),
                 Tok::LIdent("e".into()),
-                Tok::ColonColon,
-                Tok::UIdent("Expr".into()),
                 Tok::Eq,
                 Tok::Bar,
                 Tok::LIdent("n".into()),
@@ -400,7 +406,9 @@ mod tests {
                 Tok::UIdent("NUM".into()),
                 Tok::LBrace,
                 Tok::UIdent("Num".into()),
+                Tok::LParen,
                 Tok::LIdent("n".into()),
+                Tok::RParen,
                 Tok::RBrace,
                 Tok::Directive("left".into()),
                 Tok::Str("+".into()),
@@ -412,6 +420,18 @@ mod tests {
                 Tok::LIdent("b".into()),
                 Tok::PlusPlus,
                 Tok::LIdent("c".into()),
+                Tok::LBracket,
+                Tok::LIdent("x".into()),
+                Tok::Comma,
+                Tok::DotDot,
+                Tok::LIdent("y".into()),
+                Tok::RBracket,
+                Tok::UIdent("List".into()),
+                Tok::Lt,
+                Tok::UIdent("T".into()),
+                Tok::Gt,
+                Tok::Bang,
+                Tok::Kw(Kw::True),
                 Tok::Eof
             ]
         );
