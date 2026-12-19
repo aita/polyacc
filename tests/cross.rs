@@ -455,7 +455,8 @@ fn run_spec(spec: &Spec) {
         let xarg = if has_ext { ", &X" } else { "" };
         let mut cases_c = String::new();
         for (rule, _) in spec.starts {
-            let gname = format!("{}{}", rule[..1].to_ascii_uppercase(), &rule[1..]);
+            // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
+            let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
             let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
             let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, xarg);
             let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
@@ -613,6 +614,26 @@ fn cross_shapes() {
         path: "tests/cross/shapes.polyacc",
         starts: &[("shape", "Shape"), ("pair", "Pair"), ("opt", "Opt"), ("pos", "Pos_")],
         vocab: &["dot", "box", "tag", "if", "pos", "?", "(", ")", ",", "1", "0", "22", "ab", "yes", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+    });
+}
+
+#[test]
+fn cross_c11() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "examples/c11.polyacc",
+        starts: &[("translation_unit", "TranslationUnit")],
+        vocab: &[
+            "int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
+            "(", ")", "[", "]", "{", "}", ".", "->", "++", "struct", "enum", "union", "typedef", "static", "const", "_Atomic",
+            "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "$",
+        ],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",

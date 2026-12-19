@@ -1,0 +1,37 @@
+/* A sample translation unit for examples/c11.polyacc (no typedef names, so the plain lexer suffices). */
+#include <stdio.h>
+
+struct entry { const char *key; int value; struct entry *next; };
+
+enum color { RED, GREEN = 2, BLUE, };
+
+static struct entry table[] = {
+    { "one", 1, 0 },
+    { "two", 2, 0 },
+    [4] = { .key = "five", .value = 5 },
+};
+
+static int lookup(const struct entry *t, unsigned long n, const char *k)
+{
+    for (unsigned long i = 0; i < n; ++i) {
+        if (t[i].key && strcmp(t[i].key, k) == 0)
+            return t[i].value;
+        else if (i > 100)
+            break;
+    }
+    return -1;
+}
+
+int main(int argc, char *argv[static 1])
+{
+    int (*find)(const struct entry *, unsigned long, const char *) = lookup;
+    _Static_assert(sizeof(int) >= 2, "int is too small");
+    switch (argc) {
+    case 1:
+        printf("%d\n", find(table, sizeof table / sizeof table[0], "two"));
+        break;
+    default:
+        printf("%s: %d\n", argv[1], _Generic(argv[1][0], char: 1, default: 0));
+    }
+    return 0;
+}

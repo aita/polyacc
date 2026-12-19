@@ -1,0 +1,37 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+// TYPE_NAME never comes from the generated lexer, so these inputs avoid typedef names.
+int x;
+int x, *y = 0, z[10];
+char (*(*f)(void))[4];
+int *const *volatile restrict p;
+static inline _Noreturn void die(void);
+_Alignas(double) char buf[8]; _Alignas(16) char b2[8];
+_Atomic int a; _Atomic(int) b; _Atomic(int *) c;
+void g(int n, int a[static const n], int b[*]);
+int printf(const char *, ...);
+int f(a, b) int a; int b; { return a + b; }
+struct S { int a : 3, : 0; union { int i; float f; }; struct S *next; } s;
+enum color { RED, GREEN = 2, BLUE, };
+_Static_assert(sizeof(int) == 4, "int");
+struct T t = { { 1 }, .b[0] = 2, [3 ... ] };
+struct T t = { { 1 }, .b[0] = 2, };
+void f(void) { x = a + b * c - d / e % f << 1 >> 2 < 3 > 4 <= 5 >= 6 == 7 != 8 & 9 ^ 10 | 11 && 12 || 13 ? 14 : 15; }
+void f(void) { a = b += c -= d *= e /= f %= g <<= h >>= i &= j ^= k |= l; a, b; }
+void f(void) { *p++ = -~!x + sizeof x + sizeof(int) + _Alignof(long) + (unsigned char *)p; }
+void f(void) { s.a[i]->g(1, 2)++; --i; ++i; i--; &x; +x; }
+void f(void) { p = (struct pt){ .x = 1, [2] = 3, }; q = _Generic(x, int: 1, default: 0); }
+void f(void) { c = 'a' + L'\t' + 0x1fUL + 1.5e3f + .5 + 0x1p-3 + 017; s = "ab" "cd" u8"e"; n = __func__; }
+void f(void) { if (a) if (b) x(); else y(); }
+void f(void) { while (i < n) { i++; continue; } do --i; while (i); }
+void f(void) { for (int k = 0; k < 10; k++) ; for (;;) break; for (i = 0; i; ) {} }
+void f(void) { switch (c) { case 1: case 2: r = 1; break; default: r = 0; } goto end; end: return; }
+#include <stdio.h>\n/* block\n comment */ int main(void) { // line\n return 0; }
+int x = ;
+void f(void) { if (x) else y(); }
+void f(void) { x = ; y = 1; z = (; w = 2; }
+int f(void) { return 1 }
+struct { int a } s;
+int 1x;
+void f(void) { a = b c; }
+T x;
+@
