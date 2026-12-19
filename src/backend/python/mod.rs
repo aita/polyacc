@@ -27,7 +27,7 @@ const RESERVED: &[&str] = &[
     "print", "isinstance", "range", "iter", "next", "repr", "hash", "id", "super", "reversed", "sorted", "map", "filter", "zip", "any",
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
-    "ParseResult", "Element", "Item",
+    "ParseResult", "Element", "Item", "ActionError",
     "tokenize", "to_sexp",
 ];
 
@@ -553,7 +553,7 @@ impl<'a> Emitter<'a> {
         let ext_param = if has_ext { ", externs: Externs" } else { "" };
         let ext_arg = if has_ext { "externs" } else { "None" };
         let mut all: Vec<String> = vec![
-            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "SyntaxErrorInfo", "ParseError", "ParseResult", "Token", "TokenKind",
+            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "SyntaxErrorInfo", "ParseError", "ActionError", "ParseResult", "Token", "TokenKind",
             "Env", "Element", "Item", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
             "Rejected", "to_sexp",
         ]

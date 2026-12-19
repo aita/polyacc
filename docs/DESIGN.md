@@ -52,7 +52,12 @@ Backends **only see the Core IR**. Adding a language means writing an emitter an
 
 The declaration part follows yacc. Types and actions use a **Haskell-like** syntax: `data` declarations, juxtaposition for constructor application, `case ... of { ... }` with explicit braces (there is no layout rule), and `::` for type annotations.
 
-A complete example is [`examples/calc.polyacc`](../examples/calc.polyacc).
+Complete examples:
+
+- [`examples/calc.polyacc`](../examples/calc.polyacc): a small expression language (55 LALR states).
+- [`examples/mini.polyacc`](../examples/mini.polyacc): the larger reference spec, a small scripting language with functions, lambdas, records, arrays, loops, compound assignment and error recovery (85 productions, 163 states). It shows how to turn an expression into an assignment target with `case`, or-patterns and `error`, how to keep postfix operators (calls, indexing, fields) above the binary-operator precedence table, and an `extern` conversion (`unescape`) that reports errors. [`examples/mini.input`](../examples/mini.input) is a sample program.
+
+Extern implementations report errors in a language-specific way: Python raises `ActionError(message)`, Go panics with `*ActionError`, Rust returns `Err(message)`, and C returns the message (NULL on success). The error is located at the rule being reduced, or at the token for a token conversion.
 
 ### 3.1 Declarations
 
@@ -347,6 +352,7 @@ class FrozenList(Sequence[T]):
 | types | enum → `Enum`; variant → base class + one frozen dataclass per constructor; record → frozen dataclass |
 | `Externs` | `Protocol` for the `extern` declarations (only if there are any; `externs` is then required) |
 | `ParseError` | Has `loc`, `message`, `expected`, `found`; `ParseError.of(info)` / `.info` convert to and from `SyntaxErrorInfo` |
+| `ActionError(message)` | Raised by extern implementations to report an error at the current rule (or token) |
 | `Pos`, `Loc`, `FrozenList`, `Token`, `Env`, `Element`, `Item`, `Checkpoint` and its cases | Runtime |
 
 - Every variant constructor automatically gets a `loc` field (keyword-only, excluded from comparison and repr). If the constructor already has its own `loc :: Loc` field, none is added.
@@ -612,7 +618,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. Specs: `examples/calc.polyacc`, `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) and `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) and `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords).
   4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
