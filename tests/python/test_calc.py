@@ -87,4 +87,11 @@ assert to_sexp(r2.value) == "{Program :defs [] :main (Binop :op Sub :lhs (Num 1)
 r3 = drive(saved, ")")
 assert isinstance(r3, Rejected) and r3.error.found == '")"'
 assert saved.env.expected_tokens()[0] == "end of input"
+
+# calc has no error productions: the recovering entry point reports and gives up
+res = calc.try_parse_program("1 + * 2")
+assert not res.accepted and res.value is None
+assert [(str(e.loc.start), e.found) for e in res.errors] == [("1:5", '"*"')], res.errors
+ok = calc.try_parse_program("1 + 2")
+assert ok.ok and to_sexp(ok.value) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"
 print("calc: ok")
