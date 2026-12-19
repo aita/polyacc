@@ -44,3 +44,12 @@ fn python_features() {
     }
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py");
 }
+
+#[test]
+fn python_recover() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py");
+}

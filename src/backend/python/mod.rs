@@ -27,6 +27,7 @@ const RESERVED: &[&str] = &[
     "print", "isinstance", "range", "iter", "next", "repr", "hash", "id", "super", "reversed", "sorted", "map", "filter", "zip", "any",
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
+    "ParseResult", "Element", "Item",
     "tokenize", "to_sexp",
 ];
 
@@ -272,6 +273,10 @@ impl<'a> Emitter<'a> {
         let c = self.c;
         for (i, d) in c.types.decls.iter().enumerate() {
             let id = TypeId(i as u32);
+            if id == c.syntax_error_type {
+                // Defined by the runtime (shared with ParseResult.errors)
+                continue;
+            }
             let cls = self.n.ty[i].clone();
             match &d.kind {
                 TypeKind::Variant(cs) if d.is_enum() => {
@@ -385,6 +390,29 @@ impl<'a> Emitter<'a> {
             .map(|i| if i == 0 { py_str("end of input") } else { py_str(&self.g.terminals[i].name) })
             .collect();
         self.line(format!("    ({},),", names.join(", ")));
+        let g = self.g;
+        let state_syms: Vec<String> = self
+            .t
+            .states
+            .iter()
+            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
+                Some(&(p, d)) => py_str(g.sym_name(g.prods[p].rhs[d - 1])),
+                None => py_str(""),
+            })
+            .collect();
+        self.line(format!("    ({},),", state_syms.join(", ")));
+        self.line("    (");
+        for st in &self.t.states {
+            let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("({}, {})", p, d)).collect();
+            self.line(format!("        ({}),", tuple_body(&its)));
+        }
+        self.line("    ),");
+        self.line("    (");
+        for pr in &g.prods {
+            let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
+            self.line(format!("        ({}, ({})),", py_str(&g.nonterms[pr.lhs].name), tuple_body(&rhs)));
+        }
+        self.line("    ),");
         self.line(")");
         self.line("");
         self.line("");
@@ -525,8 +553,9 @@ impl<'a> Emitter<'a> {
         let ext_param = if has_ext { ", externs: Externs" } else { "" };
         let ext_arg = if has_ext { "externs" } else { "None" };
         let mut all: Vec<String> = vec![
-            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind", "Env", "Checkpoint", "InputNeeded",
-            "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "to_sexp",
+            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "SyntaxErrorInfo", "ParseError", "ParseResult", "Token", "TokenKind",
+            "Env", "Element", "Item", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
+            "Rejected", "to_sexp",
         ]
         .into_iter()
         .map(String::from)
@@ -559,13 +588,36 @@ impl<'a> Emitter<'a> {
                 ));
                 self.line("");
                 self.line("");
+                self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
+                self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
+                self.line(format!(
+                    "    return _t.cast({}, _run_recover(_TABLES, {}, _lex(_LEX, text, {}), {}))",
+                    py_str(&format!("ParseResult[{}]", ret)),
+                    state,
+                    ext_arg,
+                    ext_arg
+                ));
+                self.line("");
+                self.line("");
                 all.push(format!("parse_{}", base));
+                all.push(format!("try_parse_{}", base));
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
             self.line(format!("    return _t.cast({}, _run(_TABLES, {}, tokens, {}))", py_str(&ret), state, ext_arg));
             self.line("");
             self.line("");
+            self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
+            self.line("    \"\"\"Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors.\"\"\"");
+            self.line(format!(
+                "    return _t.cast({}, _run_recover(_TABLES, {}, tokens, {}))",
+                py_str(&format!("ParseResult[{}]", ret)),
+                state,
+                ext_arg
+            ));
+            self.line("");
+            self.line("");
+            all.push(format!("try_parse_{}_tokens", base));
             self.line(format!("def start_{}({}) -> InputNeeded:", base, ext_param.trim_start_matches(", ")));
             self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
             self.line(format!("    return _start(_TABLES, {}, {})", state, ext_arg));

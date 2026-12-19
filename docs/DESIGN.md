@@ -1,7 +1,7 @@
 # polyacc design document (v0.3)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M1 done** (spec checking, lexer DFA, LALR(1), Python code generation). See §11.
+> Status: **M2 done** (spec checking, lexer DFA, LALR(1), Python code generation, yacc-style error recovery, inspection API). See §11.
 
 ## 1. Goals
 
@@ -321,16 +321,19 @@ class FrozenList(Sequence[T]):
 
 | Public name | Purpose |
 |---|---|
-| `parse_<start>(text[, externs])` | Parse the whole input; raises `ParseError` on failure |
+| `parse_<start>(text[, externs])` | Parse the whole input; raises `ParseError` on the first error (no recovery) |
 | `parse_<start>_tokens(tokens[, externs])` | Parse a token sequence produced by an external lexer |
+| `try_parse_<start>(text[, externs])` / `try_parse_<start>_tokens(...)` | Parse with error recovery (§7.2); returns `ParseResult`, never raises `ParseError` |
+| `ParseResult[T]` | `value: T \| None`, `errors: FrozenList[SyntaxErrorInfo]`, `accepted: bool`, `ok` (accepted without errors) |
+| `SyntaxErrorInfo` | One error: `loc`, `message`, `expected`, `found`. Also the value of `error` in actions |
 | `tokenize(text[, externs])` | Split the input into tokens with the generated lexer |
 | `start_<start>([externs])` | Entry point of the checkpoint API (§8) |
 | `to_sexp(value)` | Canonical S-expression (for cross-language tests) |
 | `TokenKind` | `IntEnum` of terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...) |
 | types | enum → `Enum`; variant → base class + one frozen dataclass per constructor; record → frozen dataclass |
 | `Externs` | `Protocol` for the `extern` declarations (only if there are any; `externs` is then required) |
-| `ParseError` | Has `loc`, `message`, `expected`, `found` |
-| `Pos`, `Loc`, `FrozenList`, `Token`, `Env`, `Checkpoint` and its cases | Runtime |
+| `ParseError` | Has `loc`, `message`, `expected`, `found`; `ParseError.of(info)` / `.info` convert to and from `SyntaxErrorInfo` |
+| `Pos`, `Loc`, `FrozenList`, `Token`, `Env`, `Element`, `Item`, `Checkpoint` and its cases | Runtime |
 
 - Every variant constructor automatically gets a `loc` field (keyword-only, excluded from comparison and repr). If the constructor already has its own `loc :: Loc` field, none is added.
 - `case` is compiled to tag tests and bindings. Python's `match` statement is not used because it cannot tell `Just x` from `Nothing` in `T | None`.
@@ -355,7 +358,7 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 | Level | Approach | When |
 |---|---|---|
 | L0 | Stop at the first error; return a structured error (location, found token, expected tokens) | M1 |
-| L1 | **yacc-compatible `error` symbol** (below) | M2 |
+| L1 | **yacc-compatible `error` symbol** (below) | M2 (Python done) |
 | L2 | **Automatic repair** (search over token insertions, deletions, replacements) | M5 |
 | Aux | **Per-state error messages** (like Menhir's `.messages`) | M5 |
 
@@ -373,14 +376,17 @@ rule stmt :: Stmt =
   ```
 - Whether the AST has error nodes is up to the user, who adds a constructor to the ADT (`Bad` above). Error nodes go into the tree **without giving up type safety**.
 - The driver behaves like bison:
-  1. Record the error.
-  2. Pop the stack until a state that can shift `error`.
-  3. Shift `error`.
-  4. Discard input until a token that can continue.
-  5. Report no new error until 3 tokens have been shifted.
-- Lexical errors are passed to the parser as `error` tokens as well.
-- `parse()` returns the result together with the error list:
-  - Python: `ParseResult(value, errors)`
+  1. Record the error, unless fewer than 3 tokens have been shifted since the previous error (then the report is suppressed).
+  2. If no token has been shifted since the last recovery, discard the lookahead (at end of input: give up).
+  3. **Default reductions**: while the top state can only reduce by a single production, reduce, so a phrase completed just before the error (e.g. the previous statement) is kept. This is done only before anything has been popped.
+  4. Pop the stack until a state that can shift `error`; if the stack is exhausted, give up.
+  5. Shift `error` and continue with the lookahead. Steps 2–5 repeat until a token fits, so input is discarded one token at a time.
+- **Value and location of `error`**: the value is the most recently reported `SyntaxError` (also while reports are suppressed and while tokens are being discarded), so `e.loc` is where the error was detected. `$loc(e)` spans everything the error symbol replaced: the popped stack entries, the offending lookahead and the discarded tokens.
+- **Lexical errors**: the lexer skips one character and passes an `error` token (kind 1) whose value is the `SyntaxError`. The parser records it once (never suppressed). If the state can shift `error`, the token is shifted as the `error` symbol; otherwise recovery starts and the token is consumed. Conversion failures in token conversion functions (e.g. integer overflow) are handled the same way.
+- **Action errors** (`error message`, `readInt` failure, ...) work like bison's `YYERROR`: the error is recorded (never suppressed), the right-hand side of the failed reduction is popped and recovery continues from step 2.
+- Recovery always terminates: every round either consumes input, or shifts `error` with `err_shifts = 3`, after which a failing lookahead is discarded.
+- The recovering entry point returns the result together with the error list; the plain entry point stops at the first error:
+  - Python: `try_parse_<start>() -> ParseResult(value, errors, accepted)` / `parse_<start>()` raises `ParseError` (implemented)
   - Go: `(T, []*SyntaxError)`
   - C: return value plus `ParseErrors*`
   - Rust: `(Option<T>, Vec<SyntaxError>)`
@@ -417,9 +423,10 @@ Checkpoint =
   | InputNeeded(env)                 -- needs the next token
   | Shifting(env_before, env_after)  -- about to shift (observation point)
   | AboutToReduce(env, production)   -- about to reduce (observation point)
-  | HandlingError(env)               -- an error was detected; intervention point
-  | Accepted(value)
-  | Rejected(error)
+  | HandlingError(env, error)        -- an error was detected; intervention point
+                                     --   error: the error reported by this step (None if suppressed / already reported)
+  | Accepted(value, errors)
+  | Rejected(error, errors)          -- recovery failed; error is the first reported error
 offer(checkpoint, token) -> Checkpoint   -- only on InputNeeded
 resume(checkpoint) -> Checkpoint
 ```
@@ -429,7 +436,8 @@ resume(checkpoint) -> Checkpoint
   - Go: immutable linked list
   - C: linked stack allocated in an arena, freed with the arena
   - Rust: `Rc` linked list
-- The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 and L2 recovery are implemented as handlers of `HandlingError`.
+- The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 and L2 recovery are implemented as handlers of `HandlingError`: `HandlingError.resume()` performs one L1 recovery round (§7.2) and returns `Shifting` (of `error`) or `Rejected`. A caller that wants to stop at the first error simply does not resume it.
+- `env.errors` is the list of errors reported so far; it is part of the persistent state.
 
 ### 8.2 Inspection
 
@@ -448,7 +456,7 @@ production_rhs / production_lhs / symbol_name
   - Python: a `Literal`-typed tag and the value
   - C: a tag and a `union`
 - For this the Core IR keeps the kernel items of each state and the type of each symbol (§5).
-- As of M1 the Python runtime implements `acceptable` and `expected_tokens`; the rest comes in M2.
+- **Python (M2)** implements: `env.acceptable(kind)`, `env.expected_tokens()`, `env.top() -> Element | None`, `env.pop() -> Env | None`, `env.stack() -> list[Element]` (bottom to top), `env.items(state=None) -> list[Item]` (kernel items; `str(item)` prints `expr -> "(" . expr ")"`), `env.errors`. `Element` is `(state, symbol, value, loc)`; `symbol` is the display name of the grammar symbol, including helper symbols created by EBNF expansion (e.g. `list_rev(stmt)`). Values are untyped (`object`); typed symbol kinds come with the Go / Rust backends.
 
 ### 8.3 Example (Python, current API)
 
@@ -461,6 +469,9 @@ while not isinstance(cp, (calc.Accepted, calc.Rejected)):
         if not cp.env.acceptable(tok.kind):
             suggest(cp.env.expected_tokens())   # completion or error message
         cp = cp.offer(tok)
+    elif isinstance(cp, calc.HandlingError):
+        log(cp.error, cp.env.stack())           # inspect, then let L1 recovery run
+        cp = cp.resume()
     else:
         cp = cp.resume()
 ```
@@ -492,7 +503,7 @@ polyacc/
     main.rs               CLI: check / dump / lex / states / build
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
-  tests/python/           specs and test scripts for the end-to-end tests
+  tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover)
 ```
 
 Currently a single crate. It will be split into `polyacc-core` and `polyacc-backend-*` once there are two or more backends (M3). No external crates are used.
@@ -513,7 +524,7 @@ Currently a single crate. It will be split into `polyacc-core` and `polyacc-back
 |---|---|---|
 | **M0** | `.polyacc` syntax, type checking, exhaustiveness, grammar checks, **lexer DFA**, typing of `error`, CLI (`check` / `dump` / `lex`) | **done** |
 | **M1** | EBNF expansion, LALR(1), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
-| M2 | L1 error recovery, rest of the interactive API | |
+| **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | M3 | **Go** backend, cross-language tests | |
 | M4 | **C** backend (arena) and **Rust** backend | |
 | M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |

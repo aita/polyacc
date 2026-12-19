@@ -116,8 +116,25 @@ class FrozenList(_abc.Sequence[_T]):
         return (FrozenList, (self._items,))
 
 
+@_dc.dataclass(frozen=True, slots=True)
+class SyntaxErrorInfo:
+    """One lexical, syntax, or semantic-action error.
+
+    This is also the value of the ``error`` symbol in actions (the spec type ``SyntaxError``).
+    ``found`` is the display name of the offending token ("" for action errors).
+    """
+
+    loc: Loc
+    message: str
+    expected: FrozenList[str]
+    found: str
+
+    def __str__(self) -> str:
+        return f"{self.loc.start}: {self.message}"
+
+
 class ParseError(Exception):
-    """Lexical, syntax, or semantic-action error."""
+    """Raised by the non-recovering entry points on the first error."""
 
     def __init__(self, loc: Loc, message: str, expected: _abc.Iterable[str] = (), found: str = "") -> None:
         super().__init__(f"{loc.start}: {message}")
@@ -125,6 +142,32 @@ class ParseError(Exception):
         self.message = message
         self.expected: FrozenList[str] = FrozenList(expected)
         self.found = found
+
+    @staticmethod
+    def of(info: SyntaxErrorInfo) -> "ParseError":
+        return ParseError(info.loc, info.message, info.expected, info.found)
+
+    @property
+    def info(self) -> SyntaxErrorInfo:
+        return SyntaxErrorInfo(self.loc, self.message, self.expected, self.found)
+
+
+@_dc.dataclass(frozen=True, slots=True)
+class ParseResult(_t.Generic[_T]):
+    """Result of a recovering parse.
+
+    ``accepted`` is False when recovery failed; ``value`` is then None.
+    ``errors`` lists every reported error in input order.
+    """
+
+    value: _T | None
+    errors: FrozenList[SyntaxErrorInfo]
+    accepted: bool
+
+    @property
+    def ok(self) -> bool:
+        """Accepted without any error."""
+        return self.accepted and not self.errors
 
 
 class Token(_t.NamedTuple):
@@ -224,10 +267,15 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             state = nxt
             i += 1
         if last_len < 0:
+            # Lexical error: skip one character and hand an error token to the parser
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
             w = len(ch.encode("utf-8")) if ch != "�" else 1
             end = _advance(data, pos, w)
-            raise ParseError(Loc(pos, end), f"unexpected character {ch!r}", (), repr(ch))
+            loc = Loc(pos, end)
+            info = SyntaxErrorInfo(loc, f"unexpected character {ch!r}", FrozenList(), repr(ch))
+            yield Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace"))
+            pos = end
+            continue
         end = _advance(data, pos, last_len)
         if last_acc >= 0:
             lexeme = data[start : end.offset].decode("utf-8", "replace")
@@ -236,7 +284,10 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             try:
                 value = conv(lexeme, loc, externs) if conv is not None else None
             except _ActionError as e:
-                raise ParseError(e.loc, e.message) from None
+                info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), repr(lexeme))
+                yield Token(1, info, loc, lexeme)
+                pos = end
+                continue
             yield Token(last_acc, value, loc, lexeme)
         pos = end
     yield Token(0, None, Loc(pos, pos), "")
@@ -254,6 +305,12 @@ class _ParseTables(_t.NamedTuple):
     # (lhs, rhs length, action)
     prods: tuple[tuple[int, int, _ActionFn], ...]
     term_names: tuple[str, ...]
+    # Accessing symbol of each state (for Env.top / Env.stack)
+    state_symbols: tuple[str, ...]
+    # Kernel items of each state: ((production, dot), ...)
+    state_items: tuple[tuple[tuple[int, int], ...], ...]
+    # (lhs name, rhs symbol names) of each production
+    prod_syms: tuple[tuple[str, tuple[str, ...]], ...]
 
 
 class _Frame(_t.NamedTuple):
@@ -261,6 +318,45 @@ class _Frame(_t.NamedTuple):
     value: object
     loc: Loc
     below: "_Frame | None"
+
+
+# Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
+_ERR_SHIFTS = 3
+
+# Recorded errors, newest first: None or (info, rest)
+_ErrList = _t.Optional[tuple[SyntaxErrorInfo, "_ErrList"]]
+
+
+def _errs_list(e: _ErrList) -> FrozenList[SyntaxErrorInfo]:
+    out: list[SyntaxErrorInfo] = []
+    while e is not None:
+        out.append(e[0])
+        e = e[1]
+    out.reverse()
+    return FrozenList(out)
+
+
+class Element(_t.NamedTuple):
+    """One stack entry: the LR state, the grammar symbol it was entered on, its value and location."""
+
+    state: int
+    symbol: str
+    value: object
+    loc: Loc
+
+
+class Item(_t.NamedTuple):
+    """An LR(0) item: production number and dot position."""
+
+    production: int
+    dot: int
+    lhs: str
+    rhs: tuple[str, ...]
+
+    def __str__(self) -> str:
+        rhs = list(self.rhs)
+        rhs.insert(self.dot, ".")
+        return f"{self.lhs} -> {' '.join(rhs)}"
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -271,6 +367,8 @@ class Env:
     _top: _Frame
     _lookahead: Token | None
     _externs: object
+    _err_shifts: int = 0
+    _errors: _ErrList = None
 
     @property
     def state(self) -> int:
@@ -279,6 +377,11 @@ class Env:
     @property
     def lookahead(self) -> Token | None:
         return self._lookahead
+
+    @property
+    def errors(self) -> FrozenList[SyntaxErrorInfo]:
+        """Errors reported so far, in input order."""
+        return _errs_list(self._errors)
 
     def expected_tokens(self) -> list[str]:
         """Names of the terminals acceptable in this state (excluding error)."""
@@ -303,6 +406,39 @@ class Env:
             assert f is not None
             top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
 
+    def top(self) -> Element | None:
+        """Top of the stack, or None if the stack holds only the start state."""
+        f = self._top
+        if f.below is None:
+            return None
+        return Element(f.state, self._tables.state_symbols[f.state], f.value, f.loc)
+
+    def pop(self) -> "Env | None":
+        """This state with the top stack entry removed, or None if the stack holds only the start state."""
+        below = self._top.below
+        if below is None:
+            return None
+        return _dc.replace(self, _top=below)
+
+    def stack(self) -> list[Element]:
+        """Stack entries from bottom to top (the start state is not included)."""
+        out: list[Element] = []
+        f = self._top
+        while f.below is not None:
+            out.append(Element(f.state, self._tables.state_symbols[f.state], f.value, f.loc))
+            f = f.below
+        out.reverse()
+        return out
+
+    def items(self, state: int | None = None) -> list[Item]:
+        """Kernel LR(0) items of a state (the current state by default)."""
+        t = self._tables
+        out = []
+        for p, dot in t.state_items[self._top.state if state is None else state]:
+            lhs, rhs = t.prod_syms[p]
+            out.append(Item(p, dot, lhs, rhs))
+        return out
+
 
 class Checkpoint:
     __slots__ = ()
@@ -314,7 +450,11 @@ class InputNeeded(Checkpoint):
 
     def offer(self, token: Token) -> Checkpoint:
         e = self.env
-        return _decide(Env(e._tables, e._top, token, e._externs))
+        errs = e._errors
+        if token.kind == 1:
+            # An error token from the lexer has already been diagnosed: record it as is
+            errs = (_token_error(e._tables, token), errs)
+        return _decide(_dc.replace(e, _lookahead=token, _errors=errs))
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -335,29 +475,54 @@ class AboutToReduce(Checkpoint):
         try:
             return _decide(_reduce(self.env, self.production))
         except _ActionError as e:
-            return Rejected(ParseError(e.loc, e.message))
+            info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), "")
+            n = self.env._tables.prods[self.production][1]
+            return HandlingError(self.env, info, info, n, False)
 
 
 @_dc.dataclass(frozen=True, slots=True)
 class HandlingError(Checkpoint):
+    """An error was detected. ``resume()`` performs yacc-style recovery.
+
+    ``error`` is the error that this step reports, or None when the report is suppressed
+    (fewer than 3 tokens shifted since the previous error) or was already made by the lexer.
+    """
+
     env: Env
+    error: SyntaxErrorInfo | None
+    # Value of the error symbol to shift
+    _info: SyntaxErrorInfo
+    # Number of stack entries to drop first (the right-hand side of a failed action)
+    _pop: int
+    # The lookahead is a lexer error token: consume it rather than keep it
+    _consume: bool
 
     def resume(self) -> Checkpoint:
-        return Rejected(_syntax_error(self.env))
+        return _recover(self)
 
 
 @_dc.dataclass(frozen=True, slots=True)
 class Accepted(Checkpoint):
     value: object
+    errors: FrozenList[SyntaxErrorInfo]
 
 
 @_dc.dataclass(frozen=True, slots=True)
 class Rejected(Checkpoint):
+    """Recovery failed. ``error`` is the first reported error."""
+
     error: ParseError
+    errors: FrozenList[SyntaxErrorInfo]
 
 
 def _start(tables: _ParseTables, state: int, externs: object) -> InputNeeded:
     return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None), None, externs))
+
+
+def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
+    if isinstance(tok.value, SyntaxErrorInfo):
+        return tok.value
+    return SyntaxErrorInfo(tok.loc, "invalid token", FrozenList(), repr(tok.text))
 
 
 def _decide(env: Env) -> Checkpoint:
@@ -367,13 +532,109 @@ def _decide(env: Env) -> Checkpoint:
     t = env._tables
     code = t.action[env._top.state].get(la.kind)
     if code is None:
-        return HandlingError(env)
+        if la.kind == 1:
+            return HandlingError(env, None, _token_error(t, la), 0, True)
+        info = _syntax_error(env)
+        if env._err_shifts == 0:
+            return HandlingError(env, info, info, 0, False)
+        # Suppressed: the error symbol keeps carrying the most recently reported error
+        last = env._errors[0] if env._errors is not None else info
+        return HandlingError(env, None, last, 0, False)
     if code >= 0:
-        after = Env(t, _Frame(code, la.value, la.loc, env._top), None, env._externs)
+        if la.kind == 1:
+            value: object = _token_error(t, la)
+            n = _ERR_SHIFTS
+        else:
+            value = la.value
+            n = max(env._err_shifts - 1, 0)
+        after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors)
         return Shifting(env, after)
     if code == -1:
-        return Accepted(env._top.value)
+        return Accepted(env._top.value, env.errors)
     return AboutToReduce(env, -code - 2)
+
+
+def _recover(h: HandlingError) -> Checkpoint:
+    """yacc-style recovery: pop to a state that can shift error, then shift it.
+
+    The location of the shifted error symbol spans the popped entries and the lookahead.
+    The lookahead is discarded when no token has been shifted since the last recovery.
+    Before anything is popped, states that can only reduce are reduced (default reductions),
+    so phrases completed just before the error are kept.
+    """
+    e = h.env
+    t = e._tables
+    errors = e._errors
+    if h.error is not None:
+        errors = (h.error, errors)
+    lo: Pos | None = None
+    hi: Pos | None = None
+
+    def cover(loc: Loc) -> None:
+        nonlocal lo, hi
+        if lo is None or loc.start.offset < lo.offset:
+            lo = loc.start
+        if hi is None or loc.end.offset > hi.offset:
+            hi = loc.end
+
+    def reject() -> Rejected:
+        errs = _errs_list(errors)
+        return Rejected(ParseError.of(errs[0] if errs else h._info), errs)
+
+    top = e._top
+    for _ in range(h._pop):
+        cover(top.loc)
+        assert top.below is not None
+        top = top.below
+    la = e._lookahead
+    if la is not None:
+        cover(la.loc)
+        if h._consume:
+            la = None
+        elif e._err_shifts == _ERR_SHIFTS:
+            # Recovery just happened and this token still does not fit: discard it
+            if la.kind == 0:
+                return reject()
+            la = None
+    popped = False
+    while True:
+        row = t.action[top.state]
+        code = row.get(1)
+        if code is not None and code >= 0:
+            break
+        red = _only_reduction(row) if not popped else None
+        if red is not None:
+            # Default reduction: the state can only reduce, so finish that phrase instead of discarding it
+            try:
+                top = _reduce(_dc.replace(e, _top=top), red)._top
+                continue
+            except _ActionError as ex:
+                errors = (SyntaxErrorInfo(ex.loc, ex.message, FrozenList(), ""), errors)
+                for _ in range(t.prods[red][1]):
+                    cover(top.loc)
+                    assert top.below is not None
+                    top = top.below
+                popped = True
+                continue
+        if top.below is None:
+            return reject()
+        cover(top.loc)
+        top = top.below
+        popped = True
+    if lo is None or hi is None:
+        lo = hi = top.loc.end
+    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors)
+    return Shifting(e, after)
+
+
+def _only_reduction(row: dict[int, int]) -> int | None:
+    """The production if every action of the state reduces by it."""
+    prod: int | None = None
+    for code in row.values():
+        if code > -2 or (prod is not None and -code - 2 != prod):
+            return None
+        prod = -code - 2
+    return prod
 
 
 def _reduce(env: Env, prod: int) -> Env:
@@ -389,10 +650,10 @@ def _reduce(env: Env, prod: int) -> Env:
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
     value = fn(vals, locs, loc, env._externs)
-    return Env(t, _Frame(t.goto[f.state][lhs], value, loc, f), env._lookahead, env._externs)
+    return _dc.replace(env, _top=_Frame(t.goto[f.state][lhs], value, loc, f))
 
 
-def _syntax_error(env: Env) -> ParseError:
+def _syntax_error(env: Env) -> SyntaxErrorInfo:
     la = env._lookahead
     assert la is not None
     t = env._tables
@@ -401,10 +662,33 @@ def _syntax_error(env: Env) -> ParseError:
     msg = f"unexpected {found}"
     if expected:
         msg += "; expected " + ", ".join(expected)
-    return ParseError(la.loc, msg, expected, found)
+    return SyntaxErrorInfo(la.loc, msg, FrozenList(expected), found)
 
 
 def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
+    """Parse without recovery: raise ParseError on the first error."""
+    it = iter(tokens)
+    cp: Checkpoint = _start(tables, state, externs)
+    while True:
+        if isinstance(cp, InputNeeded):
+            tok = next(it)
+            if tok.kind == 1:
+                raise ParseError.of(_token_error(tables, tok))
+            cp = cp.offer(tok)
+        elif isinstance(cp, HandlingError):
+            raise ParseError.of(cp.error if cp.error is not None else cp._info)
+        elif isinstance(cp, (Shifting, AboutToReduce)):
+            cp = cp.resume()
+        elif isinstance(cp, Accepted):
+            return cp.value
+        elif isinstance(cp, Rejected):
+            raise cp.error
+        else:
+            raise _Unreachable()
+
+
+def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
+    """Parse with error recovery; never raises ParseError."""
     it = iter(tokens)
     cp: Checkpoint = _start(tables, state, externs)
     while True:
@@ -413,9 +697,9 @@ def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
             cp = cp.resume()
         elif isinstance(cp, Accepted):
-            return cp.value
+            return ParseResult(cp.value, cp.errors, True)
         elif isinstance(cp, Rejected):
-            raise cp.error
+            return ParseResult(None, cp.errors, False)
         else:
             raise _Unreachable()
 
