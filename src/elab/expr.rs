@@ -1,0 +1,798 @@
+//! Type checking of action expressions (bidirectional checking against expected types, combined with unification-based inference).
+
+use super::exhaust;
+use super::texpr::*;
+use super::types::*;
+use super::ExternInfo;
+use crate::ast::{BinOp, Expr, ExprKind, Pat, PatKind};
+use crate::diag::{Diagnostic, Diagnostics};
+use crate::span::Span;
+
+pub struct ExprChecker<'a> {
+    pub types: &'a TypeTable,
+    pub externs: &'a [ExternInfo],
+    pub diags: &'a mut Diagnostics,
+    u: Unifier,
+    scopes: Vec<(String, Ty, VarRef)>,
+    slot_names: Vec<(String, usize)>,
+}
+
+/// A symbol on the rule's right-hand side: (binding name, type).
+pub type Slots = [(Option<String>, Ty)];
+
+impl<'a> ExprChecker<'a> {
+    pub fn new(types: &'a TypeTable, externs: &'a [ExternInfo], diags: &'a mut Diagnostics) -> Self {
+        ExprChecker { types, externs, diags, u: Unifier::default(), scopes: vec![], slot_names: vec![] }
+    }
+
+    /// Check a single action.
+    pub fn check_action(&mut self, e: &Expr, expected: &Ty, slots: &Slots) -> TExpr {
+        self.u = Unifier::default();
+        self.scopes.clear();
+        self.slot_names.clear();
+        for (i, (name, ty)) in slots.iter().enumerate() {
+            if let Some(n) = name {
+                self.scopes.push((n.clone(), ty.clone(), VarRef::Slot(i)));
+                self.slot_names.push((n.clone(), i));
+            }
+        }
+        let mut t = self.check(e, expected);
+        let mut reported = false;
+        self.zonk_expr(&mut t, &mut reported);
+        t
+    }
+
+    // ---------- Helpers ----------
+
+    fn show(&self, t: &Ty) -> String {
+        self.types.show(&self.u.zonk(t))
+    }
+
+    /// Unify `found` with `expected`, reporting on failure.
+    fn expect(&mut self, span: Span, found: &Ty, expected: &Ty) {
+        if self.u.unify(found, expected).is_err() {
+            let msg = format!("type mismatch: expected `{}`, found `{}`", self.show(expected), self.show(found));
+            self.diags.error(span, msg);
+        }
+    }
+
+    fn mk(&self, kind: TExprKind, ty: Ty, span: Span) -> TExpr {
+        TExpr { kind, ty, span }
+    }
+
+    fn err_expr(&self, span: Span) -> TExpr {
+        TExpr { kind: TExprKind::Unit, ty: Ty::Error, span }
+    }
+
+    fn zonk_expr(&mut self, e: &mut TExpr, reported: &mut bool) {
+        e.ty = self.u.zonk(&e.ty);
+        if e.ty.has_var() && !*reported {
+            *reported = true;
+            let msg = format!("cannot infer the type of this expression (`{}`)", self.types.show(&e.ty));
+            self.diags.error(e.span, msg);
+        }
+        let mut kids: Vec<&mut TExpr> = Vec::new();
+        match &mut e.kind {
+            TExprKind::Ctor { args, .. } => kids.extend(args.iter_mut()),
+            TExprKind::Record { fields, .. } => kids.extend(fields.iter_mut()),
+            TExprKind::Field { expr, .. } => kids.push(expr),
+            TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => kids.extend(es.iter_mut()),
+            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => {
+                kids.push(a);
+                kids.push(b);
+            }
+            TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Error(a) => kids.push(a),
+            TExprKind::If(a, b, c) => {
+                kids.push(a);
+                kids.push(b);
+                kids.push(c);
+            }
+            TExprKind::Match(s, arms) => {
+                kids.push(s);
+                kids.extend(arms.iter_mut().map(|(_, e)| e));
+            }
+            _ => {}
+        }
+        for k in kids {
+            self.zonk_expr(k, reported);
+        }
+    }
+
+    // ---------- Expressions ----------
+
+    pub fn check(&mut self, e: &Expr, exp: &Ty) -> TExpr {
+        let span = e.span;
+        match &e.kind {
+            ExprKind::Var(name) => {
+                let found = self.scopes.iter().rev().find(|(n, _, _)| n == name).cloned();
+                match found {
+                    Some((_, ty, r)) => {
+                        self.expect(span, &ty, exp);
+                        self.mk(TExprKind::Var(r), ty, span)
+                    }
+                    None => {
+                        let mut d = Diagnostic::error(span, format!("unbound variable `{}`", name));
+                        if self.slot_names.is_empty() {
+                            d = d.note("values of right-hand side symbols must be named, e.g. `x=expr`");
+                        }
+                        self.diags.push(d);
+                        self.err_expr(span)
+                    }
+                }
+            }
+            ExprKind::Int(n) => self.lit(TExprKind::Int(*n), Ty::Int, span, exp),
+            ExprKind::Float(f) => self.lit(TExprKind::Float(*f), Ty::Float, span, exp),
+            ExprKind::Str(s) => self.lit(TExprKind::Str(s.clone()), Ty::String, span, exp),
+            ExprKind::Unit => self.lit(TExprKind::Unit, Ty::Unit, span, exp),
+            ExprKind::Ctor(name, args) => self.check_ctor(span, name, args, exp),
+            ExprKind::CtorRecord(name, inits) => self.check_ctor_record(span, name, inits, exp),
+            ExprKind::Field(inner, label) => {
+                let t = self.u.fresh();
+                let te = self.check(inner, &t);
+                let rt = self.u.resolve(&t);
+                let id = match rt {
+                    Ty::Named(id) if self.types.record_fields(id).is_some() => Some(id),
+                    Ty::Error => None,
+                    Ty::Var(_) => {
+                        let cands = self.types.records_with_field(&label.node);
+                        match cands.len() {
+                            1 => {
+                                self.u.unify(&t, &Ty::Named(cands[0])).ok();
+                                Some(cands[0])
+                            }
+                            0 => {
+                                self.diags.error(label.span, format!("no record type has a field `{}`", label.node));
+                                None
+                            }
+                            _ => {
+                                self.diags.error(label.span, format!("ambiguous field `{}`: several record types have it", label.node));
+                                None
+                            }
+                        }
+                    }
+                    other => {
+                        let msg = format!("type `{}` is not a record, so it has no field `{}`", self.show(&other), label.node);
+                        self.diags.error(label.span, msg);
+                        None
+                    }
+                };
+                let Some(id) = id else { return self.err_expr(span) };
+                let fields = self.types.record_fields(id).unwrap();
+                match fields.iter().position(|f| f.name == label.node) {
+                    Some(i) => {
+                        let fty = fields[i].ty.clone();
+                        self.expect(span, &fty, exp);
+                        self.mk(TExprKind::Field { expr: Box::new(te), ty: id, field: i }, fty, span)
+                    }
+                    None => {
+                        let msg = format!("record type `{}` has no field `{}`", self.types.get(id).name, label.node);
+                        self.diags.error(label.span, msg);
+                        self.err_expr(span)
+                    }
+                }
+            }
+            ExprKind::Tuple(es) => {
+                let tys: Vec<Ty> = match self.u.resolve(exp) {
+                    Ty::Tuple(ts) if ts.len() == es.len() => ts,
+                    _ => es.iter().map(|_| self.u.fresh()).collect(),
+                };
+                let tes: Vec<TExpr> = es.iter().zip(&tys).map(|(e, t)| self.check(e, t)).collect();
+                let ty = Ty::Tuple(tys);
+                self.expect(span, &ty, exp);
+                self.mk(TExprKind::Tuple(tes), ty, span)
+            }
+            ExprKind::List(es) => {
+                let a = self.u.fresh();
+                let ty = Ty::list(a.clone());
+                self.expect(span, &ty, exp);
+                let tes = es.iter().map(|e| self.check(e, &a)).collect();
+                self.mk(TExprKind::List(tes), ty, span)
+            }
+            ExprKind::Cons(h, t) => {
+                let a = self.u.fresh();
+                let ty = Ty::list(a.clone());
+                self.expect(span, &ty, exp);
+                let th = self.check(h, &a);
+                let tt = self.check(t, &ty);
+                self.mk(TExprKind::Cons(Box::new(th), Box::new(tt)), ty, span)
+            }
+            ExprKind::Append(l, r) => {
+                // `++` concatenates lists or strings; the left operand decides which.
+                let t = self.u.fresh();
+                if matches!(self.u.resolve(exp), Ty::String | Ty::List(_)) {
+                    self.u.unify(&t, exp).ok();
+                }
+                let tl = self.check(l, &t);
+                if self.u.resolve(&t) == Ty::String {
+                    let tr = self.check(r, &Ty::String);
+                    self.expect(span, &Ty::String, exp);
+                    let mut parts = Vec::new();
+                    for x in [tl, tr] {
+                        match x.kind {
+                            TExprKind::Call(Callee::Builtin(Builtin::StringConcat), mut args) if x.span.lo >= span.lo && is_concat_list(&args) => {
+                                let TExprKind::List(items) = args.remove(0).kind else { unreachable!() };
+                                parts.extend(items);
+                            }
+                            _ => parts.push(x),
+                        }
+                    }
+                    let list = self.mk(TExprKind::List(parts), Ty::list(Ty::String), span);
+                    return self.mk(TExprKind::Call(Callee::Builtin(Builtin::StringConcat), vec![list]), Ty::String, span);
+                }
+                let a = self.u.fresh();
+                let ty = Ty::list(a);
+                if self.u.unify(&t, &ty).is_err() {
+                    let msg = format!("`++` joins lists or strings, but this has type `{}`", self.show(&t));
+                    self.diags.error(l.span, msg);
+                    let t = self.u.fresh();
+                    self.check(r, &t);
+                    return self.err_expr(span);
+                }
+                let tr = self.check(r, &ty);
+                self.expect(span, &ty, exp);
+                self.mk(TExprKind::Append(Box::new(tl), Box::new(tr)), ty, span)
+            }
+            ExprKind::Call(name, args) => self.check_call(span, name.node.as_str(), name.span, args, exp),
+            ExprKind::Let(p, e1, e2) => {
+                let t = self.u.fresh();
+                let te1 = self.check(e1, &t);
+                let mut binds = Vec::new();
+                let tp = self.check_pat(p, &t, &mut binds);
+                if !tp.is_irrefutable() {
+                    self.diags.error(p.span, "this pattern may not match; use `case` instead of `let`");
+                }
+                let depth = self.scopes.len();
+                for (n, ty, _) in binds {
+                    self.scopes.push((n.clone(), ty, VarRef::Local(n)));
+                }
+                let te2 = self.check(e2, exp);
+                self.scopes.truncate(depth);
+                let ty = te2.ty.clone();
+                self.mk(TExprKind::Let(tp, Box::new(te1), Box::new(te2)), ty, span)
+            }
+            ExprKind::If(c, t, f) => {
+                let tc = self.check(c, &Ty::Bool);
+                let tt = self.check(t, exp);
+                let tf = self.check(f, exp);
+                self.mk(TExprKind::If(Box::new(tc), Box::new(tt), Box::new(tf)), exp.clone(), span)
+            }
+            ExprKind::Case(scrut, arms) => {
+                let t = self.u.fresh();
+                let ts = self.check(scrut, &t);
+                let mut tarms = Vec::new();
+                // For each expanded arm: (index of the written arm, span of its pattern)
+                let mut origin: Vec<(usize, Span)> = Vec::new();
+                for (ai, (p, body)) in arms.iter().enumerate() {
+                    let alts = expand_or(p);
+                    let mut first: Option<Vec<(String, Ty, Span)>> = None;
+                    let mut tps = Vec::new();
+                    for alt in &alts {
+                        let mut binds = Vec::new();
+                        let tp = self.check_pat(alt, &t, &mut binds);
+                        match &first {
+                            None => first = Some(binds),
+                            Some(fb) => self.same_binds(p.span, fb, &binds),
+                        }
+                        tps.push((tp, alt.span));
+                    }
+                    let depth = self.scopes.len();
+                    for (n, ty, _) in first.unwrap_or_default() {
+                        self.scopes.push((n.clone(), ty, VarRef::Local(n)));
+                    }
+                    let tb = self.check(body, exp);
+                    self.scopes.truncate(depth);
+                    for (tp, sp) in tps {
+                        tarms.push((tp, tb.clone()));
+                        origin.push((ai, sp));
+                    }
+                }
+                let st = self.u.zonk(&t);
+                if !st.has_var() && !st.is_error() {
+                    let pats: Vec<TPat> = tarms.iter().map(|(p, _)| p.clone()).collect();
+                    let res = exhaust::analyze(self.types, &st, &pats);
+                    if let Some(w) = res.missing {
+                        self.diags.push(
+                            Diagnostic::error(span, "this `case` is not exhaustive").note(format!("for example, `{}` is not matched", w)),
+                        );
+                    }
+                    for (ai, (p, _)) in arms.iter().enumerate() {
+                        let mine: Vec<usize> = (0..origin.len()).filter(|&k| origin[k].0 == ai).collect();
+                        let dead: Vec<usize> = mine.iter().copied().filter(|k| res.redundant.contains(k)).collect();
+                        if !dead.is_empty() && dead.len() == mine.len() {
+                            self.diags.warning(p.span, "this alternative is unreachable");
+                        } else {
+                            for k in dead {
+                                if origin[k].1 != p.span {
+                                    self.diags.warning(origin[k].1, "this pattern is unreachable");
+                                }
+                            }
+                        }
+                    }
+                }
+                self.mk(TExprKind::Match(Box::new(ts), tarms), exp.clone(), span)
+            }
+            ExprKind::Binary(op, l, r) => match op {
+                BinOp::And | BinOp::Or => {
+                    let tl = self.check(l, &Ty::Bool);
+                    let tr = self.check(r, &Ty::Bool);
+                    self.expect(span, &Ty::Bool, exp);
+                    self.mk(TExprKind::Binary(*op, Box::new(tl), Box::new(tr)), Ty::Bool, span)
+                }
+                BinOp::Eq | BinOp::Ne => {
+                    let t = self.u.fresh();
+                    let tl = self.check(l, &t);
+                    let tr = self.check(r, &t);
+                    let zt = self.u.zonk(&t);
+                    let ok = match &zt {
+                        Ty::Int | Ty::Float | Ty::Bool | Ty::String | Ty::Unit | Ty::Error => true,
+                        Ty::Named(id) => self.types.get(*id).is_enum(),
+                        _ => false,
+                    };
+                    if !ok {
+                        let msg = format!(
+                            "`{}` cannot compare values of type `{}`; only Int, Float, Bool, String and enum types can be compared",
+                            if *op == BinOp::Eq { "==" } else { "/=" },
+                            self.types.show(&zt)
+                        );
+                        self.diags.error(span, msg);
+                    }
+                    self.expect(span, &Ty::Bool, exp);
+                    self.mk(TExprKind::Binary(*op, Box::new(tl), Box::new(tr)), Ty::Bool, span)
+                }
+            },
+            ExprKind::Not(inner) => {
+                let ti = self.check(inner, &Ty::Bool);
+                self.expect(span, &Ty::Bool, exp);
+                self.mk(TExprKind::Not(Box::new(ti)), Ty::Bool, span)
+            }
+            ExprKind::Error(msg) => {
+                let tm = self.check(msg, &Ty::String);
+                self.mk(TExprKind::Error(Box::new(tm)), exp.clone(), span)
+            }
+            ExprKind::Loc(None) => self.lit(TExprKind::Loc(None), Ty::Loc, span, exp),
+            ExprKind::Loc(Some(x)) => match self.slot_names.iter().find(|(n, _)| *n == x.node) {
+                Some(&(_, i)) => self.lit(TExprKind::Loc(Some(i)), Ty::Loc, span, exp),
+                None => {
+                    self.diags.error(x.span, format!("`{}` is not a right-hand side symbol of this rule", x.node));
+                    self.err_expr(span)
+                }
+            },
+        }
+    }
+
+    fn lit(&mut self, kind: TExprKind, ty: Ty, span: Span, exp: &Ty) -> TExpr {
+        self.expect(span, &ty, exp);
+        self.mk(kind, ty, span)
+    }
+
+    /// `C e1 ... en`
+    fn check_ctor(&mut self, span: Span, name: &crate::ast::Name, args: &[Expr], exp: &Ty) -> TExpr {
+        let n = name.node.as_str();
+        let want = |this: &mut Self, k: usize| -> bool {
+            if args.len() == k {
+                return true;
+            }
+            this.diags.error(span, format!("constructor `{}` expects {} argument(s), but {} were given", n, k, args.len()));
+            for a in args {
+                let t = this.u.fresh();
+                this.check(a, &t);
+            }
+            false
+        };
+        match n {
+            "True" | "False" => {
+                if !want(self, 0) {
+                    return self.err_expr(span);
+                }
+                return self.lit(TExprKind::Bool(n == "True"), Ty::Bool, span, exp);
+            }
+            "Nothing" => {
+                if !want(self, 0) {
+                    return self.err_expr(span);
+                }
+                let a = self.u.fresh();
+                return self.lit(TExprKind::None, Ty::option(a), span, exp);
+            }
+            "Just" => {
+                if !want(self, 1) {
+                    return self.err_expr(span);
+                }
+                let a = self.u.fresh();
+                let ty = Ty::option(a.clone());
+                self.expect(span, &ty, exp);
+                let ta = self.check(&args[0], &a);
+                return self.mk(TExprKind::Some(Box::new(ta)), ty, span);
+            }
+            _ => {}
+        }
+        if let Some(&tid) = self.types.record_ctors.get(n) {
+            let fields = self.types.record_fields(tid).unwrap().to_vec();
+            if !want(self, fields.len()) {
+                return self.err_expr(span);
+            }
+            let ty = Ty::Named(tid);
+            self.expect(span, &ty, exp);
+            let tes = args.iter().zip(&fields).map(|(a, f)| self.check(a, &f.ty)).collect();
+            return self.mk(TExprKind::Record { ty: tid, fields: tes }, ty, span);
+        }
+        let Some(&(tid, idx)) = self.types.ctors.get(n) else {
+            self.diags.error(name.span, format!("unknown constructor `{}`", n));
+            for a in args {
+                let t = self.u.fresh();
+                self.check(a, &t);
+            }
+            return self.err_expr(span);
+        };
+        let ty = Ty::Named(tid);
+        self.expect(span, &ty, exp);
+        let tys = self.types.ctor(tid, idx).payload.tys();
+        if !want(self, tys.len()) {
+            return self.err_expr(span);
+        }
+        let targs = args.iter().zip(&tys).map(|(a, t)| self.check(a, t)).collect();
+        self.mk(TExprKind::Ctor { ty: tid, ctor: idx, args: targs }, ty, span)
+    }
+
+    /// `C { f = e, ... }`
+    fn check_ctor_record(&mut self, span: Span, name: &crate::ast::Name, inits: &[(crate::ast::Name, Expr)], exp: &Ty) -> TExpr {
+        let n = name.node.as_str();
+        let fail = |this: &mut Self| {
+            for (_, e) in inits {
+                let t = this.u.fresh();
+                this.check(e, &t);
+            }
+            this.err_expr(span)
+        };
+        if let Some(&tid) = self.types.record_ctors.get(n) {
+            let ty = Ty::Named(tid);
+            self.expect(span, &ty, exp);
+            let fields = self.types.record_fields(tid).unwrap().to_vec();
+            return match self.record_inits(span, &fields, inits, n) {
+                Some(fs) => self.mk(TExprKind::Record { ty: tid, fields: fs }, ty, span),
+                None => self.err_expr(span),
+            };
+        }
+        let Some(&(tid, idx)) = self.types.ctors.get(n) else {
+            if BUILTIN_CTORS.contains(&n) {
+                self.diags.error(name.span, format!("constructor `{}` has no named fields", n));
+            } else {
+                self.diags.error(name.span, format!("unknown constructor `{}`", n));
+            }
+            return fail(self);
+        };
+        let ty = Ty::Named(tid);
+        self.expect(span, &ty, exp);
+        match self.types.ctor(tid, idx).payload.clone() {
+            Payload::Record(fs) => match self.record_inits(span, &fs, inits, n) {
+                Some(args) => self.mk(TExprKind::Ctor { ty: tid, ctor: idx, args }, ty, span),
+                None => self.err_expr(span),
+            },
+            Payload::None => {
+                self.diags.error(span, format!("constructor `{}` has no named fields; write just `{}`", n, n));
+                fail(self)
+            }
+            Payload::Tuple(ts) => {
+                let example: Vec<String> = (0..ts.len()).map(|i| ((b'a' + (i % 26) as u8) as char).to_string()).collect();
+                self.diags.error(span, format!("constructor `{}` has no named fields; pass its arguments positionally, `{} {}`", n, n, example.join(" ")));
+                fail(self)
+            }
+        }
+    }
+
+    /// Check `{ l = e; ... }` with fields sorted into declaration order.
+    fn record_inits(&mut self, span: Span, fields: &[Field], inits: &[(crate::ast::Name, Expr)], what: &str) -> Option<Vec<TExpr>> {
+        let mut out: Vec<Option<TExpr>> = vec![None; fields.len()];
+        let mut ok = true;
+        for (label, e) in inits {
+            match fields.iter().position(|f| f.name == label.node) {
+                Some(i) => {
+                    if out[i].is_some() {
+                        self.diags.error(label.span, format!("field `{}` is given more than once", label.node));
+                        ok = false;
+                    }
+                    let fty = fields[i].ty.clone();
+                    out[i] = Some(self.check(e, &fty));
+                }
+                None => {
+                    self.diags.error(label.span, format!("`{}` has no field `{}`", what, label.node));
+                    let t = self.u.fresh();
+                    self.check(e, &t);
+                    ok = false;
+                }
+            }
+        }
+        let missing: Vec<&str> = fields.iter().zip(&out).filter(|(_, o)| o.is_none()).map(|(f, _)| f.name.as_str()).collect();
+        if !missing.is_empty() {
+            self.diags.error(span, format!("missing field(s) for `{}`: {}", what, missing.join(", ")));
+            ok = false;
+        }
+        if ok {
+            Some(out.into_iter().map(|o| o.unwrap()).collect())
+        } else {
+            None
+        }
+    }
+
+    fn check_call(&mut self, span: Span, name: &str, name_span: Span, args: &[Expr], exp: &Ty) -> TExpr {
+        let (callee, params, ret) = if let Some(b) = Builtin::from_name(name) {
+            let (p, r) = b.signature(&mut self.u);
+            (Callee::Builtin(b), p, r)
+        } else if let Some(i) = self.externs.iter().position(|x| x.name == name) {
+            let x = &self.externs[i];
+            (Callee::Extern(i), x.params.clone(), x.ret.clone())
+        } else {
+            let is_var = self.scopes.iter().any(|(n, _, _)| n == name);
+            let mut d = Diagnostic::error(name_span, format!("unknown function `{}`", name));
+            if is_var {
+                d = d.note(format!("`{}` is a variable, not a function; constructors must be capitalized", name));
+            } else {
+                d = d.note("declare it with `extern name :: Arg -> Result`");
+            }
+            self.diags.push(d);
+            for a in args {
+                let t = self.u.fresh();
+                self.check(a, &t);
+            }
+            return self.err_expr(span);
+        };
+        if params.len() != args.len() {
+            self.diags.error(span, format!("function `{}` expects {} argument(s), but {} were given", name, params.len(), args.len()));
+            return self.err_expr(span);
+        }
+        let targs = args.iter().zip(&params).map(|(a, p)| self.check(a, p)).collect();
+        self.expect(span, &ret, exp);
+        self.mk(TExprKind::Call(callee, targs), ret, span)
+    }
+
+    // ---------- Patterns ----------
+
+    /// Report if an or-pattern alternative binds different variables (or types) than the first one.
+    fn same_binds(&mut self, span: Span, first: &[(String, Ty, Span)], other: &[(String, Ty, Span)]) {
+        let mut a: Vec<&str> = first.iter().map(|b| b.0.as_str()).collect();
+        let mut b: Vec<&str> = other.iter().map(|b| b.0.as_str()).collect();
+        a.sort();
+        b.sort();
+        if a != b {
+            let missing: Vec<&str> = a.iter().filter(|x| !b.contains(x)).chain(b.iter().filter(|x| !a.contains(x))).copied().collect();
+            self.diags.push(
+                Diagnostic::error(span, "the alternatives of this or-pattern bind different variables")
+                    .note(format!("`{}` is not bound in every alternative", missing.join("`, `"))),
+            );
+            return;
+        }
+        for (n, t, sp) in other {
+            let (_, t0, _) = first.iter().find(|f| &f.0 == n).unwrap();
+            if self.u.unify(t, t0).is_err() {
+                let msg = format!("`{}` has type `{}` here but `{}` in the first alternative", n, self.show(t), self.show(t0));
+                self.diags.error(*sp, msg);
+            }
+        }
+    }
+
+    fn bind_var(&mut self, x: &str, ty: &Ty, span: Span, binds: &mut Vec<(String, Ty, Span)>) {
+        if binds.iter().any(|(n, _, _)| n == x) {
+            self.diags.error(span, format!("variable `{}` is bound more than once in this pattern", x));
+        } else {
+            binds.push((x.to_string(), ty.clone(), span));
+        }
+    }
+
+    fn check_pat(&mut self, p: &Pat, ty: &Ty, binds: &mut Vec<(String, Ty, Span)>) -> TPat {
+        let span = p.span;
+        match &p.kind {
+            PatKind::Wild => TPat::Wild,
+            PatKind::Var(x) => {
+                self.bind_var(x, ty, span, binds);
+                TPat::Var(x.clone())
+            }
+            PatKind::As(x, inner) => {
+                self.bind_var(&x.node, ty, x.span, binds);
+                TPat::As(x.node.clone(), Box::new(self.check_pat(inner, ty, binds)))
+            }
+            PatKind::Or(_) => {
+                self.diags.error(span, "or-patterns are only allowed in `case` alternatives");
+                TPat::Wild
+            }
+            PatKind::Int(n) => {
+                self.expect(span, &Ty::Int, ty);
+                TPat::Int(*n)
+            }
+            PatKind::Str(s) => {
+                self.expect(span, &Ty::String, ty);
+                TPat::Str(s.clone())
+            }
+            PatKind::Unit => {
+                self.expect(span, &Ty::Unit, ty);
+                TPat::Unit
+            }
+            PatKind::Tuple(ps) => {
+                let tys: Vec<Ty> = ps.iter().map(|_| self.u.fresh()).collect();
+                self.expect(span, &Ty::Tuple(tys.clone()), ty);
+                TPat::Tuple(ps.iter().zip(&tys).map(|(p, t)| self.check_pat(p, t, binds)).collect())
+            }
+            PatKind::List(ps) => {
+                let a = self.u.fresh();
+                self.expect(span, &Ty::list(a.clone()), ty);
+                let mut out = TPat::Nil;
+                for p in ps.iter().rev() {
+                    let h = self.check_pat(p, &a, binds);
+                    out = TPat::Cons(Box::new(h), Box::new(out));
+                }
+                out
+            }
+            PatKind::Cons(h, t) => {
+                let a = self.u.fresh();
+                let lt = Ty::list(a.clone());
+                self.expect(span, &lt, ty);
+                let th = self.check_pat(h, &a, binds);
+                let tt = self.check_pat(t, &lt, binds);
+                TPat::Cons(Box::new(th), Box::new(tt))
+            }
+            PatKind::Ctor(name, args) => {
+                let n = name.node.as_str();
+                let arity_err = |this: &mut Self, k: usize| {
+                    let mut d = Diagnostic::error(span, format!("constructor `{}` expects {} argument(s), but the pattern has {}", n, k, args.len()));
+                    if k > 0 {
+                        d = d.note(format!("write `{} {{}}` to ignore all of them", n));
+                    }
+                    this.diags.push(d);
+                };
+                match n {
+                    "True" | "False" | "Nothing" | "Just" => {
+                        let (k, pty) = match n {
+                            "True" | "False" => (0, Ty::Bool),
+                            "Nothing" => (0, Ty::option(self.u.fresh())),
+                            _ => (1, Ty::option(self.u.fresh())),
+                        };
+                        self.expect(span, &pty, ty);
+                        if args.len() != k {
+                            arity_err(self, k);
+                            return TPat::Wild;
+                        }
+                        return match n {
+                            "True" => TPat::Bool(true),
+                            "False" => TPat::Bool(false),
+                            "Nothing" => TPat::None,
+                            _ => {
+                                let Ty::Option(a) = pty else { unreachable!() };
+                                TPat::Some(Box::new(self.check_pat(&args[0], &a, binds)))
+                            }
+                        };
+                    }
+                    _ => {}
+                }
+                if let Some(&tid) = self.types.record_ctors.get(n) {
+                    self.expect(span, &Ty::Named(tid), ty);
+                    let fields = self.types.record_fields(tid).unwrap().to_vec();
+                    if args.len() != fields.len() {
+                        arity_err(self, fields.len());
+                        return TPat::Record { ty: tid, fields: vec![TPat::Wild; fields.len()] };
+                    }
+                    let ps = args.iter().zip(&fields).map(|(p, f)| self.check_pat(p, &f.ty, binds)).collect();
+                    return TPat::Record { ty: tid, fields: ps };
+                }
+                let Some(&(tid, idx)) = self.types.ctors.get(n) else {
+                    self.diags.error(name.span, format!("unknown constructor `{}`", n));
+                    return TPat::Wild;
+                };
+                self.expect(span, &Ty::Named(tid), ty);
+                let tys = self.types.ctor(tid, idx).payload.tys();
+                if args.len() != tys.len() {
+                    arity_err(self, tys.len());
+                    return TPat::Ctor { ty: tid, ctor: idx, args: vec![TPat::Wild; tys.len()] };
+                }
+                let ps = args.iter().zip(&tys).map(|(p, t)| self.check_pat(p, t, binds)).collect();
+                TPat::Ctor { ty: tid, ctor: idx, args: ps }
+            }
+            PatKind::CtorRecord(name, fps) => {
+                let n = name.node.as_str();
+                if let Some(&tid) = self.types.record_ctors.get(n) {
+                    self.expect(span, &Ty::Named(tid), ty);
+                    let fields = self.types.record_fields(tid).unwrap().to_vec();
+                    let ps = self.field_pats(&fields, fps, n, binds);
+                    return TPat::Record { ty: tid, fields: ps };
+                }
+                let builtin = match n {
+                    "True" | "False" => Some(Ty::Bool),
+                    "Nothing" | "Just" => Some(Ty::option(self.u.fresh())),
+                    _ => None,
+                };
+                if let Some(bt) = builtin {
+                    self.expect(span, &bt, ty);
+                    if !fps.is_empty() {
+                        self.diags.error(span, format!("constructor `{}` has no named fields", n));
+                    }
+                    return match n {
+                        "True" => TPat::Bool(true),
+                        "False" => TPat::Bool(false),
+                        "Nothing" => TPat::None,
+                        _ => TPat::Some(Box::new(TPat::Wild)),
+                    };
+                }
+                let Some(&(tid, idx)) = self.types.ctors.get(n) else {
+                    self.diags.error(name.span, format!("unknown constructor `{}`", n));
+                    return TPat::Wild;
+                };
+                self.expect(span, &Ty::Named(tid), ty);
+                let payload = self.types.ctor(tid, idx).payload.clone();
+                let args = match &payload {
+                    Payload::Record(fs) => self.field_pats(fs, fps, n, binds),
+                    _ if fps.is_empty() => vec![TPat::Wild; payload.arity()],
+                    _ => {
+                        self.diags.error(span, format!("constructor `{}` has no named fields", n));
+                        vec![TPat::Wild; payload.arity()]
+                    }
+                };
+                TPat::Ctor { ty: tid, ctor: idx, args }
+            }
+        }
+    }
+
+    fn field_pats(&mut self, fields: &[Field], fps: &[(crate::ast::Name, Pat)], what: &str, binds: &mut Vec<(String, Ty, Span)>) -> Vec<TPat> {
+        let mut out = vec![TPat::Wild; fields.len()];
+        let mut seen = vec![false; fields.len()];
+        for (label, p) in fps {
+            match fields.iter().position(|f| f.name == label.node) {
+                Some(i) => {
+                    if seen[i] {
+                        self.diags.error(label.span, format!("field `{}` appears more than once", label.node));
+                    }
+                    seen[i] = true;
+                    let fty = fields[i].ty.clone();
+                    out[i] = self.check_pat(p, &fty, binds);
+                }
+                None => self.diags.error(label.span, format!("`{}` has no field `{}`", what, label.node)),
+            }
+        }
+        out
+    }
+}
+
+fn is_concat_list(args: &[TExpr]) -> bool {
+    matches!(args, [TExpr { kind: TExprKind::List(_), .. }])
+}
+
+/// Expand or-patterns into a list of alternatives without `|` (cartesian product for nested ones).
+/// The alternatives of a top-level or-pattern keep their own spans.
+pub fn expand_or(p: &Pat) -> Vec<Pat> {
+    fn product(parts: Vec<Vec<Pat>>) -> Vec<Vec<Pat>> {
+        let mut out: Vec<Vec<Pat>> = vec![vec![]];
+        for alts in parts {
+            let mut next = Vec::new();
+            for prefix in &out {
+                for a in &alts {
+                    let mut v = prefix.clone();
+                    v.push(a.clone());
+                    next.push(v);
+                }
+            }
+            out = next;
+        }
+        out
+    }
+    let span = p.span;
+    let mk = |kind| Pat { kind, span };
+    match &p.kind {
+        PatKind::Or(ps) => ps.iter().flat_map(expand_or).collect(),
+        PatKind::Ctor(n, args) => product(args.iter().map(expand_or).collect()).into_iter().map(|a| mk(PatKind::Ctor(n.clone(), a))).collect(),
+        PatKind::CtorRecord(n, fps) => {
+            let names: Vec<_> = fps.iter().map(|(f, _)| f.clone()).collect();
+            product(fps.iter().map(|(_, p)| expand_or(p)).collect())
+                .into_iter()
+                .map(|a| mk(PatKind::CtorRecord(n.clone(), names.iter().cloned().zip(a).collect())))
+                .collect()
+        }
+        PatKind::Tuple(ps) => product(ps.iter().map(expand_or).collect()).into_iter().map(|a| mk(PatKind::Tuple(a))).collect(),
+        PatKind::List(ps) => product(ps.iter().map(expand_or).collect()).into_iter().map(|a| mk(PatKind::List(a))).collect(),
+        PatKind::Cons(h, t) => product(vec![expand_or(h), expand_or(t)])
+            .into_iter()
+            .map(|mut v| {
+                let t = v.pop().unwrap();
+                let h = v.pop().unwrap();
+                mk(PatKind::Cons(Box::new(h), Box::new(t)))
+            })
+            .collect(),
+        PatKind::As(x, inner) => expand_or(inner).into_iter().map(|q| mk(PatKind::As(x.clone(), Box::new(q)))).collect(),
+        _ => vec![p.clone()],
+    }
+}

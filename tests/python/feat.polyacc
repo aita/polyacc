@@ -1,0 +1,72 @@
+-- For Python backend runtime tests: exercises all action-language features
+grammar Feat
+
+data Kind = KInt | KStr
+data V
+  = I Int
+  | S String
+  | F Float
+  | B Bool
+  | L [V]
+  | P V V
+  | R { k :: Kind, items :: [V], tag :: Maybe String, at :: Loc }
+  | U ()
+  | Bad { loc :: Loc, msg :: String }
+data Info = Info { name :: String, size :: Int }
+
+token N   :: Int    = /[0-9]+/
+token HEX :: Int    = /0x[0-9a-f]+/ => hex
+token FL  :: Float  = /[0-9]+\.[0-9]+/
+token W   :: String = /[a-z]+/
+token "," "(" ")" "[" "]" "!" "?" "#" "@" "~"
+token "pair" "opt" "count" "rev" "info" "boom" "eq" "big" "cat" "alt" "why" "pos"
+extern hex :: String -> Int
+extern mk  :: String -> Int -> V
+skip /\s+/
+skip /--[^\n]*/
+
+start top
+start one
+
+rule top :: [V] = | xs=separated_nonempty_list(",", item) { xs }
+rule one :: V = | i=item { i }
+
+rule item :: V =
+  | n=N                       { I n }
+  | h=HEX                     { I h }
+  | f=FL                      { F f }
+  | w=W                       { if w == "yes" || w == "no" then B (w == "yes") else S w }
+  | "(" a=item "," b=item ")" { P a b }
+  | "[" xs=list(item) "]"     { L xs }
+  | "opt" w=W o=option(N)     { R { k = KInt, items = [], tag = case o of { Just n -> Just (showInt n); Nothing -> Nothing }, at = $loc (w) } }
+  | "count" "(" xs=separated_list(",", N) ")"
+                              { I (length xs) }
+  | "pair" a=item b=item      { case (a, b) of {
+                                  (I x, I y) -> I (readInt (concat [showInt x, showInt y]));
+                                  (L xs, L (y : ys)) -> L (xs ++ y : ys);
+                                  (R { k = KStr, items }, _) -> L items;
+                                  _ -> let (p, q) = (a, b) in P q p } }
+  | "rev" "[" xs=list(item) "]"
+                              { L (reverse xs) }
+  | "info" w=W n=N            { let r = Info { name = w, size = n } in if r.size == 0 then S r.name else P (S r.name) (I r.size) }
+  | "pos" w=W n=N             { let { r = Info w n; Info { name = m } = r } in S (m ++ showInt r.size) }
+  | "boom"                    { error "boom!" }
+  | "why" w=W                 { if w == "ok" then S w else error ("bad word " ++ w ++ "!") }
+  | "eq" a=W b=W              { B (a == b && not (a /= b)) }
+  | "cat" a=W b=W             { S (a ++ "-" ++ b) }
+  | "alt" a=item              { case a of {
+                                  I 0 | I 1 -> B True;
+                                  S "x" | S "y" | B _ -> B False;
+                                  P (I x) _ | P _ (I x) -> I x;
+                                  whole@(L (_ : _)) -> P whole whole;
+                                  R {} | Bad {} -> U ();
+                                  _ -> a } }
+  | "~" w=W                   { mk w 7 }
+  | "@"                       { R { k = KStr, items = [U (), I 1], tag = Nothing, at = $loc } }
+  | "big" w=W                 { if w == "ok" then I 1 else I (readInt w) }
+  | o=prefix e=item           { P (S o) e }
+  | "!" e=item                { Bad { loc = $loc(e), msg = "bang" } }
+
+%inline rule prefix :: String =
+  | "?" { "q" }
+  | "#" { "h" }

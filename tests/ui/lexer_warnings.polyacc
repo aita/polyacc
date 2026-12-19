@@ -1,0 +1,10 @@
+grammar G
+data T = T
+token IDENT :: String = /[a-z]+/
+token KW_ABC = /abc/
+token "if"
+token EXT :: Int
+skip /[ \t]+/
+skip /[ ]/
+start s
+rule s :: T = | IDENT KW_ABC "if" EXT { T }

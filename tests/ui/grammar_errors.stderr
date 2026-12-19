@@ -1,0 +1,10 @@
+grammar_errors.polyacc:6:34: error: `NOPE` has no precedence
+  note: declare it with `%left`, `%right` or `%nonassoc`
+grammar_errors.polyacc:7:30: error: unknown parameterized rule `sepby`; user-defined parameterized rules are not supported yet
+grammar_errors.polyacc:8:30: error: `list` takes 1 argument(s), but 2 were given
+grammar_errors.polyacc:9:27: error: unknown token `Q`
+  note: declare it with `token Q`
+grammar_errors.polyacc:9:37: error: unknown token `A`
+  note: `A` is a constructor; constructors belong in actions `{ ... }`
+grammar_errors.polyacc:9:47: error: unknown rule `list`
+  note: `list` is a parameterized rule; apply it like `list(x)`

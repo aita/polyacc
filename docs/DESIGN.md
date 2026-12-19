@@ -1,0 +1,527 @@
+# polyacc design document (v0.3)
+
+> **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
+> Status: **M1 done** (spec checking, lexer DFA, LALR(1), Python code generation). See §11.
+
+## 1. Goals
+
+polyacc is a yacc-style LR parser generator with two additions:
+
+1. **The AST is defined as algebraic data types** (Haskell-style `data` declarations). Types are defined once, and type definitions for each target language are generated.
+2. **Semantic actions are written in a small expression language inside the DSL, not in the target language.** One specification therefore yields parsers and lexers for **Python / Go / C / Rust**. Actions are type-checked, so mistakes are caught before any code is generated.
+
+```
+calc.polyacc ──► polyacc ──┬─► calc.py          (types + lexer + parser + runtime)
+                           ├─► calc.go
+                           ├─► calc.h / calc.c
+                           └─► calc.rs
+```
+
+### Non-goals (v1)
+
+- Ambiguous grammars (GLR / Earley).
+- Actions with side effects (e.g. updating a symbol table). Actions only build trees; semantic analysis is written on top of the generated AST.
+- Incremental reparsing (partial reparsing for editors). The interactive API in §8 is the foundation for it, though.
+
+## 2. Architecture
+
+```
+          ┌────────────┐   ┌──────────────┐   ┌────────────────┐
+ .polyacc ──► │ Front-end  │──►│ Elaboration  │──►│ Grammar core   │
+          │ lexer.rs   │   │ elab/        │   │ EBNF expansion │
+          │ parser.rs  │   │ name resol.  │   │ LALR(1)        │
+          │ → ast.rs   │   │ type check   │   │ conflicts      │
+          └────────────┘   │ exhaustive-  │   ├────────────────┤
+                           │ ness, grammar│   │ lexgen/        │
+                           │ checks       │   │ regex → DFA    │
+                           └──────────────┘   └───────┬────────┘
+                                                      ▼
+                                       ┌───────────────────────────┐
+                                       │  Core IR (lang-neutral)    │
+                                       │  types / LR tables / DFA   │
+                                       │  action IR (ANF)           │
+                                       │  LR items per state (§8)   │
+                                       └──┬──────┬──────┬──────┬───┘
+                                          ▼      ▼      ▼      ▼
+                                        Python   Go     C     Rust    ← emitter + embedded runtime
+```
+
+Backends **only see the Core IR**. Adding a language means writing an emitter and a small runtime.
+
+## 3. Specification language (.polyacc)
+
+The declaration part follows yacc. Types and actions use a **Haskell-like** syntax: `data` declarations, juxtaposition for constructor application, `case ... of { ... }` with explicit braces (there is no layout rule), and `::` for type annotations.
+
+A complete example is [`examples/calc.polyacc`](../examples/calc.polyacc).
+
+### 3.1 Declarations
+
+| Declaration | Example | Meaning |
+|---|---|---|
+| Header | `grammar Calc` | Module name of the output. Exactly once, at the top of the file |
+| Data types | `data Expr = Num Int \| ...` | Algebraic data types (§3.2) |
+| Tokens | `token NUM :: Int = /[0-9]+/` | Value type and pattern (§3.6) |
+| Skip | `skip /[ \t\n]+/` | Whitespace, comments |
+| Precedence | `%left "+" "-"` / `%right UMINUS` | Same as yacc; later lines bind tighter |
+| Start symbols | `start program` | Several allowed; one entry point per start symbol |
+| Externals | `extern parseFloat :: String -> Float` | Implemented by the user in each language |
+| Rules | `rule expr :: Expr = \| ... { action }` | The result type is mandatory. `%inline rule` also exists |
+
+Comments are `-- ...` to the end of the line and `{- ... -}`, which nest. Keywords: `grammar data token skip start rule extern let in case of if then else error not`.
+
+### 3.2 Types
+
+```haskell
+data Binop = Add | Sub | Mul | Div                     -- only nullary constructors → enum
+
+data Expr
+  = Num Int                                            -- positional fields
+  | Binop { op :: Binop, lhs :: Expr, rhs :: Expr }    -- named fields
+  | If Expr Expr (Maybe Expr)
+
+data Def = Def { name :: String, params :: [String], body :: Expr, loc :: Loc }   -- record type
+```
+
+- Built-in types: `Int` (64-bit), `Float`, `Bool`, `String`, `Loc`, `()`, `SyntaxError` (§7).
+- Type formers: `[T]` (list), `Maybe T`, tuples `(A, B)`. Constructor fields are type atoms, so `Maybe T` must be parenthesized there: `If Expr Expr (Maybe Expr)`.
+- A `data` declaration with **a single constructor with named fields** is a **record type**: it becomes a plain record (dataclass, struct) in every target, and its fields can be read with `e.field`. The constructor name is usually the type name but may differ. Any other `data` is a variant type (an enum if all constructors are nullary).
+- Field names may share a type: `{ name, label :: String }`.
+- Type names are **visible in the whole file** (mutual recursion needs no special syntax).
+- **Constructor names must be unique across the whole specification.** This lets constructors determine their type. `True`, `False`, `Just` and `Nothing` are built in.
+- Named fields of a variant constructor are not a first-class record value; they can be read by pattern matching only.
+- No user-defined type parameters or type synonyms in v1.
+
+### 3.3 Rules and actions
+
+```haskell
+rule expr :: Expr =
+  | a=expr o=binop b=expr       { Binop { op = o, lhs = a, rhs = b } }
+  | "-" e=expr %prec UMINUS     { Neg e }
+  | "(" e=expr ")"              { e }
+  | e=error                     { ErrorExpr e.loc }       -- error recovery, §7
+```
+
+- Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
+- `$loc` is the location of the whole rule, `$loc(x)` that of binder `x`. Spaces are allowed (`$loc (x)`); write `($loc)` to pass `$loc` to a constructor followed by a parenthesized variable.
+- The braces delimit the action; record syntax inside an action always follows a constructor name (`Def { ... }`), so there are no `{ { ... } }` double braces.
+
+### 3.4 EBNF sugar
+
+| Sugar | Value type |
+|---|---|
+| `option(X)` | `Maybe T` |
+| `list(X)` / `nonempty_list(X)` | `[T]` |
+| `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `[T]` |
+| `%inline rule` | Expanded at each use site (must not be recursive) |
+
+User-defined parameterized rules come in M5.
+
+### 3.5 Action language
+
+A **pure, always-terminating** Haskell-like expression language. No recursive functions, no lambdas, no partial application, no layout rule.
+
+```
+e ::= x | 123 | 1.5 | "s" | ()
+    | C e1 ... en                   -- constructor, fully applied (also True, False, Nothing, Just e)
+    | C { l = e, l, ... }           -- named fields (`l` alone is punning for `l = l`)
+    | e.l                           -- field of a record type
+    | (e, e, ...) | [e, ...]
+    | let p = e in e                -- p must be irrefutable
+    | let { p = e; p = e } in e     -- sequential bindings
+    | if e then e else e
+    | case e of { p -> e; ... }     -- checked for exhaustiveness and redundancy; a trailing `;` is allowed
+    | f e1 ... en                   -- built-in or extern function, fully applied
+    | error e                       -- e :: String; reported as a syntax error
+    | not e
+    | e : e | e ++ e                -- cons; ++ concatenates lists or strings
+    | e == e | e /= e               -- Int / Float / Bool / String / enum types only
+    | e && e | e || e
+    | $loc | $loc(x)
+
+p ::= x | _ | 123 | "s" | ()
+    | C p1 ... pn                   -- also True, False, Nothing, Just p
+    | C { l = p, l, ... }           -- named fields; C {} matches any constructor C regardless of its fields
+    | (p, ...) | [p, ...] | p : p
+    | x@p                           -- as-pattern
+    | p | p                         -- or-pattern (in `case` only); every alternative binds the same variables
+```
+
+- Precedence follows Haskell's fixities: application and `.field` bind tightest (`f x.y` is `f (x.y)`; `C { .. }` binds tighter than application), then `infixr 5 : ++`, `infix 4 == /=`, `infixr 3 &&`, `infixr 2 ||`. `let`, `if` and `case` extend as far right as possible, also as the right operand of an operator.
+- `error` and `not` take one argument, like functions: `error ("unknown function " ++ f)`.
+- Or-patterns are expanded into one alternative each during elaboration (the body is shared), so the backends never see them. Redundancy is reported per alternative.
+- Built-in functions: `readInt :: String -> Int`, `readFloat :: String -> Float`, `showInt :: Int -> String`, `concat :: [String] -> String`, `reverse :: [a] -> [a]`, `length :: [a] -> Int`. `s1 ++ s2` on strings is `concat [s1, s2]`.
+
+Type checking is bidirectional (the rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...`) are errors. Whether `++` works on lists or strings is decided by its left operand.
+
+### 3.6 Lexing (implemented in M0)
+
+```haskell
+token NUM   :: Int    = /[0-9]+/               -- value made by the default conversion readInt
+token IDENT :: String = /[a-zA-Z_][a-zA-Z0-9_]*/
+token HEX   :: Int    = /0x[0-9a-f]+/ => hex   -- explicit conversion function
+token "+" "let"                                -- literals: the text is the pattern
+token PLUS "+"                                 -- named literal
+token EXT   :: String                          -- no pattern: supplied by an external lexer
+skip /[ \t\r\n]+/
+skip /#[^\n]*/
+```
+
+- A regex literal `/.../` may only follow `skip` or the `=` of a token declaration; elsewhere `/` starts the operator `/=`.
+- **Longest match.** For equal lengths, **literal > regex**, then **declaration order**. So `"let"` beats IDENT, and `letx` is an IDENT.
+- Regexes work on bytes. Supported: `. [..] [^..] ( ) | * + ? {n} {n,} {n,m}`, `\n \t \r \0 \xHH \d \w \s \D \W \S`, and escaped punctuation. UTF-8 characters may appear as literals but not inside character classes (v2). No anchors.
+- Pipeline: Thompson NFA → byte equivalence classes → subset construction → Moore minimization. The calc example yields 31 states and 24 byte classes.
+- Static checks:
+  - A pattern matching the empty string is an error (the lexer would loop).
+  - A token that **can never be produced** because it always loses on priority is warned about, naming the winner (e.g. `/abc/` shadowed by an earlier IDENT).
+  - Mixing pattern-less tokens with the generated lexer is warned about.
+  - Conversion functions must have type `String -> T`; types without a default conversion need one.
+- Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
+- `polyacc lex spec.polyacc input` runs the DFA directly. It is the reference implementation for cross-language tests.
+
+## 4. Static checks (elaboration)
+
+| Area | Checks |
+|---|---|
+| Names | Duplicate / undefined types, constructors, fields, tokens, literals, rules, externs and precedence names. Built-in names cannot be redefined |
+| Types | Unknown types, type arguments on anything but `Maybe` |
+| Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
+| Patterns | `case` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let` |
+| Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
+| Lexing | §3.6 |
+| LALR(1) conflicts | §4.1 |
+
+### 4.1 LALR(1) and conflicts (implemented in M1)
+
+- Build the LR(0) automaton and compute lookaheads with **DeRemer–Pennello** (DR / reads / includes / lookback and digraph). The digraph traversal uses an explicit stack, so deep grammars cannot overflow the call stack.
+- Each start symbol gets an augmented rule `S' -> rule EOF`; shifting EOF there means accept. Several start symbols give several start states.
+- **Production precedence** = the alternative's `%prec` > the `%prec` of an inlined alternative > the **rightmost terminal on the right-hand side that has a declared precedence**.
+- Shift/reduce conflicts: resolved by the yacc rules when both sides have a precedence (`%nonassoc` at the same level turns that combination into an error). Unresolvable ones are **warnings** and shift is chosen.
+- Reduce/reduce conflicts are **errors**. The table keeps the **earlier-declared alternative** (reachable rules are expanded in declaration order, so production numbers follow declaration order).
+- Reports group conflicts of the same state and production into one diagnostic, list the items involved and the **shortest symbol sequence reaching the state** (BFS from the start states). Conflicts in productions created by expansion (e.g. `option(...)`) point to the user alternative that uses that symbol.
+- `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
+- Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
+
+Diagnostics always carry a source location. There is a human-oriented rendering (source line with carets) and a one-line form (`--short`). After a syntax error in a spec file the parser skips to the next declaration, so several errors are reported at once.
+
+## 5. Core IR
+
+```text
+TypeIR      = the type table (elab::types::TypeTable as is)
+TokenIR     = { name, literal, ty, convert }
+LexerIR     = { byte_class[256], trans[state][class], accept[state] → token | skip }
+ParserIR    = { productions, action[state][term], goto[state][nonterm], starts,
+                items[state] (LR(0) kernel items, for the inspection API in §8 and error messages),
+                error_states }
+Production  = { id, lhs, rhs, action: ActionIR, result_ty, origin (which .polyacc rule it came from) }
+ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
+```
+
+ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
+
+**As of M1**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python emitter lifts statements directly from the typed actions. It will become a shared pass in M3 / M4 when Go and C are added.
+
+Grammar IR essentials:
+- Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
+- `%inline` is expanded into all combinations. An action slot is `SlotSrc::Rhs(i)` or `SlotSrc::Inline(…)`, the latter being the result of the inlined alternative's action. The inlined `$loc` is computed from the part of the expanded right-hand side it covers.
+- List sugar expands into a left-recursive helper symbol (a reversed linked list) plus a rule that freezes it. This keeps the stack shallow and preserves the persistence of `Env` (§8).
+- **Evaluation order is left to right.** Calls that may fail (`readInt`, externs) and `error` are always lifted into statements, so every language evaluates them in the same order and reports the same error.
+
+## 6. Mapping to target languages
+
+### 6.1 Types
+
+| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) |
+|---|---|---|---|---|
+| `Int` | `int` | `int64` | `int64_t` | `i64` |
+| `Float` | `float` | `float64` | `double` | `f64` |
+| `Bool` | `bool` | `bool` | `bool` | `bool` |
+| `String` | `str` | `string` | `TyStr {const char*; size_t}` (arena) | `String` |
+| `[T]` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` | `Vec<T>` |
+| `Maybe T` | `T \| None` | nil for pointer types, `*T` for value types | `T*` (NULL) or `{bool has; T val;}` | `Option<T>` |
+| enum | `enum.Enum` | `type Binop int` + `const` | `enum` | `#[derive(Copy, Eq, ..)] enum` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + structs | `struct { tag; loc; union {...} }` | `enum` (`Box` where recursive) |
+| record | `@dataclass(frozen=True, slots=True)` | `struct` | `struct` | `struct` |
+| `Loc` | `Loc` (NamedTuple) | `Loc` struct | `Loc` struct | `Loc` (`Copy`) |
+
+Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
+
+```python
+# Python
+@_dc.dataclass(frozen=True, slots=True)
+class Binop(Expr):
+    op: BinopKind
+    lhs: Expr
+    rhs: Expr
+    loc: Loc = _dc.field(default=NO_LOC, compare=False, repr=False, kw_only=True)
+```
+
+```go
+// Go
+type Binop struct { Op BinopKind; Lhs Expr; Rhs Expr; L Loc }
+func (*Binop) isExpr() {}
+```
+
+```c
+/* C */
+typedef struct Expr {
+    ExprTag tag;
+    Loc loc;
+    union { struct { BinopKind op; struct Expr *lhs, *rhs; } binop; /* ... */ } u;
+} Expr;
+```
+
+```rust
+// Rust
+#[derive(Debug, Clone, PartialEq)]
+pub struct Expr { pub kind: ExprKind, pub loc: Loc }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
+    Num(i64),
+    Binop { op: BinopKind, lhs: Box<Expr>, rhs: Box<Expr> },
+    If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
+    // ...
+}
+```
+
+**Rust notes**
+- Variant types with locations are wrapped in a struct with `kind` and `loc`; with `%locations off` they are plain enums.
+- `Box` is inserted only for fields that directly contain a type in the same strongly connected component of the type dependency graph. `Vec<T>` is already indirect, so it gets no `Box`. `Option<T>` is not indirect, so a recursive one becomes `Option<Box<T>>`.
+- Semantic value stack: a generated `enum Value { V0(Expr), V1(Vec<Expr>), ... }` with one member per type appearing in the grammar, unpacked with `match` on reduce.
+- Externs: the user implements a generated `trait Externs` and passes it to the parser.
+- Since polyacc itself is written in Rust, its own spec could eventually be written in `.polyacc` and bootstrapped.
+
+**Name clashes**: each language's reserved words and naming conventions (exported names are capitalized in Go, C needs prefixes, Rust has `type`, `fn`, ...) are handled in one place by the emitter's namer. In Python, a clash appends `_` (e.g. if both a type `Binop` and a constructor `Binop` exist, the constructor class becomes `Binop_`).
+
+### 6.2 Python `FrozenList`
+
+Lists are neither tuples nor `list`; the runtime includes a **dedicated immutable list type**.
+
+```python
+class FrozenList(Sequence[T]):
+    __slots__ = ("_items", "_hash")
+    def __init__(self, items: Iterable[T] = ()) -> None: ...
+    def __getitem__(self, i): ...          # slicing returns a FrozenList
+    def __len__(self) -> int: ...
+    def __iter__(self) -> Iterator[T]: ...
+    def __eq__(self, other) -> bool: ...   # only equal to other FrozenLists (never to tuple or list)
+    def __hash__(self) -> int: ...         # computed lazily and cached
+    def __repr__(self) -> str: ...         # FrozenList([...])
+    def __add__(self, other: "FrozenList[T]") -> "FrozenList[T]": ...
+    def prepend(self, head: T) -> "FrozenList[T]": ...   # `head : self` in the spec
+```
+
+- Values remain hashable and immutable when nested in frozen dataclasses.
+- Type hints distinguish it from `tuple`, so AST lists and tuples (`(A, B)` → `tuple[A, B]`) never mix.
+- Internally a `tuple`; attribute assignment raises. As a `Sequence`, it also works with Python sequence patterns.
+- `list(X)` and friends are built as a reversed linked list of pairs during parsing and frozen once at the end (O(n), and safe for persistent `Env`s).
+
+### 6.3 Python output (implemented in M1)
+
+`polyacc build calc.polyacc --target python -o out/` writes a single file `out/calc.py`. It has no dependencies, runs on Python 3.10+, and **passes `mypy --strict`**.
+
+| Public name | Purpose |
+|---|---|
+| `parse_<start>(text[, externs])` | Parse the whole input; raises `ParseError` on failure |
+| `parse_<start>_tokens(tokens[, externs])` | Parse a token sequence produced by an external lexer |
+| `tokenize(text[, externs])` | Split the input into tokens with the generated lexer |
+| `start_<start>([externs])` | Entry point of the checkpoint API (§8) |
+| `to_sexp(value)` | Canonical S-expression (for cross-language tests) |
+| `TokenKind` | `IntEnum` of terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...) |
+| types | enum → `Enum`; variant → base class + one frozen dataclass per constructor; record → frozen dataclass |
+| `Externs` | `Protocol` for the `extern` declarations (only if there are any; `externs` is then required) |
+| `ParseError` | Has `loc`, `message`, `expected`, `found` |
+| `Pos`, `Loc`, `FrozenList`, `Token`, `Env`, `Checkpoint` and its cases | Runtime |
+
+- Every variant constructor automatically gets a `loc` field (keyword-only, excluded from comparison and repr). If the constructor already has its own `loc :: Loc` field, none is added.
+- `case` is compiled to tag tests and bindings. Python's `match` statement is not used because it cannot tell `Just x` from `Nothing` in `T | None`.
+- `Maybe (Maybe T)` cannot be represented in Python, so generation reports an error.
+- The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
+
+### 6.4 Parser runtime (all languages)
+
+Each target embeds a **dependency-free runtime** in the generated output.
+
+- Table-driven LR driver: shift / reduce / goto / accept / error
+- Lexer DFA driver (longest match)
+- Reduce: dispatch on the production number and run the expanded ANF action
+- The runtime is built on the checkpoint API of §8; the ordinary `parse()` is a thin loop over it.
+
+## 7. Error recovery
+
+Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all four languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
+
+### 7.1 Levels
+
+| Level | Approach | When |
+|---|---|---|
+| L0 | Stop at the first error; return a structured error (location, found token, expected tokens) | M1 |
+| L1 | **yacc-compatible `error` symbol** (below) | M2 |
+| L2 | **Automatic repair** (search over token insertions, deletions, replacements) | M5 |
+| Aux | **Per-state error messages** (like Menhir's `.messages`) | M5 |
+
+### 7.2 L1: the `error` symbol (spec side implemented in M0)
+
+```haskell
+rule stmt :: Stmt =
+  | e=expr ";"        { Expr e }
+  | e=error ";"       { Bad { loc = e.loc, msg = e.message } }
+```
+
+- Binding `error` gives a value of the built-in record type **`SyntaxError`**:
+  ```haskell
+  data SyntaxError = SyntaxError { loc :: Loc, message :: String, expected :: [String], found :: String }
+  ```
+- Whether the AST has error nodes is up to the user, who adds a constructor to the ADT (`Bad` above). Error nodes go into the tree **without giving up type safety**.
+- The driver behaves like bison:
+  1. Record the error.
+  2. Pop the stack until a state that can shift `error`.
+  3. Shift `error`.
+  4. Discard input until a token that can continue.
+  5. Report no new error until 3 tokens have been shifted.
+- Lexical errors are passed to the parser as `error` tokens as well.
+- `parse()` returns the result together with the error list:
+  - Python: `ParseResult(value, errors)`
+  - Go: `(T, []*SyntaxError)`
+  - C: return value plus `ParseErrors*`
+  - Rust: `(Option<T>, Vec<SyntaxError>)`
+  - No value if recovery fails.
+
+### 7.3 L2: automatic repair
+
+In the spirit of grmtools' CPCT+, search from the error point for a **minimum-cost repair sequence** of insertions, deletions and shifts. The search is a bounded breadth-first search; ties are broken by token number.
+
+Inserting a token or nonterminal requires a value for it, provided by declarations:
+
+```haskell
+%missing IDENT = { "<missing>" }
+%missing expr  = { Missing $loc }
+```
+
+Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe.
+
+### 7.4 Per-state error messages
+
+- `polyacc list-errors spec.polyacc` lists the LR states where errors can occur, each with a shortest input reaching it.
+- The user writes a `.messages` file with a message for each; polyacc turns it into a state → message table embedded in the output. `SyntaxError`'s `message` holds that message, or a default text.
+- State numbers change when the grammar changes, so `.messages` files store example inputs, not state numbers. Generation maps the examples back to states and warns about vanished or duplicated states.
+
+## 8. Interactive API (like Menhir's incremental / inspection API)
+
+The parser is exposed as a **value**, not a loop. Uses: editor integration, completion, custom error recovery, multi-line input in a REPL.
+
+### 8.1 Checkpoints
+
+```
+start_<rule>() -> Checkpoint
+Checkpoint =
+  | InputNeeded(env)                 -- needs the next token
+  | Shifting(env_before, env_after)  -- about to shift (observation point)
+  | AboutToReduce(env, production)   -- about to reduce (observation point)
+  | HandlingError(env)               -- an error was detected; intervention point
+  | Accepted(value)
+  | Rejected(error)
+offer(checkpoint, token) -> Checkpoint   -- only on InputNeeded
+resume(checkpoint) -> Checkpoint
+```
+
+- **`env` is persistent.** The stack is a linked list with shared tails, so a saved `env` lets you return to that point in O(1) (backtracking, speculative parsing).
+  - Python: linked list of tuples (implemented)
+  - Go: immutable linked list
+  - C: linked stack allocated in an arena, freed with the arena
+  - Rust: `Rc` linked list
+- The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 and L2 recovery are implemented as handlers of `HandlingError`.
+
+### 8.2 Inspection
+
+```
+acceptable(env, token) -> bool               -- would this token be accepted? (for completion)
+expected_tokens(env) -> [Terminal]
+top(env) -> Option<Element>                  -- top of stack (state, symbol, value, location)
+pop(env) -> Option<Env>
+state_items(state) -> [(Production, dot)]    -- LR(0) items of the state
+production_rhs / production_lhs / symbol_name
+```
+
+- To return typed semantic values, a typed "symbol kind" is generated per grammar symbol:
+  - Rust: `enum Symbol` and `fn value(&self) -> Value`
+  - Go: an `interface` and a type switch
+  - Python: a `Literal`-typed tag and the value
+  - C: a tag and a `union`
+- For this the Core IR keeps the kernel items of each state and the type of each symbol (§5).
+- As of M1 the Python runtime implements `acceptable` and `expected_tokens`; the rest comes in M2.
+
+### 8.3 Example (Python, current API)
+
+```python
+cp: calc.Checkpoint = calc.start_program()
+tokens = calc.tokenize(src)
+while not isinstance(cp, (calc.Accepted, calc.Rejected)):
+    if isinstance(cp, calc.InputNeeded):
+        tok = next(tokens)
+        if not cp.env.acceptable(tok.kind):
+            suggest(cp.env.expected_tokens())   # completion or error message
+        cp = cp.offer(tok)
+    else:
+        cp = cp.resume()
+```
+
+## 9. Implementation (Rust)
+
+```
+polyacc/
+  src/
+    span.rs, diag.rs      locations and diagnostics (human-oriented and one-line rendering)
+    lexer.rs, parser.rs   lexer and recursive-descent parser for .polyacc (recovers per declaration)
+    ast.rs                spec AST
+    elab/
+      mod.rs              declaration collection, name resolution, grammar checks, lexer DFA
+      types.rs            type table, unification, built-in functions
+      expr.rs             bidirectional type checking of actions
+      texpr.rs            typed actions (input to the Core IR)
+      exhaust.rs          exhaustiveness and redundancy checking
+    lexgen/
+      regex.rs            regex parser
+      mod.rs              NFA → DFA → minimization, reference longest-match
+    grammar/
+      mod.rs              EBNF / %inline expansion, grammar IR
+      lalr.rs             LR(0), DeRemer–Pennello, conflict resolution and reports
+    backend/
+      mod.rs              naming shared by all languages (TokenKind names, ...)
+      python/mod.rs       Python emitter
+      python/runtime.py   Python runtime (embedded in the output)
+    main.rs               CLI: check / dump / lex / states / build
+  tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
+  tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
+  tests/python/           specs and test scripts for the end-to-end tests
+```
+
+Currently a single crate. It will be split into `polyacc-core` and `polyacc-backend-*` once there are two or more backends (M3). No external crates are used.
+
+## 10. Testing strategy
+
+- Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
+- UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
+- Cross-language conformance tests (from M3):
+  1. Each backend also generates a function converting the AST to a **canonical S-expression**.
+  2. The same inputs are parsed in all four languages; S-expressions, error lists and recovered ASTs must match exactly.
+  3. Inputs are random sentences generated from the grammar, plus corrupted variants (for error recovery).
+- Linting generated code: `mypy --strict`, `go vet`, `gcc -Wall -Wextra -Werror`, `cargo clippy -D warnings`
+
+## 11. Milestones
+
+| Milestone | Scope | Status |
+|---|---|---|
+| **M0** | `.polyacc` syntax, type checking, exhaustiveness, grammar checks, **lexer DFA**, typing of `error`, CLI (`check` / `dump` / `lex`) | **done** |
+| **M1** | EBNF expansion, LALR(1), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
+| M2 | L1 error recovery, rest of the interactive API | |
+| M3 | **Go** backend, cross-language tests | |
+| M4 | **C** backend (arena) and **Rust** backend | |
+| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |
+
+## 12. Open questions
+
+1. **Arithmetic in the action language**: not included yet (`+` etc. would be confusing next to grammar literals). If needed, add built-ins such as `int_add` or real operators.
+2. **LALR(1) vs. IELR / canonical LR(1)**: start with LALR(1) and invest in conflict reporting.
+3. **Node identity**: should AST nodes get unique IDs (to use as dictionary keys in later analyses)?
+4. **Go options**: pointers, or an `Option[T]` in the runtime?
+5. **Tool name**: polyacc is a working name.

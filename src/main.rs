@@ -1,0 +1,237 @@
+use std::process::ExitCode;
+use polyacc::diag;
+use polyacc::elab::{Checked, LexTarget};
+use polyacc::elab::types::TypeKind;
+use polyacc::elab::types::{Payload, Ty};
+use polyacc::span::SourceFile;
+
+const USAGE: &str = "\
+usage:
+  polyacc check  <spec.polyacc>            Check a spec
+  polyacc dump   <spec.polyacc>            Print a summary of the checked spec
+  polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
+  polyacc states <spec.polyacc>            Print the LALR(1) automaton
+  polyacc build  <spec.polyacc> --target python [-o <dir>]
+                                           Generate a parser
+options:
+  --short                                  Print diagnostics in one-line format";
+
+fn main() -> ExitCode {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let short = if let Some(i) = args.iter().position(|a| a == "--short") {
+        args.remove(i);
+        true
+    } else {
+        false
+    };
+    let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
+        let i = args.iter().position(|a| a == name)?;
+        if i + 1 >= args.len() {
+            return None;
+        }
+        let v = args.remove(i + 1);
+        args.remove(i);
+        Some(v)
+    };
+    let target = opt("--target", &mut args).or_else(|| opt("-t", &mut args));
+    let out_dir = opt("-o", &mut args).unwrap_or_else(|| ".".into());
+    let (cmd, rest) = match args.split_first() {
+        Some((c, r)) => (c.as_str(), r),
+        None => {
+            eprintln!("{}", USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    let need = match cmd {
+        "check" | "dump" | "states" | "build" => 1,
+        "lex" => 2,
+        "-h" | "--help" | "help" => {
+            println!("{}", USAGE);
+            return ExitCode::SUCCESS;
+        }
+        _ => {
+            eprintln!("unknown command `{}`\n{}", cmd, USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    if rest.len() != need {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    }
+    let path = &rest[0];
+    let src = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read {}: {}", path, e);
+            return ExitCode::from(2);
+        }
+    };
+    let out = polyacc::check(path, &src);
+    for d in &out.diags.items {
+        if short {
+            eprintln!("{}", diag::render_short(&out.file, d));
+        } else {
+            eprintln!("{}", diag::render(&out.file, d));
+        }
+    }
+    let (ne, nw) = (out.diags.error_count(), out.diags.warning_count());
+    let (Some(checked), Some((g, tables))) = (out.checked, out.grammar) else {
+        eprintln!("{}: {} error(s), {} warning(s)", path, ne, nw);
+        return ExitCode::from(1);
+    };
+    match cmd {
+        "check" => {
+            eprintln!("{}: ok ({} warning(s))", path, nw);
+            ExitCode::SUCCESS
+        }
+        "dump" => {
+            dump(&checked);
+            ExitCode::SUCCESS
+        }
+        "lex" => lex(&checked, &rest[1]),
+        "states" => {
+            print!("{}", polyacc::grammar::lalr::describe(&g, &tables));
+            ExitCode::SUCCESS
+        }
+        "build" => {
+            match target.as_deref() {
+                Some("python") | Some("py") => {
+                    let problems = polyacc::backend::python::unsupported(&checked, &g);
+                    if !problems.is_empty() {
+                        for p in problems {
+                            eprintln!("error: {}", p);
+                        }
+                        return ExitCode::from(1);
+                    }
+                    let f = polyacc::backend::python::generate(&checked, &g, &tables);
+                    let path = std::path::Path::new(&out_dir).join(&f.path);
+                    if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
+                        eprintln!("error: cannot write {}: {}", path.display(), e);
+                        return ExitCode::from(2);
+                    }
+                    eprintln!("wrote {} ({} states, {} productions)", path.display(), tables.states.len(), g.prods.len());
+                    ExitCode::SUCCESS
+                }
+                Some(other) => {
+                    eprintln!("error: unknown target `{}` (available: python)", other);
+                    ExitCode::from(2)
+                }
+                None => {
+                    eprintln!("error: missing `--target`\n{}", USAGE);
+                    ExitCode::from(2)
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// A type as a constructor argument (parenthesized unless atomic).
+fn show_atom(c: &Checked, t: &Ty) -> String {
+    let s = c.types.show(t);
+    if matches!(t, Ty::Option(_)) {
+        format!("({})", s)
+    } else {
+        s
+    }
+}
+
+fn dump(c: &Checked) {
+    println!("grammar {}", c.name);
+    println!("\n# types");
+    for t in &c.types.decls {
+        if t.builtin {
+            continue;
+        }
+        match &t.kind {
+            TypeKind::Variant(cs) => {
+                let kind = if t.is_enum() { "enum" } else { "variant" };
+                println!("  {} ({})", t.name, kind);
+                for ct in cs {
+                    let p = match &ct.payload {
+                        Payload::None => String::new(),
+                        Payload::Tuple(ts) => ts.iter().map(|t| format!(" {}", show_atom(c, t))).collect(),
+                        Payload::Record(fs) => format!(
+                            " {{ {} }}",
+                            fs.iter().map(|f| format!("{} :: {}", f.name, c.types.show(&f.ty))).collect::<Vec<_>>().join(", ")
+                        ),
+                    };
+                    println!("    | {}{}", ct.name, p);
+                }
+            }
+            TypeKind::Record(fs) => {
+                println!("  {} (record, constructor {})", t.name, t.ctor);
+                for f in fs {
+                    println!("    {} :: {}", f.name, c.types.show(&f.ty));
+                }
+            }
+            TypeKind::Pending => {}
+        }
+    }
+    println!("\n# tokens");
+    for t in &c.tokens {
+        let ty = if t.has_value { format!(" :: {}", c.types.show(&t.ty)) } else { String::new() };
+        let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
+        println!("  {}{}{}", t.display(), ty, src);
+    }
+    println!("\n# rules");
+    for r in &c.rules {
+        let inline = if r.inline { "%inline " } else { "" };
+        let start = if c.starts.iter().any(|&s| c.rules[s].name == r.name) { "  [start]" } else { "" };
+        println!("  {}{} :: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
+    }
+    if let Some(l) = &c.lexer {
+        println!("\n# lexer");
+        println!("  {} DFA states, {} byte classes, {} patterns", l.dfa.num_states(), l.dfa.num_classes, l.targets.len());
+    }
+}
+
+fn lex(c: &Checked, input_path: &str) -> ExitCode {
+    let Some(l) = &c.lexer else {
+        eprintln!("error: the specification has no token patterns, so there is no lexer to run");
+        return ExitCode::from(1);
+    };
+    let input = match std::fs::read(input_path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read {}: {}", input_path, e);
+            return ExitCode::from(2);
+        }
+    };
+    let file = SourceFile::new(input_path, String::from_utf8_lossy(&input).into_owned());
+    let mut pos = 0;
+    let mut errors = 0;
+    while pos < input.len() {
+        match l.dfa.longest_match(&input, pos) {
+            Some((len, p)) => {
+                if let LexTarget::Token(t) = l.targets[p] {
+                    let (line, col) = file.line_col(pos as u32);
+                    let text = String::from_utf8_lossy(&input[pos..pos + len]);
+                    println!("{}:{}\t{}\t{:?}", line, col, c.tokens[t].display(), text);
+                }
+                pos += len;
+            }
+            None => {
+                // Lexical error recovery: skip one character and continue
+                let (line, col) = file.line_col(pos as u32);
+                let w = utf8_len(input[pos]);
+                let text = String::from_utf8_lossy(&input[pos..(pos + w).min(input.len())]);
+                eprintln!("{}:{}:{}: error: unexpected character {:?}", input_path, line, col, text);
+                errors += 1;
+                pos += w;
+            }
+        }
+    }
+    let (line, col) = file.line_col(input.len() as u32);
+    println!("{}:{}\tEOF", line, col);
+    if errors > 0 { ExitCode::from(1) } else { ExitCode::SUCCESS }
+}
+
+fn utf8_len(b: u8) -> usize {
+    match b {
+        0xF0..=0xF7 => 4,
+        0xE0..=0xEF => 3,
+        0xC0..=0xDF => 2,
+        _ => 1,
+    }
+}

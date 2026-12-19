@@ -1,0 +1,9 @@
+grammar G
+data T = A | B T
+token X
+start s
+rule s :: T = | X { A }
+rule needs_prec :: T = | X %prec NOPE { A }
+rule bad_apply :: [T] = | xs=sepby(",", X) { xs }
+rule bad_arity :: [T] = | xs=list(X, X) { xs }
+rule unknown_sym :: T = | Q { A } | A { A } | list { A }

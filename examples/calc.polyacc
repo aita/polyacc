@@ -1,0 +1,64 @@
+-- calc.polyacc — sample polyacc spec file
+
+grammar Calc
+
+-- ---------- AST definitions (Haskell-style data types) ----------
+
+data Binop = Add | Sub | Mul | Div
+
+data Expr
+  = Num Int
+  | Var String
+  | Neg Expr
+  | Binop { op :: Binop, lhs :: Expr, rhs :: Expr }   -- named fields
+  | Call { fn :: String, args :: [Expr] }
+  | Let { name :: String, value :: Expr, body :: Expr }
+  | If Expr Expr (Maybe Expr)                          -- positional fields
+
+-- A single constructor with named fields makes a record type
+data Program = Program { defs :: [Def], main :: Expr }
+
+data Def = Def { name :: String, params :: [String], body :: Expr, loc :: Loc }
+
+-- ---------- Tokens ----------
+
+token NUM   :: Int    = /[0-9]+/             -- token with a value: lexeme converted to Int
+token IDENT :: String = /[a-zA-Z_][a-zA-Z0-9_]*/
+token "+" "-" "*" "/" "(" ")" "," "="
+token "let" "in" "if" "then" "else" "def" ";"  -- keywords take priority over IDENT
+skip /[ \t\r\n]+/
+skip /#[^\n]*/
+
+-- ---------- Precedence (yacc-compatible; later lines bind tighter) ----------
+
+%nonassoc "in" "then"   -- let / if bodies extend as far right as possible
+%nonassoc "else"        -- dangling else binds to the innermost if
+%left  "+" "-"
+%left  "*" "/"
+%right UMINUS
+
+-- ---------- Rules ----------
+
+start program
+
+rule program :: Program =
+  | ds=list(def) e=expr                      { Program { defs = ds, main = e } }
+
+rule def :: Def =
+  | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";"
+                                             { Def { name = f, params = ps, body = b, loc = $loc } }
+
+rule expr :: Expr =
+  | n=NUM                                    { Num n }
+  | x=IDENT                                  { Var x }
+  | f=IDENT "(" xs=separated_list(",", expr) ")"
+                                             { Call { fn = f, args = xs } }
+  | a=expr o=binop b=expr                    { Binop { op = o, lhs = a, rhs = b } }
+  | "-" e=expr %prec UMINUS                  { Neg e }
+  | "(" e=expr ")"                           { e }
+  | "let" x=IDENT "=" v=expr "in" b=expr     { Let { name = x, value = v, body = b } }
+  | "if" c=expr "then" t=expr                { If c t Nothing }
+  | "if" c=expr "then" t=expr "else" e=expr  { If c t (Just e) }
+
+%inline rule binop :: Binop =
+  | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }

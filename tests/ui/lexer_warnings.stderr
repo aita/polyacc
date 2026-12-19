@@ -1,0 +1,8 @@
+lexer_warnings.polyacc:4:7: warning: token `KW_ABC` can never be produced by the lexer
+  3:7: every input it matches is taken by token `IDENT`, which has higher priority
+  note: for the same match length, literal tokens win, then the token declared first
+lexer_warnings.polyacc:6:7: warning: token `EXT` has no pattern, so the generated lexer never produces it
+  note: this is fine only if you feed tokens from an external lexer
+lexer_warnings.polyacc:8:6: warning: this `skip` pattern never takes effect
+  7:6: every input it matches is taken by this `skip` pattern, which has higher priority
+  note: for the same match length, literal tokens win, then the token declared first

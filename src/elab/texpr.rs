@@ -1,0 +1,91 @@
+//! Type-checked action expressions. All names are resolved and every node carries a type.
+//! The core IR (actions in ANF) is built from this.
+
+use super::types::{Builtin, Ty, TypeId};
+use crate::ast::BinOp;
+use crate::span::Span;
+
+#[derive(Clone, Debug)]
+pub struct TExpr {
+    pub kind: TExprKind,
+    pub ty: Ty,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum VarRef {
+    /// Value of the i-th symbol on the rule's right-hand side
+    Slot(usize),
+    /// Local variable bound by `let` or `case`
+    Local(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Callee {
+    Builtin(Builtin),
+    Extern(usize),
+}
+
+#[derive(Clone, Debug)]
+pub enum TExprKind {
+    Var(VarRef),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    Bool(bool),
+    Unit,
+    /// Arguments already sorted into declaration order (field declaration order if labeled)
+    Ctor { ty: TypeId, ctor: usize, args: Vec<TExpr> },
+    /// Fields already sorted into declaration order
+    Record { ty: TypeId, fields: Vec<TExpr> },
+    Field { expr: Box<TExpr>, ty: TypeId, field: usize },
+    Tuple(Vec<TExpr>),
+    List(Vec<TExpr>),
+    Cons(Box<TExpr>, Box<TExpr>),
+    Append(Box<TExpr>, Box<TExpr>),
+    None,
+    Some(Box<TExpr>),
+    Call(Callee, Vec<TExpr>),
+    Let(TPat, Box<TExpr>, Box<TExpr>),
+    If(Box<TExpr>, Box<TExpr>, Box<TExpr>),
+    Match(Box<TExpr>, Vec<(TPat, TExpr)>),
+    Binary(BinOp, Box<TExpr>, Box<TExpr>),
+    Not(Box<TExpr>),
+    /// Report a syntax error from a semantic action (the message is a `String` expression)
+    Error(Box<TExpr>),
+    /// `$loc` (None) / `$loc(x)` (Some(slot))
+    Loc(Option<usize>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TPat {
+    Wild,
+    Var(String),
+    Int(i64),
+    Str(String),
+    Bool(bool),
+    Unit,
+    Tuple(Vec<TPat>),
+    /// Arguments in declaration order. Omitted fields are filled with `Wild`
+    Ctor { ty: TypeId, ctor: usize, args: Vec<TPat> },
+    Record { ty: TypeId, fields: Vec<TPat> },
+    Nil,
+    Cons(Box<TPat>, Box<TPat>),
+    None,
+    Some(Box<TPat>),
+    /// `x@p`: binds the whole value to `x` and matches `p`
+    As(String, Box<TPat>),
+}
+
+impl TPat {
+    /// Whether the pattern is irrefutable (usable in `let`).
+    pub fn is_irrefutable(&self) -> bool {
+        match self {
+            TPat::Wild | TPat::Var(_) | TPat::Unit => true,
+            TPat::Tuple(ps) => ps.iter().all(|p| p.is_irrefutable()),
+            TPat::Record { fields, .. } => fields.iter().all(|p| p.is_irrefutable()),
+            TPat::As(_, p) => p.is_irrefutable(),
+            _ => false,
+        }
+    }
+}

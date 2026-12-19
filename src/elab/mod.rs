@@ -1,0 +1,1027 @@
+//! Semantic checking: name resolution, type checking, action type checking, static grammar checks, and lexer DFA construction.
+
+pub mod exhaust;
+pub mod expr;
+pub mod texpr;
+pub mod types;
+
+use crate::ast::{self, Assoc, CtorArgs, Decl, PatternSrc, SymRef, SymbolKind, TypeExpr, TypeExprKind};
+use crate::diag::{Diagnostic, Diagnostics};
+use crate::lexgen::{self, regex::Re, Dfa, PatternSpec};
+use crate::span::Span;
+use std::collections::{HashMap, HashSet};
+use texpr::TExpr;
+use types::*;
+
+// ---------------- Check results ----------------
+
+#[derive(Debug, Clone)]
+pub struct ExternInfo {
+    pub name: String,
+    pub params: Vec<Ty>,
+    pub ret: Ty,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Convert {
+    /// Use the lexeme itself as the value (`String`)
+    Identity,
+    Builtin(Builtin),
+    Extern(usize),
+}
+
+#[derive(Debug, Clone)]
+pub struct TokenInfo {
+    /// Name like `NUM` (None for literal-only tokens)
+    pub name: Option<String>,
+    pub literal: Option<String>,
+    /// Value type (`()` for tokens without a value)
+    pub ty: Ty,
+    pub has_value: bool,
+    /// Lexical pattern (None means an external lexer supplies it)
+    pub pattern: Option<Re>,
+    pub pattern_is_literal: bool,
+    pub convert: Option<Convert>,
+    pub span: Span,
+}
+
+impl TokenInfo {
+    pub fn display(&self) -> String {
+        match (&self.name, &self.literal) {
+            (Some(n), _) => n.clone(),
+            (None, Some(l)) => format!("{:?}", l),
+            _ => "?".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SkipInfo {
+    pub re: Re,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PrecSym {
+    Token(usize),
+    /// Precedence name that is not a token, like `UMINUS`
+    Pseudo(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct PrecLevel {
+    pub assoc: Assoc,
+    pub syms: Vec<PrecSym>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Macro {
+    Option,
+    List,
+    NonemptyList,
+    SeparatedList,
+    SeparatedNonemptyList,
+}
+
+impl Macro {
+    pub fn from_name(s: &str) -> Option<Macro> {
+        Some(match s {
+            "option" => Macro::Option,
+            "list" => Macro::List,
+            "nonempty_list" => Macro::NonemptyList,
+            "separated_list" => Macro::SeparatedList,
+            "separated_nonempty_list" => Macro::SeparatedNonemptyList,
+            _ => return None,
+        })
+    }
+    pub fn arity(self) -> usize {
+        match self {
+            Macro::SeparatedList | Macro::SeparatedNonemptyList => 2,
+            _ => 1,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Macro::Option => "option",
+            Macro::List => "list",
+            Macro::NonemptyList => "nonempty_list",
+            Macro::SeparatedList => "separated_list",
+            Macro::SeparatedNonemptyList => "separated_nonempty_list",
+        }
+    }
+    /// Whether it derives the empty string
+    pub fn nullable(self) -> bool {
+        matches!(self, Macro::Option | Macro::List | Macro::SeparatedList)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sym {
+    Token(usize),
+    Rule(usize),
+    /// `error` for error recovery
+    Error,
+    Apply(Macro, Vec<Sym>),
+}
+
+#[derive(Debug, Clone)]
+pub struct ItemInfo {
+    pub binder: Option<String>,
+    pub sym: Sym,
+    pub ty: Ty,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct AltInfo {
+    pub items: Vec<ItemInfo>,
+    pub prec: Option<PrecSym>,
+    pub action: TExpr,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuleInfo {
+    pub name: String,
+    pub inline: bool,
+    pub ty: Ty,
+    pub alts: Vec<AltInfo>,
+    pub span: Span,
+}
+
+/// What a lexer DFA accepting pattern stands for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LexTarget {
+    Token(usize),
+    Skip(usize),
+}
+
+#[derive(Debug, Clone)]
+pub struct LexerInfo {
+    pub dfa: Dfa,
+    /// DFA accepting pattern number -> target
+    pub targets: Vec<LexTarget>,
+}
+
+#[derive(Debug)]
+pub struct Checked {
+    pub name: String,
+    pub types: TypeTable,
+    pub syntax_error_type: TypeId,
+    pub tokens: Vec<TokenInfo>,
+    pub skips: Vec<SkipInfo>,
+    pub precs: Vec<PrecLevel>,
+    pub starts: Vec<usize>,
+    pub externs: Vec<ExternInfo>,
+    pub rules: Vec<RuleInfo>,
+    /// None if there are no lexical patterns (an external lexer is used)
+    pub lexer: Option<LexerInfo>,
+}
+
+// ---------------- Checker ----------------
+
+pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
+    let mut e = Elab {
+        diags,
+        types: TypeTable::default(),
+        syntax_error_type: TypeId(0),
+        tokens: vec![],
+        token_by_name: HashMap::new(),
+        token_by_lit: HashMap::new(),
+        skips: vec![],
+        precs: vec![],
+        prec_of: HashMap::new(),
+        starts: vec![],
+        externs: vec![],
+        rules: vec![],
+        rule_by_name: HashMap::new(),
+        lex_order: vec![],
+    };
+    e.run(spec);
+    let lexer = e.build_lexer();
+    Checked {
+        name: spec.name.node.clone(),
+        types: e.types,
+        syntax_error_type: e.syntax_error_type,
+        tokens: e.tokens,
+        skips: e.skips,
+        precs: e.precs,
+        starts: e.starts,
+        externs: e.externs,
+        rules: e.rules,
+        lexer,
+    }
+}
+
+struct Elab<'d> {
+    diags: &'d mut Diagnostics,
+    types: TypeTable,
+    syntax_error_type: TypeId,
+    tokens: Vec<TokenInfo>,
+    token_by_name: HashMap<String, usize>,
+    token_by_lit: HashMap<String, usize>,
+    skips: Vec<SkipInfo>,
+    precs: Vec<PrecLevel>,
+    /// Precedence name -> (level, location)
+    prec_of: HashMap<PrecKey, (usize, Span)>,
+    starts: Vec<usize>,
+    externs: Vec<ExternInfo>,
+    rules: Vec<RuleInfo>,
+    rule_by_name: HashMap<String, usize>,
+    /// Lexical patterns in declaration order
+    lex_order: Vec<LexTarget>,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum PrecKey {
+    Token(usize),
+    Pseudo(String),
+}
+
+impl<'d> Elab<'d> {
+    fn run(&mut self, spec: &ast::Spec) {
+        self.add_builtin_types();
+        // 1. Register type names (before bodies, for mutual recursion)
+        let typedefs: Vec<&ast::TypeDef> = spec
+            .decls
+            .iter()
+            .filter_map(|d| if let Decl::Data(t) = d { Some(t) } else { None })
+            .collect();
+        let mut ids = Vec::new();
+        for td in &typedefs {
+            ids.push(self.declare_type(td));
+        }
+        // 2. Type bodies
+        for (td, id) in typedefs.iter().zip(&ids) {
+            if let Some(id) = id {
+                self.define_type(td, *id);
+            }
+        }
+        // 3. extern
+        for d in &spec.decls {
+            if let Decl::Extern(x) = d {
+                self.declare_extern(x);
+            }
+        }
+        // 4. Tokens and skips (preserving declaration order)
+        for d in &spec.decls {
+            match d {
+                Decl::Tokens(ts) => {
+                    for t in ts {
+                        self.declare_token(t);
+                    }
+                }
+                Decl::Skip(re) => {
+                    if let Some(r) = self.parse_regex(&re.node, re.span) {
+                        self.skips.push(SkipInfo { re: r, span: re.span });
+                        self.lex_order.push(LexTarget::Skip(self.skips.len() - 1));
+                    }
+                }
+                _ => {}
+            }
+        }
+        // 5. Precedence
+        for d in &spec.decls {
+            if let Decl::Prec(assoc, syms, span) = d {
+                self.declare_prec(*assoc, syms, *span);
+            }
+        }
+        // 6. Rule names and types
+        let rule_decls: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
+        let mut rule_ids = Vec::new();
+        for r in &rule_decls {
+            rule_ids.push(self.declare_rule(r));
+        }
+        // 7. start
+        for d in &spec.decls {
+            if let Decl::Start(names) = d {
+                for n in names {
+                    self.declare_start(n);
+                }
+            }
+        }
+        if self.starts.is_empty() {
+            self.diags.push(Diagnostic::error(spec.name.span, "no start rule").note("declare one with `start <rule>`"));
+        }
+        // 8. Rule bodies and actions
+        for (r, id) in rule_decls.iter().zip(&rule_ids) {
+            if let Some(id) = id {
+                self.define_rule(r, *id);
+            }
+        }
+        // 9. Whole-grammar checks
+        if !self.diags.has_errors() {
+            self.grammar_checks();
+        }
+    }
+
+    fn add_builtin_types(&mut self) {
+        let fields = vec![
+            Field { name: "loc".into(), ty: Ty::Loc, span: Span::default() },
+            Field { name: "message".into(), ty: Ty::String, span: Span::default() },
+            Field { name: "expected".into(), ty: Ty::list(Ty::String), span: Span::default() },
+            Field { name: "found".into(), ty: Ty::String, span: Span::default() },
+        ];
+        self.syntax_error_type = self.types.add(TypeDecl {
+            name: SYNTAX_ERROR_TYPE.into(),
+            span: Span::default(),
+            kind: TypeKind::Record(fields),
+            ctor: SYNTAX_ERROR_TYPE.into(),
+            builtin: true,
+        });
+        self.types.record_ctors.insert(SYNTAX_ERROR_TYPE.into(), self.syntax_error_type);
+    }
+
+    // ---------- Types ----------
+
+    fn declare_type(&mut self, td: &ast::TypeDef) -> Option<TypeId> {
+        let name = &td.name.node;
+        if PRIMITIVE_TYPES.contains(&name.as_str()) || TYPE_CONSTRUCTORS.contains(&name.as_str()) || name == SYNTAX_ERROR_TYPE || name == "List" {
+            self.diags.error(td.name.span, format!("`{}` is a built-in type name and cannot be redefined", name));
+            return None;
+        }
+        if let Some(&prev) = self.types.by_name.get(name) {
+            let d = Diagnostic::error(td.name.span, format!("type `{}` is defined more than once", name))
+                .label(self.types.get(prev).span, "first defined here");
+            self.diags.push(d);
+            return None;
+        }
+        Some(self.types.add(TypeDecl { name: name.clone(), span: td.name.span, kind: TypeKind::Pending, ctor: String::new(), builtin: false }))
+    }
+
+    /// Check that a constructor name is new. Returns false (after reporting) if it is taken.
+    fn claim_ctor(&mut self, name: &ast::Name) -> bool {
+        let n = &name.node;
+        if BUILTIN_CTORS.contains(&n.as_str()) {
+            self.diags.error(name.span, format!("`{}` is a built-in constructor", n));
+            return false;
+        }
+        let prev = if let Some(&(pt, pi)) = self.types.ctors.get(n) {
+            Some(match &self.types.get(pt).kind {
+                TypeKind::Variant(v) if pi < v.len() => v[pi].span,
+                _ => self.types.get(pt).span,
+            })
+        } else {
+            self.types.record_ctors.get(n).map(|&t| self.types.get(t).span)
+        };
+        if let Some(prev) = prev {
+            let d = Diagnostic::error(name.span, format!("constructor `{}` is defined more than once", n))
+                .label(prev, "first defined here")
+                .note("constructor names must be unique in the whole specification");
+            self.diags.push(d);
+            return false;
+        }
+        true
+    }
+
+    fn define_type(&mut self, td: &ast::TypeDef, id: TypeId) {
+        // `data T = C { ... }`: a single constructor with named fields makes a record type
+        if let [c] = td.ctors.as_slice() {
+            if let CtorArgs::Record(fs) = &c.args {
+                if self.claim_ctor(&c.name) {
+                    self.types.record_ctors.insert(c.name.node.clone(), id);
+                }
+                let fields = self.resolve_fields(fs);
+                let d = &mut self.types.decls[id.0 as usize];
+                d.kind = TypeKind::Record(fields);
+                d.ctor = c.name.node.clone();
+                return;
+            }
+        }
+        let mut ctors = Vec::new();
+        for c in &td.ctors {
+            if !self.claim_ctor(&c.name) {
+                continue;
+            }
+            let payload = match &c.args {
+                CtorArgs::None => Payload::None,
+                CtorArgs::Tuple(ts) => Payload::Tuple(ts.iter().map(|t| self.resolve_type(t)).collect()),
+                CtorArgs::Record(fs) => Payload::Record(self.resolve_fields(fs)),
+            };
+            self.types.ctors.insert(c.name.node.clone(), (id, ctors.len()));
+            ctors.push(Ctor { name: c.name.node.clone(), span: c.name.span, payload });
+        }
+        self.types.decls[id.0 as usize].kind = TypeKind::Variant(ctors);
+    }
+
+    fn resolve_fields(&mut self, fs: &[ast::FieldDef]) -> Vec<Field> {
+        let mut out: Vec<Field> = Vec::new();
+        for f in fs {
+            if let Some(prev) = out.iter().find(|p| p.name == f.name.node) {
+                let d = Diagnostic::error(f.name.span, format!("field `{}` is defined more than once", f.name.node)).label(prev.span, "first defined here");
+                self.diags.push(d);
+                continue;
+            }
+            let ty = self.resolve_type(&f.ty);
+            out.push(Field { name: f.name.node.clone(), ty, span: f.name.span });
+        }
+        out
+    }
+
+    fn resolve_type(&mut self, t: &TypeExpr) -> Ty {
+        match &t.kind {
+            TypeExprKind::Name(n) => match n.as_str() {
+                "Int" => Ty::Int,
+                "Float" => Ty::Float,
+                "Bool" => Ty::Bool,
+                "String" => Ty::String,
+                "Loc" => Ty::Loc,
+                "Maybe" => {
+                    self.diags.error(t.span, "`Maybe` needs an element type, e.g. `Maybe Int`");
+                    Ty::Error
+                }
+                _ => match self.types.by_name.get(n) {
+                    Some(&id) => Ty::Named(id),
+                    None => {
+                        let mut d = Diagnostic::error(t.span, format!("unknown type `{}`", n));
+                        if n == "List" {
+                            d = d.note("list types are written `[T]`");
+                        } else if n == "Unit" {
+                            d = d.note("the unit type is written `()`");
+                        }
+                        self.diags.push(d);
+                        Ty::Error
+                    }
+                },
+            },
+            TypeExprKind::App(head, args) => {
+                let tys: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                match head.node.as_str() {
+                    "Maybe" if tys.len() == 1 => Ty::option(tys.into_iter().next().unwrap()),
+                    "Maybe" => {
+                        self.diags.error(t.span, "`Maybe` takes exactly one type argument");
+                        Ty::Error
+                    }
+                    other => {
+                        self.diags.error(head.span, format!("`{}` takes no type arguments (only `Maybe` does)", other));
+                        Ty::Error
+                    }
+                }
+            }
+            TypeExprKind::List(inner) => Ty::list(self.resolve_type(inner)),
+            TypeExprKind::Tuple(ts) if ts.is_empty() => Ty::Unit,
+            TypeExprKind::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.resolve_type(t)).collect()),
+        }
+    }
+
+    // ---------- extern ----------
+
+    fn declare_extern(&mut self, x: &ast::ExternDecl) {
+        let n = &x.name.node;
+        if Builtin::from_name(n).is_some() {
+            self.diags.error(x.name.span, format!("`{}` is a built-in function and cannot be redeclared", n));
+            return;
+        }
+        if let Some(prev) = self.externs.iter().find(|e| &e.name == n) {
+            let d = Diagnostic::error(x.name.span, format!("extern `{}` is declared more than once", n)).label(prev.span, "first declared here");
+            self.diags.push(d);
+            return;
+        }
+        let params = x.params.iter().map(|t| self.resolve_type(t)).collect();
+        let ret = self.resolve_type(&x.ret);
+        self.externs.push(ExternInfo { name: n.clone(), params, ret, span: x.name.span });
+    }
+
+    // ---------- Tokens ----------
+
+    fn parse_regex(&mut self, src: &str, span: Span) -> Option<Re> {
+        match lexgen::regex::parse(src) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                // Offset by the leading `/`
+                let sp = span.sub(1 + e.lo, 1 + e.hi.max(e.lo + 1));
+                self.diags.error(sp, format!("invalid regex: {}", e.msg));
+                None
+            }
+        }
+    }
+
+    fn declare_token(&mut self, t: &ast::TokenDecl) {
+        let idx = self.tokens.len();
+        if let Some(n) = &t.name {
+            if let Some(&prev) = self.token_by_name.get(&n.node) {
+                let d = Diagnostic::error(n.span, format!("token `{}` is declared more than once", n.node)).label(self.tokens[prev].span, "first declared here");
+                self.diags.push(d);
+                return;
+            }
+        }
+        if let Some(l) = &t.literal {
+            if l.node.is_empty() {
+                self.diags.error(l.span, "a token literal must not be empty");
+                return;
+            }
+            if let Some(&prev) = self.token_by_lit.get(&l.node) {
+                let d = Diagnostic::error(l.span, format!("token literal {:?} is declared more than once", l.node)).label(self.tokens[prev].span, "first declared here");
+                self.diags.push(d);
+                return;
+            }
+        }
+        // Pattern
+        let (pattern, is_lit) = match &t.pattern {
+            None => (None, false),
+            Some(p) => match &p.node {
+                PatternSrc::Literal(s) => {
+                    if s.is_empty() {
+                        self.diags.error(p.span, "a token literal must not be empty");
+                    }
+                    (Some(Re::literal(s)), true)
+                }
+                PatternSrc::Regex(r) => (self.parse_regex(r, p.span), false),
+            },
+        };
+        // Value type and conversion
+        let (ty, has_value) = match &t.ty {
+            Some(te) => (self.resolve_type(te), true),
+            None => (Ty::Unit, false),
+        };
+        let convert = self.token_convert(t, &ty, has_value, pattern.is_some() || t.pattern.is_some());
+
+        if let Some(n) = &t.name {
+            self.token_by_name.insert(n.node.clone(), idx);
+        }
+        if let Some(l) = &t.literal {
+            self.token_by_lit.insert(l.node.clone(), idx);
+        }
+        // Make `token PLUS = "+"` also resolvable by its literal
+        if let (None, Some(p)) = (&t.literal, &t.pattern) {
+            if let PatternSrc::Literal(s) = &p.node {
+                if let Some(&prev) = self.token_by_lit.get(s) {
+                    let d = Diagnostic::error(p.span, format!("token literal {:?} is declared more than once", s)).label(self.tokens[prev].span, "first declared here");
+                    self.diags.push(d);
+                } else {
+                    self.token_by_lit.insert(s.clone(), idx);
+                }
+            }
+        }
+        let literal = t.literal.as_ref().map(|l| l.node.clone()).or_else(|| match &t.pattern {
+            Some(p) => match &p.node {
+                PatternSrc::Literal(s) => Some(s.clone()),
+                _ => None,
+            },
+            None => None,
+        });
+        let has_pattern = pattern.is_some();
+        self.tokens.push(TokenInfo {
+            name: t.name.as_ref().map(|n| n.node.clone()),
+            literal,
+            ty,
+            has_value,
+            pattern,
+            pattern_is_literal: is_lit,
+            convert,
+            span: t.span,
+        });
+        if has_pattern {
+            self.lex_order.push(LexTarget::Token(idx));
+        }
+    }
+
+    fn token_convert(&mut self, t: &ast::TokenDecl, ty: &Ty, has_value: bool, has_pattern: bool) -> Option<Convert> {
+        if let Some(f) = &t.convert {
+            if !has_value {
+                self.diags.error(f.span, "this token has no type, so there is no value to convert; add `:: Type`");
+                return None;
+            }
+            let ok_sig = |params: &[Ty], ret: &Ty| params == [Ty::String] && ret == ty;
+            if let Some(b) = Builtin::from_name(&f.node) {
+                let mut u = Unifier::default();
+                let (p, r) = b.signature(&mut u);
+                if ok_sig(&p, &r) {
+                    return Some(Convert::Builtin(b));
+                }
+            } else if let Some(i) = self.externs.iter().position(|x| x.name == f.node) {
+                let x = &self.externs[i];
+                if ok_sig(&x.params, &x.ret) {
+                    return Some(Convert::Extern(i));
+                }
+            } else {
+                self.diags.push(Diagnostic::error(f.span, format!("unknown function `{}`", f.node)).note("declare it with `extern name :: String -> Type`"));
+                return None;
+            }
+            let want = format!("String -> {}", self.types.show(ty));
+            self.diags.error(f.span, format!("conversion function `{}` must have type `{}`", f.node, want));
+            return None;
+        }
+        if !has_value || !has_pattern || ty.is_error() {
+            return None;
+        }
+        match ty {
+            Ty::String => Some(Convert::Identity),
+            Ty::Int => Some(Convert::Builtin(Builtin::IntOfString)),
+            Ty::Float => Some(Convert::Builtin(Builtin::FloatOfString)),
+            _ => {
+                let span = t.ty.as_ref().map(|t| t.span).unwrap_or(t.span);
+                let d = Diagnostic::error(span, format!("no default conversion from the matched text to `{}`", self.types.show(ty)))
+                    .note(format!("add `=> f` after the pattern, with `extern f :: String -> {}`", self.types.show(ty)));
+                self.diags.push(d);
+                None
+            }
+        }
+    }
+
+    fn lookup_token(&mut self, r: &SymRef) -> Option<usize> {
+        match r {
+            SymRef::Name(n) => self.token_by_name.get(&n.node).copied(),
+            SymRef::Literal(l) => self.token_by_lit.get(&l.node).copied(),
+        }
+    }
+
+    // ---------- Precedence ----------
+
+    fn declare_prec(&mut self, assoc: Assoc, syms: &[SymRef], span: Span) {
+        let level = self.precs.len();
+        let mut out = Vec::new();
+        for s in syms {
+            let (key, ps) = match self.lookup_token(s) {
+                Some(t) => (PrecKey::Token(t), PrecSym::Token(t)),
+                None => match s {
+                    SymRef::Name(n) => (PrecKey::Pseudo(n.node.clone()), PrecSym::Pseudo(n.node.clone())),
+                    SymRef::Literal(l) => {
+                        self.diags.push(
+                            Diagnostic::error(l.span, format!("{:?} is not a declared token", l.node)).note(format!("declare it with `token {:?}`", l.node)),
+                        );
+                        continue;
+                    }
+                },
+            };
+            if let Some(&(_, prev)) = self.prec_of.get(&key) {
+                let d = Diagnostic::error(s.span(), format!("precedence of `{}` is declared more than once", s.display())).label(prev, "first declared here");
+                self.diags.push(d);
+                continue;
+            }
+            self.prec_of.insert(key, (level, s.span()));
+            out.push(ps);
+        }
+        self.precs.push(PrecLevel { assoc, syms: out, span });
+    }
+
+    // ---------- Rules ----------
+
+    fn declare_rule(&mut self, r: &ast::RuleDecl) -> Option<usize> {
+        let n = &r.name.node;
+        if Macro::from_name(n).is_some() {
+            self.diags.error(r.name.span, format!("`{}` is a built-in parameterized rule and cannot be redefined", n));
+            return None;
+        }
+        if let Some(&prev) = self.rule_by_name.get(n) {
+            let d = Diagnostic::error(r.name.span, format!("rule `{}` is defined more than once", n)).label(self.rules[prev].span, "first defined here");
+            self.diags.push(d);
+            return None;
+        }
+        let ty = self.resolve_type(&r.ty);
+        let id = self.rules.len();
+        self.rule_by_name.insert(n.clone(), id);
+        self.rules.push(RuleInfo { name: n.clone(), inline: r.inline, ty, alts: vec![], span: r.name.span });
+        Some(id)
+    }
+
+    fn declare_start(&mut self, n: &ast::Name) {
+        match self.rule_by_name.get(&n.node) {
+            None => self.diags.error(n.span, format!("unknown rule `{}`", n.node)),
+            Some(&id) => {
+                if self.rules[id].inline {
+                    self.diags.error(n.span, format!("`%inline` rule `{}` cannot be a start rule", n.node));
+                } else if self.starts.contains(&id) {
+                    self.diags.warning(n.span, format!("`{}` is already a start rule", n.node));
+                } else {
+                    self.starts.push(id);
+                }
+            }
+        }
+    }
+
+    /// Resolve a symbol and return the type of its value.
+    fn resolve_symbol(&mut self, s: &ast::Symbol) -> Option<(Sym, Ty)> {
+        match &s.kind {
+            SymbolKind::Terminal(n) => match self.token_by_name.get(n) {
+                Some(&t) => Some((Sym::Token(t), self.tokens[t].ty.clone())),
+                None => {
+                    let mut d = Diagnostic::error(s.span, format!("unknown token `{}`", n));
+                    if self.types.ctors.contains_key(n) {
+                        d = d.note(format!("`{}` is a constructor; constructors belong in actions `{{ ... }}`", n));
+                    } else {
+                        d = d.note(format!("declare it with `token {}`", n));
+                    }
+                    self.diags.push(d);
+                    None
+                }
+            },
+            SymbolKind::Literal(l) => match self.token_by_lit.get(l) {
+                Some(&t) => Some((Sym::Token(t), self.tokens[t].ty.clone())),
+                None => {
+                    self.diags.push(Diagnostic::error(s.span, format!("{:?} is not a declared token", l)).note(format!("declare it with `token {:?}`", l)));
+                    None
+                }
+            },
+            SymbolKind::Nonterminal(n) => match self.rule_by_name.get(n) {
+                Some(&r) => Some((Sym::Rule(r), self.rules[r].ty.clone())),
+                None => {
+                    let mut d = Diagnostic::error(s.span, format!("unknown rule `{}`", n));
+                    if Macro::from_name(n).is_some() {
+                        d = d.note(format!("`{}` is a parameterized rule; apply it like `{}(x)`", n, n));
+                    }
+                    self.diags.push(d);
+                    None
+                }
+            },
+            SymbolKind::Error => Some((Sym::Error, Ty::Named(self.syntax_error_type))),
+            SymbolKind::Apply(name, args) => {
+                let Some(m) = Macro::from_name(&name.node) else {
+                    let msg = if self.rule_by_name.contains_key(&name.node) {
+                        format!("rule `{}` takes no parameters", name.node)
+                    } else {
+                        format!("unknown parameterized rule `{}`; user-defined parameterized rules are not supported yet", name.node)
+                    };
+                    self.diags.error(name.span, msg);
+                    return None;
+                };
+                if args.len() != m.arity() {
+                    self.diags.error(s.span, format!("`{}` takes {} argument(s), but {} were given", m.name(), m.arity(), args.len()));
+                    return None;
+                }
+                let mut rs = Vec::new();
+                let mut tys = Vec::new();
+                for a in args {
+                    let (r, t) = self.resolve_symbol(a)?;
+                    rs.push(r);
+                    tys.push(t);
+                }
+                let elem = tys.last().unwrap().clone();
+                let ty = match m {
+                    Macro::Option => Ty::option(elem),
+                    _ => Ty::list(elem),
+                };
+                Some((Sym::Apply(m, rs), ty))
+            }
+        }
+    }
+
+    fn define_rule(&mut self, r: &ast::RuleDecl, id: usize) {
+        let rule_ty = self.rules[id].ty.clone();
+        let mut alts = Vec::new();
+        for alt in &r.alts {
+            let mut items = Vec::new();
+            let mut ok = true;
+            let mut seen: HashMap<&str, Span> = HashMap::new();
+            for it in &alt.items {
+                if let Some(b) = &it.binder {
+                    if let Some(prev) = seen.get(b.node.as_str()) {
+                        let d = Diagnostic::error(b.span, format!("`{}` is bound more than once in this alternative", b.node)).label(*prev, "first bound here");
+                        self.diags.push(d);
+                        ok = false;
+                    }
+                    seen.insert(b.node.as_str(), b.span);
+                }
+                match self.resolve_symbol(&it.sym) {
+                    Some((sym, ty)) => {
+                        if let (Some(b), Sym::Token(t)) = (&it.binder, &sym) {
+                            if !self.tokens[*t].has_value {
+                                let d = Diagnostic::warning(b.span, format!("token `{}` carries no value; `{}` is always `()`", self.tokens[*t].display(), b.node))
+                                    .note("give the token a type, e.g. `token NAME :: String = /.../`");
+                                self.diags.push(d);
+                            }
+                        }
+                        items.push(ItemInfo { binder: it.binder.as_ref().map(|b| b.node.clone()), sym, ty, span: it.span })
+                    }
+                    None => ok = false,
+                }
+            }
+            let prec = alt.prec.as_ref().and_then(|p| {
+                let key = match self.lookup_token(p) {
+                    Some(t) => PrecKey::Token(t),
+                    None => match p {
+                        SymRef::Name(n) => PrecKey::Pseudo(n.node.clone()),
+                        SymRef::Literal(_) => PrecKey::Pseudo(String::new()),
+                    },
+                };
+                if !self.prec_of.contains_key(&key) {
+                    self.diags.push(
+                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it with `%left`, `%right` or `%nonassoc`"),
+                    );
+                    return None;
+                }
+                Some(match key {
+                    PrecKey::Token(t) => PrecSym::Token(t),
+                    PrecKey::Pseudo(s) => PrecSym::Pseudo(s),
+                })
+            });
+            if !ok {
+                continue;
+            }
+            let slots: Vec<(Option<String>, Ty)> = items.iter().map(|i| (i.binder.clone(), i.ty.clone())).collect();
+            let action = {
+                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags);
+                ck.check_action(&alt.action, &rule_ty, &slots)
+            };
+            // Warn about unused bindings (except `_x`)
+            for it in &alt.items {
+                if let Some(b) = &it.binder {
+                    if !b.node.starts_with('_') && !uses_var(&alt.action, &b.node) {
+                        self.diags.warning(b.span, format!("`{}` is bound but never used", b.node));
+                    }
+                }
+            }
+            alts.push(AltInfo { items, prec, action, span: alt.span });
+        }
+        self.rules[id].alts = alts;
+    }
+
+    // ---------- Whole grammar ----------
+
+    fn grammar_checks(&mut self) {
+        let n = self.rules.len();
+        fn visit_syms(s: &Sym, f: &mut dyn FnMut(&Sym)) {
+            f(s);
+            if let Sym::Apply(_, args) = s {
+                for a in args {
+                    visit_syms(a, f);
+                }
+            }
+        }
+
+        // %inline recursion
+        let mut cyclic_inline = vec![false; n];
+        for r in 0..n {
+            if !self.rules[r].inline {
+                continue;
+            }
+            let mut stack = vec![r];
+            let mut seen = HashSet::new();
+            let mut cyclic = false;
+            while let Some(x) = stack.pop() {
+                for alt in &self.rules[x].alts {
+                    for it in &alt.items {
+                        visit_syms(&it.sym, &mut |s| {
+                            if let Sym::Rule(y) = s {
+                                if *y == r {
+                                    cyclic = true;
+                                }
+                                if self.rules[*y].inline && seen.insert(*y) {
+                                    stack.push(*y);
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+            if cyclic {
+                cyclic_inline[r] = true;
+                let sp = self.rules[r].span;
+                self.diags.error(sp, format!("`%inline` rule `{}` is recursive and cannot be expanded", self.rules[r].name));
+            }
+        }
+
+        // Productivity (whether a finite terminal string can be derived)
+        let mut productive = vec![false; n];
+        fn sym_productive(s: &Sym, p: &[bool]) -> bool {
+            match s {
+                Sym::Token(_) | Sym::Error => true,
+                Sym::Rule(r) => p[*r],
+                Sym::Apply(m, args) => m.nullable() || args.iter().all(|a| sym_productive(a, p)),
+            }
+        }
+        loop {
+            let mut changed = false;
+            for r in 0..n {
+                if !productive[r] && self.rules[r].alts.iter().any(|a| a.items.iter().all(|i| sym_productive(&i.sym, &productive))) {
+                    productive[r] = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        for r in 0..n {
+            if !productive[r] && !cyclic_inline[r] {
+                let sp = self.rules[r].span;
+                self.diags.push(
+                    Diagnostic::error(sp, format!("rule `{}` can never derive a finite input", self.rules[r].name))
+                        .note("every alternative refers to itself (directly or indirectly) without a base case"),
+                );
+            }
+        }
+
+        // Reachability and unused tokens
+        let mut reachable = vec![false; n];
+        let mut used_tokens = vec![false; self.tokens.len()];
+        let mut stack: Vec<usize> = self.starts.clone();
+        for &s in &self.starts {
+            reachable[s] = true;
+        }
+        while let Some(r) = stack.pop() {
+            for alt in &self.rules[r].alts {
+                for it in &alt.items {
+                    visit_syms(&it.sym, &mut |s| match s {
+                        Sym::Rule(y) if !reachable[*y] => {
+                            reachable[*y] = true;
+                            stack.push(*y);
+                        }
+                        Sym::Token(t) => used_tokens[*t] = true,
+                        _ => {}
+                    });
+                }
+            }
+        }
+        for r in 0..n {
+            if !reachable[r] {
+                let sp = self.rules[r].span;
+                self.diags.warning(sp, format!("rule `{}` is not reachable from any start rule", self.rules[r].name));
+            }
+        }
+        for (i, t) in self.tokens.iter().enumerate() {
+            if !used_tokens[i] {
+                self.diags.warning(t.span, format!("token `{}` is never used in the grammar", t.display()));
+            }
+        }
+
+        // Unused precedence names
+        let mut used_pseudo = HashSet::new();
+        for r in &self.rules {
+            for a in &r.alts {
+                if let Some(PrecSym::Pseudo(p)) = &a.prec {
+                    used_pseudo.insert(p.clone());
+                }
+            }
+        }
+        for (key, (_, sp)) in &self.prec_of {
+            if let PrecKey::Pseudo(p) = key {
+                if !used_pseudo.contains(p) {
+                    self.diags.push(
+                        Diagnostic::warning(*sp, format!("`{}` is neither a token nor used by any `%prec`", p)).note("is it a misspelled token name?"),
+                    );
+                }
+            }
+        }
+    }
+
+    // ---------- Lexer DFA ----------
+
+    fn build_lexer(&mut self) -> Option<LexerInfo> {
+        if self.lex_order.is_empty() || self.diags.has_errors() {
+            return None;
+        }
+        let mut specs = Vec::new();
+        let mut targets = Vec::new();
+        for (i, t) in self.lex_order.iter().enumerate() {
+            let (re, span, is_lit) = match *t {
+                LexTarget::Token(k) => (self.tokens[k].pattern.clone().unwrap(), self.tokens[k].span, self.tokens[k].pattern_is_literal),
+                LexTarget::Skip(k) => (self.skips[k].re.clone(), self.skips[k].span, false),
+            };
+            if re.nullable() {
+                self.diags.error(span, "this pattern matches the empty string; the lexer would loop forever");
+                continue;
+            }
+            // On equal-length matches: literals first, then declaration order
+            specs.push(PatternSpec { re, priority: if is_lit { 0 } else { 1 }, id: i });
+            targets.push(*t);
+        }
+        if self.diags.has_errors() {
+            return None;
+        }
+        let b = lexgen::build(&specs);
+        let desc = |s: &Self, t: LexTarget| match t {
+            LexTarget::Token(k) => (format!("token `{}`", s.tokens[k].display()), s.tokens[k].span),
+            LexTarget::Skip(k) => ("this `skip` pattern".to_string(), s.skips[k].span),
+        };
+        for (loser, winner) in b.shadowed {
+            let (ln, ls) = desc(self, targets[loser]);
+            let (wn, ws) = desc(self, targets[winner]);
+            let msg = match targets[loser] {
+                LexTarget::Token(_) => format!("{} can never be produced by the lexer", ln),
+                LexTarget::Skip(_) => format!("{} never takes effect", ln),
+            };
+            let d = Diagnostic::warning(ls, msg)
+                .label(ws, format!("every input it matches is taken by {}, which has higher priority", wn))
+                .note("for the same match length, literal tokens win, then the token declared first");
+            self.diags.push(d);
+        }
+        // Tokens without a pattern are never produced by the generated lexer
+        for t in &self.tokens {
+            if t.pattern.is_none() {
+                let d = Diagnostic::warning(t.span, format!("token `{}` has no pattern, so the generated lexer never produces it", t.display()))
+                    .note("this is fine only if you feed tokens from an external lexer");
+                self.diags.push(d);
+            }
+        }
+        Some(LexerInfo { dfa: b.dfa, targets })
+    }
+}
+
+/// Whether variable `x` is used in the expression (approximation that ignores shadowing).
+fn uses_var(e: &ast::Expr, x: &str) -> bool {
+    use ast::ExprKind as K;
+    match &e.kind {
+        K::Var(v) => v == x,
+        K::Loc(Some(n)) => n.node == x,
+        K::Int(_) | K::Float(_) | K::Str(_) | K::Unit | K::Loc(None) => false,
+        K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
+        K::Field(e, _) | K::Not(e) | K::Error(e) => uses_var(e, x),
+        K::Ctor(_, es) | K::Tuple(es) | K::List(es) | K::Call(_, es) => es.iter().any(|e| uses_var(e, x)),
+        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, a, b) => uses_var(a, x) || uses_var(b, x),
+        K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
+        K::Case(s, arms) => uses_var(s, x) || arms.iter().any(|(_, e)| uses_var(e, x)),
+    }
+}

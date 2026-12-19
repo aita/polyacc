@@ -1,0 +1,13 @@
+grammar G
+data T = A | B T
+token X
+token Y
+token V :: String
+%left X
+%right UMINUS UNUSEDPREC
+start s
+start s
+rule s :: T = | X { A } | l=loop { l } | r=rec_inline { r } | v=V X { A }
+rule loop :: T = | l=loop { B l }
+rule orphan :: T = | X v=X { A }
+%inline rule rec_inline :: T = | r=rec_inline { r }

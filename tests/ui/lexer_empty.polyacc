@@ -1,0 +1,7 @@
+grammar G
+data T = T
+token EMPTY = /a*/
+token OK = /b/
+skip /\s*/
+start s
+rule s :: T = | EMPTY OK { T }

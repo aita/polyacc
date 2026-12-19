@@ -1,0 +1,90 @@
+"""Runtime tests for the parser generated from calc.polyacc (parsing and the checkpoint API)."""
+import calc
+from calc import (AboutToReduce, Accepted, HandlingError, InputNeeded, ParseError, Rejected, Shifting, TokenKind, to_sexp)
+
+
+def e(src: str) -> str:
+    return to_sexp(calc.parse_program(src).main)
+
+
+# Precedence and associativity
+assert e("1 - 2 - 3") == "(Binop :op Sub :lhs (Binop :op Sub :lhs (Num 1) :rhs (Num 2)) :rhs (Num 3))"
+assert e("1 + 2 * 3") == "(Binop :op Add :lhs (Num 1) :rhs (Binop :op Mul :lhs (Num 2) :rhs (Num 3)))"
+assert e("-1 * 2") == "(Binop :op Mul :lhs (Neg (Num 1)) :rhs (Num 2))"
+assert e("(1 + 2) * 3") == "(Binop :op Mul :lhs (Binop :op Add :lhs (Num 1) :rhs (Num 2)) :rhs (Num 3))"
+# Dangling else binds to the inner if
+assert e("if a then if b then c else d") == '(If (Var "a") (If (Var "b") (Var "c") (Some (Var "d"))) None)'
+# let body extends as far right as possible
+assert e("let x = 1 in x + 1") == '(Let :name "x" :value (Num 1) :body (Binop :op Add :lhs (Var "x") :rhs (Num 1)))'
+assert e("f()") == '(Call :fn "f" :args [])'
+assert e("f(1, g(2))") == '(Call :fn "f" :args [(Num 1) (Call :fn "g" :args [(Num 2)])])'
+# Keywords and identifiers
+assert e("letx") == '(Var "letx")'
+p = calc.parse_program("def f(a, b) = a;\ndef g() = 1;\n0")
+assert [d.name for d in p.defs] == ["f", "g"] and list(p.defs[0].params) == ["a", "b"]
+assert str(p.defs[1].loc) == "2:1-2:13"
+
+# Tokens
+toks = list(calc.tokenize("let x = 12"))
+assert [t.kind for t in toks] == [TokenKind.LET, TokenKind.IDENT, TokenKind.EQ, TokenKind.NUM, TokenKind.EOF]
+assert toks[3].value == 12 and toks[1].value == "x"
+
+# Parsing from an external token stream
+toks2 = list(calc.tokenize("let x = 12 in x"))
+assert to_sexp(calc.parse_program_tokens(toks2).main) == '(Let :name "x" :value (Num 12) :body (Var "x"))'
+
+
+# Errors
+try:
+    calc.parse_program("1 +")
+    raise AssertionError()
+except ParseError as ex:
+    assert ex.found == "end of input" and "NUM" in ex.expected
+
+# Checkpoint API
+cp: calc.Checkpoint = calc.start_program()
+assert isinstance(cp, InputNeeded)
+it = iter(calc.tokenize("1 + 2"))
+seen = set()
+saved = None
+while True:
+    seen.add(type(cp).__name__)
+    if isinstance(cp, InputNeeded):
+        tok = next(it)
+        if tok.kind == TokenKind.PLUS:
+            saved = cp
+            assert cp.env.acceptable(TokenKind.STAR) and not cp.env.acceptable(TokenKind.NUM)
+        cp = cp.offer(tok)
+    elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
+        cp = cp.resume()
+    elif isinstance(cp, Accepted):
+        break
+    else:
+        raise AssertionError(cp)
+assert {"InputNeeded", "Shifting", "AboutToReduce", "Accepted"} <= seen
+assert isinstance(cp, Accepted)
+assert to_sexp(cp.value) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"
+
+# A saved checkpoint can be resumed with a different continuation (persistence)
+assert saved is not None
+
+
+def drive(cp: calc.Checkpoint, src: str) -> calc.Checkpoint:
+    toks = iter(calc.tokenize(src))
+    while not isinstance(cp, (Accepted, Rejected)):
+        if isinstance(cp, InputNeeded):
+            cp = cp.offer(next(toks))
+        elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
+            cp = cp.resume()
+    return cp
+
+
+r1 = drive(saved, "* 3")
+r2 = drive(saved, "- 4")
+assert isinstance(r1, Accepted) and isinstance(r2, Accepted)
+assert to_sexp(r1.value) == "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}", to_sexp(r1.value)
+assert to_sexp(r2.value) == "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}"
+r3 = drive(saved, ")")
+assert isinstance(r3, Rejected) and r3.error.found == '")"'
+assert saved.env.expected_tokens()[0] == "end of input"
+print("calc: ok")

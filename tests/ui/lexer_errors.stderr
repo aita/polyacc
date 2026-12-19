@@ -1,0 +1,9 @@
+lexer_errors.polyacc:3:15: error: invalid regex: invalid range: start is greater than end
+lexer_errors.polyacc:4:15: error: invalid regex: unclosed `(`
+lexer_errors.polyacc:5:16: error: invalid regex: invalid repetition: 3 > 1
+lexer_errors.polyacc:6:16: error: invalid regex: unknown escape `\q`
+lexer_errors.polyacc:7:16: error: no default conversion from the matched text to `T`
+  note: add `=> f` after the pattern, with `extern f :: String -> T`
+lexer_errors.polyacc:8:33: error: conversion function `to_num` must have type `String -> Int`
+lexer_errors.polyacc:9:22: error: this token has no type, so there is no value to convert; add `:: Type`
+lexer_errors.polyacc:10:7: error: a token literal must not be empty

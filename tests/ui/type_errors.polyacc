@@ -1,0 +1,33 @@
+grammar G
+data Expr
+  = Num Int
+  | Add Expr Expr
+  | Named { name :: String, value :: Expr }
+data Pair = Pair { left :: Expr, right :: Expr }
+
+token NUM :: Int = /[0-9]+/
+token ID :: String = /[a-z]+/
+token "+"
+
+start e
+rule e :: Expr =
+  | n=NUM                 { n }
+  | x=ID                  { Num x }
+  | a=e "+" b=e           { Add a }
+  | a=e "+" b=e "+" c=e   { Add a b c }
+  | x=ID n=NUM            { Named { name = x } }
+  | x=ID ID ID            { Named { name = x, value = Num 1, extra = 2 } }
+  | y=ID ID NUM           { Foo y }
+  | ID NUM NUM            { z }
+  | ID ID NUM NUM         { frob 1 }
+  | p=pairs               { p.left }
+  | p=pairs NUM           { p.middle }
+  | x=ID "+"              { Num (x ++ 1) }
+  | x=ID "+" "+"          { error 42 }
+  | n=NUM "+"             { Add { left = Num n } }
+  | n=NUM "+" "+"         { Num { } }
+  | NUM ID                { Num n.value }
+
+rule pairs :: Pair =
+  | a=e b=e               { Pair { left = a, right = b } }
+  | a=e "+" "+" b=e       { Pair a }

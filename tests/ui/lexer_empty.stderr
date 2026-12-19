@@ -1,0 +1,2 @@
+lexer_empty.polyacc:3:7: error: this pattern matches the empty string; the lexer would loop forever
+lexer_empty.polyacc:5:6: error: this pattern matches the empty string; the lexer would loop forever

@@ -1,0 +1,2 @@
+def sq(x) = x * x;   # square
+let y = 12 in if y then sq(y) else -letx $ 3
