@@ -53,3 +53,12 @@ fn python_recover() {
     }
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py");
 }
+
+#[test]
+fn python_c11() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c11.polyacc"), "test_c11.py");
+}

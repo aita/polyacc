@@ -29,6 +29,8 @@ const RESERVED_TYPES: &[&str] = &[
     "Drop", "Fn", "FnMut", "FnOnce", "Default", "Iterator", "Eq", "PartialEq", "Ord", "PartialOrd", "ToString", "Into", "From",
     "Pos", "Loc", "List", "SyntaxError", "ParseResult", "Value", "Token", "ActionError", "Element", "Item", "Env", "HandlingError",
     "Checkpoint", "Externs", "NoExterns", "Sexp", "Debug", "Display",
+    // Internal names of the runtime
+    "TyActionFn", "TyBuilder", "TyConvertFn", "TyErrList", "TyFrame", "TyLexTables", "TyParseTables", "TyResult",
 ];
 
 /// Value-level names locals must avoid.
@@ -108,7 +110,7 @@ impl Names {
         let mut taken: HashSet<String> = RESERVED_TYPES.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
         let mut claim = |base: String| {
             let mut cand = if base.is_empty() { "T".to_string() } else { base };
-            while taken.contains(&cand) || cand.starts_with("Ty") {
+            while taken.contains(&cand) {
                 cand.push('_');
             }
             taken.insert(cand.clone());
