@@ -1,0 +1,26 @@
+type_errors.polyacc:14:29: error: type mismatch: expected `Expr`, found `Int`
+type_errors.polyacc:15:33: error: type mismatch: expected `Int`, found `String`
+type_errors.polyacc:16:13: warning: `b` is bound but never used
+type_errors.polyacc:16:29: error: constructor `Add` expects 2 argument(s), but 1 were given
+type_errors.polyacc:17:29: error: constructor `Add` expects 2 argument(s), but 3 were given
+type_errors.polyacc:18:10: warning: `n` is bound but never used
+type_errors.polyacc:18:29: error: missing field(s) for `Named`: value
+type_errors.polyacc:19:62: error: `Named` has no field `extra`
+type_errors.polyacc:20:29: error: unknown constructor `Foo`
+type_errors.polyacc:21:29: error: unbound variable `z`
+  note: values of right-hand side symbols must be named, e.g. `x=expr`
+type_errors.polyacc:22:29: error: unknown function `frob`
+  note: declare it with `extern name :: Arg -> Result`
+type_errors.polyacc:24:31: error: record type `Pair` has no field `middle`
+type_errors.polyacc:25:33: error: type mismatch: expected `Int`, found `String`
+type_errors.polyacc:25:39: error: type mismatch: expected `String`, found `Int`
+type_errors.polyacc:26:5: warning: `x` is bound but never used
+type_errors.polyacc:26:35: error: type mismatch: expected `String`, found `Int`
+type_errors.polyacc:27:29: error: constructor `Add` has no named fields; pass its arguments positionally, `Add a b`
+type_errors.polyacc:28:5: warning: `n` is bound but never used
+type_errors.polyacc:28:29: error: constructor `Num` has no named fields; pass its arguments positionally, `Num a`
+type_errors.polyacc:29:33: error: unbound variable `n`
+  note: values of right-hand side symbols must be named, e.g. `x=expr`
+type_errors.polyacc:29:35: error: no record type has a field `value`
+type_errors.polyacc:33:17: warning: `b` is bound but never used
+type_errors.polyacc:33:29: error: constructor `Pair` expects 2 argument(s), but 1 were given

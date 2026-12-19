@@ -1,0 +1,18 @@
+grammar G
+data T = A | B
+data T = C
+data U = A | Just | Foo
+data Maybe = X
+data R = R { f :: Int, f :: String, g :: Unknown, h :: Maybe [Int], i :: Int Foo, j :: List, k :: Maybe }
+data Q = R | Q { a :: Int }
+token T
+token T
+token "+"
+token PLUS "+"
+extern reverse :: Int -> Int
+extern f :: Int -> Int
+extern f :: Int -> Int
+rule s :: T = | x=T x=T { A }
+rule s :: T = | T { B }
+rule list :: T = | T { A }
+start s nope

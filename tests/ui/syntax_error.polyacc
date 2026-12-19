@@ -1,0 +1,15 @@
+grammar G
+data T = A | B
+rule r :: T =
+  | "x" { A
+token "x"
+rule s :: T = | { B } | C D }
+data U = | Int
+start s
+rule params(x) :: T = | X { A }
+token "if" = /if/
+rule e :: T = | { $pos }
+rule f :: T = | { case A of A -> B }
+data V = V int
+rule g :: T = | { if A == B == A then A else B }
+rule h :: T = | { (case A of { _ -> B }) A }

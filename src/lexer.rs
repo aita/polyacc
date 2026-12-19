@@ -1,0 +1,424 @@
+//! Lexer for `.polyacc` spec files.
+
+use crate::diag::Diagnostics;
+use crate::span::Span;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kw {
+    Grammar,
+    Data,
+    Token,
+    Skip,
+    Start,
+    Rule,
+    Extern,
+    Let,
+    In,
+    Case,
+    Of,
+    If,
+    Then,
+    Else,
+    Error,
+    Not,
+}
+
+impl Kw {
+    fn from_str(s: &str) -> Option<Kw> {
+        Some(match s {
+            "grammar" => Kw::Grammar,
+            "data" => Kw::Data,
+            "token" => Kw::Token,
+            "skip" => Kw::Skip,
+            "start" => Kw::Start,
+            "rule" => Kw::Rule,
+            "extern" => Kw::Extern,
+            "let" => Kw::Let,
+            "in" => Kw::In,
+            "case" => Kw::Case,
+            "of" => Kw::Of,
+            "if" => Kw::If,
+            "then" => Kw::Then,
+            "else" => Kw::Else,
+            "error" => Kw::Error,
+            "not" => Kw::Not,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tok {
+    LIdent(String),
+    UIdent(String),
+    /// String literal with escapes resolved.
+    Str(String),
+    /// Contents of `/.../`, kept verbatim with escapes unresolved (the regex parser interprets them).
+    Regex(String),
+    Int(i64),
+    Float(f64),
+    Kw(Kw),
+    /// `%left` etc. Holds just the name.
+    Directive(String),
+    /// `$loc` etc. Holds just the name.
+    Dollar(String),
+    Underscore,
+    Bar,
+    Eq,
+    EqEq,
+    NotEq,
+    AndAnd,
+    OrOr,
+    Colon,
+    ColonColon,
+    Semi,
+    Comma,
+    Dot,
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    LBracket,
+    RBracket,
+    PlusPlus,
+    At,
+    Arrow,
+    FatArrow,
+    Eof,
+}
+
+impl Tok {
+    pub fn describe(&self) -> String {
+        match self {
+            Tok::LIdent(s) | Tok::UIdent(s) => format!("identifier `{}`", s),
+            Tok::Str(s) => format!("string {:?}", s),
+            Tok::Regex(s) => format!("regex /{}/", s),
+            Tok::Int(n) => format!("integer `{}`", n),
+            Tok::Float(f) => format!("float `{}`", f),
+            Tok::Kw(k) => format!("keyword `{}`", format!("{:?}", k).to_lowercase()),
+            Tok::Directive(d) => format!("`%{}`", d),
+            Tok::Dollar(d) => format!("`${}`", d),
+            Tok::Eof => "end of file".to_string(),
+            other => format!("`{}`", punct_str(other)),
+        }
+    }
+}
+
+fn punct_str(t: &Tok) -> &'static str {
+    match t {
+        Tok::Underscore => "_",
+        Tok::Bar => "|",
+        Tok::Eq => "=",
+        Tok::EqEq => "==",
+        Tok::NotEq => "/=",
+        Tok::AndAnd => "&&",
+        Tok::OrOr => "||",
+        Tok::Colon => ":",
+        Tok::ColonColon => "::",
+        Tok::Semi => ";",
+        Tok::Comma => ",",
+        Tok::Dot => ".",
+        Tok::LParen => "(",
+        Tok::RParen => ")",
+        Tok::LBrace => "{",
+        Tok::RBrace => "}",
+        Tok::LBracket => "[",
+        Tok::RBracket => "]",
+        Tok::PlusPlus => "++",
+        Tok::At => "@",
+        Tok::Arrow => "->",
+        Tok::FatArrow => "=>",
+        _ => "?",
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Token {
+    pub tok: Tok,
+    pub span: Span,
+}
+
+pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
+    let b = src.as_bytes();
+    let mut i = 0;
+    let mut out = Vec::new();
+    let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'\'';
+
+    while i < b.len() {
+        let c = b[i];
+        let start = i;
+        // Whitespace
+        if c.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        // Line comment `-- ...`
+        if c == b'-' && b.get(i + 1) == Some(&b'-') {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // Block comment `{- ... -}`, may nest
+        if c == b'{' && b.get(i + 1) == Some(&b'-') {
+            let mut depth = 0;
+            loop {
+                if i >= b.len() {
+                    diags.error(Span::new(start, start + 2), "unterminated comment");
+                    break;
+                }
+                if b[i] == b'{' && b.get(i + 1) == Some(&b'-') {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == b'-' && b.get(i + 1) == Some(&b'}') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        let push = |out: &mut Vec<Token>, tok: Tok, end: usize| out.push(Token { tok, span: Span::new(start, end) });
+
+        if c.is_ascii_alphabetic() || c == b'_' {
+            while i < b.len() && is_ident(b[i]) {
+                i += 1;
+            }
+            let s = &src[start..i];
+            let tok = if s == "_" {
+                Tok::Underscore
+            } else if let Some(k) = Kw::from_str(s) {
+                Tok::Kw(k)
+            } else if c.is_ascii_uppercase() {
+                Tok::UIdent(s.to_string())
+            } else {
+                Tok::LIdent(s.to_string())
+            };
+            push(&mut out, tok, i);
+            continue;
+        }
+        if c.is_ascii_digit() {
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            let mut is_float = false;
+            if i + 1 < b.len() && b[i] == b'.' && b[i + 1].is_ascii_digit() {
+                is_float = true;
+                i += 1;
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+            }
+            let s = &src[start..i];
+            let tok = if is_float {
+                Tok::Float(s.parse().unwrap())
+            } else {
+                match s.parse() {
+                    Ok(n) => Tok::Int(n),
+                    Err(_) => {
+                        diags.error(Span::new(start, i), "integer literal out of range");
+                        Tok::Int(0)
+                    }
+                }
+            };
+            push(&mut out, tok, i);
+            continue;
+        }
+        if c == b'"' {
+            i += 1;
+            let mut s = String::new();
+            let mut closed = false;
+            while i < b.len() {
+                let ch = src[i..].chars().next().unwrap();
+                if ch == '"' {
+                    i += 1;
+                    closed = true;
+                    break;
+                }
+                if ch == '\n' {
+                    break;
+                }
+                if ch == '\\' {
+                    let esc = src[i + 1..].chars().next();
+                    let r = match esc {
+                        Some('n') => Some('\n'),
+                        Some('t') => Some('\t'),
+                        Some('r') => Some('\r'),
+                        Some('\\') => Some('\\'),
+                        Some('"') => Some('"'),
+                        Some('0') => Some('\0'),
+                        _ => None,
+                    };
+                    match r {
+                        Some(r) => {
+                            s.push(r);
+                            i += 2;
+                        }
+                        None => {
+                            let w = esc.map(|e| e.len_utf8()).unwrap_or(0);
+                            diags.error(Span::new(i, i + 1 + w), "unknown escape sequence in string");
+                            i += 1 + w;
+                        }
+                    }
+                    continue;
+                }
+                s.push(ch);
+                i += ch.len_utf8();
+            }
+            if !closed {
+                diags.error(Span::new(start, i), "unterminated string literal");
+            }
+            push(&mut out, Tok::Str(s), i);
+            continue;
+        }
+        // A regex literal can only follow `skip` or the `=` of a token declaration;
+        // elsewhere `/` is the start of `/=`.
+        let regex_pos = matches!(out.last(), Some(Token { tok: Tok::Kw(Kw::Skip) | Tok::Eq, .. }));
+        if c == b'/' && regex_pos {
+            // Regex literal. Keep its contents verbatim.
+            i += 1;
+            let mut closed = false;
+            let mut in_class = false;
+            while i < b.len() && b[i] != b'\n' {
+                match b[i] {
+                    b'\\' => i += 2,
+                    b'[' => {
+                        in_class = true;
+                        i += 1
+                    }
+                    b']' => {
+                        in_class = false;
+                        i += 1
+                    }
+                    b'/' if !in_class => {
+                        closed = true;
+                        break;
+                    }
+                    _ => i += 1,
+                }
+            }
+            let end = i.min(b.len());
+            let body = src[start + 1..end].to_string();
+            if closed {
+                i += 1;
+            } else {
+                diags.error(Span::new(start, end), "unterminated regex literal");
+            }
+            push(&mut out, Tok::Regex(body), i);
+            continue;
+        }
+        if c == b'%' || c == b'$' {
+            i += 1;
+            while i < b.len() && is_ident(b[i]) {
+                i += 1;
+            }
+            let name = src[start + 1..i].to_string();
+            if name.is_empty() {
+                diags.error(Span::new(start, i), format!("expected a name after `{}`", c as char));
+                continue;
+            }
+            let tok = if c == b'%' { Tok::Directive(name) } else { Tok::Dollar(name) };
+            push(&mut out, tok, i);
+            continue;
+        }
+        let two = |a: u8, bb: u8| c == a && b.get(i + 1) == Some(&bb);
+        let (tok, len) = if two(b'=', b'=') {
+            (Tok::EqEq, 2)
+        } else if two(b'/', b'=') {
+            (Tok::NotEq, 2)
+        } else if two(b'&', b'&') {
+            (Tok::AndAnd, 2)
+        } else if two(b'|', b'|') {
+            (Tok::OrOr, 2)
+        } else if two(b':', b':') {
+            (Tok::ColonColon, 2)
+        } else if two(b'-', b'>') {
+            (Tok::Arrow, 2)
+        } else if two(b'=', b'>') {
+            (Tok::FatArrow, 2)
+        } else if two(b'+', b'+') {
+            (Tok::PlusPlus, 2)
+        } else {
+            let t = match c {
+                b'|' => Tok::Bar,
+                b'=' => Tok::Eq,
+                b':' => Tok::Colon,
+                b';' => Tok::Semi,
+                b',' => Tok::Comma,
+                b'.' => Tok::Dot,
+                b'(' => Tok::LParen,
+                b')' => Tok::RParen,
+                b'{' => Tok::LBrace,
+                b'}' => Tok::RBrace,
+                b'[' => Tok::LBracket,
+                b']' => Tok::RBracket,
+                b'@' => Tok::At,
+                _ => {
+                    let ch = src[i..].chars().next().unwrap();
+                    diags.error(Span::new(i, i + ch.len_utf8()), format!("unexpected character `{}`", ch));
+                    i += ch.len_utf8();
+                    continue;
+                }
+            };
+            (t, 1)
+        };
+        i += len;
+        push(&mut out, tok, i);
+    }
+    out.push(Token { tok: Tok::Eof, span: Span::new(b.len(), b.len()) });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn toks(s: &str) -> Vec<Tok> {
+        let mut d = Diagnostics::new();
+        let t = lex(s, &mut d);
+        assert!(!d.has_errors(), "{:?}", d);
+        t.into_iter().map(|t| t.tok).collect()
+    }
+
+    #[test]
+    fn basic() {
+        assert_eq!(
+            toks("rule e :: Expr = | n=NUM { Num n } {- c {- nested -} -} -- line\n%left \"+\" skip /[0-9]+/ $loc a /= b ++ c"),
+            vec![
+                Tok::Kw(Kw::Rule),
+                Tok::LIdent("e".into()),
+                Tok::ColonColon,
+                Tok::UIdent("Expr".into()),
+                Tok::Eq,
+                Tok::Bar,
+                Tok::LIdent("n".into()),
+                Tok::Eq,
+                Tok::UIdent("NUM".into()),
+                Tok::LBrace,
+                Tok::UIdent("Num".into()),
+                Tok::LIdent("n".into()),
+                Tok::RBrace,
+                Tok::Directive("left".into()),
+                Tok::Str("+".into()),
+                Tok::Kw(Kw::Skip),
+                Tok::Regex("[0-9]+".into()),
+                Tok::Dollar("loc".into()),
+                Tok::LIdent("a".into()),
+                Tok::NotEq,
+                Tok::LIdent("b".into()),
+                Tok::PlusPlus,
+                Tok::LIdent("c".into()),
+                Tok::Eof
+            ]
+        );
+    }
+
+    #[test]
+    fn regex_with_slash_in_class() {
+        assert_eq!(toks(r"skip /[^/]\/x/"), vec![Tok::Kw(Kw::Skip), Tok::Regex(r"[^/]\/x".into()), Tok::Eof]);
+    }
+}

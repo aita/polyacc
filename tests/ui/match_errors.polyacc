@@ -1,0 +1,27 @@
+grammar G
+data Color = Red | Green | Blue
+data Shape
+  = Circle Int
+  | Rect { w :: Int, h :: Int }
+
+token C :: String = /c/
+token N :: Int = /[0-9]+/
+start top
+rule top :: Shape =
+  | c=col n=N   { case c of { Red -> Circle n; Green -> Circle 0 } }
+  | c=col       { case Just c of { Just Red -> Circle 1; Nothing -> Circle 2 } }
+  | xs=list(N)  { case xs of { [] -> Circle 0; x : _ -> Circle x; [x] -> Circle x } }
+  | c=col N N   { let Red = c in Circle 0 }
+  | c=col C     { if c == Red then Circle 1 else Circle 2 }
+  | s=top C     { if s == s then s else s }
+  | s=top N C   { case s of { Rect { w = 0 } -> s; Circle _ -> s } }
+  | c=col C C   { case c of { Red | Green -> Circle 0; Green | Blue -> Circle 1 } }
+  | c=col N N N { case c of { Red | Red -> Circle 0; _ -> Circle 1 } }
+  | s=top C C   { case s of { Circle x | Rect { w = x, h = y } -> Circle x } }
+  | s=top C N   { case s of { Circle x | Rect { w = _ } -> Circle 0 } }
+  | s=top N N   { let Circle x | Rect { w = x } = s in Circle x }
+  | s=top C C C { case s of { r@(Circle x) -> r; r@(Rect {}) -> r } }
+  | s=top N N N { case s of { x@(Circle x) -> x; Rect {} -> s } }
+  | s=top N C N { case s of { Circle -> s; Rect a b c -> s; Circle {} -> s } }
+
+rule col :: Color = | C { Red }

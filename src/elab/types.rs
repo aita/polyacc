@@ -1,0 +1,338 @@
+//! Internal type representation, type table, and unification.
+
+use crate::span::Span;
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TypeId(pub u32);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ty {
+    Int,
+    Float,
+    Bool,
+    String,
+    Loc,
+    Unit,
+    Named(TypeId),
+    List(Box<Ty>),
+    Option(Box<Ty>),
+    Tuple(Vec<Ty>),
+    /// Type variable under inference
+    Var(u32),
+    /// Type after an error. Unifies with anything, suppressing cascading errors.
+    Error,
+}
+
+impl Ty {
+    pub fn list(t: Ty) -> Ty {
+        Ty::List(Box::new(t))
+    }
+    pub fn option(t: Ty) -> Ty {
+        Ty::Option(Box::new(t))
+    }
+    pub fn has_var(&self) -> bool {
+        match self {
+            Ty::Var(_) => true,
+            Ty::List(t) | Ty::Option(t) => t.has_var(),
+            Ty::Tuple(ts) => ts.iter().any(|t| t.has_var()),
+            _ => false,
+        }
+    }
+    pub fn is_error(&self) -> bool {
+        match self {
+            Ty::Error => true,
+            Ty::List(t) | Ty::Option(t) => t.is_error(),
+            Ty::Tuple(ts) => ts.iter().any(|t| t.is_error()),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Field {
+    pub name: String,
+    pub ty: Ty,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub enum Payload {
+    None,
+    Tuple(Vec<Ty>),
+    Record(Vec<Field>),
+}
+
+impl Payload {
+    pub fn tys(&self) -> Vec<Ty> {
+        match self {
+            Payload::None => vec![],
+            Payload::Tuple(ts) => ts.clone(),
+            Payload::Record(fs) => fs.iter().map(|f| f.ty.clone()).collect(),
+        }
+    }
+    pub fn arity(&self) -> usize {
+        match self {
+            Payload::None => 0,
+            Payload::Tuple(ts) => ts.len(),
+            Payload::Record(fs) => fs.len(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Ctor {
+    pub name: String,
+    pub span: Span,
+    pub payload: Payload,
+}
+
+#[derive(Clone, Debug)]
+pub enum TypeKind {
+    Variant(Vec<Ctor>),
+    Record(Vec<Field>),
+    /// Placeholder before the body is resolved, or when resolution failed
+    Pending,
+}
+
+#[derive(Clone, Debug)]
+pub struct TypeDecl {
+    pub name: String,
+    pub span: Span,
+    pub kind: TypeKind,
+    /// Constructor name of a record type (`data T = C { ... }`); empty otherwise
+    pub ctor: String,
+    /// Whether it is a builtin (`SyntaxError`)
+    pub builtin: bool,
+}
+
+impl TypeDecl {
+    /// Type consisting only of nullary constructors (becomes an enum in backends)
+    pub fn is_enum(&self) -> bool {
+        matches!(&self.kind, TypeKind::Variant(cs) if cs.iter().all(|c| matches!(c.payload, Payload::None)))
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct TypeTable {
+    pub decls: Vec<TypeDecl>,
+    pub by_name: HashMap<String, TypeId>,
+    /// Constructor name -> (type, index)
+    pub ctors: HashMap<String, (TypeId, usize)>,
+    /// Constructor name of a record type -> type
+    pub record_ctors: HashMap<String, TypeId>,
+}
+
+pub const PRIMITIVE_TYPES: &[&str] = &["Int", "Float", "Bool", "String", "Loc"];
+pub const TYPE_CONSTRUCTORS: &[&str] = &["Maybe"];
+pub const SYNTAX_ERROR_TYPE: &str = "SyntaxError";
+/// Constructors of the built-in types `Bool` and `Maybe`
+pub const BUILTIN_CTORS: &[&str] = &["True", "False", "Just", "Nothing"];
+
+impl TypeTable {
+    pub fn get(&self, id: TypeId) -> &TypeDecl {
+        &self.decls[id.0 as usize]
+    }
+
+    pub fn add(&mut self, decl: TypeDecl) -> TypeId {
+        let id = TypeId(self.decls.len() as u32);
+        self.by_name.insert(decl.name.clone(), id);
+        self.decls.push(decl);
+        id
+    }
+
+    pub fn ctor(&self, ty: TypeId, idx: usize) -> &Ctor {
+        match &self.get(ty).kind {
+            TypeKind::Variant(cs) => &cs[idx],
+            _ => panic!("not a variant"),
+        }
+    }
+
+    pub fn record_fields(&self, ty: TypeId) -> Option<&[Field]> {
+        match &self.get(ty).kind {
+            TypeKind::Record(fs) => Some(fs),
+            _ => None,
+        }
+    }
+
+    /// The record type whose label set matches exactly (only if there is exactly one such type).
+    pub fn record_by_labels(&self, labels: &[&str]) -> Vec<TypeId> {
+        let mut want: Vec<&str> = labels.to_vec();
+        want.sort();
+        (0..self.decls.len() as u32)
+            .map(TypeId)
+            .filter(|&id| {
+                self.record_fields(id).map_or(false, |fs| {
+                    let mut have: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
+                    have.sort();
+                    have == want
+                })
+            })
+            .collect()
+    }
+
+    /// Record types that have the given field.
+    pub fn records_with_field(&self, label: &str) -> Vec<TypeId> {
+        (0..self.decls.len() as u32)
+            .map(TypeId)
+            .filter(|&id| self.record_fields(id).map_or(false, |fs| fs.iter().any(|f| f.name == label)))
+            .collect()
+    }
+
+    pub fn show(&self, ty: &Ty) -> String {
+        match ty {
+            Ty::Int => "Int".into(),
+            Ty::Float => "Float".into(),
+            Ty::Bool => "Bool".into(),
+            Ty::String => "String".into(),
+            Ty::Loc => "Loc".into(),
+            Ty::Unit => "()".into(),
+            Ty::Named(id) => self.get(*id).name.clone(),
+            Ty::List(t) => format!("[{}]", self.show(t)),
+            Ty::Option(t) => format!("Maybe {}", self.show_atomic(t)),
+            Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| self.show(t)).collect::<Vec<_>>().join(", ")),
+            Ty::Var(v) => format!("t{}", v),
+            Ty::Error => "?".into(),
+        }
+    }
+
+    fn show_atomic(&self, ty: &Ty) -> String {
+        match ty {
+            Ty::Option(_) => format!("({})", self.show(ty)),
+            _ => self.show(ty),
+        }
+    }
+}
+
+/// Type variable substitution.
+#[derive(Default)]
+pub struct Unifier {
+    subst: Vec<Option<Ty>>,
+}
+
+impl Unifier {
+    pub fn fresh(&mut self) -> Ty {
+        self.subst.push(None);
+        Ty::Var((self.subst.len() - 1) as u32)
+    }
+
+    /// Resolve only the outermost type variable.
+    pub fn resolve(&self, ty: &Ty) -> Ty {
+        let mut t = ty.clone();
+        while let Ty::Var(v) = t {
+            match &self.subst[v as usize] {
+                Some(u) => t = u.clone(),
+                None => break,
+            }
+        }
+        t
+    }
+
+    /// Resolve type variables throughout the type.
+    pub fn zonk(&self, ty: &Ty) -> Ty {
+        match self.resolve(ty) {
+            Ty::List(t) => Ty::list(self.zonk(&t)),
+            Ty::Option(t) => Ty::option(self.zonk(&t)),
+            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.zonk(t)).collect()),
+            t => t,
+        }
+    }
+
+    fn occurs(&self, v: u32, ty: &Ty) -> bool {
+        match self.resolve(ty) {
+            Ty::Var(w) => v == w,
+            Ty::List(t) | Ty::Option(t) => self.occurs(v, &t),
+            Ty::Tuple(ts) => ts.iter().any(|t| self.occurs(v, t)),
+            _ => false,
+        }
+    }
+
+    pub fn unify(&mut self, a: &Ty, b: &Ty) -> Result<(), ()> {
+        let a = self.resolve(a);
+        let b = self.resolve(b);
+        match (&a, &b) {
+            (Ty::Error, _) | (_, Ty::Error) => Ok(()),
+            (Ty::Var(x), Ty::Var(y)) if x == y => Ok(()),
+            (Ty::Var(x), t) | (t, Ty::Var(x)) => {
+                if self.occurs(*x, t) {
+                    return Err(());
+                }
+                self.subst[*x as usize] = Some(t.clone());
+                Ok(())
+            }
+            (Ty::List(x), Ty::List(y)) | (Ty::Option(x), Ty::Option(y)) => self.unify(x, y),
+            (Ty::Tuple(xs), Ty::Tuple(ys)) => {
+                if xs.len() != ys.len() {
+                    return Err(());
+                }
+                for (x, y) in xs.iter().zip(ys) {
+                    self.unify(x, y)?;
+                }
+                Ok(())
+            }
+            (Ty::Named(x), Ty::Named(y)) if x == y => Ok(()),
+            (Ty::Int, Ty::Int)
+            | (Ty::Float, Ty::Float)
+            | (Ty::Bool, Ty::Bool)
+            | (Ty::String, Ty::String)
+            | (Ty::Loc, Ty::Loc)
+            | (Ty::Unit, Ty::Unit) => Ok(()),
+            _ => Err(()),
+        }
+    }
+}
+
+/// Builtin functions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    IntOfString,
+    FloatOfString,
+    StringOfInt,
+    StringConcat,
+    ListRev,
+    ListLength,
+}
+
+impl Builtin {
+    pub const ALL: &'static [Builtin] = &[
+        Builtin::IntOfString,
+        Builtin::FloatOfString,
+        Builtin::StringOfInt,
+        Builtin::StringConcat,
+        Builtin::ListRev,
+        Builtin::ListLength,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Builtin::IntOfString => "readInt",
+            Builtin::FloatOfString => "readFloat",
+            Builtin::StringOfInt => "showInt",
+            Builtin::StringConcat => "concat",
+            Builtin::ListRev => "reverse",
+            Builtin::ListLength => "length",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Builtin> {
+        Builtin::ALL.iter().copied().find(|b| b.name() == s)
+    }
+
+    /// Return the (parameters, return) types with fresh type variables.
+    pub fn signature(self, u: &mut Unifier) -> (Vec<Ty>, Ty) {
+        match self {
+            Builtin::IntOfString => (vec![Ty::String], Ty::Int),
+            Builtin::FloatOfString => (vec![Ty::String], Ty::Float),
+            Builtin::StringOfInt => (vec![Ty::Int], Ty::String),
+            Builtin::StringConcat => (vec![Ty::list(Ty::String)], Ty::String),
+            Builtin::ListRev => {
+                let a = u.fresh();
+                (vec![Ty::list(a.clone())], Ty::list(a))
+            }
+            Builtin::ListLength => {
+                let a = u.fresh();
+                (vec![Ty::list(a)], Ty::Int)
+            }
+        }
+    }
+}

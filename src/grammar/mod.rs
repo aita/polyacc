@@ -1,0 +1,427 @@
+//! Grammar intermediate representation (language-independent).
+//!
+//! Builds a flat grammar from a checked spec, expanding EBNF sugar and `%inline`.
+//! The LALR(1) table is built in `lalr`.
+
+pub mod lalr;
+
+use crate::ast::Assoc;
+use crate::elab::types::Ty;
+use crate::elab::{Checked, Macro, PrecSym, Sym};
+use crate::span::Span;
+use std::collections::HashMap;
+
+/// Terminal numbers: 0 = EOF, 1 = error, 2.. = tokens (index into `Checked::tokens` + 2)
+pub const T_EOF: usize = 0;
+pub const T_ERROR: usize = 1;
+pub const FIRST_TOKEN: usize = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GSym {
+    T(usize),
+    N(usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum NontermKind {
+    /// User rule
+    Rule(usize),
+    /// Expansion of `option(X)` / `list(X)` etc. (value has type `ty`)
+    Macro(Macro, Vec<GSym>),
+    /// Partially built list (reversed linked list). Element type is `elem`
+    Builder { elem: Ty },
+    /// Augmented-grammar symbol `S' -> rule EOF` for each start symbol
+    Start(usize),
+}
+
+#[derive(Clone, Debug)]
+pub struct Nonterm {
+    pub name: String,
+    pub ty: Ty,
+    pub kind: NontermKind,
+}
+
+/// Where an action's right-hand-side slot comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SlotSrc {
+    /// Position in the expanded right-hand side
+    Rhs(usize),
+    /// Result of an `%inline` rule's action
+    Inline(Box<UserAction>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UserAction {
+    pub rule: usize,
+    pub alt: usize,
+    /// Each slot of the original alternative's right-hand side
+    pub slots: Vec<SlotSrc>,
+    /// Range `[lo, hi)` of the expanded right-hand side covered by this action (for `$loc`)
+    pub range: (usize, usize),
+}
+
+impl UserAction {
+    fn shift(&mut self, off: usize) {
+        self.range.0 += off;
+        self.range.1 += off;
+        for s in &mut self.slots {
+            match s {
+                SlotSrc::Rhs(i) => *i += off,
+                SlotSrc::Inline(u) => u.shift(off),
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProdAction {
+    User(UserAction),
+    /// `S' -> rule EOF`
+    Accept,
+    /// `option(X) -> ε`
+    OptNone,
+    /// `option(X) -> X`
+    OptSome,
+    /// `list(X) -> ε` (empty case of separated_list)
+    ListEmpty,
+    /// `list(X) -> B` : finalize the reversed linked list
+    ListFreeze,
+    /// `separated_list(S, X) -> separated_nonempty_list(S, X)`
+    Identity,
+    /// `B -> ε`
+    BuilderNil,
+    /// `B -> X`
+    BuilderSingle,
+    /// `B -> B X` / `B -> B S X`: (list position, element position)
+    BuilderCons { list: usize, elem: usize },
+}
+
+#[derive(Clone, Debug)]
+pub struct Production {
+    pub lhs: usize,
+    pub rhs: Vec<GSym>,
+    pub action: ProdAction,
+    /// Precedence used for conflict resolution (level, associativity)
+    pub prec: Option<(usize, Assoc)>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct Terminal {
+    pub name: String,
+    pub ty: Ty,
+    pub has_value: bool,
+    pub prec: Option<(usize, Assoc)>,
+}
+
+#[derive(Debug)]
+pub struct Grammar {
+    pub terminals: Vec<Terminal>,
+    pub nonterms: Vec<Nonterm>,
+    pub prods: Vec<Production>,
+    /// (start rule, augmented symbol) pairs
+    pub starts: Vec<(usize, usize)>,
+    /// Productions of each nonterminal
+    pub prods_of: Vec<Vec<usize>>,
+}
+
+impl Grammar {
+    pub fn sym_name(&self, s: GSym) -> &str {
+        match s {
+            GSym::T(t) => &self.terminals[t].name,
+            GSym::N(n) => &self.nonterms[n].name,
+        }
+    }
+
+    pub fn show_prod(&self, p: usize, dot: Option<usize>) -> String {
+        let pr = &self.prods[p];
+        let mut s = format!("{} ->", self.nonterms[pr.lhs].name);
+        for (i, x) in pr.rhs.iter().enumerate() {
+            if dot == Some(i) {
+                s.push_str(" .");
+            }
+            s.push(' ');
+            s.push_str(self.sym_name(*x));
+        }
+        if dot == Some(pr.rhs.len()) {
+            s.push_str(" .");
+        }
+        if pr.rhs.is_empty() && dot.is_none() {
+            s.push_str(" ε");
+        }
+        s
+    }
+}
+
+pub fn build(c: &Checked) -> Grammar {
+    let mut b = Builder {
+        c,
+        g: Grammar { terminals: vec![], nonterms: vec![], prods: vec![], starts: vec![], prods_of: vec![] },
+        rule_nt: HashMap::new(),
+        macro_nt: HashMap::new(),
+        builder_nt: HashMap::new(),
+        queue: vec![],
+    };
+    b.terminals();
+    for &s in &c.starts {
+        let nt = b.rule_nonterm(s);
+        let start = b.add_nonterm(format!("{}'", c.rules[s].name), c.rules[s].ty.clone(), NontermKind::Start(s));
+        b.g.prods.push(Production {
+            lhs: start,
+            rhs: vec![GSym::N(nt), GSym::T(T_EOF)],
+            action: ProdAction::Accept,
+            prec: None,
+            span: c.rules[s].span,
+        });
+        b.g.starts.push((s, start));
+    }
+    // Collect all reachable rules first, then expand them in declaration order.
+    // Productions are then numbered in declaration order, so the earlier alternative wins reduce/reduce conflicts (as in yacc).
+    let mut i = 0;
+    while i < b.queue.len() {
+        let r = b.queue[i];
+        i += 1;
+        for alt in &c.rules[r].alts {
+            for it in &alt.items {
+                b.discover(&it.sym);
+            }
+        }
+    }
+    let mut order = b.queue.clone();
+    order.sort();
+    for r in order {
+        if !c.rules[r].inline {
+            b.expand_rule(r);
+        }
+    }
+    // Keep production numbering stable: augmented rules first, then creation order
+    let mut prods_of = vec![vec![]; b.g.nonterms.len()];
+    for (i, p) in b.g.prods.iter().enumerate() {
+        prods_of[p.lhs].push(i);
+    }
+    b.g.prods_of = prods_of;
+    b.g
+}
+
+struct Builder<'a> {
+    c: &'a Checked,
+    g: Grammar,
+    rule_nt: HashMap<usize, usize>,
+    macro_nt: HashMap<(Macro, Vec<GSym>), usize>,
+    builder_nt: HashMap<(Macro, Vec<GSym>), usize>,
+    /// Rules whose productions have not been created yet
+    queue: Vec<usize>,
+}
+
+impl<'a> Builder<'a> {
+    fn terminals(&mut self) {
+        let c = self.c;
+        let mut tprec: HashMap<usize, (usize, Assoc)> = HashMap::new();
+        for (lv, p) in c.precs.iter().enumerate() {
+            for s in &p.syms {
+                if let PrecSym::Token(t) = s {
+                    tprec.insert(*t, (lv, p.assoc));
+                }
+            }
+        }
+        self.g.terminals.push(Terminal { name: "EOF".into(), ty: Ty::Unit, has_value: false, prec: None });
+        self.g.terminals.push(Terminal { name: "error".into(), ty: Ty::Named(c.syntax_error_type), has_value: true, prec: None });
+        for (i, t) in c.tokens.iter().enumerate() {
+            self.g.terminals.push(Terminal { name: t.display(), ty: t.ty.clone(), has_value: t.has_value, prec: tprec.get(&i).copied() });
+        }
+    }
+
+    fn add_nonterm(&mut self, name: String, ty: Ty, kind: NontermKind) -> usize {
+        self.g.nonterms.push(Nonterm { name, ty, kind });
+        self.g.nonterms.len() - 1
+    }
+
+    /// Push rules reachable from a symbol onto `queue` (without creating productions yet).
+    fn discover(&mut self, s: &Sym) {
+        match s {
+            Sym::Rule(r) => {
+                if self.c.rules[*r].inline {
+                    if !self.queue.contains(r) {
+                        self.queue.push(*r);
+                    }
+                } else {
+                    self.rule_nonterm(*r);
+                }
+            }
+            Sym::Apply(_, args) => {
+                for a in args {
+                    self.discover(a);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rule_nonterm(&mut self, r: usize) -> usize {
+        if let Some(&n) = self.rule_nt.get(&r) {
+            return n;
+        }
+        let rule = &self.c.rules[r];
+        let n = self.add_nonterm(rule.name.clone(), rule.ty.clone(), NontermKind::Rule(r));
+        self.rule_nt.insert(r, n);
+        self.queue.push(r);
+        n
+    }
+
+    fn sym_ty(&self, s: GSym) -> Ty {
+        match s {
+            GSym::T(t) => self.g.terminals[t].ty.clone(),
+            GSym::N(n) => self.g.nonterms[n].ty.clone(),
+        }
+    }
+
+    /// Convert a symbol to an expanded grammar symbol (`%inline` is handled by the caller).
+    fn gsym(&mut self, s: &Sym) -> GSym {
+        match s {
+            Sym::Token(t) => GSym::T(t + FIRST_TOKEN),
+            Sym::Error => GSym::T(T_ERROR),
+            Sym::Rule(r) => GSym::N(self.rule_nonterm(*r)),
+            Sym::Apply(m, args) => {
+                let args: Vec<GSym> = args.iter().map(|a| self.gsym(a)).collect();
+                GSym::N(self.macro_nonterm(*m, args))
+            }
+        }
+    }
+
+    fn macro_nonterm(&mut self, m: Macro, args: Vec<GSym>) -> usize {
+        let key = (m, args.clone());
+        if let Some(&n) = self.macro_nt.get(&key) {
+            return n;
+        }
+        let names: Vec<&str> = args.iter().map(|a| self.g.sym_name(*a)).collect();
+        let name = format!("{}({})", m.name(), names.join(", "));
+        let x = *args.last().unwrap();
+        let elem = self.sym_ty(x);
+        let ty = if m == Macro::Option { Ty::option(elem.clone()) } else { Ty::list(elem.clone()) };
+        let n = self.add_nonterm(name, ty, NontermKind::Macro(m, args.clone()));
+        self.macro_nt.insert(key, n);
+        let span = Span::default();
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+        match m {
+            Macro::Option => {
+                prod(&mut self.g, vec![], ProdAction::OptNone);
+                prod(&mut self.g, vec![x], ProdAction::OptSome);
+            }
+            Macro::List | Macro::NonemptyList | Macro::SeparatedNonemptyList => {
+                let b = self.builder(m, &args, elem);
+                prod(&mut self.g, vec![GSym::N(b)], ProdAction::ListFreeze);
+            }
+            Macro::SeparatedList => {
+                let ne = self.macro_nonterm(Macro::SeparatedNonemptyList, args);
+                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+                prod(&mut self.g, vec![], ProdAction::ListEmpty);
+                prod(&mut self.g, vec![GSym::N(ne)], ProdAction::Identity);
+            }
+        }
+        n
+    }
+
+    /// Helper symbol that builds a list by left recursion.
+    fn builder(&mut self, m: Macro, args: &[GSym], elem: Ty) -> usize {
+        let key = (m, args.to_vec());
+        if let Some(&n) = self.builder_nt.get(&key) {
+            return n;
+        }
+        let names: Vec<&str> = args.iter().map(|a| self.g.sym_name(*a)).collect();
+        let name = format!("{}_rev({})", m.name(), names.join(", "));
+        let n = self.add_nonterm(name, Ty::list(elem.clone()), NontermKind::Builder { elem });
+        self.builder_nt.insert(key, n);
+        let x = *args.last().unwrap();
+        let span = Span::default();
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+        match m {
+            Macro::List => {
+                prod(&mut self.g, vec![], ProdAction::BuilderNil);
+                prod(&mut self.g, vec![GSym::N(n), x], ProdAction::BuilderCons { list: 0, elem: 1 });
+            }
+            Macro::NonemptyList => {
+                prod(&mut self.g, vec![x], ProdAction::BuilderSingle);
+                prod(&mut self.g, vec![GSym::N(n), x], ProdAction::BuilderCons { list: 0, elem: 1 });
+            }
+            Macro::SeparatedNonemptyList => {
+                prod(&mut self.g, vec![x], ProdAction::BuilderSingle);
+                prod(&mut self.g, vec![GSym::N(n), args[0], x], ProdAction::BuilderCons { list: 0, elem: 2 });
+            }
+            _ => unreachable!(),
+        }
+        n
+    }
+
+    /// Expand an alternative's right-hand side. `%inline` is expanded into all combinations.
+    /// Returns: (right-hand side, slots, `%prec` from the `%inline` side)
+    fn expand_items(&mut self, rule: usize, alt: usize) -> Vec<(Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>)> {
+        let items = self.c.rules[rule].alts[alt].items.clone();
+        let mut acc: Vec<(Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>)> = vec![(vec![], vec![], None)];
+        for it in &items {
+            match &it.sym {
+                Sym::Rule(r) if self.c.rules[*r].inline => {
+                    let mut next = Vec::new();
+                    for (syms, slots, prec) in &acc {
+                        for a in 0..self.c.rules[*r].alts.len() {
+                            for (isyms, islots, iprec) in self.expand_items(*r, a) {
+                                let off = syms.len();
+                                let mut ua = UserAction { rule: *r, alt: a, slots: islots, range: (0, isyms.len()) };
+                                ua.shift(off);
+                                let inner_prec = self.c.rules[*r].alts[a].prec.clone().or(iprec);
+                                let mut s2 = syms.clone();
+                                s2.extend(isyms);
+                                let mut sl2 = slots.clone();
+                                sl2.push(SlotSrc::Inline(Box::new(ua)));
+                                next.push((s2, sl2, prec.clone().or(inner_prec)));
+                            }
+                        }
+                    }
+                    acc = next;
+                }
+                s => {
+                    let g = self.gsym(s);
+                    for (syms, slots, _) in &mut acc {
+                        slots.push(SlotSrc::Rhs(syms.len()));
+                        syms.push(g);
+                    }
+                }
+            }
+        }
+        acc
+    }
+
+    fn prec_of(&self, p: &PrecSym) -> Option<(usize, Assoc)> {
+        for (lv, l) in self.c.precs.iter().enumerate() {
+            if l.syms.contains(p) {
+                return Some((lv, l.assoc));
+            }
+        }
+        None
+    }
+
+    fn expand_rule(&mut self, r: usize) {
+        let lhs = self.rule_nt[&r];
+        for a in 0..self.c.rules[r].alts.len() {
+            let alt_prec = self.c.rules[r].alts[a].prec.clone();
+            let span = self.c.rules[r].alts[a].span;
+            for (rhs, slots, inner_prec) in self.expand_items(r, a) {
+                // Precedence: the alternative's %prec > the %inline side's %prec > rightmost terminal with a precedence
+                let prec = match alt_prec.clone().or(inner_prec) {
+                    Some(p) => self.prec_of(&p),
+                    None => rhs.iter().rev().find_map(|s| match s {
+                        GSym::T(t) => self.g.terminals[*t].prec,
+                        _ => None,
+                    }),
+                };
+                let n = rhs.len();
+                self.g.prods.push(Production {
+                    lhs,
+                    rhs,
+                    action: ProdAction::User(UserAction { rule: r, alt: a, slots, range: (0, n) }),
+                    prec,
+                    span,
+                });
+            }
+        }
+    }
+}

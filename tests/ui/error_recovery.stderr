@@ -1,0 +1,2 @@
+error_recovery.polyacc:13:39: error: `x` is not a right-hand side symbol of this rule
+error_recovery.polyacc:13:51: error: record type `SyntaxError` has no field `nope`

@@ -1,0 +1,10 @@
+syntax_error.polyacc:5:1: error: expected `}` to close the action, found keyword `token`
+syntax_error.polyacc:6:29: error: expected a grammar symbol or an action `{ ... }`, found `}`
+syntax_error.polyacc:7:10: error: expected a constructor name (capitalized identifier), found `|`
+syntax_error.polyacc:9:12: error: user-defined parameterized rules are not supported yet
+syntax_error.polyacc:10:12: error: expected a declaration (`data`, `token`, `skip`, `rule`, `start`, `extern`, `%left`, ...), found `=`
+syntax_error.polyacc:11:19: error: unknown special variable `$pos` (only `$loc` is available)
+syntax_error.polyacc:12:29: error: expected `{` (alternatives are written `case e of { p -> e; ... }`), found identifier `A`
+syntax_error.polyacc:13:12: error: type names are capitalized; did you mean `Int`?
+syntax_error.polyacc:14:29: error: `==` cannot be chained; add parentheses
+syntax_error.polyacc:15:19: error: only functions and constructors can be applied to arguments
