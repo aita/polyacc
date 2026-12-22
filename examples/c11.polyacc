@@ -186,6 +186,7 @@ start translation_unit
 
 // ---------- A.2.1 Expressions ----------
 
+#[name = "an expression"]
 rule primary_expression =
   | x=IDENT                                  { Ident(x) }
   | n=I_CONSTANT                             { IntConst(n) }
@@ -201,6 +202,7 @@ rule generic_association =
   | t=type_name ":" e=assignment_expression  { AssocType(t, e) }
   | "default" ":" e=assignment_expression    { AssocDefault(e) }
 
+#[name = "an expression"]
 rule postfix_expression =
   | e=primary_expression                     { e }
   | a=postfix_expression "[" i=expression "]" { Index(a, i) }
@@ -218,6 +220,7 @@ rule member_name =
   | x=IDENT                                  { x }
   | x=TYPE_NAME                              { x }
 
+#[name = "an expression"]
 rule unary_expression =
   | e=postfix_expression                     { e }
   | "++" e=unary_expression                  { PreInc(e) }
@@ -230,59 +233,72 @@ rule unary_expression =
 %inline rule unary_operator =
   | "&" { Addr } | "*" { Deref } | "+" { Pos } | "-" { Neg } | "~" { BitNot } | "!" { LogNot }
 
+#[name = "an expression"]
 rule cast_expression =
   | e=unary_expression                       { e }
   | "(" t=type_name ")" e=cast_expression    { Cast(t, e) }
 
+#[name = "an expression"]
 rule multiplicative_expression =
   | e=cast_expression                        { e }
   | a=multiplicative_expression o=mul_op b=cast_expression { Binary(o, a, b) }
 %inline rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
 
+#[name = "an expression"]
 rule additive_expression =
   | e=multiplicative_expression              { e }
   | a=additive_expression o=add_op b=multiplicative_expression { Binary(o, a, b) }
 %inline rule add_op = | "+" { Add } | "-" { Sub }
 
+#[name = "an expression"]
 rule shift_expression =
   | e=additive_expression                    { e }
   | a=shift_expression o=shift_op b=additive_expression { Binary(o, a, b) }
 %inline rule shift_op = | "<<" { Shl } | ">>" { Shr }
 
+#[name = "an expression"]
 rule relational_expression =
   | e=shift_expression                       { e }
   | a=relational_expression o=rel_op b=shift_expression { Binary(o, a, b) }
 %inline rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
 
+#[name = "an expression"]
 rule equality_expression =
   | e=relational_expression                  { e }
   | a=equality_expression o=eq_op b=relational_expression { Binary(o, a, b) }
 %inline rule eq_op = | "==" { Eq } | "!=" { Ne }
 
+#[name = "an expression"]
 rule and_expression =
   | e=equality_expression                    { e }
   | a=and_expression "&" b=equality_expression { Binary(BitAnd, a, b) }
 
+#[name = "an expression"]
 rule exclusive_or_expression =
   | e=and_expression                         { e }
   | a=exclusive_or_expression "^" b=and_expression { Binary(BitXor, a, b) }
 
+#[name = "an expression"]
 rule inclusive_or_expression =
   | e=exclusive_or_expression                { e }
   | a=inclusive_or_expression "|" b=exclusive_or_expression { Binary(BitOr, a, b) }
 
+#[name = "an expression"]
 rule logical_and_expression =
   | e=inclusive_or_expression                { e }
   | a=logical_and_expression "&&" b=inclusive_or_expression { Binary(LogAnd, a, b) }
 
+#[name = "an expression"]
 rule logical_or_expression =
   | e=logical_and_expression                 { e }
   | a=logical_or_expression "||" b=logical_and_expression { Binary(LogOr, a, b) }
 
+#[name = "an expression"]
 rule conditional_expression =
   | e=logical_or_expression                  { e }
   | c=logical_or_expression "?" t=expression ":" f=conditional_expression { Cond(c, t, f) }
 
+#[name = "an expression"]
 rule assignment_expression =
   | e=conditional_expression                 { e }
   | l=unary_expression o=assignment_operator r=assignment_expression { AssignExpr(o, l, r) }
@@ -306,6 +322,7 @@ rule declaration =
                                              { Declaration { specs: s, inits: is, loc: $loc } }
   | a=static_assert_declaration              { StaticAssertDecl(a) }
 
+#[name = "declaration specifiers"]
 rule declaration_specifiers = | ss=nonempty_list(declaration_specifier) { ss }
 
 rule declaration_specifier =
@@ -354,6 +371,7 @@ rule struct_declaration =
                                              { Field { specs: s, declarators: ds } }
   | a=static_assert_declaration              { FieldAssert(a) }
 
+#[name = "a type"]
 rule specifier_qualifier_list = | ss=nonempty_list(specifier_qualifier) { ss }
 
 rule specifier_qualifier =
@@ -426,6 +444,7 @@ rule pointer =
 
 rule type_qualifier_list = | qs=nonempty_list(type_qualifier) { qs }
 
+#[name = "a parameter list"]
 rule parameter_type_list =
   | ps=parameter_rev                         { Params { params: reverse(ps), variadic: false } }
   | ps=parameter_rev "," "..."               { Params { params: reverse(ps), variadic: true } }
@@ -507,6 +526,7 @@ rule statement =
 
 rule compound_statement = | "{" bs=list(block_item) "}" { bs }
 
+#[name = "a declaration or statement"]
 rule block_item =
   | d=declaration                            { BDecl(d) }
   | s=statement                              { BStmt(s) }

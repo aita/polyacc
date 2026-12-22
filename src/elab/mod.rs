@@ -145,6 +145,8 @@ pub struct AltInfo {
 #[derive(Debug, Clone)]
 pub struct RuleInfo {
     pub name: String,
+    /// `#[name = "..."]`: how syntax error messages refer to the rule
+    pub display: Option<String>,
     pub inline: bool,
     pub ty: Ty,
     pub alts: Vec<AltInfo>,
@@ -643,8 +645,46 @@ impl<'d> Elab<'d> {
         let ty = self.u.fresh();
         let id = self.rules.len();
         self.rule_by_name.insert(n.clone(), id);
-        self.rules.push(RuleInfo { name: n.clone(), inline: r.inline, ty, alts: vec![], span: r.name.span });
+        let display = self.rule_annotations(r);
+        self.rules.push(RuleInfo { name: n.clone(), display, inline: r.inline, ty, alts: vec![], span: r.name.span });
         Some(id)
+    }
+
+    /// Check a rule's attributes and return its `#[name]`, if any.
+    fn rule_annotations(&mut self, r: &ast::RuleDecl) -> Option<String> {
+        let mut display: Option<String> = None;
+        for a in &r.annotations {
+            match a.name.node.as_str() {
+                "name" => {
+                    if display.is_some() {
+                        self.diags.error(a.span, format!("rule `{}` already has a `#[name]`", r.name.node));
+                        continue;
+                    }
+                    let [arg] = a.args.as_slice() else {
+                        self.diags.error(a.span, "`#[name]` needs a string, e.g. `#[name = \"an expression\"]`");
+                        continue;
+                    };
+                    if arg.node.trim().is_empty() {
+                        self.diags.error(arg.span, "the name used in error messages must not be empty");
+                        continue;
+                    }
+                    if r.inline {
+                        self.diags.push(
+                            crate::diag::Diagnostic::warning(a.span, "`#[name]` has no effect on an `%inline` rule")
+                                .note("an `%inline` rule is expanded into the rules that use it, so error messages never name it"),
+                        );
+                    }
+                    display = Some(arg.node.clone());
+                }
+                other => {
+                    self.diags.push(
+                        crate::diag::Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]`", other))
+                            .note("the only attribute is `#[name = \"...\"]`, the rule's name in syntax error messages"),
+                    );
+                }
+            }
+        }
+        display
     }
 
     fn declare_start(&mut self, n: &ast::Name) {

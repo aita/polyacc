@@ -22,7 +22,7 @@ fn typed_result() {
 fn errors() {
     let e = parse_program("1 + * 2").unwrap_err();
     assert_eq!(e.found, "\"*\"");
-    assert_eq!(e.to_string(), "1:5: expected an expr after `+`, found \"*\"");
+    assert_eq!(e.to_string(), "1:5: expected an expression after `+`, found \"*\"");
     let r = try_parse_program("1 + * 2");
     assert!(!r.accepted && !r.ok() && r.value.is_none() && r.errors.len() == 1);
     let ok = try_parse_program("1 + 2");
