@@ -162,10 +162,47 @@ pub fn compile_c(name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<
     compile(name, src, backend::c::unsupported, backend::c::generate)
 }
 
+/// Generate a parser for `target` (python, go, rust or c), with the hand-written syntax error
+/// messages of a `.messages` file given as (file name, contents). On error, return the diagnostics
+/// in one-line format; warnings about the messages file are returned with the output.
+pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Option<(&str, &str)>) -> Result<(Vec<backend::OutputFile>, Vec<String>), Vec<String>> {
+    let mut warnings = Vec::new();
+    let mut set = |c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants| -> Vec<String> {
+        let Some((mname, msrc)) = messages else { return vec![] };
+        let (problems, errors) = apply_messages(c, g, v, mname, msrc);
+        warnings = problems;
+        errors
+    };
+    match target {
+        "python" => compile_inner(name, src, backend::python::unsupported, |c, g, v| vec![backend::python::generate(c, g, v)], &mut set),
+        "go" => compile_inner(name, src, backend::go::unsupported, |c, g, v| vec![backend::go::generate(c, g, v)], &mut set),
+        "rust" => compile_inner(name, src, backend::rust::unsupported, |c, g, v| vec![backend::rust::generate(c, g, v)], &mut set),
+        "c" => compile_inner(name, src, backend::c::unsupported, backend::c::generate, &mut set),
+        _ => Err(vec![format!("unknown target `{}`", target)]),
+    }
+    .map(|files| (files, warnings))
+}
+
+/// Read a `.messages` file into the tables. Returns (warnings, errors), each as `file:line: text`.
+pub fn apply_messages(c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants, name: &str, src: &str) -> (Vec<String>, Vec<String>) {
+    let (entries, mut problems) = grammar::messages::parse(src);
+    let names: Vec<String> = c.rules.iter().map(|r| r.name.clone()).collect();
+    problems.extend(grammar::messages::apply(g, v, &names, &entries));
+    problems.sort_by_key(|p| p.1);
+    let show = |p: &grammar::messages::Problem| format!("{}:{}: {}: {}", name, p.1, if p.0 { "error" } else { "warning" }, p.2);
+    (problems.iter().filter(|p| !p.0).map(show).collect(), problems.iter().filter(|p| p.0).map(show).collect())
+}
+
 type Unsupported = fn(&elab::Checked, &grammar::Grammar) -> Vec<String>;
 type Generate<T> = fn(&elab::Checked, &grammar::Grammar, &grammar::Variants) -> T;
 
 fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generate<T>) -> Result<T, Vec<String>> {
+    compile_inner(name, src, unsupported, generate, &mut |_, _, _| vec![])
+}
+
+type SetMessages<'a> = dyn FnMut(&elab::Checked, &grammar::Grammar, &mut grammar::Variants) -> Vec<String> + 'a;
+
+fn compile_inner<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generate<T>, set: &mut SetMessages) -> Result<T, Vec<String>> {
     let out = check(name, src);
     let errors: Vec<String> = out
         .diags
@@ -174,9 +211,13 @@ fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generat
         .filter(|d| d.severity == diag::Severity::Error)
         .map(|d| diag::render_short(&out.file, d))
         .collect();
-    let (Some(c), Some((g, v))) = (out.checked, out.grammar) else {
+    let (Some(c), Some((g, mut v))) = (out.checked, out.grammar) else {
         return Err(errors);
     };
+    let errors = set(&c, &g, &mut v);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
     let problems = unsupported(&c, &g);
     if !problems.is_empty() {
         return Err(problems);

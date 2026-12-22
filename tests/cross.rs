@@ -376,6 +376,15 @@ fn run_spec(spec: &Spec) {
         cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
     }
     let multi = !spec.features.is_empty();
+    // Hand-written syntax error messages, if the spec has a .messages file
+    let messages_path = root.join(spec.path).with_extension("messages");
+    let messages = std::fs::read_to_string(&messages_path).ok();
+    let gen = |target: &str| -> Vec<polyacc::backend::OutputFile> {
+        let (files, warnings) = polyacc::compile_with_messages(target, spec.path, &src, messages.as_deref().map(|m| ("messages", m)))
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
+        files
+    };
     // Whether `tokenize` takes the features too
     let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
     let feats = |lang: usize| -> Vec<&str> { spec.features.iter().map(|f| f[lang]).collect() };
@@ -386,7 +395,7 @@ fn run_spec(spec: &Spec) {
     std::fs::write(dir.join("inputs.jsonl"), lines).unwrap();
 
     // Python
-    let py = polyacc::compile_python(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let py = gen("python").pop().unwrap();
     std::fs::write(dir.join(&py.path), &py.contents).unwrap();
     let module = py.path.trim_end_matches(".py");
     let driver = PY_DRIVER
@@ -406,7 +415,7 @@ fn run_spec(spec: &Spec) {
     }
 
     // Go
-    let go = polyacc::compile_go(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let go = gen("go").pop().unwrap();
     let pkg = go.path.trim_end_matches(".go").to_string();
     let gdir = dir.join("go");
     std::fs::create_dir_all(gdir.join(&pkg)).unwrap();
@@ -448,7 +457,7 @@ fn run_spec(spec: &Spec) {
     compare(&name, "Go", &cases, &py_out, &go_out);
 
     // Rust
-    let rs = polyacc::compile_rust(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let rs = gen("rust").pop().unwrap();
     let module = rs.path.trim_end_matches(".rs").to_string();
     let rdir = dir.join("rust");
     std::fs::create_dir_all(&rdir).unwrap();
@@ -501,7 +510,7 @@ fn run_spec(spec: &Spec) {
 
     // C
     if has("gcc", "--version") {
-        let files = polyacc::compile_c(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let files = gen("c");
         let cdir = dir.join("c");
         std::fs::create_dir_all(&cdir).unwrap();
         for f in &files {

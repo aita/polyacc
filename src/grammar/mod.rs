@@ -4,6 +4,7 @@
 //! The LALR(1) table is built in `lalr`.
 
 pub mod counterexample;
+pub mod messages;
 pub mod errors;
 pub mod lalr;
 

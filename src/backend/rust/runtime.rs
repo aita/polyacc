@@ -324,6 +324,8 @@ struct TyParseTables {
     err_single: &'static [bool],
     err_ctx: &'static [&'static str],
     err_bracket: &'static [i32],
+    // Hand-written messages from a .messages file: (state, message), sorted by state
+    err_message: &'static [(usize, &'static str)],
     // The same action and goto tables packed by row displacement, for fast lookup: row s, column c
     // is at base[s] + c if check[base[s] + c] == s
     act_base: &'static [u32],
@@ -730,12 +732,19 @@ fn ty_feed(t: &TyParseTables, mut top: Rc<TyFrame>, kind: usize) -> Option<Rc<Ty
     }
 }
 
+fn ty_err_message(t: &TyParseTables, s: usize) -> Option<&'static str> {
+    t.err_message.binary_search_by_key(&s, |&(k, _)| k).ok().map(|i| t.err_message[i].1)
+}
+
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     let la = env.lookahead.as_ref().unwrap();
     let t = env.tables;
     let s = env.top.state;
     let found = if la.kind == 0 { "end of input".to_string() } else { t.term_names[la.kind].to_string() };
     let expected = env.expected_tokens();
+    if let Some(m) = ty_err_message(t, s) {
+        return SyntaxError { loc: la.loc, message: m.to_string(), expected: Rc::from(expected), found };
+    }
     // Tokens whose insertion would let the parser take the lookahead
     let fits: Vec<usize> = t.action[s]
         .iter()
@@ -1051,7 +1060,9 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss, frontier: &[usize], tok: &T
     kinds.sort();
     kinds.dedup();
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
-    let msg = if !t.err_desc[s].is_empty() {
+    let msg = if let Some(m) = ty_err_message(t, s) {
+        m.to_string()
+    } else if !t.err_desc[s].is_empty() {
         format!("expected {}{}, found {}", t.err_desc[s], t.err_ctx[s], found)
     } else {
         format!("unexpected {}{}", found, t.err_ctx[s])

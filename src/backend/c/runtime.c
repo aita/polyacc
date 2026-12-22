@@ -388,6 +388,8 @@ typedef struct {
     const bool *err_single;
     const char *const *err_ctx;
     const int32_t *err_bracket;
+    /* Hand-written message of each state from a .messages file ("": none); NULL if there are none */
+    const char *const *err_message;
     /* The same action and goto tables packed by row displacement, for fast lookup: row s, column c
      * is at base[s] + c if check[base[s] + c] == s */
     const uint32_t *act_base;
@@ -588,6 +590,11 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     int s = env->top->state;
     const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
     TyPList_str expected = tyP_env_expected_tokens(env);
+    if (t->err_message && t->err_message[s][0]) {
+        TyPSyntaxError *e = tyP_arena_alloc(env->arena, sizeof *e);
+        *e = (TyPSyntaxError){la->loc, t->err_message[s], expected, found};
+        return e;
+    }
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
     int first_fit = -1;
@@ -1168,7 +1175,9 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
     for (int k = 0; k <= max; k++)
         if (seen[k]) items[c++] = t->term_names[k];
     TyBuf b = {a, NULL, 0, 0};
-    if (t->err_desc[s][0]) {
+    if (t->err_message && t->err_message[s][0]) {
+        ty_buf_str(&b, t->err_message[s]);
+    } else if (t->err_desc[s][0]) {
         ty_buf_str(&b, "expected ");
         ty_buf_str(&b, t->err_desc[s]);
         ty_buf_str(&b, t->err_ctx[s]);

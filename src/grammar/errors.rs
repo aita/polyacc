@@ -25,6 +25,8 @@ pub struct ErrorInfo {
     pub single: Vec<bool>,
     pub ctx: Vec<String>,
     pub bracket: Vec<i64>,
+    /// Hand-written message of each state, which replaces the computed one (empty: none)
+    pub message: Vec<String>,
 }
 
 /// More alternatives than this and the description is left out.
@@ -53,7 +55,7 @@ pub fn compute(g: &Grammar, t: &Tables, rule_name: &dyn Fn(usize) -> String, lit
         })
         .collect();
 
-    let mut info = ErrorInfo { desc: vec![], single: vec![], ctx: vec![], bracket: vec![] };
+    let mut info = ErrorInfo { desc: vec![], single: vec![], ctx: vec![], bracket: vec![], message: t.messages.clone() };
     for (s, st) in t.states.iter().enumerate() {
         let expected: Vec<usize> = t.action[s].keys().copied().filter(|&k| k != T_ERROR).collect();
 

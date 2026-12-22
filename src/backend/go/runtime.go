@@ -351,6 +351,8 @@ type tyParseTables struct {
 	errSingle  []bool
 	errCtx     []string
 	errBracket []int
+	// Hand-written messages of the states that have one, from a .messages file
+	errMessage map[int]string
 	// The same action and goto tables packed by row displacement, for fast lookup: row s, column c
 	// is at base[s] + c if check[base[s] + c] == s
 	actBase    []int32
@@ -840,6 +842,9 @@ func tySyntaxError(env *Env) *SyntaxError {
 		found = t.termNames[la.Kind]
 	}
 	expected := env.ExpectedTokens()
+	if m, ok := t.errMessage[s]; ok {
+		return &SyntaxError{la.Loc, m, expected, found}
+	}
 	// Tokens whose insertion would let the parser take the lookahead
 	keys := make([]int, 0, len(t.action[s]))
 	for k := range t.action[s] {
@@ -1254,7 +1259,9 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *Syntax
 		}
 	}
 	var msg string
-	if t.errDesc[s] != "" {
+	if m, ok := t.errMessage[s]; ok {
+		msg = m
+	} else if t.errDesc[s] != "" {
 		msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found
 	} else {
 		msg = "unexpected " + found + t.errCtx[s]

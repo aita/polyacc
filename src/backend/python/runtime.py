@@ -376,6 +376,8 @@ class _ParseTables(_t.NamedTuple):
     err_single: tuple[bool, ...]
     err_ctx: tuple[str, ...]
     err_bracket: tuple[int, ...]
+    # Hand-written message of each state, from a .messages file ("": none)
+    err_message: tuple[str, ...]
     # GLR (empty unless %glr): actions besides the one in `action`, by (state, terminal);
     # #[prefer] of each production; display name of each nonterminal
     extra: dict[tuple[int, int], tuple[int, ...]]
@@ -746,6 +748,8 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
             f = _feed(t, env._top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
+    if t.err_message[s]:
+        return SyntaxErrorInfo(la.loc, t.err_message[s], FrozenList(expected), found)
     msg = ""
     if not t.err_single[s]:
         if len(fits) == 1:
@@ -1033,7 +1037,9 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], tok: Token) -> Sy
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
     kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
-    if t.err_desc[s]:
+    if t.err_message[s]:
+        msg = t.err_message[s]
+    elif t.err_desc[s]:
         msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
     else:
         msg = f"unexpected {found}{t.err_ctx[s]}"
