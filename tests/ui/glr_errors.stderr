@@ -1,0 +1,8 @@
+glr_errors.polyacc:6:1: error: `%glr` is declared twice
+glr_errors.polyacc:8:1: error: `%expect` is declared twice
+glr_errors.polyacc:11:15: error: this alternative already has `#[prefer]`
+glr_errors.polyacc:12:5: error: `#[prefer]` takes no arguments
+glr_errors.polyacc:13:9: error: a GLR parser does not recover from errors
+  note: remove `error` from the grammar, or `%glr`
+glr_errors.polyacc:14:1: error: `#[prefer]` marks an alternative, not a rule
+  note: write it right after the alternative's `|`

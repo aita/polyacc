@@ -142,6 +142,8 @@ pub struct AltInfo {
     pub prec: Option<PrecSym>,
     /// `#[when(...)]`: the alternative exists only in configurations where this holds
     pub when: Option<When>,
+    /// `#[prefer]`: with `%glr`, this alternative wins when the input can be read in several ways
+    pub prefer: bool,
     pub action: TExpr,
     pub span: Span,
 }
@@ -186,6 +188,12 @@ pub struct Checked {
     pub rules: Vec<RuleInfo>,
     /// `feature` declarations, in order
     pub features: Vec<FeatureInfo>,
+    /// `%glr`: generate a GLR parser
+    pub glr: bool,
+    /// `%expect N`: the number of conflicts the grammar is declared to have
+    pub expect: Option<(usize, Span)>,
+    /// Where `%glr` is, if anywhere
+    pub glr_span: Option<Span>,
     /// None if there are no lexical patterns (an external lexer is used)
     pub lexer: Option<LexerInfo>,
 }
@@ -209,6 +217,10 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         rule_by_name: HashMap::new(),
         features: vec![],
         used_features: HashSet::new(),
+        glr: None,
+        expect: None,
+        prefers: vec![],
+        error_uses: vec![],
         lex_order: vec![],
         u: Unifier::default(),
         deferred: vec![],
@@ -226,6 +238,9 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         externs: e.externs,
         rules: e.rules,
         features: e.features,
+        glr: e.glr.is_some(),
+        expect: e.expect,
+        glr_span: e.glr,
         lexer,
     }
 }
@@ -248,6 +263,12 @@ struct Elab<'d> {
     features: Vec<FeatureInfo>,
     /// Features named in some `#[when]`
     used_features: HashSet<usize>,
+    glr: Option<Span>,
+    expect: Option<(usize, Span)>,
+    /// `#[prefer]` attributes, checked once `%glr` is known
+    prefers: Vec<Span>,
+    /// Where `error` is used
+    error_uses: Vec<Span>,
     /// Lexical patterns in declaration order
     lex_order: Vec<LexTarget>,
     /// Type variables shared by all actions (rule result types are inferred)
@@ -316,6 +337,27 @@ impl<'d> Elab<'d> {
                 self.declare_feature(f);
             }
         }
+        // 5c. Parser kind
+        for d in &spec.decls {
+            match d {
+                Decl::Glr(sp) => {
+                    if self.glr.is_some() {
+                        self.diags.error(*sp, "`%glr` is declared twice");
+                    }
+                    self.glr = Some(*sp);
+                }
+                Decl::Expect(n, sp) => {
+                    if self.expect.is_some() {
+                        self.diags.error(*sp, "`%expect` is declared twice");
+                    } else if *n < 0 {
+                        self.diags.error(*sp, "the number of conflicts must not be negative");
+                    } else {
+                        self.expect = Some((*n as usize, *sp));
+                    }
+                }
+                _ => {}
+            }
+        }
         // 6. Rule names and types
         let rule_decls: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
         let mut rule_ids = Vec::new();
@@ -348,6 +390,15 @@ impl<'d> Elab<'d> {
                     self.diags.warning(f.name.span, format!("feature `{}` is never used in a `#[when]`", f.name.node));
                 }
             }
+        }
+        if self.glr.is_none() {
+            for sp in std::mem::take(&mut self.prefers) {
+                self.diags.warning(sp, "`#[prefer]` has no effect without `%glr`");
+            }
+        } else if let Some(&sp) = self.error_uses.first() {
+            self.diags.push(
+                Diagnostic::error(sp, "a GLR parser does not recover from errors").note("remove `error` from the grammar, or `%glr`"),
+            );
         }
         // 9. Whole-grammar checks
         if !self.diags.has_errors() {
@@ -800,7 +851,7 @@ impl<'d> Elab<'d> {
 
     fn unknown_attr(&mut self, a: &ast::Annotation, on_alt: bool) {
         let note = if on_alt {
-            "an alternative takes only `#[when(...)]`"
+            "an alternative takes `#[when(...)]` and `#[prefer]`"
         } else {
             "the attributes are `#[name = \"...\"]`, the rule's name in syntax error messages, and `#[when(...)]`"
         };
@@ -838,6 +889,9 @@ impl<'d> Elab<'d> {
                     }
                     display = Some(arg.node.clone());
                 }
+                "prefer" => self.diags.push(
+                    Diagnostic::error(a.span, "`#[prefer]` marks an alternative, not a rule").note("write it right after the alternative's `|`"),
+                ),
                 _ => self.unknown_attr(a, false),
             }
         }
@@ -893,7 +947,10 @@ impl<'d> Elab<'d> {
                     None
                 }
             },
-            SymbolKind::Error => Some((Sym::Error, Ty::Named(self.syntax_error_type))),
+            SymbolKind::Error => {
+                self.error_uses.push(s.span);
+                Some((Sym::Error, Ty::Named(self.syntax_error_type)))
+            }
             SymbolKind::Apply(name, args) => {
                 let Some(m) = Macro::from_name(&name.node) else {
                     let msg = if self.rule_by_name.contains_key(&name.node) {
@@ -956,6 +1013,7 @@ impl<'d> Elab<'d> {
                 }
             }
             let mut when = None;
+            let mut prefer = false;
             for a in &alt.annotations {
                 if a.name.node == "when" {
                     let w = self.when_attr(a, &when, "this alternative");
@@ -965,6 +1023,14 @@ impl<'d> Elab<'d> {
                         Diagnostic::error(a.span, "`#[name]` names a rule, not an alternative")
                             .note("write it on the line before `rule`"),
                     );
+                } else if a.name.node == "prefer" {
+                    if !a.args.is_empty() || a.cond.is_some() {
+                        self.diags.error(a.span, "`#[prefer]` takes no arguments");
+                    } else if prefer {
+                        self.diags.error(a.span, "this alternative already has `#[prefer]`");
+                    }
+                    prefer = true;
+                    self.prefers.push(a.span);
                 } else {
                     self.unknown_attr(a, true);
                 }
@@ -1004,7 +1070,7 @@ impl<'d> Elab<'d> {
                     }
                 }
             }
-            alts.push(AltInfo { items, prec, when, action, span: alt.span });
+            alts.push(AltInfo { items, prec, when, prefer, action, span: alt.span });
         }
         self.rules[id].alts = alts;
     }

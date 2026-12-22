@@ -100,7 +100,7 @@ impl<'d> Parser<'d> {
         match self.peek() {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
-            Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline"),
+            Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline" | "glr" | "expect"),
             Tok::Eof => true,
             _ => false,
         }
@@ -206,6 +206,20 @@ impl<'d> Parser<'d> {
                     }
                     let sp = start.to(self.prev_span());
                     Ok(Decl::Prec(assoc, syms, sp))
+                }
+                "glr" => {
+                    let sp = self.bump().span;
+                    Ok(Decl::Glr(sp))
+                }
+                "expect" => {
+                    let lo = self.bump().span;
+                    match self.peek().clone() {
+                        Tok::Int(n) => {
+                            let sp = self.bump().span;
+                            Ok(Decl::Expect(n, lo.to(sp)))
+                        }
+                        _ => self.err("the number of conflicts after `%expect`, e.g. `%expect 2`"),
+                    }
                 }
                 "inline" => {
                     self.bump();

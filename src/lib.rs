@@ -37,6 +37,41 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
         let c = elab::elaborate(spec, &mut diags);
         if !diags.has_errors() {
             let g = grammar::build(&c);
+            if c.glr {
+                for (n, p) in g.cycles() {
+                    // Point at the rule, or for `list(...)` and the like at an alternative using it
+                    let span = match g.nonterms[n].kind {
+                        grammar::NontermKind::Rule(r) => Some(c.rules[r].span),
+                        _ => {
+                            // Up through the expansions using it, to a user alternative
+                            let mut todo = vec![n];
+                            let mut seen = vec![false; g.nonterms.len()];
+                            let mut found = None;
+                            while let Some(m) = todo.pop() {
+                                if std::mem::replace(&mut seen[m], true) {
+                                    continue;
+                                }
+                                for q in g.prods.iter().filter(|q| q.rhs.contains(&grammar::GSym::N(m))) {
+                                    if q.span != span::Span::default() {
+                                        found = Some(q.span);
+                                    }
+                                    todo.push(q.lhs);
+                                }
+                                if found.is_some() {
+                                    break;
+                                }
+                            }
+                            found
+                        }
+                    };
+                    let Some(span) = span else { continue };
+                    diags.push(
+                        diag::Diagnostic::error(span, format!("`{}` can derive itself", g.nonterms[n].name))
+                            .note(format!("through `{}` and symbols that can be empty", g.show_prod(p, None)))
+                            .note("a GLR parser would find infinitely many readings; change the grammar so that every step reads input"),
+                    );
+                }
+            }
             match grammar::variants(&c, &g) {
                 Err(ds) => {
                     for d in ds {
@@ -47,7 +82,7 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                     // A conflict may occur in some configurations only: report it once, saying where.
                     let mut found: Vec<(diag::Diagnostic, Vec<bool>)> = Vec::new();
                     for (i, (rg, t)) in v.tables.iter().enumerate() {
-                        for d in grammar::lalr::conflict_diagnostics(rg, t, spec.name.span) {
+                        for d in grammar::lalr::conflict_diagnostics(rg, t, spec.name.span, c.glr) {
                             let k = match found.iter().position(|(e, _)| *e == d) {
                                 Some(k) => k,
                                 None => {
@@ -62,7 +97,24 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                             }
                         }
                     }
+                    // `%expect N` silences the warnings if there are exactly N conflicts; `%glr` requires it
+                    let n = found.len();
+                    let silenced = c.expect.is_some_and(|(k, _)| k == n);
+                    match (c.expect, c.glr_span) {
+                        (Some((k, sp)), _) if k != n => diags.push(
+                            diag::Diagnostic::error(sp, format!("expected {} conflict{}, found {}", k, if k == 1 { "" } else { "s" }, n))
+                                .note(format!("if that is intended, write `%expect {}`", n)),
+                        ),
+                        (None, Some(sp)) if n > 0 => diags.push(
+                            diag::Diagnostic::error(sp, format!("the grammar has {} conflict{}", n, if n == 1 { "" } else { "s" }))
+                                .note(format!("a GLR parser keeps them; declare their number with `%expect {}`", n)),
+                        ),
+                        _ => {}
+                    }
                     for (d, member) in found {
+                        if silenced && d.severity != diag::Severity::Error {
+                            continue;
+                        }
                         match elab::features::describe_set(&c.features, &v.configs, &member) {
                             Some(when) => diags.push(d.note(when)),
                             None => diags.push(d),

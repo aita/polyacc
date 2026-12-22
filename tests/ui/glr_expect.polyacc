@@ -1,0 +1,9 @@
+// %expect with the wrong count; #[prefer] without %glr
+grammar G
+type T = | A | B(T, T)
+token "x" "+"
+%expect 2
+start s
+rule s =
+  | #[prefer] "x" { A }
+  | a=s "+" b=s { B(a, b) }

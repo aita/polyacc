@@ -210,6 +210,35 @@ pub fn goto_comb(g: &Grammar, t: &crate::grammar::lalr::Tables) -> Comb {
     comb(&rows, g.nonterms.len())
 }
 
+/// The table code of an action: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2)
+pub fn action_code(a: &crate::grammar::lalr::Action) -> i64 {
+    use crate::grammar::lalr::Action;
+    match a {
+        Action::Shift(s) => *s as i64,
+        Action::Accept => -1,
+        Action::Reduce(p) => -(*p as i64) - 2,
+    }
+}
+
+/// GLR only: the actions besides the one in the action table, by (state, terminal). Empty without `%glr`.
+pub fn glr_extra(c: &Checked, t: &crate::grammar::lalr::Tables) -> Vec<((usize, usize), Vec<i64>)> {
+    if !c.glr {
+        return vec![];
+    }
+    t.extra.iter().map(|(&k, v)| (k, v.iter().map(action_code).collect())).collect()
+}
+
+/// How ambiguity reports name each nonterminal: `#[name]`, the rule name made readable, or the symbol
+pub fn nonterm_names(c: &Checked, g: &Grammar) -> Vec<String> {
+    g.nonterms
+        .iter()
+        .map(|n| match &n.kind {
+            crate::grammar::NontermKind::Rule(r) => c.rules[*r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[*r].name)),
+            _ => format!("`{}`", n.name),
+        })
+        .collect()
+}
+
 pub fn feature_strides(c: &Checked) -> Vec<usize> {
     let mut out = vec![1; c.features.len()];
     for i in (0..c.features.len().saturating_sub(1)).rev() {

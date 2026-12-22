@@ -20,6 +20,10 @@ pub enum Decl {
     Extern(ExternDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
+    /// `%glr`: generate a GLR parser
+    Glr(Span),
+    /// `%expect N`: the grammar has exactly N conflicts
+    Expect(i64, Span),
 }
 
 // ---------- Types ----------

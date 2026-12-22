@@ -1,0 +1,2185 @@
+# 0
+accepted
+value [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:5})]
+strict ok [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:5})]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 6:1:5-1:6 0:1:6-1:6
+# 1
+accepted
+value [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:4})]
+strict ok [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:4})]
+tokens 3:1:1-1:2 3:1:3-1:4 6:1:4-1:5 0:1:5-1:5
+# 2
+accepted
+value [(DeclS {Decl :ty "T" :ptr true :name "x" :loc @1:1-1:5})]
+strict ok [(DeclS {Decl :ty "T" :ptr true :name "x" :loc @1:1-1:5})]
+tokens 3:1:1-1:2 10:1:3-1:4 3:1:4-1:5 6:1:5-1:6 0:1:6-1:6
+# 3
+accepted
+value [(DeclS {Decl :ty "T" :ptr true :name "x" :loc @1:1-1:6})]
+strict ok [(DeclS {Decl :ty "T" :ptr true :name "x" :loc @1:1-1:6})]
+tokens 3:1:1-1:2 4:1:2-1:3 10:1:3-1:4 3:1:4-1:5 5:1:5-1:6 6:1:6-1:7 0:1:7-1:7
+# 4
+accepted
+value [(ExprS (Add (Call (Var "T") [(Var "x")]) (Num 1)))]
+strict ok [(ExprS (Add (Call (Var "T") [(Var "x")]) (Num 1)))]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 8:1:6-1:7 2:1:8-1:9 6:1:9-1:10 0:1:10-1:10
+# 5
+accepted
+value [(ExprS (Call (Var "f") [(Var "x") (Var "y")]))]
+strict ok [(ExprS (Call (Var "f") [(Var "x") (Var "y")]))]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 7:1:4-1:5 3:1:6-1:7 5:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 6
+accepted
+value [(ExprS (Call (Call (Var "f") [(Var "x")]) [(Var "y")]))]
+strict ok [(ExprS (Call (Call (Var "f") [(Var "x")]) [(Var "y")]))]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 4:1:5-1:6 3:1:6-1:7 5:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 7
+accepted
+value [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:5}) (ExprS (Call (Var "g") [(Num 1)]))]
+strict ok [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:1-1:5}) (ExprS (Call (Var "g") [(Num 1)]))]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 6:1:5-1:6 6:1:6-1:7 6:1:7-1:8 3:1:9-1:10 4:1:10-1:11 2:1:11-1:12 5:1:12-1:13 6:1:13-1:14 0:1:14-1:14
+# 8
+accepted
+value [(Block [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:3-1:7}) (Block [(DeclS {Decl :ty "U" :ptr false :name "y" :loc @1:11-1:14})]) (ExprS (Call (Var "f") [(Num 1)]))])]
+strict ok [(Block [(DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:3-1:7}) (Block [(DeclS {Decl :ty "U" :ptr false :name "y" :loc @1:11-1:14})]) (ExprS (Call (Var "f") [(Num 1)]))])]
+tokens 11:1:1-1:2 3:1:3-1:4 4:1:4-1:5 3:1:5-1:6 5:1:6-1:7 6:1:7-1:8 11:1:9-1:10 3:1:11-1:12 3:1:13-1:14 6:1:14-1:15 12:1:16-1:17 3:1:18-1:19 4:1:19-1:20 2:1:20-1:21 5:1:21-1:22 6:1:22-1:23 12:1:24-1:25 0:1:25-1:25
+# 9
+accepted
+value [(Labeled ["a"] (Labeled ["b"] (DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:7-1:11})))]
+strict ok [(Labeled ["a"] (Labeled ["b"] (DeclS {Decl :ty "T" :ptr false :name "x" :loc @1:7-1:11})))]
+tokens 3:1:1-1:2 13:1:2-1:3 3:1:4-1:5 13:1:5-1:6 3:1:7-1:8 4:1:8-1:9 3:1:9-1:10 5:1:10-1:11 6:1:11-1:12 0:1:12-1:12
+# 10
+accepted
+value [(Labeled ["a"] (ExprS (Call (Var "f") [(Num 1)])))]
+strict ok [(Labeled ["a"] (ExprS (Call (Var "f") [(Num 1)])))]
+tokens 3:1:1-1:2 13:1:2-1:3 3:1:4-1:5 4:1:5-1:6 2:1:6-1:7 5:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 11
+accepted
+value [(ExprS (Add (Num 1) (Num 2)))]
+strict ok [(ExprS (Add (Num 1) (Num 2)))]
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 6:1:6-1:7 0:1:7-1:7
+# 12
+accepted
+value [(ExprS (Call (Var "f") [(Add (Num 1) (Num 2))]))]
+strict ok [(ExprS (Call (Var "f") [(Add (Num 1) (Num 2))]))]
+tokens 3:1:1-1:2 4:1:2-1:3 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 5:1:8-1:9 6:1:10-1:11 0:1:11-1:11
+# 13
+accepted
+value [(ExprS (Neg (Var "a")))]
+strict ok [(ExprS (Neg (Var "a")))]
+tokens 9:1:1-1:2 3:1:2-1:3 6:1:3-1:4 0:1:4-1:4
+# 14
+accepted
+value [(ExprS (Neg (Add (Var "a") (Var "b"))))]
+strict ok [(ExprS (Neg (Add (Var "a") (Var "b"))))]
+tokens 9:1:1-1:2 4:1:2-1:3 3:1:3-1:4 8:1:5-1:6 3:1:7-1:8 5:1:8-1:9 6:1:9-1:10 0:1:10-1:10
+# 15
+accepted
+value [(ExprS (Call (Tmpl "f" (Var "a")) [(Var "b")]))]
+strict ok [(ExprS (Call (Tmpl "f" (Var "a")) [(Var "b")]))]
+tokens 3:1:1-1:2 14:1:2-1:3 3:1:3-1:4 15:1:4-1:5 4:1:5-1:6 3:1:6-1:7 5:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 16
+accepted
+value [(ExprS (Call (Var "x") [(Call (Tmpl "f" (Var "a")) [(Var "b")])]))]
+strict ok [(ExprS (Call (Var "x") [(Call (Tmpl "f" (Var "a")) [(Var "b")])]))]
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 14:1:4-1:5 3:1:5-1:6 15:1:6-1:7 4:1:7-1:8 3:1:8-1:9 5:1:9-1:10 5:1:10-1:11 6:1:11-1:12 0:1:12-1:12
+# 17
+accepted
+value [(ExprS (Lt (Var "a") (Var "b")))]
+strict ok [(ExprS (Lt (Var "a") (Var "b")))]
+tokens 3:1:1-1:2 14:1:3-1:4 3:1:5-1:6 6:1:6-1:7 0:1:7-1:7
+# 18
+rejected
+error {SyntaxError :loc @1:1-1:10 :message "ambiguous input: 2 ways to read this as an expression" :expected [] :found ""}
+strict error 1:1: ambiguous input: 2 ways to read this as an expression
+tokens 3:1:1-1:2 14:1:3-1:4 3:1:5-1:6 15:1:7-1:8 3:1:9-1:10 6:1:10-1:11 0:1:11-1:11
+# 19
+accepted
+value [(ExprS (Call (Tmpl "f" (Tmpl "a" (Var "b"))) [(Var "c")]))]
+strict ok [(ExprS (Call (Tmpl "f" (Tmpl "a" (Var "b"))) [(Var "c")]))]
+tokens 3:1:1-1:2 14:1:2-1:3 3:1:3-1:4 14:1:4-1:5 3:1:5-1:6 15:1:6-1:7 15:1:7-1:8 4:1:8-1:9 3:1:9-1:10 5:1:10-1:11 6:1:11-1:12 0:1:12-1:12
+# 20
+accepted
+value [(ExprS (Tmpl "f" (Var "a")))]
+strict ok [(ExprS (Tmpl "f" (Var "a")))]
+tokens 3:1:1-1:2 14:1:2-1:3 3:1:3-1:4 15:1:4-1:5 6:1:5-1:6 0:1:6-1:6
+# 21
+rejected
+error {SyntaxError :loc @1:1-1:10 :message "ambiguous input: 2 ways to read this as an expression" :expected [] :found ""}
+strict error 1:1: ambiguous input: 2 ways to read this as an expression
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:10 6:1:10-1:11 0:1:11-1:11
+# 22
+rejected
+error {SyntaxError :loc @1:1-1:7 :message "ambiguous input: 2 ways to read this as an expression" :expected [] :found ""}
+strict error 1:1: ambiguous input: 2 ways to read this as an expression
+tokens 9:1:1-1:2 3:1:2-1:3 8:1:4-1:5 3:1:6-1:7 6:1:7-1:8 0:1:8-1:8
+# 23
+rejected
+error {SyntaxError :loc @1:3-1:12 :message "ambiguous input: 2 ways to read this as an expression" :expected [] :found ""}
+strict error 1:3: ambiguous input: 2 ways to read this as an expression
+tokens 3:1:1-1:2 4:1:2-1:3 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 5:1:12-1:13 6:1:13-1:14 0:1:14-1:14
+# 24
+rejected
+error {SyntaxError :loc @1:1-1:7 :message "ambiguous input: 2 ways to read this as an expression" :expected [] :found ""}
+strict error 1:1: ambiguous input: 2 ways to read this as an expression
+tokens 10:1:1-1:2 3:1:2-1:3 8:1:4-1:5 3:1:6-1:7 6:1:7-1:8 0:1:8-1:8
+# 25
+accepted
+value [(ExprS (Num 1))]
+strict ok [(ExprS (Num 1))]
+tokens 16:1:1-1:6 2:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 26
+rejected
+error {SyntaxError :loc @1:1-1:8 :message "check failed" :expected [] :found ""}
+strict error 1:1: check failed
+tokens 16:1:1-1:6 2:1:7-1:8 6:1:8-1:9 0:1:9-1:9
+# 27
+rejected
+error {SyntaxError :loc @1:3-1:10 :message "check failed" :expected [] :found ""}
+strict error 1:3: check failed
+tokens 3:1:1-1:2 4:1:2-1:3 16:1:3-1:8 2:1:9-1:10 5:1:10-1:11 6:1:11-1:12 0:1:12-1:12
+# 28
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `(...)`, found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:6: expected ";" after `(...)`, found IDENT
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 3:1:6-1:7 6:1:7-1:8 0:1:8-1:8
+# 29
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \"*\" after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\")\"" "\"-\"" "\"*\"" "\"check\""] :found "\";\""}
+strict error 1:3: expected IDENT or "*" after `(`, found ";"
+tokens 3:1:1-1:2 4:1:2-1:3 6:1:3-1:4 0:1:4-1:4
+# 30
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected an expression after `,`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:6: expected an expression after `,`, found ")"
+tokens 3:1:1-1:2 4:1:2-1:3 2:1:3-1:4 7:1:4-1:5 5:1:6-1:7 6:1:7-1:8 0:1:8-1:8
+# 31
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "expected \"}\" after `{ ...`, found end of input" :expected ["\"}\""] :found "end of input"}
+strict error 1:7: expected "}" after `{ ...`, found end of input
+tokens 11:1:1-1:2 3:1:3-1:4 3:1:5-1:6 6:1:6-1:7 0:1:7-1:7
+# 32
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 0:1:2-1:2
+# 33
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `+`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\";\""}
+strict error 1:5: expected an expression after `+`, found ";"
+tokens 2:1:1-1:2 8:1:3-1:4 6:1:5-1:6 0:1:6-1:6
+# 34
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 35
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "expected \";\" after `(...)`, found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:5: expected ";" after `(...)`, found end of input
+tokens 3:1:1-1:2 4:1:2-1:3 3:1:3-1:4 5:1:4-1:5 0:1:5-1:5
+# 36
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected NUM, IDENT, \"(\", \"-\", \"*\", \"{\" or \"check\" after `:`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:4: expected NUM, IDENT, "(", "-", "*", "{" or "check" after `:`, found ";"
+tokens 3:1:1-1:2 13:1:2-1:3 6:1:4-1:5 0:1:5-1:5
+# 37
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 6:1:3-1:4 0:1:4-1:4
+# 38
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 6:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 39
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 0:1:2-1:2
+# 40
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \"}\"" :expected ["NUM"] :found "\"}\""}
+strict error 1:9: expected NUM after `check`, found "}"
+tokens 11:1:1-1:2 16:1:3-1:8 12:1:9-1:10 9:1:11-1:12 2:1:13-1:14 15:1:15-1:16 2:1:17-1:18 12:1:19-1:20 12:1:21-1:22 9:1:23-1:24 3:1:25-1:26 7:1:27-1:28 0:1:28-1:28
+# 41
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 5:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 42
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 15:1:3-1:4 15:1:5-1:6 7:1:7-1:8 3:1:9-1:10 4:1:11-1:12 2:1:13-1:14 9:1:15-1:16 0:1:16-1:16
+# 43
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 9:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 16:1:9-1:14 8:1:15-1:16 15:1:17-1:18 13:1:19-1:20 12:1:21-1:22 0:1:22-1:22
+# 44
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \";\", found end of input" :expected ["\";\""] :found "end of input"}
+strict error 1:4: expected ";", found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 12:1:3-1:4 2:1:5-1:6 3:1:7-1:8 16:1:9-1:14 7:1:15-1:16 14:1:17-1:18 8:1:19-1:20 2:1:21-1:22 9:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 46
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 2:1:3-1:4 10:1:5-1:6 15:1:7-1:8 14:1:9-1:10 2:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 47
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 48
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:3: expected an expression after `*`, found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 4:1:5-1:6 15:1:7-1:8 0:1:8-1:8
+# 49
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\";\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ";"
+tokens 11:1:1-1:2 6:1:3-1:4 12:1:5-1:6 12:1:7-1:8 8:1:9-1:10 3:1:11-1:12 8:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 50
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 9:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 9:1:11-1:12 2:1:13-1:14 7:1:15-1:16 3:1:17-1:18 9:1:19-1:20 3:1:21-1:22 11:1:23-1:24 11:1:25-1:26 12:1:27-1:28 12:1:29-1:30 0:1:30-1:30
+# 51
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:6: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 52
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 53
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected an expression after `(`, found ","
+tokens 4:1:1-1:2 7:1:3-1:4 3:1:5-1:6 5:1:7-1:8 11:1:9-1:10 13:1:11-1:12 3:1:13-1:14 7:1:15-1:16 3:1:17-1:18 16:1:19-1:24 4:1:25-1:26 7:1:27-1:28 16:1:29-1:34 0:1:34-1:34
+# 54
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 0:1:2-1:2
+# 55
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 4:1:1-1:2 3:1:3-1:4 2:1:5-1:6 12:1:7-1:8 9:1:9-1:10 3:1:11-1:12 14:1:13-1:14 2:1:15-1:16 9:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 56
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected a stmt or "}" after `{`, found "+"
+tokens 11:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 57
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found IDENT" :expected ["NUM"] :found "IDENT"}
+strict error 1:7: expected NUM after `check`, found IDENT
+tokens 16:1:1-1:6 3:1:7-1:8 13:1:9-1:10 7:1:11-1:12 2:1:13-1:14 14:1:15-1:16 16:1:17-1:22 7:1:23-1:24 3:1:25-1:26 7:1:27-1:28 8:1:29-1:30 7:1:31-1:32 16:1:33-1:38 9:1:39-1:40 0:1:40-1:40
+# 58
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \")\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 4:1:5-1:6 7:1:7-1:8 3:1:9-1:10 15:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 5:1:21-1:22 7:1:23-1:24 9:1:25-1:26 15:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 59
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 60
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 7:1:9-1:10 10:1:11-1:12 3:1:13-1:14 7:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 61
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"<\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"<\""}
+strict error 1:3: expected an expression after `*`, found "<"
+tokens 10:1:1-1:2 14:1:3-1:4 3:1:5-1:6 8:1:7-1:8 8:1:9-1:10 9:1:11-1:12 15:1:13-1:14 16:1:15-1:20 11:1:21-1:22 8:1:23-1:24 12:1:25-1:26 15:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 62
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 5:1:3-1:4 11:1:5-1:6 12:1:7-1:8 13:1:9-1:10 15:1:11-1:12 8:1:13-1:14 12:1:15-1:16 8:1:17-1:18 3:1:19-1:20 4:1:21-1:22 12:1:23-1:24 15:1:25-1:26 7:1:27-1:28 0:1:28-1:28
+# 63
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 64
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"}\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"}\""}
+strict error 1:11: expected "(", ")", ";", ",", "+", "<" or ">", found "}"
+tokens 3:1:1-1:2 6:1:3-1:4 9:1:5-1:6 10:1:7-1:8 3:1:9-1:10 12:1:11-1:12 7:1:13-1:14 5:1:15-1:16 0:1:16-1:16
+# 65
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 66
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 2:1:3-1:4 11:1:5-1:6 15:1:7-1:8 4:1:9-1:10 8:1:11-1:12 12:1:13-1:14 9:1:15-1:16 14:1:17-1:18 16:1:19-1:24 3:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 67
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 8:1:3-1:4 5:1:5-1:6 8:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 68
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 2:1:1-1:2 3:1:3-1:4 15:1:5-1:6 7:1:7-1:8 4:1:9-1:10 8:1:11-1:12 12:1:13-1:14 3:1:15-1:16 15:1:17-1:18 5:1:19-1:20 3:1:21-1:22 9:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 69
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \",\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:3: expected "(", ";", "+", "<" or ">", found ","
+tokens 2:1:1-1:2 7:1:3-1:4 9:1:5-1:6 16:1:7-1:12 5:1:13-1:14 4:1:15-1:16 5:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 70
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 4:1:1-1:2 2:1:3-1:4 10:1:5-1:6 3:1:7-1:8 7:1:9-1:10 4:1:11-1:12 2:1:13-1:14 13:1:15-1:16 12:1:17-1:18 16:1:19-1:24 2:1:25-1:26 3:1:27-1:28 6:1:29-1:30 0:1:30-1:30
+# 71
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \";\", found \"check\"" :expected ["\";\""] :found "\"check\""}
+strict error 1:5: expected ";", found "check"
+tokens 3:1:1-1:2 3:1:3-1:4 16:1:5-1:10 15:1:11-1:12 6:1:13-1:14 16:1:15-1:20 3:1:21-1:22 3:1:23-1:24 6:1:25-1:26 0:1:26-1:26
+# 72
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `-`, found "}"
+tokens 9:1:1-1:2 12:1:3-1:4 16:1:5-1:10 10:1:11-1:12 10:1:13-1:14 8:1:15-1:16 3:1:17-1:18 8:1:19-1:20 16:1:21-1:26 0:1:26-1:26
+# 73
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected an expression after `*`, found "+"
+tokens 10:1:1-1:2 8:1:3-1:4 15:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 8:1:13-1:14 3:1:15-1:16 9:1:17-1:18 3:1:19-1:20 16:1:21-1:26 4:1:27-1:28 5:1:29-1:30 15:1:31-1:32 16:1:33-1:38 0:1:38-1:38
+# 74
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 8:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 75
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+strict error 1:7: expected NUM after `check`, found "+"
+tokens 16:1:1-1:6 8:1:7-1:8 15:1:9-1:10 12:1:11-1:12 10:1:13-1:14 6:1:15-1:16 14:1:17-1:18 13:1:19-1:20 16:1:21-1:26 2:1:27-1:28 3:1:29-1:30 5:1:31-1:32 10:1:33-1:34 0:1:34-1:34
+# 76
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 14:1:3-1:4 9:1:5-1:6 10:1:7-1:8 3:1:9-1:10 12:1:11-1:12 9:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 77
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 2:1:3-1:4 16:1:5-1:10 7:1:11-1:12 12:1:13-1:14 4:1:15-1:16 8:1:17-1:18 15:1:19-1:20 10:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 78
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"{\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"{\""}
+strict error 1:3: expected an expression after `*`, found "{"
+tokens 10:1:1-1:2 11:1:3-1:4 7:1:5-1:6 8:1:7-1:8 3:1:9-1:10 16:1:11-1:16 6:1:17-1:18 13:1:19-1:20 12:1:21-1:22 15:1:23-1:24 13:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 79
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `*`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:5: expected IDENT after `*`, found ";"
+tokens 3:1:1-1:2 10:1:3-1:4 6:1:5-1:6 15:1:7-1:8 12:1:9-1:10 16:1:11-1:16 3:1:17-1:18 9:1:19-1:20 2:1:21-1:22 4:1:23-1:24 14:1:25-1:26 0:1:26-1:26
+# 80
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 3:1:3-1:4 14:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 12:1:13-1:14 14:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 81
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 3:1:1-1:2 8:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 15:1:11-1:12 6:1:13-1:14 2:1:15-1:16 4:1:17-1:18 16:1:19-1:24 6:1:25-1:26 11:1:27-1:28 5:1:29-1:30 8:1:31-1:32 9:1:33-1:34 0:1:34-1:34
+# 82
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 9:1:1-1:2 3:1:3-1:4 2:1:5-1:6 15:1:7-1:8 14:1:9-1:10 15:1:11-1:12 10:1:13-1:14 6:1:15-1:16 12:1:17-1:18 9:1:19-1:20 16:1:21-1:26 13:1:27-1:28 14:1:29-1:30 11:1:31-1:32 0:1:32-1:32
+# 83
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 84
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected a stmt or \"}\" after `{`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "end of input"}
+strict error 1:2: expected a stmt or "}" after `{`, found end of input
+tokens 11:1:1-1:2 0:1:2-1:2
+# 85
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 2:1:3-1:4 16:1:5-1:10 0:1:10-1:10
+# 86
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 0:1:2-1:2
+# 87
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 6:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 88
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 9:1:1-1:2 3:1:3-1:4 2:1:5-1:6 15:1:7-1:8 3:1:9-1:10 4:1:11-1:12 16:1:13-1:18 3:1:19-1:20 13:1:21-1:22 2:1:23-1:24 16:1:25-1:30 2:1:31-1:32 2:1:33-1:34 3:1:35-1:36 0:1:36-1:36
+# 89
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 3:1:3-1:4 15:1:5-1:6 15:1:7-1:8 4:1:9-1:10 2:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 90
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 8:1:3-1:4 16:1:5-1:10 2:1:11-1:12 0:1:12-1:12
+# 91
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 92
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 7:1:3-1:4 5:1:5-1:6 3:1:7-1:8 13:1:9-1:10 9:1:11-1:12 7:1:13-1:14 16:1:15-1:20 5:1:21-1:22 7:1:23-1:24 8:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 93
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 94
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \",\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found ","
+tokens 3:1:1-1:2 7:1:3-1:4 6:1:5-1:6 12:1:7-1:8 11:1:9-1:10 2:1:11-1:12 4:1:13-1:14 3:1:15-1:16 10:1:17-1:18 2:1:19-1:20 11:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 95
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 2:1:5-1:6 13:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 96
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \"*\" after `(`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\")\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:5: expected IDENT or "*" after `(`, found ">"
+tokens 3:1:1-1:2 4:1:3-1:4 15:1:5-1:6 9:1:7-1:8 10:1:9-1:10 3:1:11-1:12 16:1:13-1:18 0:1:18-1:18
+# 97
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 15:1:3-1:4 0:1:4-1:4
+# 98
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:13-1:14 13:1:15-1:16 2:1:17-1:18 14:1:19-1:20 0:1:20-1:20
+# 99
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 10:1:3-1:4 7:1:5-1:6 9:1:7-1:8 0:1:8-1:8
+# 100
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\")\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ")"
+tokens 11:1:1-1:2 5:1:3-1:4 10:1:5-1:6 13:1:7-1:8 3:1:9-1:10 5:1:11-1:12 13:1:13-1:14 14:1:15-1:16 15:1:17-1:18 3:1:19-1:20 9:1:21-1:22 10:1:23-1:24 14:1:25-1:26 0:1:26-1:26
+# 101
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 10:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 102
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 4:1:3-1:4 10:1:5-1:6 2:1:7-1:8 13:1:9-1:10 0:1:10-1:10
+# 103
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \";\", found \"check\"" :expected ["\";\""] :found "\"check\""}
+strict error 1:5: expected ";", found "check"
+tokens 3:1:1-1:2 3:1:3-1:4 16:1:5-1:10 11:1:11-1:12 4:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 104
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 3:1:3-1:4 7:1:5-1:6 12:1:7-1:8 15:1:9-1:10 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 10:1:17-1:18 8:1:19-1:20 15:1:21-1:22 0:1:22-1:22
+# 105
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 106
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 14:1:9-1:10 2:1:11-1:12 16:1:13-1:18 0:1:18-1:18
+# 107
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 10:1:3-1:4 7:1:5-1:6 12:1:7-1:8 11:1:9-1:10 7:1:11-1:12 9:1:13-1:14 5:1:15-1:16 7:1:17-1:18 0:1:18-1:18
+# 108
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 109
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 110
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 16:1:3-1:8 12:1:9-1:10 3:1:11-1:12 4:1:13-1:14 3:1:15-1:16 15:1:17-1:18 12:1:19-1:20 15:1:21-1:22 0:1:22-1:22
+# 111
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 112
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"check\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "check"
+tokens 3:1:1-1:2 16:1:3-1:8 3:1:9-1:10 10:1:11-1:12 12:1:13-1:14 0:1:14-1:14
+# 113
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 0:1:6-1:6
+# 114
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 12:1:3-1:4 13:1:5-1:6 7:1:7-1:8 3:1:9-1:10 16:1:11-1:16 10:1:17-1:18 5:1:19-1:20 3:1:21-1:22 2:1:23-1:24 13:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 115
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"check\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "check"
+tokens 3:1:1-1:2 16:1:3-1:8 7:1:9-1:10 7:1:11-1:12 4:1:13-1:14 12:1:15-1:16 14:1:17-1:18 2:1:19-1:20 11:1:21-1:22 0:1:22-1:22
+# 116
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found IDENT" :expected ["NUM"] :found "IDENT"}
+strict error 1:7: expected NUM after `check`, found IDENT
+tokens 16:1:1-1:6 3:1:7-1:8 3:1:9-1:10 10:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 117
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 14:1:3-1:4 0:1:4-1:4
+# 118
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 2:1:3-1:4 11:1:5-1:6 15:1:7-1:8 5:1:9-1:10 15:1:11-1:12 13:1:13-1:14 0:1:14-1:14
+# 119
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+strict error 1:9: expected NUM after `check`, found "("
+tokens 10:1:1-1:2 16:1:3-1:8 4:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 6:1:17-1:18 13:1:19-1:20 7:1:21-1:22 3:1:23-1:24 7:1:25-1:26 3:1:27-1:28 2:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 120
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 0:1:2-1:2
+# 121
+rejected
+error {SyntaxError :loc @1:9-1:14 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:9: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 11:1:1-1:2 3:1:3-1:4 15:1:5-1:6 3:1:7-1:8 16:1:9-1:14 0:1:14-1:14
+# 122
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 3:1:3-1:4 15:1:5-1:6 2:1:7-1:8 3:1:9-1:10 7:1:11-1:12 8:1:13-1:14 2:1:15-1:16 15:1:17-1:18 13:1:19-1:20 3:1:21-1:22 4:1:23-1:24 9:1:25-1:26 16:1:27-1:32 3:1:33-1:34 0:1:34-1:34
+# 123
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 5:1:3-1:4 3:1:5-1:6 5:1:7-1:8 3:1:9-1:10 2:1:11-1:12 16:1:13-1:18 4:1:19-1:20 11:1:21-1:22 5:1:23-1:24 8:1:25-1:26 2:1:27-1:28 8:1:29-1:30 13:1:31-1:32 9:1:33-1:34 0:1:34-1:34
+# 124
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 6:1:3-1:4 2:1:5-1:6 9:1:7-1:8 12:1:9-1:10 2:1:11-1:12 10:1:13-1:14 2:1:15-1:16 13:1:17-1:18 2:1:19-1:20 3:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 125
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"}\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"}\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "}"
+tokens 3:1:1-1:2 12:1:3-1:4 4:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 9:1:13-1:14 3:1:15-1:16 11:1:17-1:18 15:1:19-1:20 6:1:21-1:22 13:1:23-1:24 0:1:24-1:24
+# 126
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 13:1:3-1:4 3:1:5-1:6 8:1:7-1:8 2:1:9-1:10 5:1:11-1:12 11:1:13-1:14 4:1:15-1:16 14:1:17-1:18 2:1:19-1:20 14:1:21-1:22 7:1:23-1:24 6:1:25-1:26 8:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 127
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 8:1:7-1:8 16:1:9-1:14 13:1:15-1:16 11:1:17-1:18 16:1:19-1:24 3:1:25-1:26 7:1:27-1:28 0:1:28-1:28
+# 128
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 129
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 2:1:1-1:2 3:1:3-1:4 9:1:5-1:6 15:1:7-1:8 6:1:9-1:10 3:1:11-1:12 11:1:13-1:14 4:1:15-1:16 9:1:17-1:18 12:1:19-1:20 0:1:20-1:20
+# 130
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 12:1:5-1:6 3:1:7-1:8 3:1:9-1:10 10:1:11-1:12 4:1:13-1:14 7:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 13:1:3-1:4 10:1:5-1:6 3:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 132
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 6:1:9-1:10 15:1:11-1:12 5:1:13-1:14 9:1:15-1:16 7:1:17-1:18 11:1:19-1:20 15:1:21-1:22 13:1:23-1:24 2:1:25-1:26 7:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 133
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 8:1:3-1:4 3:1:5-1:6 9:1:7-1:8 4:1:9-1:10 16:1:11-1:16 3:1:17-1:18 16:1:19-1:24 11:1:25-1:26 5:1:27-1:28 4:1:29-1:30 3:1:31-1:32 0:1:32-1:32
+# 134
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 11:1:3-1:4 2:1:5-1:6 5:1:7-1:8 14:1:9-1:10 12:1:11-1:12 10:1:13-1:14 7:1:15-1:16 14:1:17-1:18 0:1:18-1:18
+# 135
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 10:1:7-1:8 8:1:9-1:10 3:1:11-1:12 13:1:13-1:14 5:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 136
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 137
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 10:1:3-1:4 3:1:5-1:6 4:1:7-1:8 3:1:9-1:10 8:1:11-1:12 12:1:13-1:14 12:1:15-1:16 3:1:17-1:18 4:1:19-1:20 8:1:21-1:22 0:1:22-1:22
+# 138
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 9:1:3-1:4 7:1:5-1:6 9:1:7-1:8 5:1:9-1:10 7:1:11-1:12 15:1:13-1:14 3:1:15-1:16 8:1:17-1:18 16:1:19-1:24 13:1:25-1:26 3:1:27-1:28 8:1:29-1:30 10:1:31-1:32 5:1:33-1:34 0:1:34-1:34
+# 139
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:3: expected an expression after `-`, found ">"
+tokens 9:1:1-1:2 15:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:1:9-1:10 11:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 6:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 140
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 2:1:1-1:2 3:1:3-1:4 13:1:5-1:6 15:1:7-1:8 3:1:9-1:10 14:1:11-1:12 6:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 141
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \"}\"" :expected ["\";\""] :found "\"}\""}
+strict error 1:7: expected ";", found "}"
+tokens 11:1:1-1:2 3:1:3-1:4 3:1:5-1:6 12:1:7-1:8 10:1:9-1:10 10:1:11-1:12 13:1:13-1:14 3:1:15-1:16 11:1:17-1:18 2:1:19-1:20 3:1:21-1:22 4:1:23-1:24 3:1:25-1:26 12:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 142
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found NUM" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found NUM
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 14:1:7-1:8 11:1:9-1:10 3:1:11-1:12 10:1:13-1:14 12:1:15-1:16 2:1:17-1:18 8:1:19-1:20 3:1:21-1:22 4:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 143
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:3: expected an expression after `(`, found ")"
+tokens 4:1:1-1:2 5:1:3-1:4 14:1:5-1:6 2:1:7-1:8 13:1:9-1:10 12:1:11-1:12 3:1:13-1:14 13:1:15-1:16 2:1:17-1:18 14:1:19-1:20 8:1:21-1:22 2:1:23-1:24 7:1:25-1:26 13:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 144
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `>`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\":\""}
+strict error 1:5: expected an expression after `>`, found ":"
+tokens 2:1:1-1:2 15:1:3-1:4 13:1:5-1:6 6:1:7-1:8 0:1:8-1:8
+# 145
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"{\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"{\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "{"
+tokens 9:1:1-1:2 3:1:3-1:4 11:1:5-1:6 13:1:7-1:8 13:1:9-1:10 13:1:11-1:12 12:1:13-1:14 0:1:14-1:14
+# 146
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \"*\"" :expected ["NUM"] :found "\"*\""}
+strict error 1:9: expected NUM after `check`, found "*"
+tokens 9:1:1-1:2 16:1:3-1:8 10:1:9-1:10 7:1:11-1:12 12:1:13-1:14 2:1:15-1:16 11:1:17-1:18 11:1:19-1:20 4:1:21-1:22 13:1:23-1:24 0:1:24-1:24
+# 147
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 11:1:1-1:2 9:1:3-1:4 2:1:5-1:6 10:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 148
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected \">\" after `{ ... }`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\">\""}
+strict error 1:5: unexpected ">" after `{ ... }`
+tokens 11:1:1-1:2 12:1:3-1:4 15:1:5-1:6 2:1:7-1:8 16:1:9-1:14 8:1:15-1:16 0:1:16-1:16
+# 149
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 11:1:9-1:10 3:1:11-1:12 13:1:13-1:14 10:1:15-1:16 12:1:17-1:18 2:1:19-1:20 8:1:21-1:22 2:1:23-1:24 5:1:25-1:26 0:1:26-1:26
+# 150
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 7:1:3-1:4 2:1:5-1:6 7:1:7-1:8 3:1:9-1:10 9:1:11-1:12 6:1:13-1:14 2:1:15-1:16 13:1:17-1:18 14:1:19-1:20 0:1:20-1:20
+# 151
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 3:1:3-1:4 12:1:5-1:6 14:1:7-1:8 8:1:9-1:10 7:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 152
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 11:1:3-1:4 7:1:5-1:6 7:1:7-1:8 11:1:9-1:10 11:1:11-1:12 2:1:13-1:14 9:1:15-1:16 0:1:16-1:16
+# 153
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 3:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 154
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 9:1:3-1:4 13:1:5-1:6 15:1:7-1:8 9:1:9-1:10 10:1:11-1:12 4:1:13-1:14 5:1:15-1:16 9:1:17-1:18 0:1:18-1:18
+# 155
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:3: expected an expression after `-`, found ")"
+tokens 9:1:1-1:2 5:1:3-1:4 10:1:5-1:6 14:1:7-1:8 0:1:8-1:8
+# 156
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 13:1:3-1:4 3:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 157
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 16:1:3-1:8 11:1:9-1:10 10:1:11-1:12 16:1:13-1:18 2:1:19-1:20 9:1:21-1:22 3:1:23-1:24 8:1:25-1:26 15:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 158
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 15:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 159
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 11:1:3-1:4 10:1:5-1:6 8:1:7-1:8 3:1:9-1:10 10:1:11-1:12 9:1:13-1:14 14:1:15-1:16 8:1:17-1:18 4:1:19-1:20 5:1:21-1:22 10:1:23-1:24 11:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 160
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 161
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 2:1:3-1:4 9:1:5-1:6 7:1:7-1:8 9:1:9-1:10 10:1:11-1:12 5:1:13-1:14 7:1:15-1:16 3:1:17-1:18 13:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 162
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 163
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 16:1:3-1:8 5:1:9-1:10 3:1:11-1:12 12:1:13-1:14 3:1:15-1:16 2:1:17-1:18 13:1:19-1:20 16:1:21-1:26 9:1:27-1:28 8:1:29-1:30 2:1:31-1:32 10:1:33-1:34 0:1:34-1:34
+# 164
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 8:1:3-1:4 14:1:5-1:6 7:1:7-1:8 6:1:9-1:10 2:1:11-1:12 10:1:13-1:14 3:1:15-1:16 14:1:17-1:18 3:1:19-1:20 2:1:21-1:22 12:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 165
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found IDENT" :expected ["\";\""] :found "IDENT"}
+strict error 1:5: expected ";", found IDENT
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 13:1:7-1:8 0:1:8-1:8
+# 166
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 167
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 168
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "expected an expression after `>`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\";\""}
+strict error 1:15: expected an expression after `>`, found ";"
+tokens 3:1:1-1:2 4:1:3-1:4 16:1:5-1:10 2:1:11-1:12 15:1:13-1:14 6:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 169
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 7:1:3-1:4 10:1:5-1:6 0:1:6-1:6
+# 170
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \",\"" :expected ["NUM"] :found "\",\""}
+strict error 1:7: expected NUM after `check`, found ","
+tokens 16:1:1-1:6 7:1:7-1:8 9:1:9-1:10 0:1:10-1:10
+# 171
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:3: expected an expression after `*`, found ">"
+tokens 10:1:1-1:2 15:1:3-1:4 9:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 172
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \",\"" :expected ["NUM"] :found "\",\""}
+strict error 1:7: expected NUM after `check`, found ","
+tokens 16:1:1-1:6 7:1:7-1:8 3:1:9-1:10 8:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 173
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 4:1:1-1:2 2:1:3-1:4 10:1:5-1:6 9:1:7-1:8 7:1:9-1:10 13:1:11-1:12 7:1:13-1:14 15:1:15-1:16 7:1:17-1:18 3:1:19-1:20 14:1:21-1:22 0:1:22-1:22
+# 174
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 14:1:3-1:4 3:1:5-1:6 13:1:7-1:8 15:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 15:1:17-1:18 0:1:18-1:18
+# 175
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 15:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 14:1:11-1:12 2:1:13-1:14 2:1:15-1:16 7:1:17-1:18 16:1:19-1:24 11:1:25-1:26 7:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 176
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 0:1:2-1:2
+# 177
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 3:1:5-1:6 10:1:7-1:8 3:1:9-1:10 16:1:11-1:16 2:1:17-1:18 0:1:18-1:18
+# 178
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"{\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"{\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "{"
+tokens 3:1:1-1:2 11:1:3-1:4 4:1:5-1:6 7:1:7-1:8 9:1:9-1:10 16:1:11-1:16 15:1:17-1:18 3:1:19-1:20 11:1:21-1:22 13:1:23-1:24 13:1:25-1:26 0:1:26-1:26
+# 179
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"}\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"}\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "}"
+tokens 3:1:1-1:2 12:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 180
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 0:1:2-1:2
+# 181
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 182
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 3:1:3-1:4 3:1:5-1:6 12:1:7-1:8 12:1:9-1:10 3:1:11-1:12 15:1:13-1:14 3:1:15-1:16 3:1:17-1:18 12:1:19-1:20 7:1:21-1:22 0:1:22-1:22
+# 183
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 184
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 3:1:3-1:4 15:1:5-1:6 3:1:7-1:8 2:1:9-1:10 12:1:11-1:12 0:1:12-1:12
+# 185
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 2:1:1-1:2 10:1:3-1:4 0:1:4-1:4
+# 186
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \"(\"" :expected ["\";\""] :found "\"(\""}
+strict error 1:5: expected ";", found "("
+tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 3:1:7-1:8 10:1:9-1:10 6:1:11-1:12 10:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 187
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 3:1:3-1:4 7:1:5-1:6 3:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 188
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 16:1:3-1:8 15:1:9-1:10 13:1:11-1:12 2:1:13-1:14 16:1:15-1:20 3:1:21-1:22 12:1:23-1:24 3:1:25-1:26 16:1:27-1:32 3:1:33-1:34 2:1:35-1:36 0:1:36-1:36
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 14:1:3-1:4 11:1:5-1:6 11:1:7-1:8 12:1:9-1:10 9:1:11-1:12 5:1:13-1:14 9:1:15-1:16 13:1:17-1:18 8:1:19-1:20 8:1:21-1:22 3:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 190
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 3:1:13-1:14 5:1:15-1:16 2:1:17-1:18 5:1:19-1:20 12:1:21-1:22 15:1:23-1:24 4:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 191
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 3:1:3-1:4 11:1:5-1:6 8:1:7-1:8 4:1:9-1:10 3:1:11-1:12 3:1:13-1:14 11:1:15-1:16 3:1:17-1:18 11:1:19-1:20 6:1:21-1:22 2:1:23-1:24 2:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 192
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `+`, found \"<\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"<\""}
+strict error 1:5: expected an expression after `+`, found "<"
+tokens 2:1:1-1:2 8:1:3-1:4 14:1:5-1:6 8:1:7-1:8 15:1:9-1:10 10:1:11-1:12 15:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 193
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 9:1:1-1:2 3:1:3-1:4 10:1:5-1:6 6:1:7-1:8 8:1:9-1:10 10:1:11-1:12 5:1:13-1:14 3:1:15-1:16 13:1:17-1:18 5:1:19-1:20 3:1:21-1:22 15:1:23-1:24 16:1:25-1:30 5:1:31-1:32 0:1:32-1:32
+# 194
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ","
+tokens 11:1:1-1:2 7:1:3-1:4 10:1:5-1:6 5:1:7-1:8 14:1:9-1:10 8:1:11-1:12 10:1:13-1:14 7:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 195
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 3:1:3-1:4 11:1:5-1:6 12:1:7-1:8 4:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 196
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"{\"" :expected ["NUM"] :found "\"{\""}
+strict error 1:7: expected NUM after `check`, found "{"
+tokens 16:1:1-1:6 11:1:7-1:8 15:1:9-1:10 3:1:11-1:12 6:1:13-1:14 2:1:15-1:16 6:1:17-1:18 3:1:19-1:20 6:1:21-1:22 0:1:22-1:22
+# 197
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 12:1:3-1:4 10:1:5-1:6 5:1:7-1:8 12:1:9-1:10 3:1:11-1:12 3:1:13-1:14 10:1:15-1:16 12:1:17-1:18 2:1:19-1:20 13:1:21-1:22 13:1:23-1:24 14:1:25-1:26 0:1:26-1:26
+# 198
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 6:1:3-1:4 11:1:5-1:6 13:1:7-1:8 9:1:9-1:10 14:1:11-1:12 14:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 199
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 4:1:7-1:8 15:1:9-1:10 8:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 200
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \")\"" :expected ["NUM"] :found "\")\""}
+strict error 1:7: expected NUM after `check`, found ")"
+tokens 16:1:1-1:6 5:1:7-1:8 4:1:9-1:10 4:1:11-1:12 4:1:13-1:14 3:1:15-1:16 12:1:17-1:18 0:1:18-1:18
+# 201
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \",\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:3: expected "(", ";", "+", "<" or ">", found ","
+tokens 2:1:1-1:2 7:1:3-1:4 10:1:5-1:6 11:1:7-1:8 2:1:9-1:10 3:1:11-1:12 8:1:13-1:14 4:1:15-1:16 8:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 202
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `+`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:5: expected an expression after `+`, found "}"
+tokens 3:1:1-1:2 8:1:3-1:4 12:1:5-1:6 6:1:7-1:8 16:1:9-1:14 6:1:15-1:16 9:1:17-1:18 4:1:19-1:20 16:1:21-1:26 11:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 203
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 204
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expression after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "end of input"}
+strict error 1:2: expected an expression after `(`, found end of input
+tokens 4:1:1-1:2 0:1:2-1:2
+# 205
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 8:1:3-1:4 12:1:5-1:6 9:1:7-1:8 4:1:9-1:10 13:1:11-1:12 16:1:13-1:18 15:1:19-1:20 8:1:21-1:22 15:1:23-1:24 2:1:25-1:26 15:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 206
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \"}\"" :expected ["\";\""] :found "\"}\""}
+strict error 1:5: expected ";", found "}"
+tokens 3:1:1-1:2 3:1:3-1:4 12:1:5-1:6 8:1:7-1:8 15:1:9-1:10 5:1:11-1:12 5:1:13-1:14 12:1:15-1:16 0:1:16-1:16
+# 207
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 12:1:3-1:4 14:1:5-1:6 0:1:6-1:6
+# 208
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 9:1:3-1:4 16:1:5-1:10 12:1:11-1:12 11:1:13-1:14 7:1:15-1:16 3:1:17-1:18 9:1:19-1:20 15:1:21-1:22 8:1:23-1:24 10:1:25-1:26 6:1:27-1:28 3:1:29-1:30 12:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 209
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"check\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "check"
+tokens 3:1:1-1:2 16:1:3-1:8 6:1:9-1:10 5:1:11-1:12 2:1:13-1:14 16:1:15-1:20 8:1:21-1:22 13:1:23-1:24 0:1:24-1:24
+# 210
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"-\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"-\""}
+strict error 1:9: expected "(", ")", ";", ",", "+", "<" or ">", found "-"
+tokens 3:1:1-1:2 3:1:3-1:4 6:1:5-1:6 2:1:7-1:8 9:1:9-1:10 6:1:11-1:12 2:1:13-1:14 10:1:15-1:16 12:1:17-1:18 3:1:19-1:20 16:1:21-1:26 5:1:27-1:28 15:1:29-1:30 0:1:30-1:30
+# 211
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 10:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 13:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 212
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected a stmt or "}" after `{`, found "+"
+tokens 11:1:1-1:2 8:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 12:1:11-1:12 7:1:13-1:14 3:1:15-1:16 11:1:17-1:18 11:1:19-1:20 9:1:21-1:22 10:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 213
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `*`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:5: expected an expression after `*`, found ")"
+tokens 10:1:1-1:2 10:1:3-1:4 5:1:5-1:6 14:1:7-1:8 7:1:9-1:10 4:1:11-1:12 2:1:13-1:14 4:1:15-1:16 5:1:17-1:18 12:1:19-1:20 0:1:20-1:20
+# 214
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 215
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 11:1:3-1:4 13:1:5-1:6 10:1:7-1:8 4:1:9-1:10 14:1:11-1:12 16:1:13-1:18 16:1:19-1:24 10:1:25-1:26 14:1:27-1:28 9:1:29-1:30 3:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 216
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:9: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 9:1:1-1:2 3:1:3-1:4 6:1:5-1:6 2:1:7-1:8 3:1:9-1:10 10:1:11-1:12 13:1:13-1:14 0:1:14-1:14
+# 217
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 10:1:1-1:2 3:1:3-1:4 3:1:5-1:6 7:1:7-1:8 13:1:9-1:10 13:1:11-1:12 11:1:13-1:14 9:1:15-1:16 10:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 218
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `+`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:9: expected an expression after `+`, found ">"
+tokens 3:1:1-1:2 13:1:3-1:4 2:1:5-1:6 8:1:7-1:8 15:1:9-1:10 3:1:11-1:12 6:1:13-1:14 8:1:15-1:16 14:1:17-1:18 10:1:19-1:20 9:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 219
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 15:1:3-1:4 2:1:5-1:6 9:1:7-1:8 3:1:9-1:10 10:1:11-1:12 2:1:13-1:14 16:1:15-1:20 11:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 220
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 16:1:3-1:8 3:1:9-1:10 2:1:11-1:12 15:1:13-1:14 10:1:15-1:16 12:1:17-1:18 4:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 221
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \":\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\":\""}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found ":"
+tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 13:1:7-1:8 7:1:9-1:10 2:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 222
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \",\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:9: expected "(", ";", "+", "<" or ">", found ","
+tokens 16:1:1-1:6 2:1:7-1:8 7:1:9-1:10 11:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 223
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\";\""}
+strict error 1:3: expected an expression after `*`, found ";"
+tokens 10:1:1-1:2 6:1:3-1:4 14:1:5-1:6 6:1:7-1:8 11:1:9-1:10 8:1:11-1:12 8:1:13-1:14 16:1:15-1:20 2:1:21-1:22 7:1:23-1:24 12:1:25-1:26 16:1:27-1:32 8:1:33-1:34 0:1:34-1:34
+# 224
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 5:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 9:1:11-1:12 2:1:13-1:14 5:1:15-1:16 16:1:17-1:22 2:1:23-1:24 14:1:25-1:26 11:1:27-1:28 10:1:29-1:30 16:1:31-1:36 3:1:37-1:38 0:1:38-1:38
+# 225
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 226
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:8: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 3:1:1-1:2 15:1:3-1:4 4:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 227
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \")\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 228
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 229
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 10:1:1-1:2 3:1:3-1:4 3:1:5-1:6 4:1:7-1:8 6:1:9-1:10 0:1:10-1:10
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 2:1:3-1:4 7:1:5-1:6 3:1:7-1:8 4:1:9-1:10 5:1:11-1:12 10:1:13-1:14 8:1:15-1:16 9:1:17-1:18 15:1:19-1:20 2:1:21-1:22 8:1:23-1:24 9:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 231
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 12:1:3-1:4 14:1:5-1:6 10:1:7-1:8 2:1:9-1:10 12:1:11-1:12 10:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 232
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 16:1:3-1:8 16:1:9-1:14 3:1:15-1:16 4:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 233
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 234
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 2:1:3-1:4 15:1:5-1:6 10:1:7-1:8 13:1:9-1:10 12:1:11-1:12 4:1:13-1:14 3:1:15-1:16 10:1:17-1:18 3:1:19-1:20 6:1:21-1:22 3:1:23-1:24 12:1:25-1:26 0:1:26-1:26
+# 235
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \":\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\":\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found ":"
+tokens 2:1:1-1:2 13:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 4:1:11-1:12 9:1:13-1:14 2:1:15-1:16 4:1:17-1:18 12:1:19-1:20 11:1:21-1:22 3:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 236
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\" after `check ...`, found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:9: expected "(", ")", ";", ",", "+", "<" or ">" after `check ...`, found NUM
+tokens 16:1:1-1:6 2:1:7-1:8 2:1:9-1:10 16:1:11-1:16 14:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 237
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 9:1:9-1:10 3:1:11-1:12 8:1:13-1:14 6:1:15-1:16 14:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 238
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 239
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 6:1:3-1:4 3:1:5-1:6 10:1:7-1:8 9:1:9-1:10 15:1:11-1:12 14:1:13-1:14 2:1:15-1:16 10:1:17-1:18 8:1:19-1:20 12:1:21-1:22 6:1:23-1:24 0:1:24-1:24
+# 240
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 0:1:2-1:2
+# 241
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+strict error 1:7: expected NUM after `check`, found "("
+tokens 16:1:1-1:6 4:1:7-1:8 3:1:9-1:10 5:1:11-1:12 10:1:13-1:14 11:1:15-1:16 7:1:17-1:18 0:1:18-1:18
+# 242
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `*`, found "}"
+tokens 10:1:1-1:2 12:1:3-1:4 8:1:5-1:6 15:1:7-1:8 13:1:9-1:10 15:1:11-1:12 5:1:13-1:14 10:1:15-1:16 2:1:17-1:18 9:1:19-1:20 10:1:21-1:22 8:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 243
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected \"<\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\";\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"<\""}
+strict error 1:5: unexpected "<" after `;`
+tokens 2:1:1-1:2 6:1:3-1:4 14:1:5-1:6 9:1:7-1:8 8:1:9-1:10 9:1:11-1:12 9:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 244
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:3: expected an expression after `*`, found ">"
+tokens 10:1:1-1:2 15:1:3-1:4 13:1:5-1:6 10:1:7-1:8 3:1:9-1:10 10:1:11-1:12 12:1:13-1:14 0:1:14-1:14
+# 245
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected \">\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\";\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\">\""}
+strict error 1:5: unexpected ">" after `;`
+tokens 3:1:1-1:2 6:1:3-1:4 15:1:5-1:6 11:1:7-1:8 16:1:9-1:14 4:1:15-1:16 4:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 246
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `-`, found "}"
+tokens 9:1:1-1:2 12:1:3-1:4 16:1:5-1:10 2:1:11-1:12 0:1:12-1:12
+# 247
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 248
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `-`, found "}"
+tokens 9:1:1-1:2 12:1:3-1:4 14:1:5-1:6 11:1:7-1:8 8:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 249
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"}\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"}\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "}"
+tokens 3:1:1-1:2 12:1:3-1:4 15:1:5-1:6 3:1:7-1:8 9:1:9-1:10 3:1:11-1:12 14:1:13-1:14 7:1:15-1:16 2:1:17-1:18 15:1:19-1:20 5:1:21-1:22 8:1:23-1:24 7:1:25-1:26 14:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 250
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 16:1:3-1:8 2:1:9-1:10 9:1:11-1:12 15:1:13-1:14 5:1:15-1:16 11:1:17-1:18 6:1:19-1:20 7:1:21-1:22 11:1:23-1:24 6:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 251
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 7:1:3-1:4 2:1:5-1:6 14:1:7-1:8 6:1:9-1:10 2:1:11-1:12 16:1:13-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 9:1:25-1:26 9:1:27-1:28 13:1:29-1:30 0:1:30-1:30
+# 252
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 3:1:3-1:4 15:1:5-1:6 7:1:7-1:8 9:1:9-1:10 9:1:11-1:12 4:1:13-1:14 3:1:15-1:16 16:1:17-1:22 0:1:22-1:22
+# 253
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `*`, found \":\"" :expected ["IDENT"] :found "\":\""}
+strict error 1:5: expected IDENT after `*`, found ":"
+tokens 3:1:1-1:2 10:1:3-1:4 13:1:5-1:6 7:1:7-1:8 14:1:9-1:10 8:1:11-1:12 6:1:13-1:14 14:1:15-1:16 16:1:17-1:22 0:1:22-1:22
+# 254
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 255
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `(`, found "}"
+tokens 4:1:1-1:2 12:1:3-1:4 7:1:5-1:6 8:1:7-1:8 12:1:9-1:10 11:1:11-1:12 2:1:13-1:14 12:1:15-1:16 2:1:17-1:18 12:1:19-1:20 8:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 256
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 15:1:3-1:4 0:1:4-1:4
+# 257
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \",\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:5: expected "(", ";", "+", "<" or ">", found ","
+tokens 11:1:1-1:2 2:1:3-1:4 7:1:5-1:6 6:1:7-1:8 5:1:9-1:10 10:1:11-1:12 3:1:13-1:14 4:1:15-1:16 14:1:17-1:18 13:1:19-1:20 7:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 258
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 9:1:1-1:2 3:1:3-1:4 16:1:5-1:10 3:1:11-1:12 6:1:13-1:14 16:1:15-1:20 9:1:21-1:22 5:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 259
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 260
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 7:1:3-1:4 14:1:5-1:6 10:1:7-1:8 3:1:9-1:10 6:1:11-1:12 6:1:13-1:14 3:1:15-1:16 10:1:17-1:18 10:1:19-1:20 14:1:21-1:22 12:1:23-1:24 2:1:25-1:26 11:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 261
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:11: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 3:1:1-1:2 13:1:3-1:4 3:1:5-1:6 14:1:7-1:8 2:1:9-1:10 3:1:11-1:12 7:1:13-1:14 14:1:15-1:16 11:1:17-1:18 3:1:19-1:20 2:1:21-1:22 12:1:23-1:24 13:1:25-1:26 0:1:26-1:26
+# 262
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `*`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:9: expected an expression after `*`, found "+"
+tokens 10:1:1-1:2 3:1:3-1:4 6:1:5-1:6 10:1:7-1:8 8:1:9-1:10 10:1:11-1:12 16:1:13-1:18 10:1:19-1:20 13:1:21-1:22 5:1:23-1:24 8:1:25-1:26 5:1:27-1:28 5:1:29-1:30 2:1:31-1:32 7:1:33-1:34 0:1:34-1:34
+# 263
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 8:1:3-1:4 12:1:5-1:6 3:1:7-1:8 8:1:9-1:10 9:1:11-1:12 7:1:13-1:14 3:1:15-1:16 4:1:17-1:18 3:1:19-1:20 2:1:21-1:22 5:1:23-1:24 8:1:25-1:26 14:1:27-1:28 0:1:28-1:28
+# 264
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 9:1:3-1:4 11:1:5-1:6 13:1:7-1:8 3:1:9-1:10 14:1:11-1:12 5:1:13-1:14 13:1:15-1:16 16:1:17-1:22 14:1:23-1:24 15:1:25-1:26 14:1:27-1:28 2:1:29-1:30 3:1:31-1:32 15:1:33-1:34 0:1:34-1:34
+# 265
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \";\"" :expected ["NUM"] :found "\";\""}
+strict error 1:9: expected NUM after `check`, found ";"
+tokens 10:1:1-1:2 16:1:3-1:8 6:1:9-1:10 14:1:11-1:12 2:1:13-1:14 2:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 266
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 11:1:1-1:2 2:1:3-1:4 3:1:5-1:6 4:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 12:1:15-1:16 2:1:17-1:18 2:1:19-1:20 13:1:21-1:22 8:1:23-1:24 5:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 267
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+strict error 1:7: expected NUM after `check`, found "+"
+tokens 16:1:1-1:6 8:1:7-1:8 2:1:9-1:10 3:1:11-1:12 6:1:13-1:14 15:1:15-1:16 14:1:17-1:18 9:1:19-1:20 11:1:21-1:22 15:1:23-1:24 13:1:25-1:26 13:1:27-1:28 6:1:29-1:30 13:1:31-1:32 10:1:33-1:34 0:1:34-1:34
+# 268
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 0:1:2-1:2
+# 269
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \")\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:3: expected "(", ";", "+", "<" or ">", found ")"
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 12:1:7-1:8 16:1:9-1:14 13:1:15-1:16 13:1:17-1:18 12:1:19-1:20 12:1:21-1:22 10:1:23-1:24 15:1:25-1:26 2:1:27-1:28 6:1:29-1:30 13:1:31-1:32 0:1:32-1:32
+# 270
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 10:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 271
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected an expression after `(`, found ","
+tokens 4:1:1-1:2 7:1:3-1:4 16:1:5-1:10 5:1:11-1:12 3:1:13-1:14 10:1:15-1:16 4:1:17-1:18 3:1:19-1:20 15:1:21-1:22 3:1:23-1:24 13:1:25-1:26 0:1:26-1:26
+# 272
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 6:1:9-1:10 14:1:11-1:12 16:1:13-1:18 9:1:19-1:20 15:1:21-1:22 2:1:23-1:24 4:1:25-1:26 8:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 273
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \";\"" :expected ["NUM"] :found "\";\""}
+strict error 1:7: expected NUM after `check`, found ";"
+tokens 16:1:1-1:6 6:1:7-1:8 2:1:9-1:10 7:1:11-1:12 9:1:13-1:14 3:1:15-1:16 10:1:17-1:18 7:1:19-1:20 13:1:21-1:22 9:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 274
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected \"+\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\";\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:5: unexpected "+" after `;`
+tokens 3:1:1-1:2 6:1:3-1:4 8:1:5-1:6 15:1:7-1:8 9:1:9-1:10 0:1:10-1:10
+# 275
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `-`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:5: expected an expression after `-`, found "+"
+tokens 9:1:1-1:2 9:1:3-1:4 8:1:5-1:6 3:1:7-1:8 9:1:9-1:10 5:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 276
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \"*\" after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\")\"" "\"-\"" "\"*\"" "\"check\""] :found "\":\""}
+strict error 1:5: expected IDENT or "*" after `(`, found ":"
+tokens 3:1:1-1:2 4:1:3-1:4 13:1:5-1:6 3:1:7-1:8 6:1:9-1:10 4:1:11-1:12 5:1:13-1:14 5:1:15-1:16 3:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 277
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \")\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:5: expected "(", ";", "+", "<" or ">", found ")"
+tokens 10:1:1-1:2 3:1:3-1:4 5:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 278
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \",\"" :expected ["NUM"] :found "\",\""}
+strict error 1:9: expected NUM after `check`, found ","
+tokens 11:1:1-1:2 16:1:3-1:8 7:1:9-1:10 2:1:11-1:12 3:1:13-1:14 7:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 279
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found IDENT" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "IDENT"}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found IDENT
+tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 13:1:9-1:10 2:1:11-1:12 13:1:13-1:14 0:1:14-1:14
+# 280
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 281
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"check\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "check"
+tokens 3:1:1-1:2 16:1:3-1:8 15:1:9-1:10 3:1:11-1:12 12:1:13-1:14 11:1:15-1:16 10:1:17-1:18 6:1:19-1:20 15:1:21-1:22 2:1:23-1:24 13:1:25-1:26 14:1:27-1:28 0:1:28-1:28
+# 282
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 0:1:2-1:2
+# 283
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 284
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 285
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `(`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\",\""}
+strict error 1:5: expected an expression after `(`, found ","
+tokens 4:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 286
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 12:1:3-1:4 8:1:5-1:6 14:1:7-1:8 14:1:9-1:10 0:1:10-1:10
+# 287
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 2:1:1-1:2 10:1:3-1:4 0:1:4-1:4
+# 288
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 9:1:1-1:2 3:1:3-1:4 16:1:5-1:10 3:1:11-1:12 15:1:13-1:14 2:1:15-1:16 9:1:17-1:18 15:1:19-1:20 4:1:21-1:22 14:1:23-1:24 10:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 289
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \";\"" :expected ["NUM"] :found "\";\""}
+strict error 1:7: expected NUM after `check`, found ";"
+tokens 16:1:1-1:6 6:1:7-1:8 14:1:9-1:10 11:1:11-1:12 10:1:13-1:14 9:1:15-1:16 3:1:17-1:18 14:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 290
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 16:1:3-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 291
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 8:1:3-1:4 9:1:5-1:6 2:1:7-1:8 13:1:9-1:10 6:1:11-1:12 13:1:13-1:14 11:1:15-1:16 15:1:17-1:18 5:1:19-1:20 9:1:21-1:22 3:1:23-1:24 3:1:25-1:26 16:1:27-1:32 0:1:32-1:32
+# 292
+rejected
+error {SyntaxError :loc @1:10-1:10 :message "expected NUM after `check`, found end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:10: expected NUM after `check`, found end of input
+tokens 3:1:1-1:2 15:1:3-1:4 16:1:5-1:10 0:1:10-1:10
+# 293
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 294
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\";\""}
+strict error 1:5: expected an expression after `(`, found ";"
+tokens 9:1:1-1:2 4:1:3-1:4 6:1:5-1:6 15:1:7-1:8 16:1:9-1:14 0:1:14-1:14
+# 295
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 11:1:3-1:4 6:1:5-1:6 2:1:7-1:8 6:1:9-1:10 14:1:11-1:12 7:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 296
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `-`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:5: expected an expression after `-`, found "+"
+tokens 4:1:1-1:2 9:1:3-1:4 8:1:5-1:6 13:1:7-1:8 8:1:9-1:10 10:1:11-1:12 4:1:13-1:14 7:1:15-1:16 14:1:17-1:18 12:1:19-1:20 8:1:21-1:22 9:1:23-1:24 14:1:25-1:26 13:1:27-1:28 0:1:28-1:28
+# 297
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 8:1:3-1:4 2:1:5-1:6 5:1:7-1:8 8:1:9-1:10 15:1:11-1:12 5:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 298
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 0:1:2-1:2
+# 299
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 6:1:3-1:4 2:1:5-1:6 3:1:7-1:8 5:1:9-1:10 7:1:11-1:12 11:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 300
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 15:1:3-1:4 12:1:5-1:6 5:1:7-1:8 11:1:9-1:10 10:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 301
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected NUM, IDENT, \"(\", \"-\", \"*\", \"{\" or \"check\" after `:`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "end of input"}
+strict error 1:6: expected NUM, IDENT, "(", "-", "*", "{" or "check" after `:`, found end of input
+tokens 11:1:1-1:2 3:1:3-1:4 13:1:5-1:6 0:1:6-1:6
+# 302
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 14:1:3-1:4 16:1:5-1:10 7:1:11-1:12 3:1:13-1:14 16:1:15-1:20 15:1:21-1:22 0:1:22-1:22
+# 303
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 304
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expression after `*`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "end of input"}
+strict error 1:2: expected an expression after `*`, found end of input
+tokens 10:1:1-1:2 0:1:2-1:2
+# 305
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 10:1:3-1:4 9:1:5-1:6 9:1:7-1:8 3:1:9-1:10 12:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 306
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 2:1:1-1:2 16:1:3-1:8 2:1:9-1:10 2:1:11-1:12 12:1:13-1:14 14:1:15-1:16 13:1:17-1:18 4:1:19-1:20 5:1:21-1:22 3:1:23-1:24 15:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 307
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 308
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 15:1:3-1:4 7:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 9:1:13-1:14 10:1:15-1:16 9:1:17-1:18 15:1:19-1:20 3:1:21-1:22 16:1:23-1:28 0:1:28-1:28
+# 309
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected an expression after `*`, found ","
+tokens 10:1:1-1:2 7:1:3-1:4 10:1:5-1:6 2:1:7-1:8 2:1:9-1:10 10:1:11-1:12 7:1:13-1:14 10:1:15-1:16 6:1:17-1:18 11:1:19-1:20 12:1:21-1:22 2:1:23-1:24 12:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 310
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 8:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 311
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 312
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+strict error 1:7: expected NUM after `check`, found "+"
+tokens 16:1:1-1:6 8:1:7-1:8 10:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 313
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \")\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 4:1:5-1:6 15:1:7-1:8 10:1:9-1:10 14:1:11-1:12 15:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 15:1:21-1:22 3:1:23-1:24 3:1:25-1:26 5:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 314
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 315
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 2:1:3-1:4 11:1:5-1:6 2:1:7-1:8 5:1:9-1:10 3:1:11-1:12 11:1:13-1:14 4:1:15-1:16 9:1:17-1:18 0:1:18-1:18
+# 316
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 14:1:5-1:6 16:1:7-1:12 16:1:13-1:18 12:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 317
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `<`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:5: expected an expression after `<`, found "+"
+tokens 2:1:1-1:2 14:1:3-1:4 8:1:5-1:6 15:1:7-1:8 4:1:9-1:10 9:1:11-1:12 3:1:13-1:14 2:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 318
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 319
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 12:1:3-1:4 13:1:5-1:6 2:1:7-1:8 9:1:9-1:10 15:1:11-1:12 2:1:13-1:14 3:1:15-1:16 8:1:17-1:18 9:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 320
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected an expression after `*`, found "+"
+tokens 10:1:1-1:2 8:1:3-1:4 4:1:5-1:6 6:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 11:1:15-1:16 13:1:17-1:18 16:1:19-1:24 15:1:25-1:26 0:1:26-1:26
+# 321
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \",\"" :expected ["NUM"] :found "\",\""}
+strict error 1:9: expected NUM after `check`, found ","
+tokens 11:1:1-1:2 16:1:3-1:8 7:1:9-1:10 7:1:11-1:12 15:1:13-1:14 0:1:14-1:14
+# 322
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 323
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\")\""}
+strict error 1:3: expected an expression after `-`, found ")"
+tokens 9:1:1-1:2 5:1:3-1:4 2:1:5-1:6 9:1:7-1:8 12:1:9-1:10 12:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 324
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 4:1:3-1:4 3:1:5-1:6 13:1:7-1:8 5:1:9-1:10 3:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 325
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected a stmt or \"}\" after `{`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "end of input"}
+strict error 1:4: expected a stmt or "}" after `{`, found end of input
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 326
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `*`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\":\""}
+strict error 1:5: expected an expression after `*`, found ":"
+tokens 11:1:1-1:2 10:1:3-1:4 13:1:5-1:6 15:1:7-1:8 4:1:9-1:10 11:1:11-1:12 8:1:13-1:14 16:1:15-1:20 2:1:21-1:22 7:1:23-1:24 2:1:25-1:26 11:1:27-1:28 2:1:29-1:30 10:1:31-1:32 11:1:33-1:34 0:1:34-1:34
+# 327
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ","
+tokens 11:1:1-1:2 7:1:3-1:4 9:1:5-1:6 3:1:7-1:8 6:1:9-1:10 10:1:11-1:12 7:1:13-1:14 2:1:15-1:16 8:1:17-1:18 9:1:19-1:20 3:1:21-1:22 14:1:23-1:24 4:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 328
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 4:1:1-1:2 2:1:3-1:4 16:1:5-1:10 15:1:11-1:12 16:1:13-1:18 3:1:19-1:20 2:1:21-1:22 13:1:23-1:24 3:1:25-1:26 9:1:27-1:28 16:1:29-1:34 4:1:35-1:36 10:1:37-1:38 6:1:39-1:40 2:1:41-1:42 0:1:42-1:42
+# 329
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 11:1:3-1:4 13:1:5-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 330
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \")\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\")\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 331
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 332
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 333
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 334
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ","
+tokens 11:1:1-1:2 7:1:3-1:4 2:1:5-1:6 15:1:7-1:8 4:1:9-1:10 16:1:11-1:16 10:1:17-1:18 2:1:19-1:20 5:1:21-1:22 11:1:23-1:24 8:1:25-1:26 3:1:27-1:28 5:1:29-1:30 8:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 335
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"{\"" :expected ["NUM"] :found "\"{\""}
+strict error 1:7: expected NUM after `check`, found "{"
+tokens 16:1:1-1:6 11:1:7-1:8 3:1:9-1:10 14:1:11-1:12 10:1:13-1:14 6:1:15-1:16 7:1:17-1:18 8:1:19-1:20 7:1:21-1:22 13:1:23-1:24 8:1:25-1:26 6:1:27-1:28 2:1:29-1:30 4:1:31-1:32 3:1:33-1:34 0:1:34-1:34
+# 336
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 11:1:3-1:4 16:1:5-1:10 5:1:11-1:12 15:1:13-1:14 2:1:15-1:16 13:1:17-1:18 5:1:19-1:20 6:1:21-1:22 9:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 337
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 338
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 14:1:3-1:4 16:1:5-1:10 3:1:11-1:12 7:1:13-1:14 0:1:14-1:14
+# 339
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 8:1:3-1:4 12:1:5-1:6 4:1:7-1:8 3:1:9-1:10 7:1:11-1:12 14:1:13-1:14 5:1:15-1:16 3:1:17-1:18 14:1:19-1:20 3:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 340
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"+\""}
+strict error 1:5: expected an expression after `(`, found "+"
+tokens 10:1:1-1:2 4:1:3-1:4 8:1:5-1:6 10:1:7-1:8 14:1:9-1:10 8:1:11-1:12 7:1:13-1:14 4:1:15-1:16 8:1:17-1:18 16:1:19-1:24 15:1:25-1:26 16:1:27-1:32 5:1:33-1:34 0:1:34-1:34
+# 341
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 342
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 343
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 7:1:3-1:4 10:1:5-1:6 15:1:7-1:8 12:1:9-1:10 16:1:11-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 344
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 345
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"{\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"{\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "{"
+tokens 3:1:1-1:2 11:1:3-1:4 5:1:5-1:6 5:1:7-1:8 2:1:9-1:10 11:1:11-1:12 16:1:13-1:18 3:1:19-1:20 7:1:21-1:22 8:1:23-1:24 16:1:25-1:30 9:1:31-1:32 8:1:33-1:34 4:1:35-1:36 3:1:37-1:38 0:1:38-1:38
+# 346
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected a stmt or "}" after `{`, found "+"
+tokens 11:1:1-1:2 8:1:3-1:4 2:1:5-1:6 10:1:7-1:8 15:1:9-1:10 8:1:11-1:12 12:1:13-1:14 6:1:15-1:16 9:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 4:1:25-1:26 2:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 347
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 12:1:3-1:4 15:1:5-1:6 16:1:7-1:12 3:1:13-1:14 14:1:15-1:16 16:1:17-1:22 0:1:22-1:22
+# 348
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 16:1:3-1:8 7:1:9-1:10 16:1:11-1:16 3:1:17-1:18 11:1:19-1:20 5:1:21-1:22 3:1:23-1:24 3:1:25-1:26 6:1:27-1:28 3:1:29-1:30 3:1:31-1:32 10:1:33-1:34 0:1:34-1:34
+# 349
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `<`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\":\""}
+strict error 1:5: expected an expression after `<`, found ":"
+tokens 3:1:1-1:2 14:1:3-1:4 13:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 7:1:13-1:14 16:1:15-1:20 16:1:21-1:26 13:1:27-1:28 7:1:29-1:30 4:1:31-1:32 10:1:33-1:34 5:1:35-1:36 10:1:37-1:38 0:1:38-1:38
+# 350
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 2:1:3-1:4 6:1:5-1:6 4:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:13-1:14 6:1:15-1:16 0:1:16-1:16
+# 351
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 0:1:2-1:2
+# 352
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 9:1:1-1:2 3:1:3-1:4 2:1:5-1:6 10:1:7-1:8 12:1:9-1:10 3:1:11-1:12 5:1:13-1:14 14:1:15-1:16 3:1:17-1:18 3:1:19-1:20 11:1:21-1:22 0:1:22-1:22
+# 353
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 2:1:5-1:6 6:1:7-1:8 4:1:9-1:10 3:1:11-1:12 15:1:13-1:14 16:1:15-1:20 16:1:21-1:26 13:1:27-1:28 0:1:28-1:28
+# 354
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 11:1:3-1:4 16:1:5-1:10 9:1:11-1:12 3:1:13-1:14 7:1:15-1:16 11:1:17-1:18 8:1:19-1:20 6:1:21-1:22 16:1:23-1:28 0:1:28-1:28
+# 355
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"}\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"}\""}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found "}"
+tokens 10:1:1-1:2 4:1:3-1:4 3:1:5-1:6 12:1:7-1:8 3:1:9-1:10 8:1:11-1:12 6:1:13-1:14 3:1:15-1:16 6:1:17-1:18 2:1:19-1:20 9:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 356
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 357
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:7: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 14:1:3-1:4 3:1:5-1:6 2:1:7-1:8 9:1:9-1:10 13:1:11-1:12 12:1:13-1:14 9:1:15-1:16 3:1:17-1:18 10:1:19-1:20 6:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 358
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 3:1:5-1:6 6:1:7-1:8 4:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 359
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `-`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:5: expected an expression after `-`, found "}"
+tokens 11:1:1-1:2 9:1:3-1:4 12:1:5-1:6 6:1:7-1:8 8:1:9-1:10 8:1:11-1:12 3:1:13-1:14 7:1:15-1:16 8:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 360
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found end of input" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:6: expected "(", ")", ";", ",", "+", "<" or ">", found end of input
+tokens 4:1:1-1:2 10:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 361
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 362
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"-\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"-\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "-"
+tokens 3:1:1-1:2 9:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 363
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"{\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"{\""}
+strict error 1:3: expected an expression after `(`, found "{"
+tokens 4:1:1-1:2 11:1:3-1:4 5:1:5-1:6 8:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 364
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `-`, found \"{\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"{\""}
+strict error 1:3: expected an expression after `-`, found "{"
+tokens 9:1:1-1:2 11:1:3-1:4 15:1:5-1:6 8:1:7-1:8 3:1:9-1:10 16:1:11-1:16 12:1:17-1:18 6:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 365
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \"+\"" :expected ["\";\""] :found "\"+\""}
+strict error 1:5: expected ";", found "+"
+tokens 3:1:1-1:2 3:1:3-1:4 8:1:5-1:6 12:1:7-1:8 12:1:9-1:10 3:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 366
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 12:1:3-1:4 9:1:5-1:6 6:1:7-1:8 0:1:8-1:8
+# 367
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+strict error 1:7: expected NUM after `check`, found "+"
+tokens 16:1:1-1:6 8:1:7-1:8 3:1:9-1:10 13:1:11-1:12 3:1:13-1:14 3:1:15-1:16 16:1:17-1:22 11:1:23-1:24 11:1:25-1:26 2:1:27-1:28 3:1:29-1:30 2:1:31-1:32 3:1:33-1:34 0:1:34-1:34
+# 368
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 369
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \";\", \"+\", \"<\" or \">\", found \",\"" :expected ["\"(\"" "\";\"" "\"+\"" "\"<\"" "\">\""] :found "\",\""}
+strict error 1:3: expected "(", ";", "+", "<" or ">", found ","
+tokens 2:1:1-1:2 7:1:3-1:4 6:1:5-1:6 8:1:7-1:8 11:1:9-1:10 6:1:11-1:12 6:1:13-1:14 12:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 370
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 3:1:3-1:4 13:1:5-1:6 13:1:7-1:8 13:1:9-1:10 7:1:11-1:12 3:1:13-1:14 13:1:15-1:16 13:1:17-1:18 10:1:19-1:20 3:1:21-1:22 9:1:23-1:24 3:1:25-1:26 5:1:27-1:28 0:1:28-1:28
+# 371
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found IDENT" :expected ["\";\""] :found "IDENT"}
+strict error 1:5: expected ";", found IDENT
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 8:1:11-1:12 3:1:13-1:14 9:1:15-1:16 3:1:17-1:18 13:1:19-1:20 0:1:20-1:20
+# 372
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 2:1:1-1:2 10:1:3-1:4 6:1:5-1:6 16:1:7-1:12 15:1:13-1:14 9:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:24 11:1:25-1:26 14:1:27-1:28 0:1:28-1:28
+# 373
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 9:1:3-1:4 12:1:5-1:6 15:1:7-1:8 8:1:9-1:10 14:1:11-1:12 9:1:13-1:14 8:1:15-1:16 16:1:17-1:22 2:1:23-1:24 3:1:25-1:26 16:1:27-1:32 12:1:33-1:34 0:1:34-1:34
+# 374
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"-\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"-\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "-"
+tokens 3:1:1-1:2 9:1:3-1:4 2:1:5-1:6 6:1:7-1:8 5:1:9-1:10 14:1:11-1:12 9:1:13-1:14 3:1:15-1:16 4:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 375
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \"<\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"<\""}
+strict error 1:3: expected an expression after `*`, found "<"
+tokens 10:1:1-1:2 14:1:3-1:4 3:1:5-1:6 2:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 376
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 10:1:3-1:4 2:1:5-1:6 15:1:7-1:8 8:1:9-1:10 8:1:11-1:12 11:1:13-1:14 10:1:15-1:16 11:1:17-1:18 3:1:19-1:20 3:1:21-1:22 9:1:23-1:24 0:1:24-1:24
+# 377
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ","
+tokens 11:1:1-1:2 7:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 378
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 15:1:3-1:4 5:1:5-1:6 14:1:7-1:8 12:1:9-1:10 15:1:11-1:12 5:1:13-1:14 3:1:15-1:16 3:1:17-1:18 13:1:19-1:20 15:1:21-1:22 13:1:23-1:24 3:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 379
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 12:1:9-1:10 14:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 380
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 14:1:7-1:8 3:1:9-1:10 15:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 381
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \">\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\">\""}
+strict error 1:1: expected a program or end of input, found ">"
+tokens 15:1:1-1:2 10:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 382
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 2:1:3-1:4 15:1:5-1:6 5:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 383
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 10:1:3-1:4 0:1:4-1:4
+# 384
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:3: expected a stmt or "}" after `{`, found "+"
+tokens 11:1:1-1:2 8:1:3-1:4 4:1:5-1:6 7:1:7-1:8 15:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 385
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 6:1:3-1:4 4:1:5-1:6 7:1:7-1:8 4:1:9-1:10 2:1:11-1:12 14:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 7:1:23-1:24 7:1:25-1:26 0:1:26-1:26
+# 386
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 387
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expression after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "end of input"}
+strict error 1:2: expected an expression after `(`, found end of input
+tokens 4:1:1-1:2 0:1:2-1:2
+# 388
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found IDENT" :expected ["NUM"] :found "IDENT"}
+strict error 1:7: expected NUM after `check`, found IDENT
+tokens 16:1:1-1:6 3:1:7-1:8 5:1:9-1:10 16:1:11-1:16 3:1:17-1:18 3:1:19-1:20 6:1:21-1:22 14:1:23-1:24 14:1:25-1:26 2:1:27-1:28 2:1:29-1:30 2:1:31-1:32 2:1:33-1:34 6:1:35-1:36 0:1:36-1:36
+# 389
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 7:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 390
+rejected
+error {SyntaxError :loc @1:3-1:8 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 2:1:1-1:2 16:1:3-1:8 6:1:9-1:10 6:1:11-1:12 12:1:13-1:14 16:1:15-1:20 2:1:21-1:22 7:1:23-1:24 4:1:25-1:26 5:1:27-1:28 6:1:29-1:30 3:1:31-1:32 16:1:33-1:38 10:1:39-1:40 0:1:40-1:40
+# 391
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 392
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 11:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 393
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \";\"" :expected ["NUM"] :found "\";\""}
+strict error 1:9: expected NUM after `check`, found ";"
+tokens 9:1:1-1:2 16:1:3-1:8 6:1:9-1:10 10:1:11-1:12 13:1:13-1:14 13:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 394
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\";\""}
+strict error 1:1: expected a program or end of input, found ";"
+tokens 6:1:1-1:2 0:1:2-1:2
+# 395
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"}\"" :expected ["NUM"] :found "\"}\""}
+strict error 1:7: expected NUM after `check`, found "}"
+tokens 16:1:1-1:6 12:1:7-1:8 12:1:9-1:10 2:1:11-1:12 3:1:13-1:14 6:1:15-1:16 11:1:17-1:18 3:1:19-1:20 9:1:21-1:22 16:1:23-1:28 2:1:29-1:30 7:1:31-1:32 6:1:33-1:34 6:1:35-1:36 0:1:36-1:36
+# 396
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 15:1:3-1:4 7:1:5-1:6 9:1:7-1:8 7:1:9-1:10 10:1:11-1:12 4:1:13-1:14 6:1:15-1:16 3:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 397
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 3:1:9-1:10 14:1:11-1:12 8:1:13-1:14 2:1:15-1:16 14:1:17-1:18 7:1:19-1:20 9:1:21-1:22 13:1:23-1:24 12:1:25-1:26 0:1:26-1:26
+# 398
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 399
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 15:1:3-1:4 5:1:5-1:6 3:1:7-1:8 2:1:9-1:10 8:1:11-1:12 14:1:13-1:14 10:1:15-1:16 4:1:17-1:18 2:1:19-1:20 10:1:21-1:22 3:1:23-1:24 9:1:25-1:26 10:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 400
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expression after `-`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "end of input"}
+strict error 1:2: expected an expression after `-`, found end of input
+tokens 9:1:1-1:2 0:1:2-1:2
+# 401
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\";\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ";"
+tokens 11:1:1-1:2 6:1:3-1:4 10:1:5-1:6 6:1:7-1:8 12:1:9-1:10 3:1:11-1:12 9:1:13-1:14 15:1:15-1:16 5:1:17-1:18 0:1:18-1:18
+# 402
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found \"-\"" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "\"-\""}
+strict error 1:3: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found "-"
+tokens 3:1:1-1:2 9:1:3-1:4 15:1:5-1:6 14:1:7-1:8 7:1:9-1:10 9:1:11-1:12 0:1:12-1:12
+# 403
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected IDENT, \"(\", \";\", \"+\", \"*\", \":\", \"<\" or \">\", found end of input" :expected ["IDENT" "\"(\"" "\";\"" "\"+\"" "\"*\"" "\":\"" "\"<\"" "\">\""] :found "end of input"}
+strict error 1:2: expected IDENT, "(", ";", "+", "*", ":", "<" or ">", found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 404
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"<\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"<\""}
+strict error 1:1: expected a program or end of input, found "<"
+tokens 14:1:1-1:2 14:1:3-1:4 0:1:4-1:4
+# 405
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 406
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `-`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:9: expected an expression after `-`, found ">"
+tokens 3:1:1-1:2 4:1:3-1:4 10:1:5-1:6 9:1:7-1:8 15:1:9-1:10 12:1:11-1:12 3:1:13-1:14 9:1:15-1:16 14:1:17-1:18 5:1:19-1:20 10:1:21-1:22 13:1:23-1:24 0:1:24-1:24
+# 407
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 10:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 408
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \":\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\":\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found ":"
+tokens 2:1:1-1:2 13:1:3-1:4 6:1:5-1:6 9:1:7-1:8 11:1:9-1:10 7:1:11-1:12 14:1:13-1:14 0:1:14-1:14
+# 409
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"}\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\"}\""}
+strict error 1:3: expected an expression after `(`, found "}"
+tokens 4:1:1-1:2 12:1:3-1:4 14:1:5-1:6 11:1:7-1:8 15:1:9-1:10 3:1:11-1:12 16:1:13-1:18 13:1:19-1:20 5:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 410
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\")\""}
+strict error 1:1: expected a program or end of input, found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 6:1:7-1:8 15:1:9-1:10 5:1:11-1:12 10:1:13-1:14 5:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 411
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"*\"" :expected ["NUM"] :found "\"*\""}
+strict error 1:7: expected NUM after `check`, found "*"
+tokens 16:1:1-1:6 10:1:7-1:8 13:1:9-1:10 16:1:11-1:16 6:1:17-1:18 10:1:19-1:20 14:1:21-1:22 0:1:22-1:22
+# 412
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \",\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\",\""}
+strict error 1:3: expected an expression after `*`, found ","
+tokens 10:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 413
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found NUM" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "NUM"}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 13:1:5-1:6 3:1:7-1:8 9:1:9-1:10 3:1:11-1:12 4:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 414
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 3:1:3-1:4 15:1:5-1:6 14:1:7-1:8 3:1:9-1:10 10:1:11-1:12 10:1:13-1:14 3:1:15-1:16 12:1:17-1:18 13:1:19-1:20 0:1:20-1:20
+# 415
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `*`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\">\""}
+strict error 1:3: expected an expression after `*`, found ">"
+tokens 10:1:1-1:2 15:1:3-1:4 0:1:4-1:4
+# 416
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected a stmt or \"}\" after `{`, found \">\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\">\""}
+strict error 1:3: expected a stmt or "}" after `{`, found ">"
+tokens 11:1:1-1:2 15:1:3-1:4 13:1:5-1:6 7:1:7-1:8 3:1:9-1:10 5:1:11-1:12 12:1:13-1:14 14:1:15-1:16 0:1:16-1:16
+# 417
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 3:1:3-1:4 12:1:5-1:6 13:1:7-1:8 3:1:9-1:10 11:1:11-1:12 8:1:13-1:14 11:1:15-1:16 2:1:17-1:18 14:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 418
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"-\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"-\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "-"
+tokens 2:1:1-1:2 9:1:3-1:4 9:1:5-1:6 16:1:7-1:12 2:1:13-1:14 8:1:15-1:16 15:1:17-1:18 9:1:19-1:20 3:1:21-1:22 14:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 419
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `check`, found \"<\"" :expected ["NUM"] :found "\"<\""}
+strict error 1:11: expected NUM after `check`, found "<"
+tokens 2:1:1-1:2 8:1:3-1:4 16:1:5-1:10 14:1:11-1:12 16:1:13-1:18 3:1:19-1:20 7:1:21-1:22 16:1:23-1:28 0:1:28-1:28
+# 420
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 7:1:3-1:4 10:1:5-1:6 13:1:7-1:8 3:1:9-1:10 7:1:11-1:12 6:1:13-1:14 12:1:15-1:16 14:1:17-1:18 8:1:19-1:20 2:1:21-1:22 2:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 421
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 11:1:3-1:4 7:1:5-1:6 11:1:7-1:8 9:1:9-1:10 0:1:10-1:10
+# 422
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 423
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `+`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"check\""] :found "\":\""}
+strict error 1:5: expected an expression after `+`, found ":"
+tokens 3:1:1-1:2 8:1:3-1:4 13:1:5-1:6 4:1:7-1:8 0:1:8-1:8
+# 424
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"*\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"*\""}
+strict error 1:3: expected "(", ")", ";", ",", "+", "<" or ">", found "*"
+tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 7:1:7-1:8 8:1:9-1:10 3:1:11-1:12 11:1:13-1:14 3:1:15-1:16 2:1:17-1:18 14:1:19-1:20 2:1:21-1:22 16:1:23-1:28 0:1:28-1:28
+# 425
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"+\""}
+strict error 1:1: expected a program or end of input, found "+"
+tokens 8:1:1-1:2 8:1:3-1:4 12:1:5-1:6 13:1:7-1:8 3:1:9-1:10 9:1:11-1:12 5:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 426
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `check`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+strict error 1:9: expected NUM after `check`, found "("
+tokens 9:1:1-1:2 16:1:3-1:8 4:1:9-1:10 0:1:10-1:10
+# 427
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \":\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\":\""}
+strict error 1:9: expected "(", ")", ";", ",", "+", "<" or ">", found ":"
+tokens 9:1:1-1:2 4:1:3-1:4 9:1:5-1:6 2:1:7-1:8 13:1:9-1:10 7:1:11-1:12 9:1:13-1:14 5:1:15-1:16 11:1:17-1:18 9:1:19-1:20 16:1:21-1:26 0:1:26-1:26
+# 428
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 10:1:3-1:4 9:1:5-1:6 6:1:7-1:8 7:1:9-1:10 3:1:11-1:12 13:1:13-1:14 0:1:14-1:14
+# 429
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \";\"" :expected ["NUM"] :found "\";\""}
+strict error 1:7: expected NUM after `check`, found ";"
+tokens 16:1:1-1:6 6:1:7-1:8 13:1:9-1:10 0:1:10-1:10
+# 430
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 8:1:3-1:4 3:1:5-1:6 2:1:7-1:8 14:1:9-1:10 2:1:11-1:12 6:1:13-1:14 11:1:15-1:16 6:1:17-1:18 12:1:19-1:20 4:1:21-1:22 6:1:23-1:24 0:1:24-1:24
+# 431
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 4:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 11:1:13-1:14 5:1:15-1:16 12:1:17-1:18 7:1:19-1:20 3:1:21-1:22 14:1:23-1:24 16:1:25-1:30 5:1:31-1:32 0:1:32-1:32
+# 432
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"}\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\"}\""}
+strict error 1:1: expected a program or end of input, found "}"
+tokens 12:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 433
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \",\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\",\""}
+strict error 1:1: expected a program or end of input, found ","
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 11:1:7-1:8 9:1:9-1:10 7:1:11-1:12 12:1:13-1:14 2:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 434
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\", \")\", \";\", \",\", \"+\", \"<\" or \">\", found \"check\"" :expected ["\"(\"" "\")\"" "\";\"" "\",\"" "\"+\"" "\"<\"" "\">\""] :found "\"check\""}
+strict error 1:5: expected "(", ")", ";", ",", "+", "<" or ">", found "check"
+tokens 9:1:1-1:2 3:1:3-1:4 16:1:5-1:10 4:1:11-1:12 10:1:13-1:14 14:1:15-1:16 10:1:17-1:18 16:1:19-1:24 13:1:25-1:26 9:1:27-1:28 0:1:28-1:28
+# 435
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \":\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"check\""] :found "\":\""}
+strict error 1:1: expected a program or end of input, found ":"
+tokens 13:1:1-1:2 16:1:3-1:8 16:1:9-1:14 7:1:15-1:16 15:1:17-1:18 8:1:19-1:20 8:1:21-1:22 5:1:23-1:24 13:1:25-1:26 0:1:26-1:26
+# 436
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected a stmt or \"}\" after `{`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"*\"" "\"{\"" "\"}\"" "\"check\""] :found "\"+\""}
+strict error 1:5: expected a stmt or "}" after `{`, found "+"
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 16:1:7-1:12 16:1:13-1:18 15:1:19-1:20 7:1:21-1:22 10:1:23-1:24 9:1:25-1:26 0:1:26-1:26

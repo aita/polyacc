@@ -1,0 +1,15 @@
+// Misused GLR declarations and attributes
+grammar G
+type T = | A | B(T)
+token "x" "y" ";"
+%glr
+%glr
+%expect 1
+%expect 2
+start s
+rule s =
+  | #[prefer] #[prefer] "x" { A }
+  | #[prefer = "yes"] "y" { A }
+  | "x" error ";" { A }
+#[prefer]
+rule u = | "x" { A }

@@ -376,6 +376,11 @@ class _ParseTables(_t.NamedTuple):
     err_single: tuple[bool, ...]
     err_ctx: tuple[str, ...]
     err_bracket: tuple[int, ...]
+    # GLR (empty unless %glr): actions besides the one in `action`, by (state, terminal);
+    # #[prefer] of each production; display name of each nonterminal
+    extra: dict[tuple[int, int], tuple[int, ...]]
+    prefer: tuple[bool, ...]
+    nt_names: tuple[str, ...]
 
 
 class _Frame(_t.NamedTuple):
@@ -870,6 +875,268 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
             return ParseResult(None, cp.errors, False)
         else:
             raise _Unreachable()
+
+
+# ---------------- GLR ----------------
+#
+# A graph-structured stack (GSS): a node per (position, state), an edge per stack entry. Reductions are
+# recorded as derivations on edges and evaluated once the parse is complete, so that a reading that
+# turns out to be ambiguous can be resolved (#[prefer]) before any action runs. Actions are pure, so
+# evaluating them late gives the same values as an LR parser would.
+# Every language runs exactly this algorithm, so results and errors are identical.
+
+
+class _GNode:
+    __slots__ = ("state", "end", "edges")
+
+    def __init__(self, state: int, end: Pos) -> None:
+        self.state = state
+        # End of the input read when the node was reached (where empty right-hand sides are)
+        self.end = end
+        self.edges: list[_GEdge] = []
+
+
+class _GDeriv(_t.NamedTuple):
+    prod: int
+    kids: "tuple[_GEdge, ...]"
+    # End position of the node the derivation starts from
+    end: Pos
+
+
+class _GEdge:
+    __slots__ = ("to", "leaf", "derivs", "score", "done", "value", "loc")
+
+    def __init__(self, to: _GNode, leaf: Token | None, derivs: list[_GDeriv]) -> None:
+        self.to = to
+        self.leaf = leaf
+        self.derivs = derivs
+        # Number of #[prefer] productions in the best reading (-1: not computed yet)
+        self.score = -1
+        self.done = False
+        self.value: object = None
+        self.loc = NO_LOC
+
+
+class _GlrFail(Exception):
+    def __init__(self, info: SyntaxErrorInfo) -> None:
+        super().__init__(info.message)
+        self.info = info
+
+
+def _glr_actions(t: _ParseTables, state: int, kind: int) -> tuple[int, ...]:
+    code = t.action[state].get(kind)
+    if code is None:
+        return ()
+    return (code,) + t.extra.get((state, kind), ())
+
+
+def _glr_paths(n: _GNode, k: int, via: _GEdge | None) -> list[tuple[_GNode, tuple[_GEdge, ...]]]:
+    """Every path of k edges down from n (in edge order), with the node it ends at and its edges left to right.
+    With via, only the paths through that edge."""
+    out: list[tuple[_GNode, tuple[_GEdge, ...]]] = []
+    kids: list[_GEdge] = []
+
+    def go(node: _GNode, k: int, used: bool) -> None:
+        if k == 0:
+            if via is None or used:
+                out.append((node, tuple(reversed(kids))))
+            return
+        for e in node.edges:
+            kids.append(e)
+            go(e.to, k - 1, used or e is via)
+            kids.pop()
+
+    go(n, k, False)
+    return out
+
+
+def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
+    """Parse with a GSS; raises _GlrFail on a syntax error, an ambiguity or an action error."""
+    frontier = [_GNode(state, NO_LOC.end)]
+    end = NO_LOC.end
+    for tok in tokens:
+        kind = tok.kind
+        if kind == 1:
+            raise _GlrFail(_token_error(t, tok))
+        # Reductions, until no node at this position can reduce any more
+        queue: list[tuple[_GNode, int, _GEdge | None]] = []
+        for n in frontier:
+            for code in _glr_actions(t, n.state, kind):
+                if code <= -2:
+                    queue.append((n, -code - 2, None))
+        qi = 0
+        while qi < len(queue):
+            n, p, via = queue[qi]
+            qi += 1
+            lhs, size, _ = t.prods[p]
+            for pred, kids in _glr_paths(n, size, via):
+                s2 = t.goto[pred.state][lhs]
+                d = _GDeriv(p, kids, pred.end)
+                m = None
+                for x in frontier:
+                    if x.state == s2:
+                        m = x
+                        break
+                if m is None:
+                    m = _GNode(s2, end)
+                    m.edges.append(_GEdge(pred, None, [d]))
+                    frontier.append(m)
+                    for code in _glr_actions(t, s2, kind):
+                        if code <= -2:
+                            queue.append((m, -code - 2, None))
+                    continue
+                old = None
+                for e in m.edges:
+                    if e.to is pred:
+                        old = e
+                        break
+                if old is not None:
+                    # Another reading of the same symbol over the same input
+                    if d not in old.derivs:
+                        old.derivs.append(d)
+                    continue
+                e = _GEdge(pred, None, [d])
+                m.edges.append(e)
+                # Paths through the new edge may allow reductions already done elsewhere
+                for x in frontier:
+                    for code in _glr_actions(t, x.state, kind):
+                        if code <= -2 and t.prods[-code - 2][1] > 0:
+                            queue.append((x, -code - 2, e))
+        if kind == 0:
+            for n in frontier:
+                if -1 in _glr_actions(t, n.state, 0):
+                    return _glr_eval(t, n.edges[0], externs)
+        # Shift
+        nxt: list[_GNode] = []
+        for n in frontier:
+            for code in _glr_actions(t, n.state, kind):
+                if code >= 0:
+                    m = None
+                    for x in nxt:
+                        if x.state == code:
+                            m = x
+                            break
+                    if m is None:
+                        m = _GNode(code, tok.loc.end)
+                        nxt.append(m)
+                    m.edges.append(_GEdge(n, tok, []))
+        if not nxt:
+            raise _GlrFail(_glr_syntax_error(t, frontier, tok))
+        frontier = nxt
+        end = tok.loc.end
+    raise _Unreachable()
+
+
+def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], tok: Token) -> SyntaxErrorInfo:
+    kind = tok.kind
+    dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
+    s = dead[0].state
+    found = "end of input" if kind == 0 else t.term_names[kind]
+    kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
+    if t.err_desc[s]:
+        msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+    else:
+        msg = f"unexpected {found}{t.err_ctx[s]}"
+    return SyntaxErrorInfo(tok.loc, msg, FrozenList([t.term_names[k] for k in kinds]), found)
+
+
+def _glr_span(e: _GEdge) -> Loc:
+    """The input an edge covers, following its first reading (for ambiguity reports)."""
+
+    def edge(e: _GEdge, last: bool) -> Pos:
+        while True:
+            if e.leaf is not None:
+                return e.leaf.loc.end if last else e.leaf.loc.start
+            d = e.derivs[0]
+            if not d.kids:
+                return d.end
+            e = d.kids[-1] if last else d.kids[0]
+
+    return Loc(edge(e, False), edge(e, True))
+
+
+def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
+    """Score every edge below root: the most #[prefer] productions any of its readings contains."""
+    stack: list[tuple[_GEdge, bool]] = [(root, False)]
+    while stack:
+        e, ready = stack.pop()
+        if e.score >= 0:
+            continue
+        if e.leaf is not None:
+            e.score = 0
+            continue
+        if not ready:
+            stack.append((e, True))
+            for d in e.derivs:
+                for k in d.kids:
+                    if k.score < 0:
+                        stack.append((k, False))
+            continue
+        e.score = max(_glr_deriv_score(t, d) for d in e.derivs)
+
+
+def _glr_deriv_score(t: _ParseTables, d: _GDeriv) -> int:
+    return (1 if t.prefer[d.prod] else 0) + sum(k.score for k in d.kids)
+
+
+def _glr_choose(t: _ParseTables, e: _GEdge) -> _GDeriv:
+    ds = e.derivs
+    if len(ds) == 1:
+        return ds[0]
+    cands = [d for d in ds if _glr_deriv_score(t, d) == e.score]
+    if len(cands) == 1:
+        return cands[0]
+    name = t.nt_names[t.prods[ds[0].prod][0]]
+    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), f"ambiguous input: {len(cands)} ways to read this as {name}", FrozenList(), ""))
+
+
+def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
+    """Run the actions of the chosen readings, children first and left to right (as an LR parser would)."""
+    _glr_scores(t, root)
+    stack = [root]
+    while stack:
+        e = stack[-1]
+        if e.done:
+            stack.pop()
+            continue
+        if e.leaf is not None:
+            e.value = e.leaf.value
+            e.loc = e.leaf.loc
+            e.done = True
+            stack.pop()
+            continue
+        d = _glr_choose(t, e)
+        pending = [k for k in d.kids if not k.done]
+        if pending:
+            stack.extend(reversed(pending))
+            continue
+        vals = [k.value for k in d.kids]
+        locs = [k.loc for k in d.kids]
+        loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+        try:
+            e.value = t.prods[d.prod][2](vals, locs, loc, externs)
+        except (ActionError, _ActionError) as ex:
+            raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message, FrozenList(), "")) from None
+        e.loc = loc
+        e.done = True
+        stack.pop()
+    return root.value
+
+
+def _glr_run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
+    """Parse with the GLR parser: raise ParseError on a syntax error or an unresolved ambiguity."""
+    try:
+        return _glr_parse(tables, state, tokens, externs)
+    except _GlrFail as f:
+        raise ParseError.of(f.info) from None
+
+
+def _glr_run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
+    """The GLR parser does not recover from errors: the result holds the first error."""
+    try:
+        return ParseResult(_glr_parse(tables, state, tokens, externs), FrozenList(), True)
+    except _GlrFail as f:
+        return ParseResult(None, FrozenList([f.info]), False)
 
 
 # ---------------- Actions for EBNF expansions ----------------

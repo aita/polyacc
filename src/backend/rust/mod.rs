@@ -486,6 +486,10 @@ impl<'a> Emitter<'a> {
         let names: Vec<String> =
             (0..g.terminals.len()).map(|i| if i == 0 { rs_str("end of input") } else { rs_str(&g.terminals[i].name) }).collect();
         self.line(format!("static TY_TERM_NAMES: &[&str] = &[{}];", names.join(", ")));
+        let prefer: Vec<String> = g.prods.iter().map(|p| p.prefer.to_string()).collect();
+        self.line(format!("static TY_PREFER: &[bool] = &[{}];", prefer.join(", ")));
+        let ntn: Vec<String> = crate::backend::nonterm_names(self.c, g).iter().map(|x| rs_str(x)).collect();
+        self.line(format!("static TY_NT_NAMES: &[&str] = &[{}];", ntn.join(", ")));
         let lhs: Vec<String> = g.prods.iter().map(|pr| rs_str(&g.nonterms[pr.lhs].name)).collect();
         self.line(format!("static TY_PROD_LHS: &[&str] = &[{}];", lhs.join(", ")));
         self.line("static TY_PROD_RHS: &[&[&str]] = &[");
@@ -570,6 +574,16 @@ impl<'a> Emitter<'a> {
             self.line(format!("    {}_check: &[{}],", name, check.join(", ")));
             self.line(format!("    {}_value: &[{}],", name, value.join(", ")));
         }
+        let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
+            .iter()
+            .map(|((s, k), codes)| {
+                let cs: Vec<String> = codes.iter().map(|c| c.to_string()).collect();
+                format!("(({}, {}), &[{}])", s, k, cs.join(", "))
+            })
+            .collect();
+        self.line(format!("    extra: &[{}],", extra.join(", ")));
+        self.line("    prefer: TY_PREFER,");
+        self.line("    nt_names: TY_NT_NAMES,");
         self.line("};");
         self.line("");
     }
@@ -775,15 +789,18 @@ impl<'a> Emitter<'a> {
             }
             self.line("/// Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).");
             self.line(format!("pub fn parse_{}_tokens(tokens: Vec<Token>{}) -> Result<{}, SyntaxError> {{", base, ext_param, ret));
-            self.line(format!("    ty_run({}, {}, tokens, {}).map(|v| ty_get::<{}>(&v))", tables, state, ext_arg, ret));
+            self.line(format!("    {}({}, {}, tokens, {}).map(|v| ty_get::<{}>(&v))", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg, ret));
             self.line("}");
             self.line("");
             self.line("/// Parse a token sequence with error recovery. ERROR tokens are reported as errors.");
             self.line(format!("pub fn try_parse_{}_tokens(tokens: Vec<Token>{}) -> ParseResult<{}> {{", base, ext_param, ret));
-            self.line(format!("    let (v, errors, accepted) = ty_run_recover({}, {}, tokens, {});", tables, state, ext_arg));
+            self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens, {});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    ParseResult {{ value: v.map(|v| ty_get::<{}>(&v)), errors, accepted }}", ret));
             self.line("}");
             self.line("");
+            if c.glr {
+                continue;
+            }
             self.line("/// Entry point of the checkpoint API.");
             let fparam = if multi { format!("features: {}", self.n.features) } else { String::new() };
             if has_ext {

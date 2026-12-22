@@ -1,0 +1,44 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+// Declaration or expression: declarations win
+T(x);
+T x;
+T *x;
+T(*x);
+T(x) + 1;
+f(x, y);
+f(x)(y);
+T(x);;; g(1);
+{ T(x); { U y; } f(1); }
+a: b: T(x);
+a: f(1);
+// Unambiguous sums and negations
+1 + 2;
+f(1 + 2) ;
+-a;
+-(a + b);
+// Template arguments: the reading with a template wins, wherever it is
+f<a>(b);
+x(f<a>(b));
+a < b;
+a < b > c;
+f<a<b>>(c);
+f<a>;
+// Ambiguous: reported
+1 + 2 + 3;
+-a + b;
+f(1 + 2 + 3);
+*a + b;
+// Action errors and syntax errors
+check 1;
+check 0;
+f(check 0);
+T(x) y;
+T(;
+f(1, );
+{ T x;
+;
+1 + ;
+x
+T(x)
+a: ;
+

@@ -939,7 +939,12 @@ impl<'a> Emitter<'a> {
                     self.line(format!("    {} r = {{ty_builder_len(b), NULL}};", l));
                     self.line("    if (r.len) {");
                     self.line(format!("        r.items = {}arena_alloc(cx->arena, r.len * sizeof *r.items);", n.lower));
-                    self.line(format!("        for (size_t i = r.len; b; b = b->tail) r.items[--i] = *({})b->head;", ptr(&e)));
+                    if matches!(**x, Ty::Unit) {
+                        // Tokens without a value carry NULL
+                        self.line("        for (size_t i = r.len; b; b = b->tail) r.items[--i] = 0;");
+                    } else {
+                        self.line(format!("        for (size_t i = r.len; b; b = b->tail) r.items[--i] = *({})b->head;", ptr(&e)));
+                    }
                     self.line("    }");
                     self.line("    *out = ty_box(cx->arena, &r, sizeof r);");
                     self.line("    return true;");
@@ -982,6 +987,10 @@ impl<'a> Emitter<'a> {
         let names: Vec<String> =
             (0..g.terminals.len()).map(|i| if i == 0 { c_str("end of input") } else { c_str(&g.terminals[i].name) }).collect();
         self.table("char *const", "ty_term_names", &names);
+        let prefer: Vec<String> = g.prods.iter().map(|p| p.prefer.to_string()).collect();
+        self.table("bool", "ty_prefer", &prefer);
+        let ntn: Vec<String> = crate::backend::nonterm_names(self.c, g).iter().map(|x| c_str(x)).collect();
+        self.table("char *const", "ty_nt_names", &ntn);
         let lhs: Vec<String> = g.prods.iter().map(|pr| c_str(&g.nonterms[pr.lhs].name)).collect();
         self.table("char *const", "ty_prod_lhs", &lhs);
         let mut flat = Vec::new();
@@ -1089,6 +1098,15 @@ impl<'a> Emitter<'a> {
             self.table("int32_t", &nm(&format!("{}_check", name)), &check);
             self.table("int32_t", &nm(&format!("{}_value", name)), &value);
         }
+        let extra = crate::backend::glr_extra(self.c, t);
+        let mut triples = Vec::new();
+        for ((s, k), codes) in &extra {
+            for c in codes {
+                triples.push(format!("{}, {}, {}", s, k, c));
+            }
+        }
+        let n_extra = triples.len();
+        self.table("int32_t", &nm("ty_extra"), &triples);
         self.line(format!("static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
             nm("ty_action_data"),
@@ -1112,6 +1130,10 @@ impl<'a> Emitter<'a> {
             nm("ty_gto_base"),
             nm("ty_gto_check"),
             nm("ty_gto_value"),
+            nm("ty_extra"),
+            n_extra.to_string(),
+            "ty_prefer".into(),
+            "ty_nt_names".into(),
         ] {
             self.line(format!("    {},", f));
         }
@@ -1478,7 +1500,7 @@ impl<'a> Emitter<'a> {
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
             self.line(format!("    {}SyntaxError *e = NULL;", cm));
-            self.line(format!("    void *v = ty_run({}, {}, a, tokens, {}, &e);", tables, state, ext_arg));
+            self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &e);", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
             self.line("    if (e) {");
             self.line("        if (err) *err = e;");
             self.line("        return false;");
@@ -1493,18 +1515,20 @@ impl<'a> Emitter<'a> {
             self.line(format!("{} {{", sig));
             self.line(format!("    {} r;", res));
             self.line("    memset(&r, 0, sizeof r);");
-            self.line(format!("    void *v = ty_run_recover({}, {}, a, tokens, {}, &r.errors, &r.accepted);", tables, state, ext_arg));
+            self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    if (r.accepted) r.value = *({})v;", ptr(&rt)));
             self.line("    return r;");
             self.line("}");
             self.line("");
-            self.hl(format!("/* Entry point of the checkpoint API. On ACCEPTED, value points to a {}. */", rt.trim_end()));
-            let sig = format!("{}Checkpoint {}({}Arena *a{}{})", cm, f_start, cm, ext_param, fparam);
-            self.hl(format!("{};", sig));
-            self.line(format!("{} {{", sig));
-            self.line(format!("    return ty_start({}, {}, a, {});", tables, state, ext_arg));
-            self.line("}");
-            self.line("");
+            if !c.glr {
+                self.hl(format!("/* Entry point of the checkpoint API. On ACCEPTED, value points to a {}. */", rt.trim_end()));
+                let sig = format!("{}Checkpoint {}({}Arena *a{}{})", cm, f_start, cm, ext_param, fparam);
+                self.hl(format!("{};", sig));
+                self.line(format!("{} {{", sig));
+                self.line(format!("    return ty_start({}, {}, a, {});", tables, state, ext_arg));
+                self.line("}");
+                self.line("");
+            }
             self.hl(format!("/* S-expression of a `{}` result (a top-level option is shown as its value). */", r.name));
             let sig = format!("const char *{}({}Arena *a, {})", f_sexp, cm, decl(&rt, "v"));
             self.hl(format!("{};", sig));
