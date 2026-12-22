@@ -4,6 +4,7 @@
 //! `Dfa::longest_match` is the reference implementation, used by `polyacc lex` and as the baseline for cross-language tests.
 
 pub mod regex;
+pub mod unicode;
 
 use regex::{ByteSet, Re};
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -198,17 +199,18 @@ pub fn build(patterns: &[PatternSpec]) -> LexerBuild {
     sets.push(s0);
     trans.push(vec![None; num_classes]);
     queue.push_back(0u32);
+    // The classes each distinct byte set covers
+    let classes_of: HashMap<ByteSet, Vec<usize>> = all_sets.iter().map(|set| (*set, (0..num_classes).filter(|&c| set.contains(rep[c])).collect())).collect();
     while let Some(d) = queue.pop_front() {
-        for c in 0..num_classes {
-            let b = rep[c];
-            let mut targets = Vec::new();
-            for &s in &sets[d as usize] {
-                for (set, t) in &nfa.edges[s as usize] {
-                    if set.contains(b) {
-                        targets.push(*t);
-                    }
+        let mut by_class: Vec<Vec<u32>> = vec![Vec::new(); num_classes];
+        for &s in &sets[d as usize] {
+            for (set, t) in &nfa.edges[s as usize] {
+                for &c in &classes_of[set] {
+                    by_class[c].push(*t);
                 }
             }
+        }
+        for (c, targets) in by_class.into_iter().enumerate() {
             if targets.is_empty() {
                 continue;
             }
@@ -372,6 +374,43 @@ mod tests {
         let p = pats(&[("(a|b)*abb", false)]);
         let b = build(&p);
         assert_eq!(b.dfa.num_states(), 4);
+    }
+
+    /// Whether the DFA of `pattern` matches exactly the UTF-8 encodings of the members of `set`,
+    /// checked on the first 2048 code points, every 61st, and around the boundaries of
+    /// \p{L}'s ranges and of the UTF-8 encoding lengths
+    fn matches_exactly(pattern: &str, set: impl Fn(u32) -> bool) {
+        let b = build(&pats(&[(pattern, false)]));
+        let mut cs: Vec<u32> = (0..0x800).chain((0..=0x10FFFF).step_by(61)).collect();
+        for &(lo, hi) in regex::CharSet::property("L").unwrap().ranges().iter().chain(&[(0x800, 0xFFFF), (0x10000, 0x10FFFF), (0xD800, 0xDFFF)]) {
+            cs.extend([lo.saturating_sub(1), lo, hi, hi + 1]);
+        }
+        for c in cs.into_iter().filter_map(char::from_u32) {
+            let mut buf = [0u8; 4];
+            let enc = c.encode_utf8(&mut buf).as_bytes();
+            let m = b.dfa.longest_match(enc, 0);
+            assert_eq!(m.is_some(), set(c as u32), "{} on U+{:04X}", pattern, c as u32);
+            if let Some((n, _)) = m {
+                assert_eq!(n, enc.len(), "{} on U+{:04X}", pattern, c as u32);
+            }
+        }
+    }
+
+    #[test]
+    fn unicode_classes() {
+        let letter = regex::CharSet::property("L").unwrap();
+        matches_exactly(r"\p{L}", |c| letter.contains(c));
+        matches_exactly(r"\PL", |c| !letter.contains(c));
+        matches_exactly(r"[^\p{L}\d]", |c| !letter.contains(c) && !(0x30..=0x39).contains(&c));
+        matches_exactly(r"[\u{3B1}-\u{3C9}a]", |c| (0x3B1..=0x3C9).contains(&c) || c == 0x61);
+        matches_exactly("[^α]", |c| c != 0x3B1);
+        matches_exactly(r"[\u{7F}-\u{10FFFF}]", |c| c >= 0x7F);
+        let b = build(&pats(&[(r"[\p{XID_Start}_]\p{XID_Continue}*", false)]));
+        assert_eq!(b.dfa.longest_match("変数_1x+".as_bytes(), 0), Some((9, 0)));
+        assert_eq!(b.dfa.longest_match("1x".as_bytes(), 0), None);
+        // An ASCII-only class is still a set of bytes
+        let b = build(&pats(&[("[^a]", false)]));
+        assert_eq!(b.dfa.longest_match("é".as_bytes(), 0), Some((1, 0)));
     }
 
     #[test]
