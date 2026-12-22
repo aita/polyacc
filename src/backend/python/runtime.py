@@ -276,10 +276,36 @@ def _advance(data: bytes, pos: Pos, n: int) -> Pos:
     return Pos(end, line, col)
 
 
+def _advance_ascii(data: bytes, pos: Pos, n: int) -> Pos:
+    """_advance for ASCII text: every byte is a character."""
+    off, line, col = pos
+    end = off + n
+    nl = data.count(10, off, end)
+    if nl == 0:
+        return Pos(end, line, col + n)
+    return Pos(end, line + nl, end - data.rfind(10, off, end))
+
+
+# Per-state transition rows indexed by byte (byte classes folded in), built once per lexer
+_LEX_ROWS: dict[int, tuple[object, tuple[tuple[int, ...], ...]]] = {}
+
+
+def _lex_rows(t: "_LexTables") -> tuple[tuple[int, ...], ...]:
+    hit = _LEX_ROWS.get(id(t))
+    if hit is not None and hit[0] is t:
+        return hit[1]
+    nc = t.num_classes
+    bc = t.byte_class
+    rows = tuple(tuple(t.trans[s * nc + bc[b]] for b in range(256)) for s in range(len(t.accept)))
+    _LEX_ROWS[id(t)] = (t, rows)
+    return rows
+
+
 def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     data = text.encode("utf-8")
     n = len(data)
-    bc, nc, trans, accept = t.byte_class, t.num_classes, t.trans, t.accept
+    rows, accept = _lex_rows(t), t.accept
+    advance = _advance_ascii if data.isascii() else _advance
     pos = START_POS
     while pos.offset < n:
         start = pos.offset
@@ -287,18 +313,15 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
         i = start
         last_len = -1
         last_acc = -1
-        while True:
+        while i < n:
+            state = rows[state][data[i]]
+            if state < 0:
+                break
+            i += 1
             a = accept[state]
-            if a != -1 and i > start:
+            if a != -1:
                 last_len = i - start
                 last_acc = a
-            if i >= n:
-                break
-            nxt = trans[state * nc + bc[data[i]]]
-            if nxt < 0:
-                break
-            state = nxt
-            i += 1
         if last_len < 0:
             # Lexical error: skip one character and hand an error token to the parser
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
@@ -309,7 +332,7 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             yield Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace"))
             pos = end
             continue
-        end = _advance(data, pos, last_len)
+        end = advance(data, pos, last_len)
         if last_acc >= 0:
             lexeme = data[start : end.offset].decode("utf-8", "replace")
             loc = Loc(pos, end)
@@ -747,32 +770,95 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
     return SyntaxErrorInfo(la.loc, msg, FrozenList(expected), found)
 
 
+def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object) -> "tuple[bool, object, Token | None]":
+    """The parsing loop without checkpoints: a mutable stack, no intermediate objects.
+
+    Returns (True, value, None) on acceptance. At the first error it returns (False, checkpoint, token):
+    the checkpoint is the one the checkpoint API would have reached there, so recovery and messages
+    are unchanged. For an error token from the lexer, the checkpoint is InputNeeded and the token is
+    still to be offered; otherwise the token is None."""
+    action = tables.action
+    goto = tables.goto
+    prods = tables.prods
+    states = [state]
+    values: list[_t.Any] = [None]
+    locs: list[Loc] = [NO_LOC]
+    push_s, push_v, push_l = states.append, values.append, locs.append
+    for tok in it:
+        kind = tok.kind
+        if kind == 1:
+            return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
+        while True:
+            code = action[state].get(kind)
+            if code is None:
+                return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
+            if code >= 0:
+                state = code
+                push_s(code)
+                push_v(tok.value)
+                push_l(tok.loc)
+                break
+            if code == -1:
+                return True, values[-1], None
+            lhs, n, fn = prods[-code - 2]
+            if n:
+                sts = states[-n:]
+                vals = values[-n:]
+                ls = locs[-n:]
+                loc = Loc(ls[0].start, ls[-1].end)
+                del states[-n:], values[-n:], locs[-n:]
+            else:
+                sts = []
+                vals = []
+                ls = []
+                end = locs[-1].end
+                loc = Loc(end, end)
+            try:
+                value = fn(vals, ls, loc, externs)
+            except (ActionError, _ActionError) as e:
+                info = SyntaxErrorInfo(e.loc if isinstance(e, _ActionError) else loc, e.message, FrozenList(), "")
+                env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
+                return False, HandlingError(env, info, info, n, False), None
+            state = goto[states[-1]][lhs]
+            push_s(state)
+            push_v(value)
+            push_l(loc)
+    raise _Unreachable()
+
+
+def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
+    """The persistent Env of a mutable stack."""
+    f: _Frame | None = None
+    for s, v, l in zip(states, values, locs):
+        f = _Frame(s, v, l, f)
+    assert f is not None
+    return Env(t, f, la, externs)
+
+
 def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
     """Parse without recovery: raise ParseError on the first error."""
-    it = iter(tokens)
-    cp: Checkpoint = _start(tables, state, externs)
-    while True:
-        if isinstance(cp, InputNeeded):
-            tok = next(it)
-            if tok.kind == 1:
-                raise ParseError.of(_token_error(tables, tok))
-            cp = cp.offer(tok)
-        elif isinstance(cp, HandlingError):
-            raise ParseError.of(cp.error if cp.error is not None else cp._info)
-        elif isinstance(cp, (Shifting, AboutToReduce)):
-            cp = cp.resume()
-        elif isinstance(cp, Accepted):
-            return cp.value
-        elif isinstance(cp, Rejected):
-            raise cp.error
-        else:
-            raise _Unreachable()
+    ok, r, tok = _fast(tables, state, iter(tokens), externs)
+    if ok:
+        return r
+    if tok is not None:
+        raise ParseError.of(_token_error(tables, tok))
+    cp = r
+    if isinstance(cp, HandlingError):
+        raise ParseError.of(cp.error if cp.error is not None else cp._info)
+    raise _Unreachable()
 
 
 def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
     """Parse with error recovery; never raises ParseError."""
     it = iter(tokens)
-    cp: Checkpoint = _start(tables, state, externs)
+    ok, r, tok = _fast(tables, state, it, externs)
+    if ok:
+        return ParseResult(r, FrozenList(), True)
+    assert isinstance(r, Checkpoint)
+    cp: Checkpoint = r
+    if tok is not None:
+        assert isinstance(cp, InputNeeded)
+        cp = cp.offer(tok)
     while True:
         if isinstance(cp, InputNeeded):
             cp = cp.offer(next(it))

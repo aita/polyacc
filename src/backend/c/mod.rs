@@ -1081,6 +1081,14 @@ impl<'a> Emitter<'a> {
         self.table("char *const", &nm("ty_err_ctx"), &ctx);
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.table("int32_t", &nm("ty_err_bracket"), &br);
+        for (name, cb) in [("ty_act", crate::backend::action_comb(g, t)), ("ty_gto", crate::backend::goto_comb(g, t))] {
+            let base: Vec<String> = cb.base.iter().map(|x| x.to_string()).collect();
+            let check: Vec<String> = cb.check.iter().map(|x| x.to_string()).collect();
+            let value: Vec<String> = cb.value.iter().map(|x| x.to_string()).collect();
+            self.table("uint32_t", &nm(&format!("{}_base", name)), &base);
+            self.table("int32_t", &nm(&format!("{}_check", name)), &check);
+            self.table("int32_t", &nm(&format!("{}_value", name)), &value);
+        }
         self.line(format!("static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
             nm("ty_action_data"),
@@ -1098,6 +1106,12 @@ impl<'a> Emitter<'a> {
             nm("ty_err_single"),
             nm("ty_err_ctx"),
             nm("ty_err_bracket"),
+            nm("ty_act_base"),
+            nm("ty_act_check"),
+            nm("ty_act_value"),
+            nm("ty_gto_base"),
+            nm("ty_gto_check"),
+            nm("ty_gto_value"),
         ] {
             self.line(format!("    {},", f));
         }

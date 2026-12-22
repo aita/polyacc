@@ -388,22 +388,27 @@ typedef struct {
     const bool *err_single;
     const char *const *err_ctx;
     const int32_t *err_bracket;
+    /* The same action and goto tables packed by row displacement, for fast lookup: row s, column c
+     * is at base[s] + c if check[base[s] + c] == s */
+    const uint32_t *act_base;
+    const int32_t *act_check;
+    const int32_t *act_value;
+    const uint32_t *goto_base;
+    const int32_t *goto_check;
+    const int32_t *goto_value;
 } TyParseTables;
 
-static bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
-    for (uint32_t i = t->action_off[state]; i < t->action_off[state + 1]; i++) {
-        if (t->action_data[2 * i] == term) {
-            *code = t->action_data[2 * i + 1];
-            return true;
-        }
-    }
-    return false;
+static inline bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
+    uint32_t i = t->act_base[state] + (uint32_t)term;
+    if (t->act_check[i] != state) return false;
+    *code = t->act_value[i];
+    return true;
 }
 
-static int ty_goto(const TyParseTables *t, int state, int nt) {
-    for (uint32_t i = t->goto_off[state]; i < t->goto_off[state + 1]; i++)
-        if (t->goto_data[2 * i] == nt) return t->goto_data[2 * i + 1];
-    abort();
+static inline int ty_goto(const TyParseTables *t, int state, int nt) {
+    uint32_t i = t->goto_base[state] + (uint32_t)nt;
+    if (t->goto_check[i] != state) abort();
+    return t->goto_value[i];
 }
 
 typedef struct TyFrame {
@@ -854,41 +859,126 @@ TyPCheckpoint tyP_resume(TyPCheckpoint cp) {
     }
 }
 
-/* Parse without recovery: stop at the first error. */
-static void *ty_run(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPSyntaxError **err) {
-    TyPCheckpoint cp = ty_start(t, state, a, x);
-    size_t i = 0;
+/* The parsing loop without checkpoints: the stack is held in a growable array and no
+ * intermediate states are built. Returns true on acceptance (*value set). At the first error it
+ * returns false with *cp the checkpoint the checkpoint API would have reached there; *pending is
+ * then a lexer error token still to be offered to it (and *cp is TYP_INPUT_NEEDED), or NULL. */
+typedef struct {
+    int state;
+    void *value;
+    TyPLoc loc;
+} TyEntry;
+
+static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyEntry *st, size_t n, const TyPToken *la) {
+    const TyFrame *top = NULL;
+    for (size_t k = 0; k < n; k++) {
+        TyFrame *f = tyP_arena_alloc(a, sizeof *f);
+        *f = (TyFrame){st[k].state, st[k].value, st[k].loc, top};
+        top = f;
+    }
+    TyPEnv *e = tyP_arena_alloc(a, sizeof *e);
+    *e = (TyPEnv){t, a, x, top, la, 0, NULL};
+    return e;
+}
+
+static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, size_t *i, const TyPExterns *x, void **value,
+                    TyPCheckpoint *cp, const TyPToken **pending) {
+    size_t cap = 256, n = 1;
+    TyEntry *st = malloc(cap * sizeof *st);
+    void *vals[64];
+    TyPLoc locs[64];
+    if (!st) abort();
+    st[0] = (TyEntry){state, NULL, {{0, 1, 1}, {0, 1, 1}}};
+    bool ok = false;
+    *pending = NULL;
     for (;;) {
-        switch (cp.kind) {
-        case TYP_INPUT_NEEDED: {
-            TyPToken tok = tokens.items[i];
-            if (i + 1 < tokens.len) i++;
-            if (tok.kind == 1) {
-                *err = ty_token_error(a, &tok);
-                return NULL;
-            }
-            cp = tyP_offer(cp, tok);
-            break;
+        const TyPToken *tok = &tokens.items[*i];
+        if (*i + 1 < tokens.len) (*i)++;
+        if (tok->kind == 1) {
+            *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, st, n, NULL));
+            *pending = tok;
+            goto done;
         }
-        case TYP_HANDLING_ERROR:
-            *err = cp.error ? cp.error : cp.ty_info;
-            return NULL;
-        case TYP_ACCEPTED:
-            return cp.value;
-        case TYP_REJECTED:
-            *err = cp.error;
-            return NULL;
-        default:
-            cp = tyP_resume(cp);
+        for (;;) {
+            int32_t code;
+            if (!ty_action(t, state, tok->kind, &code)) {
+                TyPToken *la = tyP_arena_alloc(a, sizeof *la);
+                *la = *tok;
+                *cp = ty_decide(ty_env_of(t, a, x, st, n, la));
+                goto done;
+            }
+            if (code >= 0) {
+                if (n == cap) {
+                    cap *= 2;
+                    st = realloc(st, cap * sizeof *st);
+                    if (!st) abort();
+                }
+                state = code;
+                st[n++] = (TyEntry){code, tok->value, tok->loc};
+                break;
+            }
+            if (code == -1) {
+                *value = st[n - 1].value;
+                ok = true;
+                goto done;
+            }
+            const TyProd *p = &t->prods[-code - 2];
+            size_t base = n - (size_t)p->n;
+            void **v = p->n <= 64 ? vals : tyP_arena_alloc(a, (size_t)p->n * sizeof *v);
+            TyPLoc *l = p->n <= 64 ? locs : tyP_arena_alloc(a, (size_t)p->n * sizeof *l);
+            for (int k = 0; k < p->n; k++) {
+                v[k] = st[base + k].value;
+                l[k] = st[base + k].loc;
+            }
+            TyPLoc loc = p->n > 0 ? (TyPLoc){l[0].start, l[p->n - 1].end} : (TyPLoc){st[base - 1].loc.end, st[base - 1].loc.end};
+            TyCtx cx = {a, x, NULL, loc};
+            void *out = NULL;
+            if (!p->fn(&cx, v, l, loc, &out)) {
+                TyPSyntaxError *e = tyP_arena_alloc(a, sizeof *e);
+                *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ""};
+                TyPToken *la = tyP_arena_alloc(a, sizeof *la);
+                *la = *tok;
+                *cp = ty_handling(ty_env_of(t, a, x, st, n, la), e, e, p->n, false);
+                goto done;
+            }
+            n = base;
+            state = ty_goto(t, st[n - 1].state, p->lhs);
+            st[n++] = (TyEntry){state, out, loc};
         }
     }
+done:
+    free(st);
+    return ok;
+}
+
+/* Parse without recovery: stop at the first error. */
+static void *ty_run(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPSyntaxError **err) {
+    size_t i = 0;
+    void *value = NULL;
+    TyPCheckpoint cp;
+    const TyPToken *pending;
+    if (ty_fast(t, state, a, tokens, &i, x, &value, &cp, &pending)) return value;
+    if (pending) {
+        *err = ty_token_error(a, pending);
+        return NULL;
+    }
+    *err = cp.error ? cp.error : cp.ty_info;
+    return NULL;
 }
 
 /* Parse with error recovery. */
 static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPErrors *errors,
                             bool *accepted) {
-    TyPCheckpoint cp = ty_start(t, state, a, x);
     size_t i = 0;
+    void *value = NULL;
+    TyPCheckpoint cp;
+    const TyPToken *pending;
+    if (ty_fast(t, state, a, tokens, &i, x, &value, &cp, &pending)) {
+        *errors = (TyPErrors){0, tyP_arena_alloc(a, sizeof(TyPSyntaxError *))};
+        *accepted = true;
+        return value;
+    }
+    if (pending) cp = tyP_offer(cp, *pending);
     for (;;) {
         switch (cp.kind) {
         case TYP_INPUT_NEEDED: {

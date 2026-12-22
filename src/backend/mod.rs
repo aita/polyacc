@@ -138,6 +138,78 @@ pub fn camel_case(s: &str) -> String {
 }
 
 /// Multiplier of each feature's value in the configuration number (the first feature is most significant)
+/// A sparse table packed by row displacement: row `r`, column `c` is at `base[r] + c` if
+/// `check[base[r] + c] == r`. The arrays are long enough for every column of every row, so a
+/// lookup needs no bounds check of its own.
+pub struct Comb {
+    pub base: Vec<usize>,
+    pub check: Vec<i64>,
+    pub value: Vec<i64>,
+}
+
+/// Pack rows of (column, value), columns below `width`, by first fit, longest rows first.
+pub fn comb(rows: &[Vec<(usize, i64)>], width: usize) -> Comb {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    order.sort_by_key(|&r| std::cmp::Reverse(rows[r].len()));
+    let mut base = vec![0; rows.len()];
+    let mut check: Vec<i64> = Vec::new();
+    let mut value: Vec<i64> = Vec::new();
+    let mut first_free: usize = 0;
+    for r in order {
+        let row = &rows[r];
+        let mut b = first_free.saturating_sub(row.first().map_or(0, |&(c, _)| c));
+        while !row.iter().all(|&(c, _)| check.get(b + c).is_none_or(|&x| x < 0)) {
+            b += 1;
+        }
+        for &(c, v) in row {
+            if check.len() <= b + c {
+                check.resize(b + c + 1, -1);
+                value.resize(b + c + 1, 0);
+            }
+            check[b + c] = r as i64;
+            value[b + c] = v;
+        }
+        base[r] = b;
+        while first_free < check.len() && check[first_free] >= 0 {
+            first_free += 1;
+        }
+    }
+    let len = base.iter().max().copied().unwrap_or(0) + width;
+    if check.len() < len {
+        check.resize(len, -1);
+        value.resize(len, 0);
+    }
+    Comb { base, check, value }
+}
+
+/// The action table of a configuration as a comb: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2)
+pub fn action_comb(g: &Grammar, t: &crate::grammar::lalr::Tables) -> Comb {
+    use crate::grammar::lalr::Action;
+    let rows: Vec<Vec<(usize, i64)>> = t
+        .action
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|(&term, a)| {
+                    let code = match a {
+                        Action::Shift(s) => *s as i64,
+                        Action::Accept => -1,
+                        Action::Reduce(p) => -(*p as i64) - 2,
+                    };
+                    (term, code)
+                })
+                .collect()
+        })
+        .collect();
+    comb(&rows, g.terminals.len())
+}
+
+/// The goto table of a configuration as a comb
+pub fn goto_comb(g: &Grammar, t: &crate::grammar::lalr::Tables) -> Comb {
+    let rows: Vec<Vec<(usize, i64)>> = t.goto.iter().map(|row| row.iter().map(|(&n, &s)| (n, s as i64)).collect()).collect();
+    comb(&rows, g.nonterms.len())
+}
+
 pub fn feature_strides(c: &Checked) -> Vec<usize> {
     let mut out = vec![1; c.features.len()];
     for i in (0..c.features.len().saturating_sub(1)).rev() {
@@ -157,6 +229,19 @@ pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comb_finds_every_entry() {
+        let rows: Vec<Vec<(usize, i64)>> = vec![vec![(0, 5), (3, 6)], vec![], vec![(1, 7), (2, 8), (3, 9)], vec![(0, 1)]];
+        let c = super::comb(&rows, 4);
+        for (r, row) in rows.iter().enumerate() {
+            for col in 0..4 {
+                let i = c.base[r] + col;
+                let got = (c.check[i] == r as i64).then(|| c.value[i]);
+                assert_eq!(got, row.iter().find(|&&(k, _)| k == col).map(|&(_, v)| v));
+            }
+        }
+    }
 
     #[test]
     fn literal_names() {
