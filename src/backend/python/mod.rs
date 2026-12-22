@@ -550,7 +550,33 @@ impl<'a> Emitter<'a> {
     }
 
     fn lexer(&mut self) {
-        let Some(l) = &self.c.lexer else { return };
+        let c = self.c;
+        if c.lexers.is_empty() {
+            return;
+        }
+        if !c.tokens_vary {
+            self.lexer_tables("_LEX", &c.lexers[0]);
+            return;
+        }
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables
+        for (i, l) in c.lexers.iter().enumerate() {
+            self.lexer_tables(&format!("_LEX_{}", i), l);
+        }
+        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("_LEX_{}", i)).collect();
+        self.line(format!("_LEXERS: tuple[_LexTables, ...] = ({})", tuple_body(&all)));
+        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+        self.line(format!("_LEX_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
+        self.line("");
+        self.line("");
+        let strides = crate::backend::feature_strides(c);
+        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
+        self.line(format!("    return _LEXERS[_LEX_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line("");
+        self.line("");
+    }
+
+    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
         let d = &l.dfa;
         let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
         let mut trans = Vec::new();
@@ -568,7 +594,7 @@ impl<'a> Emitter<'a> {
                 Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
             })
             .collect();
-        self.line("_LEX = _LexTables(");
+        self.line(format!("{} = _LexTables(", name));
         self.line(format!("    bytes(({},)),", classes.join(", ")));
         self.line(format!("    {},", d.num_classes));
         self.line(format!("    ({},),", trans.join(", ")));
@@ -588,7 +614,9 @@ impl<'a> Emitter<'a> {
         self.line("    },");
         self.line(")");
         self.line("");
-        self.line("");
+        if !self.c.tokens_vary {
+            self.line("");
+        }
     }
 
     fn sexp(&mut self) {
@@ -676,10 +704,15 @@ impl<'a> Emitter<'a> {
         if has_ext {
             all.push("Externs".into());
         }
-        if c.lexer.is_some() {
-            self.line(format!("def tokenize(text: str{}) -> _abc.Iterator[Token]:", if has_ext { ", externs: Externs" } else { "" }));
+        let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
+        if !c.lexers.is_empty() {
+            let mut params = if has_ext { ", externs: Externs".to_string() } else { String::new() };
+            if c.tokens_vary {
+                params.push_str(&format!(", *, features: {} = {}()", self.n.features, self.n.features));
+            }
+            self.line(format!("def tokenize(text: str{}) -> _abc.Iterator[Token]:", params));
             self.line("    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"");
-            self.line(format!("    return _lex(_LEX, text, {})", ext_arg));
+            self.line(format!("    return _lex({}, text, {})", lex, ext_arg));
             self.line("");
             self.line("");
             all.push("tokenize".into());
@@ -689,15 +722,16 @@ impl<'a> Emitter<'a> {
             let ret = self.n.ann(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = snake_case(&r.name);
-            if c.lexer.is_some() {
+            if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError on failure.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, {}({}, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, {}({}, {}, _lex({}, text, {}), {}))",
                     py_str(&ret),
                     run,
                     tables,
                     state,
+                    lex,
                     ext_arg,
                     ext_arg
                 ));
@@ -706,11 +740,12 @@ impl<'a> Emitter<'a> {
                 self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, {}({}, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, {}({}, {}, _lex({}, text, {}), {}))",
                     py_str(&format!("ParseResult[{}]", ret)),
                     run_recover,
                     tables,
                     state,
+                    lex,
                     ext_arg,
                     ext_arg
                 ));

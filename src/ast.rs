@@ -14,7 +14,8 @@ pub struct Spec {
 pub enum Decl {
     Data(TypeDef),
     Tokens(Vec<TokenDecl>),
-    Skip(Spanned<String>),
+    /// `skip /re/`, with its attributes
+    Skip(Spanned<String>, Vec<Annotation>),
     Prec(Assoc, Vec<SymRef>, Span),
     Start(Vec<Name>),
     Extern(ExternDecl),
@@ -78,6 +79,8 @@ pub enum TypeExprKind {
 
 #[derive(Debug, Clone)]
 pub struct TokenDecl {
+    /// Attributes before the `token` declaration (`#[when(...)]`), shared by its tokens
+    pub annotations: Vec<Annotation>,
     pub name: Option<Name>,
     pub literal: Option<Spanned<String>>,
     pub ty: Option<TypeExpr>,

@@ -1,0 +1,41 @@
+// Tokens and skips that depend on features: without `ext`, `lambda` is an identifier and
+// `#` starts no comment; below `full`, `**` is two `*` tokens.
+grammar Lexdialects
+
+feature ext
+feature level = | basic | full
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Lam(string, Expr)
+  | Bin(string, Expr, Expr)
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z]+/
+token "*" "+" "(" ")" ":" ";"
+#[when(ext)]
+token "lambda"
+#[when(level = full)]
+token "**"
+skip /[ \t\n]+/
+#[when(ext)]
+skip /#[^\n]*/
+
+%right "lambda" ":"
+%left "+"
+%left "*"
+%right "**"
+
+start prog
+
+rule prog = | es=separated_nonempty_list(";", expr) { es }
+
+rule expr =
+  | a=expr "+" b=expr              { Bin("+", a, b) }
+  | a=expr "*" b=expr              { Bin("*", a, b) }
+  | a=expr "**" b=expr             { Bin("**", a, b) }
+  | "lambda" x=IDENT ":" e=expr    { Lam(x, e) }
+  | n=NUM                          { Num(n) }
+  | x=IDENT                        { Var(x) }
+  | "(" e=expr ")"                 { e }

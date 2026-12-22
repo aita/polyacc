@@ -531,7 +531,7 @@ impl<'a> Emitter<'a> {
         self.line("}");
         self.line("");
         let strides = crate::backend::feature_strides(c);
-        self.line(format!("func tyTablesFor(f {}) *tyParseTables {{", st));
+        self.line(format!("func tyConfig(f {}) int {{", st));
         self.line("\ti := 0");
         for (f, s) in c.features.iter().zip(&strides) {
             if f.is_bool() {
@@ -542,8 +542,10 @@ impl<'a> Emitter<'a> {
                 self.line(format!("\ti += int(f.{}) * {}", Names::field(&f.name), s));
             }
         }
-        self.line("\treturn tyTablesAll[tyByConfig[i]]");
+        self.line("\treturn i");
         self.line("}");
+        self.line("");
+        self.line(format!("func tyTablesFor(f {}) *tyParseTables {{ return tyTablesAll[tyByConfig[tyConfig(f)]] }}", st));
         self.line("");
     }
 
@@ -711,7 +713,28 @@ impl<'a> Emitter<'a> {
     }
 
     fn lexer(&mut self) {
-        let Some(l) = &self.c.lexer else { return };
+        let c = self.c;
+        if c.lexers.is_empty() {
+            return;
+        }
+        if !c.tokens_vary {
+            self.lexer_tables("tyLexer", &c.lexers[0]);
+            return;
+        }
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables
+        for (i, l) in c.lexers.iter().enumerate() {
+            self.lexer_tables(&format!("tyLexer{}", i), l);
+        }
+        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("tyLexer{}", i)).collect();
+        self.line(format!("var tyLexersAll = []*tyLexTables{{{}}}", all.join(", ")));
+        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+        self.line(format!("var tyLexByConfig = []int{{{}}}", by.join(", ")));
+        self.line("");
+        self.line(format!("func tyLexerFor(f {}) *tyLexTables {{ return tyLexersAll[tyLexByConfig[tyConfig(f)]] }}", self.n.features));
+        self.line("");
+    }
+
+    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
         let d = &l.dfa;
         let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
         let mut trans = Vec::new();
@@ -729,7 +752,7 @@ impl<'a> Emitter<'a> {
                 Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
             })
             .collect();
-        self.line("var tyLexer = &tyLexTables{");
+        self.line(format!("var {} = &tyLexTables{{", name));
         self.line(format!("\tbyteClass: []uint16{{{}}},", classes.join(", ")));
         self.line(format!("\tnumClasses: {},", d.num_classes));
         self.line(format!("\ttrans: []int32{{{}}},", trans.join(", ")));
@@ -884,9 +907,14 @@ impl<'a> Emitter<'a> {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
         let ext_arg = if has_ext { "x" } else { "nil" };
-        if c.lexer.is_some() {
+        let lex = if c.tokens_vary { "tyLexerFor(features)" } else { "tyLexer" };
+        if !c.lexers.is_empty() {
+            let mut params = if has_ext { ", x Externs".to_string() } else { String::new() };
+            if c.tokens_vary {
+                params.push_str(&format!(", features {}", self.n.features));
+            }
             self.line("// Tokenize splits the input into tokens. The last token is EOF; lexical errors become ERROR tokens.");
-            self.line(format!("func Tokenize(text string{}) []Token {{ return tyLex(tyLexer, text, {}) }}", if has_ext { ", x Externs" } else { "" }, ext_arg));
+            self.line(format!("func Tokenize(text string{}) []Token {{ return tyLex({}, text, {}) }}", params, lex, ext_arg));
             self.line("");
         }
         let multi = !c.features.is_empty();
@@ -913,17 +941,18 @@ impl<'a> Emitter<'a> {
             while clash(&base) {
                 base.push('_');
             }
-            if c.lexer.is_some() {
+            if !c.lexers.is_empty() {
                 self.line(format!("// Parse{} parses the whole input as `{}`. It stops at the first error (a *SyntaxError).", base, r.name));
                 self.line(format!("func Parse{}(text string{}) ({}, error) {{", base, ext_param, ret));
-                self.line(format!("\treturn Parse{}Tokens(tyLex(tyLexer, text, {}){})", base, ext_arg, ext_pass));
+                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}){})", base, lex, ext_arg, ext_pass));
                 self.line("}");
                 self.line("");
                 self.line(format!("// TryParse{} parses the whole input as `{}` with error recovery.", base, r.name));
                 self.line(format!("func TryParse{}(text string{}) ParseResult[{}] {{", base, ext_param, ret));
                 self.line(format!(
-                    "\treturn TryParse{}Tokens(tyLex(tyLexer, text, {}){})",
+                    "\treturn TryParse{}Tokens(tyLex({}, text, {}){})",
                     base,
+                    lex,
                     ext_arg,
                     ext_pass
                 ));

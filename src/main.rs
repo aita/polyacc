@@ -204,14 +204,18 @@ fn dump(c: &Checked) {
         let start = if c.starts.iter().any(|&s| c.rules[s].name == r.name) { "  [start]" } else { "" };
         println!("  {}{}: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
     }
-    if let Some(l) = &c.lexer {
+    if !c.lexers.is_empty() {
         println!("\n# lexer");
-        println!("  {} DFA states, {} byte classes, {} patterns", l.dfa.num_states(), l.dfa.num_classes, l.targets.len());
+    }
+    for (i, l) in c.lexers.iter().enumerate() {
+        let used = if c.lexers.len() > 1 { format!("  (configurations {:?})", (0..c.lexer_by_config.len()).filter(|&k| c.lexer_by_config[k] == i).collect::<Vec<_>>()) } else { String::new() };
+        println!("  {} DFA states, {} byte classes, {} patterns{}", l.dfa.num_states(), l.dfa.num_classes, l.targets.len(), used);
     }
 }
 
 fn lex(c: &Checked, input_path: &str) -> ExitCode {
-    let Some(l) = &c.lexer else {
+    // With tokens that depend on features, this is the lexer of the default configuration
+    let Some(l) = c.lexers.get(c.lexer_by_config.first().copied().unwrap_or(0)) else {
         eprintln!("error: the specification has no token patterns, so there is no lexer to run");
         return ExitCode::from(1);
     };

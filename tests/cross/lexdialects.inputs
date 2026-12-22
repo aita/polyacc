@@ -1,0 +1,9 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+lambda x: x + 1
+lambda
+a ** b ** c
+a * * b
+a ** * b
+x # comment\n+ 1
+lambda lambda: lambda
+(lambda y: y) * 2

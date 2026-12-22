@@ -46,6 +46,8 @@ pub struct TokenInfo {
     pub pattern: Option<Re>,
     pub pattern_is_literal: bool,
     pub convert: Option<Convert>,
+    /// `#[when(...)]`: the configurations where the token exists
+    pub when: Option<When>,
     pub span: Span,
 }
 
@@ -62,6 +64,8 @@ impl TokenInfo {
 #[derive(Debug, Clone)]
 pub struct SkipInfo {
     pub re: Re,
+    /// `#[when(...)]`: the configurations where the pattern is skipped
+    pub when: Option<When>,
     pub span: Span,
 }
 
@@ -195,8 +199,13 @@ pub struct Checked {
     pub expect: Option<(usize, Span)>,
     /// Where `%glr` is, if anywhere
     pub glr_span: Option<Span>,
-    /// None if there are no lexical patterns (an external lexer is used)
-    pub lexer: Option<LexerInfo>,
+    /// One lexer per distinct set of tokens and skips that exist in some configuration; empty if
+    /// there are no lexical patterns (an external lexer is used)
+    pub lexers: Vec<LexerInfo>,
+    /// Configuration number -> index into `lexers` (all 0 without `#[when]` on tokens and skips)
+    pub lexer_by_config: Vec<usize>,
+    /// Some token or skip has `#[when]`: the lexer depends on the features
+    pub tokens_vary: bool,
 }
 
 // ---------------- Checker ----------------
@@ -228,7 +237,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         deferred: vec![],
     };
     e.run(spec);
-    let lexer = e.build_lexer();
+    let (lexers, lexer_by_config) = e.build_lexers();
+    let tokens_vary = e.tokens.iter().any(|t| t.when.is_some()) || e.skips.iter().any(|s| s.when.is_some());
     Checked {
         name: spec.name.node.clone(),
         types: e.types,
@@ -243,7 +253,9 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         glr: e.glr.is_some(),
         expect: e.expect,
         glr_span: e.glr,
-        lexer,
+        lexers,
+        lexer_by_config,
+        tokens_vary,
     }
 }
 
@@ -312,18 +324,27 @@ impl<'d> Elab<'d> {
                 self.declare_extern(x);
             }
         }
-        // 4. Tokens and skips (preserving declaration order)
+        // 4. Tokens and skips (preserving declaration order). Their attributes are read once the
+        //    features are known.
+        let mut lexical_attrs: Vec<(LexTarget, &Vec<ast::Annotation>)> = Vec::new();
         for d in &spec.decls {
             match d {
                 Decl::Tokens(ts) => {
                     for t in ts {
+                        let before = self.tokens.len();
                         self.declare_token(t);
+                        if self.tokens.len() > before && !t.annotations.is_empty() {
+                            lexical_attrs.push((LexTarget::Token(before), &t.annotations));
+                        }
                     }
                 }
-                Decl::Skip(re) => {
+                Decl::Skip(re, anns) => {
                     if let Some(r) = self.parse_regex(&re.node, re.span) {
-                        self.skips.push(SkipInfo { re: r, span: re.span });
+                        self.skips.push(SkipInfo { re: r, when: None, span: re.span });
                         self.lex_order.push(LexTarget::Skip(self.skips.len() - 1));
+                        if !anns.is_empty() {
+                            lexical_attrs.push((LexTarget::Skip(self.skips.len() - 1), anns));
+                        }
                     }
                 }
                 _ => {}
@@ -339,6 +360,28 @@ impl<'d> Elab<'d> {
         for d in &spec.decls {
             if let Decl::Feature(f) = d {
                 self.declare_feature(f);
+            }
+        }
+        for (t, anns) in lexical_attrs {
+            let what = match t {
+                LexTarget::Token(k) => format!("token `{}`", self.tokens[k].display()),
+                LexTarget::Skip(_) => "this `skip`".to_string(),
+            };
+            let mut when = None;
+            for a in anns {
+                if a.name.node == "when" {
+                    let w = self.when_attr(a, &when, &what);
+                    when = w.or(when);
+                } else {
+                    self.diags.push(
+                        Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]` on a token or skip", a.name.node))
+                            .note("tokens and skips take only `#[when(...)]`"),
+                    );
+                }
+            }
+            match t {
+                LexTarget::Token(k) => self.tokens[k].when = when,
+                LexTarget::Skip(k) => self.skips[k].when = when,
             }
         }
         // 5c. Parser kind
@@ -625,6 +668,7 @@ impl<'d> Elab<'d> {
             pattern,
             pattern_is_literal: is_lit,
             convert,
+            when: None,
             span: t.span,
         });
         if has_pattern {
@@ -1255,44 +1299,43 @@ impl<'d> Elab<'d> {
 
     // ---------- Lexer DFA ----------
 
-    fn build_lexer(&mut self) -> Option<LexerInfo> {
+    /// One lexer for each distinct set of patterns that exist together in some configuration
+    fn build_lexers(&mut self) -> (Vec<LexerInfo>, Vec<usize>) {
+        let configs = features::configs(&self.features);
         if self.lex_order.is_empty() || self.diags.has_errors() {
-            return None;
+            return (vec![], vec![0; configs.len()]);
         }
-        let mut specs = Vec::new();
-        let mut targets = Vec::new();
-        for (i, t) in self.lex_order.iter().enumerate() {
-            let (re, span, is_lit) = match *t {
-                LexTarget::Token(k) => (self.tokens[k].pattern.clone().unwrap(), self.tokens[k].span, self.tokens[k].pattern_is_literal),
-                LexTarget::Skip(k) => (self.skips[k].re.clone(), self.skips[k].span, false),
+        let mut ok = true;
+        for t in self.lex_order.clone() {
+            let (re, span) = match t {
+                LexTarget::Token(k) => (self.tokens[k].pattern.as_ref().unwrap(), self.tokens[k].span),
+                LexTarget::Skip(k) => (&self.skips[k].re, self.skips[k].span),
             };
             if re.nullable() {
                 self.diags.error(span, "this pattern matches the empty string; the lexer would loop forever");
-                continue;
+                ok = false;
             }
-            // On equal-length matches: literals first, then declaration order
-            specs.push(PatternSpec { re, priority: if is_lit { 0 } else { 1 }, id: i });
-            targets.push(*t);
         }
-        if self.diags.has_errors() {
-            return None;
+        if !ok {
+            return (vec![], vec![0; configs.len()]);
         }
-        let b = lexgen::build(&specs);
-        let desc = |s: &Self, t: LexTarget| match t {
-            LexTarget::Token(k) => (format!("token `{}`", s.tokens[k].display()), s.tokens[k].span),
-            LexTarget::Skip(k) => ("this `skip` pattern".to_string(), s.skips[k].span),
+        let when = |s: &Self, t: LexTarget| match t {
+            LexTarget::Token(k) => s.tokens[k].when.clone(),
+            LexTarget::Skip(k) => s.skips[k].when.clone(),
         };
-        for (loser, winner) in b.shadowed {
-            let (ln, ls) = desc(self, targets[loser]);
-            let (wn, ws) = desc(self, targets[winner]);
-            let msg = match targets[loser] {
-                LexTarget::Token(_) => format!("{} can never be produced by the lexer", ln),
-                LexTarget::Skip(_) => format!("{} never takes effect", ln),
-            };
-            let d = Diagnostic::warning(ls, msg)
-                .label(ws, format!("every input it matches is taken by {}, which has higher priority", wn))
-                .note("for the same match length, literal tokens win, then the token declared first");
-            self.diags.push(d);
+        let mut lexers = Vec::new();
+        let mut members: Vec<Vec<LexTarget>> = Vec::new();
+        let mut by_config = Vec::new();
+        for cfg in &configs {
+            let set: Vec<LexTarget> = self.lex_order.iter().copied().filter(|&t| when(self, t).is_none_or(|w| w.eval(cfg))).collect();
+            match members.iter().position(|m| *m == set) {
+                Some(i) => by_config.push(i),
+                None => {
+                    by_config.push(lexers.len());
+                    lexers.push(self.build_lexer(&set));
+                    members.push(set);
+                }
+            }
         }
         // Tokens without a pattern are never produced by the generated lexer
         for t in &self.tokens {
@@ -1302,7 +1345,37 @@ impl<'d> Elab<'d> {
                 self.diags.push(d);
             }
         }
-        Some(LexerInfo { dfa: b.dfa, targets })
+        (lexers, by_config)
+    }
+
+    fn build_lexer(&mut self, set: &[LexTarget]) -> LexerInfo {
+        let mut specs = Vec::new();
+        for (i, t) in set.iter().enumerate() {
+            let (re, is_lit) = match *t {
+                LexTarget::Token(k) => (self.tokens[k].pattern.clone().unwrap(), self.tokens[k].pattern_is_literal),
+                LexTarget::Skip(k) => (self.skips[k].re.clone(), false),
+            };
+            // On equal-length matches: literals first, then declaration order
+            specs.push(PatternSpec { re, priority: if is_lit { 0 } else { 1 }, id: i });
+        }
+        let b = lexgen::build(&specs);
+        let desc = |s: &Self, t: LexTarget| match t {
+            LexTarget::Token(k) => (format!("token `{}`", s.tokens[k].display()), s.tokens[k].span),
+            LexTarget::Skip(k) => ("this `skip` pattern".to_string(), s.skips[k].span),
+        };
+        for (loser, winner) in b.shadowed {
+            let (ln, ls) = desc(self, set[loser]);
+            let (wn, ws) = desc(self, set[winner]);
+            let msg = match set[loser] {
+                LexTarget::Token(_) => format!("{} can never be produced by the lexer", ln),
+                LexTarget::Skip(_) => format!("{} never takes effect", ln),
+            };
+            let d = Diagnostic::warning(ls, msg)
+                .label(ws, format!("every input it matches is taken by {}, which has higher priority", wn))
+                .note("for the same match length, literal tokens win, then the token declared first");
+            self.diags.push(d);
+        }
+        LexerInfo { dfa: b.dfa, targets: set.to_vec() }
     }
 }
 
