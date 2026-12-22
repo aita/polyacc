@@ -19,6 +19,7 @@ pub enum Decl {
     Start(Vec<Name>),
     Extern(ExternDecl),
     Rule(RuleDecl),
+    Feature(FeatureDecl),
 }
 
 // ---------- Types ----------
@@ -138,17 +139,64 @@ pub struct RuleDecl {
     pub span: Span,
 }
 
-/// Attribute before a rule: `#[name = "an expression"]`
+/// Attribute before a rule or an alternative: `#[name = "an expression"]`, `#[when(gnu)]`
 #[derive(Debug, Clone)]
 pub struct Annotation {
     pub name: Name,
     /// The string after `=`, if any
     pub args: Vec<Spanned<String>>,
+    /// The condition in parentheses, as in `#[when(...)]`
+    pub cond: Option<Cond>,
     pub span: Span,
+}
+
+/// `feature gnu` (a boolean feature) or `feature std = | c11 | c17` (an enumerated feature, ordered as written)
+#[derive(Debug, Clone)]
+pub struct FeatureDecl {
+    pub name: Name,
+    /// Empty for a boolean feature
+    pub values: Vec<Name>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CondOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl CondOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CondOp::Eq => "=",
+            CondOp::Ne => "!=",
+            CondOp::Lt => "<",
+            CondOp::Le => "<=",
+            CondOp::Gt => ">",
+            CondOp::Ge => ">=",
+        }
+    }
+}
+
+/// Condition in `#[when(...)]`
+#[derive(Debug, Clone)]
+pub enum Cond {
+    /// A boolean feature
+    Feature(Name),
+    /// `std >= c17`
+    Compare(Name, CondOp, Name),
+    All(Vec<Cond>, Span),
+    Any(Vec<Cond>, Span),
+    Not(Box<Cond>, Span),
 }
 
 #[derive(Debug, Clone)]
 pub struct Alt {
+    pub annotations: Vec<Annotation>,
     pub items: Vec<Item>,
     pub prec: Option<SymRef>,
     pub action: Expr,

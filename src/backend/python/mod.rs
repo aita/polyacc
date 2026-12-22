@@ -9,7 +9,7 @@ use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::lalr::{Action, Tables};
-use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, FIRST_TOKEN};
+use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -68,9 +68,9 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         .collect()
 }
 
-pub fn generate(c: &Checked, g: &Grammar, t: &Tables) -> OutputFile {
+pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, t, n: &names, out: String::new() };
+    let mut e = Emitter { c, g, v, n: &names, out: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
 }
@@ -83,6 +83,9 @@ struct Names {
     /// (TypeId, constructor) -> class name (non-enum types)
     ctor: HashMap<(TypeId, usize), String>,
     term: Vec<String>,
+    /// Class of the feature settings (`Features`), and the enum class of each enumerated feature
+    features: String,
+    feature_enum: Vec<String>,
     /// Names that must not be used for local variables (class names, etc.)
     taken: HashSet<String>,
 }
@@ -117,7 +120,14 @@ impl Names {
                 }
             }
         }
-        Names { ty, ctor, term: terminal_idents(g, c), taken }
+        let (mut features, mut feature_enum) = (String::new(), Vec::new());
+        if !c.features.is_empty() {
+            features = claim("Features".into(), &mut taken);
+            for f in &c.features {
+                feature_enum.push(if f.is_bool() { String::new() } else { claim(camel_case(&f.name), &mut taken) });
+            }
+        }
+        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken }
     }
 
     fn field(name: &str) -> String {
@@ -221,7 +231,7 @@ fn desc(t: &Ty) -> String {
 struct Emitter<'a> {
     c: &'a Checked,
     g: &'a Grammar,
-    t: &'a Tables,
+    v: &'a Variants,
     n: &'a Names,
     out: String,
 }
@@ -253,6 +263,7 @@ impl<'a> Emitter<'a> {
         self.token_kinds();
         self.types();
         self.externs();
+        self.features();
         self.actions_and_tables();
         self.lexer();
         self.sexp();
@@ -332,6 +343,47 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `Features`, the settings of the spec's `feature` declarations, passed to the parse functions
+    fn features(&mut self) {
+        let c = self.c;
+        if c.features.is_empty() {
+            return;
+        }
+        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+            if f.is_bool() {
+                continue;
+            }
+            self.line(format!("class {}(_enum.IntEnum):", e));
+            self.line(format!("    \"\"\"Values of feature `{}`, in order.\"\"\"", f.name));
+            self.line("");
+            for (i, v) in f.values.iter().enumerate() {
+                self.line(format!("    {} = {}", v.to_uppercase(), i));
+            }
+            self.line("");
+            self.line("");
+        }
+        let cls = self.n.features.clone();
+        self.line("@_dc.dataclass(frozen=True)");
+        self.line(format!("class {}:", cls));
+        self.line("    \"\"\"Which grammar the parser accepts: the spec's `feature` declarations.\"\"\"");
+        self.line("");
+        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+            if f.is_bool() {
+                self.line(format!("    {}: bool = False", Names::field(&f.name)));
+            } else {
+                self.line(format!("    {}: {} = {}.{}", Names::field(&f.name), e, e, f.values[0].to_uppercase()));
+            }
+        }
+        self.line("");
+        self.line("");
+        let strides = crate::backend::feature_strides(c);
+        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        self.line(format!("def _tables(features: {}) -> \"_ParseTables\":", cls));
+        self.line(format!("    return _TABLES[_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line("");
+        self.line("");
+    }
+
     fn externs(&mut self) {
         if self.c.externs.is_empty() {
             return;
@@ -352,9 +404,45 @@ impl<'a> Emitter<'a> {
         for p in 0..self.g.prods.len() {
             fns.push(self.production_fn(p));
         }
-        // Tables
-        self.line("_ACTION: tuple[dict[int, int], ...] = (");
-        for row in &self.t.action {
+        let g = self.g;
+        // Shared by every configuration
+        self.line("_PRODS: tuple[tuple[int, int, _ActionFn], ...] = (");
+        for (p, f) in fns.iter().enumerate() {
+            let pr = &g.prods[p];
+            self.line(format!("    ({}, {}, {}),  # {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
+        }
+        self.line(")");
+        self.line("");
+        let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(&g.terminals[i].name) }).collect();
+        self.line(format!("_TERM_NAMES: tuple[str, ...] = ({},)", names.join(", ")));
+        self.line("");
+        self.line("_PROD_SYMS: tuple[tuple[str, tuple[str, ...]], ...] = (");
+        for pr in &g.prods {
+            let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
+            self.line(format!("    ({}, ({})),", py_str(&g.nonterms[pr.lhs].name), tuple_body(&rhs)));
+        }
+        self.line(")");
+        self.line("");
+        let multi = !self.c.features.is_empty();
+        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
+            let suffix = if multi { format!("_{}", i) } else { String::new() };
+            self.parse_tables(&suffix, rg, t);
+        }
+        if multi {
+            let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("_TABLES_{}", i)).collect();
+            self.line(format!("_TABLES: tuple[_ParseTables, ...] = ({})", tuple_body(&all)));
+            let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
+            self.line(format!("_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
+            self.line("");
+            self.line("");
+        }
+        self.line("");
+    }
+
+    /// The table of one configuration: `_TABLES{suffix}`
+    fn parse_tables(&mut self, suffix: &str, g: &Grammar, t: &Tables) {
+        self.line(format!("_ACTION{}: tuple[dict[int, int], ...] = (", suffix));
+        for row in &t.action {
             let cells: Vec<String> = row
                 .iter()
                 .map(|(term, a)| {
@@ -370,29 +458,19 @@ impl<'a> Emitter<'a> {
         }
         self.line(")");
         self.line("");
-        self.line("_GOTO: tuple[dict[int, int], ...] = (");
-        for row in &self.t.goto {
+        self.line(format!("_GOTO{}: tuple[dict[int, int], ...] = (", suffix));
+        for row in &t.goto {
             let cells: Vec<String> = row.iter().map(|(n, s)| format!("{}: {}", n, s)).collect();
             self.line(format!("    {{{}}},", cells.join(", ")));
         }
         self.line(")");
         self.line("");
-        self.line("_TABLES = _ParseTables(");
-        self.line("    _ACTION,");
-        self.line("    _GOTO,");
-        self.line("    (");
-        for (p, f) in fns.iter().enumerate() {
-            let pr = &self.g.prods[p];
-            self.line(format!("        ({}, {}, {}),  # {}", pr.lhs, pr.rhs.len(), f, self.g.show_prod(p, None)));
-        }
-        self.line("    ),");
-        let names: Vec<String> = (0..self.g.terminals.len())
-            .map(|i| if i == 0 { py_str("end of input") } else { py_str(&self.g.terminals[i].name) })
-            .collect();
-        self.line(format!("    ({},),", names.join(", ")));
-        let g = self.g;
-        let state_syms: Vec<String> = self
-            .t
+        self.line(format!("_TABLES{} = _ParseTables(", suffix));
+        self.line(format!("    _ACTION{},", suffix));
+        self.line(format!("    _GOTO{},", suffix));
+        self.line("    _PRODS,");
+        self.line("    _TERM_NAMES,");
+        let state_syms: Vec<String> = t
             .states
             .iter()
             .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
@@ -402,18 +480,13 @@ impl<'a> Emitter<'a> {
             .collect();
         self.line(format!("    ({},),", state_syms.join(", ")));
         self.line("    (");
-        for st in &self.t.states {
+        for st in &t.states {
             let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("({}, {})", p, d)).collect();
             self.line(format!("        ({}),", tuple_body(&its)));
         }
         self.line("    ),");
-        self.line("    (");
-        for pr in &g.prods {
-            let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
-            self.line(format!("        ({}, ({})),", py_str(&g.nonterms[pr.lhs].name), tuple_body(&rhs)));
-        }
-        self.line("    ),");
-        let ei = crate::backend::error_info(self.c, g, self.t);
+        self.line("    _PROD_SYMS,");
+        let ei = crate::backend::error_info(self.c, g, t);
         let desc: Vec<String> = ei.desc.iter().map(|x| py_str(x)).collect();
         self.line(format!("    ({}),", tuple_body(&desc)));
         let single: Vec<String> = ei.single.iter().map(|&x| if x { "True".to_string() } else { "False".to_string() }).collect();
@@ -423,7 +496,6 @@ impl<'a> Emitter<'a> {
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.line(format!("    ({}),", tuple_body(&br)));
         self.line(")");
-        self.line("");
         self.line("");
     }
 
@@ -559,8 +631,6 @@ impl<'a> Emitter<'a> {
     fn api(&mut self) {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
-        let ext_param = if has_ext { ", externs: Externs" } else { "" };
-        let ext_arg = if has_ext { "externs" } else { "None" };
         let mut all: Vec<String> = vec![
             "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "SyntaxErrorInfo", "ParseError", "ActionError", "ParseResult", "Token", "TokenKind",
             "Env", "Element", "Item", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
@@ -569,11 +639,24 @@ impl<'a> Emitter<'a> {
         .into_iter()
         .map(String::from)
         .collect();
+        let mut ext_param = if has_ext { ", externs: Externs".to_string() } else { String::new() };
+        let ext_arg = if has_ext { "externs" } else { "None" };
+        let multi = !c.features.is_empty();
+        let tables = if multi { "_tables(features)" } else { "_TABLES" };
+        if multi {
+            ext_param.push_str(&format!(", *, features: {} = {}()", self.n.features, self.n.features));
+            all.push(self.n.features.clone());
+            for e in &self.n.feature_enum {
+                if !e.is_empty() {
+                    all.push(e.clone());
+                }
+            }
+        }
         if has_ext {
             all.push("Externs".into());
         }
         if c.lexer.is_some() {
-            self.line(format!("def tokenize(text: str{}) -> _abc.Iterator[Token]:", ext_param));
+            self.line(format!("def tokenize(text: str{}) -> _abc.Iterator[Token]:", if has_ext { ", externs: Externs" } else { "" }));
             self.line("    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"");
             self.line(format!("    return _lex(_LEX, text, {})", ext_arg));
             self.line("");
@@ -583,14 +666,15 @@ impl<'a> Emitter<'a> {
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let ret = self.n.ann(&r.ty);
-            let state = self.t.start_states[k];
+            let state = self.v.tables[0].1.start_states[k];
             let base = snake_case(&r.name);
             if c.lexer.is_some() {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError on failure.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, _run(_TABLES, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, _run({}, {}, _lex(_LEX, text, {}), {}))",
                     py_str(&ret),
+                    tables,
                     state,
                     ext_arg,
                     ext_arg
@@ -600,8 +684,9 @@ impl<'a> Emitter<'a> {
                 self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, _run_recover(_TABLES, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, _run_recover({}, {}, _lex(_LEX, text, {}), {}))",
                     py_str(&format!("ParseResult[{}]", ret)),
+                    tables,
                     state,
                     ext_arg,
                     ext_arg
@@ -613,14 +698,15 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
-            self.line(format!("    return _t.cast({}, _run(_TABLES, {}, tokens, {}))", py_str(&ret), state, ext_arg));
+            self.line(format!("    return _t.cast({}, _run({}, {}, tokens, {}))", py_str(&ret), tables, state, ext_arg));
             self.line("");
             self.line("");
             self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors.\"\"\"");
             self.line(format!(
-                "    return _t.cast({}, _run_recover(_TABLES, {}, tokens, {}))",
+                "    return _t.cast({}, _run_recover({}, {}, tokens, {}))",
                 py_str(&format!("ParseResult[{}]", ret)),
+                tables,
                 state,
                 ext_arg
             ));
@@ -629,7 +715,7 @@ impl<'a> Emitter<'a> {
             all.push(format!("try_parse_{}_tokens", base));
             self.line(format!("def start_{}({}) -> InputNeeded:", base, ext_param.trim_start_matches(", ")));
             self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
-            self.line(format!("    return _start(_TABLES, {}, {})", state, ext_arg));
+            self.line(format!("    return _start({}, {}, {})", tables, state, ext_arg));
             self.line("");
             self.line("");
             all.push(format!("parse_{}_tokens", base));

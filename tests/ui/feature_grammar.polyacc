@@ -1,0 +1,15 @@
+// Conflicts that occur only in some configurations are reported once, saying where
+grammar G
+type T = | A(T, T) | B | C
+token "x" "y" "z"
+feature gnu
+feature std = | c11 | c17 | c23
+start s
+rule s =
+  | "y" { B }
+  | #[when(gnu)] a=s "x" b=s { A(a, b) }
+  | #[when(all(gnu, std = c23))] "z" t { C }
+  | "z" u { C }
+rule t = | "y" { B }
+#[when(std != c11)]
+rule u = | "y" { C }

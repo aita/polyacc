@@ -1,0 +1,18 @@
+feature_errors.polyacc:7:9: error: feature `gnu` is declared more than once
+feature_errors.polyacc:8:1: error: feature `one` has a single value
+  note: a feature that is on or off is written `feature one`
+feature_errors.polyacc:9:9: warning: feature `unused` is never used in a `#[when]`
+feature_errors.polyacc:12:12: error: unknown feature `msvc`
+  note: declare it with `feature msvc`
+feature_errors.polyacc:13:12: error: feature `std` has values; compare it with one
+  note: e.g. `#[when(std = c11)]` or `#[when(std >= c11)]`
+feature_errors.polyacc:14:12: error: feature `gnu` is on or off and has no values
+  note: write `#[when(gnu)]` or `#[when(not(gnu))]`
+feature_errors.polyacc:15:19: error: `c99` is not a value of feature `std`
+  note: its values are `c11`, `c17`
+feature_errors.polyacc:16:18: error: this alternative already has a `#[when]`
+  note: combine the conditions with `all(...)` or `any(...)`
+feature_errors.polyacc:17:5: error: `#[when]` needs a condition, e.g. `#[when(gnu)]`
+feature_errors.polyacc:18:5: error: `#[name]` names a rule, not an alternative
+  note: write it on the line before `rule`
+feature_errors.polyacc:20:1: error: `#[when]` needs a condition, e.g. `#[when(gnu)]`

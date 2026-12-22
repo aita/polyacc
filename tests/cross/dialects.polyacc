@@ -1,0 +1,58 @@
+// Features: one spec, several dialects chosen when parsing.
+
+grammar Dialects
+
+feature ext                              // on or off
+feature level = | basic | middle | full  // ordered; the default is `basic`
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Neg(Expr)
+  | Bin { op: string, lhs: Expr, rhs: Expr }
+  | Call { fn: string, args: List<Expr> }
+  | Cond { test: Expr, yes: Expr, no: Expr }
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z]+/
+token "+" "-" "%" "*" "**" "(" ")" "," "?" ":" ";"
+skip /[ \t\n]+/
+
+%right "?"
+%left "+" "-" "%"
+%left "*"
+%right "**"
+%nonassoc NEG
+
+start prog
+
+rule prog =
+  | es=separated_nonempty_list(";", expr)   { es }
+
+rule expr =
+  | a=expr o=addop b=expr                   { Bin { op: o, lhs: a, rhs: b } }
+  | #[when(level >= middle)]
+    a=expr "*" b=expr                       { Bin { op: "*", lhs: a, rhs: b } }
+  | #[when(level = full)]
+    a=expr "**" b=expr                      { Bin { op: "**", lhs: a, rhs: b } }
+  | #[when(ext)]
+    c=expr "?" t=expr ":" e=expr %prec "?"  { Cond { test: c, yes: t, no: e } }
+  | "-" e=expr %prec NEG                    { Neg(e) }
+  | a=atom                                  { a }
+
+// An alternative of an %inline rule can depend on a feature too
+%inline rule addop =
+  | "+" { "+" }
+  | "-" { "-" }
+  | #[when(ext)] "%" { "%" }
+
+rule atom =
+  | n=NUM                                   { Num(n) }
+  | x=IDENT                                 { Var(x) }
+  | "(" e=expr ")"                          { e }
+  | c=call                                  { c }
+
+// A whole rule: without it, `f(x)` is a syntax error
+#[when(any(ext, level = full))]
+rule call =
+  | f=IDENT "(" xs=separated_list(",", expr) ")"  { Call { fn: f, args: xs } }

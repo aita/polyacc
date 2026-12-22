@@ -2,6 +2,7 @@
 
 pub mod exhaust;
 pub mod expr;
+pub mod features;
 pub mod texpr;
 pub mod types;
 
@@ -10,6 +11,7 @@ use crate::diag::{Diagnostic, Diagnostics};
 use crate::lexgen::{self, regex::Re, Dfa, PatternSpec};
 use crate::span::Span;
 use std::collections::{HashMap, HashSet};
+use features::{FeatureInfo, When};
 use texpr::TExpr;
 use types::*;
 
@@ -138,6 +140,8 @@ pub struct ItemInfo {
 pub struct AltInfo {
     pub items: Vec<ItemInfo>,
     pub prec: Option<PrecSym>,
+    /// `#[when(...)]`: the alternative exists only in configurations where this holds
+    pub when: Option<When>,
     pub action: TExpr,
     pub span: Span,
 }
@@ -147,6 +151,8 @@ pub struct RuleInfo {
     pub name: String,
     /// `#[name = "..."]`: how syntax error messages refer to the rule
     pub display: Option<String>,
+    /// `#[when(...)]`: the rule exists only in configurations where this holds
+    pub when: Option<When>,
     pub inline: bool,
     pub ty: Ty,
     pub alts: Vec<AltInfo>,
@@ -178,6 +184,8 @@ pub struct Checked {
     pub starts: Vec<usize>,
     pub externs: Vec<ExternInfo>,
     pub rules: Vec<RuleInfo>,
+    /// `feature` declarations, in order
+    pub features: Vec<FeatureInfo>,
     /// None if there are no lexical patterns (an external lexer is used)
     pub lexer: Option<LexerInfo>,
 }
@@ -199,6 +207,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         externs: vec![],
         rules: vec![],
         rule_by_name: HashMap::new(),
+        features: vec![],
+        used_features: HashSet::new(),
         lex_order: vec![],
         u: Unifier::default(),
         deferred: vec![],
@@ -215,6 +225,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         starts: e.starts,
         externs: e.externs,
         rules: e.rules,
+        features: e.features,
         lexer,
     }
 }
@@ -234,6 +245,9 @@ struct Elab<'d> {
     externs: Vec<ExternInfo>,
     rules: Vec<RuleInfo>,
     rule_by_name: HashMap<String, usize>,
+    features: Vec<FeatureInfo>,
+    /// Features named in some `#[when]`
+    used_features: HashSet<usize>,
     /// Lexical patterns in declaration order
     lex_order: Vec<LexTarget>,
     /// Type variables shared by all actions (rule result types are inferred)
@@ -296,6 +310,12 @@ impl<'d> Elab<'d> {
                 self.declare_prec(*assoc, syms, *span);
             }
         }
+        // 5b. Features
+        for d in &spec.decls {
+            if let Decl::Feature(f) = d {
+                self.declare_feature(f);
+            }
+        }
         // 6. Rule names and types
         let rule_decls: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
         let mut rule_ids = Vec::new();
@@ -321,6 +341,14 @@ impl<'d> Elab<'d> {
             }
         }
         self.finish_inference();
+        // Features no `#[when]` uses (each multiplies the number of tables for nothing)
+        for d in &spec.decls {
+            if let Decl::Feature(f) = d {
+                if self.features.iter().position(|x| x.name == f.name.node).is_some_and(|i| !self.used_features.contains(&i)) {
+                    self.diags.warning(f.name.span, format!("feature `{}` is never used in a `#[when]`", f.name.node));
+                }
+            }
+        }
         // 9. Whole-grammar checks
         if !self.diags.has_errors() {
             self.grammar_checks();
@@ -645,22 +673,156 @@ impl<'d> Elab<'d> {
         let ty = self.u.fresh();
         let id = self.rules.len();
         self.rule_by_name.insert(n.clone(), id);
-        let display = self.rule_annotations(r);
-        self.rules.push(RuleInfo { name: n.clone(), display, inline: r.inline, ty, alts: vec![], span: r.name.span });
+        let (display, when) = self.rule_annotations(r);
+        self.rules.push(RuleInfo { name: n.clone(), display, when, inline: r.inline, ty, alts: vec![], span: r.name.span });
         Some(id)
     }
 
-    /// Check a rule's attributes and return its `#[name]`, if any.
-    fn rule_annotations(&mut self, r: &ast::RuleDecl) -> Option<String> {
+    fn declare_feature(&mut self, f: &ast::FeatureDecl) {
+        if self.features.iter().any(|x| x.name == f.name.node) {
+            self.diags.error(f.name.span, format!("feature `{}` is declared more than once", f.name.node));
+            return;
+        }
+        let mut values: Vec<String> = Vec::new();
+        for v in &f.values {
+            if values.contains(&v.node) {
+                self.diags.error(v.span, format!("`{}` is listed twice", v.node));
+                return;
+            }
+            values.push(v.node.clone());
+        }
+        if values.len() == 1 {
+            self.diags.push(
+                Diagnostic::error(f.span, format!("feature `{}` has a single value", f.name.node))
+                    .note(format!("a feature that is on or off is written `feature {}`", f.name.node)),
+            );
+            return;
+        }
+        let info = FeatureInfo { name: f.name.node.clone(), values };
+        let total: usize = self.features.iter().map(|x| x.arity()).product::<usize>() * info.arity();
+        if total > features::MAX_CONFIGS {
+            self.diags.push(
+                Diagnostic::error(f.name.span, format!("too many configurations: the features allow {} combinations", total))
+                    .note(format!("every combination gets its own parse table; at most {} are allowed", features::MAX_CONFIGS)),
+            );
+            return;
+        }
+        self.features.push(info);
+    }
+
+    /// Resolve the condition of a `#[when(...)]`.
+    fn resolve_when(&mut self, c: &ast::Cond) -> Option<When> {
+        match c {
+            ast::Cond::Feature(n) => {
+                let f = self.feature_index(n)?;
+                if !self.features[f].is_bool() {
+                    let first = self.features[f].values[0].clone();
+                    self.diags.push(
+                        Diagnostic::error(n.span, format!("feature `{}` has values; compare it with one", n.node))
+                            .note(format!("e.g. `#[when({} = {})]` or `#[when({} >= {})]`", n.node, first, n.node, first)),
+                    );
+                    return None;
+                }
+                Some(When::On(f))
+            }
+            ast::Cond::Compare(n, op, v) => {
+                let f = self.feature_index(n)?;
+                if self.features[f].is_bool() {
+                    self.diags.push(
+                        Diagnostic::error(n.span, format!("feature `{}` is on or off and has no values", n.node))
+                            .note(format!("write `#[when({})]` or `#[when(not({}))]`", n.node, n.node)),
+                    );
+                    return None;
+                }
+                let Some(i) = self.features[f].values.iter().position(|x| *x == v.node) else {
+                    let vals: Vec<String> = self.features[f].values.iter().map(|x| format!("`{}`", x)).collect();
+                    self.diags.push(
+                        Diagnostic::error(v.span, format!("`{}` is not a value of feature `{}`", v.node, n.node))
+                            .note(format!("its values are {}", vals.join(", "))),
+                    );
+                    return None;
+                };
+                Some(When::Cmp(f, *op, i))
+            }
+            ast::Cond::All(xs, _) | ast::Cond::Any(xs, _) => {
+                let mut out = Vec::new();
+                let mut ok = true;
+                for x in xs {
+                    match self.resolve_when(x) {
+                        Some(w) => out.push(w),
+                        None => ok = false,
+                    }
+                }
+                if !ok {
+                    return None;
+                }
+                Some(if matches!(c, ast::Cond::All(..)) { When::All(out) } else { When::Any(out) })
+            }
+            ast::Cond::Not(x, _) => self.resolve_when(x).map(|w| When::Not(Box::new(w))),
+        }
+    }
+
+    fn feature_index(&mut self, n: &ast::Name) -> Option<usize> {
+        match self.features.iter().position(|f| f.name == n.node) {
+            Some(f) => {
+                self.used_features.insert(f);
+                Some(f)
+            }
+            None => {
+                self.diags.push(
+                    Diagnostic::error(n.span, format!("unknown feature `{}`", n.node))
+                        .note(format!("declare it with `feature {}`", n.node)),
+                );
+                None
+            }
+        }
+    }
+
+    /// `#[when(...)]` among the attributes of a rule or an alternative
+    fn when_attr(&mut self, a: &ast::Annotation, prev: &Option<When>, what: &str) -> Option<When> {
+        if prev.is_some() {
+            self.diags.push(
+                Diagnostic::error(a.span, format!("{} already has a `#[when]`", what))
+                    .note("combine the conditions with `all(...)` or `any(...)`"),
+            );
+            return None;
+        }
+        let Some(c) = &a.cond else {
+            self.diags.error(a.span, "`#[when]` needs a condition, e.g. `#[when(gnu)]`");
+            return None;
+        };
+        if !a.args.is_empty() {
+            self.diags.error(a.span, "`#[when]` takes a condition in parentheses, e.g. `#[when(gnu)]`");
+            return None;
+        }
+        self.resolve_when(c)
+    }
+
+    fn unknown_attr(&mut self, a: &ast::Annotation, on_alt: bool) {
+        let note = if on_alt {
+            "an alternative takes only `#[when(...)]`"
+        } else {
+            "the attributes are `#[name = \"...\"]`, the rule's name in syntax error messages, and `#[when(...)]`"
+        };
+        self.diags.push(Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]`", a.name.node)).note(note));
+    }
+
+    /// Check a rule's attributes and return its `#[name]` and `#[when]`.
+    fn rule_annotations(&mut self, r: &ast::RuleDecl) -> (Option<String>, Option<When>) {
         let mut display: Option<String> = None;
+        let mut when: Option<When> = None;
         for a in &r.annotations {
             match a.name.node.as_str() {
+                "when" => {
+                    let w = self.when_attr(a, &when, &format!("rule `{}`", r.name.node));
+                    when = w.or(when);
+                }
                 "name" => {
                     if display.is_some() {
                         self.diags.error(a.span, format!("rule `{}` already has a `#[name]`", r.name.node));
                         continue;
                     }
-                    let [arg] = a.args.as_slice() else {
+                    let ([arg], None) = (a.args.as_slice(), &a.cond) else {
                         self.diags.error(a.span, "`#[name]` needs a string, e.g. `#[name = \"an expression\"]`");
                         continue;
                     };
@@ -676,15 +838,10 @@ impl<'d> Elab<'d> {
                     }
                     display = Some(arg.node.clone());
                 }
-                other => {
-                    self.diags.push(
-                        crate::diag::Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]`", other))
-                            .note("the only attribute is `#[name = \"...\"]`, the rule's name in syntax error messages"),
-                    );
-                }
+                _ => self.unknown_attr(a, false),
             }
         }
-        display
+        (display, when)
     }
 
     fn declare_start(&mut self, n: &ast::Name) {
@@ -798,6 +955,20 @@ impl<'d> Elab<'d> {
                     None => ok = false,
                 }
             }
+            let mut when = None;
+            for a in &alt.annotations {
+                if a.name.node == "when" {
+                    let w = self.when_attr(a, &when, "this alternative");
+                    when = w.or(when);
+                } else if a.name.node == "name" {
+                    self.diags.push(
+                        Diagnostic::error(a.span, "`#[name]` names a rule, not an alternative")
+                            .note("write it on the line before `rule`"),
+                    );
+                } else {
+                    self.unknown_attr(a, true);
+                }
+            }
             let prec = alt.prec.as_ref().and_then(|p| {
                 let key = match self.lookup_token(p) {
                     Some(t) => PrecKey::Token(t),
@@ -833,7 +1004,7 @@ impl<'d> Elab<'d> {
                     }
                 }
             }
-            alts.push(AltInfo { items, prec, action, span: alt.span });
+            alts.push(AltInfo { items, prec, when, action, span: alt.span });
         }
         self.rules[id].alts = alts;
     }

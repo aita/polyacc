@@ -50,6 +50,9 @@ struct Spec {
     go_externs: &'static str,
     rs_externs: &'static str,
     c_externs: &'static str,
+    /// For a spec with features: each configuration to test, as a value of the generated `Features`
+    /// type in (Python, Go, Rust, C). Every case runs in every configuration.
+    features: &'static [[&'static str; 4]],
 }
 
 const PY_DRIVER: &str = r##"
@@ -58,16 +61,20 @@ import MODULE as m
 
 EXTERNS
 
+FEATS
+
 def emit(start: str, src: str) -> None:
     out = []
-    r = getattr(m, "try_parse_" + start)(src, *X)
+    start, _, k = start.partition("@")
+    kw = {"features": FEATURES[int(k)]} if k else {}
+    r = getattr(m, "try_parse_" + start)(src, *X, **kw)
     out.append("accepted" if r.accepted else "rejected")
     if r.accepted:
         out.append("value " + m.to_sexp(r.value))
     for e in r.errors:
         out.append("error " + m.to_sexp(e))
     try:
-        v = getattr(m, "parse_" + start)(src, *X)
+        v = getattr(m, "parse_" + start)(src, *X, **kw)
         out.append("strict ok " + m.to_sexp(v))
     except m.ParseError as e:
         out.append("strict error " + str(e))
@@ -95,7 +102,10 @@ import (
 
 EXTERNS
 
+FEATS
+
 func emit(start, src string) {
+FEATSETUP
 	var out []string
 	var accepted bool
 	var value any
@@ -183,7 +193,10 @@ fn json_pair(line: &str) -> (String, String) {
     (out[0].clone(), out[1].clone())
 }
 
+FEATS
+
 fn emit(start: &str, src: &str) {
+FEATSETUP
     let mut out: Vec<String> = Vec::new();
     let (accepted, value, errs, strict): (bool, Option<String>, Vec<String>, String) = match start {
 CASES
@@ -260,7 +273,10 @@ static char *json_str(const char **p) {
     return out;
 }
 
+FEATS
+
 static void emit(const char *start, const char *src) {
+FEATSETUP
     PArena *a = P_arena_new();
     size_t len = strlen(src);
     if (0) {
@@ -354,6 +370,11 @@ fn run_spec(spec: &Spec) {
         let words: Vec<&str> = (0..n).map(|_| spec.vocab[rng.next(spec.vocab.len())]).collect();
         cases.push((start.to_string(), words.join(" ")));
     }
+    if !spec.features.is_empty() {
+        cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
+    }
+    let multi = !spec.features.is_empty();
+    let feats = |lang: usize| -> Vec<&str> { spec.features.iter().map(|f| f[lang]).collect() };
     let mut lines = String::new();
     for (s, t) in &cases {
         let _ = writeln!(lines, "[{}, {}]", json_str(s), json_str(t));
@@ -364,7 +385,10 @@ fn run_spec(spec: &Spec) {
     let py = polyacc::compile_python(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&py.path), &py.contents).unwrap();
     let module = py.path.trim_end_matches(".py");
-    let driver = PY_DRIVER.replace("MODULE", module).replace("EXTERNS", spec.py_externs);
+    let driver = PY_DRIVER
+        .replace("MODULE", module)
+        .replace("EXTERNS", spec.py_externs)
+        .replace("FEATS", &format!("FEATURES: list[object] = [{}]", feats(0).join(", ")));
     std::fs::write(dir.join("driver.py"), driver).unwrap();
     let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "python driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
@@ -379,14 +403,25 @@ fn run_spec(spec: &Spec) {
     std::fs::write(gdir.join(&pkg).join(&go.path), &go.contents).unwrap();
     let has_ext = !spec.go_externs.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
+    let fxarg = format!("{}{}", xarg, if multi { ", F" } else { "" });
     let mut cases_go = String::new();
     for (rule, gname) in spec.starts {
         let _ = writeln!(cases_go, "\tcase {:?}:", rule);
-        let _ = writeln!(cases_go, "\t\tr := m.TryParse{}(src{})", gname, xarg);
+        let _ = writeln!(cases_go, "\t\tr := m.TryParse{}(src{})", gname, fxarg);
         let _ = writeln!(cases_go, "\t\taccepted, value, errs = r.Accepted, r.Value, r.Errors");
-        let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{})", gname, xarg);
+        let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{})", gname, fxarg);
     }
+    let (fdecl, fsetup) = if multi {
+        (
+            format!("var feats = []m.Features{{{}}}", feats(1).join(", ")),
+            "\tstart, kk, _ := strings.Cut(start, \"@\")\n\tvar k int\n\tfmt.Sscan(kk, &k)\n\tF := feats[k]".to_string(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
     let driver = GO_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
         .replace("PKG", &pkg)
         .replace("EXTERNS", spec.go_externs)
         .replace("CASES\n", &cases_go)
@@ -408,14 +443,15 @@ fn run_spec(spec: &Spec) {
     std::fs::write(rdir.join(&rs.path), &rs.contents).unwrap();
     let has_ext = !spec.rs_externs.is_empty();
     let xarg = if has_ext { ", &Ext" } else { "" };
+    let fxarg = format!("{}{}", xarg, if multi { ", f" } else { "" });
     let mut cases_rs = String::new();
     for (rule, _) in spec.starts {
         let _ = writeln!(cases_rs, "        {:?} => {{", rule);
-        let _ = writeln!(cases_rs, "            let r = m::try_parse_{}(src{});", rule, xarg);
+        let _ = writeln!(cases_rs, "            let r = m::try_parse_{}(src{});", rule, fxarg);
         let _ = writeln!(
             cases_rs,
             "            let strict = match m::parse_{}(src{}) {{ Ok(v) => format!(\"strict ok {{}}\", m::to_sexp(&v)), Err(e) => format!(\"strict error {{}}\", e) }};",
-            rule, xarg
+            rule, fxarg
         );
         let _ = writeln!(
             cases_rs,
@@ -423,7 +459,17 @@ fn run_spec(spec: &Spec) {
         );
         let _ = writeln!(cases_rs, "        }}");
     }
+    let (fdecl, fsetup) = if multi {
+        (
+            format!("fn feats() -> Vec<m::Features> {{\n    vec![{}]\n}}", feats(2).join(", ")),
+            "    let (start, k) = start.split_once('@').unwrap();\n    let f = feats()[k.parse::<usize>().unwrap()];".to_string(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
     let driver = RS_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
         .replace("EXTERNS", spec.rs_externs)
         .replace("CASES\n", &cases_rs)
@@ -453,22 +499,34 @@ fn run_spec(spec: &Spec) {
         let camel = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
         let has_ext = !spec.c_externs.is_empty();
         let xarg = if has_ext { ", &X" } else { "" };
+        let fxarg = format!("{}{}", xarg, if multi { ", F" } else { "" });
         let mut cases_c = String::new();
         for (rule, _) in spec.starts {
             // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
             let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
             let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
-            let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, xarg);
+            let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, fxarg);
             let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
             let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
             let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
             let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
             let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
-            let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, xarg, lower, rule);
+            let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, fxarg, lower, rule);
             let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}error_string(a, e));", lower);
             let _ = writeln!(cases_c, "    }}");
         }
+        let (fdecl, fsetup) = if multi {
+            (
+                format!("static const PFeatures feats[] = {{{}}};", feats(3).join(", ")),
+                "    char name[64];\n    const char *at = strchr(start, '@');\n    memcpy(name, start, (size_t)(at - start));\n    name[at - start] = 0;\n    PFeatures F = feats[atoi(at + 1)];\n    start = name;".to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
         let driver = C_DRIVER
+            .replace("FEATSETUP", &fsetup)
+            .replace("FEATS", &fdecl)
+            .replace("PFeatures", &format!("{}Features", camel))
             .replace("MODULE", &module)
             .replace("EXTERNS", spec.c_externs)
             .replace("CASES\n", &cases_c)
@@ -496,6 +554,29 @@ fn run_spec(spec: &Spec) {
     eprintln!("{}: {} cases agree", name, n);
 }
 
+#[test]
+fn cross_dialects() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/dialects.polyacc",
+        starts: &[("prog", "Prog")],
+        vocab: &["1", "x", "f", "+", "-", "%", "*", "**", "(", ")", ",", "?", ":", ";"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(level=m.Level.MIDDLE)", "m.Features{Level: m.LevelMiddle}", "m::Features { ext: false, level: m::Level::Middle }", "{.level = DIALECTS_LEVEL_MIDDLE}"],
+            ["m.Features(level=m.Level.FULL)", "m.Features{Level: m.LevelFull}", "m::Features { ext: false, level: m::Level::Full }", "{.level = DIALECTS_LEVEL_FULL}"],
+            ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
+            ["m.Features(ext=True, level=m.Level.FULL)", "m.Features{Ext: true, Level: m.LevelFull}", "m::Features { ext: true, level: m::Level::Full }", "{.ext = true, .level = DIALECTS_LEVEL_FULL}"],
+        ],
+    });
+}
+
 fn available() -> bool {
     if !has("python3", "--version") || !has("go", "version") {
         eprintln!("python3 or go not found; skipping");
@@ -517,6 +598,7 @@ fn cross_calc() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        features: &[],
     });
 }
 
@@ -586,6 +668,7 @@ static const char *ext_mk(void *ctx, FeatArena *arena, const char *a0, int64_t a
 
 static const FeatExterns X = {NULL, ext_hex, ext_mk};
 "#,
+        features: &[],
     });
 }
 
@@ -602,6 +685,7 @@ fn cross_recover() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        features: &[],
     });
 }
 
@@ -618,6 +702,7 @@ fn cross_shapes() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        features: &[],
     });
 }
 
@@ -638,6 +723,7 @@ fn cross_c11() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        features: &[],
     });
 }
 
@@ -761,6 +847,7 @@ static const char *ext_unescape(void *ctx, MiniArena *arena, const char *a0, con
 
 static const MiniExterns X = {NULL, ext_unescape};
 "#,
+        features: &[],
     });
 }
 

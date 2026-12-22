@@ -102,7 +102,7 @@ fn first_sets(g: &Grammar) -> Vec<Vec<usize>> {
     let mut first: Vec<Vec<usize>> = vec![vec![]; g.nonterms.len()];
     loop {
         let mut changed = false;
-        for p in &g.prods {
+        for p in g.live_prods().map(|p| &g.prods[p]) {
             for &x in &p.rhs {
                 let add: Vec<usize> = match x {
                     GSym::T(t) => vec![t],

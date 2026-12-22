@@ -98,7 +98,8 @@ impl<'d> Parser<'d> {
 
     fn at_decl_start(&self) -> bool {
         match self.peek() {
-            Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Grammar) => true,
+            Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
+            Tok::Hash => true,
             Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline"),
             Tok::Eof => true,
             _ => false,
@@ -141,7 +142,7 @@ impl<'d> Parser<'d> {
             let is_rule = self.at(&Tok::Kw(Kw::Rule)) || matches!(self.peek(), Tok::Directive(d) if d == "inline");
             if !is_rule {
                 let sp = anns.last().map_or(self.span(), |a| a.span);
-                self.diags.error(sp, "attributes apply only to rules");
+                self.diags.error(sp, "attributes apply only to rules and alternatives");
                 return Err(());
             }
             let mut d = self.decl()?;
@@ -171,6 +172,7 @@ impl<'d> Parser<'d> {
                 Ok(Decl::Start(names))
             }
             Tok::Kw(Kw::Extern) => self.extern_decl(),
+            Tok::Kw(Kw::Feature) => self.feature_decl(),
             Tok::Kw(Kw::Rule) => self.rule_decl(false),
             Tok::Kw(Kw::Grammar) => {
                 let sp = self.span();
@@ -455,7 +457,11 @@ impl<'d> Parser<'d> {
             self.expect(&Tok::LBracket, "`[` after `#`, as in `#[name = \"an expression\"]`")?;
             let name = self.lident("an attribute name, e.g. `#[name = \"an expression\"]`")?;
             let mut args = Vec::new();
-            if self.eat(&Tok::Eq) {
+            let mut cond = None;
+            if self.eat(&Tok::LParen) {
+                cond = Some(self.cond()?);
+                self.expect(&Tok::RParen, "`)`")?;
+            } else if self.eat(&Tok::Eq) {
                 match self.peek().clone() {
                     Tok::Str(s) => {
                         let sp = self.bump().span;
@@ -465,9 +471,72 @@ impl<'d> Parser<'d> {
                 }
             }
             self.expect(&Tok::RBracket, "`= \"...\"` or `]`")?;
-            out.push(Annotation { name, args, span: lo.to(self.prev_span()) });
+            out.push(Annotation { name, args, cond, span: lo.to(self.prev_span()) });
         }
         Ok(out)
+    }
+
+    /// `feature gnu` or `feature std = | c11 | c17 | c23`
+    fn feature_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // feature
+        let name = self.lident("a feature name (lowercase identifier)")?;
+        let mut values = Vec::new();
+        if self.eat(&Tok::Eq) {
+            self.eat(&Tok::Bar);
+            values.push(self.lident("a value name (lowercase identifier)")?);
+            while self.eat(&Tok::Bar) {
+                values.push(self.lident("a value name (lowercase identifier)")?);
+            }
+        }
+        Ok(Decl::Feature(FeatureDecl { name, values, span: kw.to(self.prev_span()) }))
+    }
+
+    /// `gnu`, `std >= c17`, `all(...)`, `any(...)`, `not(...)`
+    fn cond(&mut self) -> PResult<Cond> {
+        let lo = self.span();
+        let name = self.lident("a feature name, `all(...)`, `any(...)` or `not(...)`")?;
+        if self.at(&Tok::LParen) && matches!(name.node.as_str(), "all" | "any" | "not") {
+            self.bump();
+            let mut args = Vec::new();
+            while !self.at(&Tok::RParen) {
+                args.push(self.cond()?);
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Tok::RParen, "`,` or `)`")?;
+            let sp = lo.to(self.prev_span());
+            return Ok(match name.node.as_str() {
+                "all" => Cond::All(args, sp),
+                "any" => Cond::Any(args, sp),
+                _ => {
+                    if args.len() != 1 {
+                        self.diags.error(sp, "`not` takes one condition");
+                        return Err(());
+                    }
+                    Cond::Not(Box::new(args.pop().unwrap()), sp)
+                }
+            });
+        }
+        let op = match self.peek() {
+            Tok::Eq => Some(CondOp::Eq),
+            Tok::NotEq => Some(CondOp::Ne),
+            Tok::Lt => Some(CondOp::Lt),
+            Tok::Gt => Some(CondOp::Gt),
+            Tok::EqEq => {
+                let sp = self.span();
+                self.diags.error(sp, "write `=` to compare a feature, e.g. `std = c17`");
+                return Err(());
+            }
+            _ => None,
+        };
+        let Some(mut op) = op else { return Ok(Cond::Feature(name)) };
+        self.bump();
+        if matches!(op, CondOp::Lt | CondOp::Gt) && self.eat(&Tok::Eq) {
+            op = if op == CondOp::Lt { CondOp::Le } else { CondOp::Ge };
+        }
+        let value = self.lident("a value of the feature")?;
+        Ok(Cond::Compare(name, op, value))
     }
 
     fn rule_decl(&mut self, inline: bool) -> PResult<Decl> {
@@ -489,7 +558,7 @@ impl<'d> Parser<'d> {
         self.expect(&Tok::Eq, "`=`")?;
         let mut alts = Vec::new();
         let leading_bar = self.eat(&Tok::Bar);
-        if !leading_bar && self.at_decl_start() {
+        if !leading_bar && self.at_decl_start() && !self.at(&Tok::Hash) {
             return self.err("an alternative");
         }
         alts.push(self.alt()?);
@@ -501,6 +570,7 @@ impl<'d> Parser<'d> {
 
     fn alt(&mut self) -> PResult<Alt> {
         let lo = self.span();
+        let annotations = self.annotations()?;
         let mut items = Vec::new();
         loop {
             match self.peek() {
@@ -530,7 +600,7 @@ impl<'d> Parser<'d> {
         self.bump();
         let action = self.expr()?;
         self.expect(&Tok::RBrace, "`}` to close the action")?;
-        Ok(Alt { items, prec, action, span: lo.to(self.prev_span()) })
+        Ok(Alt { annotations, items, prec, action, span: lo.to(self.prev_span()) })
     }
 
     fn item(&mut self) -> PResult<Item> {

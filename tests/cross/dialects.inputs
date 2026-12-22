@@ -1,0 +1,17 @@
+// One case per line: [start<TAB>]input. Every case runs in every configuration.
+1 + 2 - 3
+1 + 2 * 3
+2 ** 3 ** 2
+1 * 2 ** 3 + 4
+a ? b : c
+a ? b : c ? d : e
+1 + a ? 2 : 3
+1 % 2 + 3
+f(1, 2)
+f()
+f(1 + 2 * 3, g(x))
+-a ** 2
+(1 + 2) * 3; x; f(y)
+1 +
+f(1, 2
+a ? b
