@@ -342,7 +342,7 @@ rule pexpr =
   | "#" x=IDENT lparen ts=balanced_rev ")"   { AssertionTest { predicate: x, answer: reverse(ts) } }
   | o=unary_op e=pexpr %prec UNARY           { Unary(o, e) }
   | a=pexpr o=binary_op b=pexpr              { Binary(o, a, b) }
-  | c=pexpr "?" a=pexpr ":" b=pexpr          { Cond(c, a, b) }
+  | c=pexpr "?" a=if_condition ":" b=pexpr    { Cond(c, a, b) }
 
 %inline rule unary_op = | "!" { "!" } | "~" { "~" } | "-" { "-" } | "+" { "+" }
 

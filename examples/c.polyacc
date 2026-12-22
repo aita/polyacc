@@ -26,7 +26,7 @@
 
    Typedef names. Whether an identifier names a type depends on the declarations seen so far ("the
    lexer hack"). Actions are pure, so typedef names arrive as the token TYPE_NAME, which the lexer
-   never produces; a driver classifies identifiers (examples/c_driver.py does it, with scopes).
+   never produces; a driver classifies identifiers (python/polycparser/src/polycparser/driver.py does it, with scopes).
    Specifier lists are written so that a typedef name is a type specifier only before any other
    type specifier (after Jourdan and Leroy, "A simple, possibly correct LR parser for C11"): the
    parser itself then knows that `T` declares a variable in `unsigned T;` or `T T;`. So the driver
