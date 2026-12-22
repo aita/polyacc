@@ -117,7 +117,9 @@ fn ty_val<T: 'static>(v: T) -> Value {
 }
 
 fn ty_unit() -> Value {
-    Rc::new(())
+    // One shared value per thread: tokens without a value and markers are common
+    thread_local!(static TY_UNIT: Value = Rc::new(()));
+    TY_UNIT.with(|u| u.clone())
 }
 
 fn ty_cons<T: Clone>(h: T, t: &List<T>) -> List<T> {
@@ -322,16 +324,31 @@ struct TyParseTables {
     err_single: &'static [bool],
     err_ctx: &'static [&'static str],
     err_bracket: &'static [i32],
+    // The same action and goto tables packed by row displacement, for fast lookup: row s, column c
+    // is at base[s] + c if check[base[s] + c] == s
+    act_base: &'static [u32],
+    act_check: &'static [i32],
+    act_value: &'static [i32],
+    goto_base: &'static [u32],
+    goto_check: &'static [i32],
+    goto_value: &'static [i32],
 }
 
 impl TyParseTables {
+    #[inline]
     fn action(&self, state: usize, term: usize) -> Option<i32> {
-        let row = self.action[state];
-        row.binary_search_by_key(&term, |&(t, _)| t).ok().map(|i| row[i].1)
+        let i = self.act_base[state] as usize + term;
+        if self.act_check[i] == state as i32 {
+            Some(self.act_value[i])
+        } else {
+            None
+        }
     }
+    #[inline]
     fn goto(&self, state: usize, nt: usize) -> usize {
-        let row = self.goto[state];
-        row[row.binary_search_by_key(&nt, |&(n, _)| n).expect("polyacc: missing goto")].1
+        let i = self.goto_base[state] as usize + nt;
+        assert!(self.goto_check[i] == state as i32, "polyacc: missing goto");
+        self.goto_value[i] as usize
     }
 }
 
@@ -757,26 +774,84 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     SyntaxError { loc: la.loc, message: msg, expected: Rc::from(expected), found }
 }
 
+/// Where the fast loop stopped
+enum TyFastEnd<'a> {
+    Accepted(Value),
+    /// At the first error: the checkpoint the checkpoint API would have reached there, and a lexer
+    /// error token still to be offered to it (then the checkpoint is InputNeeded)
+    Stopped(Checkpoint<'a>, Option<Token>),
+}
+
+/// The parsing loop without checkpoints: plain vectors for the stack, no intermediate states.
+fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut dyn Iterator<Item = Token>, last: &mut Option<Token>, x: &'a dyn Externs) -> TyFastEnd<'a> {
+    let mut states: Vec<usize> = vec![state];
+    let mut values: Vec<Value> = vec![ty_unit()];
+    let mut locs: Vec<Loc> = vec![NO_LOC];
+    let mut state = state;
+    loop {
+        let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        if tok.kind == 0 {
+            *last = Some(tok.clone());
+        }
+        if tok.kind == 1 {
+            return TyFastEnd::Stopped(Checkpoint::InputNeeded(ty_env_of(t, &states, &values, &locs, None, x)), Some(tok));
+        }
+        loop {
+            let Some(code) = t.action(state, tok.kind) else {
+                return TyFastEnd::Stopped(ty_decide(ty_env_of(t, &states, &values, &locs, Some(tok), x)), None);
+            };
+            if code >= 0 {
+                state = code as usize;
+                states.push(state);
+                values.push(tok.value.clone());
+                locs.push(tok.loc);
+                break;
+            }
+            if code == -1 {
+                return TyFastEnd::Accepted(values.pop().unwrap());
+            }
+            let prod = (-code - 2) as usize;
+            let (lhs, n, fun) = t.prods[prod];
+            let base = values.len() - n;
+            let loc = if n > 0 { Loc { start: locs[base].start, end: locs[base + n - 1].end } } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
+            match fun(&values[base..], &locs[base..], loc, x) {
+                Ok(value) => {
+                    states.truncate(base);
+                    values.truncate(base);
+                    locs.truncate(base);
+                    state = t.goto(states[base - 1], lhs);
+                    states.push(state);
+                    values.push(value);
+                    locs.push(loc);
+                }
+                Err(e) => {
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                    let env = ty_env_of(t, &states, &values, &locs, Some(tok), x);
+                    return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, consume: false }), None);
+                }
+            }
+        }
+    }
+}
+
+/// The persistent Env of a stack held in vectors
+fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[Value], locs: &[Loc], la: Option<Token>, x: &'a dyn Externs) -> Env<'a> {
+    let mut top: Option<Rc<TyFrame>> = None;
+    for i in 0..states.len() {
+        top = Some(Rc::new(TyFrame { state: states[i], value: values[i].clone(), loc: locs[i], below: top }));
+    }
+    Env { tables: t, top: top.unwrap(), lookahead: la, externs: x, err_shifts: 0, errors: None }
+}
+
 /// Parse without recovery: stop at the first error.
 fn ty_run(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x: &dyn Externs) -> Result<Value, SyntaxError> {
     let mut it = tokens.into_iter();
     let mut last: Option<Token> = None;
-    let mut cp = ty_start(t, state, x);
-    loop {
-        cp = match &cp {
-            Checkpoint::InputNeeded(_) => {
-                let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
-                last = Some(tok.clone());
-                if tok.kind == 1 {
-                    return Err(ty_token_error(&tok));
-                }
-                cp.offer(tok)
-            }
-            Checkpoint::HandlingError(h) => return Err(h.error.clone().unwrap_or_else(|| h.info.clone())),
-            Checkpoint::Accepted { value, .. } => return Ok(value.clone()),
-            Checkpoint::Rejected { error, .. } => return Err(error.clone()),
-            _ => cp.resume(),
-        }
+    match ty_fast(t, state, &mut it, &mut last, x) {
+        TyFastEnd::Accepted(v) => Ok(v),
+        TyFastEnd::Stopped(_, Some(tok)) => Err(ty_token_error(&tok)),
+        TyFastEnd::Stopped(Checkpoint::HandlingError(h), None) => Err(h.error.clone().unwrap_or_else(|| h.info.clone())),
+        TyFastEnd::Stopped(..) => unreachable!(),
     }
 }
 
@@ -784,7 +859,11 @@ fn ty_run(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x: &dyn E
 fn ty_run_recover(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x: &dyn Externs) -> (Option<Value>, Vec<SyntaxError>, bool) {
     let mut it = tokens.into_iter();
     let mut last: Option<Token> = None;
-    let mut cp = ty_start(t, state, x);
+    let mut cp = match ty_fast(t, state, &mut it, &mut last, x) {
+        TyFastEnd::Accepted(v) => return (Some(v), vec![], true),
+        TyFastEnd::Stopped(cp, Some(tok)) => cp.offer(tok),
+        TyFastEnd::Stopped(cp, None) => cp,
+    };
     loop {
         cp = match &cp {
             Checkpoint::InputNeeded(_) => {

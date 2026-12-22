@@ -472,7 +472,17 @@ Each target embeds a **dependency-free runtime** in the generated output.
 - Table-driven LR driver: shift / reduce / goto / accept / error
 - Lexer DFA driver (longest match)
 - Reduce: dispatch on the production number and run the expanded ANF action
-- The runtime is built on the checkpoint API of §8; the ordinary `parse()` is a thin loop over it.
+- The runtime is built on the checkpoint API of §8. The ordinary `parse()` and `try_parse()` do not step through checkpoints: they run a fast loop with the stack in plain arrays and no intermediate states, and at the first error build the checkpoint the API would have reached there and continue from it (recovery, messages and results are unchanged).
+- Go, Rust and C look actions and gotos up in tables packed by row displacement (`base[s] + c`, checked by `check[]`); the per-state rows are kept for inspection and error messages. Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
+
+Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; seconds, parsing includes tokenizing):
+
+| Language | Tokenize before | Tokenize after | Parse before | Parse after |
+|---|---|---|---|---|
+| Python | 1.30 | 1.19 | 10.71 | 3.78 |
+| Go | 0.07 | 0.09 | 0.55 | 0.17 |
+| Rust | 0.06 | 0.05 | 0.46 | 0.20 |
+| C | 0.04 | 0.05 | 0.36 | 0.12 |
 
 ## 7. Error recovery
 
@@ -671,7 +681,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords) and `examples/c11.polyacc` (a large grammar; its inputs use no typedef names).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords) and `examples/c11.polyacc` (a large grammar; its inputs use no typedef names).
   4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.

@@ -351,6 +351,30 @@ type tyParseTables struct {
 	errSingle  []bool
 	errCtx     []string
 	errBracket []int
+	// The same action and goto tables packed by row displacement, for fast lookup: row s, column c
+	// is at base[s] + c if check[base[s] + c] == s
+	actBase    []int32
+	actCheck   []int32
+	actValue   []int32
+	gotoBase   []int32
+	gotoCheck  []int32
+	gotoValue  []int32
+}
+
+func (t *tyParseTables) act(state, term int) (int, bool) {
+	i := int(t.actBase[state]) + term
+	if int(t.actCheck[i]) != state {
+		return 0, false
+	}
+	return int(t.actValue[i]), true
+}
+
+func (t *tyParseTables) gotoOf(state, nt int) int {
+	i := int(t.gotoBase[state]) + nt
+	if int(t.gotoCheck[i]) != state {
+		panic("polyacc: missing goto")
+	}
+	return int(t.gotoValue[i])
 }
 
 type tyFrame struct {
@@ -866,42 +890,119 @@ func tySyntaxError(env *Env) *SyntaxError {
 	return &SyntaxError{la.Loc, msg, expected, found}
 }
 
-// tyRun parses without recovery and stops at the first error.
-func tyRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, error) {
-	var cp Checkpoint = tyStart(t, state, x)
-	i := 0
+// tyFast is the parsing loop without checkpoints: the stack is held in slices and no
+// intermediate states are built. It returns the value on acceptance. At the first error it
+// returns the checkpoint the checkpoint API would have reached there, and a lexer error token
+// still to be offered to it (then the checkpoint is InputNeeded).
+func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any, Checkpoint, *Token) {
+	states := make([]int, 1, 256)
+	values := make([]any, 1, 256)
+	locs := make([]Loc, 1, 256)
+	states[0] = state
+	locs[0] = NoLoc
 	for {
-		switch c := cp.(type) {
-		case *InputNeeded:
-			tok := tokens[i]
-			if i < len(tokens)-1 {
-				i++
+		tok := tokens[*i]
+		if *i < len(tokens)-1 {
+			*i++
+		}
+		if tok.Kind == 1 {
+			return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, x)}, &tok
+		}
+		for {
+			code, ok := t.act(state, tok.Kind)
+			if !ok {
+				return nil, tyDecide(tyEnvOf(t, states, values, locs, &tok, x)), nil
 			}
-			if tok.Kind == 1 {
-				return nil, tyTokenError(&tok)
+			if code >= 0 {
+				state = code
+				states = append(states, state)
+				values = append(values, tok.Value)
+				locs = append(locs, tok.Loc)
+				break
 			}
-			cp = c.Offer(tok)
-		case *HandlingError:
-			if c.Error != nil {
-				return nil, c.Error
+			if code == -1 {
+				return values[len(values)-1], nil, nil
 			}
-			return nil, c.info
-		case *Shifting:
-			cp = c.Resume()
-		case *AboutToReduce:
-			cp = c.Resume()
-		case *Accepted:
-			return c.Value, nil
-		case *Rejected:
-			return nil, c.Error
+			p := t.prods[-code-2]
+			base := len(values) - p.n
+			var loc Loc
+			if p.n > 0 {
+				loc = Loc{locs[base].Start, locs[base+p.n-1].End}
+			} else {
+				loc = Loc{locs[base-1].End, locs[base-1].End}
+			}
+			value, info := tyCall(p.fn, values[base:], locs[base:], loc, x)
+			if info != nil {
+				env := tyEnvOf(t, states, values, locs, &tok, x)
+				return nil, &HandlingError{env, info, info, p.n, false}, nil
+			}
+			for k := base; k < len(values); k++ {
+				values[k] = nil
+			}
+			states = states[:base]
+			values = values[:base]
+			locs = locs[:base]
+			state = t.gotoOf(states[base-1], p.lhs)
+			states = append(states, state)
+			values = append(values, value)
+			locs = append(locs, loc)
 		}
 	}
 }
 
+// tyCall runs a semantic action and turns its error into a SyntaxError.
+func tyCall(fn tyActionFn, v []any, l []Loc, loc Loc, x Externs) (value any, info *SyntaxError) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch e := r.(type) {
+			case *tyActionError:
+				info = &SyntaxError{e.loc, e.message, []string{}, ""}
+			case *ActionError:
+				info = &SyntaxError{loc, e.Message, []string{}, ""}
+			default:
+				panic(r)
+			}
+		}
+	}()
+	return fn(v, l, loc, x), nil
+}
+
+// tyEnvOf builds the persistent Env of a stack held in slices.
+func tyEnvOf(t *tyParseTables, states []int, values []any, locs []Loc, la *Token, x Externs) *Env {
+	var top *tyFrame
+	for k := range states {
+		top = &tyFrame{states[k], values[k], locs[k], top}
+	}
+	return &Env{t, top, la, x, 0, nil}
+}
+
+// tyRun parses without recovery and stops at the first error.
+func tyRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, error) {
+	i := 0
+	v, cp, tok := tyFast(t, state, tokens, &i, x)
+	if tok != nil {
+		return nil, tyTokenError(tok)
+	}
+	if cp == nil {
+		return v, nil
+	}
+	c := cp.(*HandlingError)
+	if c.Error != nil {
+		return nil, c.Error
+	}
+	return nil, c.info
+}
+
 // tyRunRecover parses with error recovery.
 func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, []*SyntaxError, bool) {
-	var cp Checkpoint = tyStart(t, state, x)
 	i := 0
+	v, cp, tok := tyFast(t, state, tokens, &i, x)
+	if cp == nil {
+		return v, []*SyntaxError{}, true
+	}
+	if tok != nil {
+		cp = cp.(*InputNeeded).Offer(*tok)
+	}
 	for {
 		switch c := cp.(type) {
 		case *InputNeeded:

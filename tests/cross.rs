@@ -2,6 +2,8 @@
 //! and the outputs (S-expressions of the results, error lists, and first-error messages) must be identical.
 //!
 //! Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus random token sequences.
+//! The shared output must also match `tests/cross/<spec>.expected`, so a change that alters every
+//! language the same way is caught too. To update it, run `BLESS=1 cargo test --test cross`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -393,6 +395,13 @@ fn run_spec(spec: &Spec) {
     let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "python driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let py_out = String::from_utf8(r.stdout).unwrap();
+    let expected_path = root.join("tests/cross").join(format!("{}.expected", name));
+    if std::env::var("BLESS").is_ok() {
+        std::fs::write(&expected_path, &py_out).unwrap();
+    } else {
+        let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
+        compare(&name, "the expected output", &cases, &py_out, &expected);
+    }
 
     // Go
     let go = polyacc::compile_go(spec.path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));

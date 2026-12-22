@@ -562,6 +562,14 @@ impl<'a> Emitter<'a> {
         self.line(format!("    err_ctx: &[{}],", ctx.join(", ")));
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.line(format!("    err_bracket: &[{}],", br.join(", ")));
+        for (name, cb) in [("act", crate::backend::action_comb(g, t)), ("goto", crate::backend::goto_comb(g, t))] {
+            let base: Vec<String> = cb.base.iter().map(|x| x.to_string()).collect();
+            let check: Vec<String> = cb.check.iter().map(|x| x.to_string()).collect();
+            let value: Vec<String> = cb.value.iter().map(|x| x.to_string()).collect();
+            self.line(format!("    {}_base: &[{}],", name, base.join(", ")));
+            self.line(format!("    {}_check: &[{}],", name, check.join(", ")));
+            self.line(format!("    {}_value: &[{}],", name, value.join(", ")));
+        }
         self.line("};");
         self.line("");
     }
