@@ -80,7 +80,7 @@ def emit(start: str, src: str) -> None:
         out.append("strict ok " + m.to_sexp(v))
     except m.ParseError as e:
         out.append("strict error " + str(e))
-    toks = [f"{t.kind}:{t.loc}" for t in m.tokenize(src, *X)]
+    toks = [f"{t.kind}:{t.loc}" for t in m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))]
     out.append("tokens " + " ".join(toks))
     print("\n".join(out))
 
@@ -133,7 +133,7 @@ CASES
 		out = append(out, "strict ok "+m.ToSexp(sv))
 	}
 	var toks []string
-	for _, t := range m.Tokenize(src XARG) {
+	for _, t := range m.Tokenize(src TXARG) {
 		toks = append(toks, fmt.Sprintf("%d:%s", t.Kind, t.Loc))
 	}
 	out = append(out, "tokens "+strings.Join(toks, " "))
@@ -214,7 +214,7 @@ CASES
         out.push(format!("error {}", e));
     }
     out.push(strict);
-    let toks: Vec<String> = m::tokenize(src XARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    let toks: Vec<String> = m::tokenize(src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
     out.push(format!("tokens {}", toks.join(" ")));
     println!("{}", out.join("\n"));
 }
@@ -287,7 +287,7 @@ CASES
     else {
         abort();
     }
-    PTokens toks = P_tokenize(a, src, len XARG);
+    PTokens toks = P_tokenize(a, src, len TXARG);
     printf("tokens");
     for (size_t i = 0; i < toks.len; i++) {
         printf("%s%d:%s", i ? " " : " ", toks.items[i].kind, P_loc_string(a, toks.items[i].loc));
@@ -376,6 +376,8 @@ fn run_spec(spec: &Spec) {
         cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
     }
     let multi = !spec.features.is_empty();
+    // Whether `tokenize` takes the features too
+    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
     let feats = |lang: usize| -> Vec<&str> { spec.features.iter().map(|f| f[lang]).collect() };
     let mut lines = String::new();
     for (s, t) in &cases {
@@ -390,7 +392,7 @@ fn run_spec(spec: &Spec) {
     let driver = PY_DRIVER
         .replace("MODULE", module)
         .replace("EXTERNS", spec.py_externs)
-        .replace("FEATS", &format!("FEATURES: list[object] = [{}]", feats(0).join(", ")));
+        .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", feats(0).join(", "), if vary { "True" } else { "False" }));
     std::fs::write(dir.join("driver.py"), driver).unwrap();
     let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "python driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
@@ -434,6 +436,7 @@ fn run_spec(spec: &Spec) {
         .replace("PKG", &pkg)
         .replace("EXTERNS", spec.go_externs)
         .replace("CASES\n", &cases_go)
+        .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
         .replace(" XARG", xarg);
     std::fs::write(gdir.join("main.go"), driver).unwrap();
     let r = Command::new("go").args(["vet", "./..."]).current_dir(&gdir).output().unwrap();
@@ -482,6 +485,7 @@ fn run_spec(spec: &Spec) {
         .replace("MODULE", &module)
         .replace("EXTERNS", spec.rs_externs)
         .replace("CASES\n", &cases_rs)
+        .replace(" TXARG", &format!("{}{}", xarg, if vary { ", f" } else { "" }))
         .replace(" XARG", xarg);
     std::fs::write(rdir.join("main.rs"), driver).unwrap();
     let r = Command::new("rustc")
@@ -539,6 +543,7 @@ fn run_spec(spec: &Spec) {
             .replace("MODULE", &module)
             .replace("EXTERNS", spec.c_externs)
             .replace("CASES\n", &cases_c)
+            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
             .replace(" XARG", xarg)
             .replace("PArena", &format!("{}Arena", camel))
             .replace("PTokens", &format!("{}Tokens", camel))
@@ -789,6 +794,28 @@ fn cross_unicode() {
         rs_externs: "",
         c_externs: "",
         features: &[],
+    });
+}
+
+#[test]
+fn cross_lexdialects() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/lexdialects.polyacc",
+        starts: &[("prog", "Prog")],
+        vocab: &["1", "x", "lambda", "*", "**", "+", "(", ")", ":", ";", "#", "#c\n"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
+            ["m.Features(level=m.Level.FULL)", "m.Features{Level: m.LevelFull}", "m::Features { ext: false, level: m::Level::Full }", "{.level = LEXDIALECTS_LEVEL_FULL}"],
+            ["m.Features(ext=True, level=m.Level.FULL)", "m.Features{Ext: true, Level: m.LevelFull}", "m::Features { ext: true, level: m::Level::Full }", "{.ext = true, .level = LEXDIALECTS_LEVEL_FULL}"],
+        ],
     });
 }
 

@@ -1014,7 +1014,7 @@ impl<'a> Emitter<'a> {
             self.table("uint8_t", "ty_by_config", &by);
             let c = self.c;
             let strides = crate::backend::feature_strides(c);
-            self.line(format!("static const TyParseTables *ty_tables_for({} f) {{", self.n.features));
+            self.line(format!("static size_t ty_config({} f) {{", self.n.features));
             self.line("    size_t i = 0;");
             for (f, s) in c.features.iter().zip(&strides) {
                 let fld = c_field(&f.name);
@@ -1028,7 +1028,10 @@ impl<'a> Emitter<'a> {
                     self.line(format!("    i += (size_t)f.{} * {};", fld, s));
                 }
             }
-            self.line("    return ty_tables_all[ty_by_config[i]];");
+            self.line("    return i;");
+            self.line("}");
+            self.line(format!("static const TyParseTables *ty_tables_for({} f) {{", self.n.features));
+            self.line("    return ty_tables_all[ty_by_config[ty_config(f)]];");
             self.line("}");
         }
         self.line("");
@@ -1221,8 +1224,32 @@ impl<'a> Emitter<'a> {
     }
 
     fn lexer(&mut self) {
-        let Some(l) = &self.c.lexer else { return };
-        let n = self.n;
+        let c = self.c;
+        if c.lexers.is_empty() {
+            return;
+        }
+        self.convert_fn();
+        if !c.tokens_vary {
+            self.lexer_tables("", &c.lexers[0]);
+            self.line("");
+            return;
+        }
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables
+        for (i, l) in c.lexers.iter().enumerate() {
+            self.lexer_tables(&format!("_{}", i), l);
+        }
+        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("&ty_lexer_{}", i)).collect();
+        self.table("TyLexTables *const", "ty_lexers_all", &all);
+        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+        self.table("uint8_t", "ty_lex_by_config", &by);
+        self.line(format!("static const TyLexTables *ty_lexer_for({} f) {{", self.n.features));
+        self.line("    return ty_lexers_all[ty_lex_by_config[ty_config(f)]];");
+        self.line("}");
+        self.line("");
+    }
+
+    /// `ty_lexer{suffix}` and its arrays
+    fn lexer_tables(&mut self, suffix: &str, l: &crate::elab::LexerInfo) {
         let d = &l.dfa;
         let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
         let mut trans = Vec::new();
@@ -1240,9 +1267,17 @@ impl<'a> Emitter<'a> {
                 Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
             })
             .collect();
-        self.table("uint16_t", "ty_byte_class", &classes);
-        self.table("int32_t", "ty_trans", &trans);
-        self.table("int32_t", "ty_accept", &accept);
+        self.table("uint16_t", &format!("ty_byte_class{}", suffix), &classes);
+        self.table("int32_t", &format!("ty_trans{}", suffix), &trans);
+        self.table("int32_t", &format!("ty_accept{}", suffix), &accept);
+        self.line(format!(
+            "static const TyLexTables ty_lexer{} = {{ty_byte_class{}, {}, ty_trans{}, ty_accept{}, ty_convert}};",
+            suffix, suffix, d.num_classes, suffix, suffix
+        ));
+    }
+
+    fn convert_fn(&mut self) {
+        let n = self.n;
         self.line(format!("static bool ty_convert(TyCtx *cx, int kind, const char *s, {}Loc loc, void **out) {{", n.camel));
         self.line("    (void)cx, (void)s, (void)loc;");
         self.line("    switch (kind) {");
@@ -1276,8 +1311,6 @@ impl<'a> Emitter<'a> {
         self.line("        return true;");
         self.line("    }");
         self.line("}");
-        self.line(format!("static const TyLexTables ty_lexer = {{ty_byte_class, {}, ty_trans, ty_accept, ty_convert}};", d.num_classes));
-        self.line("");
     }
 
     // ---------------- S-expressions ----------------
@@ -1437,13 +1470,15 @@ impl<'a> Emitter<'a> {
         let ext_arg = if has_ext { "x" } else { "NULL" };
         self.hl("/* ---------------- Parser API ---------------- */");
         self.hl("");
-        if c.lexer.is_some() {
+        let lex = if c.tokens_vary { "ty_lexer_for(features)" } else { "&ty_lexer" };
+        if !c.lexers.is_empty() {
             self.hl("/* Split text[0..len) into tokens. The last token is EOF; lexical errors become ERROR tokens. */");
-            let sig = format!("{}Tokens {}tokenize({}Arena *a, const char *text, size_t len{})", cm, lo, cm, ext_param);
+            let tparam = if c.tokens_vary { fparam.as_str() } else { "" };
+            let sig = format!("{}Tokens {}tokenize({}Arena *a, const char *text, size_t len{}{})", cm, lo, cm, ext_param, tparam);
             self.hl(format!("{};", sig));
             self.hl("");
             self.line(format!("{} {{", sig));
-            self.line(format!("    return ty_lex(&ty_lexer, a, text, len, {});", ext_arg));
+            self.line(format!("    return ty_lex({}, a, text, len, {});", lex, ext_arg));
             self.line("}");
             self.line("");
         }
@@ -1476,7 +1511,7 @@ impl<'a> Emitter<'a> {
             self.hl("    bool accepted;");
             self.hl(format!("}} {};", res));
             self.hl("");
-            if c.lexer.is_some() {
+            if !c.lexers.is_empty() {
                 self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
                 let sig = format!(
                     "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
@@ -1484,14 +1519,14 @@ impl<'a> Emitter<'a> {
                 );
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){}{}, out, err);", f_parse_t, ext_arg, if has_ext { ", x" } else { "" }, fpass));
+                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{}, out, err);", f_parse_t, lex, ext_arg, if has_ext { ", x" } else { "" }, fpass));
                 self.line("}");
                 self.line("");
                 self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
                 let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, fparam);
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){}{});", f_try_t, ext_arg, if has_ext { ", x" } else { "" }, fpass));
+                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{});", f_try_t, lex, ext_arg, if has_ext { ", x" } else { "" }, fpass));
                 self.line("}");
                 self.line("");
             }

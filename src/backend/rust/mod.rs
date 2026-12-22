@@ -465,8 +465,12 @@ impl<'a> Emitter<'a> {
         self.line("");
         let strides = crate::backend::feature_strides(c);
         let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("f.{} as usize * {}", Names::field(&f.name), s)).collect();
+        self.line(format!("fn ty_config(f: {}) -> usize {{", st));
+        self.line(format!("    {}", terms.join(" + ")));
+        self.line("}");
+        self.line("");
         self.line(format!("fn ty_tables(f: {}) -> &'static TyParseTables {{", st));
-        self.line(format!("    TY_TABLES[TY_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line("    TY_TABLES[TY_BY_CONFIG[ty_config(f)]]");
         self.line("}");
         self.line("");
     }
@@ -627,7 +631,31 @@ impl<'a> Emitter<'a> {
     }
 
     fn lexer(&mut self) {
-        let Some(l) = &self.c.lexer else { return };
+        let c = self.c;
+        if c.lexers.is_empty() {
+            return;
+        }
+        self.convert_fn();
+        if !c.tokens_vary {
+            self.lexer_tables("TY_LEXER", &c.lexers[0]);
+            return;
+        }
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables
+        for (i, l) in c.lexers.iter().enumerate() {
+            self.lexer_tables(&format!("TY_LEXER_{}", i), l);
+        }
+        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("&TY_LEXER_{}", i)).collect();
+        self.line(format!("static TY_LEXERS: &[&TyLexTables] = &[{}];", all.join(", ")));
+        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+        self.line(format!("static TY_LEX_BY_CONFIG: &[usize] = &[{}];", by.join(", ")));
+        self.line("");
+        self.line(format!("fn ty_lexer(f: {}) -> &'static TyLexTables {{", self.n.features));
+        self.line("    TY_LEXERS[TY_LEX_BY_CONFIG[ty_config(f)]]");
+        self.line("}");
+        self.line("");
+    }
+
+    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
         let d = &l.dfa;
         let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
         let mut trans = Vec::new();
@@ -645,6 +673,17 @@ impl<'a> Emitter<'a> {
                 Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
             })
             .collect();
+        self.line(format!("static {}: TyLexTables = TyLexTables {{", name));
+        self.line(format!("    byte_class: &[{}],", classes.join(", ")));
+        self.line(format!("    num_classes: {},", d.num_classes));
+        self.line(format!("    trans: &[{}],", trans.join(", ")));
+        self.line(format!("    accept: &[{}],", accept.join(", ")));
+        self.line("    convert: ty_convert,");
+        self.line("};");
+        self.line("");
+    }
+
+    fn convert_fn(&mut self) {
         self.line("fn ty_convert(kind: usize, s: &str, l: Loc, x: &dyn Externs) -> Option<TyResult<Value>> {");
         self.line("    match kind {");
         for (k, tok) in self.c.tokens.iter().enumerate() {
@@ -664,14 +703,6 @@ impl<'a> Emitter<'a> {
         self.line("        _ => None,");
         self.line("    }");
         self.line("}");
-        self.line("");
-        self.line("static TY_LEXER: TyLexTables = TyLexTables {");
-        self.line(format!("    byte_class: &[{}],", classes.join(", ")));
-        self.line(format!("    num_classes: {},", d.num_classes));
-        self.line(format!("    trans: &[{}],", trans.join(", ")));
-        self.line(format!("    accept: &[{}],", accept.join(", ")));
-        self.line("    convert: ty_convert,");
-        self.line("};");
         self.line("");
     }
 
@@ -763,10 +794,15 @@ impl<'a> Emitter<'a> {
         self.line("    v.downcast_ref::<T>().cloned()");
         self.line("}");
         self.line("");
-        if c.lexer.is_some() {
+        let lex = if c.tokens_vary { "ty_lexer(features)" } else { "&TY_LEXER" };
+        if !c.lexers.is_empty() {
+            let mut params = if has_ext { ", x: &dyn Externs".to_string() } else { String::new() };
+            if c.tokens_vary {
+                params.push_str(&format!(", features: {}", self.n.features));
+            }
             self.line("/// Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens.");
-            self.line(format!("pub fn tokenize(text: &str{}) -> Vec<Token> {{", if has_ext { ", x: &dyn Externs" } else { "" }));
-            self.line(format!("    ty_lex(&TY_LEXER, text, {})", ext_arg));
+            self.line(format!("pub fn tokenize(text: &str{}) -> Vec<Token> {{", params));
+            self.line(format!("    ty_lex({}, text, {})", lex, ext_arg));
             self.line("}");
             self.line("");
         }
@@ -775,15 +811,15 @@ impl<'a> Emitter<'a> {
             let ret = self.n.rs(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = module_name(&r.name);
-            if c.lexer.is_some() {
+            if !c.lexers.is_empty() {
                 self.line(format!("/// Parse the whole input as `{}`. Stops at the first error.", r.name));
                 self.line(format!("pub fn parse_{}(text: &str{}) -> Result<{}, SyntaxError> {{", base, ext_param, ret));
-                self.line(format!("    parse_{}_tokens(ty_lex(&TY_LEXER, text, {}){})", base, ext_arg, ext_pass));
+                self.line(format!("    parse_{}_tokens(ty_lex({}, text, {}){})", base, lex, ext_arg, ext_pass));
                 self.line("}");
                 self.line("");
                 self.line(format!("/// Parse the whole input as `{}` with error recovery.", r.name));
                 self.line(format!("pub fn try_parse_{}(text: &str{}) -> ParseResult<{}> {{", base, ext_param, ret));
-                self.line(format!("    try_parse_{}_tokens(ty_lex(&TY_LEXER, text, {}){})", base, ext_arg, ext_pass));
+                self.line(format!("    try_parse_{}_tokens(ty_lex({}, text, {}){})", base, lex, ext_arg, ext_pass));
                 self.line("}");
                 self.line("");
             }

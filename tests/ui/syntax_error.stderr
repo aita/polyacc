@@ -14,6 +14,5 @@ syntax_error.polyacc:18:23: error: expected `in`, found `;`
 syntax_error.polyacc:20:10: error: the token type is written in parentheses, e.g. `token OLD(string) = /.../`
 syntax_error.polyacc:21:7: error: a token without a value is written just `EMPTY`
 syntax_error.polyacc:22:15: error: a token carries one value; use a tuple type, e.g. `PAIR((int, string))`
-syntax_error.polyacc:24:1: error: attributes apply only to rules and alternatives
-syntax_error.polyacc:25:1: error: attributes apply only to rules and alternatives
+syntax_error.polyacc:25:1: error: attributes apply only to rules, alternatives, tokens and skips
 syntax_error.polyacc:27:8: error: expected `= "..."` or `]`, found string "x"

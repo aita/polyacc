@@ -119,6 +119,8 @@ pub struct Terminal {
     pub ty: Ty,
     pub has_value: bool,
     pub prec: Option<(usize, Assoc)>,
+    /// `#[when(...)]` of the token: elsewhere the lexer never produces it
+    pub when: Option<When>,
 }
 
 #[derive(Clone, Debug)]
@@ -165,7 +167,13 @@ impl Grammar {
     /// use a nonterminal left without a finite derivation. Symbol and production numbers are unchanged;
     /// only `prods_of` shrinks.
     pub fn restrict(&self, config: &[usize]) -> Grammar {
-        let enabled: Vec<bool> = self.prods.iter().map(|p| p.when.as_ref().is_none_or(|w| w.eval(config))).collect();
+        // A production is left out with its own condition, or with that of a token it uses
+        let token_on: Vec<bool> = self.terminals.iter().map(|t| t.when.as_ref().is_none_or(|w| w.eval(config))).collect();
+        let enabled: Vec<bool> = self
+            .prods
+            .iter()
+            .map(|p| p.when.as_ref().is_none_or(|w| w.eval(config)) && p.rhs.iter().all(|x| !matches!(x, GSym::T(t) if !token_on[*t])))
+            .collect();
         let mut productive = vec![false; self.nonterms.len()];
         loop {
             let mut changed = false;
@@ -366,10 +374,10 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        self.g.terminals.push(Terminal { name: "EOF".into(), ty: Ty::Unit, has_value: false, prec: None });
-        self.g.terminals.push(Terminal { name: "error".into(), ty: Ty::Named(c.syntax_error_type), has_value: true, prec: None });
+        self.g.terminals.push(Terminal { name: "EOF".into(), ty: Ty::Unit, has_value: false, prec: None, when: None });
+        self.g.terminals.push(Terminal { name: "error".into(), ty: Ty::Named(c.syntax_error_type), has_value: true, prec: None, when: None });
         for (i, t) in c.tokens.iter().enumerate() {
-            self.g.terminals.push(Terminal { name: t.display(), ty: t.ty.clone(), has_value: t.has_value, prec: tprec.get(&i).copied() });
+            self.g.terminals.push(Terminal { name: t.display(), ty: t.ty.clone(), has_value: t.has_value, prec: tprec.get(&i).copied(), when: t.when.clone() });
         }
     }
 

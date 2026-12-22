@@ -1,0 +1,6 @@
+feature_tokens.polyacc:7:3: error: unknown attribute `#[name]` on a token or skip
+  note: tokens and skips take only `#[when(...)]`
+feature_tokens.polyacc:9:8: error: unknown feature `nope`
+  note: declare it with `feature nope`
+feature_tokens.polyacc:12:1: error: token `"e"` already has a `#[when]`
+  note: combine the conditions with `all(...)` or `any(...)`

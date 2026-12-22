@@ -1,0 +1,17 @@
+// Attributes on tokens and skips
+grammar G
+feature ext
+type T = | A
+#[when(ext)]
+token "a" "b"
+#[name = "x"]
+token "c"
+#[when(nope)]
+token "d"
+#[when(ext)]
+#[when(not(ext))]
+token "e"
+#[when(ext)]
+skip /[ ]+/
+start s
+rule s = | "a" { A } | "b" { A } | "c" { A } | "d" { A } | "e" { A }

@@ -229,9 +229,18 @@ rule stmt =
 - An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `%inline` rules and their alternatives may carry conditions too; they apply where they are expanded.
 - **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once. At most 64 combinations are allowed.
 - **Every combination is checked** when the spec is compiled: a start rule that matches nothing in some configuration is an error, and conflicts are checked per table. A problem that appears only in some configurations is reported once, with a note saying where (`only when `gnu` is on and `std = c23``).
-- Tokens and the lexer are shared: a keyword of a disabled extension is still a keyword (`asm` is never an IDENT). Making tokens depend on features is left for later.
+- **Tokens and skips can depend on features** too, with `#[when(...)]` before their declaration (it applies to every token of a `token` line):
+  ```rust
+  #[when(gnu)]
+  token "asm" "__attribute__"
+  #[when(std >= c23)]
+  token "**"
+  #[when(gnu)]
+  skip /#[^\n]*/
+  ```
+  Where the condition fails, the lexer does not have the pattern at all: `asm` lexes as an IDENT, `**` as two `*` tokens, and `#` starts no comment. Alternatives that use the token are left out, as with a disabled rule. Each distinct set of patterns gets its own lexer DFA (configurations with the same set share one), chosen by the features like the parse tables; then `tokenize` takes the features as well. Without `#[when]` on tokens and skips, there is one lexer and `tokenize` does not take them. `#[when]` is the only attribute tokens and skips take.
 - The generated code has a `Features` type (one field per feature; enumerated features get an enum type named after the feature), taken by every parse and `start_*` function: Python `parse_unit(text, features=Features(gnu=True, std=Std.C17))` (keyword-only, defaults to `Features()`), Go `ParseUnit(text, Features{Gnu: true, Std: StdC17})`, Rust `parse_unit(text, Features { gnu: true, std: Std::C17 })` (`Features` implements `Default`), C `p_parse_unit(a, text, len, (PFeatures){.gnu = true, .std = P_STD_C17}, &out, &err)` (zero-initialized means the defaults). Specs without features generate the same API as before.
-- `polyacc states` prints each table with the configurations that use it. The cross-language tests run every case of `tests/cross/dialects.polyacc` in five configurations.
+- `polyacc states` prints each table with the configurations that use it, and `polyacc dump` each lexer. `polyacc lex` runs the lexer of the default configuration. The cross-language tests run every case of `tests/cross/dialects.polyacc` in five configurations, and of `tests/cross/lexdialects.polyacc` (tokens and skips with `#[when]`) in four.
 
 ## 4. Static checks (elaboration)
 
@@ -744,7 +753,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
-| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples (done), user-defined parameterized rules (done), Unicode character classes (done) | |
+| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples (done), user-defined parameterized rules (done), Unicode character classes (done), feature-dependent tokens (done) | |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 
 ## 12. Open questions

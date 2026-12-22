@@ -140,14 +140,22 @@ impl<'d> Parser<'d> {
         if self.at(&Tok::Hash) {
             let anns = self.annotations()?;
             let is_rule = self.at(&Tok::Kw(Kw::Rule)) || matches!(self.peek(), Tok::Directive(d) if d == "inline");
-            if !is_rule {
+            let is_lexical = self.at(&Tok::Kw(Kw::Token)) || self.at(&Tok::Kw(Kw::Skip));
+            if !is_rule && !is_lexical {
                 let sp = anns.last().map_or(self.span(), |a| a.span);
-                self.diags.error(sp, "attributes apply only to rules and alternatives");
+                self.diags.error(sp, "attributes apply only to rules, alternatives, tokens and skips");
                 return Err(());
             }
             let mut d = self.decl()?;
-            if let Decl::Rule(r) = &mut d {
-                r.annotations = anns;
+            match &mut d {
+                Decl::Rule(r) => r.annotations = anns,
+                Decl::Tokens(ts) => {
+                    for t in ts {
+                        t.annotations = anns.clone();
+                    }
+                }
+                Decl::Skip(_, a) => *a = anns,
+                _ => {}
             }
             return Ok(d);
         }
@@ -158,7 +166,7 @@ impl<'d> Parser<'d> {
                 self.bump();
                 if let Tok::Regex(r) = self.peek().clone() {
                     let sp = self.bump().span;
-                    Ok(Decl::Skip(Spanned::new(r, sp)))
+                    Ok(Decl::Skip(Spanned::new(r, sp), vec![]))
                 } else {
                     self.err("a regex `/.../` after `skip`")
                 }
@@ -362,6 +370,7 @@ impl<'d> Parser<'d> {
                 Tok::Str(s) => {
                     let sp = self.bump().span;
                     items.push(TokenDecl {
+                        annotations: vec![],
                         name: None,
                         literal: Some(Spanned::new(s.clone(), sp)),
                         ty: None,
@@ -428,7 +437,7 @@ impl<'d> Parser<'d> {
                         }
                     }
                     let span = sp.to(self.prev_span());
-                    items.push(TokenDecl { name: Some(name), literal, ty, pattern, convert, span });
+                    items.push(TokenDecl { annotations: vec![], name: Some(name), literal, ty, pattern, convert, span });
                 }
                 _ => break,
             }
