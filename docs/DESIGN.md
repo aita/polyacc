@@ -241,7 +241,12 @@ rule stmt =
 - Reduce/reduce conflicts are **errors**. The table keeps the **earlier-declared alternative** (reachable rules are expanded in declaration order, so production numbers follow declaration order).
 - **`%expect N`** declares that the grammar has exactly N conflicts (counted as reported, after grouping). With the right count the shift/reduce warnings are silenced; with another count it is an error. Reduce/reduce conflicts stay errors without `%glr`.
 - **With `%glr`** no conflict is resolved arbitrarily: the losing actions are kept in the table (precedence declarations still resolve conflicts first), every conflict is a warning saying that the GLR parser tries both, and the grammar must declare their number with `%expect` (an error otherwise). So a new conflict never slips in unnoticed.
-- Reports group conflicts of the same state and production into one diagnostic, list the items involved and the **shortest symbol sequence reaching the state** (BFS from the start states). Conflicts in productions created by expansion (e.g. `option(...)`) point to the user alternative that uses that symbol.
+- Reports group conflicts of the same state and production into one diagnostic and list the items involved. Conflicts in productions created by expansion (e.g. `option(...)`) point to the user alternative that uses that symbol.
+- **Counterexamples.** Each action of a conflict gets a derivation from a start symbol that reaches its item with the conflicting token after it: a breadth-first search backwards over (state, item, lookahead) triples, from an item to the one it was shifted from in a predecessor state, or for an item with the dot at the start to the item that predicted it, carrying the token that must follow until a symbol after the predicting nonterminal can start with it (in the spirit of bison's counterexamples). If both derivations yield the same symbols, the grammar is ambiguous and the report shows the two readings with their phrases in brackets:
+  ```
+  note: ambiguous: `e "+" e "*" e` is both `[e "+" e] "*" e` (reduce) and `e "+" [e "*" e]` (shift)
+  ```
+  Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `%expect`.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
 - Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
 
@@ -724,7 +729,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
-| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |
+| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples (done), user-defined parameterized rules, Unicode character classes | |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 
 ## 12. Open questions

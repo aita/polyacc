@@ -10,11 +10,12 @@ glr_cycle.polyacc:10:5: warning: reduce/reduce conflict on end of input (the GLR
   10:5: conflicts with this alternative
   note: reduce: option(";") -> .
   note: reduce: list(option(";")) -> list_rev(option(";")) .
-  note: example: "x" ";" list_rev(option(";")) . EOF
+  note: ambiguous: `"x" ";"` is both `"x" ";" []` (reduce to option(";")) and `"x" ";" []` (reduce to list(option(";")))
 glr_cycle.polyacc:10:5: warning: shift/reduce conflict on `";"` (the GLR parser tries both)
   note: reduce: option(";") -> .
   note: shift:  option(";") -> . ";"
-  note: example: "x" ";" list_rev(option(";")) . ";"
+  note: example (reduce): `"x" ";" [.]`
+  note: example (shift): `"x" ";" [. ";"]`
   note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
 glr_cycle.polyacc:10:13: warning: `xs` is bound but never used
 glr_cycle.polyacc:11:6: error: `t` can derive itself
@@ -23,5 +24,5 @@ glr_cycle.polyacc:11:6: error: `t` can derive itself
 glr_cycle.polyacc:12:5: warning: shift/reduce conflict on end of input (the GLR parser tries both)
   note: reduce: t -> s .
   note: shift:  s' -> s . EOF
-  note: example: s . EOF
+  note: ambiguous: `s` is both `s` (reduce) and `s` (shift)
   note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it

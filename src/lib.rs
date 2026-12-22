@@ -80,13 +80,16 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                 }
                 Ok(v) => {
                     // A conflict may occur in some configurations only: report it once, saying where.
+                    // Counterexamples take a search, so they are added only to conflicts that are reported.
                     let mut found: Vec<(diag::Diagnostic, Vec<bool>)> = Vec::new();
+                    let mut origin: Vec<(usize, usize)> = Vec::new();
                     for (i, (rg, t)) in v.tables.iter().enumerate() {
-                        for d in grammar::lalr::conflict_diagnostics(rg, t, spec.name.span, c.glr) {
+                        for (j, d) in grammar::lalr::conflict_diagnostics(rg, t, spec.name.span, c.glr, false).into_iter().enumerate() {
                             let k = match found.iter().position(|(e, _)| *e == d) {
                                 Some(k) => k,
                                 None => {
                                     found.push((d, vec![false; v.configs.len()]));
+                                    origin.push((i, j));
                                     found.len() - 1
                                 }
                             };
@@ -100,6 +103,13 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                     // `%expect N` silences the warnings if there are exactly N conflicts; `%glr` requires it
                     let n = found.len();
                     let silenced = c.expect.is_some_and(|(k, _)| k == n);
+                    if !silenced {
+                        let mut full: Vec<Option<Vec<diag::Diagnostic>>> = vec![None; v.tables.len()];
+                        for (k, &(i, j)) in origin.iter().enumerate() {
+                            let ds = full[i].get_or_insert_with(|| grammar::lalr::conflict_diagnostics(&v.tables[i].0, &v.tables[i].1, spec.name.span, c.glr, true));
+                            found[k].0 = ds[j].clone();
+                        }
+                    }
                     match (c.expect, c.glr_span) {
                         (Some((k, sp)), _) if k != n => diags.push(
                             diag::Diagnostic::error(sp, format!("expected {} conflict{}, found {}", k, if k == 1 { "" } else { "s" }, n))
