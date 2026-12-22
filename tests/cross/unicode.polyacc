@@ -1,0 +1,28 @@
+// Unicode character classes: identifiers by XID_Start/XID_Continue, numbers in any script's
+// digits, symbols by category, and strings over any character but `"`.
+grammar Uni
+
+type E =
+  | Id(string)
+  | Num(string)
+  | Op(string)
+  | Str(string)
+  | Call(string, List<E>)
+
+token ID(string)  = /[\p{XID_Start}_]\p{XID_Continue}*/
+token NUM(string) = /\p{Nd}+/
+token OP(string)  = /[\p{Sm}\p{So}\u{2190}-\u{21FF}]/
+token STR(string) = /«[^»\n]*»|"[^"\n]*"/
+token "(" ")" ","
+skip /[\s\p{Zs}]+/
+
+start main
+
+rule main = | xs=list(expr) { xs }
+
+rule expr =
+  | x=ID                    { Id(x) }
+  | n=NUM                   { Num(n) }
+  | o=OP                    { Op(o) }
+  | s=STR                   { Str(s) }
+  | f=ID "(" xs=separated_list(",", expr) ")" { Call(f, xs) }

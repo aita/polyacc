@@ -776,6 +776,23 @@ fn cross_cpp17() {
 }
 
 #[test]
+fn cross_unicode() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/unicode.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["αβ", "x1", "٣", "１", "→", "+", "«a»", "\"é\"", "(", ")", ",", "😀", "é", "\u{301}", "\u{3000}"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_params() {
     if !available() {
         return;
