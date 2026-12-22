@@ -754,6 +754,28 @@ fn cross_c11() {
 }
 
 #[test]
+fn cross_cpp17() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "examples/cpp17.polyacc",
+        starts: &[("translation_unit", "TranslationUnit")],
+        vocab: &[
+            "int", "auto", "T", "x", "f", "1", "\"s\"", "*", "&", "&&", "+", "-", "=", "<", ">", ">>", "::", ",", ";", ":", "(", ")",
+            "[", "]", "{", "}", ".", "->", "...", "~", "struct", "class", "enum", "template", "typename", "using", "namespace",
+            "const", "static", "virtual", "operator", "sizeof", "new", "delete", "if", "else", "for", "return", "throw", "try",
+            "catch", "[[", "]]", "final",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_mini() {
     if !available() {
         return;

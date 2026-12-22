@@ -16,7 +16,7 @@ fn run_case(spec: &Path, script: &str) {
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
 
-    let r = Command::new("python3").arg(script).current_dir(&dir).output().expect("python3");
+    let r = Command::new("python3").arg(script).env("POLYACC_ROOT", root).current_dir(&dir).output().expect("python3");
     assert!(r.status.success(), "{} failed:\n{}{}", script, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 
     if has("mypy") {
@@ -61,4 +61,13 @@ fn python_c11() {
         return;
     }
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c11.polyacc"), "test_c11.py");
+}
+
+#[test]
+fn python_cpp17() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py");
 }
