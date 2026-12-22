@@ -501,6 +501,13 @@ impl<'a> Emitter<'a> {
         self.line(format!("    ({}),", tuple_body(&ctx)));
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.line(format!("    ({}),", tuple_body(&br)));
+        // Hand-written messages: only the states that have one are spelled out
+        if ei.message.iter().all(|m| m.is_empty()) {
+            self.line(format!("    (\"\",) * {},", ei.message.len()));
+        } else {
+            let msgs: Vec<String> = ei.message.iter().map(|x| py_str(x)).collect();
+            self.line(format!("    ({}),", tuple_body(&msgs)));
+        }
         let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
             .iter()
             .map(|((s, k), codes)| {

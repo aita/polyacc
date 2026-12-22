@@ -11,8 +11,11 @@ usage:
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
   polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
+  polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
+                                           in which a syntax error can be found
   polyacc build  <spec.polyacc> --target python|go|rust|c [-o <dir>]
                                            Generate a parser
+                 [--messages <file>]       with the syntax error messages of a .messages file
 options:
   --short                                  Print diagnostics in one-line format";
 
@@ -35,6 +38,7 @@ fn main() -> ExitCode {
     };
     let target = opt("--target", &mut args).or_else(|| opt("-t", &mut args));
     let out_dir = opt("-o", &mut args).unwrap_or_else(|| ".".into());
+    let messages_path = opt("--messages", &mut args);
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
@@ -43,7 +47,7 @@ fn main() -> ExitCode {
         }
     };
     let need = match cmd {
-        "check" | "dump" | "states" | "build" => 1,
+        "check" | "dump" | "states" | "build" | "list-errors" => 1,
         "lex" => 2,
         "-h" | "--help" | "help" => {
             println!("{}", USAGE);
@@ -89,6 +93,20 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "lex" => lex(&checked, &rest[1]),
+        "list-errors" => {
+            let names: Vec<String> = checked.rules.iter().map(|r| r.name.clone()).collect();
+            let infos: Vec<_> = tables.tables.iter().map(|(rg, t)| polyacc::backend::error_info(&checked, rg, t)).collect();
+            let default = |ti: usize, s: usize| {
+                let ei = &infos[ti];
+                if ei.desc[s].is_empty() {
+                    format!("unexpected token{}", ei.ctx[s])
+                } else {
+                    format!("expected {}{}", ei.desc[s], ei.ctx[s])
+                }
+            };
+            print!("{}", polyacc::grammar::messages::list_errors(&tables, &names, &default));
+            ExitCode::SUCCESS
+        }
         "states" => {
             if tables.tables.len() == 1 {
                 print!("{}", polyacc::grammar::lalr::describe(&tables.tables[0].0, &tables.tables[0].1));
@@ -129,6 +147,23 @@ fn main() -> ExitCode {
                             eprintln!("error: {}", p);
                         }
                         return ExitCode::from(1);
+                    }
+                    let mut tables = tables;
+                    if let Some(mp) = &messages_path {
+                        let msrc = match std::fs::read_to_string(mp) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                eprintln!("error: cannot read {}: {}", mp, e);
+                                return ExitCode::from(2);
+                            }
+                        };
+                        let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
+                        for w in warnings.iter().chain(&errors) {
+                            eprintln!("{}", w);
+                        }
+                        if !errors.is_empty() {
+                            return ExitCode::from(1);
+                        }
                     }
                     for f in f(&checked, &g, &tables) {
                         let path = std::path::Path::new(&out_dir).join(&f.path);

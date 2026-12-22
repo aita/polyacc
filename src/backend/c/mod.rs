@@ -1093,6 +1093,11 @@ impl<'a> Emitter<'a> {
         self.table("char *const", &nm("ty_err_ctx"), &ctx);
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.table("int32_t", &nm("ty_err_bracket"), &br);
+        let has_messages = ei.message.iter().any(|m| !m.is_empty());
+        if has_messages {
+            let msgs: Vec<String> = ei.message.iter().map(|x| c_str(x)).collect();
+            self.table("char *const", &nm("ty_err_message"), &msgs);
+        }
         for (name, cb) in [("ty_act", crate::backend::action_comb(g, t)), ("ty_gto", crate::backend::goto_comb(g, t))] {
             let base: Vec<String> = cb.base.iter().map(|x| x.to_string()).collect();
             let check: Vec<String> = cb.check.iter().map(|x| x.to_string()).collect();
@@ -1127,6 +1132,7 @@ impl<'a> Emitter<'a> {
             nm("ty_err_single"),
             nm("ty_err_ctx"),
             nm("ty_err_bracket"),
+            if has_messages { nm("ty_err_message") } else { "NULL".into() },
             nm("ty_act_base"),
             nm("ty_act_check"),
             nm("ty_act_value"),

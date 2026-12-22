@@ -1,0 +1,18 @@
+# Hand-written syntax error messages for lexdialects.polyacc (see `polyacc list-errors`).
+
+prog: "(" EOF
+An expression must follow `(`.
+
+prog: NUM "**" EOF
+`**` needs a right operand.
+
+prog: "lambda" EOF
+prog: "lambda" ")"
+A lambda names its parameter: `lambda x: ...`.
+
+prog: "lambda" IDENT EOF
+Write `:` between a lambda's parameter
+and its body.
+
+prog: "lambda" IDENT ":" EOF
+<YOUR SYNTAX ERROR MESSAGE HERE>

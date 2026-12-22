@@ -76,6 +76,8 @@ pub struct Tables {
     /// Actions that lost an unresolved conflict, by (state, terminal), in the order found.
     /// A GLR parser performs them as well as the one in `action`.
     pub extra: BTreeMap<(usize, usize), Vec<Action>>,
+    /// Hand-written syntax error message of each state (from a `.messages` file; empty: none)
+    pub messages: Vec<String>,
 }
 
 pub fn build(g: &Grammar) -> Tables {
@@ -151,7 +153,8 @@ pub fn build(g: &Grammar) -> Tables {
         }
     }
     let start_states = (0..g.starts.len()).collect();
-    Tables { states, action, goto, start_states, conflicts, extra }
+    let messages = vec![String::new(); states.len()];
+    Tables { states, action, goto, start_states, conflicts, extra, messages }
 }
 
 /// LR(0) automaton. State i (< number of start symbols) is the start state of the i-th start symbol.
