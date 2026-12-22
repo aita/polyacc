@@ -4,8 +4,8 @@ token BAD = /[z-a]/
 token BAD2 = /(ab/
 token BAD3 = /a{3,1}|^x/
 token BAD4 = /x\q/
-token WEIRD: T = /w/
-token CONV: int = /[0-9]+/ => to_num
+token WEIRD(T) = /w/
+token CONV(int) = /[0-9]+/ => to_num
 token CONV2 = /c/ => to_num
 token ""
 extern to_num(string) -> string

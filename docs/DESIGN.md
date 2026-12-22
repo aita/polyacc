@@ -67,7 +67,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Header | `grammar Calc` | Module name of the output. Exactly once, at the top of the file |
 | Variant types | `type Expr = Num(int) \| ...` | Algebraic data types (§3.2) |
 | Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
-| Tokens | `token NUM: int = /[0-9]+/` | Value type and pattern (§3.6) |
+| Tokens | `token NUM(int) = /[0-9]+/` | Value type and pattern (§3.6) |
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
 | Precedence | `%left "+" "-"` / `%right UMINUS` | Same as yacc; later lines bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
@@ -164,16 +164,17 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
 ### 3.6 Lexing (implemented in M0)
 
 ```rust
-token NUM: int      = /[0-9]+/                 // value made by the default conversion parse_int
-token IDENT: string = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX: int      = /0x[0-9a-f]+/ => hex     // explicit conversion function
+token NUM(int)      = /[0-9]+/                 // value made by the default conversion parse_int
+token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
+token HEX(int)      = /0x[0-9a-f]+/ => hex     // explicit conversion function
 token "+" "let"                                // literals: the text is the pattern
 token PLUS "+"                                 // named literal
-token EXT: string                              // no pattern: supplied by an external lexer
+token EXT(string)                              // no pattern: supplied by an external lexer
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 ```
 
+- A token's value type is written in parentheses after its name, like a constructor's argument: `NUM(int)`. A token without one carries no value. Rules bind the value as before: `n=NUM`.
 - `/.../` is a regex literal; `//` and `/*` start comments.
 - **Longest match.** For equal lengths, **literal > regex**, then **declaration order**. So `"let"` beats IDENT, and `letx` is an IDENT.
 - Regexes work on bytes. Supported: `. [..] [^..] ( ) | * + ? {n} {n,} {n,m}`, `\n \t \r \0 \xHH \d \w \s \D \W \S`, and escaped punctuation. UTF-8 characters may appear as literals but not inside character classes (v2). No anchors.

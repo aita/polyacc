@@ -171,7 +171,7 @@ fn dump(c: &Checked) {
     }
     println!("\n# tokens");
     for t in &c.tokens {
-        let ty = if t.has_value { format!(": {}", c.types.show(&t.ty)) } else { String::new() };
+        let ty = if t.has_value { format!("({})", c.types.show(&t.ty)) } else { String::new() };
         let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
         println!("  {}{}{}", t.display(), ty, src);
     }

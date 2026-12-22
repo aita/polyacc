@@ -343,6 +343,32 @@ impl<'d> Parser<'d> {
                 Tok::UIdent(s) => {
                     let sp = self.bump().span;
                     let name = Spanned::new(s, sp);
+                    // The value type is written like a constructor argument: `NUM(int)`
+                    let ty = if self.eat(&Tok::LParen) {
+                        if self.at(&Tok::RParen) {
+                            let sp = name.span.to(self.span());
+                            self.diags.error(sp, format!("a token without a value is written just `{}`", name.node));
+                            return Err(());
+                        }
+                        let ty = self.type_expr()?;
+                        if self.at(&Tok::Comma) {
+                            let sp = self.span();
+                            self.diags.error(
+                                sp,
+                                format!("a token carries one value; use a tuple type, e.g. `{}((int, string))`", name.node),
+                            );
+                            return Err(());
+                        }
+                        self.expect(&Tok::RParen, "`)` after the token type")?;
+                        Some(ty)
+                    } else {
+                        None
+                    };
+                    if self.at(&Tok::Colon) {
+                        let sp = self.span();
+                        self.diags.error(sp, format!("the token type is written in parentheses, e.g. `token {}(string) = /.../`", name.node));
+                        return Err(());
+                    }
                     let mut literal = None;
                     let mut pattern = None;
                     if let Tok::Str(l) = self.peek().clone() {
@@ -350,7 +376,6 @@ impl<'d> Parser<'d> {
                         literal = Some(Spanned::new(l.clone(), lsp));
                         pattern = Some(Spanned::new(PatternSrc::Literal(l), lsp));
                     }
-                    let ty = if self.eat(&Tok::Colon) { Some(self.type_expr()?) } else { None };
                     let mut convert = None;
                     if self.eat(&Tok::Eq) {
                         if pattern.is_some() {

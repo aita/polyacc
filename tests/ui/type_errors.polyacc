@@ -5,8 +5,8 @@ type Expr =
   | Named { name: string, value: Expr }
 type Pair = { left: Expr, right: Expr }
 
-token NUM: int = /[0-9]+/
-token ID: string = /[a-z]+/
+token NUM(int) = /[0-9]+/
+token ID(string) = /[a-z]+/
 token "+"
 
 start e

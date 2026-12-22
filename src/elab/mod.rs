@@ -547,7 +547,11 @@ impl<'d> Elab<'d> {
     fn token_convert(&mut self, t: &ast::TokenDecl, ty: &Ty, has_value: bool, has_pattern: bool) -> Option<Convert> {
         if let Some(f) = &t.convert {
             if !has_value {
-                self.diags.error(f.span, "this token has no type, so there is no value to convert; add `: T` after the token name");
+                let name = t.name.as_ref().map_or("NAME", |n| n.node.as_str());
+                self.diags.error(
+                    f.span,
+                    format!("this token has no type, so there is no value to convert; write its type in parentheses, e.g. `{}(string)`", name),
+                );
                 return None;
             }
             let ok_sig = |params: &[Ty], ret: &Ty| params == [Ty::String] && ret == ty;
@@ -745,7 +749,7 @@ impl<'d> Elab<'d> {
                         if let (Some(b), Sym::Token(t)) = (&it.binder, &sym) {
                             if !self.tokens[*t].has_value {
                                 let d = Diagnostic::warning(b.span, format!("token `{}` carries no value; `{}` is always `()`", self.tokens[*t].display(), b.node))
-                                    .note("give the token a type, e.g. `token NAME: string = /.../`");
+                                    .note("give the token a type, e.g. `token NAME(string) = /.../`");
                                 self.diags.push(d);
                             }
                         }

@@ -25,11 +25,11 @@ dup_errors.polyacc:12:8: error: `reverse` is a built-in function and cannot be r
 dup_errors.polyacc:14:8: error: extern `f` is declared more than once
   13:8: first declared here
 dup_errors.polyacc:15:12: warning: token `T` carries no value; `x` is always `()`
-  note: give the token a type, e.g. `token NAME: string = /.../`
+  note: give the token a type, e.g. `token NAME(string) = /.../`
 dup_errors.polyacc:15:16: error: `x` is bound more than once in this alternative
   15:12: first bound here
 dup_errors.polyacc:15:16: warning: token `T` carries no value; `x` is always `()`
-  note: give the token a type, e.g. `token NAME: string = /.../`
+  note: give the token a type, e.g. `token NAME(string) = /.../`
 dup_errors.polyacc:16:6: error: rule `s` is defined more than once
   15:6: first defined here
 dup_errors.polyacc:17:6: error: `list` is a built-in parameterized rule and cannot be redefined

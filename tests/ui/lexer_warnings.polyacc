@@ -1,9 +1,9 @@
 grammar G
 type T = T
-token IDENT: string = /[a-z]+/
+token IDENT(string) = /[a-z]+/
 token KW_ABC = /abc/
 token "if"
-token EXT: int
+token EXT(int)
 skip /[ \t]+/
 skip /[ ]/
 start s
