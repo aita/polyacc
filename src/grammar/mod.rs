@@ -107,6 +107,8 @@ pub struct Production {
     pub prec: Option<(usize, Assoc)>,
     /// `#[when(...)]` of the rule and alternatives this production comes from
     pub when: Option<When>,
+    /// `#[prefer]` on the alternative (or an `%inline` alternative) this production comes from
+    pub prefer: bool,
     pub span: Span,
 }
 
@@ -189,6 +191,48 @@ impl Grammar {
     }
 }
 
+impl Grammar {
+    /// Nonterminals that can derive themselves (A =>+ A), with the production that starts such a cycle.
+    /// A GLR parser would build infinitely many readings for them.
+    pub fn cycles(&self) -> Vec<(usize, usize)> {
+        let nul = lalr::nullable(self);
+        // unit[a]: nonterminals b with a production a -> x b y where x and y can be empty
+        let n = self.nonterms.len();
+        let mut unit: Vec<Vec<(usize, usize)>> = vec![vec![]; n];
+        for (p, pr) in self.prods.iter().enumerate() {
+            for (i, s) in pr.rhs.iter().enumerate() {
+                if let GSym::N(b) = *s {
+                    let empty = |x: &GSym| matches!(x, GSym::N(m) if nul[*m]);
+                    if pr.rhs[..i].iter().all(empty) && pr.rhs[i + 1..].iter().all(empty) {
+                        unit[pr.lhs].push((b, p));
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for a in 0..n {
+            // Search from a's unit successors for a
+            let mut seen = vec![false; n];
+            let mut stack: Vec<usize> = unit[a].iter().map(|&(b, _)| b).collect();
+            let mut found = false;
+            while let Some(b) = stack.pop() {
+                if b == a {
+                    found = true;
+                    break;
+                }
+                if !seen[b] {
+                    seen[b] = true;
+                    stack.extend(unit[b].iter().map(|&(c, _)| c));
+                }
+            }
+            if found {
+                out.push((a, unit[a][0].1));
+            }
+        }
+        out
+    }
+}
+
 /// The grammar and table of each distinct configuration.
 pub struct Variants {
     /// Restricted grammar and LALR(1) table; configurations with the same productions share one
@@ -264,6 +308,7 @@ pub fn build(c: &Checked) -> Grammar {
             action: ProdAction::Accept,
             prec: None,
             when: None,
+            prefer: false,
             span: c.rules[s].span,
         });
         b.g.starts.push((s, start));
@@ -296,8 +341,8 @@ pub fn build(c: &Checked) -> Grammar {
     b.g
 }
 
-/// An expanded right-hand side: (symbols, slots, `%prec` from the `%inline` side, `#[when]` from the `%inline` side)
-type Expanded = (Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>, Option<When>);
+/// An expanded right-hand side: (symbols, slots, `%prec`, `#[when]` and `#[prefer]` from the `%inline` side)
+type Expanded = (Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>, Option<When>, bool);
 
 struct Builder<'a> {
     c: &'a Checked,
@@ -397,7 +442,7 @@ impl<'a> Builder<'a> {
         let n = self.add_nonterm(name, ty, NontermKind::Macro(m, args.clone()));
         self.macro_nt.insert(key, n);
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
         match m {
             Macro::Option => {
                 prod(&mut self.g, vec![], ProdAction::OptNone);
@@ -409,7 +454,7 @@ impl<'a> Builder<'a> {
             }
             Macro::SeparatedList => {
                 let ne = self.macro_nonterm(Macro::SeparatedNonemptyList, args);
-                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
+                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
                 prod(&mut self.g, vec![], ProdAction::ListEmpty);
                 prod(&mut self.g, vec![GSym::N(ne)], ProdAction::Identity);
             }
@@ -429,7 +474,7 @@ impl<'a> Builder<'a> {
         self.builder_nt.insert(key, n);
         let x = *args.last().unwrap();
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
         match m {
             Macro::List => {
                 prod(&mut self.g, vec![], ProdAction::BuilderNil);
@@ -452,14 +497,14 @@ impl<'a> Builder<'a> {
     /// Returns: (right-hand side, slots, `%prec` from the `%inline` side)
     fn expand_items(&mut self, rule: usize, alt: usize) -> Vec<Expanded> {
         let items = self.c.rules[rule].alts[alt].items.clone();
-        let mut acc: Vec<Expanded> = vec![(vec![], vec![], None, None)];
+        let mut acc: Vec<Expanded> = vec![(vec![], vec![], None, None, false)];
         for it in &items {
             match &it.sym {
                 Sym::Rule(r) if self.c.rules[*r].inline => {
                     let mut next = Vec::new();
-                    for (syms, slots, prec, when) in &acc {
+                    for (syms, slots, prec, when, pref) in &acc {
                         for a in 0..self.c.rules[*r].alts.len() {
-                            for (isyms, islots, iprec, iwhen) in self.expand_items(*r, a) {
+                            for (isyms, islots, iprec, iwhen, ipref) in self.expand_items(*r, a) {
                                 let off = syms.len();
                                 let mut ua = UserAction { rule: *r, alt: a, slots: islots, range: (0, isyms.len()) };
                                 ua.shift(off);
@@ -469,7 +514,8 @@ impl<'a> Builder<'a> {
                                 let mut sl2 = slots.clone();
                                 sl2.push(SlotSrc::Inline(Box::new(ua)));
                                 let iwhen = When::and(iwhen.as_ref(), When::and(self.c.rules[*r].when.as_ref(), self.c.rules[*r].alts[a].when.as_ref()).as_ref());
-                                next.push((s2, sl2, prec.clone().or(inner_prec), When::and(when.as_ref(), iwhen.as_ref())));
+                                let ipref = ipref || self.c.rules[*r].alts[a].prefer;
+                                next.push((s2, sl2, prec.clone().or(inner_prec), When::and(when.as_ref(), iwhen.as_ref()), *pref || ipref));
                             }
                         }
                     }
@@ -477,7 +523,7 @@ impl<'a> Builder<'a> {
                 }
                 s => {
                     let g = self.gsym(s);
-                    for (syms, slots, _, _) in &mut acc {
+                    for (syms, slots, _, _, _) in &mut acc {
                         slots.push(SlotSrc::Rhs(syms.len()));
                         syms.push(g);
                     }
@@ -502,7 +548,7 @@ impl<'a> Builder<'a> {
             let alt_prec = self.c.rules[r].alts[a].prec.clone();
             let span = self.c.rules[r].alts[a].span;
             let own_when = When::and(self.c.rules[r].when.as_ref(), self.c.rules[r].alts[a].when.as_ref());
-            for (rhs, slots, inner_prec, inner_when) in self.expand_items(r, a) {
+            for (rhs, slots, inner_prec, inner_when, inner_prefer) in self.expand_items(r, a) {
                 // Precedence: the alternative's %prec > the %inline side's %prec > rightmost terminal with a precedence
                 let prec = match alt_prec.clone().or(inner_prec) {
                     Some(p) => self.prec_of(&p),
@@ -518,6 +564,7 @@ impl<'a> Builder<'a> {
                     action: ProdAction::User(UserAction { rule: r, alt: a, slots, range: (0, n) }),
                     prec,
                     when: When::and(own_when.as_ref(), inner_when.as_ref()),
+                    prefer: self.c.rules[r].alts[a].prefer || inner_prefer,
                     span,
                 });
             }

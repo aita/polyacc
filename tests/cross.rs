@@ -564,6 +564,23 @@ fn run_spec(spec: &Spec) {
 }
 
 #[test]
+fn cross_glr() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/glr.polyacc",
+        starts: &[("program", "Program")],
+        vocab: &["T", "x", "f", "1", "0", "(", ")", ";", ",", "+", "-", "*", "{", "}", ":", "<", ">", "check"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_dialects() {
     if !available() {
         return;

@@ -1,0 +1,11 @@
+// A GLR grammar whose conflicts are declared
+grammar G
+type T = | A | B(T, T) | C(T)
+token "x" "+" "(" ")"
+%glr
+%expect 1
+start s
+rule s =
+  | "x" { A }
+  | a=s "+" b=s { B(a, b) }
+  | #[prefer] "(" a=s ")" { C(a) }

@@ -73,6 +73,9 @@ pub struct Tables {
     /// Start state for each start symbol (same order as `Grammar::starts`)
     pub start_states: Vec<usize>,
     pub conflicts: Vec<Conflict>,
+    /// Actions that lost an unresolved conflict, by (state, terminal), in the order found.
+    /// A GLR parser performs them as well as the one in `action`.
+    pub extra: BTreeMap<(usize, usize), Vec<Action>>,
 }
 
 pub fn build(g: &Grammar) -> Tables {
@@ -81,6 +84,7 @@ pub fn build(g: &Grammar) -> Tables {
     let mut action: Vec<BTreeMap<usize, Action>> = vec![BTreeMap::new(); states.len()];
     let mut goto: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); states.len()];
     let mut conflicts = Vec::new();
+    let mut extra: BTreeMap<(usize, usize), Vec<Action>> = BTreeMap::new();
     // (state, terminal) pairs removed by %nonassoc
     let mut removed: std::collections::HashSet<(usize, usize)> = Default::default();
 
@@ -130,12 +134,16 @@ pub fn build(g: &Grammar) -> Tables {
                                 }
                                 // if pl < tl, keep the shift
                             }
-                            _ => conflicts.push(Conflict { state: s, terminal: t, kind: ConflictKind::ShiftReduce { prod: p } }),
+                            _ => {
+                                conflicts.push(Conflict { state: s, terminal: t, kind: ConflictKind::ShiftReduce { prod: p } });
+                                extra.entry((s, t)).or_default().push(Action::Reduce(p));
+                            }
                         }
                     }
                     Some(Action::Reduce(q)) => {
                         let (chosen, other) = if q < p { (q, p) } else { (p, q) };
                         action[s].insert(t, Action::Reduce(chosen));
+                        extra.entry((s, t)).or_default().push(Action::Reduce(other));
                         conflicts.push(Conflict { state: s, terminal: t, kind: ConflictKind::ReduceReduce { chosen, other } });
                     }
                 }
@@ -143,7 +151,7 @@ pub fn build(g: &Grammar) -> Tables {
         }
     }
     let start_states = (0..g.starts.len()).collect();
-    Tables { states, action, goto, start_states, conflicts }
+    Tables { states, action, goto, start_states, conflicts, extra }
 }
 
 /// LR(0) automaton. State i (< number of start symbols) is the start state of the i-th start symbol.
@@ -390,7 +398,10 @@ fn prod_span(g: &Grammar, p: usize, fallback: Span) -> Span {
 }
 
 /// Turn conflicts into diagnostics. Conflicts in the same state involving the same productions are merged into one.
-pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span) -> Vec<Diagnostic> {
+/// One diagnostic per conflict. With `glr` the conflicts are kept in the table (a GLR parser tries
+/// every action), so all of them are warnings; otherwise shift/reduce conflicts are resolved as
+/// shift (a warning) and reduce/reduce conflicts are errors.
+pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool) -> Vec<Diagnostic> {
     // (state, kind, productions...) -> terminals
     let mut groups: Vec<((usize, bool, usize, usize), Vec<usize>)> = Vec::new();
     for c in &t.conflicts {
@@ -412,7 +423,7 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span) -> Vec<Diag
         path.push(g.terminals[terms[0]].name.clone());
         let complete = |p: usize| g.show_prod(p, Some(g.prods[p].rhs.len()));
         let d = if is_sr {
-            let mut d = Diagnostic::warning(prod_span(g, p1, fallback), format!("shift/reduce conflict on {} (resolved as shift)", toks.join(", ")))
+            let mut d = Diagnostic::warning(prod_span(g, p1, fallback), format!("shift/reduce conflict on {} ({})", toks.join(", "), if glr { "the GLR parser tries both" } else { "resolved as shift" }))
                 .note(format!("reduce: {}", complete(p1)));
             let mut shown = Vec::new();
             for &(p, dot) in &t.states[state].items {
@@ -431,8 +442,9 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span) -> Vec<Diag
             d.note(format!("example: {}", path.join(" ")))
                 .note("declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it")
         } else {
-            Diagnostic::error(prod_span(g, p2, fallback), format!("reduce/reduce conflict on {}", toks.join(", ")))
-                .label(prod_span(g, p1, fallback), "conflicts with this alternative (chosen)")
+            let msg = format!("reduce/reduce conflict on {}", toks.join(", "));
+            let d = if glr { Diagnostic::warning(prod_span(g, p2, fallback), msg + " (the GLR parser tries both)") } else { Diagnostic::error(prod_span(g, p2, fallback), msg) };
+            d.label(prod_span(g, p1, fallback), if glr { "conflicts with this alternative" } else { "conflicts with this alternative (chosen)" })
                 .note(format!("reduce: {}", complete(p1)))
                 .note(format!("reduce: {}", complete(p2)))
                 .note(format!("example: {}", path.join(" ")))

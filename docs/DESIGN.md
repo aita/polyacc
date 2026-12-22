@@ -74,6 +74,8 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language |
 | Rules | `rule expr = \| ... { action }` | The result type is inferred. `%inline rule` also exists |
 | Features | `feature gnu` / `feature std = \| c11 \| c17` | Grammar variants chosen when parsing (§3.7) |
+| Parser kind | `%glr` | Generate a GLR parser (§6.8) |
+| Conflict count | `%expect 2` | The grammar has exactly 2 conflicts (§4.1) |
 
 Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`.
 
@@ -111,7 +113,7 @@ rule expr =
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
-- Attributes go on the lines before a rule, as in Rust, one per attribute: `#[name = "an expression"]` is the rule's name in syntax error messages (§7.4), and `#[when(...)]` makes the rule depend on features (§3.7). An alternative takes `#[when(...)]` right after its `|`. Unknown attributes are errors.
+- Attributes go on the lines before a rule, as in Rust, one per attribute: `#[name = "an expression"]` is the rule's name in syntax error messages (§7.4), and `#[when(...)]` makes the rule depend on features (§3.7). An alternative takes `#[when(...)]` and `#[prefer]` (§6.8) right after its `|`. Unknown attributes are errors.
 - `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
 - The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
 - **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
@@ -224,6 +226,7 @@ rule stmt =
 | Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
 | Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
+| GLR | `%glr` / `%expect` declared twice, `%glr` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `%glr` (warning) |
 | Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
 | Lexing | §3.6 |
 | LALR(1) conflicts | §4.1 |
@@ -235,6 +238,8 @@ rule stmt =
 - **Production precedence** = the alternative's `%prec` > the `%prec` of an inlined alternative > the **rightmost terminal on the right-hand side that has a declared precedence**.
 - Shift/reduce conflicts: resolved by the yacc rules when both sides have a precedence (`%nonassoc` at the same level turns that combination into an error). Unresolvable ones are **warnings** and shift is chosen.
 - Reduce/reduce conflicts are **errors**. The table keeps the **earlier-declared alternative** (reachable rules are expanded in declaration order, so production numbers follow declaration order).
+- **`%expect N`** declares that the grammar has exactly N conflicts (counted as reported, after grouping). With the right count the shift/reduce warnings are silenced; with another count it is an error. Reduce/reduce conflicts stay errors without `%glr`.
+- **With `%glr`** no conflict is resolved arbitrarily: the losing actions are kept in the table (precedence declarations still resolve conflicts first), every conflict is a warning saying that the GLR parser tries both, and the grammar must declare their number with `%expect` (an error otherwise). So a new conflict never slips in unnoticed.
 - Reports group conflicts of the same state and production into one diagnostic, list the items involved and the **shortest symbol sequence reaching the state** (BFS from the start states). Conflicts in productions created by expansion (e.g. `option(...)`) point to the user alternative that uses that symbol.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
 - Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
@@ -484,6 +489,28 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
+### 6.8 GLR parsing
+
+`%glr` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
+
+```rust
+%glr
+%expect 4
+
+rule stmt =
+  | #[prefer] d=decl ";"   { DeclS(d) }     // `T(x);` is a declaration
+  | e=expr ";"             { ExprS(e) }
+```
+
+- **Algorithm.** A graph-structured stack (Tomita): one node per (input position, state), one edge per stack entry, so stacks that reach the same state at the same position are merged. Each token first runs every reduction it allows on every stack (each production on every path of its length; when an edge is added to an existing node, reductions through that edge are run again, which handles empty rules anywhere on the right-hand side), then shifts it on every stack that can. A token no stack can shift is a syntax error.
+- **Late actions.** Reductions are recorded on edges as derivations and actions run only after the whole input is accepted, children first and left to right as in an LR parser. Actions are pure (§3.5), so the values and locations are the same as an LR parser would compute; on input without ambiguities, the result is what the LALR parser would produce if it had chosen right.
+- **Ambiguities.** Two readings of the same symbol over the same input meet on the same edge. Each reading scores the number of productions with `#[prefer]` it contains, at any depth (`#[prefer]` on an `%inline` alternative counts for the alternatives it is expanded into), and the highest score wins. So `#[prefer]` on a declaration statement makes `T(x);` a declaration, and `#[prefer]` on a template-id makes `f<a>(b)` a call of a template wherever the readings meet (at the call, not at the template-id). If several readings share the best score, parsing fails with `ambiguous input: 2 ways to read this as an expression`, located at the input in question. Ambiguities in parts of the input that no complete parse uses do not matter.
+- **Cycles.** With `%glr`, a symbol that can derive itself (`a -> b`, `b -> a`, or `list(option(x))`) is an error: it would have infinitely many readings.
+- **Errors.** The first error stops the parse: there is no error recovery (`error` is rejected with `%glr`), and `try_parse` returns that error with `accepted` false. Action errors are reported once the input has been read. A syntax error is described from the first stack that died on the token: `expected ...` / `unexpected ...` with its category and context (§7.4), but without the missing-token and unclosed-bracket checks; `expected` lists what any of the dead stacks would have taken.
+- **API.** `parse_*` and `try_parse_*` as for LR; there is no checkpoint API (§8), which steps through a single stack.
+- All four runtimes run exactly the same algorithm in the same order, so results, ambiguity reports and errors are identical across languages (`tests/cross/glr.polyacc`).
+- Cost: linear on deterministic input, but every token and reduction is kept until the end, and the number of stacks grows with the ambiguity of the grammar.
+
 ## 7. Error recovery
 
 Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all four languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
@@ -681,7 +708,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery) `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords) and `examples/c11.polyacc` (a large grammar; its inputs use no typedef names).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords) and `examples/c11.polyacc` (a large grammar; its inputs use no typedef names).
   4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
@@ -696,6 +723,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes | |
+| M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 
 ## 12. Open questions
 

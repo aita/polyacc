@@ -1,0 +1,7 @@
+glr_conflicts.polyacc:5:1: error: the grammar has 1 conflict
+  note: a GLR parser keeps them; declare their number with `%expect 1`
+glr_conflicts.polyacc:9:5: warning: shift/reduce conflict on `"+"` (the GLR parser tries both)
+  note: reduce: s -> s "+" s .
+  note: shift:  s -> s . "+" s
+  note: example: s "+" s . "+"
+  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it

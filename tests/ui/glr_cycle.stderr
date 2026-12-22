@@ -1,0 +1,27 @@
+glr_cycle.polyacc:5:1: error: the grammar has 3 conflicts
+  note: a GLR parser keeps them; declare their number with `%expect 3`
+glr_cycle.polyacc:7:6: error: `s` can derive itself
+  note: through `s -> t` and symbols that can be empty
+  note: a GLR parser would find infinitely many readings; change the grammar so that every step reads input
+glr_cycle.polyacc:10:5: error: `list_rev(option(";"))` can derive itself
+  note: through `list_rev(option(";")) -> list_rev(option(";")) option(";")` and symbols that can be empty
+  note: a GLR parser would find infinitely many readings; change the grammar so that every step reads input
+glr_cycle.polyacc:10:5: warning: reduce/reduce conflict on end of input (the GLR parser tries both)
+  10:5: conflicts with this alternative
+  note: reduce: option(";") -> .
+  note: reduce: list(option(";")) -> list_rev(option(";")) .
+  note: example: "x" ";" list_rev(option(";")) . EOF
+glr_cycle.polyacc:10:5: warning: shift/reduce conflict on `";"` (the GLR parser tries both)
+  note: reduce: option(";") -> .
+  note: shift:  option(";") -> . ";"
+  note: example: "x" ";" list_rev(option(";")) . ";"
+  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
+glr_cycle.polyacc:10:13: warning: `xs` is bound but never used
+glr_cycle.polyacc:11:6: error: `t` can derive itself
+  note: through `t -> s` and symbols that can be empty
+  note: a GLR parser would find infinitely many readings; change the grammar so that every step reads input
+glr_cycle.polyacc:12:5: warning: shift/reduce conflict on end of input (the GLR parser tries both)
+  note: reduce: t -> s .
+  note: shift:  s' -> s . EOF
+  note: example: s . EOF
+  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it

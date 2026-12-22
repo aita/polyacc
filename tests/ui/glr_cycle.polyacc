@@ -1,0 +1,12 @@
+// With %glr, a rule that can derive itself would give infinitely many readings
+grammar G
+type T = | A | B(T)
+token "x" ";"
+%glr
+start s
+rule s =
+  | a=t { a }
+  | "x" { A }
+  | "x" ";" xs=list(option(";")) { A }
+rule t =
+  | a=s { B(a) }

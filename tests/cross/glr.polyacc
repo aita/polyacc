@@ -1,0 +1,76 @@
+// glr.polyacc — a GLR parser test: a small language with the C++ declaration/expression
+// ambiguity (`T(x);` declares x, or calls T), resolved with #[prefer]; template arguments
+// (`f<a>(b)` calls a template rather than comparing twice: the reading with more preferred
+// productions wins, even when they are deep inside it); an ambiguous sum left unresolved on
+// purpose (its conflict is declared, and ambiguous inputs are reported); and empty rules at the
+// start and end of right-hand sides.
+
+grammar Glr
+
+type Expr =
+  | Var(string)
+  | Num(int)
+  | Call(Expr, List<Expr>)
+  | Add(Expr, Expr)
+  | Neg(Expr)
+  | Tmpl(string, Expr)
+  | Lt(Expr, Expr)
+  | Gt(Expr, Expr)
+
+type Decl = { ty: string, ptr: bool, name: string, loc: loc }
+
+type Stmt =
+  | DeclS(Decl)
+  | ExprS(Expr)
+  | Block(List<Stmt>)
+  | Labeled(List<string>, Stmt)
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
+token "(" ")" ";" "," "+" "-" "*" "{" "}" ":" "<" ">" "check"
+skip /[ \t\r\n]+/
+
+%glr
+%expect 8
+
+start program
+
+rule program =
+  | ss=list(stmt)                          { ss }
+
+rule stmt =
+  | #[prefer] d=decl ";" semis              { DeclS(d) }
+  | e=expr ";" semis                        { ExprS(e) }
+  | "{" ss=list(stmt) "}"                   { Block(ss) }
+  | ls=labels s=stmt                        { Labeled(ls, s) }
+
+// Extra semicolons: empty at the end of a statement
+rule semis =
+  | list(";")                               { () }
+
+rule labels =
+  | l=IDENT ":"                             { [l] }
+
+// `T x`, `T(x)`, `T *x`, `T(*x)`
+rule decl =
+  | t=IDENT p=ptr x=IDENT                   { Decl { ty: t, ptr: p, name: x, loc: $loc } }
+  | t=IDENT "(" p=ptr x=IDENT ")"           { Decl { ty: t, ptr: p, name: x, loc: $loc } }
+
+rule ptr =
+  |                                         { false }
+  | "*"                                     { true }
+
+#[name = "an expression"]
+rule expr =
+  | x=IDENT                                 { Var(x) }
+  | n=NUM                                   { Num(n) }
+  | f=expr "(" args=separated_list(",", expr) ")"
+                                            { Call(f, args) }
+  | "(" e=expr ")"                          { e }
+  | a=expr "+" b=expr                       { Add(a, b) }
+  | "-" e=expr                              { Neg(e) }
+  | "*" e=expr                              { Neg(Neg(e)) }
+  | #[prefer] f=IDENT "<" a=expr ">"         { Tmpl(f, a) }
+  | a=expr "<" b=expr                       { Lt(a, b) }
+  | a=expr ">" b=expr                       { Gt(a, b) }
+  | "check" n=NUM                           { if n == 0 then error("check failed") else Num(n) }

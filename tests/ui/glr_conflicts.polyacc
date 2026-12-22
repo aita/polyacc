@@ -1,0 +1,9 @@
+// With %glr, conflicts are kept and must be declared with %expect
+grammar G
+type T = | A | B(T, T)
+token "x" "+"
+%glr
+start s
+rule s =
+  | "x" { A }
+  | a=s "+" b=s { B(a, b) }

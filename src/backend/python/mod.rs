@@ -416,6 +416,12 @@ impl<'a> Emitter<'a> {
         let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(&g.terminals[i].name) }).collect();
         self.line(format!("_TERM_NAMES: tuple[str, ...] = ({},)", names.join(", ")));
         self.line("");
+        let prefer: Vec<String> = g.prods.iter().map(|p| if p.prefer { "True".to_string() } else { "False".to_string() }).collect();
+        self.line(format!("_PREFER: tuple[bool, ...] = ({})", tuple_body(&prefer)));
+        self.line("");
+        let ntn: Vec<String> = crate::backend::nonterm_names(self.c, g).iter().map(|x| py_str(x)).collect();
+        self.line(format!("_NT_NAMES: tuple[str, ...] = ({})", tuple_body(&ntn)));
+        self.line("");
         self.line("_PROD_SYMS: tuple[tuple[str, tuple[str, ...]], ...] = (");
         for pr in &g.prods {
             let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
@@ -495,6 +501,16 @@ impl<'a> Emitter<'a> {
         self.line(format!("    ({}),", tuple_body(&ctx)));
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
         self.line(format!("    ({}),", tuple_body(&br)));
+        let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
+            .iter()
+            .map(|((s, k), codes)| {
+                let cs: Vec<String> = codes.iter().map(|c| c.to_string()).collect();
+                format!("({}, {}): ({})", s, k, tuple_body(&cs))
+            })
+            .collect();
+        self.line(format!("    {{{}}},", extra.join(", ")));
+        self.line("    _PREFER,");
+        self.line("    _NT_NAMES,");
         self.line(")");
         self.line("");
     }
@@ -643,6 +659,11 @@ impl<'a> Emitter<'a> {
         let ext_arg = if has_ext { "externs" } else { "None" };
         let multi = !c.features.is_empty();
         let tables = if multi { "_tables(features)" } else { "_TABLES" };
+        let (run, run_recover) = if c.glr { ("_glr_run", "_glr_run_recover") } else { ("_run", "_run_recover") };
+        if c.glr {
+            // The checkpoint API steps through one LR stack; a GLR parser has many
+            all.retain(|n| !matches!(n.as_str(), "Env" | "Element" | "Item" | "Checkpoint" | "InputNeeded" | "Shifting" | "AboutToReduce" | "HandlingError" | "Accepted" | "Rejected"));
+        }
         if multi {
             ext_param.push_str(&format!(", *, features: {} = {}()", self.n.features, self.n.features));
             all.push(self.n.features.clone());
@@ -672,8 +693,9 @@ impl<'a> Emitter<'a> {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError on failure.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, _run({}, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, {}({}, {}, _lex(_LEX, text, {}), {}))",
                     py_str(&ret),
+                    run,
                     tables,
                     state,
                     ext_arg,
@@ -684,8 +706,9 @@ impl<'a> Emitter<'a> {
                 self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, _run_recover({}, {}, _lex(_LEX, text, {}), {}))",
+                    "    return _t.cast({}, {}({}, {}, _lex(_LEX, text, {}), {}))",
                     py_str(&format!("ParseResult[{}]", ret)),
+                    run_recover,
                     tables,
                     state,
                     ext_arg,
@@ -698,14 +721,15 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
-            self.line(format!("    return _t.cast({}, _run({}, {}, tokens, {}))", py_str(&ret), tables, state, ext_arg));
+            self.line(format!("    return _t.cast({}, {}({}, {}, tokens, {}))", py_str(&ret), run, tables, state, ext_arg));
             self.line("");
             self.line("");
             self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors.\"\"\"");
             self.line(format!(
-                "    return _t.cast({}, _run_recover({}, {}, tokens, {}))",
+                "    return _t.cast({}, {}({}, {}, tokens, {}))",
                 py_str(&format!("ParseResult[{}]", ret)),
+                run_recover,
                 tables,
                 state,
                 ext_arg
@@ -713,13 +737,15 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line("");
             all.push(format!("try_parse_{}_tokens", base));
-            self.line(format!("def start_{}({}) -> InputNeeded:", base, ext_param.trim_start_matches(", ")));
-            self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
-            self.line(format!("    return _start({}, {}, {})", tables, state, ext_arg));
-            self.line("");
-            self.line("");
             all.push(format!("parse_{}_tokens", base));
-            all.push(format!("start_{}", base));
+            if !c.glr {
+                self.line(format!("def start_{}({}) -> InputNeeded:", base, ext_param.trim_start_matches(", ")));
+                self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
+                self.line(format!("    return _start({}, {}, {})", tables, state, ext_arg));
+                self.line("");
+                self.line("");
+                all.push(format!("start_{}", base));
+            }
         }
         for (i, d) in c.types.decls.iter().enumerate() {
             if matches!(d.kind, TypeKind::Pending) {

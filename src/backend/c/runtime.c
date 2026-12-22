@@ -396,6 +396,13 @@ typedef struct {
     const uint32_t *goto_base;
     const int32_t *goto_check;
     const int32_t *goto_value;
+    /* GLR (empty unless %glr): actions besides the one in the action table, as triples
+     * (state, terminal, code) sorted by (state, terminal), extra_len of them; #[prefer] of each
+     * production; display name of each nonterminal */
+    const int32_t *extra;
+    size_t extra_len;
+    const bool *prefer;
+    const char *const *nt_names;
 } TyParseTables;
 
 static inline bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
@@ -999,6 +1006,474 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TyPT
             cp = tyP_resume(cp);
         }
     }
+}
+
+/* ---------------- GLR ----------------
+ *
+ * A graph-structured stack; reductions are recorded as derivations and evaluated after the parse,
+ * once ambiguities are resolved. See the Python runtime: every language runs the same algorithm.
+ * Everything lives in the arena; lists keep insertion order. */
+
+typedef struct TyGEdge TyGEdge;
+
+typedef struct TyGDeriv {
+    int prod;
+    int nkids;
+    TyGEdge **kids;
+    TyPPos end;
+    struct TyGDeriv *next;
+} TyGDeriv;
+
+typedef struct TyGNode {
+    int state;
+    TyPPos end;
+    TyGEdge *edges, *last_edge;
+} TyGNode;
+
+struct TyGEdge {
+    TyGNode *to;
+    const TyPToken *leaf;
+    TyGDeriv *derivs, *last_deriv;
+    int nderivs;
+    long score; /* number of #[prefer] productions in the best reading (-1: not computed yet) */
+    bool done;
+    void *value;
+    TyPLoc loc;
+    TyGEdge *next;
+};
+
+/* Growable array of pointers (malloc) */
+typedef struct {
+    void **p;
+    size_t len, cap;
+} TyVec;
+
+static void ty_vec_push(TyVec *v, void *x) {
+    if (v->len == v->cap) {
+        v->cap = v->cap ? v->cap * 2 : 16;
+        v->p = realloc(v->p, v->cap * sizeof *v->p);
+        if (!v->p) abort();
+    }
+    v->p[v->len++] = x;
+}
+
+/* Actions of (state, kind): the main one, then the extra ones. Returns how many (at most 64). */
+static int ty_glr_actions(const TyParseTables *t, int state, int kind, int32_t *out) {
+    int32_t code;
+    if (!ty_action(t, state, kind, &code)) return 0;
+    int n = 0;
+    out[n++] = code;
+    size_t lo = 0, hi = t->extra_len;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        const int32_t *e = t->extra + 3 * mid;
+        if (e[0] < state || (e[0] == state && e[1] < kind)) lo = mid + 1;
+        else hi = mid;
+    }
+    for (size_t k = lo; k < t->extra_len && t->extra[3 * k] == state && t->extra[3 * k + 1] == kind && n < 64; k++) out[n++] = t->extra[3 * k + 2];
+    return n;
+}
+
+typedef struct {
+    TyGNode *pred;
+    TyGEdge **kids;
+} TyGPath;
+
+typedef struct {
+    TyPArena *a;
+    TyGEdge *via;
+    TyGEdge **stack;
+    int size;
+    TyGPath *out;
+    size_t len, cap;
+} TyGWalk;
+
+static void ty_glr_walk(TyGWalk *w, TyGNode *node, int k, bool used) {
+    if (k == 0) {
+        if (w->via && !used) return;
+        if (w->len == w->cap) {
+            w->cap = w->cap ? w->cap * 2 : 8;
+            w->out = realloc(w->out, w->cap * sizeof *w->out);
+            if (!w->out) abort();
+        }
+        TyGEdge **kids = tyP_arena_alloc(w->a, (size_t)(w->size ? w->size : 1) * sizeof *kids);
+        for (int i = 0; i < w->size; i++) kids[i] = w->stack[w->size - 1 - i];
+        w->out[w->len++] = (TyGPath){node, kids};
+        return;
+    }
+    for (TyGEdge *e = node->edges; e; e = e->next) {
+        w->stack[w->size - k] = e;
+        ty_glr_walk(w, e->to, k - 1, used || e == w->via);
+    }
+}
+
+static TyGEdge *ty_glr_edge(TyPArena *a, TyGNode *m, TyGNode *to, const TyPToken *leaf, TyGDeriv *d) {
+    TyGEdge *e = tyP_arena_alloc(a, sizeof *e);
+    e->to = to;
+    e->leaf = leaf;
+    e->derivs = e->last_deriv = d;
+    e->nderivs = d ? 1 : 0;
+    e->score = -1;
+    if (m->last_edge) m->last_edge->next = e;
+    else m->edges = e;
+    m->last_edge = e;
+    return e;
+}
+
+static bool ty_same_deriv(const TyGDeriv *x, const TyGDeriv *y) {
+    if (x->prod != y->prod || x->nkids != y->nkids || x->end.offset != y->end.offset) return false;
+    for (int i = 0; i < x->nkids; i++)
+        if (x->kids[i] != y->kids[i]) return false;
+    return true;
+}
+
+typedef struct {
+    TyGNode *n;
+    int prod;
+    TyGEdge *via;
+} TyGItem;
+
+static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, TyVec *frontier, const TyPToken *tok) {
+    int32_t acts[64];
+    int kind = tok->kind;
+    TyVec dead = {0};
+    for (size_t i = 0; i < frontier->len; i++) {
+        TyGNode *n = frontier->p[i];
+        if (ty_glr_actions(t, n->state, kind, acts) == 0) ty_vec_push(&dead, n);
+    }
+    TyVec *d = dead.len ? &dead : frontier;
+    int s = ((TyGNode *)d->p[0])->state;
+    const char *found = kind == 0 ? "end of input" : t->term_names[kind];
+    /* Union of the terminals the dead states accept, in terminal order */
+    int max = 0;
+    for (size_t i = 0; i < d->len; i++) {
+        int st = ((TyGNode *)d->p[i])->state;
+        for (uint32_t j = t->action_off[st]; j < t->action_off[st + 1]; j++)
+            if (t->action_data[2 * j] > max) max = t->action_data[2 * j];
+    }
+    bool *seen = tyP_arena_alloc(a, (size_t)max + 1);
+    size_t count = 0;
+    for (size_t i = 0; i < d->len; i++) {
+        int st = ((TyGNode *)d->p[i])->state;
+        for (uint32_t j = t->action_off[st]; j < t->action_off[st + 1]; j++) {
+            int k = t->action_data[2 * j];
+            if (k != 1 && !seen[k]) {
+                seen[k] = true;
+                count++;
+            }
+        }
+    }
+    const char **items = tyP_arena_alloc(a, (count ? count : 1) * sizeof *items);
+    size_t c = 0;
+    for (int k = 0; k <= max; k++)
+        if (seen[k]) items[c++] = t->term_names[k];
+    TyBuf b = {a, NULL, 0, 0};
+    if (t->err_desc[s][0]) {
+        ty_buf_str(&b, "expected ");
+        ty_buf_str(&b, t->err_desc[s]);
+        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, ", found ");
+        ty_buf_str(&b, found);
+    } else {
+        ty_buf_str(&b, "unexpected ");
+        ty_buf_str(&b, found);
+        ty_buf_str(&b, t->err_ctx[s]);
+    }
+    free(dead.p);
+    TyPSyntaxError *e = tyP_arena_alloc(a, sizeof *e);
+    *e = (TyPSyntaxError){tok->loc, ty_buf_done(&b), {count, items}, found};
+    return e;
+}
+
+static TyPPos ty_glr_span_end(const TyGEdge *e, bool last) {
+    for (;;) {
+        if (e->leaf) return last ? e->leaf->loc.end : e->leaf->loc.start;
+        const TyGDeriv *d = e->derivs;
+        if (d->nkids == 0) return d->end;
+        e = last ? d->kids[d->nkids - 1] : d->kids[0];
+    }
+}
+
+static long ty_glr_deriv_score(const TyParseTables *t, const TyGDeriv *d) {
+    long s = t->prefer[d->prod] ? 1 : 0;
+    for (int k = 0; k < d->nkids; k++) s += d->kids[k]->score;
+    return s;
+}
+
+/* Score every edge below root: the most #[prefer] productions any of its readings contains.
+ * The stack holds edges; a tagged pointer (low bit set) marks an edge whose children are done. */
+static void ty_glr_scores(const TyParseTables *t, TyGEdge *root) {
+    TyVec stack = {0};
+    ty_vec_push(&stack, root);
+    while (stack.len) {
+        uintptr_t top = (uintptr_t)stack.p[--stack.len];
+        TyGEdge *e = (TyGEdge *)(top & ~(uintptr_t)1);
+        if (e->score >= 0) continue;
+        if (e->leaf) {
+            e->score = 0;
+            continue;
+        }
+        if (!(top & 1)) {
+            ty_vec_push(&stack, (void *)((uintptr_t)e | 1));
+            for (TyGDeriv *d = e->derivs; d; d = d->next)
+                for (int k = 0; k < d->nkids; k++)
+                    if (d->kids[k]->score < 0) ty_vec_push(&stack, d->kids[k]);
+            continue;
+        }
+        long best = -1;
+        for (TyGDeriv *d = e->derivs; d; d = d->next) {
+            long s = ty_glr_deriv_score(t, d);
+            if (s > best) best = s;
+        }
+        e->score = best;
+    }
+    free(stack.p);
+}
+
+static TyGDeriv *ty_glr_choose(const TyParseTables *t, TyPArena *a, TyGEdge *e, TyPSyntaxError **err) {
+    if (e->nderivs == 1) return e->derivs;
+    int cands = 0;
+    TyGDeriv *pick = NULL;
+    for (TyGDeriv *d = e->derivs; d; d = d->next)
+        if (ty_glr_deriv_score(t, d) == e->score) {
+            cands++;
+            if (!pick) pick = d;
+        }
+    if (cands == 1) return pick;
+    TyBuf b = {a, NULL, 0, 0};
+    ty_buf_str(&b, "ambiguous input: ");
+    ty_buf_str(&b, ty_fmt_size(a, (size_t)cands));
+    ty_buf_str(&b, " ways to read this as ");
+    ty_buf_str(&b, t->nt_names[t->prods[e->derivs->prod].lhs]);
+    TyPSyntaxError *x = tyP_arena_alloc(a, sizeof *x);
+    *x = (TyPSyntaxError){{ty_glr_span_end(e, false), ty_glr_span_end(e, true)}, ty_buf_done(&b), {0, NULL}, ""};
+    *err = x;
+    return NULL;
+}
+
+static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, TyPSyntaxError **err) {
+    ty_glr_scores(t, root);
+    TyVec stack = {0};
+    ty_vec_push(&stack, root);
+    void *vals[64];
+    TyPLoc locs[64];
+    while (stack.len) {
+        TyGEdge *e = stack.p[stack.len - 1];
+        if (e->done) {
+            stack.len--;
+            continue;
+        }
+        if (e->leaf) {
+            e->value = e->leaf->value;
+            e->loc = e->leaf->loc;
+            e->done = true;
+            stack.len--;
+            continue;
+        }
+        TyGDeriv *d = ty_glr_choose(t, a, e, err);
+        if (!d) {
+            free(stack.p);
+            return NULL;
+        }
+        bool pushed = false;
+        for (int k = d->nkids - 1; k >= 0; k--)
+            if (!d->kids[k]->done) {
+                ty_vec_push(&stack, d->kids[k]);
+                pushed = true;
+            }
+        if (pushed) continue;
+        void **v = d->nkids <= 64 ? vals : tyP_arena_alloc(a, (size_t)d->nkids * sizeof *v);
+        TyPLoc *l = d->nkids <= 64 ? locs : tyP_arena_alloc(a, (size_t)d->nkids * sizeof *l);
+        for (int k = 0; k < d->nkids; k++) {
+            v[k] = d->kids[k]->value;
+            l[k] = d->kids[k]->loc;
+        }
+        TyPLoc loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
+        TyCtx cx = {a, x, NULL, loc};
+        void *out = NULL;
+        if (!t->prods[d->prod].fn(&cx, v, l, loc, &out)) {
+            TyPSyntaxError *ex = tyP_arena_alloc(a, sizeof *ex);
+            *ex = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ""};
+            *err = ex;
+            free(stack.p);
+            return NULL;
+        }
+        e->value = out;
+        e->loc = loc;
+        e->done = true;
+        stack.len--;
+    }
+    free(stack.p);
+    return root->value;
+}
+
+/* Parse with the GLR parser. On an error or unresolved ambiguity returns NULL with *err set. */
+static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPSyntaxError **err) {
+    int32_t acts[64], acts2[64];
+    TyVec frontier = {0}, next = {0};
+    TyGNode *start = tyP_arena_alloc(a, sizeof *start);
+    start->state = state;
+    start->end = (TyPPos){0, 1, 1};
+    ty_vec_push(&frontier, start);
+    TyPPos end = start->end;
+    TyGItem *queue = NULL;
+    size_t qcap = 0;
+    TyGWalk w = {a, NULL, NULL, 0, NULL, 0, 0};
+    void *result = NULL;
+    for (size_t i = 0;; i++) {
+        const TyPToken *tok = &tokens.items[i < tokens.len ? i : tokens.len - 1];
+        int kind = tok->kind;
+        if (kind == 1) {
+            *err = ty_token_error(a, tok);
+            goto done;
+        }
+        size_t qlen = 0;
+#define TY_QPUSH(N, P, V)                                         \
+    do {                                                          \
+        if (qlen == qcap) {                                       \
+            qcap = qcap ? qcap * 2 : 64;                          \
+            queue = realloc(queue, qcap * sizeof *queue);         \
+            if (!queue) abort();                                  \
+        }                                                         \
+        queue[qlen++] = (TyGItem){(N), (P), (V)};                 \
+    } while (0)
+        for (size_t f = 0; f < frontier.len; f++) {
+            TyGNode *n = frontier.p[f];
+            int na = ty_glr_actions(t, n->state, kind, acts);
+            for (int k = 0; k < na; k++)
+                if (acts[k] <= -2) TY_QPUSH(n, -acts[k] - 2, NULL);
+        }
+        for (size_t qi = 0; qi < qlen; qi++) {
+            TyGItem it = queue[qi];
+            const TyProd *p = &t->prods[it.prod];
+            TyGEdge *stackbuf[64];
+            w.via = it.via;
+            w.stack = p->n <= 64 ? stackbuf : tyP_arena_alloc(a, (size_t)p->n * sizeof *w.stack);
+            w.size = p->n;
+            w.len = 0;
+            ty_glr_walk(&w, it.n, p->n, false);
+            for (size_t pi = 0; pi < w.len; pi++) {
+                TyGNode *pred = w.out[pi].pred;
+                int s2 = ty_goto(t, pred->state, p->lhs);
+                TyGDeriv *d = tyP_arena_alloc(a, sizeof *d);
+                *d = (TyGDeriv){it.prod, p->n, w.out[pi].kids, pred->end, NULL};
+                TyGNode *m = NULL;
+                for (size_t f = 0; f < frontier.len; f++)
+                    if (((TyGNode *)frontier.p[f])->state == s2) {
+                        m = frontier.p[f];
+                        break;
+                    }
+                if (!m) {
+                    m = tyP_arena_alloc(a, sizeof *m);
+                    m->state = s2;
+                    m->end = end;
+                    ty_glr_edge(a, m, pred, NULL, d);
+                    ty_vec_push(&frontier, m);
+                    int na = ty_glr_actions(t, s2, kind, acts);
+                    for (int k = 0; k < na; k++)
+                        if (acts[k] <= -2) TY_QPUSH(m, -acts[k] - 2, NULL);
+                    continue;
+                }
+                TyGEdge *old = NULL;
+                for (TyGEdge *e = m->edges; e; e = e->next)
+                    if (e->to == pred) {
+                        old = e;
+                        break;
+                    }
+                if (old) {
+                    /* Another reading of the same symbol over the same input */
+                    bool dup = false;
+                    for (TyGDeriv *o = old->derivs; o; o = o->next)
+                        if (ty_same_deriv(o, d)) dup = true;
+                    if (!dup) {
+                        old->last_deriv->next = d;
+                        old->last_deriv = d;
+                        old->nderivs++;
+                    }
+                    continue;
+                }
+                TyGEdge *e = ty_glr_edge(a, m, pred, NULL, d);
+                /* Paths through the new edge may allow reductions already done elsewhere */
+                for (size_t f = 0; f < frontier.len; f++) {
+                    TyGNode *xn = frontier.p[f];
+                    int na = ty_glr_actions(t, xn->state, kind, acts);
+                    for (int k = 0; k < na; k++)
+                        if (acts[k] <= -2 && t->prods[-acts[k] - 2].n > 0) TY_QPUSH(xn, -acts[k] - 2, e);
+                }
+            }
+        }
+#undef TY_QPUSH
+        if (kind == 0) {
+            for (size_t f = 0; f < frontier.len; f++) {
+                TyGNode *n = frontier.p[f];
+                int na = ty_glr_actions(t, n->state, 0, acts);
+                for (int k = 0; k < na; k++)
+                    if (acts[k] == -1) {
+                        result = ty_glr_eval(t, a, x, n->edges, err);
+                        goto done;
+                    }
+            }
+        }
+        next.len = 0;
+        for (size_t f = 0; f < frontier.len; f++) {
+            TyGNode *n = frontier.p[f];
+            int na = ty_glr_actions(t, n->state, kind, acts2);
+            for (int k = 0; k < na; k++) {
+                if (acts2[k] < 0) continue;
+                TyGNode *m = NULL;
+                for (size_t j = 0; j < next.len; j++)
+                    if (((TyGNode *)next.p[j])->state == acts2[k]) {
+                        m = next.p[j];
+                        break;
+                    }
+                if (!m) {
+                    m = tyP_arena_alloc(a, sizeof *m);
+                    m->state = acts2[k];
+                    m->end = tok->loc.end;
+                    ty_vec_push(&next, m);
+                }
+                ty_glr_edge(a, m, n, tok, NULL);
+            }
+        }
+        if (next.len == 0) {
+            *err = ty_glr_syntax_error(t, a, &frontier, tok);
+            goto done;
+        }
+        TyVec tmp = frontier;
+        frontier = next;
+        next = tmp;
+        end = tok->loc.end;
+    }
+done:
+    free(frontier.p);
+    free(next.p);
+    free(queue);
+    free(w.out);
+    return result;
+}
+
+/* Parse with the GLR parser: stop at the first error or unresolved ambiguity. */
+static void *ty_glr_run(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPSyntaxError **err) {
+    *err = NULL;
+    void *v = ty_glr_parse(t, state, a, tokens, x, err);
+    return *err ? NULL : v;
+}
+
+/* The GLR parser does not recover from errors: the result holds the first error. */
+static void *ty_glr_run_recover(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPErrors *errors,
+                                bool *accepted) {
+    TyPSyntaxError *err = NULL;
+    void *v = ty_glr_parse(t, state, a, tokens, x, &err);
+    TyPSyntaxError **items = tyP_arena_alloc(a, sizeof *items);
+    if (err) {
+        items[0] = err;
+        *errors = (TyPErrors){1, items};
+        *accepted = false;
+        return NULL;
+    }
+    *errors = (TyPErrors){0, items};
+    *accepted = true;
+    return v;
 }
 
 /* ---------------- Actions for EBNF expansions ---------------- */
