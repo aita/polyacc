@@ -422,6 +422,12 @@ impl<'a> Emitter<'a> {
         let ntn: Vec<String> = crate::backend::nonterm_names(self.c, g).iter().map(|x| py_str(x)).collect();
         self.line(format!("_NT_NAMES: tuple[str, ...] = ({})", tuple_body(&ntn)));
         self.line("");
+        let (terms, nts) = crate::backend::repair_tables(self.c, g);
+        let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
+        self.line(format!("_REPAIR_TERMS: tuple[int, ...] = ({})", tuple_body(&terms)));
+        let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
+        self.line(format!("_REPAIR_NTS: tuple[tuple[int, int], ...] = ({})", tuple_body(&nts)));
+        self.line("");
         self.line("_PROD_SYMS: tuple[tuple[str, tuple[str, ...]], ...] = (");
         for pr in &g.prods {
             let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
@@ -518,6 +524,8 @@ impl<'a> Emitter<'a> {
         self.line(format!("    {{{}}},", extra.join(", ")));
         self.line("    _PREFER,");
         self.line("    _NT_NAMES,");
+        self.line("    _REPAIR_TERMS,");
+        self.line("    _REPAIR_NTS,");
         self.line(")");
         self.line("");
     }

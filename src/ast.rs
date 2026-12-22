@@ -25,6 +25,10 @@ pub enum Decl {
     Glr(Span),
     /// `%expect N`: the grammar has exactly N conflicts
     Expect(i64, Span),
+    /// `%repair`: repair syntax errors by inserting and deleting tokens (§7.3)
+    Repair(Span),
+    /// `%missing SYM = { expr }`: the value of a symbol inserted by a repair
+    Missing(Symbol, Expr, Span),
 }
 
 // ---------- Types ----------

@@ -846,6 +846,23 @@ fn cross_params() {
 }
 
 #[test]
+fn cross_repair() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/repair.polyacc",
+        starts: &[("prog", "Prog")],
+        vocab: &["let", "print", "x", "f", "1", "=", ";", ",", "(", ")", "{", "}", "+", "*"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_mini() {
     if !available() {
         return;

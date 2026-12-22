@@ -590,6 +590,11 @@ impl<'a> Emitter<'a> {
         self.line(format!("    extra: &[{}],", extra.join(", ")));
         self.line("    prefer: TY_PREFER,");
         self.line("    nt_names: TY_NT_NAMES,");
+        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
+        let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
+        self.line(format!("    repair_terms: &[{}],", terms.join(", ")));
+        let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
+        self.line(format!("    repair_nts: &[{}],", nts.join(", ")));
         self.line("};");
         self.line("");
     }

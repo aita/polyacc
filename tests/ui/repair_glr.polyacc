@@ -1,0 +1,17 @@
+// %repair with %glr
+grammar RepairGlr
+
+token NUM(int) = /[0-9]+/
+token "+"
+
+%missing NUM = { 0 }
+
+start e
+
+rule e =
+  | a=e "+" b=e { a }
+  | n=NUM       { n }
+
+%glr
+%expect 1
+%repair

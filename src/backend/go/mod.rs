@@ -671,6 +671,13 @@ impl<'a> Emitter<'a> {
         self.line(format!("\textra: map[[2]int][]int{{{}}},", extra.join(", ")));
         self.line("\tprefer: tyPrefer,");
         self.line("\tntNames: tyNtNames,");
+        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
+        if !terms.is_empty() {
+            let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
+            self.line(format!("\trepairTerms: []int{{{}}},", terms.join(", ")));
+            let nts: Vec<String> = nts.iter().map(|(n, p)| format!("{{{}, {}}}", n, p)).collect();
+            self.line(format!("\trepairNts: [][2]int{{{}}},", nts.join(", ")));
+        }
         self.line("}");
         self.line("");
     }

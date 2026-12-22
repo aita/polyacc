@@ -339,6 +339,11 @@ struct TyParseTables {
     extra: &'static [((usize, usize), &'static [i32])],
     prefer: &'static [bool],
     nt_names: &'static [&'static str],
+    // %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+    // is inserted without a value, else the production computing its value (%missing); and the
+    // nonterminals a repair may insert, with the production computing their value
+    repair_terms: &'static [i32],
+    repair_nts: &'static [(usize, usize)],
 }
 
 impl TyParseTables {
@@ -878,18 +883,242 @@ fn ty_run_recover(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x
         TyFastEnd::Stopped(cp, Some(tok)) => cp.offer(tok),
         TyFastEnd::Stopped(cp, None) => cp,
     };
+    let mut next = move || {
+        let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        last = Some(tok.clone());
+        tok
+    };
+    // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+    let mut pending: std::collections::VecDeque<TyInsert> = Default::default();
+    let mut buf: std::collections::VecDeque<Token> = Default::default();
     loop {
         cp = match &cp {
-            Checkpoint::InputNeeded(_) => {
-                let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
-                last = Some(tok.clone());
-                cp.offer(tok)
+            Checkpoint::InputNeeded(env) => match pending.pop_front() {
+                Some(TyInsert { nt: Some(nt), tok }) => {
+                    let mut e = env.clone();
+                    e.top = Rc::new(TyFrame { state: t.goto(e.top.state, nt), value: tok.value, loc: tok.loc, below: Some(env.top.clone()) });
+                    Checkpoint::InputNeeded(e)
+                }
+                Some(TyInsert { nt: None, tok }) => cp.offer(tok),
+                None => {
+                    let tok = match buf.pop_front() {
+                        Some(tok) => tok,
+                        None => next(),
+                    };
+                    cp.offer(tok)
+                }
+            },
+            Checkpoint::HandlingError(h) if !t.repair_terms.is_empty() && h.pop == 0 && !h.consume && pending.is_empty() => {
+                match ty_try_repair(h, &mut pending, &mut buf, &mut next) {
+                    Some(r) => r,
+                    None => cp.resume(),
+                }
             }
             Checkpoint::Accepted { value, errors } => return (Some(value.clone()), errors.clone(), true),
             Checkpoint::Rejected { errors, .. } => return (None, errors.clone(), false),
             _ => cp.resume(),
         }
     }
+}
+
+// ---------------- Repairs (%repair) ----------------
+//
+// The same search as the Python runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
+// depth-first (nonterminals with %missing first, then terminals), checked on the next
+// TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps.
+
+const TY_REPAIR_COST: usize = 3;
+const TY_REPAIR_CHECK: usize = 3;
+const TY_REPAIR_BUDGET: i64 = 4000;
+
+/// A symbol a repair inserts: a terminal (nt = None) or a nonterminal with its value (in tok).
+struct TyInsert {
+    nt: Option<usize>,
+    tok: Token,
+}
+
+/// A stack of states only, for the search
+struct TyRFrame {
+    state: usize,
+    below: Option<Rc<TyRFrame>>,
+}
+
+/// Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error.
+fn ty_repair_step(t: &TyParseTables, mut top: Rc<TyRFrame>, kind: usize) -> (u8, Rc<TyRFrame>) {
+    loop {
+        let code = match t.action(top.state, kind) {
+            None => return (2, top),
+            Some(c) => c,
+        };
+        if code == -1 {
+            return (1, top);
+        }
+        if code >= 0 {
+            return (0, Rc::new(TyRFrame { state: code as usize, below: Some(top) }));
+        }
+        let (lhs, n, _) = t.prods[(-code - 2) as usize];
+        let mut f = top.clone();
+        for _ in 0..n {
+            f = f.below.clone().unwrap();
+        }
+        top = Rc::new(TyRFrame { state: t.goto(f.state, lhs), below: Some(f) });
+    }
+}
+
+fn ty_goto_opt(t: &TyParseTables, state: usize, nt: usize) -> Option<usize> {
+    let row = t.goto[state];
+    row.binary_search_by_key(&nt, |&(k, _)| k).ok().map(|i| row[i].1)
+}
+
+struct TyRepairSearch<'t> {
+    t: &'t TyParseTables,
+    toks: &'t [Token],
+    cands: Vec<i64>,
+    budget: i64,
+}
+
+impl TyRepairSearch<'_> {
+    fn check(&mut self, mut fr: Rc<TyRFrame>, d: usize) -> bool {
+        let end = (d + TY_REPAIR_CHECK).min(self.toks.len());
+        for i in d..end {
+            self.budget -= 1;
+            let (st, nf) = ty_repair_step(self.t, fr, self.toks[i].kind);
+            fr = nf;
+            if st == 2 {
+                return false;
+            }
+            if st == 1 {
+                return true;
+            }
+        }
+        true
+    }
+
+    fn dfs(&mut self, fr: Rc<TyRFrame>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
+        if n == 0 {
+            return self.check(fr, d);
+        }
+        for ci in 0..self.cands.len() {
+            if self.budget <= 0 {
+                return false;
+            }
+            self.budget -= 1;
+            let c = self.cands[ci];
+            let nf = if c >= 0 {
+                let (st, nf) = ty_repair_step(self.t, fr.clone(), c as usize);
+                if st != 0 {
+                    continue;
+                }
+                nf
+            } else {
+                match ty_goto_opt(self.t, fr.state, (-c - 1) as usize) {
+                    None => continue,
+                    Some(to) => Rc::new(TyRFrame { state: to, below: Some(fr.clone()) }),
+                }
+            };
+            seq.push(c);
+            if self.dfs(nf, n - 1, seq, d) {
+                return true;
+            }
+            seq.pop();
+        }
+        false
+    }
+}
+
+/// The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1).
+fn ty_repair_search(t: &TyParseTables, top: Rc<TyRFrame>, toks: &[Token]) -> Option<(usize, Vec<i64>)> {
+    let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
+    cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
+    let mut s = TyRepairSearch { t, toks, cands, budget: TY_REPAIR_BUDGET };
+    for cost in 1..=TY_REPAIR_COST {
+        for d in 0..=cost {
+            if d > 0 && (d >= toks.len() || toks[d - 1].kind == 0) {
+                break;
+            }
+            let mut seq = Vec::new();
+            if s.dfs(top.clone(), cost - d, &mut seq, d) {
+                return Some((d, seq));
+            }
+            if s.budget <= 0 {
+                return None;
+            }
+        }
+    }
+    None
+}
+
+/// Repair the error of h if possible (see _try_repair in the Python runtime).
+fn ty_try_repair<'a>(
+    h: &HandlingError<'a>,
+    pending: &mut std::collections::VecDeque<TyInsert>,
+    buf: &mut std::collections::VecDeque<Token>,
+    next: &mut dyn FnMut() -> Token,
+) -> Option<Checkpoint<'a>> {
+    let e = &h.env;
+    let t = e.tables;
+    let la = e.lookahead.clone().unwrap();
+    let mut toks = vec![la.clone()];
+    while toks.len() < TY_REPAIR_COST + TY_REPAIR_CHECK && toks.last().unwrap().kind != 0 {
+        let k = toks.len() - 1;
+        if k == buf.len() {
+            buf.push_back(next());
+        }
+        if buf[k].kind == 1 {
+            break;
+        }
+        toks.push(buf[k].clone());
+    }
+    // The stack's states
+    let mut states = Vec::new();
+    let mut f = Some(e.top.clone());
+    while let Some(fr) = f {
+        states.push(fr.state);
+        f = fr.below.clone();
+    }
+    let mut top: Option<Rc<TyRFrame>> = None;
+    for &s in states.iter().rev() {
+        top = Some(Rc::new(TyRFrame { state: s, below: top }));
+    }
+    let (d, seq) = ty_repair_search(t, top.unwrap(), &toks)?;
+    let at = toks[d].loc.start;
+    let loc = Loc { start: at, end: at };
+    let mut inserted = Vec::new();
+    for &c in &seq {
+        if c >= 0 {
+            let code = t.repair_terms[c as usize];
+            let value = if code == -2 { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.externs).ok()? };
+            inserted.push(TyInsert { nt: None, tok: Token { kind: c as usize, value, loc, text: String::new() } });
+        } else {
+            let nt = (-c - 1) as usize;
+            let p = t.repair_nts.iter().find(|x| x.0 == nt).unwrap().1;
+            let value = (t.prods[p].2)(&[], &[], loc, e.externs).ok()?;
+            inserted.push(TyInsert { nt: Some(nt), tok: Token { kind: 0, value, loc, text: String::new() } });
+        }
+    }
+    let names: Vec<&str> = seq.iter().map(|&c| if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] }).collect();
+    let deleted: Vec<&str> = toks[..d].iter().map(|tok| if tok.kind == 0 { "end of input" } else { t.term_names[tok.kind] }).collect();
+    let how = if deleted.is_empty() {
+        format!("inserting {}", names.join(" "))
+    } else if names.is_empty() {
+        format!("deleting {}", deleted.join(" "))
+    } else {
+        format!("replacing {} with {}", deleted.join(" "), names.join(" "))
+    };
+    let mut c = e.clone();
+    if let Some(err) = &h.error {
+        let mut info = err.clone();
+        info.message = format!("{} (repaired by {})", info.message, how);
+        c.errors = Some(Rc::new(TyErrList { info, rest: c.errors.clone() }));
+    }
+    if d > 0 {
+        buf.drain(..d - 1);
+    } else {
+        buf.push_front(la);
+    }
+    pending.extend(inserted);
+    c.lookahead = None;
+    Some(Checkpoint::InputNeeded(c))
 }
 
 // ---------------- GLR ----------------

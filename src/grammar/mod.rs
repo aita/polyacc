@@ -133,6 +133,9 @@ pub struct Grammar {
     pub starts: Vec<(usize, usize)>,
     /// Productions of each nonterminal
     pub prods_of: Vec<Vec<usize>>,
+    /// With `%repair`: the symbols a repair may insert that need a value (`%missing`), with the
+    /// production whose action computes it. Those productions are unreachable, so in no state.
+    pub missing: Vec<(GSym, usize)>,
 }
 
 impl Grammar {
@@ -302,7 +305,7 @@ pub fn variants(c: &Checked, g: &Grammar) -> Result<Variants, Vec<crate::diag::D
 pub fn build(c: &Checked) -> Grammar {
     let mut b = Builder {
         c,
-        g: Grammar { terminals: vec![], nonterms: vec![], prods: vec![], starts: vec![], prods_of: vec![] },
+        g: Grammar { terminals: vec![], nonterms: vec![], prods: vec![], starts: vec![], prods_of: vec![], missing: vec![] },
         rule_nt: HashMap::new(),
         macro_nt: HashMap::new(),
         builder_nt: HashMap::new(),
@@ -340,6 +343,24 @@ pub fn build(c: &Checked) -> Grammar {
     for r in order {
         if !c.rules[r].inline {
             b.expand_rule(r);
+        }
+    }
+    // `%missing` values: the hidden rules' empty productions, after all the others
+    if c.repair {
+        for m in &c.missing {
+            let target = match m.target {
+                Sym::Token(k) => GSym::T(k + 2),
+                Sym::Rule(r) => match b.rule_nt.get(&r) {
+                    Some(&n) => GSym::N(n),
+                    // Not in the grammar, so never inserted
+                    None => continue,
+                },
+                _ => continue,
+            };
+            b.rule_nonterm(m.rule);
+            let p = b.g.prods.len();
+            b.expand_rule(m.rule);
+            b.g.missing.push((target, p));
         }
     }
     // Keep production numbering stable: augmented rules first, then creation order

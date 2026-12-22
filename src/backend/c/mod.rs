@@ -1115,6 +1115,13 @@ impl<'a> Emitter<'a> {
         }
         let n_extra = triples.len();
         self.table("int32_t", &nm("ty_extra"), &triples);
+        let (rterms, rnts) = crate::backend::repair_tables(self.c, g);
+        let n_rterms = rterms.len();
+        let n_rnts = rnts.len();
+        let rterms: Vec<String> = rterms.iter().map(|x| x.to_string()).collect();
+        let rnts: Vec<String> = rnts.iter().map(|(n, p)| format!("{}, {}", n, p)).collect();
+        self.table("int32_t", &nm("ty_repair_terms"), &rterms);
+        self.table("int32_t", &nm("ty_repair_nts"), &rnts);
         self.line(format!("static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
             nm("ty_action_data"),
@@ -1143,6 +1150,10 @@ impl<'a> Emitter<'a> {
             n_extra.to_string(),
             "ty_prefer".into(),
             "ty_nt_names".into(),
+            nm("ty_repair_terms"),
+            n_rterms.to_string(),
+            nm("ty_repair_nts"),
+            n_rnts.to_string(),
         ] {
             self.line(format!("    {},", f));
         }

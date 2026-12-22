@@ -1,0 +1,9 @@
+repair_errors.polyacc:14:1: error: `%repair` is declared twice
+repair_errors.polyacc:15:18: error: type mismatch: expected `int`, found `string`
+repair_errors.polyacc:16:10: warning: token `";"` carries no value, so it needs no `%missing`
+  note: a repair inserts tokens without a value as they are
+repair_errors.polyacc:18:1: error: `%missing e` is declared twice
+  17:1: first declared here
+repair_errors.polyacc:19:10: error: unknown rule `nothing`
+repair_errors.polyacc:20:10: error: `%inline` rule `atom` cannot be inserted by a repair
+repair_errors.polyacc:25:13: warning: `b` is bound but never used

@@ -1,0 +1,46 @@
+// Repairs (%repair): missing and extra tokens are fixed by inserting and deleting tokens; values
+// of inserted symbols come from %missing. What no repair fixes falls back to the error symbol.
+grammar Repair
+
+type Stmt =
+  | Let(string, Expr)
+  | Print(List<Expr>)
+  | Block(List<Stmt>)
+  | Bad(string)
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Bin(string, Expr, Expr)
+  | Call(string, List<Expr>)
+  | Missing
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z]+/
+token "let" "print" "=" ";" "," "(" ")" "{" "}" "+" "*"
+skip /[ \t\n]+/
+
+%left "+"
+%left "*"
+
+%repair
+%missing IDENT = { "_" }
+%missing expr  = { Missing }
+
+start prog
+
+rule prog = | ss=list(stmt) { ss }
+
+rule stmt =
+  | "let" x=IDENT "=" e=expr ";"                         { Let(x, e) }
+  | "print" es=separated_nonempty_list(",", expr) ";"    { Print(es) }
+  | "{" ss=list(stmt) "}"                                { Block(ss) }
+  | e=error ";"                                          { Bad(e.message) }
+
+rule expr =
+  | a=expr "+" b=expr                                    { Bin("+", a, b) }
+  | a=expr "*" b=expr                                    { Bin("*", a, b) }
+  | n=NUM                                                { Num(n) }
+  | x=IDENT                                              { Var(x) }
+  | f=IDENT "(" xs=separated_list(",", expr) ")"         { Call(f, xs) }
+  | "(" e=expr ")"                                       { e }

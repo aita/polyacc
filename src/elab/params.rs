@@ -94,7 +94,8 @@ fn depth(s: &Symbol) -> usize {
     }
 }
 
-fn show(s: &Symbol) -> String {
+/// A symbol as written, e.g. `pair(expr, ",")`
+pub fn show(s: &Symbol) -> String {
     match &s.kind {
         SymbolKind::Terminal(n) | SymbolKind::Nonterminal(n) => n.clone(),
         SymbolKind::Literal(l) => format!("{:?}", l),

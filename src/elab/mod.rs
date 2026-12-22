@@ -153,6 +153,14 @@ pub struct AltInfo {
     pub span: Span,
 }
 
+/// `%missing SYM = { e }`: the value of `target` when a repair inserts it, computed by the action
+/// of the hidden rule `rule` (named `%missing SYM`, with one empty alternative)
+#[derive(Debug, Clone)]
+pub struct MissingInfo {
+    pub target: Sym,
+    pub rule: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct RuleInfo {
     pub name: String,
@@ -199,6 +207,10 @@ pub struct Checked {
     pub expect: Option<(usize, Span)>,
     /// Where `%glr` is, if anywhere
     pub glr_span: Option<Span>,
+    /// `%repair`: the recovering parsers try repairs by inserting and deleting tokens first
+    pub repair: bool,
+    /// `%missing` declarations: the values of symbols a repair may insert
+    pub missing: Vec<MissingInfo>,
     /// One lexer per distinct set of tokens and skips that exist in some configuration; empty if
     /// there are no lexical patterns (an external lexer is used)
     pub lexers: Vec<LexerInfo>,
@@ -228,6 +240,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         features: vec![],
         used_features: HashSet::new(),
         glr: None,
+        repair: None,
+        missing: vec![],
         expect: None,
         prefers: vec![],
         error_uses: vec![],
@@ -253,6 +267,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         glr: e.glr.is_some(),
         expect: e.expect,
         glr_span: e.glr,
+        repair: e.repair.is_some(),
+        missing: e.missing,
         lexers,
         lexer_by_config,
         tokens_vary,
@@ -278,6 +294,8 @@ struct Elab<'d> {
     /// Features named in some `#[when]`
     used_features: HashSet<usize>,
     glr: Option<Span>,
+    repair: Option<Span>,
+    missing: Vec<MissingInfo>,
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `%glr` is known
     prefers: Vec<Span>,
@@ -393,6 +411,12 @@ impl<'d> Elab<'d> {
                     }
                     self.glr = Some(*sp);
                 }
+                Decl::Repair(sp) => {
+                    if self.repair.is_some() {
+                        self.diags.error(*sp, "`%repair` is declared twice");
+                    }
+                    self.repair = Some(*sp);
+                }
                 Decl::Expect(n, sp) => {
                     if self.expect.is_some() {
                         self.diags.error(*sp, "`%expect` is declared twice");
@@ -409,10 +433,32 @@ impl<'d> Elab<'d> {
         let all_rules: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
         let expanded = params::expand(&all_rules, self.diags);
         self.param_rules = expanded.params;
-        let rule_decls: Vec<&ast::RuleDecl> = expanded.rules.iter().collect();
+        // `%missing` values are checked as hidden rules with one empty alternative
+        let mut owned = expanded.rules;
+        let mut missing_syms: Vec<(usize, &ast::Symbol, Span)> = Vec::new();
+        let mut seen: HashMap<String, Span> = HashMap::new();
+        for d in &spec.decls {
+            if let Decl::Missing(sym, e, sp) = d {
+                let name = format!("%missing {}", params::show(sym));
+                if let Some(&first) = seen.get(&name) {
+                    self.diags.push(Diagnostic::error(*sp, format!("`{}` is declared twice", name)).label(first, "first declared here"));
+                    continue;
+                }
+                seen.insert(name.clone(), *sp);
+                missing_syms.push((owned.len(), sym, *sp));
+                let alt = ast::Alt { annotations: vec![], items: vec![], prec: None, action: e.clone(), span: *sp };
+                owned.push(ast::RuleDecl { annotations: vec![], name: crate::span::Spanned::new(name, sym.span), params: vec![], inline: false, alts: vec![alt], span: *sp });
+            }
+        }
+        let rule_decls: Vec<&ast::RuleDecl> = owned.iter().collect();
         let mut rule_ids = Vec::new();
         for r in &rule_decls {
             rule_ids.push(self.declare_rule(r));
+        }
+        for (k, sym, sp) in missing_syms {
+            if let Some(id) = rule_ids[k] {
+                self.declare_missing(sym, sp, id);
+            }
         }
         // 7. start
         for d in &spec.decls {
@@ -440,6 +486,19 @@ impl<'d> Elab<'d> {
                     self.diags.warning(f.name.span, format!("feature `{}` is never used in a `#[when]`", f.name.node));
                 }
             }
+        }
+        match (self.repair, self.glr) {
+            (Some(sp), Some(_)) => self.diags.push(
+                Diagnostic::error(sp, "a GLR parser does not repair errors").note("remove `%repair`, or `%glr`"),
+            ),
+            (None, _) => {
+                for d in &spec.decls {
+                    if let Decl::Missing(_, _, sp) = d {
+                        self.diags.warning(*sp, "`%missing` has no effect without `%repair`");
+                    }
+                }
+            }
+            _ => {}
         }
         if self.glr.is_none() {
             for sp in std::mem::take(&mut self.prefers) {
@@ -949,6 +1008,50 @@ impl<'d> Elab<'d> {
         (display, when)
     }
 
+    /// `%missing SYM = { e }`: the hidden rule `id` gives the value of SYM
+    fn declare_missing(&mut self, sym: &ast::Symbol, span: Span, id: usize) {
+        let target = match &sym.kind {
+            SymbolKind::Terminal(_) | SymbolKind::Literal(_) => match self.resolve_symbol(sym) {
+                Some((Sym::Token(k), ty)) => {
+                    if !self.tokens[k].has_value {
+                        self.diags.push(
+                            Diagnostic::warning(sym.span, format!("token `{}` carries no value, so it needs no `%missing`", self.tokens[k].display()))
+                                .note("a repair inserts tokens without a value as they are"),
+                        );
+                        return;
+                    }
+                    (Sym::Token(k), ty)
+                }
+                _ => return,
+            },
+            SymbolKind::Nonterminal(n) => match self.rule_by_name.get(n) {
+                Some(&r) if self.rules[r].inline => {
+                    self.diags.error(sym.span, format!("`%inline` rule `{}` cannot be inserted by a repair", n));
+                    return;
+                }
+                Some(&r) => (Sym::Rule(r), self.rules[r].ty.clone()),
+                None => {
+                    self.resolve_symbol(sym);
+                    return;
+                }
+            },
+            _ => {
+                self.diags.error(sym.span, "`%missing` takes a token or a rule, e.g. `%missing IDENT = { \"_\" }`");
+                return;
+            }
+        };
+        if let Some(prev) = self.missing.iter().find(|m| m.target == target.0) {
+            let d = Diagnostic::error(span, format!("`%missing {}` is declared twice", params::show(sym)))
+                .label(self.rules[prev.rule].alts[0].span, "first declared here");
+            self.diags.push(d);
+            return;
+        }
+        let ty = self.rules[id].ty.clone();
+        // The expected type flows into the value's expression; a mismatch is reported there
+        self.u.unify(&ty, &target.1).ok();
+        self.missing.push(MissingInfo { target: target.0, rule: id });
+    }
+
     fn declare_start(&mut self, n: &ast::Name) {
         match self.rule_by_name.get(&n.node) {
             None => {
@@ -1268,7 +1371,9 @@ impl<'d> Elab<'d> {
         for r in 0..n {
             if !reachable[r] {
                 let sp = self.rules[r].span;
-                self.diags.warning(sp, format!("rule `{}` is not reachable from any start rule", self.rules[r].name));
+                if !self.rules[r].name.starts_with('%') {
+                    self.diags.warning(sp, format!("rule `{}` is not reachable from any start rule", self.rules[r].name));
+                }
             }
         }
         for (i, t) in self.tokens.iter().enumerate() {

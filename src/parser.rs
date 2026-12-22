@@ -100,7 +100,7 @@ impl<'d> Parser<'d> {
         match self.peek() {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
-            Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline" | "glr" | "expect"),
+            Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline" | "glr" | "expect" | "repair" | "missing"),
             Tok::Eof => true,
             _ => false,
         }
@@ -228,6 +228,22 @@ impl<'d> Parser<'d> {
                         }
                         _ => self.err("the number of conflicts after `%expect`, e.g. `%expect 2`"),
                     }
+                }
+                "repair" => {
+                    let sp = self.bump().span;
+                    Ok(Decl::Repair(sp))
+                }
+                "missing" => {
+                    let lo = self.bump().span;
+                    let sym = match self.peek() {
+                        Tok::UIdent(_) | Tok::Str(_) | Tok::LIdent(_) => self.symbol()?,
+                        _ => return self.err("a token or rule after `%missing`, e.g. `%missing IDENT = { \"_\" }`"),
+                    };
+                    self.expect(&Tok::Eq, "`=`")?;
+                    self.expect(&Tok::LBrace, "`{`")?;
+                    let e = self.expr()?;
+                    let hi = self.expect(&Tok::RBrace, "`}` to close the value")?;
+                    Ok(Decl::Missing(sym, e, lo.to(hi)))
                 }
                 "inline" => {
                     self.bump();

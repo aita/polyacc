@@ -366,6 +366,11 @@ type tyParseTables struct {
 	extra   map[[2]int][]int
 	prefer  []bool
 	ntNames []string
+	// %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+	// is inserted without a value, else the production computing its value (%missing); and the
+	// nonterminals a repair may insert, with the production computing their value
+	repairTerms []int
+	repairNts   [][2]int
 }
 
 func (t *tyParseTables) act(state, term int) (int, bool) {
@@ -1013,26 +1018,266 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 	if tok != nil {
 		cp = cp.(*InputNeeded).Offer(*tok)
 	}
+	next := func() Token {
+		tok := tokens[i]
+		if i < len(tokens)-1 {
+			i++
+		}
+		return tok
+	}
+	// Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+	var pending []tyInsert
+	var buf []Token
 	for {
 		switch c := cp.(type) {
 		case *InputNeeded:
-			tok := tokens[i]
-			if i < len(tokens)-1 {
-				i++
+			if len(pending) > 0 {
+				ins := pending[0]
+				pending = pending[1:]
+				if ins.nt >= 0 {
+					e := c.Env.with()
+					e.top = &tyFrame{t.gotoTab[e.top.state][ins.nt], ins.tok.Value, ins.tok.Loc, e.top}
+					cp = &InputNeeded{e}
+				} else {
+					cp = c.Offer(ins.tok)
+				}
+			} else if len(buf) > 0 {
+				tok := buf[0]
+				buf = buf[1:]
+				cp = c.Offer(tok)
+			} else {
+				cp = c.Offer(next())
 			}
-			cp = c.Offer(tok)
 		case *Shifting:
 			cp = c.Resume()
 		case *AboutToReduce:
 			cp = c.Resume()
 		case *HandlingError:
-			cp = c.Resume()
+			var rep Checkpoint
+			if len(t.repairTerms) > 0 && c.pop == 0 && !c.consume && len(pending) == 0 {
+				rep = tyTryRepair(c, &pending, &buf, next)
+			}
+			if rep != nil {
+				cp = rep
+			} else {
+				cp = c.Resume()
+			}
 		case *Accepted:
 			return c.Value, c.Errors, true
 		case *Rejected:
 			return nil, c.Errors, false
 		}
 	}
+}
+
+// ---------------- Repairs (%repair) ----------------
+//
+// The same search as the Python runtime: costs 1 to tyRepairCost, deletions from 0 up, insertions
+// depth-first (nonterminals with %missing first, then terminals), checked on the next
+// tyRepairCheck tokens, within a budget of tyRepairBudget simulated steps.
+
+const (
+	tyRepairCost   = 3
+	tyRepairCheck  = 3
+	tyRepairBudget = 4000
+)
+
+// tyInsert is a symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok).
+type tyInsert struct {
+	nt  int
+	tok Token
+}
+
+// tyRepairStep feeds a terminal on states only: 0 after a shift, 1 on accept, 2 on an error.
+func tyRepairStep(t *tyParseTables, top *tyFrame, kind int) (int, *tyFrame) {
+	for {
+		code, ok := t.action[top.state][kind]
+		if !ok {
+			return 2, top
+		}
+		if code == -1 {
+			return 1, top
+		}
+		if code >= 0 {
+			return 0, &tyFrame{code, nil, top.loc, top}
+		}
+		p := t.prods[-code-2]
+		f := top
+		for i := 0; i < p.n; i++ {
+			f = f.below
+		}
+		top = &tyFrame{t.gotoTab[f.state][p.lhs], nil, f.loc, f}
+	}
+}
+
+// tyRepairSearch returns the number of tokens deleted and the symbols inserted (a terminal k as k,
+// a nonterminal n as -n - 1), or ok = false.
+func tyRepairSearch(t *tyParseTables, top *tyFrame, toks []Token) (int, []int, bool) {
+	var cands []int
+	for _, x := range t.repairNts {
+		cands = append(cands, -x[0]-1)
+	}
+	for k := 2; k < len(t.repairTerms); k++ {
+		if t.repairTerms[k] != -1 {
+			cands = append(cands, k)
+		}
+	}
+	budget := tyRepairBudget
+	check := func(fr *tyFrame, d int) bool {
+		end := d + tyRepairCheck
+		if end > len(toks) {
+			end = len(toks)
+		}
+		for _, tok := range toks[d:end] {
+			budget--
+			var st int
+			st, fr = tyRepairStep(t, fr, tok.Kind)
+			if st == 2 {
+				return false
+			}
+			if st == 1 {
+				return true
+			}
+		}
+		return true
+	}
+	var dfs func(fr *tyFrame, n int, seq []int, d int) []int
+	dfs = func(fr *tyFrame, n int, seq []int, d int) []int {
+		if n == 0 {
+			if check(fr, d) {
+				return seq
+			}
+			return nil
+		}
+		for _, c := range cands {
+			if budget <= 0 {
+				return nil
+			}
+			budget--
+			var nf *tyFrame
+			if c >= 0 {
+				var st int
+				st, nf = tyRepairStep(t, fr, c)
+				if st != 0 {
+					continue
+				}
+			} else {
+				to, ok := t.gotoTab[fr.state][-c-1]
+				if !ok {
+					continue
+				}
+				nf = &tyFrame{to, nil, fr.loc, fr}
+			}
+			next := append(append([]int{}, seq...), c)
+			if r := dfs(nf, n-1, next, d); r != nil {
+				return r
+			}
+		}
+		return nil
+	}
+	for cost := 1; cost <= tyRepairCost; cost++ {
+		for d := 0; d <= cost; d++ {
+			if d > 0 && (d >= len(toks) || toks[d-1].Kind == 0) {
+				break
+			}
+			if r := dfs(top, cost-d, []int{}, d); r != nil {
+				return d, r, true
+			}
+			if budget <= 0 {
+				return 0, nil, false
+			}
+		}
+	}
+	return 0, nil, false
+}
+
+// tyTryRepair repairs the error of h if possible (see _try_repair in the Python runtime).
+func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func() Token) (cp Checkpoint) {
+	e := h.Env
+	t := e.tables
+	la := *e.lookahead
+	toks := []Token{la}
+	for len(toks) < tyRepairCost+tyRepairCheck && toks[len(toks)-1].Kind != 0 {
+		k := len(toks) - 1
+		if k == len(*buf) {
+			*buf = append(*buf, next())
+		}
+		if (*buf)[k].Kind == 1 {
+			break
+		}
+		toks = append(toks, (*buf)[k])
+	}
+	d, seq, ok := tyRepairSearch(t, e.top, toks)
+	if !ok {
+		return nil
+	}
+	at := toks[d].Loc.Start
+	loc := Loc{at, at}
+	var inserted []tyInsert
+	defer func() {
+		if r := recover(); r != nil {
+			switch r.(type) {
+			case *tyActionError, *ActionError:
+				cp = nil
+			default:
+				panic(r)
+			}
+		}
+	}()
+	for _, c := range seq {
+		if c >= 0 {
+			var v any
+			if code := t.repairTerms[c]; code != -2 {
+				v = t.prods[code].fn(nil, nil, loc, e.externs)
+			}
+			inserted = append(inserted, tyInsert{-1, Token{Kind: c, Value: v, Loc: loc, Text: ""}})
+		} else {
+			for _, x := range t.repairNts {
+				if x[0] == -c-1 {
+					v := t.prods[x[1]].fn(nil, nil, loc, e.externs)
+					inserted = append(inserted, tyInsert{-c - 1, Token{Value: v, Loc: loc}})
+				}
+			}
+		}
+	}
+	var names, deleted []string
+	for _, c := range seq {
+		if c >= 0 {
+			names = append(names, t.termNames[c])
+		} else {
+			names = append(names, t.ntNames[-c-1])
+		}
+	}
+	for _, tok := range toks[:d] {
+		if tok.Kind == 0 {
+			deleted = append(deleted, "end of input")
+		} else {
+			deleted = append(deleted, t.termNames[tok.Kind])
+		}
+	}
+	var how string
+	switch {
+	case len(deleted) == 0:
+		how = "inserting " + strings.Join(names, " ")
+	case len(names) == 0:
+		how = "deleting " + strings.Join(deleted, " ")
+	default:
+		how = "replacing " + strings.Join(deleted, " ") + " with " + strings.Join(names, " ")
+	}
+	c := e.with()
+	if h.Error != nil {
+		info := *h.Error
+		info.Message = info.Message + " (repaired by " + how + ")"
+		c.errors = &tyErrList{&info, c.errors}
+	}
+	if d > 0 {
+		*buf = (*buf)[d-1:]
+	} else {
+		*buf = append([]Token{la}, *buf...)
+	}
+	*pending = append(*pending, inserted...)
+	c.lookahead = nil
+	return &InputNeeded{c}
 }
 
 // ---------------- GLR ----------------
