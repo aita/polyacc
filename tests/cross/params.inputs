@@ -1,0 +1,11 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+pair (1, 2);
+pair ((x), 3); pair a = b;
+[1; 2; x];
+{a: 1, b: (2)};
+tag t: 4;
+[1; 2
+pair (1 2);
+{a 1};
+tag 5;
+pair a = ;

@@ -49,8 +49,12 @@ impl Diagnostics {
         Self::default()
     }
 
+    /// Adds a diagnostic, unless the same one is already there (the instances of a parameterized
+    /// rule would report a problem in its body once each)
     pub fn push(&mut self, d: Diagnostic) {
-        self.items.push(d);
+        if !self.items.contains(&d) {
+            self.items.push(d);
+        }
     }
 
     pub fn error(&mut self, span: Span, msg: impl Into<String>) {

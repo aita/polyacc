@@ -138,6 +138,8 @@ pub struct ExternDecl {
 pub struct RuleDecl {
     pub annotations: Vec<Annotation>,
     pub name: Name,
+    /// Parameters of a parameterized rule, `rule pair(X, Y) = ...`
+    pub params: Vec<Name>,
     pub inline: bool,
     pub alts: Vec<Alt>,
     pub span: Span,

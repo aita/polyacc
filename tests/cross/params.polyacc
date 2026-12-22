@@ -1,0 +1,43 @@
+// User-defined parameterized rules: arguments of every kind (tokens, literals, rules,
+// applications), recursion, nesting, `%inline` and `#[name]`.
+grammar Params
+
+type E =
+  | Num(int)
+  | Word(string)
+  | Pair(E, E)
+  | Seq(List<E>)
+  | Tagged(string, E)
+
+token NUM(int)     = /[0-9]+/
+token WORD(string) = /[a-z]+/
+token "(" ")" "[" "]" "{" "}" "," ";" ":" "=" "pair" "tag"
+skip /[ \t\n]+/
+
+start main
+
+rule main = | xs=list(stmt) { xs }
+
+rule stmt =
+  | "pair" p=delimited("(", pair(expr, ","), ")") ";"  { let (a, b) = p in Pair(a, b) }
+  | xs=delimited("[", seq(expr, ";"), "]") ";"         { Seq(xs) }
+  | xs=delimited("{", seq(tagged(expr), ","), "}") ";"  { Seq(xs) }
+  | "pair" p=pair(WORD, "=") ";"                        { let (a, b) = p in Pair(Word(a), Word(b)) }
+  | "tag" t=tagged(expr) ";"                            { t }
+
+// Parameters stand for any symbol
+rule pair(X, S) = | a=X S b=X { (a, b) }
+%inline rule delimited(L, X, R) = | L x=X R { x }
+
+#[name = "a sequence"]
+rule seq(X, Sep) =
+  | x=X                       { [x] }
+  | x=X Sep xs=seq(X, Sep)    { [x, ..xs] }
+
+rule tagged(X) = | w=WORD ":" x=X { Tagged(w, x) }
+
+
+rule expr =
+  | n=NUM                     { Num(n) }
+  | w=WORD                    { Word(w) }
+  | "(" e=expr ")"            { e }
