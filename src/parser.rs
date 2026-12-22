@@ -556,10 +556,21 @@ impl<'d> Parser<'d> {
     fn rule_decl(&mut self, inline: bool) -> PResult<Decl> {
         let kw = self.bump().span; // rule
         let name = self.lident("a rule name (lowercase identifier)")?;
-        if self.at(&Tok::LParen) {
-            let sp = self.span();
-            self.diags.error(sp, "user-defined parameterized rules are not supported yet");
-            return Err(());
+        let mut params = Vec::new();
+        if self.eat(&Tok::LParen) {
+            loop {
+                match self.peek().clone() {
+                    Tok::LIdent(s) | Tok::UIdent(s) => {
+                        let sp = self.bump().span;
+                        params.push(Spanned::new(s, sp));
+                    }
+                    _ => return self.err("a parameter name"),
+                }
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Tok::RParen, "`,` or `)` after a parameter")?;
         }
         if self.at(&Tok::Colon) {
             let sp = self.span();
@@ -579,7 +590,7 @@ impl<'d> Parser<'d> {
         while self.eat(&Tok::Bar) {
             alts.push(self.alt()?);
         }
-        Ok(Decl::Rule(RuleDecl { annotations: vec![], name, inline, alts, span: kw.to(self.prev_span()) }))
+        Ok(Decl::Rule(RuleDecl { annotations: vec![], name, params, inline, alts, span: kw.to(self.prev_span()) }))
     }
 
     fn alt(&mut self) -> PResult<Alt> {
@@ -637,17 +648,15 @@ impl<'d> Parser<'d> {
                 let sp = self.bump().span;
                 Ok(Symbol { kind: SymbolKind::Error, span: sp })
             }
-            Tok::UIdent(s) => {
-                let sp = self.bump().span;
-                Ok(Symbol { kind: SymbolKind::Terminal(s), span: sp })
-            }
             Tok::Str(s) => {
                 let sp = self.bump().span;
                 Ok(Symbol { kind: SymbolKind::Literal(s), span: sp })
             }
-            Tok::LIdent(s) => {
+            Tok::LIdent(s) | Tok::UIdent(s) => {
+                let upper = matches!(self.peek(), Tok::UIdent(_));
                 let sp = self.bump().span;
-                // Treat it as a rule application only when the name and `(` are adjacent.
+                // Treat it as a rule application only when the name and `(` are adjacent
+                // (an uppercase name applied is an error, reported by elaboration).
                 if self.at(&Tok::LParen) && self.span().lo == sp.hi {
                     self.bump();
                     let mut args = vec![self.symbol()?];
@@ -656,6 +665,8 @@ impl<'d> Parser<'d> {
                     }
                     let hi = self.expect(&Tok::RParen, "`)`")?;
                     Ok(Symbol { kind: SymbolKind::Apply(Spanned::new(s, sp), args), span: sp.to(hi) })
+                } else if upper {
+                    Ok(Symbol { kind: SymbolKind::Terminal(s), span: sp })
                 } else {
                     Ok(Symbol { kind: SymbolKind::Nonterminal(s), span: sp })
                 }

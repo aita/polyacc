@@ -128,7 +128,21 @@ rule expr =
 | `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `List<T>` |
 | `%inline rule` | Expanded at each use site (must not be recursive) |
 
-User-defined parameterized rules come in M5.
+**Parameterized rules.** A rule can take parameters, which stand for grammar symbols, as in Menhir:
+
+```rust
+rule pair(X, S) = | a=X S b=X { (a, b) }
+%inline rule delimited(L, X, R) = | L x=X R { x }
+
+rule stmt =
+  | "pair" p=delimited("(", pair(expr, ","), ")") ";"   { let (a, b) = p in Pair(a, b) }
+  | "pair" p=pair(WORD, "=") ";"                         { let (a, b) = p in Pair(Word(a), Word(b)) }
+```
+
+- A parameter is written in either case and stands for any symbol: a token, a literal, a rule or an application. Parameters cannot themselves be applied (`F(x)`), so there are no higher-order rules.
+- They are expanded before elaboration: every distinct application, such as `pair(expr, ",")`, becomes an ordinary rule of that name, a copy with the arguments in place of the parameters. Each copy is type-checked on its own, so a parameterized rule is polymorphic in the types of its arguments (the `pair` above gives `(E, E)` and `(string, string)`).
+- `%inline`, `#[when]` and `#[name]` carry over to every copy. Without `#[name]`, error messages call a copy after the rule (`a pair`), not `pair(expr, ",")`.
+- A rule may apply itself with other arguments, as long as the expansion ends; one that applies itself to ever larger arguments (`rule r(X) = ... r(list(X))`) is an error. Applying with the wrong number of arguments, using a parameterized rule unapplied or as a start rule, and a parameterized rule that is never used are reported.
 
 ### 3.5 Action language
 
@@ -729,7 +743,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
-| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples (done), user-defined parameterized rules, Unicode character classes | |
+| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples (done), user-defined parameterized rules (done), Unicode character classes | |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 
 ## 12. Open questions

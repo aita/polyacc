@@ -776,6 +776,23 @@ fn cross_cpp17() {
 }
 
 #[test]
+fn cross_params() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/params.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "tag"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_mini() {
     if !available() {
         return;

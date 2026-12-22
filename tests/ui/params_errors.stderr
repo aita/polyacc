@@ -1,0 +1,21 @@
+params_errors.polyacc:6:7: error: unknown rule `pair`
+  note: a parameterized rule cannot be a start rule; start with a rule that applies it
+params_errors.polyacc:8:7: error: `pair` takes 2 arguments, but 1 was given
+params_errors.polyacc:9:7: error: unknown rule `pair`
+  note: `pair` is a parameterized rule; apply it like `pair(x)`
+params_errors.polyacc:10:5: warning: `n` is bound but never used
+params_errors.polyacc:11:7: error: unknown parameterized rule `undefined`
+params_errors.polyacc:12:5: warning: `a` is bound but never used
+params_errors.polyacc:13:14: error: parameter `X` is declared twice
+  13:11: first declared here
+params_errors.polyacc:14:21: error: parameter `F` cannot be applied to arguments
+params_errors.polyacc:15:6: error: expanding `nest` does not terminate
+  note: a parameterized rule applies itself to ever larger arguments
+params_errors.polyacc:15:18: warning: `x` is bound but never used
+params_errors.polyacc:15:18: warning: token `"x"` carries no value; `x` is always `()`
+  note: give the token a type, e.g. `token NAME(string) = /.../`
+params_errors.polyacc:15:30: warning: `y` is bound but never used
+params_errors.polyacc:16:6: warning: parameterized rule `unused` is never used
+params_errors.polyacc:17:6: warning: parameterized rule `s2` is never used
+params_errors.polyacc:18:6: error: rule `s2` is defined more than once
+  17:6: first defined here

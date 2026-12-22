@@ -1,6 +1,6 @@
 grammar_errors.polyacc:6:29: error: `NOPE` has no precedence
   note: declare it with `%left`, `%right` or `%nonassoc`
-grammar_errors.polyacc:7:23: error: unknown parameterized rule `sepby`; user-defined parameterized rules are not supported yet
+grammar_errors.polyacc:7:23: error: unknown parameterized rule `sepby`
 grammar_errors.polyacc:8:23: error: `list` takes 1 argument(s), but 2 were given
 grammar_errors.polyacc:9:22: error: unknown token `Q`
   note: declare it with `token Q`

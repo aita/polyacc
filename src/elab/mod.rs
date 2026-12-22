@@ -3,6 +3,7 @@
 pub mod exhaust;
 pub mod expr;
 pub mod features;
+pub mod params;
 pub mod texpr;
 pub mod types;
 
@@ -221,6 +222,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         expect: None,
         prefers: vec![],
         error_uses: vec![],
+        param_rules: HashMap::new(),
         lex_order: vec![],
         u: Unifier::default(),
         deferred: vec![],
@@ -269,6 +271,8 @@ struct Elab<'d> {
     prefers: Vec<Span>,
     /// Where `error` is used
     error_uses: Vec<Span>,
+    /// Parameterized rules by name, with their number of parameters
+    param_rules: HashMap<String, usize>,
     /// Lexical patterns in declaration order
     lex_order: Vec<LexTarget>,
     /// Type variables shared by all actions (rule result types are inferred)
@@ -359,7 +363,10 @@ impl<'d> Elab<'d> {
             }
         }
         // 6. Rule names and types
-        let rule_decls: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
+        let all_rules: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
+        let expanded = params::expand(&all_rules, self.diags);
+        self.param_rules = expanded.params;
+        let rule_decls: Vec<&ast::RuleDecl> = expanded.rules.iter().collect();
         let mut rule_ids = Vec::new();
         for r in &rule_decls {
             rule_ids.push(self.declare_rule(r));
@@ -900,7 +907,13 @@ impl<'d> Elab<'d> {
 
     fn declare_start(&mut self, n: &ast::Name) {
         match self.rule_by_name.get(&n.node) {
-            None => self.diags.error(n.span, format!("unknown rule `{}`", n.node)),
+            None => {
+                let mut d = Diagnostic::error(n.span, format!("unknown rule `{}`", n.node));
+                if self.param_rules.contains_key(&n.node) {
+                    d = d.note("a parameterized rule cannot be a start rule; start with a rule that applies it");
+                }
+                self.diags.push(d);
+            }
             Some(&id) => {
                 if self.rules[id].inline {
                     self.diags.error(n.span, format!("`%inline` rule `{}` cannot be a start rule", n.node));
@@ -940,7 +953,7 @@ impl<'d> Elab<'d> {
                 Some(&r) => Some((Sym::Rule(r), self.rules[r].ty.clone())),
                 None => {
                     let mut d = Diagnostic::error(s.span, format!("unknown rule `{}`", n));
-                    if Macro::from_name(n).is_some() {
+                    if Macro::from_name(n).is_some() || self.param_rules.contains_key(n) {
                         d = d.note(format!("`{}` is a parameterized rule; apply it like `{}(x)`", n, n));
                     }
                     self.diags.push(d);
@@ -953,10 +966,14 @@ impl<'d> Elab<'d> {
             }
             SymbolKind::Apply(name, args) => {
                 let Some(m) = Macro::from_name(&name.node) else {
+                    if self.param_rules.contains_key(&name.node) || name.node.starts_with(|c: char| c.is_ascii_uppercase()) {
+                        // Already reported while expanding parameterized rules
+                        return None;
+                    }
                     let msg = if self.rule_by_name.contains_key(&name.node) {
                         format!("rule `{}` takes no parameters", name.node)
                     } else {
-                        format!("unknown parameterized rule `{}`; user-defined parameterized rules are not supported yet", name.node)
+                        format!("unknown parameterized rule `{}`", name.node)
                     };
                     self.diags.error(name.span, msg);
                     return None;

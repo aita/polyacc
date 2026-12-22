@@ -1,0 +1,18 @@
+// Misused parameterized rules
+grammar G
+type T = | A | B(List<T>)
+token "x" "," ";"
+start s
+start pair
+rule s =
+  | p=pair("x") { A }
+  | q=pair { A }
+  | n=nest("x") { A }
+  | u=undefined(s) { A }
+  | a=apply(s) { A }
+rule pair(X, X) = | a=X "," b=X { A }
+rule apply(F) = | x=F(s) { A }
+rule nest(X) = | x=X { A } | y=nest(list(X)) { A }
+rule unused(X) = | x=X { A }
+rule s2(X) = | x=X { A }
+rule s2 = | "x" { A }
