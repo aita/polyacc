@@ -53,9 +53,10 @@ pub struct TokenInfo {
 
 impl TokenInfo {
     pub fn display(&self) -> String {
+        // A literal is how rules spell the token, so it is shown even when the token also has a name
         match (&self.name, &self.literal) {
-            (Some(n), _) => n.clone(),
-            (None, Some(l)) => format!("{:?}", l),
+            (_, Some(l)) => format!("{:?}", l),
+            (Some(n), None) => n.clone(),
             _ => "?".into(),
         }
     }

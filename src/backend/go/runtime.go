@@ -548,6 +548,12 @@ func (e *Env) Items(state int) []Item {
 	return out
 }
 
+// Production is a production as a completed item (the dot at the end), e.g. that of AboutToReduce.
+func (e *Env) Production(p int) Item {
+	t := e.tables
+	return Item{p, len(t.prodRhs[p]), t.prodLhs[p], t.prodRhs[p]}
+}
+
 // Checkpoint is one step of the parser: *InputNeeded, *Shifting, *AboutToReduce, *HandlingError, *Accepted or *Rejected.
 type Checkpoint interface{ isCheckpoint() }
 

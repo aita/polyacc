@@ -554,6 +554,13 @@ TyPItems tyP_env_items(const TyPEnv *env, int state) {
     return (TyPItems){n, items};
 }
 
+TyPItem tyP_env_production(const TyPEnv *env, int production) {
+    const TyParseTables *t = env->tables;
+    size_t rl = 0;
+    while (t->prod_rhs[production][rl]) rl++;
+    return (TyPItem){production, (int)rl, t->prod_lhs[production], rl, t->prod_rhs[production]};
+}
+
 const char *tyP_item_string(TyPArena *a, TyPItem it) {
     TyBuf b = {a, 0, 0, 0};
     ty_buf_str(&b, it.lhs);

@@ -432,11 +432,8 @@ impl<'d> Parser<'d> {
                         pattern = Some(Spanned::new(PatternSrc::Literal(l), lsp));
                     }
                     let mut convert = None;
+                    // `token NAME "lit" = /re/`: the literal names the token in rules, the pattern lexes it
                     if self.eat(&Tok::Eq) {
-                        if pattern.is_some() {
-                            let sp = self.prev_span();
-                            self.diags.error(sp, "token already has a literal; remove either the literal or the `= pattern`");
-                        }
                         match self.peek().clone() {
                             Tok::Regex(r) => {
                                 let rsp = self.bump().span;

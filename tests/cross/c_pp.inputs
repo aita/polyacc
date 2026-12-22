@@ -1,0 +1,15 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+#include <stdio.h>\n#include "local.h"\n#include_next <limits.h>\n#import <x/y.h>\n#include HEADER(x)\n
+#define X 1\n#define F(a, b) ((a) + (b))\n#define G (x) - 1\n#define V(fmt, ...) printf(fmt, __VA_ARGS__)\n#define W(args...) f(args)\n#define S(x) #x\n#define C(a, b) a ## b\n#undef X\n
+#if defined(X) && X > 1 || !defined Y\nint a;\n#elif __has_include(<stdint.h>) && __has_c_attribute(nodiscard)\nint b;\n#elifdef Z\nint c;\n#else\nint d;\n#endif\n
+#ifdef A\n#ifndef B\nx\n#endif\n#endif\n
+#if FOO(1, (2, 3)) ? 4 : 5 * -6 << 7\n#endif\n
+#line 10 "f.c"\n#error message 'here\n#warning w\n#pragma once\n#ident "v1"\n#assert machine(x86)\n#\n#!shebang\n
+#embed "data.bin" limit(16)\nint x = 1; /* a\ncomment */ y = 2; // c\n
+if_expression	1 + 2 * 3 == 7 && defined(X)
+if_expression	__has_include("a.h") || #cpu(m68k)
+#if 1\n
+#endif\n
+#define F(a\n
+#if (1\n#endif\n
+if_expression	1 +

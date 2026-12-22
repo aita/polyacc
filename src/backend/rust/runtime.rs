@@ -486,6 +486,12 @@ impl<'a> Env<'a> {
             .map(|&(p, dot)| Item { production: p, dot, lhs: t.prod_lhs[p], rhs: t.prod_rhs[p] })
             .collect()
     }
+
+    /// A production as a completed item (the dot at the end), e.g. that of AboutToReduce.
+    pub fn production(&self, p: usize) -> Item {
+        let t = self.tables;
+        Item { production: p, dot: t.prod_rhs[p].len(), lhs: t.prod_lhs[p], rhs: t.prod_rhs[p] }
+    }
 }
 
 /// An error was detected. `resume()` performs yacc-style recovery.

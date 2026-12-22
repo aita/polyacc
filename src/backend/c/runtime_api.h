@@ -82,5 +82,7 @@ const TyPEnv *tyP_env_pop(const TyPEnv *env);
 TyPElements tyP_env_stack(const TyPEnv *env);
 /* Kernel LR(0) items of a state; a negative state means the current one. */
 TyPItems tyP_env_items(const TyPEnv *env, int state);
+/* A production as a completed item (the dot at the end), e.g. that of ABOUT_TO_REDUCE. */
+TyPItem tyP_env_production(const TyPEnv *env, int production);
 /* "lhs -> a . b" in the arena. */
 const char *tyP_item_string(TyPArena *a, TyPItem it);

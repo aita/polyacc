@@ -518,7 +518,8 @@ fn run_spec(spec: &Spec) {
         }
         let module = files[0].path.trim_end_matches(".h").to_string();
         let lower = format!("{}_", module);
-        let camel = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
+        // The C backend's prefix: c_pp -> CPp
+        let camel: String = module.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
         let has_ext = !spec.c_externs.is_empty();
         let xarg = if has_ext { ", &X" } else { "" };
         let fxarg = format!("{}{}", xarg, if multi { ", F" } else { "" });
@@ -747,17 +748,47 @@ fn cross_shapes() {
 }
 
 #[test]
-fn cross_c11() {
+fn cross_c() {
     if !available() {
         return;
     }
     run_spec(&Spec {
-        path: "examples/c11.polyacc",
+        path: "examples/c.polyacc",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
             "int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
             "(", ")", "[", "]", "{", "}", ".", "->", "++", "struct", "enum", "union", "typedef", "static", "const", "_Atomic",
-            "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "$",
+            "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "auto",
+            "[[", "::", "__attribute__", "asm", "typeof", "constexpr", "#if 1", "$",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(std=m.Std.C17)", "m.Features{Std: m.StdC17}", "m::Features { std: m::Std::C17, gnu: false }", "{.std = C_STD_C17}"],
+            [
+                "m.Features(std=m.Std.C23, gnu=True)",
+                "m.Features{Std: m.StdC23, Gnu: true}",
+                "m::Features { std: m::Std::C23, gnu: true }",
+                "{.std = C_STD_C23, .gnu = true}",
+            ],
+        ],
+    });
+}
+
+#[test]
+fn cross_c_pp() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "examples/c_pp.polyacc",
+        starts: &[("source", "Source"), ("if_expression", "IfExpression")],
+        vocab: &[
+            "#if", "#ifdef", "#elif", "#else", "#endif", "#define", "#include", "#", "##", "\n", "x", "F", "(", " (", ")", ",",
+            "...", "<", ">", "\"h.h\"", "1", "+", "!", "&&", "?", ":", "defined", "__has_include", "$",
         ],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
