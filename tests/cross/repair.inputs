@@ -1,0 +1,20 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+let x = 1 + 2;
+let x = 1 + 2
+let x = 1 + ;
+let = 3;
+print 1 2;
+print 1,, 2;
+let x = f(1, 2;
+{ let x = 1; print x
+let x 5;
+print ) ) ) ;
+let x = 1 1 1 1 1 ; print 2;
+let let x = 1;
+print (1 + 2;
+{ { print 1; }
+print f(1 2) * 3;
+let x = 1; } print 2;
+;;
+let x = = 1;
+print 1 + * 2;

@@ -383,6 +383,11 @@ class _ParseTables(_t.NamedTuple):
     extra: dict[tuple[int, int], tuple[int, ...]]
     prefer: tuple[bool, ...]
     nt_names: tuple[str, ...]
+    # %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+    # is inserted without a value, else the production computing its value (%missing); and the
+    # nonterminals a repair may insert, with the production computing their value
+    repair_terms: tuple[int, ...]
+    repair_nts: tuple[tuple[int, int], ...]
 
 
 class _Frame(_t.NamedTuple):
@@ -868,9 +873,21 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
     if tok is not None:
         assert isinstance(cp, InputNeeded)
         cp = cp.offer(tok)
+    # Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+    pending: list[Token | _Insert] = []
+    buf: list[Token] = []
     while True:
         if isinstance(cp, InputNeeded):
-            cp = cp.offer(next(it))
+            nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
+            if isinstance(nxt, _Insert):
+                e = cp.env
+                fr = _Frame(tables.goto[e._top.state][nxt.nt], nxt.value, nxt.loc, e._top)
+                cp = InputNeeded(_dc.replace(e, _top=fr))
+            else:
+                cp = cp.offer(nxt)
+        elif isinstance(cp, HandlingError) and tables.repair_terms and cp._pop == 0 and not cp._consume and not pending:
+            rep = _try_repair(cp, pending, buf, it)
+            cp = rep if rep is not None else cp.resume()
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
             cp = cp.resume()
         elif isinstance(cp, Accepted):
@@ -879,6 +896,153 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
             return ParseResult(None, cp.errors, False)
         else:
             raise _Unreachable()
+
+
+# ---------------- Repairs (%repair) ----------------
+#
+# At a syntax error, before yacc-style recovery, look for the cheapest edit at the error point: delete
+# some of the next tokens, then insert symbols, so that the next _REPAIR_CHECK tokens are shifted (or the
+# input is accepted). Costs 1 to _REPAIR_COST are tried in turn, and for each the number of deletions
+# from 0 up; insertions are enumerated depth-first in symbol order (nonterminals with %missing first, as
+# they stand for whole phrases, then terminals, each by number). Each simulated step costs one unit of _REPAIR_BUDGET, so every language stops at the
+# same point and finds the same repair.
+
+_REPAIR_COST = 3
+_REPAIR_CHECK = 3
+_REPAIR_BUDGET = 4000
+
+
+class _Insert(_t.NamedTuple):
+    """A nonterminal a repair inserts: pushed onto the stack with its %missing value."""
+
+    nt: int
+    value: object
+    loc: Loc
+
+
+def _repair_step(t: _ParseTables, top: _Frame, kind: int) -> "tuple[int, _Frame]":
+    """Feed a terminal on states only: (0, frame) after a shift, (1, frame) on accept, (2, frame) on an error."""
+    while True:
+        code = t.action[top.state].get(kind)
+        if code is None:
+            return 2, top
+        if code == -1:
+            return 1, top
+        if code >= 0:
+            return 0, _Frame(code, None, top.loc, top)
+        lhs, n, _ = t.prods[-code - 2]
+        f: _Frame | None = top
+        for _ in range(n):
+            assert f is not None
+            f = f.below
+        assert f is not None
+        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+
+
+def _repair_search(t: _ParseTables, top: _Frame, toks: list[Token]) -> "tuple[int, list[int]] | None":
+    """The repair at the error: (number of tokens deleted, symbols inserted: a terminal k as k, a
+    nonterminal n as -n - 1), or None. toks are the erroneous token and the ones after it."""
+    cands = [-n - 1 for n, _ in t.repair_nts] + [k for k in range(2, len(t.repair_terms)) if t.repair_terms[k] != -1]
+    budget = _REPAIR_BUDGET
+
+    def check(fr: _Frame, d: int) -> bool:
+        nonlocal budget
+        for tok in toks[d : d + _REPAIR_CHECK]:
+            budget -= 1
+            st, fr = _repair_step(t, fr, tok.kind)
+            if st == 2:
+                return False
+            if st == 1:
+                return True
+        return True
+
+    def dfs(fr: _Frame, n: int, seq: list[int], d: int) -> "list[int] | None":
+        nonlocal budget
+        if n == 0:
+            return seq if check(fr, d) else None
+        for c in cands:
+            if budget <= 0:
+                return None
+            budget -= 1
+            if c >= 0:
+                st, nf = _repair_step(t, fr, c)
+                if st != 0:
+                    continue
+            else:
+                to = t.goto[fr.state].get(-c - 1)
+                if to is None:
+                    continue
+                nf = _Frame(to, None, fr.loc, fr)
+            r = dfs(nf, n - 1, seq + [c], d)
+            if r is not None:
+                return r
+        return None
+
+    for cost in range(1, _REPAIR_COST + 1):
+        for d in range(cost + 1):
+            if d > 0 and (d >= len(toks) or toks[d - 1].kind == 0):
+                break
+            r = dfs(top, cost - d, [], d)
+            if r is not None:
+                return d, r
+            if budget <= 0:
+                return None
+    return None
+
+
+def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[Token], it: _abc.Iterator[Token]) -> Checkpoint | None:
+    """Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the
+    first ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending.
+    None if there is no repair (then yacc-style recovery takes over).
+    The tokens looked at end at the end of input or before a lexer error token."""
+    e = h.env
+    t = e._tables
+    la = e._lookahead
+    assert la is not None
+    toks = [la]
+    while len(toks) < _REPAIR_COST + _REPAIR_CHECK and toks[-1].kind != 0:
+        k = len(toks) - 1
+        if k == len(buf):
+            buf.append(next(it))
+        if buf[k].kind == 1:
+            break
+        toks.append(buf[k])
+    found = _repair_search(t, e._top, toks)
+    if found is None:
+        return None
+    d, seq = found
+    at = toks[d].loc.start
+    loc = Loc(at, at)
+    inserted: list[Token | _Insert] = []
+    try:
+        for c in seq:
+            if c >= 0:
+                code = t.repair_terms[c]
+                v = None if code == -2 else t.prods[code][2]([], [], loc, e._externs)
+                inserted.append(Token(c, v, loc, ""))
+            else:
+                p = next(p for n, p in t.repair_nts if n == -c - 1)
+                inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, e._externs), loc))
+    except ActionError:
+        return None
+    names = [t.term_names[c] if c >= 0 else t.nt_names[-c - 1] for c in seq]
+    deleted = [t.term_names[tok.kind] if tok.kind != 0 else "end of input" for tok in toks[:d]]
+    if not deleted:
+        how = "inserting " + " ".join(names)
+    elif not names:
+        how = "deleting " + " ".join(deleted)
+    else:
+        how = "replacing " + " ".join(deleted) + " with " + " ".join(names)
+    errors = e._errors
+    if h.error is not None:
+        errors = (_dc.replace(h.error, message=f"{h.error.message} (repaired by {how})"), errors)
+    # The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
+    if d > 0:
+        del buf[: d - 1]
+    else:
+        buf.insert(0, la)
+    pending.extend(inserted)
+    return InputNeeded(_dc.replace(e, _lookahead=None, _errors=errors))
 
 
 # ---------------- GLR ----------------

@@ -1,0 +1,30 @@
+// %repair and %missing errors
+grammar RepairErrors
+
+type E =
+  | Num(int)
+  | Var(string)
+  | Missing
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z]+/
+token "+" ";"
+
+%repair
+%repair
+%missing NUM = { "zero" }
+%missing ";" = { 1 }
+%missing e = { Missing }
+%missing e = { Missing }
+%missing nothing = { 1 }
+%missing atom = { Missing }
+
+start e
+
+rule e =
+  | a=e "+" b=atom ";" { a }
+  | x=atom             { x }
+
+%inline rule atom =
+  | n=NUM   { Num(n) }
+  | x=IDENT { Var(x) }

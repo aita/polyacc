@@ -247,6 +247,28 @@ pub fn feature_strides(c: &Checked) -> Vec<usize> {
     out
 }
 
+/// `%repair` tables, shared by all configurations: for each terminal, -1 if a repair never inserts it,
+/// -2 if it is inserted without a value, else the production computing its value; and the
+/// nonterminals a repair may insert, with their value's production. Both empty without `%repair`.
+pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>) {
+    if !c.repair {
+        return (vec![], vec![]);
+    }
+    let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.has_value { -1 } else { -2 }).collect();
+    // Never end of input or error
+    terms[0] = -1;
+    terms[1] = -1;
+    let mut nts = Vec::new();
+    for &(s, p) in &g.missing {
+        match s {
+            crate::grammar::GSym::T(k) => terms[k] = p as i64,
+            crate::grammar::GSym::N(n) => nts.push((n, p)),
+        }
+    }
+    nts.sort();
+    (terms, nts)
+}
+
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.
 pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> crate::grammar::errors::ErrorInfo {
     // Terminals 0 and 1 are end of input and error; tokens follow in declaration order

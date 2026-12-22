@@ -252,6 +252,7 @@ rule stmt =
 | Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
 | GLR | `%glr` / `%expect` declared twice, `%glr` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `%glr` (warning) |
+| Repairs | `%repair` declared twice, `%repair` with `%glr`, `%missing` declared twice, on an unknown or `%inline` rule, or with a value of the wrong type; `%missing` on a token without a value or without `%repair` (warnings) |
 | Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
 | Lexing | §3.6 |
 | LALR(1) conflicts | §4.1 |
@@ -552,7 +553,7 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 |---|---|---|
 | L0 | Stop at the first error; return a structured error (location, found token, expected tokens) | M1 |
 | L1 | **yacc-compatible `error` symbol** (below) | M2 (Python done) |
-| L2 | **Automatic repair** (search over token insertions, deletions, replacements) | M5 |
+| L2 | **Automatic repair** (search over token insertions, deletions, replacements; `%repair`) | Done (M5) |
 | Aux | **Automatic error messages** derived from the automaton (§7.4) | Done |
 | Aux | **Hand-written per-state messages** (like Menhir's `.messages`, §7.5) | Done (M5) |
 
@@ -588,16 +589,25 @@ rule stmt =
 
 ### 7.3 L2: automatic repair
 
-In the spirit of grmtools' CPCT+, search from the error point for a **minimum-cost repair sequence** of insertions, deletions and shifts. The search is a bounded breadth-first search; ties are broken by token number.
-
-Inserting a token or nonterminal requires a value for it, provided by declarations:
+`%repair` turns it on. In the spirit of grmtools' CPCT+, the recovering entry points (`try_parse_*`) first look at a syntax error for a **cheapest repair** at the error point: delete some of the next tokens, then insert symbols, so that the parse goes on. Only when there is none does L1 (§7.2) take over.
 
 ```rust
-%missing IDENT = { "<missing>" }
-%missing expr  = { Missing($loc) }
+%repair
+%missing IDENT = { "_" }
+%missing expr  = { Missing }
 ```
 
-Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe.
+- **What can be inserted**: tokens without a value, valued tokens with a `%missing`, and nonterminals with a `%missing` (inserting `expr` stands for a whole phrase: `1 + ;` becomes `Bin("+", Num(1), Missing)`). Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe. `error` and end of input are never inserted; end of input is never deleted.
+- **`%missing SYM = { e }`**: `e` is an action with no bindings, checked against the type of `SYM` (a token or a rule, not `%inline`). It is evaluated when the repair is applied, with `$loc` the empty location at the first token kept. Internally it is the action of a hidden rule `%missing SYM` with one empty production, which is in no state. An action error there (e.g. `error(...)`) cancels the repair.
+- **Search** (identical in every language):
+  - Cost 1, 2, then 3 (the number of edits). For each cost, the number of deletions goes from 0 up (so insertions are preferred), and the deleted tokens are always the next ones.
+  - Insertions are enumerated depth-first in a fixed order: nonterminals with `%missing` first (whole phrases read better than a single token), then terminals, each by number. The first sequence that passes wins.
+  - A candidate passes if the next 3 tokens after it (fewer at the end of input) are all accepted, or the input is accepted earlier. The simulation runs on states only, with the LR tables, so no action runs during the search.
+  - Every simulated step costs one unit of a budget of 4000 per error; when it runs out, the search fails. The tokens looked at end at a lexer error token.
+- **Report**: the error is recorded as usual (L1's suppression rule included), with the repair added to its message: `expected ";" at end of input (repaired by inserting ";")`, likewise `(repaired by deleting "let")` and `(repaired by replacing NUM with ",")`. Inserted symbols are then offered (terminals) or pushed with their `goto` (nonterminals), and parsing goes on.
+- A repair is tried only for a syntax error at a token (not for lexer error tokens, action errors, or while inserted symbols are still pending). The checkpoint API is unchanged: `HandlingError.resume()` still performs L1; the repair lives in the `try_parse_*` loop.
+- A GLR parser does not repair (`%repair` with `%glr` is an error), and `%missing` without `%repair` is warned about.
+- Tests: `tests/cross/repair.polyacc` (cross-language) and `tests/ui/repair_*.polyacc`.
 
 ### 7.4 Automatic error messages
 
@@ -663,7 +673,7 @@ resume(checkpoint) -> Checkpoint
   - Go: immutable linked list
   - C: linked stack allocated in an arena, freed with the arena
   - Rust: `Rc` linked list
-- The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 and L2 recovery are implemented as handlers of `HandlingError`: `HandlingError.resume()` performs one L1 recovery round (§7.2) and returns `Shifting` (of `error`) or `Rejected`. A caller that wants to stop at the first error simply does not resume it.
+- The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 recovery is implemented as a handler of `HandlingError`: `HandlingError.resume()` performs one L1 recovery round (§7.2) and returns `Shifting` (of `error`) or `Rejected`. A caller that wants to stop at the first error simply does not resume it.
 - `env.errors` is the list of errors reported so far; it is part of the persistent state.
 
 ### 8.2 Inspection
@@ -759,7 +769,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c11.polyacc` (a large grammar; its inputs use no typedef names) and `examples/cpp17.polyacc` (a large GLR grammar).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `%missing`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c11.polyacc` (a large grammar; its inputs use no typedef names) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
@@ -773,7 +783,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
-| M5 | L2 automatic repair and `%missing`, `.messages` (done), conflict counterexamples (done), user-defined parameterized rules (done), Unicode character classes (done), feature-dependent tokens (done) | |
+| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 
 ## 12. Open questions

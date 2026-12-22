@@ -405,6 +405,13 @@ typedef struct {
     size_t extra_len;
     const bool *prefer;
     const char *const *nt_names;
+    /* %repair (repair_terms_len = 0 unless declared): for each terminal, -1 if a repair never inserts
+     * it, -2 if it is inserted without a value, else the production computing its value (%missing);
+     * and the nonterminals a repair may insert, as pairs (nonterminal, production), repair_nts_len of them */
+    const int32_t *repair_terms;
+    size_t repair_terms_len;
+    const int32_t *repair_nts;
+    size_t repair_nts_len;
 } TyParseTables;
 
 static inline bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
@@ -981,6 +988,212 @@ static void *ty_run(const TyParseTables *t, int state, TyPArena *a, TyPTokens to
 }
 
 /* Parse with error recovery. */
+/* ---------------- Repairs (%repair) ----------------
+ *
+ * The same search as the Python runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
+ * depth-first (nonterminals with %missing first, then terminals), checked on the next
+ * TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps. */
+
+#define TY_REPAIR_COST 3
+#define TY_REPAIR_CHECK 3
+#define TY_REPAIR_BUDGET 4000
+
+/* A symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok). */
+typedef struct {
+    int nt;
+    TyPToken tok;
+} TyInsert;
+
+/* Token p; past the end, the final EOF repeats */
+static TyPToken ty_token_at(TyPTokens tokens, size_t p) { return tokens.items[p < tokens.len ? p : tokens.len - 1]; }
+
+/* The search: stacks of states are arrays, copied at each step */
+typedef struct {
+    const TyParseTables *t;
+    const TyPToken *toks;
+    size_t ntoks;
+    int *cands;
+    int ncands;
+    long budget;
+    int seq[TY_REPAIR_COST];
+} TyRepair;
+
+/* A stack of states, grown as needed */
+typedef struct {
+    int *st;
+    size_t n, cap;
+} TyRStack;
+
+static void ty_rpush(TyRStack *s, int state) {
+    if (s->n == s->cap) {
+        s->cap = s->cap * 2 + 8;
+        s->st = realloc(s->st, s->cap * sizeof *s->st);
+    }
+    s->st[s->n++] = state;
+}
+
+static TyRStack ty_rcopy(const TyRStack *s) {
+    TyRStack c = {malloc((s->n + 8) * sizeof *c.st), s->n, s->n + 8};
+    memcpy(c.st, s->st, s->n * sizeof *c.st);
+    return c;
+}
+
+/* Feed a terminal on states, changing s in place: 0 after a shift, 1 on accept, 2 on an error. */
+static int ty_repair_step(const TyParseTables *t, TyRStack *s, int kind) {
+    for (;;) {
+        int32_t code;
+        if (!ty_action(t, s->st[s->n - 1], kind, &code)) return 2;
+        if (code == -1) return 1;
+        if (code >= 0) {
+            ty_rpush(s, code);
+            return 0;
+        }
+        const TyProd *p = &t->prods[-code - 2];
+        s->n -= (size_t)p->n;
+        ty_rpush(s, ty_goto(t, s->st[s->n - 1], p->lhs));
+    }
+}
+
+static bool ty_repair_check(TyRepair *r, const TyRStack *st, size_t d) {
+    TyRStack s = ty_rcopy(st);
+    bool ok = true;
+    for (size_t i = d; i < d + TY_REPAIR_CHECK && i < r->ntoks; i++) {
+        r->budget--;
+        int res = ty_repair_step(r->t, &s, r->toks[i].kind);
+        if (res == 2) {
+            ok = false;
+            break;
+        }
+        if (res == 1) break;
+    }
+    free(s.st);
+    return ok;
+}
+
+static bool ty_repair_dfs(TyRepair *r, const TyRStack *st, int left, int at, size_t d) {
+    if (left == 0) return ty_repair_check(r, st, d);
+    bool found = false;
+    for (int ci = 0; ci < r->ncands && !found; ci++) {
+        if (r->budget <= 0) break;
+        r->budget--;
+        int c = r->cands[ci];
+        TyRStack s = ty_rcopy(st);
+        bool ok = true;
+        if (c >= 0) {
+            ok = ty_repair_step(r->t, &s, c) == 0;
+        } else {
+            int top = s.st[s.n - 1];
+            uint32_t k = r->t->goto_base[top] + (uint32_t)(-c - 1);
+            if (r->t->goto_check[k] != top) ok = false;
+            else ty_rpush(&s, r->t->goto_value[k]);
+        }
+        if (ok) {
+            r->seq[at] = c;
+            found = ty_repair_dfs(r, &s, left - 1, at + 1, d);
+        }
+        free(s.st);
+    }
+    return found;
+}
+
+/* Repair the error of h if possible (see _try_repair in the Python runtime). The lookahead is
+ * token *p - 1 (a repair is not tried while inserted symbols are pending); *p moves to the first
+ * token not deleted. */
+static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert *ins, size_t *nins, TyPCheckpoint *out) {
+    const TyPEnv *e = h.env;
+    const TyParseTables *t = e->tables;
+    TyPArena *a = e->arena;
+    TyPToken toks[TY_REPAIR_COST + TY_REPAIR_CHECK];
+    size_t ntoks = 1;
+    toks[0] = *e->lookahead;
+    /* The final EOF may have been read without moving past it */
+    if (toks[0].kind == 0) *p = tokens.len;
+    while (ntoks < TY_REPAIR_COST + TY_REPAIR_CHECK && toks[ntoks - 1].kind != 0) {
+        TyPToken tk = ty_token_at(tokens, *p - 1 + ntoks);
+        if (tk.kind == 1) break;
+        toks[ntoks++] = tk;
+    }
+    TyRepair r;
+    r.t = t;
+    r.toks = toks;
+    r.ntoks = ntoks;
+    r.ncands = 0;
+    r.cands = malloc((t->repair_nts_len + t->repair_terms_len + 1) * sizeof *r.cands);
+    for (size_t k = 0; k < t->repair_nts_len; k++) r.cands[r.ncands++] = -t->repair_nts[2 * k] - 1;
+    for (size_t k = 2; k < t->repair_terms_len; k++)
+        if (t->repair_terms[k] != -1) r.cands[r.ncands++] = (int)k;
+    r.budget = TY_REPAIR_BUDGET;
+    size_t n = 0;
+    for (const TyFrame *f = e->top; f; f = f->below) n++;
+    TyRStack st = {malloc(n * sizeof(int)), n, n};
+    {
+        size_t k = n;
+        for (const TyFrame *f = e->top; f; f = f->below) st.st[--k] = f->state;
+    }
+    int found_d = -1, found_len = 0;
+    for (int cost = 1; cost <= TY_REPAIR_COST && found_d < 0; cost++) {
+        for (int d = 0; d <= cost; d++) {
+            if (d > 0 && ((size_t)d >= ntoks || toks[d - 1].kind == 0)) break;
+            if (ty_repair_dfs(&r, &st, cost - d, 0, (size_t)d)) {
+                found_d = d;
+                found_len = cost - d;
+                break;
+            }
+            if (r.budget <= 0) break;
+        }
+        if (r.budget <= 0) break;
+    }
+    free(st.st);
+    free(r.cands);
+    if (found_d < 0) return false;
+    size_t d = (size_t)found_d;
+    TyPPos at = toks[d].loc.start;
+    TyPLoc loc = {at, at};
+    for (int k = 0; k < found_len; k++) {
+        int c = r.seq[k];
+        TyCtx cx = {a, e->x, NULL, loc};
+        void *value = NULL;
+        int prod = -1;
+        if (c >= 0) {
+            prod = t->repair_terms[c];
+        } else {
+            for (size_t j = 0; j < t->repair_nts_len; j++)
+                if (t->repair_nts[2 * j] == -c - 1) prod = t->repair_nts[2 * j + 1];
+        }
+        if (prod >= 0 && !t->prods[prod].fn(&cx, NULL, NULL, loc, &value)) return false;
+        ins[k] = (TyInsert){c >= 0 ? -1 : -c - 1, {c >= 0 ? c : 0, value, loc, ""}};
+    }
+    *nins = (size_t)found_len;
+    TyBuf b = {a, 0, 0, 0};
+    if (h.error) {
+        ty_buf_str(&b, h.error->message);
+        ty_buf_str(&b, " (repaired by ");
+        ty_buf_str(&b, d == 0 ? "inserting " : found_len == 0 ? "deleting " : "replacing ");
+        for (size_t k = 0; k < d; k++) {
+            if (k) ty_buf_str(&b, " ");
+            ty_buf_str(&b, toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind]);
+        }
+        if (d > 0 && found_len > 0) ty_buf_str(&b, " with ");
+        for (int k = 0; k < found_len; k++) {
+            if (k) ty_buf_str(&b, " ");
+            int c = r.seq[k];
+            ty_buf_str(&b, c >= 0 ? t->term_names[c] : t->nt_names[-c - 1]);
+        }
+        ty_buf_str(&b, ")");
+    }
+    TyPEnv *c = ty_env_copy(e);
+    if (h.error) {
+        TyPSyntaxError *info = tyP_arena_alloc(a, sizeof *info);
+        *info = *h.error;
+        info->message = ty_buf_done(&b);
+        c->errors = ty_errs_push(a, info, c->errors);
+    }
+    c->lookahead = NULL;
+    *p = *p - 1 + d;
+    *out = ty_cp(TYP_INPUT_NEEDED, c);
+    return true;
+}
+
 static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, TyPErrors *errors,
                             bool *accepted) {
     size_t i = 0;
@@ -993,14 +1206,41 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TyPT
         return value;
     }
     if (pending) cp = tyP_offer(cp, *pending);
+    /* The next token to read (past the end, the final EOF repeats), and symbols a repair inserts:
+     * offered before reading on */
+    size_t p = pending ? (size_t)(pending - tokens.items) + 1 : i;
+    TyInsert ins[TY_REPAIR_COST];
+    size_t nins = 0, iins = 0;
     for (;;) {
         switch (cp.kind) {
         case TYP_INPUT_NEEDED: {
-            TyPToken tok = tokens.items[i];
-            if (i + 1 < tokens.len) i++;
-            cp = tyP_offer(cp, tok);
+            if (iins < nins) {
+                TyInsert *s = &ins[iins++];
+                if (s->nt >= 0) {
+                    TyPEnv *e = ty_env_copy(cp.env);
+                    TyFrame *nf = tyP_arena_alloc(a, sizeof *nf);
+                    *nf = (TyFrame){ty_goto(t, e->top->state, s->nt), s->tok.value, s->tok.loc, e->top};
+                    e->top = nf;
+                    cp = ty_cp(TYP_INPUT_NEEDED, e);
+                } else {
+                    cp = tyP_offer(cp, s->tok);
+                }
+                break;
+            }
+            cp = tyP_offer(cp, ty_token_at(tokens, p++));
             break;
         }
+        case TYP_HANDLING_ERROR:
+            if (t->repair_terms_len > 0 && cp.ty_pop == 0 && !cp.ty_consume && iins == nins) {
+                TyPCheckpoint r;
+                if (ty_try_repair(cp, tokens, &p, ins, &nins, &r)) {
+                    iins = 0;
+                    cp = r;
+                    break;
+                }
+            }
+            cp = tyP_resume(cp);
+            break;
         case TYP_ACCEPTED:
             *errors = cp.errors;
             *accepted = true;
