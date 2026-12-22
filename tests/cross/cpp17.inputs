@@ -1,0 +1,29 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+// Declarations and expression statements
+void g() { a * b; f(x); T(x); a<b> c; f<a>(b); x(y)(z); }
+void g() { T x(y); T y(a, b); int (*fp)(int) = nullptr; std::vector<std::vector<int>> v; }
+T f(y); int a = 1, *b, c[3] = {1, 2, 3,};
+void g() { x = (a) * b + sizeof(x) + sizeof x + int(y) + T{z}; }
+void g() { x = a < b > (c); y = a < b && c > d; z = a >> 2; z >>= 1; }
+void g() { auto [a, b] = f(); for (auto& x : v) f(x); if (auto p = q(); p) return; else if constexpr (N > 1) {} }
+void g() { auto l = [&, x, y = 2](int a) mutable noexcept -> int { return a; }; l(1); }
+void g() { switch (x) { case 1: [[fallthrough]]; default: break; } while (x--) continue; do ++x; while (x < 3); }
+void g() { try { throw E(1); } catch (const E& e) { goto out; } catch (...) { throw; } out: ; }
+void g() { int* p = new int[n]{}; delete[] p; ::new (buf) T(1); p->~T(); x.template f<int>(); }
+template <class... Ts> auto sum(Ts... xs) { return (xs + ... + 0) * (... && xs) * sizeof...(Ts); }
+// Classes, enumerations, templates and namespaces
+struct A final : public B, private virtual C<int> { A(T); explicit A(int); virtual ~A() = 0; int x = 1, y{2}; void f() const & override; int b : 3; static constexpr int n = 4; };
+class S { public: S() = default; S(const S&) = delete; operator bool() const; friend class F; friend G; protected: using B::B; private: mutable int z; };
+A::A(int x) : y(x), z{2} {}
+template <typename T, int N = 3, template <class> class C = std::vector> struct X { using type = C<T>; };
+template <class T> X(T) -> X<T>; template <> struct X<int> {}; template class X<long>; extern template class X<char>;
+enum class E : unsigned char { A, B = 2, }; enum F { G }; enum class H; enum I : int;
+namespace a::b { inline namespace v1 { int f(); } } namespace c = a::b; using namespace std; using a::b::f, a::g;
+extern "C" { int printf(const char*, ...); } extern "C" void h();
+static_assert(sizeof(int) == 4); static_assert(true, "msg"); [[nodiscard]] alignas(16) int aligned();
+int operator""_km(unsigned long long); bool operator<(const A&, const A&); A& operator>>=(A&, int);
+// Errors
+void g() { int x = ; }
+struct A x {};
+int f( {
+template <class T struct X;

@@ -923,8 +923,17 @@ impl<'a> FnGen<'a> {
                 format!("({}).prepend({})", tv, hv)
             }
             TExprKind::Append(a, b) => {
-                let av = self.expr(a, cx);
-                let bv = self.expr(b, cx);
+                // A list literal gets its type spelled out: mypy infers `[SType(t)]` as a
+                // FrozenList[SType], which cannot be added to a FrozenList[Spec]
+                let mut operand = |x: &TExpr| match &x.kind {
+                    TExprKind::List(es) => {
+                        let parts: Vec<String> = es.iter().map(|y| self.expr(y, cx)).collect();
+                        format!("{}(({}))", self.n.ann(&x.ty), tuple_body(&parts))
+                    }
+                    _ => self.expr(x, cx),
+                };
+                let av = operand(a);
+                let bv = operand(b);
                 format!("({} + {})", av, bv)
             }
             TExprKind::None => "None".into(),

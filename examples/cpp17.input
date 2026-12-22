@@ -1,0 +1,111 @@
+// A sample translation unit for examples/cpp17.polyacc.
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+#define CHECK(x) \
+    do { if (!(x)) std::abort(); } while (0)
+
+namespace geom::detail {
+
+template <typename T, std::size_t N = 2>
+struct Vec final {
+    T data[N] {};
+    constexpr T& operator[](std::size_t i) noexcept { return data[i]; }
+    constexpr const T& operator[](std::size_t i) const noexcept { return data[i]; }
+    friend bool operator==(const Vec& a, const Vec& b) { return std::equal(a.data, a.data + N, b.data); }
+};
+
+enum class Kind : unsigned char { Point, Line = 2, Polygon, };
+
+class Shape {
+public:
+    explicit Shape(Kind k) : kind_(k) {}
+    Shape(const Shape&) = delete;
+    Shape& operator=(Shape&&) noexcept = default;
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    [[nodiscard]] Kind kind() const { return kind_; }
+    operator bool() const { return kind_ != Kind::Point; }
+
+protected:
+    Kind kind_;
+    unsigned flags : 3;
+    static constexpr int max_sides = 64;
+};
+
+class Polygon : public Shape, private virtual std::enable_shared_from_this<Polygon> {
+    using Base = Shape;
+    std::vector<Vec<double>> points_;
+
+public:
+    template <class It>
+    Polygon(It first, It last) : Base(Kind::Polygon), points_(first, last) {}
+    double area() const override;
+    auto begin() const -> decltype(points_.begin()) { return points_.begin(); }
+};
+
+double Polygon::area() const {
+    double sum = 0.0;
+    for (std::size_t i = 0, n = points_.size(); i < n; ++i) {
+        const auto& [x0, y0] = std::pair(points_[i][0], points_[i][1]);
+        const auto& p = points_[(i + 1) % n];
+        sum += x0 * p[1] - p[0] * y0;
+    }
+    return sum >= 0 ? sum / 2 : -sum / 2;
+}
+
+} // namespace geom::detail
+
+namespace {
+using Map = std::map<std::string, std::unique_ptr<geom::detail::Shape>>;
+
+template <class... Ts>
+constexpr auto sum(Ts... xs) { return (xs + ... + 0); }
+
+template <class T>
+struct Box { T value; };
+template <class T> Box(T) -> Box<T>;
+
+int counter = 0;
+}
+
+extern "C" int c_entry(int argc, char** argv);
+
+int main(int argc, char* argv[]) {
+    Map shapes;
+    std::vector<int> v{1, 2, 3};
+    int total = 0;
+    for (auto& x : v) total += x;
+    if (auto it = shapes.find("a"); it != shapes.end() && it->second) {
+        std::printf("%f\n", it->second->area());
+    } else if constexpr (sizeof(void*) == 8) {
+        total <<= 1;
+    }
+    auto twice = [&total, factor = 2](int x) mutable -> int { total += x; return x * factor; };
+    switch (argc) {
+    case 0:
+    case 1:
+        total = twice(total);
+        [[fallthrough]];
+    default:
+        break;
+    }
+    try {
+        auto p = std::make_unique<Box<int>>(Box{42});
+        int* raw = new int[10]{};
+        delete[] raw;
+        throw std::runtime_error("boom");
+    } catch (const std::exception& e) {
+        CHECK(e.what() != nullptr);
+    } catch (...) {
+        return 1;
+    }
+    static_assert(sum(1, 2, 3) == 6, "folds work");
+    unsigned long long big = 0x7fff'ffffULL + 1'000'000;
+    const char* s = u8"text" "more";
+    double d = static_cast<double>(big) / 3.5e2;
+    total += (int)d + int(d) + (v.size() > 2 ? v[2] : 0);
+    total = total >> 1;
+    return c_entry(argc, argv) + counter + (total & 0xff);
+}
