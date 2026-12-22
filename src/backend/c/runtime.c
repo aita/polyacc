@@ -382,6 +382,12 @@ typedef struct {
     const uint32_t *items_off;
     const char *const *prod_lhs;
     const char *const *const *prod_rhs;
+    /* Syntax error messages of each state (see ty_syntax_error): what it expects, whether that is
+     * a single category, what was just read, and +close / -close for bracket states */
+    const char *const *err_desc;
+    const bool *err_single;
+    const char *const *err_ctx;
+    const int32_t *err_bracket;
 } TyParseTables;
 
 static bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
@@ -464,20 +470,28 @@ TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     return (TyPList_str){k, items};
 }
 
-bool tyP_env_acceptable(const TyPEnv *env, int kind) {
-    const TyParseTables *t = env->tables;
-    const TyFrame *top = env->top;
+/* Run the reductions terminal kind causes and shift it, on states only (no values).
+ * NULL if kind is an error there. Accepting returns the frame unchanged. */
+static const TyFrame *ty_feed(TyPArena *a, const TyParseTables *t, const TyFrame *top, int kind) {
     for (;;) {
         int32_t code;
-        if (!ty_action(t, top->state, kind, &code)) return false;
-        if (code >= -1) return true;
+        if (!ty_action(t, top->state, kind, &code)) return NULL;
+        if (code == -1) return top;
+        TyFrame *nf = tyP_arena_alloc(a, sizeof *nf);
+        if (code >= 0) {
+            *nf = (TyFrame){code, NULL, top->loc, top};
+            return nf;
+        }
         const TyProd *p = &t->prods[-code - 2];
         const TyFrame *f = top;
         for (int i = 0; i < p->n; i++) f = f->below;
-        TyFrame *nf = tyP_arena_alloc(env->arena, sizeof *nf);
         *nf = (TyFrame){ty_goto(t, f->state, p->lhs), NULL, f->loc, f};
         top = nf;
     }
+}
+
+bool tyP_env_acceptable(const TyPEnv *env, int kind) {
+    return ty_feed(env->arena, env->tables, env->top, kind) != NULL;
 }
 
 bool tyP_env_top(const TyPEnv *env, TyPElement *out) {
@@ -558,14 +572,71 @@ static TyPSyntaxError *ty_token_error(TyPArena *a, const TyPToken *tok) {
 
 static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     const TyPToken *la = env->lookahead;
-    const char *found = la->kind == 0 ? "end of input" : env->tables->term_names[la->kind];
+    const TyParseTables *t = env->tables;
+    int s = env->top->state;
+    const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
     TyPList_str expected = tyP_env_expected_tokens(env);
+    /* Tokens whose insertion would let the parser take the lookahead */
+    size_t nfits = 0;
+    int first_fit = -1;
+    uint32_t lo = t->action_off[s], hi = t->action_off[s + 1];
+    int *fits = tyP_arena_alloc(env->arena, (hi - lo + 1) * sizeof *fits);
+    for (uint32_t i = lo; i < hi; i++) {
+        int k = t->action_data[2 * i];
+        if (k <= 1) continue;
+        const TyFrame *f = ty_feed(env->arena, t, env->top, k);
+        if (f && ty_feed(env->arena, t, f, la->kind)) {
+            if (nfits == 0) first_fit = k;
+            fits[nfits++] = k;
+        }
+    }
     TyBuf b = {env->arena, 0, 0, 0};
-    ty_buf_str(&b, "unexpected ");
-    ty_buf_str(&b, found);
-    for (size_t i = 0; i < expected.len; i++) {
-        ty_buf_str(&b, i ? ", " : "; expected ");
-        ty_buf_str(&b, expected.items[i]);
+    if (!t->err_single[s] && nfits == 1) {
+        ty_buf_str(&b, "expected ");
+        ty_buf_str(&b, t->term_names[first_fit]);
+        if (la->kind == 0) {
+            ty_buf_str(&b, " at end of input");
+        } else {
+            ty_buf_str(&b, " before ");
+            ty_buf_str(&b, found);
+        }
+    } else if (t->err_desc[s][0]) {
+        ty_buf_str(&b, "expected ");
+        ty_buf_str(&b, t->err_desc[s]);
+        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, ", found ");
+        ty_buf_str(&b, found);
+    } else {
+        ty_buf_str(&b, "unexpected ");
+        ty_buf_str(&b, found);
+        ty_buf_str(&b, t->err_ctx[s]);
+    }
+    /* The innermost unclosed bracket, if inserting its closing bracket would fix the error */
+    size_t depth = 0;
+    for (const TyFrame *fr = env->top; fr->below; fr = fr->below) depth++;
+    int *pending = tyP_arena_alloc(env->arena, (depth + 1) * sizeof *pending);
+    size_t np = 0;
+    for (const TyFrame *fr = env->top; fr->below; fr = fr->below) {
+        int br = t->err_bracket[fr->state];
+        if (br < 0) {
+            pending[np++] = -br;
+        } else if (br > 0) {
+            if (np > 0) {
+                if (pending[--np] != br) break;
+                continue;
+            }
+            for (size_t i = 0; i < nfits; i++) {
+                if (fits[i] == br) {
+                    char tmp[64];
+                    snprintf(tmp, sizeof tmp, " at %zu:%zu has no matching ", fr->loc.start.line, fr->loc.start.col);
+                    ty_buf_str(&b, "; ");
+                    ty_buf_str(&b, t->state_symbols[fr->state]);
+                    ty_buf_str(&b, tmp);
+                    ty_buf_str(&b, t->term_names[br]);
+                }
+            }
+            break;
+        }
     }
     TyPSyntaxError *e = tyP_arena_alloc(env->arena, sizeof *e);
     *e = (TyPSyntaxError){la->loc, ty_buf_done(&b), expected, found};

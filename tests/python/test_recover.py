@@ -17,24 +17,24 @@ assert r.try_parse_prog("print 1;").ok
 
 # Statement-level recovery: `error ";"`
 v, errs = run("print 1 +; x = 2;")
-assert v == '[(Bad :msg "unexpected \\";\\"; expected NUM, IDENT, \\"(\\"" :at @1:10-1:11 :span @1:1-1:11) (Assign "x" (Num 2))]', v
-assert errs == [("1:10", 'unexpected ";"; expected NUM, IDENT, "("')], errs
+assert v == '[(Bad :msg "expected an expr after `+`, found \\";\\"" :at @1:10-1:11 :span @1:1-1:11) (Assign "x" (Num 2))]', v
+assert errs == [("1:10", 'expected an expr after `+`, found ";"')], errs
 
 # Expression-level recovery: `"(" error ")"`; the error value is the reported error
 v, errs = run("print (1 + + 2); y = 3;")
 assert v == '[(Print (ErrExpr "\\"+\\"")) (Assign "y" (Num 3))]', v
-assert errs == [("1:12", 'unexpected "+"; expected NUM, IDENT, "("')], errs
+assert errs == [("1:12", 'expected an expr after `+`, found "+"')], errs
 
 # Tokens are discarded until one fits; the error symbol spans the popped and discarded input
 v, errs = run("x = 1 = 2 = 3; print x;")
-assert v is not None and v.startswith('[(Bad :msg "unexpected \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
+assert v is not None and v.startswith('[(Bad :msg "expected \\"+\\", \\")\\" or \\";\\", found \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
 assert v.endswith('(Print (Var "x"))]'), v
 assert len(errs) == 1
 
 # Completed phrases before the error are kept (default reduction during recovery)
 v, errs = run("print 1; = = ; print 2;")
 assert v is not None and v.startswith("[(Print (Num 1)) (Bad ") and v.endswith("(Print (Num 2))]"), v
-assert errs == [("1:10", 'unexpected "="; expected end of input, IDENT, "print", "check"')], errs
+assert errs == [("1:10", 'expected IDENT before "="')], errs
 
 # No new report until 3 tokens have been shifted
 v, errs = run("a = 1 b = 2; c = 3 d = 4 e = 5;")
@@ -62,7 +62,7 @@ assert not res.accepted and res.value is None
 assert len(res.errors) == 1 and res.errors[0].found == "end of input", res.errors
 
 # Non-recovering entry point raises on the first error of any kind
-for src, msg in [("print 1 $;", "1:9: unexpected character '$'"), ("check 0;", "1:1: check failed"), ("print ;", '1:7: unexpected ";"')]:
+for src, msg in [("print 1 $;", "1:9: unexpected character '$'"), ("check 0;", "1:1: check failed"), ("print ;", '1:7: expected an expr after `print`, found ";"')]:
     try:
         r.parse_prog(src)
     except r.ParseError as e:

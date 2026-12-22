@@ -337,6 +337,18 @@ e = fails("int x = ;")
 assert e.loc.start.line == 1 and e.loc.start.col == 9, e.loc
 e = fails("void f(void) { if (x) else y(); }")
 assert "else" in str(e), str(e)
+# Messages are built from the automaton: categories, context, missing tokens, unclosed brackets
+for src, msg in [
+    ("int x = ;", '1:9: expected an initializer after `=`, found ";"'),
+    ("void f(void) { if (x) else y(); }", '1:23: expected a statement after `if (...)`, found "else"'),
+    ("int f(void) { return 1 }", '1:24: expected ";" before "}"'),
+    ("int x", '1:6: expected ";" at end of input'),
+    ("void f(void) { g(1, 2; }", '1:22: expected ")" before ";"; "(" at 1:17 has no matching ")"'),
+    ("int main( { }", '1:11: expected a parameter type list, IDENT or ")" after `(`, found "{"; "(" at 1:9 has no matching ")"'),
+    ("void f(void) { a = b c; }", "1:22: unexpected IDENT"),
+]:
+    assert str(fails(src)) == msg, (src, str(fails(src)))
+
 # Without the driver, a typedef name is just an identifier
 try:
     c11.parse_translation_unit("typedef int T; T x;")

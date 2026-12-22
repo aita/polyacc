@@ -44,7 +44,7 @@ static void test_errors(void) {
     CHECK(!calc_parse_program(a, src, strlen(src), &p, &err));
     CHECK(p == NULL && err != NULL);
     CHECK(STREQ(err->found, "\"*\""));
-    CHECK(STREQ(calc_error_string(a, err), "1:5: unexpected \"*\"; expected NUM, IDENT, \"-\", \"(\", \"let\", \"if\""));
+    CHECK(STREQ(calc_error_string(a, err), "1:5: expected an expr after `+`, found \"*\""));
     CalcProgramResult r = calc_try_parse_program(a, src, strlen(src));
     CHECK(!r.accepted && r.errors.len == 1 && r.value == NULL);
     r = calc_try_parse_program(a, "1 + 2", 5);

@@ -91,6 +91,12 @@ fn main() -> ExitCode {
         "lex" => lex(&checked, &rest[1]),
         "states" => {
             print!("{}", polyacc::grammar::lalr::describe(&g, &tables));
+            // Used by syntax error messages to point at an unclosed opening bracket
+            let pairs: Vec<String> = polyacc::grammar::errors::bracket_pairs(&g)
+                .iter()
+                .map(|&(o, c)| format!("{} {}", g.terminals[o].name, g.terminals[c].name))
+                .collect();
+            println!("\n# bracket pairs\n  {}", if pairs.is_empty() { "(none)".to_string() } else { pairs.join(", ") });
             ExitCode::SUCCESS
         }
         "build" => {

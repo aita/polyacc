@@ -29,7 +29,7 @@ func TestTypedResult(t *testing.T) {
 func TestErrors(t *testing.T) {
 	_, err := ParseProgram("1 + * 2")
 	se, ok := err.(*SyntaxError)
-	if !ok || se.Found != `"*"` || se.Error() != `1:5: unexpected "*"; expected NUM, IDENT, "-", "(", "let", "if"` {
+	if !ok || se.Found != `"*"` || se.Error() != "1:5: expected an expr after `+`, found \"*\"" {
 		t.Fatalf("err: %v", err)
 	}
 	r := TryParseProgram("1 + * 2")

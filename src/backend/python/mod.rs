@@ -413,6 +413,15 @@ impl<'a> Emitter<'a> {
             self.line(format!("        ({}, ({})),", py_str(&g.nonterms[pr.lhs].name), tuple_body(&rhs)));
         }
         self.line("    ),");
+        let ei = crate::backend::error_info(self.c, g, self.t);
+        let desc: Vec<String> = ei.desc.iter().map(|x| py_str(x)).collect();
+        self.line(format!("    ({}),", tuple_body(&desc)));
+        let single: Vec<String> = ei.single.iter().map(|&x| if x { "True".to_string() } else { "False".to_string() }).collect();
+        self.line(format!("    ({}),", tuple_body(&single)));
+        let ctx: Vec<String> = ei.ctx.iter().map(|x| py_str(x)).collect();
+        self.line(format!("    ({}),", tuple_body(&ctx)));
+        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
+        self.line(format!("    ({}),", tuple_body(&br)));
         self.line(")");
         self.line("");
         self.line("");
