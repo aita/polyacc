@@ -1,17 +1,12 @@
-"""End-to-end test of examples/c.polyacc with the typedef-aware driver examples/c_driver.py.
+"""End-to-end test of the C grammar (examples/c.polyacc) with the typedef-aware driver.
 
 Checks the AST of expressions, declarations and statements, typedef names and their scopes, which
 dialect accepts what (C89 to C23, with and without GNU extensions), and error messages.
 """
 
-import os
-import sys
-
-sys.path.append(os.path.join(os.environ["POLYACC_ROOT"], "examples"))
-
-import c  # noqa: E402  (the generated parser, in the current directory)
-import c_driver  # noqa: E402
-from c import FuncDef, ParseError, Std  # noqa: E402
+from polycparser import c
+from polycparser import driver as c_driver
+from polycparser.c import FuncDef, ParseError, Std
 
 ALL = [(std, gnu) for std in Std for gnu in (False, True)]
 

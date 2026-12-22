@@ -1,0 +1,4 @@
+src/polycparser/c.py
+src/polycparser/c_pp.py
+build/
+*.egg-info/

@@ -1,15 +1,4 @@
-"""A C parser: the parser generated from examples/c.polyacc plus typedef names and their scopes.
-
-Generate the parser first (it is imported as the module `c`):
-
-    polyacc build examples/c.polyacc --target python -o examples
-
-Then:
-
-    python3 examples/c_driver.py --std c17 --gnu file.c        # parse, print the AST
-    python3 examples/c_driver.py --std c11 --check file.i      # parse, print only errors
-
-or from Python: `c_driver.parse(text, std=c.Std.C11, gnu=True)`.
+"""The typedef-aware driver of the C parser generated from examples/c.polyacc.
 
 The grammar cannot know which identifiers name types (that depends on the declarations seen so
 far), so it takes typedef names as a separate token, TYPE_NAME, and this driver supplies them.
@@ -31,12 +20,10 @@ It runs the parser through the checkpoint API and keeps a stack of scopes:
 
 from __future__ import annotations
 
-import argparse
-import sys
 import typing as t
 
-import c
-from c import (
+from . import c
+from .c import (
     AboutToReduce, Accepted, Checkpoint, DArray, DAttrs, DFunc, DName, DOldFunc, DParen, Direct,
     Env, HandlingError, InputNeeded, ParseError, Rejected, Shifting, SStorage, Storage, Token,
     TokenKind,
@@ -259,40 +246,3 @@ class Driver:
 def parse(text: str, std: c.Std = c.Std.C17, gnu: bool = False, typedefs: t.Iterable[str] = ()) -> c.TranslationUnit:
     """Parse a translation unit (preprocessed C, or C with directives between declarations)."""
     return Driver(c.Features(std=std, gnu=gnu), typedefs).run(text)
-
-
-def read_source(path: str) -> str:
-    """The text of a source file: UTF-8, or else Latin-1 (any byte sequence)."""
-    with open(path, "rb") as f:
-        data = f.read()
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return data.decode("latin-1")
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("files", nargs="+")
-    ap.add_argument("--std", default="c17", choices=[s.name.lower() for s in c.Std])
-    ap.add_argument("--gnu", action="store_true")
-    ap.add_argument("--typedef", action="append", default=[], help="a typedef name declared beforehand")
-    ap.add_argument("--check", action="store_true", help="print only errors")
-    args = ap.parse_args()
-    std = c.Std[args.std.upper()]
-    status = 0
-    for path in args.files:
-        text = read_source(path)
-        try:
-            unit = parse(text, std=std, gnu=args.gnu, typedefs=args.typedef)
-        except ParseError as e:
-            print(f"{path}:{e}", file=sys.stderr)
-            status = 1
-            continue
-        if not args.check:
-            print(c.to_sexp(unit))
-    return status
-
-
-if __name__ == "__main__":
-    sys.exit(main())

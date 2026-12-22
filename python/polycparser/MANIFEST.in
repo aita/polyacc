@@ -1,0 +1,3 @@
+include README.md generate.py
+include src/polycparser/c.py src/polycparser/c_pp.py
+recursive-include tests *.py
