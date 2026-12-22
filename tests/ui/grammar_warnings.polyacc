@@ -2,7 +2,7 @@ grammar G
 type T = A | B(T)
 token X
 token Y
-token V: string
+token V(string)
 %left X
 %right UMINUS UNUSEDPREC
 start s

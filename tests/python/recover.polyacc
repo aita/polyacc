@@ -14,8 +14,8 @@ type Expr =
   | Paren(Expr)
   | ErrExpr(string)
 
-token NUM: int      = /[0-9]+/
-token IDENT: string = /[a-z]+/
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z]+/
 token "print" "=" "+" "(" ")" ";" "check"
 skip /[ \t\r\n]+/
 

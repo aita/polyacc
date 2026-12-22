@@ -17,3 +17,6 @@ type W { a: int }
 rule i = | { if A then B }
 rule j = | { let x = A; x }
 rule k = | { (match A with A -> B | B -> A) }
+token OLD: string = /a/
+token EMPTY() = /b/
+token PAIR(int, string) = /c/

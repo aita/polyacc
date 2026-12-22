@@ -9,6 +9,6 @@ grammar_warnings.polyacc:11:6: error: rule `loop` can never derive a finite inpu
   note: every alternative refers to itself (directly or indirectly) without a base case
 grammar_warnings.polyacc:12:6: warning: rule `orphan` is not reachable from any start rule
 grammar_warnings.polyacc:12:19: warning: token `X` carries no value; `v` is always `()`
-  note: give the token a type, e.g. `token NAME: string = /.../`
+  note: give the token a type, e.g. `token NAME(string) = /.../`
 grammar_warnings.polyacc:12:19: warning: `v` is bound but never used
 grammar_warnings.polyacc:13:14: error: `%inline` rule `rec_inline` is recursive and cannot be expanded

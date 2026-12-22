@@ -81,10 +81,10 @@ type Program = { items: List<Stmt> }
 
 // ---------- Tokens ----------
 
-token INT: int      = /[0-9]+/
-token FLOAT: float  = /[0-9]+\.[0-9]+([eE][-+]?[0-9]+)?/
-token STR: string   = /"([^"\\\n]|\\.)*"/ => unescape
-token IDENT: string = /[a-zA-Z_][a-zA-Z0-9_]*/
+token INT(int)      = /[0-9]+/
+token FLOAT(float)  = /[0-9]+\.[0-9]+([eE][-+]?[0-9]+)?/
+token STR(string)   = /"([^"\\\n]|\\.)*"/ => unescape
+token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
 token "(" ")" "[" "]" "{" "}" "," ";" ":" "." "=>"
 token "=" "+=" "-=" "*=" "/=" "++="
 token "||" "&&" "==" "!=" "<" "<=" ">" ">=" "+" "-" "++" "*" "/" "%" "!"
