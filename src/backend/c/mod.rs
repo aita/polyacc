@@ -11,7 +11,7 @@ use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::lalr::{Action, Tables};
-use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, FIRST_TOKEN};
+use crate::grammar::{Variants, Grammar, ProdAction, SlotSrc, UserAction, FIRST_TOKEN};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -37,9 +37,9 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
     vec![]
 }
 
-pub fn generate(c: &Checked, g: &Grammar, t: &Tables) -> Vec<OutputFile> {
+pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, t, n: &names, h: String::new(), out: String::new() };
+    let mut e = Emitter { c, g, v, n: &names, h: String::new(), out: String::new() };
     e.emit_all();
     let base = file_base(&c.name);
     vec![OutputFile { path: format!("{}.h", base), contents: e.h }, OutputFile { path: format!("{}.c", base), contents: e.out }]
@@ -136,6 +136,9 @@ struct Names {
     /// extern -> struct member
     externs: Vec<String>,
     kinds: Vec<Kind>,
+    /// `CalcFeatures`; for each enumerated feature its enum type and constants
+    features: String,
+    feature_enum: Vec<(String, Vec<String>)>,
     taken: HashSet<String>,
 }
 
@@ -174,6 +177,8 @@ impl Names {
             term: vec![],
             externs: vec![],
             kinds: vec![],
+            features: String::new(),
+            feature_enum: vec![],
             taken: HashSet::new(),
         };
         n.taken = runtime_names(&n);
@@ -228,6 +233,19 @@ impl Names {
                 f.push('_');
             }
             n.externs.push(f);
+        }
+        if !c.features.is_empty() {
+            n.features = n.claim(format!("{}Features", n.camel));
+            for f in &c.features {
+                if f.is_bool() {
+                    n.feature_enum.push((String::new(), vec![]));
+                    continue;
+                }
+                let t = n.claim(format!("{}{}", n.camel, camel_case(&f.name)));
+                let up = format!("{}{}", n.upper, c_ident(&f.name).to_ascii_uppercase());
+                let vs = f.values.iter().map(|v| n.claim(format!("{}_{}", up, c_ident(v).to_ascii_uppercase()))).collect();
+                n.feature_enum.push((t, vs));
+            }
         }
         n
     }
@@ -463,7 +481,7 @@ fn expr_types(e: &TExpr, out: &mut Vec<Ty>) {
 struct Emitter<'a> {
     c: &'a Checked,
     g: &'a Grammar,
-    t: &'a Tables,
+    v: &'a Variants,
     n: &'a Names,
     /// header
     h: String,
@@ -523,6 +541,7 @@ impl<'a> Emitter<'a> {
         let comps = self.composites();
         self.types(&comps);
         self.externs();
+        self.features();
         self.h.push_str(&subst(RUNTIME_API_H, n));
         self.hl("");
 
@@ -771,6 +790,35 @@ impl<'a> Emitter<'a> {
         format!("{} *{}({})", n.ty[id.0 as usize], n.new_fn[id.0 as usize], ps.join(", "))
     }
 
+    /// `<Prefix>Features`, the settings of the spec's `feature` declarations, passed to the parse functions
+    fn features(&mut self) {
+        let c = self.c;
+        let n = self.n;
+        if c.features.is_empty() {
+            return;
+        }
+        for (f, (t, vs)) in c.features.iter().zip(&n.feature_enum) {
+            if f.is_bool() {
+                continue;
+            }
+            self.hl(format!("/* Values of feature `{}`, in order. */", f.name));
+            self.hl("typedef enum {");
+            for v in vs {
+                self.hl(format!("    {},", v));
+            }
+            self.hl(format!("}} {};", t));
+            self.hl("");
+        }
+        self.hl("/* Which grammar the parser accepts: the spec's `feature` declarations. Zero-initialize for the defaults. */");
+        self.hl("typedef struct {");
+        for (f, (t, _)) in c.features.iter().zip(&n.feature_enum) {
+            let ty = if f.is_bool() { "bool" } else { t.as_str() };
+            self.hl(format!("    {} {};", ty, c_field(&f.name)));
+        }
+        self.hl(format!("}} {};", n.features));
+        self.hl("");
+    }
+
     fn externs(&mut self) {
         let c = self.c;
         let n = self.n;
@@ -924,7 +972,62 @@ impl<'a> Emitter<'a> {
             fns.push(self.production_fn(p));
         }
         let g = self.g;
-        let t = self.t;
+        // Shared by every configuration
+        self.line("static const TyProd ty_prods[] = {");
+        for (p, f) in fns.iter().enumerate() {
+            let pr = &g.prods[p];
+            self.line(format!("    {{{}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), f, comment(&g.show_prod(p, None))));
+        }
+        self.line("};");
+        let names: Vec<String> =
+            (0..g.terminals.len()).map(|i| if i == 0 { c_str("end of input") } else { c_str(&g.terminals[i].name) }).collect();
+        self.table("char *const", "ty_term_names", &names);
+        let lhs: Vec<String> = g.prods.iter().map(|pr| c_str(&g.nonterms[pr.lhs].name)).collect();
+        self.table("char *const", "ty_prod_lhs", &lhs);
+        let mut flat = Vec::new();
+        let mut starts = Vec::new();
+        for pr in &g.prods {
+            starts.push(format!("ty_rhs_flat + {}", flat.len()));
+            flat.extend(pr.rhs.iter().map(|&x| c_str(g.sym_name(x))));
+            flat.push("NULL".to_string());
+        }
+        self.table("char *const", "ty_rhs_flat", &flat);
+        self.table("char *const *const", "ty_prod_rhs", &starts);
+        let multi = !self.c.features.is_empty();
+        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
+            let suffix = if multi { format!("_{}", i) } else { String::new() };
+            self.parse_tables(&suffix, rg, t);
+        }
+        if multi {
+            let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("&ty_tables_{}", i)).collect();
+            self.table("TyParseTables *const", "ty_tables_all", &all);
+            let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
+            self.table("uint8_t", "ty_by_config", &by);
+            let c = self.c;
+            let strides = crate::backend::feature_strides(c);
+            self.line(format!("static const TyParseTables *ty_tables_for({} f) {{", self.n.features));
+            self.line("    size_t i = 0;");
+            for (f, s) in c.features.iter().zip(&strides) {
+                let fld = c_field(&f.name);
+                if f.is_bool() {
+                    self.line(format!("    if (f.{}) i += {};", fld, s));
+                } else {
+                    self.line(format!("    if ((unsigned)f.{} >= {}) {{", fld, f.values.len()));
+                    self.line(format!("        fprintf(stderr, \"{}: invalid value of feature `{}`\\n\");", self.n.features, f.name));
+                    self.line("        abort();");
+                    self.line("    }");
+                    self.line(format!("    i += (size_t)f.{} * {};", fld, s));
+                }
+            }
+            self.line("    return ty_tables_all[ty_by_config[i]];");
+            self.line("}");
+        }
+        self.line("");
+    }
+
+    /// The table of one configuration: `ty_tables{suffix}`
+    fn parse_tables(&mut self, suffix: &str, g: &Grammar, t: &Tables) {
+        let nm = |base: &str| format!("{}{}", base, suffix);
         let mut data = Vec::new();
         let mut off = vec!["0".to_string()];
         for row in &t.action {
@@ -938,8 +1041,8 @@ impl<'a> Emitter<'a> {
             }
             off.push((data.len()).to_string());
         }
-        self.table("int32_t", "ty_action_data", &data);
-        self.table("uint32_t", "ty_action_off", &off);
+        self.table("int32_t", &nm("ty_action_data"), &data);
+        self.table("uint32_t", &nm("ty_action_off"), &off);
         let mut data = Vec::new();
         let mut off = vec!["0".to_string()];
         for row in &t.goto {
@@ -948,17 +1051,8 @@ impl<'a> Emitter<'a> {
             }
             off.push(data.len().to_string());
         }
-        self.table("int32_t", "ty_goto_data", &data);
-        self.table("uint32_t", "ty_goto_off", &off);
-        self.line("static const TyProd ty_prods[] = {");
-        for (p, f) in fns.iter().enumerate() {
-            let pr = &g.prods[p];
-            self.line(format!("    {{{}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), f, comment(&g.show_prod(p, None))));
-        }
-        self.line("};");
-        let names: Vec<String> =
-            (0..g.terminals.len()).map(|i| if i == 0 { c_str("end of input") } else { c_str(&g.terminals[i].name) }).collect();
-        self.table("char *const", "ty_term_names", &names);
+        self.table("int32_t", &nm("ty_goto_data"), &data);
+        self.table("uint32_t", &nm("ty_goto_off"), &off);
         let state_syms: Vec<String> = t
             .states
             .iter()
@@ -967,7 +1061,7 @@ impl<'a> Emitter<'a> {
                 None => c_str(""),
             })
             .collect();
-        self.table("char *const", "ty_state_symbols", &state_syms);
+        self.table("char *const", &nm("ty_state_symbols"), &state_syms);
         let mut data = Vec::new();
         let mut off = vec!["0".to_string()];
         for st in &t.states {
@@ -976,50 +1070,38 @@ impl<'a> Emitter<'a> {
             }
             off.push(data.len().to_string());
         }
-        self.table("int32_t", "ty_items_data", &data);
-        self.table("uint32_t", "ty_items_off", &off);
-        let lhs: Vec<String> = g.prods.iter().map(|pr| c_str(&g.nonterms[pr.lhs].name)).collect();
-        self.table("char *const", "ty_prod_lhs", &lhs);
-        let mut flat = Vec::new();
-        let mut starts = Vec::new();
-        for pr in &g.prods {
-            starts.push(format!("ty_rhs_flat + {}", flat.len()));
-            flat.extend(pr.rhs.iter().map(|&x| c_str(g.sym_name(x))));
-            flat.push("NULL".to_string());
-        }
-        self.table("char *const", "ty_rhs_flat", &flat);
-        self.table("char *const *const", "ty_prod_rhs", &starts);
+        self.table("int32_t", &nm("ty_items_data"), &data);
+        self.table("uint32_t", &nm("ty_items_off"), &off);
         let ei = crate::backend::error_info(self.c, g, t);
         let desc: Vec<String> = ei.desc.iter().map(|x| c_str(x)).collect();
-        self.table("char *const", "ty_err_desc", &desc);
+        self.table("char *const", &nm("ty_err_desc"), &desc);
         let single: Vec<String> = ei.single.iter().map(|x| x.to_string()).collect();
-        self.table("bool", "ty_err_single", &single);
+        self.table("bool", &nm("ty_err_single"), &single);
         let ctx: Vec<String> = ei.ctx.iter().map(|x| c_str(x)).collect();
-        self.table("char *const", "ty_err_ctx", &ctx);
+        self.table("char *const", &nm("ty_err_ctx"), &ctx);
         let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
-        self.table("int32_t", "ty_err_bracket", &br);
-        self.line("static const TyParseTables ty_tables = {");
+        self.table("int32_t", &nm("ty_err_bracket"), &br);
+        self.line(format!("static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
-            "ty_action_data",
-            "ty_action_off",
-            "ty_goto_data",
-            "ty_goto_off",
-            "ty_prods",
-            "ty_term_names",
-            "ty_state_symbols",
-            "ty_items_data",
-            "ty_items_off",
-            "ty_prod_lhs",
-            "ty_prod_rhs",
-            "ty_err_desc",
-            "ty_err_single",
-            "ty_err_ctx",
-            "ty_err_bracket",
+            nm("ty_action_data"),
+            nm("ty_action_off"),
+            nm("ty_goto_data"),
+            nm("ty_goto_off"),
+            "ty_prods".into(),
+            "ty_term_names".into(),
+            nm("ty_state_symbols"),
+            nm("ty_items_data"),
+            nm("ty_items_off"),
+            "ty_prod_lhs".into(),
+            "ty_prod_rhs".into(),
+            nm("ty_err_desc"),
+            nm("ty_err_single"),
+            nm("ty_err_ctx"),
+            nm("ty_err_bracket"),
         ] {
             self.line(format!("    {},", f));
         }
         self.line("};");
-        self.line("");
     }
 
     fn table(&mut self, elem: &str, name: &str, items: &[String]) {
@@ -1312,6 +1394,10 @@ impl<'a> Emitter<'a> {
         let (cm, lo) = (n.camel.clone(), n.lower.clone());
         let has_ext = self.has_ext();
         let ext_param = if has_ext { format!(", const {}Externs *x", cm) } else { String::new() };
+        let multi = !c.features.is_empty();
+        let tables = if multi { "ty_tables_for(features)" } else { "&ty_tables" };
+        let fparam = if multi { format!(", {} features", n.features) } else { String::new() };
+        let fpass = if multi { ", features" } else { "" };
         let ext_arg = if has_ext { "x" } else { "NULL" };
         self.hl("/* ---------------- Parser API ---------------- */");
         self.hl("");
@@ -1337,7 +1423,7 @@ impl<'a> Emitter<'a> {
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let rt = self.ct(&r.ty);
-            let state = self.t.start_states[k];
+            let state = self.v.tables[0].1.start_states[k];
             let snake = c_ident(&r.name);
             let res = claim(format!("{}{}Result", cm, camel_case(&snake)));
             let f_parse = claim(format!("{}parse_{}", lo, snake));
@@ -1357,28 +1443,28 @@ impl<'a> Emitter<'a> {
             if c.lexer.is_some() {
                 self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
                 let sig = format!(
-                    "bool {}({}Arena *a, const char *text, size_t len{}, {}, {}SyntaxError **err)",
-                    f_parse, cm, ext_param, out_p, cm
+                    "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
+                    f_parse, cm, ext_param, fparam, out_p, cm
                 );
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){}, out, err);", f_parse_t, ext_arg, if has_ext { ", x" } else { "" }));
+                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){}{}, out, err);", f_parse_t, ext_arg, if has_ext { ", x" } else { "" }, fpass));
                 self.line("}");
                 self.line("");
                 self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
-                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{})", res, f_try, cm, ext_param);
+                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, fparam);
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){});", f_try_t, ext_arg, if has_ext { ", x" } else { "" }));
+                self.line(format!("    return {}(a, ty_lex(&ty_lexer, a, text, len, {}){}{});", f_try_t, ext_arg, if has_ext { ", x" } else { "" }, fpass));
                 self.line("}");
                 self.line("");
             }
             self.hl("/* Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
-            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, out_p, cm);
+            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, fparam, out_p, cm);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
             self.line(format!("    {}SyntaxError *e = NULL;", cm));
-            self.line(format!("    void *v = ty_run(&ty_tables, {}, a, tokens, {}, &e);", state, ext_arg));
+            self.line(format!("    void *v = ty_run({}, {}, a, tokens, {}, &e);", tables, state, ext_arg));
             self.line("    if (e) {");
             self.line("        if (err) *err = e;");
             self.line("        return false;");
@@ -1388,21 +1474,21 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
             self.hl("/* Parse a token sequence with error recovery. ERROR tokens are reported as errors. */");
-            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{})", res, f_try_t, cm, cm, ext_param);
+            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, fparam);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
             self.line(format!("    {} r;", res));
             self.line("    memset(&r, 0, sizeof r);");
-            self.line(format!("    void *v = ty_run_recover(&ty_tables, {}, a, tokens, {}, &r.errors, &r.accepted);", state, ext_arg));
+            self.line(format!("    void *v = ty_run_recover({}, {}, a, tokens, {}, &r.errors, &r.accepted);", tables, state, ext_arg));
             self.line(format!("    if (r.accepted) r.value = *({})v;", ptr(&rt)));
             self.line("    return r;");
             self.line("}");
             self.line("");
             self.hl(format!("/* Entry point of the checkpoint API. On ACCEPTED, value points to a {}. */", rt.trim_end()));
-            let sig = format!("{}Checkpoint {}({}Arena *a{})", cm, f_start, cm, ext_param);
+            let sig = format!("{}Checkpoint {}({}Arena *a{}{})", cm, f_start, cm, ext_param, fparam);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
-            self.line(format!("    return ty_start(&ty_tables, {}, a, {});", state, ext_arg));
+            self.line(format!("    return ty_start({}, {}, a, {});", tables, state, ext_arg));
             self.line("}");
             self.line("");
             self.hl(format!("/* S-expression of a `{}` result (a top-level option is shown as its value). */", r.name));

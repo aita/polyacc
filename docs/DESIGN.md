@@ -73,8 +73,9 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language |
 | Rules | `rule expr = \| ... { action }` | The result type is inferred. `%inline rule` also exists |
+| Features | `feature gnu` / `feature std = \| c11 \| c17` | Grammar variants chosen when parsing (§3.7) |
 
-Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern let in if then else match with error true false`.
+Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`.
 
 ### 3.2 Types
 
@@ -110,7 +111,7 @@ rule expr =
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
-- Attributes go on the lines before a rule, as in Rust: `#[attr = "value"]`, one per attribute. The only one is `#[name = "an expression"]`, the rule's name in syntax error messages (§7.4); unknown attributes are errors.
+- Attributes go on the lines before a rule, as in Rust, one per attribute: `#[name = "an expression"]` is the rule's name in syntax error messages (§7.4), and `#[when(...)]` makes the rule depend on features (§3.7). An alternative takes `#[when(...)]` right after its `|`. Unknown attributes are errors.
 - `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
 - The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
 - **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
@@ -189,6 +190,31 @@ skip /#[^\n]*/
 - Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
 - `polyacc lex spec.polyacc input` runs the DFA directly. It is the reference implementation for cross-language tests.
 
+### 3.7 Features
+
+One spec can describe several dialects, chosen when parsing:
+
+```rust
+feature gnu                                   // on or off (default: off)
+feature std = | c11 | c17 | c23               // one of several values, ordered as written (default: the first)
+
+#[when(std >= c17)]                           // the whole rule
+rule static_assert = | ...
+
+rule stmt =
+  | e=expr ";"                                { SExpr(e) }
+  | #[when(all(gnu, std != c11))]             // one alternative
+    "asm" "(" s=STRING ")" ";"                { Asm(s) }
+```
+
+- Conditions: a boolean feature (`gnu`), a comparison of an enumerated feature with one of its values (`std = c17`, `!=`, `<`, `<=`, `>`, `>=`), and `all(...)`, `any(...)`, `not(...)`. A boolean feature cannot be compared and an enumerated one cannot stand alone; unknown features and values are errors, and a feature no `#[when]` uses is warned about.
+- An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `%inline` rules and their alternatives may carry conditions too; they apply where they are expanded.
+- **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once. At most 64 combinations are allowed.
+- **Every combination is checked** when the spec is compiled: a start rule that matches nothing in some configuration is an error, and conflicts are checked per table. A problem that appears only in some configurations is reported once, with a note saying where (`only when `gnu` is on and `std = c23``).
+- Tokens and the lexer are shared: a keyword of a disabled extension is still a keyword (`asm` is never an IDENT). Making tokens depend on features is left for later.
+- The generated code has a `Features` type (one field per feature; enumerated features get an enum type named after the feature), taken by every parse and `start_*` function: Python `parse_unit(text, features=Features(gnu=True, std=Std.C17))` (keyword-only, defaults to `Features()`), Go `ParseUnit(text, Features{Gnu: true, Std: StdC17})`, Rust `parse_unit(text, Features { gnu: true, std: Std::C17 })` (`Features` implements `Default`), C `p_parse_unit(a, text, len, (PFeatures){.gnu = true, .std = P_STD_C17}, &out, &err)` (zero-initialized means the defaults). Specs without features generate the same API as before.
+- `polyacc states` prints each table with the configurations that use it. The cross-language tests run every case of `tests/cross/dialects.polyacc` in five configurations.
+
 ## 4. Static checks (elaboration)
 
 | Area | Checks |
@@ -198,6 +224,7 @@ skip /#[^\n]*/
 | Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
 | Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
+| Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
 | Lexing | §3.6 |
 | LALR(1) conflicts | §4.1 |
 

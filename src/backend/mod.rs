@@ -137,6 +137,15 @@ pub fn camel_case(s: &str) -> String {
         .collect()
 }
 
+/// Multiplier of each feature's value in the configuration number (the first feature is most significant)
+pub fn feature_strides(c: &Checked) -> Vec<usize> {
+    let mut out = vec![1; c.features.len()];
+    for i in (0..c.features.len().saturating_sub(1)).rev() {
+        out[i] = out[i + 1] * c.features[i + 1].arity();
+    }
+    out
+}
+
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.
 pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> crate::grammar::errors::ErrorInfo {
     // Terminals 0 and 1 are end of input and error; tokens follow in declaration order

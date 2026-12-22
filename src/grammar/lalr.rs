@@ -210,7 +210,7 @@ pub fn nullable(g: &Grammar) -> Vec<bool> {
     let mut nul = vec![false; g.nonterms.len()];
     loop {
         let mut changed = false;
-        for p in &g.prods {
+        for p in g.live_prods().map(|p| &g.prods[p]) {
             if !nul[p.lhs] && p.rhs.iter().all(|s| matches!(s, GSym::N(n) if nul[*n])) {
                 nul[p.lhs] = true;
                 changed = true;

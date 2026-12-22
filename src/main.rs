@@ -90,7 +90,22 @@ fn main() -> ExitCode {
         }
         "lex" => lex(&checked, &rest[1]),
         "states" => {
-            print!("{}", polyacc::grammar::lalr::describe(&g, &tables));
+            if tables.tables.len() == 1 {
+                print!("{}", polyacc::grammar::lalr::describe(&tables.tables[0].0, &tables.tables[0].1));
+            } else {
+                for (i, (rg, t)) in tables.tables.iter().enumerate() {
+                    let cfgs: Vec<String> = (0..tables.configs.len())
+                        .filter(|&k| tables.by_config[k] == i)
+                        .map(|k| {
+                            let vs: Vec<String> =
+                                tables.configs[k].iter().enumerate().map(|(f, &v)| polyacc::elab::features::assignment(&checked.features, f, v)).collect();
+                            vs.join(", ")
+                        })
+                        .collect();
+                    println!("######## table {} (configurations: {})\n", i, cfgs.join("; "));
+                    print!("{}", polyacc::grammar::lalr::describe(rg, t));
+                }
+            }
             // Used by syntax error messages to point at an unclosed opening bracket
             let pairs: Vec<String> = polyacc::grammar::errors::bracket_pairs(&g)
                 .iter()
@@ -102,7 +117,7 @@ fn main() -> ExitCode {
         "build" => {
             match target.as_deref() {
                 Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c")) => {
-                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::lalr::Tables) -> Vec<polyacc::backend::OutputFile>;
+                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::Variants) -> Vec<polyacc::backend::OutputFile>;
                     let (problems, f): (Vec<String>, Gen) = match tgt {
                         "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
                         "rust" | "rs" => (polyacc::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::rust::generate(c, g, t)]),
@@ -125,7 +140,9 @@ fn main() -> ExitCode {
                             // Best effort: align the output the way gofmt does (the code is valid either way)
                             let _ = std::process::Command::new("gofmt").arg("-w").arg(&path).status();
                         }
-                        eprintln!("wrote {} ({} states, {} productions)", path.display(), tables.states.len(), g.prods.len());
+                        let states: usize = tables.tables.iter().map(|(_, t)| t.states.len()).sum();
+                        let what = if tables.tables.len() == 1 { String::new() } else { format!(" in {} tables", tables.tables.len()) };
+                        eprintln!("wrote {} ({} states{}, {} productions)", path.display(), states, what, g.prods.len());
                     }
                     ExitCode::SUCCESS
                 }

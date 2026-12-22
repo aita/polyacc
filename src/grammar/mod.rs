@@ -8,6 +8,7 @@ pub mod lalr;
 
 use crate::ast::Assoc;
 use crate::elab::types::Ty;
+use crate::elab::features::When;
 use crate::elab::{Checked, Macro, PrecSym, Sym};
 use crate::span::Span;
 use std::collections::HashMap;
@@ -104,6 +105,8 @@ pub struct Production {
     pub action: ProdAction,
     /// Precedence used for conflict resolution (level, associativity)
     pub prec: Option<(usize, Assoc)>,
+    /// `#[when(...)]` of the rule and alternatives this production comes from
+    pub when: Option<When>,
     pub span: Span,
 }
 
@@ -115,7 +118,7 @@ pub struct Terminal {
     pub prec: Option<(usize, Assoc)>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Grammar {
     pub terminals: Vec<Terminal>,
     pub nonterms: Vec<Nonterm>,
@@ -154,6 +157,94 @@ impl Grammar {
     }
 }
 
+impl Grammar {
+    /// The grammar of one configuration: productions whose `#[when]` fails are dropped, then those that
+    /// use a nonterminal left without a finite derivation. Symbol and production numbers are unchanged;
+    /// only `prods_of` shrinks.
+    pub fn restrict(&self, config: &[usize]) -> Grammar {
+        let enabled: Vec<bool> = self.prods.iter().map(|p| p.when.as_ref().is_none_or(|w| w.eval(config))).collect();
+        let mut productive = vec![false; self.nonterms.len()];
+        loop {
+            let mut changed = false;
+            for (i, p) in self.prods.iter().enumerate() {
+                if enabled[i] && !productive[p.lhs] && p.rhs.iter().all(|x| matches!(x, GSym::T(_)) || matches!(x, GSym::N(n) if productive[*n])) {
+                    productive[p.lhs] = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut g = self.clone();
+        for ps in &mut g.prods_of {
+            ps.retain(|&p| enabled[p] && self.prods[p].rhs.iter().all(|x| matches!(x, GSym::T(_)) || matches!(x, GSym::N(n) if productive[*n])));
+        }
+        g
+    }
+
+    /// Productions present in this grammar (all of them unless it was restricted)
+    pub fn live_prods(&self) -> impl Iterator<Item = usize> + '_ {
+        self.prods_of.iter().flatten().copied()
+    }
+}
+
+/// The grammar and table of each distinct configuration.
+pub struct Variants {
+    /// Restricted grammar and LALR(1) table; configurations with the same productions share one
+    pub tables: Vec<(Grammar, lalr::Tables)>,
+    /// Configuration number -> index into `tables`
+    pub by_config: Vec<usize>,
+    /// Every configuration (feature values), by number
+    pub configs: Vec<Vec<usize>>,
+}
+
+/// Build the table of every configuration. Fails if a start rule matches nothing in some configuration.
+pub fn variants(c: &Checked, g: &Grammar) -> Result<Variants, Vec<crate::diag::Diagnostic>> {
+    use crate::elab::features::describe_set;
+    let configs = crate::elab::features::configs(&c.features);
+    let mut tables: Vec<(Grammar, lalr::Tables)> = Vec::new();
+    let mut by_config = Vec::new();
+    let mut empty = vec![vec![false; configs.len()]; g.starts.len()];
+    for (k, cfg) in configs.iter().enumerate() {
+        let r = g.restrict(cfg);
+        let mut ok = true;
+        for (i, &(_, s)) in r.starts.iter().enumerate() {
+            if r.prods_of[s].is_empty() {
+                empty[i][k] = true;
+                ok = false;
+            }
+        }
+        if !ok {
+            by_config.push(usize::MAX);
+            continue;
+        }
+        match tables.iter().position(|(h, _)| h.prods_of == r.prods_of) {
+            Some(i) => by_config.push(i),
+            None => {
+                let t = lalr::build(&r);
+                by_config.push(tables.len());
+                tables.push((r, t));
+            }
+        }
+    }
+    let mut errs = Vec::new();
+    for (i, member) in empty.iter().enumerate() {
+        if member.iter().any(|&m| m) {
+            let rule = &c.rules[g.starts[i].0];
+            let mut d = crate::diag::Diagnostic::error(rule.span, format!("start rule `{}` matches nothing", rule.name));
+            if let Some(when) = describe_set(&c.features, &configs, member) {
+                d = d.note(when);
+            }
+            errs.push(d.note("its alternatives, or the rules they use, are all left out by `#[when]`"));
+        }
+    }
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    Ok(Variants { tables, by_config, configs })
+}
+
 pub fn build(c: &Checked) -> Grammar {
     let mut b = Builder {
         c,
@@ -172,6 +263,7 @@ pub fn build(c: &Checked) -> Grammar {
             rhs: vec![GSym::N(nt), GSym::T(T_EOF)],
             action: ProdAction::Accept,
             prec: None,
+            when: None,
             span: c.rules[s].span,
         });
         b.g.starts.push((s, start));
@@ -203,6 +295,9 @@ pub fn build(c: &Checked) -> Grammar {
     b.g.prods_of = prods_of;
     b.g
 }
+
+/// An expanded right-hand side: (symbols, slots, `%prec` from the `%inline` side, `#[when]` from the `%inline` side)
+type Expanded = (Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>, Option<When>);
 
 struct Builder<'a> {
     c: &'a Checked,
@@ -302,7 +397,7 @@ impl<'a> Builder<'a> {
         let n = self.add_nonterm(name, ty, NontermKind::Macro(m, args.clone()));
         self.macro_nt.insert(key, n);
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
         match m {
             Macro::Option => {
                 prod(&mut self.g, vec![], ProdAction::OptNone);
@@ -314,7 +409,7 @@ impl<'a> Builder<'a> {
             }
             Macro::SeparatedList => {
                 let ne = self.macro_nonterm(Macro::SeparatedNonemptyList, args);
-                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
                 prod(&mut self.g, vec![], ProdAction::ListEmpty);
                 prod(&mut self.g, vec![GSym::N(ne)], ProdAction::Identity);
             }
@@ -334,7 +429,7 @@ impl<'a> Builder<'a> {
         self.builder_nt.insert(key, n);
         let x = *args.last().unwrap();
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, span });
         match m {
             Macro::List => {
                 prod(&mut self.g, vec![], ProdAction::BuilderNil);
@@ -355,16 +450,16 @@ impl<'a> Builder<'a> {
 
     /// Expand an alternative's right-hand side. `%inline` is expanded into all combinations.
     /// Returns: (right-hand side, slots, `%prec` from the `%inline` side)
-    fn expand_items(&mut self, rule: usize, alt: usize) -> Vec<(Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>)> {
+    fn expand_items(&mut self, rule: usize, alt: usize) -> Vec<Expanded> {
         let items = self.c.rules[rule].alts[alt].items.clone();
-        let mut acc: Vec<(Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>)> = vec![(vec![], vec![], None)];
+        let mut acc: Vec<Expanded> = vec![(vec![], vec![], None, None)];
         for it in &items {
             match &it.sym {
                 Sym::Rule(r) if self.c.rules[*r].inline => {
                     let mut next = Vec::new();
-                    for (syms, slots, prec) in &acc {
+                    for (syms, slots, prec, when) in &acc {
                         for a in 0..self.c.rules[*r].alts.len() {
-                            for (isyms, islots, iprec) in self.expand_items(*r, a) {
+                            for (isyms, islots, iprec, iwhen) in self.expand_items(*r, a) {
                                 let off = syms.len();
                                 let mut ua = UserAction { rule: *r, alt: a, slots: islots, range: (0, isyms.len()) };
                                 ua.shift(off);
@@ -373,7 +468,8 @@ impl<'a> Builder<'a> {
                                 s2.extend(isyms);
                                 let mut sl2 = slots.clone();
                                 sl2.push(SlotSrc::Inline(Box::new(ua)));
-                                next.push((s2, sl2, prec.clone().or(inner_prec)));
+                                let iwhen = When::and(iwhen.as_ref(), When::and(self.c.rules[*r].when.as_ref(), self.c.rules[*r].alts[a].when.as_ref()).as_ref());
+                                next.push((s2, sl2, prec.clone().or(inner_prec), When::and(when.as_ref(), iwhen.as_ref())));
                             }
                         }
                     }
@@ -381,7 +477,7 @@ impl<'a> Builder<'a> {
                 }
                 s => {
                     let g = self.gsym(s);
-                    for (syms, slots, _) in &mut acc {
+                    for (syms, slots, _, _) in &mut acc {
                         slots.push(SlotSrc::Rhs(syms.len()));
                         syms.push(g);
                     }
@@ -405,7 +501,8 @@ impl<'a> Builder<'a> {
         for a in 0..self.c.rules[r].alts.len() {
             let alt_prec = self.c.rules[r].alts[a].prec.clone();
             let span = self.c.rules[r].alts[a].span;
-            for (rhs, slots, inner_prec) in self.expand_items(r, a) {
+            let own_when = When::and(self.c.rules[r].when.as_ref(), self.c.rules[r].alts[a].when.as_ref());
+            for (rhs, slots, inner_prec, inner_when) in self.expand_items(r, a) {
                 // Precedence: the alternative's %prec > the %inline side's %prec > rightmost terminal with a precedence
                 let prec = match alt_prec.clone().or(inner_prec) {
                     Some(p) => self.prec_of(&p),
@@ -420,6 +517,7 @@ impl<'a> Builder<'a> {
                     rhs,
                     action: ProdAction::User(UserAction { rule: r, alt: a, slots, range: (0, n) }),
                     prec,
+                    when: When::and(own_when.as_ref(), inner_when.as_ref()),
                     span,
                 });
             }
