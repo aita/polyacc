@@ -48,7 +48,7 @@ fn examples_check() {
             continue;
         }
         let out = polyacc::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());
-        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in c11)
+        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c.polyacc)
         let msgs: Vec<String> = out
             .diags
             .items

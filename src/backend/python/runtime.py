@@ -502,6 +502,11 @@ class Env:
             out.append(Item(p, dot, lhs, rhs))
         return out
 
+    def production(self, production: int) -> Item:
+        """A production as a completed item (the dot at the end), e.g. that of AboutToReduce."""
+        lhs, rhs = self._tables.prod_syms[production]
+        return Item(production, len(rhs), lhs, rhs)
+
 
 class Checkpoint:
     __slots__ = ()

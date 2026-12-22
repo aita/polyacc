@@ -1,0 +1,1232 @@
+/* c.polyacc — the C language from C89 to C23, with the GNU extensions, as a polyacc spec.
+
+   Dialects. `std` selects the edition (c89 also covers C90 and C95). Without `gnu` the language is
+   ISO C as GCC accepts it with `-std=c89` ... `-std=c23 -pedantic-errors`. `gnu` adds the rest of
+   GNU C as GCC accepts it with `-std=gnu89` ... `-std=gnu23`.
+   - Keywords spelled with reserved names (`_X`, `__x`) are keywords in every dialect, as in GCC: no
+     valid program uses them as identifiers, and system headers use them in every mode. So
+     `_Bool`, `_Static_assert`, `_Float128`, `__attribute__`, `__extension__`, `__asm__`,
+     `__typeof__`, `__inline__`, `__int128` and the like always work, with their syntax (GNU
+     attributes, asm statements and labels, ...). Without `gnu`, a statement expression needs
+     `__extension__` right before it. GCC also accepts any other GNU syntax inside the operand of
+     `__extension__`; a grammar cannot follow that, so such code needs `gnu`.
+   - Other keywords come with their edition (`restrict` and `inline` in c99, `bool`, `typeof`,
+     `constexpr` ... in c23) and are identifiers before; `gnu` adds `asm`, `typeof` and `inline`.
+   - `gnu` adds the syntax extensions: statement expressions, `?:`, case ranges, labels as values,
+     `__label__`, nested functions, empty structs, designated-initializer ranges and the obsolete
+     forms, `[[...]]` before c23, and implicit `int` and K&R definitions in every edition (GCC 13
+     still takes them in gnu23 too), and more.
+   - Otherwise each edition parses its own grammar: `//` comments from c99 (or with gnu),
+     declarations before statements in c89 blocks without gnu, implicit `int` in c89, K&R function
+     definitions up to c17, and `f()` declares a function without parameters in c23.
+
+   The phrase structure follows the standard's grammar (Annex A); the AST keeps the structure of
+   declarations as written (specifier lists and declarators), as a front end would before building
+   types. Attributes, asm and the other extensions appear in the AST too.
+
+   Typedef names. Whether an identifier names a type depends on the declarations seen so far ("the
+   lexer hack"). Actions are pure, so typedef names arrive as the token TYPE_NAME, which the lexer
+   never produces; a driver classifies identifiers (examples/c_driver.py does it, with scopes).
+   Specifier lists are written so that a typedef name is a type specifier only before any other
+   type specifier (after Jourdan and Leroy, "A simple, possibly correct LR parser for C11"): the
+   parser itself then knows that `T` declares a variable in `unsigned T;` or `T T;`. So the driver
+   only has to offer TYPE_NAME where the parser accepts one and the name is a typedef name in
+   scope.
+
+   Preprocessing. The input is C after preprocessing, or C whose directives sit between
+   declarations and statements: a `#` line is a token (DIRECTIVE) that may stand where an external
+   declaration, a block item or a struct member may, and linemarkers (`# 12 "file.h"`) are
+   skipped. Macros are not expanded. examples/c_pp.polyacc parses the directives themselves.
+*/
+
+grammar C
+
+feature std = | c89 | c99 | c11 | c17 | c23
+feature gnu
+
+// ---------- AST: expressions ----------
+
+type UnOp = Addr | Deref | Pos | Neg | BitNot | LogNot | Real | Imag
+
+type BinOp =
+  | Mul | Div | Mod | Add | Sub | Shl | Shr
+  | Lt | Gt | Le | Ge | Eq | Ne
+  | BitAnd | BitXor | BitOr | LogAnd | LogOr
+
+type AssignOp =
+  | Assign | MulAssign | DivAssign | ModAssign | AddAssign | SubAssign
+  | ShlAssign | ShrAssign | AndAssign | XorAssign | OrAssign
+
+type Expr =
+  | Ident(string)
+  | IntConst(string)                 // literals keep their spelling (suffixes, hex, octal, ...)
+  | FloatConst(string)
+  | CharConst(string)
+  | StringLit(List<string>)          // adjacent string literals, each still quoted
+  | BoolConst(bool)                  // C23 true / false
+  | Nullptr                          // C23
+  | FuncName                         // __func__
+  | Generic { control: Expr, assocs: List<GenericAssoc> }
+  | StmtExpr(List<BlockItem>)        // GNU ({ ... })
+  | LabelAddr(string)                // GNU &&label
+  | VaArg(Expr, TypeName)            // __builtin_va_arg
+  | Offsetof(TypeName, List<OffsetofPart>)   // __builtin_offsetof
+  | TypesCompatible(TypeName, TypeName)      // __builtin_types_compatible_p
+  | ConvertVector(Expr, TypeName)            // __builtin_convertvector
+  | Index(Expr, Expr)
+  | Call(Expr, List<Expr>)
+  | Member(Expr, string)             // e.x
+  | PtrMember(Expr, string)          // e->x
+  | PostInc(Expr)
+  | PostDec(Expr)
+  | CompoundLit { storage: List<Storage>, ty: TypeName, inits: List<Init> }
+  | PreInc(Expr)
+  | PreDec(Expr)
+  | Unary(UnOp, Expr)
+  | SizeofExpr(Expr)
+  | SizeofType(TypeName)
+  | AlignofType(TypeName)
+  | AlignofExpr(Expr)                // GNU __alignof__ e
+  | Cast(TypeName, Expr)
+  | Binary(BinOp, Expr, Expr)
+  | Cond(Expr, Expr, Expr)
+  | Elvis(Expr, Expr)                // GNU a ?: b
+  | AssignExpr(AssignOp, Expr, Expr)
+  | Comma(Expr, Expr)
+
+type GenericAssoc =
+  | AssocType(TypeName, Expr)
+  | AssocDefault(Expr)
+
+type OffsetofPart = OField(string) | OIndex(Expr)
+
+// ---------- AST: attributes ----------
+
+type Attribute =
+  | GnuAttribute(List<AttrItem>)     // __attribute__((a, b(1)))
+  | StdAttribute(List<AttrItem>)     // C23 [[a, gnu::b(1)]]
+
+type AttrItem = { prefix: Option<string>, name: string, args: Option<AttrArgs> }
+
+type AttrArgs =
+  | AttrExprs(List<Expr>)            // GNU attributes: expressions
+  | AttrTokens(List<AttrToken>)      // standard attributes: any balanced tokens
+
+type AttrToken = ATok(string) | AGroup(string, List<AttrToken>)   // AGroup("(", ...) for ( ... )
+
+// ---------- AST: declarations ----------
+
+type Storage = Typedef | Extern | Static | ThreadLocal | Auto | Register | Constexpr
+type Qual = Const | Restrict | Volatile | Atomic | QAttr(Attribute)
+type FuncSpec = Inline | Noreturn
+type StructKind = Struct | Union
+
+type TypeSpec =
+  | Void | Char | Short | Int | Long | Float | Double | Signed | Unsigned | Bool | Complex | Imaginary
+  | Int128 | AutoType                                  // GNU __int128, __auto_type
+  | ExtFloat(string)                                  // _Float128, __float128, _Decimal64, ... as spelled
+  | BitInt(Expr)                                      // C23 _BitInt(N)
+  | AtomicType(TypeName)
+  | StructSpec { kind: StructKind, attrs: List<Attribute>, tag: Option<string>, fields: Option<List<FieldDecl>> }
+  | EnumSpec { attrs: List<Attribute>, tag: Option<string>, underlying: Option<List<Spec>>, items: Option<List<Enumerator>> }
+  | Typeof { unqual: bool, arg: TypeofArg }
+  | TypedefName(string)
+
+type TypeofArg = TypeofExpr(Expr) | TypeofType(TypeName)
+
+type Spec =
+  | SStorage(Storage)
+  | SType(TypeSpec)
+  | SQual(Qual)
+  | SFunc(FuncSpec)
+  | SAlignType(TypeName)
+  | SAlignExpr(Expr)
+  | SAttr(Attribute)
+
+type FieldDecl =
+  | Field { attrs: List<Attribute>, specs: List<Spec>, declarators: List<FieldDeclarator> }   // no declarators: anonymous struct / union
+  | FieldAssert(StaticAssert)
+  | FieldDirective(Directive)
+
+type FieldDeclarator = { decl: Option<Declarator>, width: Option<Expr>, attrs: List<Attribute> }
+
+type Enumerator = { name: string, attrs: List<Attribute>, value: Option<Expr> }
+
+// `*const *p[3]` is { pointers: [[Const], []], direct: DArray(DName("p"), ...) }:
+// the outermost pointer comes first. Abstract declarators (in type names) use DAbstract.
+type Declarator = { pointers: List<List<Qual>>, direct: Direct }
+
+type Direct =
+  | DName(string)
+  | DAbstract
+  | DParen(Declarator)
+  | DArray(Direct, ArrayBound)
+  | DFunc(Direct, Params)
+  | DOldFunc(Direct, List<string>)   // `f()` and K&R `f(a, b)` (up to c17)
+  | DAttrs(Direct, List<Attribute>)  // attributes after a name or a suffix
+
+type ArrayBound = { quals: List<Qual>, static: bool, size: ArraySize }
+type ArraySize = NoSize | Size(Expr) | VarSize   // VarSize: `[*]`
+
+type Params = { params: List<Param>, variadic: bool }
+type Param = { attrs: List<Attribute>, specs: List<Spec>, decl: Option<Declarator> }
+type TypeName = { specs: List<Spec>, decl: Option<Declarator> }
+
+type Initializer = IExpr(Expr) | IList(List<Init>)
+type Init = { designators: List<Designator>, value: Initializer }
+type Designator = DIndex(Expr) | DRange(Expr, Expr) | DField(string)
+
+type InitDeclarator = { decl: Declarator, asm_name: Option<List<string>>, attrs: List<Attribute>, init: Option<Initializer> }
+type StaticAssert = { cond: Expr, message: Option<List<string>> }
+
+type Decl =
+  | Declaration { attrs: List<Attribute>, specs: List<Spec>, inits: List<InitDeclarator>, loc: loc }
+  | StaticAssertDecl(StaticAssert)
+  | AttrDecl(List<Attribute>)        // C23 `[[...]];`
+  | LocalLabels(List<string>)        // GNU `__label__ a, b;`
+
+// ---------- AST: statements and the translation unit ----------
+
+type Label =
+  | LName(string)
+  | LCase(Expr)
+  | LCaseRange(Expr, Expr)           // GNU `case 1 ... 5:`
+  | LDefault
+
+type Stmt =
+  | Labeled(Label, Stmt)
+  | Compound(List<BlockItem>)
+  | ExprStmt(Option<Expr>)
+  | If(Expr, Stmt, Option<Stmt>)
+  | Switch(Expr, Stmt)
+  | While(Expr, Stmt)
+  | DoWhile(Stmt, Expr)
+  | For { init: ForInit, cond: Option<Expr>, step: Option<Expr>, body: Stmt }
+  | Goto(string)
+  | GotoPtr(Expr)                    // GNU `goto *p;`
+  | Continue
+  | Break
+  | Return(Option<Expr>)
+  | AsmStmt(Asm)
+  | Attributed(List<Attribute>, Stmt)
+
+// With c23 or gnu, a label in a block is an item of its own (it may precede a declaration or `}`);
+// otherwise it is part of a labeled statement.
+type BlockItem =
+  | BDecl(Decl)
+  | BStmt(Stmt)
+  | BLabel { attrs: List<Attribute>, label: Label }
+  | BFunc(FunctionDef)               // GNU nested function
+  | BDirective(Directive)
+
+type ForInit = ForExpr(Option<Expr>) | ForDecl(Decl)
+
+type Asm = { quals: List<AsmQual>, template: List<string>, sections: List<List<AsmItem>> }
+type AsmQual = AsmVolatile | AsmInline | AsmGoto
+type AsmItem =
+  | AsmOperand { name: Option<string>, constraint: List<string>, value: Expr }
+  | AsmClobber(List<string>)
+  | AsmLabel(string)
+
+type Directive =
+  | Hash(string)                     // a `#` line as written (continuations included)
+  | PragmaOp(List<string>)           // _Pragma("...")
+
+type FunctionDef = {
+  attrs: List<Attribute>,
+  specs: List<Spec>,                 // empty for an implicit `int` (c89)
+  decl: Declarator,
+  old_params: List<Decl>,            // K&R parameter declarations
+  body: List<BlockItem>,
+  loc: loc,
+}
+
+type External =
+  | FuncDef(FunctionDef)
+  | TopDecl(Decl)
+  | TopAsm(List<string>)             // GNU `asm("...");`
+  | TopDirective(Directive)
+  | EmptyDecl                         // GNU stray `;`
+
+type TranslationUnit = { decls: List<External> }
+
+// ---------- Tokens ----------
+
+// Identifiers: letters, digits, `_`, `$` (GCC), universal character names and Unicode XID letters
+token IDENT(string) =
+  /([a-zA-Z_$\p{XID_Start}]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]|\\U[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])([a-zA-Z0-9_$\p{XID_Continue}]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]|\\U[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])*/
+token TYPE_NAME(string)                                    // supplied by the driver (see above)
+// Integers: decimal, octal, hex, binary (C23 / GNU), digit separators (C23), suffixes u l ll wb (C23)
+// and the GNU imaginary i / j
+token I_CONSTANT(string) =
+  /(0[xX][0-9a-fA-F]('?[0-9a-fA-F])*|0[bB][01]('?[01])*|[0-9]('?[0-9])*)[uUlLwWbBiIjJ]*/
+// Floating constants, decimal and hex, with any suffix (f, l, f128, df, GNU q / w / i, ...)
+token F_CONSTANT(string) =
+  /(([0-9]('?[0-9])*)?\.[0-9]('?[0-9])*([eE][-+]?[0-9]('?[0-9])*)?|[0-9]('?[0-9])*\.([eE][-+]?[0-9]('?[0-9])*)?|[0-9]('?[0-9])*[eE][-+]?[0-9]('?[0-9])*|0[xX]([0-9a-fA-F]('?[0-9a-fA-F])*)?\.[0-9a-fA-F]('?[0-9a-fA-F])*[pP][-+]?[0-9]('?[0-9])*|0[xX][0-9a-fA-F]('?[0-9a-fA-F])*\.?[pP][-+]?[0-9]('?[0-9])*)([a-zA-Z_][a-zA-Z0-9_]*)?/
+token CHAR_CONSTANT(string)  = /(u8|[uUL])?'([^'\\\n]|\\.)+'/
+token STRING_LITERAL(string) = /(u8|[uUL])?"([^"\\\n]|\\.)*"/
+// A preprocessing directive line (`#` or `%:`), with its continuation lines
+// Linemarkers from the preprocessor (`# 12 "file.h" 1`): declared before DIRECTIVE, so they win
+skip /#[ \t]*[0-9][^\n]*/
+token DIRECTIVE(string)      = /(#|%:)([^\n\\]|\\[^\n]|\\\n)*/
+
+token "auto" "break" "case" "char" "const" "continue" "default" "do" "double" "else" "enum"
+      "extern" "float" "for" "goto" "if" "int" "long" "register" "return" "short" "signed"
+      "sizeof" "static" "struct" "switch" "typedef" "union" "unsigned" "void" "volatile" "while"
+// Keywords spelled with reserved names (`_X`, `__x`) are keywords in every dialect, as in GCC: no
+// valid program uses them as identifiers, and system headers use them in every mode
+token "_Bool" "_Complex" "_Imaginary" "__func__" "_Pragma" "_Alignas" "_Alignof" "_Atomic" "_Generic"
+      "_Noreturn" "_Static_assert" "_Thread_local"
+// The others come with their edition
+#[when(std >= c99)]
+token "restrict"
+#[when(any(std >= c99, gnu))]
+token "inline"
+#[when(std >= c23)]
+token "alignas" "alignof" "bool" "constexpr" "false" "nullptr" "static_assert" "thread_local"
+      "true" "typeof_unqual"
+#[when(any(std >= c23, gnu))]
+token "typeof" "_BitInt"
+// Extended floating types (C23 Annex H, TS 18661): reserved names, which GCC knows in every mode
+token "_Decimal32" "_Decimal64" "_Decimal128" "_Float16" "_Float32" "_Float64" "_Float128" "_Float32x"
+      "_Float64x"
+// GNU keywords spelled with reserved names: GCC knows them in every mode, also with -std=c89
+token "__asm" "__asm__" "__attribute" "__attribute__" "__extension__" "__inline" "__inline__"
+      "__restrict" "__restrict__" "__const" "__const__" "__volatile" "__volatile__" "__signed"
+      "__signed__" "__typeof" "__typeof__" "__typeof_unqual" "__typeof_unqual__" "__alignof"
+      "__alignof__" "__real" "__real__" "__imag" "__imag__" "__complex" "__complex__"
+      "__thread" "__auto_type" "__label__" "__int128" "__float128" "__float80" "__ibm128" "__bf16"
+      "__builtin_va_arg" "__builtin_offsetof" "__builtin_types_compatible_p" "__builtin_convertvector"
+#[when(gnu)]
+token "asm"
+
+// Punctuators; the digraphs <: :> <% %> spell [ ] { }
+token LBRACKET "[" = /\[|<:/
+token RBRACKET "]" = /\]|:>/
+token LBRACE   "{" = /\{|<%/
+token RBRACE   "}" = /\}|%>/
+token "(" ")" "." "->" "++" "--" "&" "*" "+" "-" "~" "!" "/" "%" "<<" ">>"
+      "<" ">" "<=" ">=" "==" "!=" "^" "|" "&&" "||" "?" ":" ";" "..." "=" "*=" "/=" "%=" "+="
+      "-=" "<<=" ">>=" "&=" "^=" "|=" ","
+// `[[` starts a standard attribute (GCC accepts them before c23 too, as an extension)
+#[when(any(std >= c23, gnu))]
+token "[[" "::"
+
+skip /[ \t\r\n\x0b\x0c]+/
+skip /\\\n/                                                // line continuations
+skip /\/\*([^*]|\*+[^*\/])*\*+\//
+#[when(any(std >= c99, gnu))]
+skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
+
+// ---------- Precedence: only for the conflicts C's grammar has ----------
+
+%nonassoc LOWER_THAN_ELSE
+%nonassoc "else"           // dangling else binds to the innermost if
+%nonassoc ATOMIC_QUAL
+%nonassoc "("              // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
+%nonassoc ENUM_NO_TYPE
+%nonassoc ":"              // c23: `enum E :` starts an underlying type (not a bit-field width)
+
+start translation_unit
+
+// ---------- A.2.1 Expressions ----------
+
+#[name = "an expression"]
+rule primary_expression =
+  | x=IDENT                                  { Ident(x) }
+  | n=I_CONSTANT                             { IntConst(n) }
+  | f=F_CONSTANT                             { FloatConst(f) }
+  | c=CHAR_CONSTANT                          { CharConst(c) }
+  | ss=strings                               { StringLit(ss) }
+  | "true"                                   { BoolConst(true) }
+  | "false"                                  { BoolConst(false) }
+  | "nullptr"                                { Nullptr }
+  | "__func__"                               { FuncName }
+  | "(" e=expression ")"                     { e }
+  | "_Generic" "(" e=assignment_expression "," gs=separated_nonempty_list(",", generic_association) ")"
+                                             { Generic { control: e, assocs: gs } }
+  | #[when(gnu)]
+    "(" b=compound_statement ")"             { StmtExpr(b) }
+  | "__builtin_va_arg" "(" e=assignment_expression "," t=type_name ")"
+                                             { VaArg(e, t) }
+  | "__builtin_offsetof" "(" t=type_name "," x=member_name ps=list(offsetof_part) ")"
+                                             { Offsetof(t, [OField(x), ..ps]) }
+  | "__builtin_types_compatible_p" "(" a=type_name "," b=type_name ")"
+                                             { TypesCompatible(a, b) }
+  | "__builtin_convertvector" "(" e=assignment_expression "," t=type_name ")"
+                                             { ConvertVector(e, t) }
+
+#[name = "a string literal"]
+rule strings = | ss=nonempty_list(STRING_LITERAL) { ss }
+
+#[name = "a member designator"]
+rule offsetof_part =
+  | "." x=member_name                        { OField(x) }
+  | "[" e=expression "]"                     { OIndex(e) }
+
+#[name = "a generic association"]
+rule generic_association =
+  | t=type_name ":" e=assignment_expression  { AssocType(t, e) }
+  | "default" ":" e=assignment_expression    { AssocDefault(e) }
+
+#[name = "an expression"]
+rule postfix_expression =
+  | e=primary_expression                     { e }
+  | a=postfix_expression "[" i=expression "]" { Index(a, i) }
+  | f=postfix_expression "(" xs=separated_list(",", assignment_expression) ")"
+                                             { Call(f, xs) }
+  | a=postfix_expression "." x=member_name   { Member(a, x) }
+  | a=postfix_expression "->" x=member_name  { PtrMember(a, x) }
+  | a=postfix_expression "++"                { PostInc(a) }
+  | a=postfix_expression "--"                { PostDec(a) }
+  | #[when(any(std >= c99, gnu))]
+    "(" t=type_name ")" is=braced_initializers
+                                             { CompoundLit { storage: [], ty: t, inits: is } }
+  | #[when(std >= c23)]
+    "(" ss=nonempty_list(compound_literal_storage) t=type_name ")" is=braced_initializers
+                                             { CompoundLit { storage: ss, ty: t, inits: is } }
+
+#[name = "a storage class"]
+rule compound_literal_storage =
+  | "constexpr" { Constexpr } | "register" { Register } | "static" { Static } | "thread_local" { ThreadLocal }
+
+// Members, tags and labels live in their own name spaces, so a typedef name may appear there too
+#[name = "a name"]
+rule member_name =
+  | x=IDENT                                  { x }
+  | x=TYPE_NAME                              { x }
+
+#[name = "an expression"]
+rule unary_expression =
+  | e=postfix_expression                     { e }
+  | "++" e=unary_expression                  { PreInc(e) }
+  | "--" e=unary_expression                  { PreDec(e) }
+  | o=unary_operator e=cast_expression       { Unary(o, e) }
+  | "sizeof" e=unary_expression              { SizeofExpr(e) }
+  | "sizeof" "(" t=type_name ")"             { SizeofType(t) }
+  | alignof_keyword "(" t=type_name ")"      { AlignofType(t) }
+  | gnu_alignof e=unary_expression           { AlignofExpr(e) }
+  | "&&" x=member_name                       { LabelAddr(x) }
+  | "__extension__" e=cast_expression        { e }
+  | #[when(not(gnu))]                        // strict modes: a statement expression needs __extension__
+    "__extension__" "(" b=compound_statement ")" { StmtExpr(b) }
+
+%inline rule unary_operator =
+  | "&" { Addr } | "*" { Deref } | "+" { Pos } | "-" { Neg } | "~" { BitNot } | "!" { LogNot }
+  | "__real" { Real } | "__real__" { Real } | "__imag" { Imag } | "__imag__" { Imag }
+
+%inline rule alignof_keyword = | "_Alignof" { () } | "alignof" { () } | "__alignof" { () } | "__alignof__" { () }
+%inline rule gnu_alignof = | "__alignof" { () } | "__alignof__" { () }
+
+#[name = "an expression"]
+rule cast_expression =
+  | e=unary_expression                       { e }
+  | "(" t=type_name ")" e=cast_expression    { Cast(t, e) }
+
+#[name = "an expression"]
+rule multiplicative_expression =
+  | e=cast_expression                        { e }
+  | a=multiplicative_expression o=mul_op b=cast_expression { Binary(o, a, b) }
+%inline rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
+
+#[name = "an expression"]
+rule additive_expression =
+  | e=multiplicative_expression              { e }
+  | a=additive_expression o=add_op b=multiplicative_expression { Binary(o, a, b) }
+%inline rule add_op = | "+" { Add } | "-" { Sub }
+
+#[name = "an expression"]
+rule shift_expression =
+  | e=additive_expression                    { e }
+  | a=shift_expression o=shift_op b=additive_expression { Binary(o, a, b) }
+%inline rule shift_op = | "<<" { Shl } | ">>" { Shr }
+
+#[name = "an expression"]
+rule relational_expression =
+  | e=shift_expression                       { e }
+  | a=relational_expression o=rel_op b=shift_expression { Binary(o, a, b) }
+%inline rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
+
+#[name = "an expression"]
+rule equality_expression =
+  | e=relational_expression                  { e }
+  | a=equality_expression o=eq_op b=relational_expression { Binary(o, a, b) }
+%inline rule eq_op = | "==" { Eq } | "!=" { Ne }
+
+#[name = "an expression"]
+rule and_expression =
+  | e=equality_expression                    { e }
+  | a=and_expression "&" b=equality_expression { Binary(BitAnd, a, b) }
+
+#[name = "an expression"]
+rule exclusive_or_expression =
+  | e=and_expression                         { e }
+  | a=exclusive_or_expression "^" b=and_expression { Binary(BitXor, a, b) }
+
+#[name = "an expression"]
+rule inclusive_or_expression =
+  | e=exclusive_or_expression                { e }
+  | a=inclusive_or_expression "|" b=exclusive_or_expression { Binary(BitOr, a, b) }
+
+#[name = "an expression"]
+rule logical_and_expression =
+  | e=inclusive_or_expression                { e }
+  | a=logical_and_expression "&&" b=inclusive_or_expression { Binary(LogAnd, a, b) }
+
+#[name = "an expression"]
+rule logical_or_expression =
+  | e=logical_and_expression                 { e }
+  | a=logical_or_expression "||" b=logical_and_expression { Binary(LogOr, a, b) }
+
+#[name = "an expression"]
+rule conditional_expression =
+  | e=logical_or_expression                  { e }
+  | c=logical_or_expression "?" t=expression ":" f=conditional_expression { Cond(c, t, f) }
+  | #[when(gnu)]
+    c=logical_or_expression "?" ":" f=conditional_expression { Elvis(c, f) }
+
+#[name = "an expression"]
+rule assignment_expression =
+  | e=conditional_expression                 { e }
+  | l=unary_expression o=assignment_operator r=assignment_expression { AssignExpr(o, l, r) }
+
+%inline rule assignment_operator =
+  | "="   { Assign }    | "*="  { MulAssign } | "/="  { DivAssign } | "%=" { ModAssign }
+  | "+="  { AddAssign } | "-="  { SubAssign } | "<<=" { ShlAssign } | ">>=" { ShrAssign }
+  | "&="  { AndAssign } | "^="  { XorAssign } | "|="  { OrAssign }
+
+rule expression =
+  | e=assignment_expression                  { e }
+  | a=expression "," b=assignment_expression { Comma(a, b) }
+
+rule constant_expression = | e=conditional_expression { e }
+
+// ---------- Attributes ----------
+
+#[name = "an attribute"]
+rule attribute_specifier =
+  | a=gnu_attribute_specifier                { a }
+  | "[[" xs=std_attribute_items "]" "]"      { StdAttribute(reverse(xs)) }
+
+#[name = "an attribute"]
+rule gnu_attribute_specifier =
+  | gnu_attribute_keyword "(" "(" xs=gnu_attribute_items ")" ")" { GnuAttribute(reverse(xs)) }
+
+%inline rule gnu_attribute_keyword = | "__attribute" { () } | "__attribute__" { () }
+
+// Comma-separated items, each possibly empty (`__attribute__((,))`); empty ones are dropped
+#[name = "an attribute"]
+rule gnu_attribute_items =
+  |                                          { [] }
+  | x=gnu_attribute                          { [x] }
+  | xs=gnu_attribute_items ","               { xs }
+  | xs=gnu_attribute_items "," x=gnu_attribute { [x, ..xs] }
+
+#[name = "an attribute"]
+rule gnu_attribute =
+  | x=attribute_name                         { AttrItem { prefix: None, name: x, args: None } }
+  | x=attribute_name "(" es=separated_list(",", assignment_expression) ")"
+                                             { AttrItem { prefix: None, name: x, args: Some(AttrExprs(es)) } }
+
+#[name = "an attribute"]
+rule std_attribute_items =
+  |                                          { [] }
+  | x=std_attribute                          { [x] }
+  | xs=std_attribute_items ","               { xs }
+  | xs=std_attribute_items "," x=std_attribute { [x, ..xs] }
+
+#[name = "an attribute"]
+rule std_attribute =
+  | x=attribute_name a=option(attribute_tokens) { AttrItem { prefix: None, name: x, args: a } }
+  | p=attribute_name "::" x=attribute_name a=option(attribute_tokens)
+                                             { AttrItem { prefix: Some(p), name: x, args: a } }
+
+#[name = "attribute arguments"]
+rule attribute_tokens = | "(" ts=list(balanced_token) ")" { AttrTokens(ts) }
+
+// Attribute names may be keywords too (`__attribute__((const))`, `[[gnu::const]]`)
+#[name = "an attribute name"]
+rule attribute_name =
+  | x=IDENT                                  { x }
+  | x=TYPE_NAME                              { x }
+  | "const" { "const" } | "__const" { "__const" } | "__const__" { "__const__" }
+  | "volatile" { "volatile" } | "__volatile__" { "__volatile__" }
+  | "inline" { "inline" } | "__inline" { "__inline" } | "__inline__" { "__inline__" }
+  | "restrict" { "restrict" } | "__restrict" { "__restrict" } | "__restrict__" { "__restrict__" }
+  | "static" { "static" } | "extern" { "extern" } | "auto" { "auto" } | "register" { "register" }
+  | "signed" { "signed" } | "unsigned" { "unsigned" } | "char" { "char" } | "short" { "short" }
+  | "int" { "int" } | "long" { "long" } | "float" { "float" } | "double" { "double" } | "void" { "void" }
+  | "_Noreturn" { "_Noreturn" }
+
+// Arguments of a standard attribute: any tokens with balanced brackets
+#[name = "a token"]
+rule balanced_token =
+  | "(" ts=list(balanced_token) ")"         { AGroup("(", ts) }
+  | "[" ts=list(balanced_token) "]"         { AGroup("[", ts) }
+  | "{" ts=list(balanced_token) "}"         { AGroup("{", ts) }
+  | x=IDENT { ATok(x) }
+  | x=TYPE_NAME { ATok(x) }
+  | x=I_CONSTANT { ATok(x) }
+  | x=F_CONSTANT { ATok(x) }
+  | x=CHAR_CONSTANT { ATok(x) }
+  | x=STRING_LITERAL { ATok(x) }
+  | "auto" { ATok("auto") } | "break" { ATok("break") } | "case" { ATok("case") } | "char" { ATok("char") }
+  | "const" { ATok("const") } | "continue" { ATok("continue") } | "default" { ATok("default") } | "do" { ATok("do") }
+  | "double" { ATok("double") } | "else" { ATok("else") } | "enum" { ATok("enum") } | "extern" { ATok("extern") }
+  | "float" { ATok("float") } | "for" { ATok("for") } | "goto" { ATok("goto") } | "if" { ATok("if") }
+  | "int" { ATok("int") } | "long" { ATok("long") } | "register" { ATok("register") } | "return" { ATok("return") }
+  | "short" { ATok("short") } | "signed" { ATok("signed") } | "sizeof" { ATok("sizeof") } | "static" { ATok("static") }
+  | "struct" { ATok("struct") } | "switch" { ATok("switch") } | "typedef" { ATok("typedef") } | "union" { ATok("union") }
+  | "unsigned" { ATok("unsigned") } | "void" { ATok("void") } | "volatile" { ATok("volatile") } | "while" { ATok("while") }
+  | "_Bool" { ATok("_Bool") } | "_Complex" { ATok("_Complex") } | "_Imaginary" { ATok("_Imaginary") } | "__func__" { ATok("__func__") }
+  | "_Pragma" { ATok("_Pragma") } | "_Alignas" { ATok("_Alignas") } | "_Alignof" { ATok("_Alignof") } | "_Atomic" { ATok("_Atomic") }
+  | "_Generic" { ATok("_Generic") } | "_Noreturn" { ATok("_Noreturn") } | "_Static_assert" { ATok("_Static_assert") } | "_Thread_local" { ATok("_Thread_local") }
+  | "restrict" { ATok("restrict") } | "inline" { ATok("inline") } | "alignas" { ATok("alignas") } | "alignof" { ATok("alignof") }
+  | "bool" { ATok("bool") } | "constexpr" { ATok("constexpr") } | "false" { ATok("false") } | "nullptr" { ATok("nullptr") }
+  | "static_assert" { ATok("static_assert") } | "thread_local" { ATok("thread_local") } | "true" { ATok("true") } | "typeof_unqual" { ATok("typeof_unqual") }
+  | "typeof" { ATok("typeof") } | "_BitInt" { ATok("_BitInt") } | "_Decimal32" { ATok("_Decimal32") } | "_Decimal64" { ATok("_Decimal64") }
+  | "_Decimal128" { ATok("_Decimal128") } | "_Float16" { ATok("_Float16") } | "_Float32" { ATok("_Float32") } | "_Float64" { ATok("_Float64") }
+  | "_Float128" { ATok("_Float128") } | "_Float32x" { ATok("_Float32x") } | "_Float64x" { ATok("_Float64x") } | "__asm" { ATok("__asm") }
+  | "__asm__" { ATok("__asm__") } | "__attribute" { ATok("__attribute") } | "__attribute__" { ATok("__attribute__") } | "__extension__" { ATok("__extension__") }
+  | "__inline" { ATok("__inline") } | "__inline__" { ATok("__inline__") } | "__restrict" { ATok("__restrict") } | "__restrict__" { ATok("__restrict__") }
+  | "__const" { ATok("__const") } | "__const__" { ATok("__const__") } | "__volatile" { ATok("__volatile") } | "__volatile__" { ATok("__volatile__") }
+  | "__signed" { ATok("__signed") } | "__signed__" { ATok("__signed__") } | "__typeof" { ATok("__typeof") } | "__typeof__" { ATok("__typeof__") }
+  | "__typeof_unqual" { ATok("__typeof_unqual") } | "__typeof_unqual__" { ATok("__typeof_unqual__") } | "__alignof" { ATok("__alignof") } | "__alignof__" { ATok("__alignof__") }
+  | "__real" { ATok("__real") } | "__real__" { ATok("__real__") } | "__imag" { ATok("__imag") } | "__imag__" { ATok("__imag__") }
+  | "__complex" { ATok("__complex") } | "__complex__" { ATok("__complex__") } | "__thread" { ATok("__thread") } | "__auto_type" { ATok("__auto_type") }
+  | "__label__" { ATok("__label__") } | "__int128" { ATok("__int128") } | "__float128" { ATok("__float128") } | "__float80" { ATok("__float80") }
+  | "__ibm128" { ATok("__ibm128") } | "__bf16" { ATok("__bf16") } | "__builtin_va_arg" { ATok("__builtin_va_arg") } | "__builtin_offsetof" { ATok("__builtin_offsetof") }
+  | "__builtin_types_compatible_p" { ATok("__builtin_types_compatible_p") } | "__builtin_convertvector" { ATok("__builtin_convertvector") } | "asm" { ATok("asm") } | "." { ATok(".") }
+  | "->" { ATok("->") } | "++" { ATok("++") } | "--" { ATok("--") } | "&" { ATok("&") }
+  | "*" { ATok("*") } | "+" { ATok("+") } | "-" { ATok("-") } | "~" { ATok("~") }
+  | "!" { ATok("!") } | "/" { ATok("/") } | "%" { ATok("%") } | "<<" { ATok("<<") }
+  | ">>" { ATok(">>") } | "<" { ATok("<") } | ">" { ATok(">") } | "<=" { ATok("<=") }
+  | ">=" { ATok(">=") } | "==" { ATok("==") } | "!=" { ATok("!=") } | "^" { ATok("^") }
+  | "|" { ATok("|") } | "&&" { ATok("&&") } | "||" { ATok("||") } | "?" { ATok("?") }
+  | ":" { ATok(":") } | ";" { ATok(";") } | "..." { ATok("...") } | "=" { ATok("=") }
+  | "*=" { ATok("*=") } | "/=" { ATok("/=") } | "%=" { ATok("%=") } | "+=" { ATok("+=") }
+  | "-=" { ATok("-=") } | "<<=" { ATok("<<=") } | ">>=" { ATok(">>=") } | "&=" { ATok("&=") }
+  | "^=" { ATok("^=") } | "|=" { ATok("|=") } | "," { ATok(",") } | "::" { ATok("::") }
+
+// ---------- A.2.2 Declarations ----------
+
+// Attributes before a declaration or a statement. Declarations and statements both start with
+// this rule, so the parser decides between them only after the attributes.
+#[name = "an attribute"]
+rule leading = | xs=leading_rev { reverse(xs) }
+#[name = "an attribute"]
+rule leading_rev =
+  |                                          { [] }
+  | xs=leading_rev a=attribute_specifier     { [a, ..xs] }
+
+#[name = "a declaration"]
+rule declaration =
+  | a=leading s=declaration_specifiers_ext ";" { Declaration { attrs: a, specs: s, inits: [], loc: $loc } }
+  | a=leading s=declaration_specifiers_ext is=init_declarator_list ";"
+                                             { Declaration { attrs: a, specs: s, inits: is, loc: $loc } }
+  | x=static_assert_declaration              { StaticAssertDecl(x) }
+  | #[when(std >= c23)]                      // `enum E : int;` (only as a declaration of its own)
+    a=leading "enum" as=list(attribute_specifier) x=member_name u=enum_type ";"
+      { Declaration { attrs: a, specs: [SType(EnumSpec { attrs: as, tag: Some(x), underlying: Some(u), items: None })],
+                      inits: [], loc: $loc } }
+
+// GNU `__extension__` before a declaration (it only silences warnings, so the AST drops it)
+#[name = "declaration specifiers"]
+rule declaration_specifiers_ext =
+  | s=declaration_specifiers                 { s }
+  | "__extension__" s=declaration_specifiers_ext { s }
+
+// Specifier lists. A typedef name is a type specifier only if no other type specifier precedes
+// it, and then no other may follow (see the header). Non-type specifiers come in any order.
+// Lists are built reversed and reversed back.
+#[name = "declaration specifiers"]
+rule declaration_specifiers =
+  | xs=decl_specs_typedef_rev                { reverse(xs) }
+  | xs=decl_specs_type_rev                   { reverse(xs) }
+  | #[when(any(std = c89, gnu))] // implicit int: `static x;`
+    xs=decl_prefix_rev                       { reverse(xs) }
+  | #[when(any(std = c89, std >= c23))]      // c23 infers the type with `auto`
+    xs=decl_prefix_auto_rev                  { reverse(xs) }
+
+// Non-type specifiers, not starting with an attribute, without `auto` ...
+#[name = "declaration specifiers"]
+rule decl_prefix_rev =
+  | s=decl_spec0                             { [s] }
+  | xs=decl_prefix_rev s=decl_spec_noauto    { [s, ..xs] }
+// ... and with `auto`
+#[name = "declaration specifiers"]
+rule decl_prefix_auto_rev =
+  | "auto"                                   { [SStorage(Auto)] }
+  | xs=decl_prefix_rev "auto"                { [SStorage(Auto), ..xs] }
+  | xs=decl_prefix_auto_rev s=decl_spec      { [s, ..xs] }
+
+#[name = "declaration specifiers"]
+rule decl_specs_typedef_rev =
+  | t=typedef_name                           { [t] }
+  | xs=decl_prefix_rev t=typedef_name        { [t, ..xs] }
+  | xs=decl_prefix_auto_rev t=typedef_name   { [t, ..xs] }
+  | xs=decl_specs_typedef_rev s=decl_spec    { [s, ..xs] }
+
+#[name = "declaration specifiers"]
+rule decl_specs_type_rev =
+  | t=type_specifier                         { [t] }
+  | xs=decl_prefix_rev t=type_specifier      { [t, ..xs] }
+  | xs=decl_prefix_auto_rev t=type_specifier { [t, ..xs] }
+  | xs=decl_specs_type_rev t=type_specifier  { [t, ..xs] }
+  | xs=decl_specs_type_rev s=decl_spec       { [s, ..xs] }
+
+#[name = "a declaration specifier"]
+rule decl_spec0 =
+  | s=storage_class_specifier                { SStorage(s) }
+  | q=type_qualifier                         { SQual(q) }
+  | f=function_specifier                     { SFunc(f) }
+  | a=alignment_specifier                    { a }
+
+#[name = "a declaration specifier"]
+rule decl_spec_noauto =
+  | s=decl_spec0                             { s }
+  | a=attribute_specifier                    { SAttr(a) }
+
+#[name = "a declaration specifier"]
+rule decl_spec =
+  | s=decl_spec_noauto                       { s }
+  | "auto"                                   { SStorage(Auto) }
+
+#[name = "a type"]
+rule specifier_qualifier_list =
+  | xs=sq_typedef_rev                        { reverse(xs) }
+  | xs=sq_type_rev                           { reverse(xs) }
+
+#[name = "a type"]
+rule sq_prefix_rev =
+  | s=sq_spec0                               { [s] }
+  | xs=sq_prefix_rev s=sq_spec               { [s, ..xs] }
+
+#[name = "a type"]
+rule sq_typedef_rev =
+  | t=typedef_name                           { [t] }
+  | xs=sq_prefix_rev t=typedef_name          { [t, ..xs] }
+  | xs=sq_typedef_rev s=sq_spec              { [s, ..xs] }
+
+#[name = "a type"]
+rule sq_type_rev =
+  | t=type_specifier                         { [t] }
+  | xs=sq_prefix_rev t=type_specifier        { [t, ..xs] }
+  | xs=sq_type_rev t=type_specifier          { [t, ..xs] }
+  | xs=sq_type_rev s=sq_spec                 { [s, ..xs] }
+
+#[name = "a type"]
+rule sq_spec0 =
+  | q=type_qualifier                         { SQual(q) }
+  | a=alignment_specifier                    { a }
+
+#[name = "a type"]
+rule sq_spec =
+  | s=sq_spec0                               { s }
+  | a=attribute_specifier                    { SAttr(a) }
+
+#[name = "a type"]
+rule typedef_name = | x=TYPE_NAME            { SType(TypedefName(x)) }
+
+#[name = "a storage class"]
+rule storage_class_specifier =
+  | "typedef" { Typedef } | "extern" { Extern } | "static" { Static } | "register" { Register }
+  | "_Thread_local" { ThreadLocal } | "thread_local" { ThreadLocal } | "__thread" { ThreadLocal }
+  | "constexpr" { Constexpr }
+
+#[name = "a type"]
+rule type_specifier =
+  | t=basic_type_specifier                   { SType(t) }
+  | s=struct_or_union_specifier              { SType(s) }
+  | e=enum_specifier                         { SType(e) }
+
+// Type specifiers other than typedef names, structs and enums
+#[name = "a type"]
+rule basic_type_specifier =
+  | "void" { Void } | "char" { Char } | "short" { Short } | "int" { Int }
+  | "long" { Long } | "float" { Float } | "double" { Double }
+  | "signed" { Signed } | "__signed" { Signed } | "__signed__" { Signed }
+  | "unsigned" { Unsigned } | "_Bool" { Bool } | "bool" { Bool }
+  | "_Complex" { Complex } | "__complex" { Complex } | "__complex__" { Complex }
+  | "_Imaginary" { Imaginary }
+  | "__int128" { Int128 } | "__auto_type" { AutoType }
+  | "_Float16" { ExtFloat("_Float16") } | "_Float32" { ExtFloat("_Float32") }
+  | "_Float64" { ExtFloat("_Float64") } | "_Float128" { ExtFloat("_Float128") }
+  | "_Float32x" { ExtFloat("_Float32x") } | "_Float64x" { ExtFloat("_Float64x") }
+  | "_Decimal32" { ExtFloat("_Decimal32") } | "_Decimal64" { ExtFloat("_Decimal64") }
+  | "_Decimal128" { ExtFloat("_Decimal128") } | "__float128" { ExtFloat("__float128") }
+  | "__float80" { ExtFloat("__float80") } | "__ibm128" { ExtFloat("__ibm128") }
+  | "__bf16" { ExtFloat("__bf16") }
+  | "_BitInt" "(" e=constant_expression ")"  { BitInt(e) }
+  | "_Atomic" "(" t=type_name ")"            { AtomicType(t) }
+  | typeof_keyword "(" e=expression ")"      { Typeof { unqual: false, arg: TypeofExpr(e) } }
+  | typeof_keyword "(" t=type_name ")"       { Typeof { unqual: false, arg: TypeofType(t) } }
+  | typeof_unqual_keyword "(" e=expression ")" { Typeof { unqual: true, arg: TypeofExpr(e) } }
+  | typeof_unqual_keyword "(" t=type_name ")"  { Typeof { unqual: true, arg: TypeofType(t) } }
+
+%inline rule typeof_keyword = | "typeof" { () } | "__typeof" { () } | "__typeof__" { () }
+%inline rule typeof_unqual_keyword = | "typeof_unqual" { () } | "__typeof_unqual" { () } | "__typeof_unqual__" { () }
+
+#[name = "a type"]
+rule struct_or_union_specifier =
+  | k=struct_or_union as=list(attribute_specifier) "{" fs=struct_declarations "}"
+                                             { StructSpec { kind: k, attrs: as, tag: None, fields: Some(fs) } }
+  | k=struct_or_union as=list(attribute_specifier) x=member_name "{" fs=struct_declarations "}"
+                                             { StructSpec { kind: k, attrs: as, tag: Some(x), fields: Some(fs) } }
+  | k=struct_or_union as=list(attribute_specifier) x=member_name
+                                             { StructSpec { kind: k, attrs: as, tag: Some(x), fields: None } }
+
+#[name = "`struct` or `union`"]
+rule struct_or_union = | "struct" { Struct } | "union" { Union }
+
+// GNU allows an empty member list, stray `;` between members and no `;` after the last member
+#[name = "a member declaration"]
+rule struct_declarations =
+  | fs=struct_declaration_rev                { reverse(fs) }
+  | #[when(gnu)]                             { [] }
+  | #[when(gnu)]
+    fs=struct_declaration_rev f=struct_declaration_unterminated { reverse([f, ..fs]) }
+  | #[when(gnu)]
+    f=struct_declaration_unterminated        { [f] }
+
+#[name = "a member declaration"]
+rule struct_declaration_unterminated =
+  | a=leading s=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator)
+                                             { Field { attrs: a, specs: s, declarators: ds } }
+
+#[name = "a member declaration"]
+rule struct_declaration_rev =
+  | f=struct_declaration                     { [f] }
+  | fs=struct_declaration_rev f=struct_declaration { [f, ..fs] }
+  | #[when(gnu)] fs=struct_declaration_rev ";" { fs }
+
+#[name = "a member declaration"]
+rule struct_declaration =
+  | a=leading s=specifier_qualifier_list_ext ";"
+                                             { Field { attrs: a, specs: s, declarators: [] } }
+  | a=leading s=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator) ";"
+                                             { Field { attrs: a, specs: s, declarators: ds } }
+  | x=static_assert_declaration              { FieldAssert(x) }
+  | d=directive                              { FieldDirective(d) }
+
+#[name = "a type"]
+rule specifier_qualifier_list_ext =
+  | s=specifier_qualifier_list               { s }
+  | "__extension__" s=specifier_qualifier_list_ext { s }
+
+#[name = "a declarator"]
+rule struct_declarator =
+  | ":" w=constant_expression as=list(attribute_specifier)
+                                             { FieldDeclarator { decl: None, width: Some(w), attrs: as } }
+  | d=declarator ":" w=constant_expression as=list(attribute_specifier)
+                                             { FieldDeclarator { decl: Some(d), width: Some(w), attrs: as } }
+  | d=declarator                             { FieldDeclarator { decl: Some(d), width: None, attrs: [] } }
+
+#[name = "a type"]
+rule enum_specifier =
+  | "enum" as=list(attribute_specifier) u=option(enum_type) "{" es=enumerators "}"
+                                             { EnumSpec { attrs: as, tag: None, underlying: u, items: Some(es) } }
+  | "enum" as=list(attribute_specifier) x=member_name u=option(enum_type) "{" es=enumerators "}"
+                                             { EnumSpec { attrs: as, tag: Some(x), underlying: u, items: Some(es) } }
+  | "enum" as=list(attribute_specifier) x=member_name %prec ENUM_NO_TYPE
+                                             { EnumSpec { attrs: as, tag: Some(x), underlying: None, items: None } }
+
+// C23: a fixed underlying type (an integer type: no struct or enum with a body, which would be
+// ambiguous before the enumerator list)
+#[name = "a type"]
+rule enum_type = | #[when(std >= c23)] ":" s=nonempty_list(enum_type_specifier) { s }
+
+#[name = "a type"]
+rule enum_type_specifier =
+  | q=type_qualifier                         { SQual(q) }
+  | t=basic_type_specifier                   { SType(t) }
+  | t=typedef_name                           { t }
+  | "enum" x=member_name                     { SType(EnumSpec { attrs: [], tag: Some(x), underlying: None, items: None }) }
+
+#[name = "an enumerator"]
+rule enumerators =
+  | es=enumerator_rev                        { reverse(es) }
+  | #[when(any(std >= c99, gnu))]
+    es=enumerator_rev ","                    { reverse(es) }
+
+// Lists that allow a trailing comma are written out by hand (reversed, then reversed back):
+// with `separated_nonempty_list` the `,` would conflict with finishing the list.
+#[name = "an enumerator"]
+rule enumerator_rev =
+  | e=enumerator                             { [e] }
+  | es=enumerator_rev "," e=enumerator       { [e, ..es] }
+
+#[name = "an enumerator"]
+rule enumerator =
+  | x=IDENT as=list(attribute_specifier)     { Enumerator { name: x, attrs: as, value: None } }
+  | x=IDENT as=list(attribute_specifier) "=" e=constant_expression
+                                             { Enumerator { name: x, attrs: as, value: Some(e) } }
+
+#[name = "a type qualifier"]
+rule type_qualifier =
+  | "const" { Const } | "__const" { Const } | "__const__" { Const }
+  | "restrict" { Restrict } | "__restrict" { Restrict } | "__restrict__" { Restrict }
+  | "volatile" { Volatile } | "__volatile" { Volatile } | "__volatile__" { Volatile }
+  | "_Atomic" %prec ATOMIC_QUAL              { Atomic }
+
+#[name = "a function specifier"]
+rule function_specifier =
+  | "inline" { Inline } | "__inline" { Inline } | "__inline__" { Inline } | "_Noreturn" { Noreturn }
+
+#[name = "an alignment specifier"]
+rule alignment_specifier =
+  | alignas_keyword "(" t=type_name ")"      { SAlignType(t) }
+  | alignas_keyword "(" e=constant_expression ")" { SAlignExpr(e) }
+
+%inline rule alignas_keyword = | "_Alignas" { () } | "alignas" { () }
+
+// Reduced before the `=`, `,` or `;` after a declarator: the driver declares the name then (its
+// scope starts right after the declarator).
+#[name = "a declarator"]
+rule init_declarator_list = | xs=init_declarator_rev { reverse(xs) }
+
+#[name = "a declarator"]
+rule init_declarator_rev =
+  | x=init_declarator                        { [x] }
+  | xs=init_declarator_rev "," x=init_declarator { [x, ..xs] }
+  | xs=init_declarator_rev "," as=nonempty_list(gnu_attribute_specifier) x=init_declarator // `int a, __attribute__((unused)) b;`
+      { [InitDeclarator { decl: x.decl, asm_name: x.asm_name, attrs: as ++ x.attrs, init: x.init }, ..xs] }
+
+#[name = "a declarator"]
+rule init_declarator =
+  | d=declarator_varname                     { InitDeclarator { decl: d, asm_name: None, attrs: [], init: None } }
+  | d=declarator_varname "=" i=initializer   { InitDeclarator { decl: d, asm_name: None, attrs: [], init: Some(i) } }
+  | d=declarator_varname n=asm_label as=list(attribute_specifier)
+                                             { InitDeclarator { decl: d, asm_name: Some(n), attrs: as, init: None } }
+  | d=declarator_varname n=asm_label as=list(attribute_specifier) "=" i=initializer
+                                             { InitDeclarator { decl: d, asm_name: Some(n), attrs: as, init: Some(i) } }
+
+#[name = "a declarator"]
+rule declarator_varname = | d=declarator     { d }
+
+// GNU `int x asm("name");`
+#[name = "an asm label"]
+rule asm_label = | asm_keyword "(" ss=strings ")" { ss }
+
+#[name = "a declarator"]
+rule declarator =
+  | ps=pointer d=direct_declarator           { Declarator { pointers: ps, direct: d } }
+  | d=direct_declarator                      { Declarator { pointers: [], direct: d } }
+
+#[name = "a declarator"]
+rule direct_declarator =
+  | x=IDENT                                  { DName(x) }
+  | "(" d=declarator ")"                     { DParen(d) }
+  | d=direct_declarator "[" b=array_bound "]" { DArray(d, b) }
+  | d=direct_declarator "(" ps=parameter_type_list ")" { DFunc(d, ps) }
+  | #[when(std <= c17)]
+    d=direct_declarator "(" xs=separated_list(",", IDENT) ")" { DOldFunc(d, xs) }
+  | #[when(all(std >= c23, gnu))]            // GCC keeps K&R definitions in gnu23 (`()` is `(void)`)
+    d=direct_declarator "(" xs=separated_nonempty_list(",", IDENT) ")" { DOldFunc(d, xs) }
+  | #[when(std >= c23)]
+    d=direct_declarator "(" ")"              { DFunc(d, Params { params: [], variadic: false }) }
+  | d=direct_declarator a=attribute_specifier { DAttrs(d, [a]) }
+
+// Everything between `[` and `]` of an array declarator
+#[name = "an array size"]
+rule array_bound =
+  |                                          { ArrayBound { quals: [], static: false, size: NoSize } }
+  | e=assignment_expression                  { ArrayBound { quals: [], static: false, size: Size(e) } }
+  | #[when(any(std >= c99, gnu))]
+    "*"                                      { ArrayBound { quals: [], static: false, size: VarSize } }
+  | #[when(any(std >= c99, gnu))]
+    qs=type_qualifier_list                   { ArrayBound { quals: qs, static: false, size: NoSize } }
+  | #[when(any(std >= c99, gnu))]
+    qs=type_qualifier_list "*"               { ArrayBound { quals: qs, static: false, size: VarSize } }
+  | #[when(any(std >= c99, gnu))]
+    qs=type_qualifier_list e=assignment_expression
+                                             { ArrayBound { quals: qs, static: false, size: Size(e) } }
+  | #[when(any(std >= c99, gnu))]
+    "static" e=assignment_expression         { ArrayBound { quals: [], static: true, size: Size(e) } }
+  | #[when(any(std >= c99, gnu))]
+    "static" qs=type_qualifier_list e=assignment_expression
+                                             { ArrayBound { quals: qs, static: true, size: Size(e) } }
+  | #[when(any(std >= c99, gnu))]
+    qs=type_qualifier_list "static" e=assignment_expression
+                                             { ArrayBound { quals: qs, static: true, size: Size(e) } }
+
+#[name = "a declarator"]
+rule pointer =
+  | "*" qs=list(pointer_qualifier)           { [qs] }
+  | "*" qs=list(pointer_qualifier) ps=pointer { [qs, ..ps] }
+
+#[name = "a type qualifier"]
+rule pointer_qualifier =
+  | q=type_qualifier                         { q }
+  | a=attribute_specifier                    { QAttr(a) }
+
+#[name = "a type qualifier"]
+rule type_qualifier_list = | qs=nonempty_list(type_qualifier) { qs }
+
+#[name = "a parameter list"]
+rule parameter_type_list =
+  | ps=parameter_rev                         { Params { params: reverse(ps), variadic: false } }
+  | ps=parameter_rev "," "..."               { Params { params: reverse(ps), variadic: true } }
+  | #[when(std >= c23)] "..."                { Params { params: [], variadic: true } }
+
+#[name = "a parameter declaration"]
+rule parameter_rev =
+  | p=parameter_declaration                  { [p] }
+  | ps=parameter_rev "," p=parameter_declaration { [p, ..ps] }
+
+#[name = "a parameter declaration"]
+rule parameter_declaration =
+  | a=leading s=declaration_specifiers d=declarator { Param { attrs: a, specs: s, decl: Some(d) } }
+  | a=leading s=declaration_specifiers d=abstract_declarator { Param { attrs: a, specs: s, decl: Some(d) } }
+  | a=leading s=declaration_specifiers       { Param { attrs: a, specs: s, decl: None } }
+
+#[name = "a type"]
+rule type_name =
+  | s=type_name_specifiers                   { TypeName { specs: s, decl: None } }
+  | s=type_name_specifiers d=abstract_declarator { TypeName { specs: s, decl: Some(d) } }
+
+// GNU attributes may come first in a type name: `(__attribute__((vector_size(16))) float)`
+#[name = "a type"]
+rule type_name_specifiers =
+  | s=specifier_qualifier_list               { s }
+  | a=gnu_attribute_specifier s=type_name_specifiers { [SAttr(a), ..s] }
+
+#[name = "a declarator"]
+rule abstract_declarator =
+  | ps=pointer                               { Declarator { pointers: ps, direct: DAbstract } }
+  | ps=pointer d=direct_abstract_declarator  { Declarator { pointers: ps, direct: d } }
+  | d=direct_abstract_declarator             { Declarator { pointers: [], direct: d } }
+
+#[name = "a declarator"]
+rule direct_abstract_declarator =
+  | "(" d=abstract_declarator ")"            { DParen(d) }
+  | "[" b=array_bound "]"                    { DArray(DAbstract, b) }
+  | d=direct_abstract_declarator "[" b=array_bound "]" { DArray(d, b) }
+  | "(" ps=parameter_type_list ")"           { DFunc(DAbstract, ps) }
+  | d=direct_abstract_declarator "(" ps=parameter_type_list ")" { DFunc(d, ps) }
+  | #[when(std <= c17)] "(" ")"              { DOldFunc(DAbstract, []) }
+  | #[when(std <= c17)] d=direct_abstract_declarator "(" ")" { DOldFunc(d, []) }
+  | #[when(std >= c23)] "(" ")"              { DFunc(DAbstract, Params { params: [], variadic: false }) }
+  | #[when(std >= c23)] d=direct_abstract_declarator "(" ")"
+                                             { DFunc(d, Params { params: [], variadic: false }) }
+
+#[name = "an initializer"]
+rule initializer =
+  | is=braced_initializers                   { IList(is) }
+  | e=assignment_expression                  { IExpr(e) }
+
+#[name = "an initializer"]
+rule braced_initializers =
+  | "{" is=initializer_rev "}"               { reverse(is) }
+  | "{" is=initializer_rev "," "}"           { reverse(is) }
+  | #[when(any(std >= c23, gnu))] "{" "}"    { [] }
+
+#[name = "an initializer"]
+rule initializer_rev =
+  | i=designated_initializer                 { [i] }
+  | is=initializer_rev "," i=designated_initializer { [i, ..is] }
+
+#[name = "an initializer"]
+rule designated_initializer =
+  | v=initializer                            { Init { designators: [], value: v } }
+  | #[when(any(std >= c99, gnu))]
+    ds=nonempty_list(designator) "=" v=initializer { Init { designators: ds, value: v } }
+  | #[when(gnu)]                             // obsolete GNU forms: `[2] v` and `x: v`
+    ds=nonempty_list(designator) v=initializer { Init { designators: ds, value: v } }
+  | #[when(gnu)]
+    x=member_name ":" v=initializer          { Init { designators: [DField(x)], value: v } }
+
+#[name = "a designator"]
+rule designator =
+  | "[" e=constant_expression "]"            { DIndex(e) }
+  | #[when(gnu)]
+    "[" a=constant_expression "..." b=constant_expression "]" { DRange(a, b) }
+  | "." x=member_name                        { DField(x) }
+
+#[name = "a static assertion"]
+rule static_assert_declaration =
+  | static_assert_keyword "(" e=constant_expression "," ss=strings ")" ";"
+                                             { StaticAssert { cond: e, message: Some(ss) } }
+  | #[when(any(std >= c23, gnu))]
+    static_assert_keyword "(" e=constant_expression ")" ";"
+                                             { StaticAssert { cond: e, message: None } }
+
+%inline rule static_assert_keyword = | "_Static_assert" { () } | "static_assert" { () }
+
+// ---------- A.2.3 Statements ----------
+
+#[name = "a statement"]
+rule statement =
+  | a=leading s=statement_body               { match a with [] -> s | _ -> Attributed(a, s) }
+
+#[name = "a statement"]
+rule statement_body =
+  | s=unlabeled_statement                    { s }
+  | l=label ":" s=statement                  { Labeled(l, s) }
+
+#[name = "a label"]
+rule label =
+  | x=IDENT                                  { LName(x) }
+  | "case" e=constant_expression             { LCase(e) }
+  | #[when(gnu)]
+    "case" a=constant_expression "..." b=constant_expression { LCaseRange(a, b) }
+  | "default"                                { LDefault }
+
+#[name = "a statement"]
+rule unlabeled_statement =
+  | b=compound_statement                     { Compound(b) }
+  | e=expression_statement                   { ExprStmt(e) }
+  | "if" "(" c=expression ")" t=statement %prec LOWER_THAN_ELSE { If(c, t, None) }
+  | "if" "(" c=expression ")" t=statement "else" f=statement     { If(c, t, Some(f)) }
+  | "switch" "(" e=expression ")" s=statement { Switch(e, s) }
+  | "while" "(" c=expression ")" s=statement { While(c, s) }
+  | "do" s=statement "while" "(" c=expression ")" ";" { DoWhile(s, c) }
+  | "for" "(" i=expression_statement c=expression_statement ")" s=statement
+                                             { For { init: ForExpr(i), cond: c, step: None, body: s } }
+  | "for" "(" i=expression_statement c=expression_statement e=expression ")" s=statement
+                                             { For { init: ForExpr(i), cond: c, step: Some(e), body: s } }
+  | #[when(std >= c99)]
+    "for" "(" d=for_declaration c=expression_statement ")" s=statement
+                                             { For { init: ForDecl(d), cond: c, step: None, body: s } }
+  | #[when(std >= c99)]
+    "for" "(" d=for_declaration c=expression_statement e=expression ")" s=statement
+                                             { For { init: ForDecl(d), cond: c, step: Some(e), body: s } }
+  | "goto" x=member_name ";"                 { Goto(x) }
+  | #[when(gnu)] "goto" "*" e=expression ";" { GotoPtr(e) }
+  | "continue" ";"                           { Continue }
+  | "break" ";"                              { Break }
+  | "return" ";"                             { Return(None) }
+  | "return" e=expression ";"                { Return(Some(e)) }
+  | a=asm_statement                          { AsmStmt(a) }
+
+// A declaration in a `for` (without attributes before it, which would make `for (__extension__`
+// ambiguous)
+#[name = "a declaration"]
+rule for_declaration =
+  | s=declaration_specifiers_ext ";"         { Declaration { attrs: [], specs: s, inits: [], loc: $loc } }
+  | s=declaration_specifiers_ext is=init_declarator_list ";"
+                                             { Declaration { attrs: [], specs: s, inits: is, loc: $loc } }
+
+#[name = "a block"]
+rule compound_statement =
+  | #[when(all(std = c89, not(gnu)))]        // C90: declarations first
+    "{" p=c89_items "}"                      { let (xs, _) = p in reverse(xs) }
+  | #[when(any(std >= c99, gnu))]
+    "{" bs=list(block_item) "}"              { bs }
+
+// The items of a C90 block, reversed, and whether a statement has been seen. Declarations and
+// statements both start with attributes, so the order is checked here rather than in the grammar.
+#[name = "a declaration or statement"]
+rule c89_items =
+  |                                          { ([], false) }
+  | p=c89_items d=declaration
+      { let (xs, stmts) = p in
+        if stmts then error("a declaration after a statement needs C99 or GNU C") else ([BDecl(d), ..xs], false) }
+  | p=c89_items s=statement                  { let (xs, _) = p in ([BStmt(s), ..xs], true) }
+  | p=c89_items d=directive                  { let (xs, stmts) = p in ([BDirective(d), ..xs], stmts) }
+
+#[name = "a declaration or statement"]
+rule block_item =
+  | d=declaration                            { BDecl(d) }
+  | d=directive                              { BDirective(d) }
+  | #[when(all(std <= c17, not(gnu)))]
+    s=statement                              { BStmt(s) }
+  | #[when(any(std >= c23, gnu))]            // a label is an item of its own
+    a=leading l=label ":"                    { BLabel { attrs: a, label: l } }
+  | #[when(any(std >= c23, gnu))]
+    a=leading s=unlabeled_statement          { BStmt(match a with [] -> s | _ -> Attributed(a, s)) }
+  | #[when(gnu)]
+    f=function_definition                    { BFunc(f) }
+  | #[when(gnu)]
+    "__label__" xs=separated_nonempty_list(",", IDENT) ";" { BDecl(LocalLabels(xs)) }
+
+#[name = "an expression statement"]
+rule expression_statement =
+  | ";"                                      { None }
+  | e=expression ";"                         { Some(e) }
+
+// GNU asm: `asm volatile ("..." : outputs : inputs : clobbers : labels);`. With c23, `::` is one
+// token, which stands for two colons here.
+#[name = "an asm statement"]
+rule asm_statement =
+  | asm_keyword qs=list(asm_qualifier) "(" t=strings ss=asm_sections ")" ";"
+                                             { Asm { quals: qs, template: t, sections: ss } }
+
+%inline rule asm_keyword = | "asm" { () } | "__asm" { () } | "__asm__" { () }
+
+#[name = "an asm qualifier"]
+rule asm_qualifier =
+  | "volatile" { AsmVolatile } | "__volatile" { AsmVolatile } | "__volatile__" { AsmVolatile }
+  | "inline" { AsmInline } | "__inline" { AsmInline } | "__inline__" { AsmInline }
+  | "goto" { AsmGoto }
+
+#[name = "asm operands"]
+rule asm_sections =
+  |                                          { [] }
+  | ":" xs=separated_list(",", asm_item) rest=asm_sections { [xs, ..rest] }
+  | "::" xs=separated_list(",", asm_item) rest=asm_sections { [[], xs, ..rest] }
+
+#[name = "an asm operand"]
+rule asm_item =
+  | "[" n=member_name "]" c=strings "(" e=expression ")"
+                                             { AsmOperand { name: Some(n), constraint: c, value: e } }
+  | c=strings "(" e=expression ")"           { AsmOperand { name: None, constraint: c, value: e } }
+  | c=strings                                { AsmClobber(c) }
+  | x=member_name                            { AsmLabel(x) }
+
+#[name = "a directive"]
+rule directive =
+  | x=DIRECTIVE                              { Hash(x) }
+  | "_Pragma" "(" ss=strings ")"             { PragmaOp(ss) }
+
+// ---------- A.2.4 External definitions ----------
+
+#[name = "a declaration"]
+rule translation_unit = | ds=list(external_declaration) { TranslationUnit { decls: ds } }
+
+#[name = "a declaration"]
+rule external_declaration =
+  | f=function_definition                    { FuncDef(f) }
+  | f=implicit_int_function_definition       { FuncDef(f) }
+  | d=declaration                            { TopDecl(d) }
+  | #[when(gnu)]                             // GNU: `x, y = 1;` at file scope declares ints
+    a=leading is=init_declarator_list ";"    { TopDecl(Declaration { attrs: a, specs: [], inits: is, loc: $loc }) }
+  | d=directive                              { TopDirective(d) }
+  | asm_keyword "(" ss=strings ")" ";"       { TopAsm(ss) }
+  | #[when(any(std >= c23, gnu))]            // C23 attribute declaration; GNU stray `;`
+    a=leading ";"                            { match a with [] -> EmptyDecl | _ -> TopDecl(AttrDecl(a)) }
+
+#[name = "a function definition"]
+rule function_definition =
+  | h=function_head b=compound_statement
+      { let (a, s, d, k) = h in FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, loc: $loc } }
+
+#[name = "a function definition"]
+rule implicit_int_function_definition =
+  | h=implicit_int_function_head b=compound_statement
+      { let (a, s, d, k) = h in FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, loc: $loc } }
+
+// Reduced right before the body: the driver opens the function's scope with its parameters then.
+#[name = "a declaration"]
+rule function_head =
+  | a=leading s=declaration_specifiers_ext d=declarator k=kr_declarations { (a, s, d, k) }
+
+// Implicit int at file scope: `main() { ... }` (c89, and with gnu as GCC 13 accepts it)
+#[name = "a declaration"]
+rule implicit_int_function_head =
+  | #[when(any(std = c89, gnu))]
+    a=leading d=declarator k=kr_declarations { (a, [], d, k) }
+
+// K&R parameter declarations (up to c17, and with gnu)
+#[name = "a parameter declaration"]
+rule kr_declarations =
+  | #[when(any(std <= c17, gnu))] ds=list(kr_declaration) { ds }
+  | #[when(all(std >= c23, not(gnu)))]       { [] }
+
+#[name = "a parameter declaration"]
+rule kr_declaration =
+  | s=declaration_specifiers ds=separated_nonempty_list(",", kr_declarator) ";"
+                                             { Declaration { attrs: [], specs: s, inits: ds, loc: $loc } }
+
+#[name = "a declarator"]
+rule kr_declarator = | d=declarator          { InitDeclarator { decl: d, asm_name: None, attrs: [], init: None } }

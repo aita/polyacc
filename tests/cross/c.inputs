@@ -1,5 +1,6 @@
 // One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
-// TYPE_NAME never comes from the generated lexer, so these inputs avoid typedef names.
+// TYPE_NAME never comes from the generated lexer, so these inputs avoid typedef names. Each runs in
+// three dialects: c89, c17 and gnu23.
 int x;
 int x, *y = 0, z[10];
 char (*(*f)(void))[4];
@@ -35,3 +36,15 @@ int 1x;
 void f(void) { a = b c; }
 T x;
 @
+[[nodiscard, gnu::cold]] int f(void); [[deprecated("x")]] struct [[maybe_unused]] s { int a [[gnu::aligned(8)]]; };
+constexpr int n = 1; auto x = 2; bool b = true && !false; void *p = nullptr; static_assert(1);
+enum E : unsigned long long { A = 1'000'000 }; enum F : int; int f(...); int g(); _BitInt(7) h; typeof(h) i;
+void f(void) { int a[] = {}; x: int y; z: }
+int x __attribute__((aligned(8), unused)), y asm("y_name");
+void f(void) { int x = ({ int y = 1; y; }); void *p = &&l; l: goto *p; x = x ?: 1; }
+void f(int x) { switch (x) { case 1 ... 3: break; } __label__ out; out: ; }
+void f(void) { asm volatile ("nop" : "=r"(x) : "r"(y) : "memory"); __asm__ goto ("jmp %l0" :::: lab); lab: ; }
+struct s { }; struct t { int a; ; int b }; __extension__ long long q; __int128 r; __auto_type v = 1;
+int a[] = { [0 ... 3] = 1, [4] 2, x: 3 }; void g(void) { void inner(void) { } inner(); }
+f() { return 0; } static x; y, z = 1;
+_Pragma("once") int x; void f(void) {\n#pragma omp parallel\n x = 1; }

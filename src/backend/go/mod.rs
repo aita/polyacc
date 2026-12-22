@@ -438,6 +438,8 @@ impl<'a> Emitter<'a> {
                     }));
                     self.line(format!("type {} interface {{", name));
                     self.line("\ttyTag() int");
+                    // A method of its own, so that variant types differ in a type switch (ToSexp)
+                    self.line(format!("\ttyIs{}()", name));
                     self.line("\t// Location is the source range the node was built from.");
                     self.line("\tLocation() Loc");
                     self.line("}");
@@ -457,6 +459,7 @@ impl<'a> Emitter<'a> {
                         self.line("}");
                         self.line("");
                         self.line(format!("func (*{}) tyTag() int {{ return {} }}", cn, k));
+                        self.line(format!("func (*{}) tyIs{}() {{}}", cn, name));
                         let lf = match loc {
                             Ok(f) | Err(f) => f,
                         };
