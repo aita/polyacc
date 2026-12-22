@@ -347,6 +347,12 @@ class _ParseTables(_t.NamedTuple):
     state_items: tuple[tuple[tuple[int, int], ...], ...]
     # (lhs name, rhs symbol names) of each production
     prod_syms: tuple[tuple[str, tuple[str, ...]], ...]
+    # Syntax error messages of each state (see _syntax_error): what it expects, whether that is
+    # a single category, what was just read, and +close / -close for bracket states
+    err_desc: tuple[str, ...]
+    err_single: tuple[bool, ...]
+    err_ctx: tuple[str, ...]
+    err_bracket: tuple[int, ...]
 
 
 class _Frame(_t.NamedTuple):
@@ -426,21 +432,7 @@ class Env:
 
     def acceptable(self, kind: int) -> bool:
         """Whether feeding terminal kind next leads to at least one shift (or accept)."""
-        t = self._tables
-        top = self._top
-        while True:
-            code = t.action[top.state].get(kind)
-            if code is None:
-                return False
-            if code >= -1:
-                return True
-            lhs, n, _ = t.prods[-code - 2]
-            f: _Frame | None = top
-            for _ in range(n):
-                assert f is not None
-                f = f.below
-            assert f is not None
-            top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+        return _feed(self._tables, self._top, kind) is not None
 
     def top(self) -> Element | None:
         """Top of the stack, or None if the stack holds only the start state."""
@@ -692,15 +684,66 @@ def _reduce(env: Env, prod: int) -> Env:
     return _dc.replace(env, _top=_Frame(t.goto[f.state][lhs], value, loc, f))
 
 
+def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
+    """Run the reductions terminal kind causes and shift it, on states only (no values).
+    None if kind is an error there. Accepting returns the frame unchanged."""
+    while True:
+        code = t.action[top.state].get(kind)
+        if code is None:
+            return None
+        if code == -1:
+            return top
+        if code >= 0:
+            return _Frame(code, None, top.loc, top)
+        lhs, n, _ = t.prods[-code - 2]
+        f: _Frame | None = top
+        for _ in range(n):
+            assert f is not None
+            f = f.below
+        assert f is not None
+        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+
+
 def _syntax_error(env: Env) -> SyntaxErrorInfo:
     la = env._lookahead
     assert la is not None
     t = env._tables
+    s = env._top.state
     found = "end of input" if la.kind == 0 else t.term_names[la.kind]
     expected = env.expected_tokens()
-    msg = f"unexpected {found}"
-    if expected:
-        msg += "; expected " + ", ".join(expected)
+    # Tokens whose insertion would let the parser take the lookahead
+    fits = []
+    for k in sorted(t.action[s]):
+        if k > 1:
+            f = _feed(t, env._top, k)
+            if f is not None and _feed(t, f, la.kind) is not None:
+                fits.append(k)
+    msg = ""
+    if not t.err_single[s]:
+        if len(fits) == 1:
+            where = "at end of input" if la.kind == 0 else "before " + found
+            msg = f"expected {t.term_names[fits[0]]} {where}"
+    if not msg:
+        if t.err_desc[s]:
+            msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+        else:
+            msg = f"unexpected {found}{t.err_ctx[s]}"
+    # The innermost unclosed bracket, if inserting its closing bracket would fix the error
+    pending: list[int] = []
+    fr: _Frame | None = env._top
+    while fr is not None and fr.below is not None:
+        b = t.err_bracket[fr.state]
+        if b < 0:
+            pending.append(-b)
+        elif b > 0:
+            if not pending:
+                if b in fits:
+                    p = fr.loc.start
+                    msg += f"; {t.state_symbols[fr.state]} at {p.line}:{p.col} has no matching {t.term_names[b]}"
+                break
+            if pending.pop() != b:
+                break
+        fr = fr.below
     return SyntaxErrorInfo(la.loc, msg, FrozenList(expected), found)
 
 

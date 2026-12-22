@@ -989,6 +989,15 @@ impl<'a> Emitter<'a> {
         }
         self.table("char *const", "ty_rhs_flat", &flat);
         self.table("char *const *const", "ty_prod_rhs", &starts);
+        let ei = crate::backend::error_info(self.c, g, t);
+        let desc: Vec<String> = ei.desc.iter().map(|x| c_str(x)).collect();
+        self.table("char *const", "ty_err_desc", &desc);
+        let single: Vec<String> = ei.single.iter().map(|x| x.to_string()).collect();
+        self.table("bool", "ty_err_single", &single);
+        let ctx: Vec<String> = ei.ctx.iter().map(|x| c_str(x)).collect();
+        self.table("char *const", "ty_err_ctx", &ctx);
+        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
+        self.table("int32_t", "ty_err_bracket", &br);
         self.line("static const TyParseTables ty_tables = {");
         for f in [
             "ty_action_data",
@@ -1002,6 +1011,10 @@ impl<'a> Emitter<'a> {
             "ty_items_off",
             "ty_prod_lhs",
             "ty_prod_rhs",
+            "ty_err_desc",
+            "ty_err_single",
+            "ty_err_ctx",
+            "ty_err_bracket",
         ] {
             self.line(format!("    {},", f));
         }

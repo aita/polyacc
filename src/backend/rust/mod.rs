@@ -482,6 +482,15 @@ impl<'a> Emitter<'a> {
             self.line(format!("        &[{}],", rhs.join(", ")));
         }
         self.line("    ],");
+        let ei = crate::backend::error_info(self.c, g, t);
+        let desc: Vec<String> = ei.desc.iter().map(|x| rs_str(x)).collect();
+        self.line(format!("    err_desc: &[{}],", desc.join(", ")));
+        let single: Vec<String> = ei.single.iter().map(|x| x.to_string()).collect();
+        self.line(format!("    err_single: &[{}],", single.join(", ")));
+        let ctx: Vec<String> = ei.ctx.iter().map(|x| rs_str(x)).collect();
+        self.line(format!("    err_ctx: &[{}],", ctx.join(", ")));
+        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
+        self.line(format!("    err_bracket: &[{}],", br.join(", ")));
         self.line("};");
         self.line("");
     }

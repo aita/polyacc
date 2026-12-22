@@ -316,6 +316,12 @@ struct TyParseTables {
     state_items: &'static [&'static [(usize, usize)]],
     prod_lhs: &'static [&'static str],
     prod_rhs: &'static [&'static [&'static str]],
+    // Syntax error messages of each state (see ty_syntax_error): what it expects, whether that is
+    // a single category, what was just read, and +close / -close for bracket states
+    err_desc: &'static [&'static str],
+    err_single: &'static [bool],
+    err_ctx: &'static [&'static str],
+    err_bracket: &'static [i32],
 }
 
 impl TyParseTables {
@@ -413,20 +419,7 @@ impl<'a> Env<'a> {
 
     /// Whether feeding terminal `kind` next leads to at least one shift (or accept).
     pub fn acceptable(&self, kind: usize) -> bool {
-        let t = self.tables;
-        let mut top = self.top.clone();
-        loop {
-            let Some(code) = t.action(top.state, kind) else { return false };
-            if code >= -1 {
-                return true;
-            }
-            let (lhs, n, _) = t.prods[(-code - 2) as usize];
-            let mut f = top.clone();
-            for _ in 0..n {
-                f = f.below.clone().unwrap();
-            }
-            top = Rc::new(TyFrame { state: t.goto(f.state, lhs), value: ty_unit(), loc: f.loc, below: Some(f.clone()) });
-        }
+        ty_feed(self.tables, self.top.clone(), kind).is_some()
     }
 
     /// Top of the stack, or None if the stack holds only the start state.
@@ -694,14 +687,72 @@ fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     Ok(e)
 }
 
+/// Run the reductions terminal `kind` causes and shift it, on states only (no values).
+/// None if `kind` is an error there. Accepting returns the frame unchanged.
+fn ty_feed(t: &TyParseTables, mut top: Rc<TyFrame>, kind: usize) -> Option<Rc<TyFrame>> {
+    loop {
+        let code = t.action(top.state, kind)?;
+        if code == -1 {
+            return Some(top);
+        }
+        if code >= 0 {
+            let loc = top.loc;
+            return Some(Rc::new(TyFrame { state: code as usize, value: ty_unit(), loc, below: Some(top) }));
+        }
+        let (lhs, n, _) = t.prods[(-code - 2) as usize];
+        let mut f = top.clone();
+        for _ in 0..n {
+            f = f.below.clone().unwrap();
+        }
+        top = Rc::new(TyFrame { state: t.goto(f.state, lhs), value: ty_unit(), loc: f.loc, below: Some(f.clone()) });
+    }
+}
+
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     let la = env.lookahead.as_ref().unwrap();
-    let found = if la.kind == 0 { "end of input".to_string() } else { env.tables.term_names[la.kind].to_string() };
+    let t = env.tables;
+    let s = env.top.state;
+    let found = if la.kind == 0 { "end of input".to_string() } else { t.term_names[la.kind].to_string() };
     let expected = env.expected_tokens();
-    let mut msg = format!("unexpected {}", found);
-    if !expected.is_empty() {
-        msg.push_str("; expected ");
-        msg.push_str(&expected.join(", "));
+    // Tokens whose insertion would let the parser take the lookahead
+    let fits: Vec<usize> = t.action[s]
+        .iter()
+        .map(|&(k, _)| k)
+        .filter(|&k| k > 1 && ty_feed(t, env.top.clone(), k).and_then(|f| ty_feed(t, f, la.kind)).is_some())
+        .collect();
+    let mut msg = String::new();
+    if !t.err_single[s] && fits.len() == 1 {
+        let place = if la.kind == 0 { "at end of input".to_string() } else { format!("before {}", found) };
+        msg = format!("expected {} {}", t.term_names[fits[0]], place);
+    }
+    if msg.is_empty() {
+        msg = if !t.err_desc[s].is_empty() {
+            format!("expected {}{}, found {}", t.err_desc[s], t.err_ctx[s], found)
+        } else {
+            format!("unexpected {}{}", found, t.err_ctx[s])
+        };
+    }
+    // The innermost unclosed bracket, if inserting its closing bracket would fix the error
+    let mut pending: Vec<i32> = Vec::new();
+    let mut fr = env.top.clone();
+    while let Some(below) = fr.below.clone() {
+        let b = t.err_bracket[fr.state];
+        if b < 0 {
+            pending.push(-b);
+        } else if b > 0 {
+            if let Some(c) = pending.pop() {
+                if c != b {
+                    break;
+                }
+            } else {
+                if fits.contains(&(b as usize)) {
+                    let p = fr.loc.start;
+                    msg.push_str(&format!("; {} at {}:{} has no matching {}", t.state_symbols[fr.state], p.line, p.col, t.term_names[b as usize]));
+                }
+                break;
+            }
+        }
+        fr = below;
     }
     SyntaxError { loc: la.loc, message: msg, expected: Rc::from(expected), found }
 }

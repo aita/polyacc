@@ -456,7 +456,8 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 | L0 | Stop at the first error; return a structured error (location, found token, expected tokens) | M1 |
 | L1 | **yacc-compatible `error` symbol** (below) | M2 (Python done) |
 | L2 | **Automatic repair** (search over token insertions, deletions, replacements) | M5 |
-| Aux | **Per-state error messages** (like Menhir's `.messages`) | M5 |
+| Aux | **Automatic error messages** derived from the automaton (§7.4) | Done |
+| Aux | **Hand-written per-state messages** (like Menhir's `.messages`, §7.5) | M5 |
 
 ### 7.2 L1: the `error` symbol (spec side implemented in M0)
 
@@ -501,7 +502,26 @@ Inserting a token or nonterminal requires a value for it, provided by declaratio
 
 Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe.
 
-### 7.4 Per-state error messages
+### 7.4 Automatic error messages
+
+`SyntaxError.message` is built from the LR automaton, so a parser gets readable messages without any extra input. Everything that depends only on the state is computed at generation time (`grammar::errors`) and embedded as per-state tables; the runtime adds two checks that need the actual stack. All four runtimes compose the message the same way, so messages are identical across languages.
+
+| Input (C11) | Message |
+|---|---|
+| `int x = ;` | `` expected an initializer after `=`, found ";" `` |
+| `if (x) else y();` | `` expected a statement after `if (...)`, found "else" `` |
+| `return 1 }` | `expected ";" before "}"` |
+| `g(1, 2;` | `expected ")" before ";"; "(" at 1:17 has no matching ")"` |
+
+- **Categories.** The expected tokens are grouped into the rules the state is about to parse: if FIRST(N) of a rule N after the dot of a closure item is included, those tokens are shown as N's name (`an initializer`), nearest to the kernel first; categories contained in another are dropped, and rules with a single FIRST token are shown as that token. `list(X)`, `option(X)` and the like are named after X. A rule's name is derived from its identifier (`assignment_expression` → `an assignment expression`). With more than 8 alternatives the list is left out.
+- **Context.** From the kernel item with the longest prefix, what was just read: literal tokens as their text, everything else as `...`, leading `...` dropped (`` after `if (...)` ``). Omitted if nothing but `...` remains.
+- **Missing token.** At parse time every expected token is tried as an insertion: if exactly one lets the parser go on to take the lookahead (simulated on states only), the message is `expected ";" before "}"` (or `at end of input`). A state whose expectation is exactly one category keeps the category message instead (`` expected a statement after `if (...)` ``, not `expected ";"`).
+- **Unclosed brackets.** Bracket pairs are inferred from the grammar, not from token text: terminals a, b nest like brackets in every production containing either (as many b as a, no b before its a). Each terminal takes one role; wider pairs win, so `( x , y )` pairs `(` with `)`. C11 gets `( )`, `[ ]`, `{ }`; calc also gets `let`/`in`, `if`/`then`, `def`/`;`. `polyacc states` lists them. At parse time the stack is scanned for the innermost opening bracket without its closing one; if inserting that closing bracket would fix the error, the message gets `; "(" at 1:9 has no matching ")"`.
+- Otherwise: `expected <description><context>, found <token>`, or `unexpected <token><context>` when there is no usable description.
+- `SyntaxError.expected` and `found` are unchanged and still list every acceptable terminal.
+- Limitation: LALR merges lookaheads, so a state may list tokens (and categories) that a canonical LR(1) parser would reject there. Missing-token suggestions and bracket notes are not affected, since they are checked by simulation.
+
+### 7.5 Hand-written per-state messages
 
 - `polyacc list-errors spec.polyacc` lists the LR states where errors can occur, each with a shortest input reaching it.
 - The user writes a `.messages` file with a message for each; polyacc turns it into a state → message table embedded in the output. `SyntaxError`'s `message` holds that message, or a default text.

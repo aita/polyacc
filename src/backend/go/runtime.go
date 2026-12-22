@@ -345,6 +345,12 @@ type tyParseTables struct {
 	stateItems   [][][2]int
 	prodLhs      []string
 	prodRhs      [][]string
+	// Syntax error messages of each state (see tySyntaxError): what it expects, whether that is
+	// a single category, what was just read, and +close / -close for bracket states
+	errDesc    []string
+	errSingle  []bool
+	errCtx     []string
+	errBracket []int
 }
 
 type tyFrame struct {
@@ -436,15 +442,22 @@ func (e *Env) ExpectedTokens() []string {
 
 // Acceptable reports whether feeding terminal kind next leads to at least one shift (or accept).
 func (e *Env) Acceptable(kind int) bool {
-	t := e.tables
-	top := e.top
+	return tyFeed(e.tables, e.top, kind) != nil
+}
+
+// tyFeed runs the reductions terminal kind causes and shifts it, on states only (no values).
+// It returns nil if kind is an error there. Accepting returns the frame unchanged.
+func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 	for {
 		code, ok := t.action[top.state][kind]
 		if !ok {
-			return false
+			return nil
 		}
-		if code >= -1 {
-			return true
+		if code == -1 {
+			return top
+		}
+		if code >= 0 {
+			return &tyFrame{code, nil, top.loc, top}
 		}
 		p := t.prods[-code-2]
 		f := top
@@ -791,14 +804,64 @@ func tyReduce(env *Env, prod int) *Env {
 
 func tySyntaxError(env *Env) *SyntaxError {
 	la := env.lookahead
+	t := env.tables
+	s := env.top.state
 	found := "end of input"
 	if la.Kind != 0 {
-		found = env.tables.termNames[la.Kind]
+		found = t.termNames[la.Kind]
 	}
 	expected := env.ExpectedTokens()
-	msg := "unexpected " + found
-	if len(expected) > 0 {
-		msg += "; expected " + strings.Join(expected, ", ")
+	// Tokens whose insertion would let the parser take the lookahead
+	keys := make([]int, 0, len(t.action[s]))
+	for k := range t.action[s] {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	var fits []int
+	for _, k := range keys {
+		if k > 1 {
+			if f := tyFeed(t, env.top, k); f != nil && tyFeed(t, f, la.Kind) != nil {
+				fits = append(fits, k)
+			}
+		}
+	}
+	msg := ""
+	if !t.errSingle[s] && len(fits) == 1 {
+		place := "before " + found
+		if la.Kind == 0 {
+			place = "at end of input"
+		}
+		msg = "expected " + t.termNames[fits[0]] + " " + place
+	}
+	if msg == "" {
+		if t.errDesc[s] != "" {
+			msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found
+		} else {
+			msg = "unexpected " + found + t.errCtx[s]
+		}
+	}
+	// The innermost unclosed bracket, if inserting its closing bracket would fix the error
+	var pending []int
+	for fr := env.top; fr.below != nil; fr = fr.below {
+		b := t.errBracket[fr.state]
+		if b < 0 {
+			pending = append(pending, -b)
+		} else if b > 0 {
+			if len(pending) > 0 {
+				c := pending[len(pending)-1]
+				pending = pending[:len(pending)-1]
+				if c != b {
+					break
+				}
+				continue
+			}
+			for _, k := range fits {
+				if k == b {
+					msg += "; " + t.stateSymbols[fr.state] + " at " + fr.loc.Start.String() + " has no matching " + t.termNames[b]
+				}
+			}
+			break
+		}
 	}
 	return &SyntaxError{la.Loc, msg, expected, found}
 }
