@@ -3,6 +3,7 @@
 //! Builds a flat grammar from a checked spec, expanding EBNF sugar and `%inline`.
 //! The LALR(1) table is built in `lalr`.
 
+pub mod counterexample;
 pub mod errors;
 pub mod lalr;
 

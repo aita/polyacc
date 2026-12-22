@@ -401,7 +401,7 @@ fn prod_span(g: &Grammar, p: usize, fallback: Span) -> Span {
 /// One diagnostic per conflict. With `glr` the conflicts are kept in the table (a GLR parser tries
 /// every action), so all of them are warnings; otherwise shift/reduce conflicts are resolved as
 /// shift (a warning) and reduce/reduce conflicts are errors.
-pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool) -> Vec<Diagnostic> {
+pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, examples: bool) -> Vec<Diagnostic> {
     // (state, kind, productions...) -> terminals
     let mut groups: Vec<((usize, bool, usize, usize), Vec<usize>)> = Vec::new();
     for c in &t.conflicts {
@@ -415,6 +415,7 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool) 
         }
     }
     let tok_name = |t: usize| if t == T_EOF { "end of input".to_string() } else { format!("`{}`", g.terminals[t].name) };
+    let finder = super::counterexample::Finder::new(g, t);
     let mut out = Vec::new();
     for ((state, is_sr, p1, p2), terms) in groups {
         let toks: Vec<String> = terms.iter().map(|&t| tok_name(t)).collect();
@@ -436,23 +437,77 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool) 
                     }
                 }
             }
+            let mut shift_item = None;
+            for &(p, dot) in &t.states[state].items {
+                if matches!(g.prods[p].rhs.get(dot), Some(GSym::T(x)) if terms.contains(x)) {
+                    shift_item.get_or_insert((p, dot));
+                    let s = g.show_prod(p, Some(dot));
+                    if !shown.contains(&s) {
+                        shown.push(s);
+                    }
+                }
+            }
             for s in shown {
                 d = d.note(format!("shift:  {}", s));
             }
-            d.note(format!("example: {}", path.join(" ")))
-                .note("declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it")
+            let d = if examples {
+                let reduce = finder.find(state, p1, g.prods[p1].rhs.len(), Some(terms[0]));
+                let shift = shift_item.and_then(|(p, dot)| finder.find(state, p, dot, None));
+                counterexample(g, d, [("reduce", reduce), ("shift", shift)], &path)
+            } else {
+                // Tells conflicts in different states apart when they are counted
+                d.note(format!("example: {}", path.join(" ")))
+            };
+            d.note("declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it")
         } else {
             let msg = format!("reduce/reduce conflict on {}", toks.join(", "));
             let d = if glr { Diagnostic::warning(prod_span(g, p2, fallback), msg + " (the GLR parser tries both)") } else { Diagnostic::error(prod_span(g, p2, fallback), msg) };
-            d.label(prod_span(g, p1, fallback), if glr { "conflicts with this alternative" } else { "conflicts with this alternative (chosen)" })
+            let d = d.label(prod_span(g, p1, fallback), if glr { "conflicts with this alternative" } else { "conflicts with this alternative (chosen)" })
                 .note(format!("reduce: {}", complete(p1)))
-                .note(format!("reduce: {}", complete(p2)))
-                .note(format!("example: {}", path.join(" ")))
+                .note(format!("reduce: {}", complete(p2)));
+            if examples {
+                let r1 = finder.find(state, p1, g.prods[p1].rhs.len(), Some(terms[0]));
+                let r2 = finder.find(state, p2, g.prods[p2].rhs.len(), Some(terms[0]));
+                let to = |p: usize| format!("reduce to {}", g.nonterms[g.prods[p].lhs].name);
+                counterexample(g, d, [(&to(p1), r1), (&to(p2), r2)], &path)
+            } else {
+                d.note(format!("example: {}", path.join(" ")))
+            }
         };
         out.push(d);
     }
     let _ = T_ERROR;
     out
+}
+
+/// Notes showing the two readings of a conflict. If both derivations have the same symbols, the
+/// grammar is ambiguous and the note says so; otherwise each reading gets an example, and an
+/// example that has two parse trees anyway is pointed out.
+fn counterexample(g: &Grammar, d: Diagnostic, readings: [(&str, Option<super::counterexample::Derivation>); 2], path: &[String]) -> Diagnostic {
+    use super::counterexample::ambiguous;
+    let [(k1, Some(a)), (k2, Some(b))] = readings else {
+        return d.note(format!("example: {}", path.join(" ")));
+    };
+    let (fa, _) = a.form(g);
+    let (fb, _) = b.form(g);
+    let nul = nullable(g);
+    let words = |f: &[GSym]| {
+        f.iter().filter(|&&x| !super::counterexample::hidden(g, &nul, x)).map(|&x| g.sym_name(x).to_string()).collect::<Vec<_>>().join(" ")
+    };
+    let start = g.prods[a.frames[0].0].rhs[0];
+    let GSym::N(start) = start else { unreachable!() };
+    let same_start = b.frames[0].0 == a.frames[0].0;
+    if fa == fb && same_start {
+        return d.note(format!("ambiguous: `{}` is both `{}` ({}) and `{}` ({})", words(&fa), a.bracketed(g, false), k1, b.bracketed(g, false), k2));
+    }
+    let mut d = d.note(format!("example ({}): `{}`", k1, a.bracketed(g, true))).note(format!("example ({}): `{}`", k2, b.bracketed(g, true)));
+    for f in [&fa, &fb] {
+        if ambiguous(g, start, f) {
+            d = d.note(format!("`{}` is ambiguous", words(f)));
+            break;
+        }
+    }
+    d
 }
 
 /// Output for `polyacc states`.
