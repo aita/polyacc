@@ -344,7 +344,7 @@ for src, msg in [
     ("int f(void) { return 1 }", '1:24: expected ";" before "}"'),
     ("int x", '1:6: expected ";" at end of input'),
     ("void f(void) { g(1, 2; }", '1:22: expected ")" before ";"; "(" at 1:17 has no matching ")"'),
-    ("int main( { }", '1:11: expected a parameter type list, IDENT or ")" after `(`, found "{"; "(" at 1:9 has no matching ")"'),
+    ("int main( { }", '1:11: expected a parameter list, IDENT or ")" after `(`, found "{"; "(" at 1:9 has no matching ")"'),
     ("void f(void) { a = b c; }", "1:22: unexpected IDENT"),
 ]:
     assert str(fails(src)) == msg, (src, str(fails(src)))

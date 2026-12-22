@@ -48,6 +48,7 @@ rule def =
   | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";"
                                              { Def { name: f, params: ps, body: b, loc: $loc } }
 
+#[name = "an expression"]
 rule expr =
   | n=NUM                                    { Num(n) }
   | x=IDENT                                  { Var(x) }

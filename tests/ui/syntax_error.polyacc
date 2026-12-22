@@ -20,3 +20,9 @@ rule k = | { (match A with A -> B | B -> A) }
 token OLD: string = /a/
 token EMPTY() = /b/
 token PAIR(int, string) = /c/
+rule ok1 = | "x" { A }
+#[name = "x"] token "z"
+#[name = "x"]
+start s
+#[name "x"]
+rule at3 = | "x" { A }

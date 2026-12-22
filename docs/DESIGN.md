@@ -101,6 +101,7 @@ type Def = { name: string, params: List<string>, body: Expr, loc: loc }   // rec
 ### 3.3 Rules and actions
 
 ```rust
+#[name = "an expression"]                                   // name in syntax error messages, §7.4
 rule expr =
   | a=expr o=binop b=expr       { Binop { op: o, lhs: a, rhs: b } }
   | "-" e=expr %prec UMINUS     { Neg(e) }
@@ -109,6 +110,7 @@ rule expr =
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
+- Attributes go on the lines before a rule, as in Rust: `#[attr = "value"]`, one per attribute. The only one is `#[name = "an expression"]`, the rule's name in syntax error messages (§7.4); unknown attributes are errors.
 - `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
 - The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
 - **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
@@ -513,7 +515,7 @@ Valued tokens and nonterminals without `%missing` are never inserted, which keep
 | `return 1 }` | `expected ";" before "}"` |
 | `g(1, 2;` | `expected ")" before ";"; "(" at 1:17 has no matching ")"` |
 
-- **Categories.** The expected tokens are grouped into the rules the state is about to parse: if FIRST(N) of a rule N after the dot of a closure item is included, those tokens are shown as N's name (`an initializer`), nearest to the kernel first; categories contained in another are dropped, and rules with a single FIRST token are shown as that token. `list(X)`, `option(X)` and the like are named after X. A rule's name is derived from its identifier (`assignment_expression` → `an assignment expression`). With more than 8 alternatives the list is left out.
+- **Categories.** The expected tokens are grouped into the rules the state is about to parse: if FIRST(N) of a rule N after the dot of a closure item is included, those tokens are shown as N's name (`an initializer`), nearest to the kernel first; categories contained in another are dropped, and rules with a single FIRST token are shown as that token. `list(X)`, `option(X)` and the like are named after X. A rule's name is derived from its identifier (`assignment_expression` → `an assignment expression`) unless the rule gives one with an attribute, `#[name = "an expression"]`. C11 names all its expression levels `an expression`. With more than 8 alternatives the list is left out.
 - **Context.** From the kernel item with the longest prefix, what was just read: literal tokens as their text, everything else as `...`, leading `...` dropped (`` after `if (...)` ``). Omitted if nothing but `...` remains.
 - **Missing token.** At parse time every expected token is tried as an insertion: if exactly one lets the parser go on to take the lookahead (simulated on states only), the message is `expected ";" before "}"` (or `at end of input`). A state whose expectation is exactly one category keeps the category message instead (`` expected a statement after `if (...)` ``, not `expected ";"`).
 - **Unclosed brackets.** Bracket pairs are inferred from the grammar, not from token text: terminals a, b nest like brackets in every production containing either (as many b as a, no b before its a). Each terminal takes one role; wider pairs win, so `( x , y )` pairs `(` with `)`. C11 gets `( )`, `[ ]`, `{ }`; calc also gets `let`/`in`, `if`/`then`, `def`/`;`. `polyacc states` lists them. At parse time the stack is scanned for the innermost opening bracket without its closing one; if inserting that closing bracket would fix the error, the message gets `; "(" at 1:9 has no matching ")"`.

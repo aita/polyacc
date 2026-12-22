@@ -167,6 +167,7 @@ rule param =
   | "/="  { Some(Div) }
   | "++=" { Some(Concat) }
 
+#[name = "an expression"]
 rule expr =
   | a=expr o=binop b=expr                    { Binary { op: o, lhs: a, rhs: b } }
   | "-" e=expr %prec UNARY                   { Unary(Neg, e) }

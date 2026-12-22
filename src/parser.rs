@@ -136,6 +136,20 @@ impl<'d> Parser<'d> {
     }
 
     fn decl(&mut self) -> PResult<Decl> {
+        if self.at(&Tok::Hash) {
+            let anns = self.annotations()?;
+            let is_rule = self.at(&Tok::Kw(Kw::Rule)) || matches!(self.peek(), Tok::Directive(d) if d == "inline");
+            if !is_rule {
+                let sp = anns.last().map_or(self.span(), |a| a.span);
+                self.diags.error(sp, "attributes apply only to rules");
+                return Err(());
+            }
+            let mut d = self.decl()?;
+            if let Decl::Rule(r) = &mut d {
+                r.annotations = anns;
+            }
+            return Ok(d);
+        }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
             Tok::Kw(Kw::Token) => self.token_decl(),
@@ -433,6 +447,29 @@ impl<'d> Parser<'d> {
         Ok(Decl::Extern(ExternDecl { name, params, ret, span: kw.to(self.prev_span()) }))
     }
 
+    /// Attributes before a rule: `#[name = "an expression"]`, one or more
+    fn annotations(&mut self) -> PResult<Vec<Annotation>> {
+        let mut out = Vec::new();
+        while self.at(&Tok::Hash) {
+            let lo = self.bump().span; // #
+            self.expect(&Tok::LBracket, "`[` after `#`, as in `#[name = \"an expression\"]`")?;
+            let name = self.lident("an attribute name, e.g. `#[name = \"an expression\"]`")?;
+            let mut args = Vec::new();
+            if self.eat(&Tok::Eq) {
+                match self.peek().clone() {
+                    Tok::Str(s) => {
+                        let sp = self.bump().span;
+                        args.push(Spanned::new(s, sp));
+                    }
+                    _ => return self.err("a string literal"),
+                }
+            }
+            self.expect(&Tok::RBracket, "`= \"...\"` or `]`")?;
+            out.push(Annotation { name, args, span: lo.to(self.prev_span()) });
+        }
+        Ok(out)
+    }
+
     fn rule_decl(&mut self, inline: bool) -> PResult<Decl> {
         let kw = self.bump().span; // rule
         let name = self.lident("a rule name (lowercase identifier)")?;
@@ -459,7 +496,7 @@ impl<'d> Parser<'d> {
         while self.eat(&Tok::Bar) {
             alts.push(self.alt()?);
         }
-        Ok(Decl::Rule(RuleDecl { name, inline, alts, span: kw.to(self.prev_span()) }))
+        Ok(Decl::Rule(RuleDecl { annotations: vec![], name, inline, alts, span: kw.to(self.prev_span()) }))
     }
 
     fn alt(&mut self) -> PResult<Alt> {

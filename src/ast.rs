@@ -131,9 +131,19 @@ pub struct ExternDecl {
 
 #[derive(Debug, Clone)]
 pub struct RuleDecl {
+    pub annotations: Vec<Annotation>,
     pub name: Name,
     pub inline: bool,
     pub alts: Vec<Alt>,
+    pub span: Span,
+}
+
+/// Attribute before a rule: `#[name = "an expression"]`
+#[derive(Debug, Clone)]
+pub struct Annotation {
+    pub name: Name,
+    /// The string after `=`, if any
+    pub args: Vec<Spanned<String>>,
     pub span: Span,
 }
 

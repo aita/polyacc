@@ -142,7 +142,7 @@ pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) ->
     // Terminals 0 and 1 are end of input and error; tokens follow in declaration order
     let mut literals: Vec<Option<String>> = vec![None, None];
     literals.extend(c.tokens.iter().map(|tk| tk.literal.clone()));
-    crate::grammar::errors::compute(g, t, &|r| crate::grammar::errors::humanize(&c.rules[r].name), &literals)
+    crate::grammar::errors::compute(g, t, &|r| c.rules[r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[r].name)), &literals)
 }
 
 #[cfg(test)]
