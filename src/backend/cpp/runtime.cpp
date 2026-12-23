@@ -79,9 +79,10 @@ static T* ty_alloc(Arena& a, size_t n) {
 
 template <class T>
 [[maybe_unused]] static List<T> ty_cons(Arena& a, const T& h, const List<T>& t) {
-    T* p = ty_alloc<T>(a, t.size() + 1);
+    T* p = static_cast<T*>(a.prepend(t.begin(), t.size(), sizeof(T), alignof(T)));
     new (p) T(h);
-    for (size_t i = 0; i < t.size(); i++) new (p + i + 1) T(t[i]);
+    if (p + 1 != t.begin())
+        for (size_t i = 0; i < t.size(); i++) new (p + i + 1) T(t[i]);
     return List<T>(p, t.size() + 1);
 }
 

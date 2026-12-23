@@ -10,6 +10,7 @@
 //! - a built-in function: `FnGen::builtin` (the expression of a call), and its helper, if any, in
 //!   the runtime's "Built-in functions" section;
 //! - a binary operator: `FnGen::binary` (`TExprKind::Binary`); a unary one: `TExprKind::Unary` in `FnGen::expr`;
+//! - a list operation: arrays, and the linked lists of `Names::linked`;
 //! - a type: `Names::ts` (the annotation), `Emitter::sx` (S-expressions) and `FnGen::pat` (patterns).
 
 use super::{camel_case, terminal_idents, OutputFile};
@@ -84,6 +85,49 @@ struct Names {
     levels: String,
     /// Exported value names (functions), to keep the start rules' functions distinct
     values: HashSet<String>,
+    /// The list types that are linked lists (`$List`)
+    linked: HashSet<Ty>,
+}
+
+/// The list types whose values stay in the module: those that are not part of the value of a rule or a
+/// token, of a diagnostic, or of a type of an extern. They are linked lists, whose rest is there and
+/// to which an element is prepended in constant time. All others are arrays, as the user of the
+/// parser sees them, and `[x, ..xs]` and the rest of a list copy those.
+fn linked_lists(c: &Checked, g: &Grammar) -> HashSet<Ty> {
+    let closure = |mut todo: Vec<Ty>| {
+        let mut seen = HashSet::new();
+        while let Some(t) = todo.pop() {
+            if !seen.contains(&t) {
+                todo.extend(t.parts(&c.types));
+                seen.insert(t);
+            }
+        }
+        seen
+    };
+    // All types in the module, but those of `SyntaxError` only if the spec uses it
+    let error = Ty::Named(c.syntax_error_type);
+    let mut all: Vec<Ty> = (0..c.types.decls.len()).map(|i| Ty::Named(TypeId(i as u32))).filter(|t| *t != error).collect();
+    all.extend(c.funs.iter().flat_map(|f| f.params.iter().map(|(_, t)| t.clone())));
+    let mut exprs: Vec<&TExpr> = c.funs.iter().map(|f| &f.body).chain(c.rules.iter().flat_map(|r| r.alts.iter().map(|a| &a.action))).collect();
+    while let Some(e) = exprs.pop() {
+        all.push(e.ty.clone());
+        exprs.extend(e.children());
+    }
+    let mut all = closure(all);
+
+    let mut public: Vec<Ty> = g.nonterms.iter().map(|n| n.ty.clone()).chain(c.tokens.iter().map(|t| t.ty.clone())).collect();
+    for r in &c.rules {
+        public.push(r.ty.clone());
+        public.extend(r.alts.iter().flat_map(|a| a.items.iter().map(|i| i.ty.clone())));
+    }
+    public.extend(c.externs.iter().flat_map(|x| x.params.iter().chain([&x.ret]).cloned()));
+    public.extend(c.diagnostic_type.map(Ty::Named));
+    if all.contains(&error) {
+        public.push(error);
+    }
+    let public = closure(public);
+    all.retain(|t| matches!(t, Ty::List(_)) && !public.contains(t));
+    all
 }
 
 impl Names {
@@ -134,7 +178,7 @@ impl Names {
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
         let term = terminal_idents(g, c);
         let values = ["tokenize", "toSexp", "diagnosticInfo"].iter().map(|s| s.to_string()).collect();
-        Names { ty, kinds, ctor, term, features, feature_enum, levels, values }
+        Names { ty, kinds, ctor, term, features, feature_enum, levels, values, linked: linked_lists(c, g) }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -181,6 +225,7 @@ impl Names {
     /// The TypeScript type of a Pact type
     fn ts(&self, t: &Ty) -> String {
         match t {
+            Ty::List(x) if self.linked.contains(t) => format!("$List<{}>", self.ts(x)),
             Ty::Int => "bigint".into(),
             Ty::Float => "number".into(),
             Ty::Bool => "boolean".into(),
@@ -583,9 +628,9 @@ impl<'a> Emitter<'a> {
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "$loc".into() };
             match &fd.looped {
                 Some(l) => {
-                    // The rest of a list is a copy: a list that is only walked stays, with an index
-                    f.walked = l.walked.clone();
-                    for (p, _) in f.params.clone().iter().zip(&l.walked).filter(|(_, w)| **w) {
+                    // The rest of an array is a copy: an array that is only walked stays, with an index
+                    f.walked = l.walked.iter().zip(&fd.params).map(|(w, (_, t))| *w && !self.n.linked.contains(t)).collect();
+                    for (p, _) in f.params.clone().iter().zip(f.walked.clone()).filter(|(_, w)| *w) {
                         let start = f.fresh(&format!("{}$i", p));
                         f.emit(format!("let {} = 0; // where the rest of {} starts", start, p));
                         f.starts.insert(p.clone(), start);
@@ -842,6 +887,7 @@ impl<'a> Emitter<'a> {
             Ty::Named(id) => format!("$sx_{}({})", id.0, acc),
             Ty::List(x) => {
                 let p = format!("e{}", depth);
+                let acc = if self.n.linked.contains(t) { format!("$toArray({})", acc) } else { acc.to_string() };
                 format!("$sexpList({}, ({}: {}) => {})", acc, p, self.n.ts(x), self.sx(x, &p, depth + 1))
             }
             Ty::Option(x) => {
@@ -1245,7 +1291,10 @@ impl<'a> FnGen<'a> {
             Builtin::IntOfString => format!("$intOfString({}, {})", a[0], loc),
             Builtin::FloatOfString => format!("$floatOfString({}, {})", a[0], loc),
             Builtin::StringOfInt => format!("{}.toString()", a[0]),
+            Builtin::StringConcat if self.n.linked.contains(&args[0].ty) => format!("$toArray({}).join(\"\")", a[0]),
             Builtin::StringConcat => format!("{}.join(\"\")", a[0]),
+            Builtin::ListRev if self.n.linked.contains(ret) => format!("$reverse({})", a[0]),
+            Builtin::ListLength if self.n.linked.contains(&args[0].ty) => format!("BigInt({}.n)", a[0]),
             Builtin::ListRev => format!("[...{}].reverse()", a[0]),
             Builtin::ListLength => format!("BigInt({}.length)", a[0]),
             Builtin::Trace => a[0].clone(),
@@ -1257,6 +1306,7 @@ impl<'a> FnGen<'a> {
                 Ty::Named(id) => format!("$at_{}({}, {})", id.0, a[1], a[0]),
                 _ => unreachable!("at of a value that is not a variant"),
             },
+            Builtin::Chars if self.n.linked.contains(ret) => format!("$list($chars({}))", a[0]),
             Builtin::Chars => format!("$chars({})", a[0]),
             Builtin::CharCode => format!("$charCode({})", a[0]),
             Builtin::CharOf => format!("$charOf({})", a[0]),
@@ -1365,18 +1415,26 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::List(es) => {
                 let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                self.typed(format!("[{}]", parts.join(", ")), &e.ty, "_t")
+                let list = match self.n.linked.contains(&e.ty) {
+                    true if parts.is_empty() => return "$nil".into(),
+                    true => format!("$list([{}])", parts.join(", ")),
+                    false => format!("[{}]", parts.join(", ")),
+                };
+                self.typed(list, &e.ty, "_t")
             }
             TExprKind::Cons(h, t) => {
                 let hv = self.expr(h, cx);
                 let tv = self.expr(t, cx);
-                self.typed(format!("[{}, ...{}]", hv, tv), &e.ty, "_t")
+                let list = if self.n.linked.contains(&e.ty) { format!("$cons({}, {})", hv, tv) } else { format!("[{}, ...{}]", hv, tv) };
+                self.typed(list, &e.ty, "_t")
             }
             TExprKind::Append(a, b) => {
                 let av = self.expr(a, cx);
                 let bv = self.expr(b, cx);
                 if e.ty == Ty::String {
                     format!("({} + {})", av, bv)
+                } else if self.n.linked.contains(&e.ty) {
+                    self.typed(format!("$append({}, {})", av, bv), &e.ty, "_t")
                 } else {
                     self.typed(format!("[...{}, ...{}]", av, bv), &e.ty, "_t")
                 }
@@ -1737,6 +1795,13 @@ impl<'a> FnGen<'a> {
                 for ((p, f), t) in fields.iter().zip(&names).zip(&tys) {
                     self.pat(p, &format!("{}.{}", acc, f), t, conds, binds);
                 }
+            }
+            TPat::Nil if self.n.linked.contains(ty) => conds.push(format!("{}.n === 0", acc)),
+            TPat::Cons(h, tl) if self.n.linked.contains(ty) => {
+                let Ty::List(et) = ty else { unreachable!() };
+                conds.push(format!("{}.n > 0", acc));
+                self.pat(h, &format!("{}.head", acc), et, conds, binds);
+                self.pat(tl, &format!("{}.tail", acc), ty, conds, binds);
             }
             TPat::Nil | TPat::Cons(..) => self.pat_list(p, acc, 0, ty, conds, binds),
             TPat::None => conds.push(format!("{} === null", acc)),

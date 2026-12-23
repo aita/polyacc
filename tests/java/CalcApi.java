@@ -112,7 +112,49 @@ public class CalcApi {
         check(Calc.startProgram().env().top().isEmpty(), "empty stack");
     }
 
+    /** {@code [x, ..xs]}: the lists share an array, and threads may share the lists. */
+    static void prepend() {
+        List<Long> base = List.of();
+        for (long i = 0; i < 100_000; i++) {
+            base = cons(i, base);
+        }
+        List<Long> xs = base;
+        List<List<Long>> all = java.util.stream.LongStream.range(0, 64).parallel().mapToObj(k -> cons(-k, xs.subList((int) (k / 32), xs.size()))).toList();
+        for (int k = 0; k < 64; k++) {
+            List<Long> l = all.get(k);
+            eq(l.get(0), (long) -k);
+            eq(l.subList(1, l.size()), xs.subList(k / 32, xs.size()));
+        }
+        eq(xs.get(0), 99_999L);
+        eq(xs.toArray().length, 100_000);
+        eq(xs.hashCode(), new java.util.ArrayList<>(xs).hashCode());
+        try {
+            xs.set(0, 1L);
+            throw new AssertionError("the list can be modified");
+        } catch (UnsupportedOperationException e) {
+            // as it must be
+        }
+        try {
+            xs.subList(5, 9).get(4);
+            throw new AssertionError("an element after the end");
+        } catch (IndexOutOfBoundsException e) {
+            // as it must be
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Long> cons(long x, List<Long> xs) {
+        try {
+            var m = Calc.class.getDeclaredMethod("tyCons", Object.class, List.class);
+            m.setAccessible(true);
+            return (List<Long>) m.invoke(null, x, xs);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     public static void main(String[] args) {
+        prepend();
         typedResult();
         errors();
         checkpointsArePersistent();

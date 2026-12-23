@@ -101,6 +101,44 @@ public:
         std::memcpy(p, s.data(), s.size());
         return std::string_view(p, s.size());
     }
+    /// Where to build the list of a new element and the `n` elements at `rest` (of `size` bytes
+    /// each): right before `rest`, and then only the new element is still to be written, or in new
+    /// memory for all `n + 1`. A list may be used as a stack, which grows at its front. So when `rest`
+    /// is the newest list in memory that this function gave out, and there is room in front of it,
+    /// the element goes there. New memory has room for twice as many elements as were prepended in a
+    /// row before (none for the first), so that other lists carry none, and at most for `n`, so that
+    /// a stack takes amortized constant time. Lists of fewer than 8 elements always get new memory.
+    /// Every element is written once: older lists never change.
+    void* prepend(const void* rest, size_t n, size_t size, size_t align) {
+        size_t room = 0, run = 1;
+        Stack* s = nullptr;
+        if (n >= 8) {
+            for (Stack& e : stacks_)
+                if (e.low == rest) s = &e;
+            if (s && s->room > 0) {
+                s->room--;
+                s->run++;
+                s->low -= size;
+#ifdef TY_ASAN
+                __asan_unpoison_memory_region(s->low, size);
+#endif
+                return s->low;
+            }
+            if (s) {
+                room = s->run < n / 2 ? 2 * s->run : n;
+                run = s->run + 1;
+            } else {
+                s = &stacks_[next_stack_++ % (sizeof(stacks_) / sizeof(stacks_[0]))];
+            }
+        }
+        char* p = static_cast<char*>(alloc((room + 1 + n) * size, align));
+#ifdef TY_ASAN
+        __asan_poison_memory_region(p, room * size);
+#endif
+        p += room * size;
+        if (s) *s = Stack{p, room, run};
+        return p;
+    }
     /// Drop everything allocated (running the destructors registered by `make`), keeping the
     /// largest block of memory for reuse.
     void reset() { release(true); }
@@ -121,11 +159,20 @@ private:
         void* p;
         Fin* next;
     };
+    /// A list made by `prepend`: where it starts, for how many elements there is room in front of
+    /// it, and how many were prepended in a row to make it
+    struct Stack {
+        char* low;
+        size_t room;
+        size_t run;
+    };
     Block* blocks_ = nullptr;
     char* cur_ = nullptr;
     char* end_ = nullptr;
     Fin* fins_ = nullptr;
     size_t next_size_ = 64 * 1024;
+    Stack stacks_[8] = {};  // the last ones, for `prepend` to find a list by its start
+    size_t next_stack_ = 0;
 
     void take(Arena& o) {
         blocks_ = o.blocks_;
@@ -133,6 +180,10 @@ private:
         end_ = o.end_;
         fins_ = o.fins_;
         next_size_ = o.next_size_;
+        for (size_t i = 0; i < sizeof(stacks_) / sizeof(stacks_[0]); i++) {
+            stacks_[i] = o.stacks_[i];
+            o.stacks_[i] = Stack{};
+        }
         o.blocks_ = nullptr;
         o.cur_ = o.end_ = nullptr;
         o.fins_ = nullptr;
@@ -153,6 +204,7 @@ private:
     void release(bool keep) {
         for (Fin* f = fins_; f; f = f->next) f->f(f->p);
         fins_ = nullptr;
+        for (Stack& s : stacks_) s = Stack{};
         Block* largest = nullptr;
         for (Block* b = blocks_; b;) {
             Block* n = b->next;

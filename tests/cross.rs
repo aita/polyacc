@@ -1031,10 +1031,15 @@ fn interp_check(spec: &Spec, name: &str, src: &str, messages: Option<&str>, case
 
 /// Inputs too long for the `.inputs` files, which every language must agree on. tail: self tail calls
 /// on 200000 numbers (the targets run them with the default stack). c: nested blocks, whose empty
-/// rules make the parser's stack grow at a reduction.
+/// rules make the parser's stack grow at a reduction. stacks: lists of 100000 elements of every kind,
+/// built by prepending one element at a time.
 fn long_cases(name: &str) -> Vec<(String, String)> {
     if name == "c" {
         return vec![("translation_unit".to_string(), format!("void f(void) {{{}int a;{}}}", "{".repeat(200), "}".repeat(200)))];
+    }
+    if name == "stacks" {
+        let nums = |n: u64| (0..n).map(|i| format!(" {}", i * 7919 % 97)).collect::<String>();
+        return ["many", "walk", "deep"].iter().zip([2000, 2000, 100_000]).map(|(c, n)| ("main".to_string(), format!("{}{}", c, nums(n)))).collect();
     }
     if name != "tail" {
         return vec![];
@@ -1100,7 +1105,9 @@ fn run_spec(spec: &Spec) {
     for (s, t) in &cases {
         let _ = writeln!(lines, "[{}, {}]", json_str(s), json_str(t));
     }
-    std::fs::write(dir.join("inputs.jsonl"), lines).unwrap();
+    std::fs::write(dir.join("inputs.jsonl"), &lines).unwrap();
+    // The interpreter copies the list at each `[x, ..xs]`: not for the case with 100000 of them
+    let n_short = if name == "stacks" { cases.len() - 1 } else { cases.len() };
 
     // Python
     let py = gen("python").pop().unwrap();
@@ -1125,11 +1132,12 @@ fn run_spec(spec: &Spec) {
         let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
         compare(&name, "the expected output", &cases, short_out, &expected);
     }
+    let py_short = py_out.find(&format!("\n# {}\n", n_short)).map_or(&py_out[..], |i| &py_out[..i + 1]);
     // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions
     // (on a thread with a stack as large as `polyacc`'s, for functions that recurse deeply)
     std::thread::scope(|s| {
         let t = std::thread::Builder::new().stack_size(1 << 30);
-        t.spawn_scoped(s, || interp_check(spec, &name, &src, messages.as_deref(), &cases, &py_out)).unwrap().join().unwrap();
+        t.spawn_scoped(s, || interp_check(spec, &name, &src, messages.as_deref(), &cases[..n_short], py_short)).unwrap().join().unwrap();
     });
 
     // Python again, with the extension built by Cython
@@ -2045,6 +2053,28 @@ fn cross_tail() {
         vocab: &[
             "swap", "rotate", "last", "count", "dot", "all", "any", "order", "best", "parity", "sums", "traced", "moved", "numbers", "lint",
             "long", "(", ")", "0", "1", "1", "3", "5", "7", "13", "20", "20", "65", "66", "101", "666", "1001", "2000", "4711",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_stacks() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/stacks.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &[
+            "ints", "texts", "recs", "opts", "lists", "pairs", "trees", "bools", "floats", "units", "walk", "many", "deep", "0", "0", "1", "2",
+            "3", "4", "5", "6", "7", "8", "9", "10", "12", "15", "20", "33", "64",
         ],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",

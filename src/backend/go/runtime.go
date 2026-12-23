@@ -194,10 +194,68 @@ func tyAs[T any](v any) T {
 
 func tyPtr[T any](v T) *T { return &v }
 
+// tyStack is a list that tyCons made: items[low:]. A list may be used as a stack, which grows at
+// its front: items may have room there, and an element prepended to the newest list in it goes
+// there. run: how many elements were prepended in a row to make it.
+type tyStack[T any] struct {
+	items []T
+	low   int
+	run   int
+}
+
+// tyStacks holds the last lists that tyCons made, which it finds by their first element. A table
+// is used by one goroutine at a time, and a list is in one table only.
+type tyStacks struct {
+	stacks [8]any
+	next   int
+}
+
+var tyStackPool = sync.Pool{New: func() any { return new(tyStacks) }}
+
+// tyCons returns the list of h and the elements of t. It leaves t as it is, and so does append on
+// the result: its capacity is its length.
 func tyCons[T any](h T, t []T) []T {
+	if len(t) >= 8 {
+		s := tyStackPool.Get().(*tyStacks)
+		r := tyPush(s, h, t)
+		tyStackPool.Put(s)
+		return r
+	}
 	r := make([]T, 0, len(t)+1)
 	r = append(r, h)
 	return append(r, t...)
+}
+
+func tyPush[T any](s *tyStacks, h T, t []T) []T {
+	n := len(t)
+	for _, x := range s.stacks {
+		k, ok := x.(*tyStack[T])
+		if !ok || len(k.items)-k.low != n || &k.items[k.low] != &t[0] {
+			continue
+		}
+		if k.low == 0 {
+			// Room for twice as many elements as were prepended in a row (none for a new list), and
+			// at most for n: a stack takes amortized constant time, and other lists have no room
+			room := 2 * k.run
+			if room > n {
+				room = n
+			}
+			items := make([]T, room+1+n)
+			copy(items[room+1:], t)
+			k.items, k.low = items, room+1
+		}
+		// The element is written once, so older lists never change
+		k.low--
+		k.run++
+		k.items[k.low] = h
+		return k.items[k.low : k.low+n+1 : k.low+n+1]
+	}
+	items := make([]T, n+1)
+	items[0] = h
+	copy(items[1:], t)
+	s.stacks[s.next] = &tyStack[T]{items, 0, 1}
+	s.next = (s.next + 1) % len(s.stacks)
+	return items
 }
 
 func tyAppend[T any](a, b []T) []T {

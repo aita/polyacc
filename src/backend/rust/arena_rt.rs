@@ -19,7 +19,23 @@
         chunks: std::cell::RefCell<Vec<(*mut u8, usize)>>,
         /// Bytes handed out, for `allocated_bytes`
         used: Cell<usize>,
+        /// The last lists made by `prepend`, which finds them by their start, and the one to
+        /// forget next
+        stacks: [Cell<TyStack>; 8],
+        next_stack: Cell<usize>,
     }
+
+    /// A list made by `Arena::prepend`: where it starts (a pointer into its chunk, for all of it),
+    /// how many bytes are free in front of it, and how many elements were prepended in a row to make
+    /// it
+    #[derive(Clone, Copy)]
+    struct TyStack {
+        low: *mut u8,
+        room: usize,
+        run: usize,
+    }
+
+    const TY_NO_STACK: TyStack = TyStack { low: std::ptr::null_mut(), room: 0, run: 0 };
 
     const TY_ARENA_ALIGN: usize = 16;
     const TY_ARENA_FIRST: usize = 64 * 1024;
@@ -33,7 +49,14 @@
     impl Arena {
         /// An empty arena (it allocates its first chunk when first used).
         pub fn new() -> Self {
-            Arena { ptr: Cell::new(std::ptr::null_mut()), end: Cell::new(std::ptr::null_mut()), chunks: Default::default(), used: Cell::new(0) }
+            Arena {
+                ptr: Cell::new(std::ptr::null_mut()),
+                end: Cell::new(std::ptr::null_mut()),
+                chunks: Default::default(),
+                used: Cell::new(0),
+                stacks: [const { Cell::new(TY_NO_STACK) }; 8],
+                next_stack: Cell::new(0),
+            }
         }
 
         /// Free everything allocated so far, keeping the largest chunk for the next parses. The
@@ -50,6 +73,9 @@
                 self.end.set(unsafe { last.0.add(last.1) });
             }
             self.used.set(0);
+            for s in &self.stacks {
+                s.set(TY_NO_STACK);
+            }
         }
 
         /// The number of bytes allocated in the arena (not counting the unused end of chunks).
@@ -121,6 +147,53 @@
                     p.add(i).write(f(i));
                 }
                 std::slice::from_raw_parts(p, n)
+            }
+        }
+
+        /// The list of `h` and the elements of `rest`. A list may be used as a stack, which grows at
+        /// its front. So when `rest` is the newest list in memory that this function gave out, and
+        /// there is room in front of it, `h` goes there and the lists share the elements. Otherwise
+        /// the elements are copied. A copy has room for twice as many elements as were prepended in
+        /// a row before (none for the first), so that other lists carry none, and at most for as many
+        /// as it has, so that a stack takes amortized constant time. Lists of fewer than 8 elements
+        /// are always copied. Every element is written once: older lists never change.
+        #[inline]
+        fn prepend<T: Copy>(&self, h: T, rest: &[T]) -> &[T] {
+            if rest.len() < 8 || size_of::<T>() == 0 {
+                return self.alloc_slice_with(rest.len() + 1, |i| if i == 0 { h } else { rest[i - 1] });
+            }
+            self.push(h, rest)
+        }
+
+        fn push<T: Copy>(&self, h: T, rest: &[T]) -> &[T] {
+            let (n, start) = (rest.len(), rest.as_ptr() as *const u8);
+            let known = self.stacks.iter().find(|s| std::ptr::eq(s.get().low, start));
+            let TyStack { low, room, run } = known.map_or(TY_NO_STACK, |s| s.get());
+            if room >= size_of::<T>() {
+                // Safety: `rest` starts at `low`, so it is in the arena, and `low` may access its
+                // whole chunk. No reference covers the bytes in front of it: they were left free when
+                // the memory was allocated, and from here on they are not.
+                unsafe {
+                    let p = (low as *mut T).sub(1);
+                    p.write(h);
+                    known.unwrap().set(TyStack { low: p as *mut u8, room: room - size_of::<T>(), run: run + 1 });
+                    return std::slice::from_raw_parts(p, n + 1);
+                }
+            }
+            let room = (2 * run).min(n);
+            let size = size_of::<T>().checked_mul(room + 1 + n).expect("polyacc: slice too large");
+            let p = self.alloc_raw(size, align_of::<T>()) as *mut T;
+            let s = known.unwrap_or_else(|| {
+                let i = self.next_stack.get();
+                self.next_stack.set((i + 1) % self.stacks.len());
+                &self.stacks[i]
+            });
+            unsafe {
+                let p = p.add(room);
+                p.write(h);
+                std::ptr::copy_nonoverlapping(rest.as_ptr(), p.add(1), n);
+                s.set(TyStack { low: p as *mut u8, room: room * size_of::<T>(), run: run + 1 });
+                std::slice::from_raw_parts(p, n + 1)
             }
         }
 
@@ -678,7 +751,7 @@
 
     #[inline]
     pub(super) fn ty_cons<'a, T: Copy>(a: &'a Arena, h: T, t: &[T]) -> &'a [T] {
-        a.alloc_slice_with(t.len() + 1, |i| if i == 0 { h } else { t[i - 1] })
+        a.prepend(h, t)
     }
 
     pub(super) fn ty_append<'a, T: Copy>(a: &'a Arena, x: &'a [T], y: &'a [T]) -> &'a [T] {

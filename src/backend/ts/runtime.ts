@@ -383,6 +383,47 @@ function $intShr(a: bigint, b: bigint, loc: Loc): bigint {
   return a >> b;
 }
 
+/**
+ * A linked list of `n` elements. The lists that the user of the parser cannot get are such lists:
+ * prepending an element and taking the rest are what `fn`s do with lists, and arrays need a copy
+ * for both.
+ */
+interface $List<T> {
+  readonly n: number;
+  readonly head: T;
+  readonly tail: $List<T>;
+}
+
+/** The empty list, the only one with `n === 0`; its other fields are never read. */
+const $nil: $List<never> = { n: 0, head: undefined as never, tail: undefined as never };
+
+function $cons<T>(head: T, tail: $List<T>): $List<T> {
+  return { n: tail.n + 1, head, tail };
+}
+
+/** The elements of `a`, in front of those of `rest`. */
+function $list<T>(a: readonly T[], rest: $List<T> = $nil): $List<T> {
+  let r = rest;
+  for (let i = a.length - 1; i >= 0; i--) r = $cons(a[i] as T, r);
+  return r;
+}
+
+function $toArray<T>(xs: $List<T>): T[] {
+  const a: T[] = [];
+  for (let l = xs; l.n > 0; l = l.tail) a.push(l.head);
+  return a;
+}
+
+function $append<T>(a: $List<T>, b: $List<T>): $List<T> {
+  return b.n === 0 ? a : $list($toArray(a), b);
+}
+
+function $reverse<T>(xs: $List<T>): $List<T> {
+  let r: $List<T> = $nil;
+  for (let l = xs; l.n > 0; l = l.tail) r = $cons(l.head, r);
+  return r;
+}
+
 function $charCode(s: string): bigint {
   const c = s.codePointAt(0);
   return c === undefined ? -1n : BigInt(c);
