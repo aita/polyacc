@@ -1,12 +1,8 @@
 name = "pact"
 version = "0.1.0"
-defaultTargets = ["Pact", "pact"]
+defaultTargets = ["Pact"]
 
 # No dependencies: core Lean only
 
 [[lean_lib]]
 name = "Pact"
-
-[[lean_exe]]
-name = "pact"
-root = "Main"
