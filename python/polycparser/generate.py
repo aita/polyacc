@@ -1,4 +1,5 @@
-"""Generate the parsers of polycparser (src/polycparser/c.py and c_pp.py) with polyacc.
+"""Generate the parsers of polycparser (src/polycparser/c.py and c_pp.py) with polyacc, and the
+source of their optional compiled speedups (_polyacc_speedups.pyx, built by setup.py with Cython).
 
     python3 generate.py [OUTPUT_DIR]
 
@@ -31,7 +32,7 @@ def generate(out_dir: str) -> None:
     cmd = polyacc_command()
     for g in GRAMMARS:
         spec = os.path.join(REPO, "examples", g)
-        subprocess.run(cmd + ["build", spec, "--target", "python", "-o", out_dir], check=True)
+        subprocess.run(cmd + ["build", spec, "--target", "python", "--cython", "-o", out_dir], check=True)
 
 
 if __name__ == "__main__":

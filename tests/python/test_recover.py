@@ -87,6 +87,34 @@ assert seen[0] is not None and seen[0].found == '"+"', seen
 assert all(s is None for s in seen[1:]), seen
 assert len(cp.errors) == 1
 
+# watch: the parser stops at AboutToReduce only for the given productions, with the same outcome
+def run_watching(src: str, watch: set[int] | None) -> tuple[str, list[str], list[int]]:
+    cp: r.Checkpoint = r.start_prog()
+    toks = r.tokenize(src)
+    stops: list[int] = []
+    while not isinstance(cp, (r.Accepted, r.Rejected)):
+        if isinstance(cp, r.InputNeeded):
+            cp = cp.offer(next(toks), watch)
+        elif isinstance(cp, r.AboutToReduce):
+            stops.append(cp.production)
+            cp = cp.resume(watch)
+        elif isinstance(cp, r.Shifting):
+            cp = cp.resume(watch)
+        else:
+            cp = cp.resume()
+    out = r.to_sexp(cp.value) if isinstance(cp, r.Accepted) else "rejected"
+    return out, [f"{e.loc.start}: {e.message}" for e in cp.errors], stops
+
+
+for src in ["print 1 + 2 * 3;", "print + ; print 2;", "check 0; print (1;", "print 1 $ 2;", "print"]:
+    full = run_watching(src, None)
+    assert full[2], src
+    for watch in [set(), {full[2][0]}, set(full[2])]:
+        got = run_watching(src, watch)
+        assert got[:2] == full[:2], (src, watch, got, full)
+        assert set(got[2]) <= watch, (src, watch, got[2])
+    assert run_watching(src, set(full[2]))[2] == full[2], src
+
 # Inspection: stack, top, pop, items
 cp = r.start_prog()
 for tok in r.tokenize("print ( 1"):
