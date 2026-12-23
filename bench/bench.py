@@ -7,6 +7,8 @@ Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,java,oc
 Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
 `cython` is the Python parser with the compiled `_polyacc_speedups` extension (`--cython`).
+Rust is measured twice: the owned API (`parse_translation_unit`, which parses into an arena and
+copies the result out) and the arena tier (`parse_translation_unit_in`, `rust-in`).
 Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
 first, cold parse (class loading, table decoding, interpreted code) is printed after them.
 """
@@ -109,9 +111,13 @@ fn best(f: &mut dyn FnMut()) -> f64 {
 
 fn main() {
     let src = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
-    let lex = best(&mut || { std::hint::black_box(c::tokenize(&src, c::Features { std: c::Std::C11, gnu: false })); });
-    let parse = best(&mut || { c::parse_translation_unit(&src, c::Features { std: c::Std::C11, gnu: false }).unwrap(); });
-    println!("{:.4} {:.4}", lex, parse);
+    let f = c::Features { std: c::Std::C11, gnu: false };
+    let lex = best(&mut || { std::hint::black_box(c::tokenize(&src, f)); });
+    let parse = best(&mut || { std::hint::black_box(c::parse_translation_unit(&src, f).unwrap()); });
+    // The arena tier: a fresh arena each time, freed with the result
+    let lex_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::tokenize_in(&a, &src, f)); });
+    let parse_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::parse_translation_unit_in(&a, &src, f).unwrap()); });
+    println!("{:.4} {:.4} {:.4} {:.4}", lex, parse, lex_in, parse_in);
 }
 """
 
@@ -266,9 +272,13 @@ def main() -> None:
                 times[lang].append([float(x) for x in run(cmds[lang], os.path.join(tmp, lang)).split()])
         print(f"{'language':<8} {'tokenize':>9} {'parse':>9}  (seconds, parse includes tokenizing)")
         for lang in langs:
-            lex, parse, *cold = map(min, zip(*times[lang]))
-            note = f"  (first parse, cold: {cold[0]:.3f})" if cold else ""
+            lex, parse, *rest = map(min, zip(*times[lang]))
+            note = f"  (first parse, cold: {rest[0]:.3f})" if lang == "java" else ""
+            if lang == "rust":
+                note = "  (owned values: the arena tier and a copy)"
             print(f"{lang:<8} {lex:>9.3f} {parse:>9.3f}{note}")
+            if lang == "rust":
+                print(f"{'rust-in':<8} {rest[0]:>9.3f} {rest[1]:>9.3f}  (the arena tier: parse_<start>_in)")
     finally:
         shutil.rmtree(tmp)
 

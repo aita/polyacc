@@ -19,8 +19,51 @@ pub struct NoExterns;
 impl Externs for NoExterns {}
 static NO_EXTERNS: NoExterns = NoExterns;
 
-type TyActionFn = &'static dyn Fn(&[Value], &[Loc], Loc, &dyn Externs) -> TyResult<Value>;
-type TyConvertFn = &'static dyn Fn(usize, &str, Loc, &dyn Externs) -> Option<TyResult<Value>>;
+/// A semantic value on the parser stack. The interpreter keeps its values in `Rc`s; the
+/// generated parsers' arena values have a lifetime, which this alias ignores.
+pub type Value = Rc<dyn Any>;
+
+/// A value as the runtime holds it: the runtime's values have the lifetime of the input and
+/// the arena they live in, which the interpreter's `Rc`s do not need.
+#[derive(Clone)]
+pub struct TyV<'a>(pub Value, std::marker::PhantomData<&'a ()>);
+
+impl<'a> TyV<'a> {
+    pub fn new(v: Value) -> Self {
+        TyV(v, std::marker::PhantomData)
+    }
+}
+
+/// One token; its text borrows from the input.
+pub type Token<'a> = TyToken<'a>;
+
+/// What the runtime passes to actions: the interpreter needs only the (empty) externs.
+#[derive(Clone, Copy)]
+struct TyCx<'a> {
+    x: &'a dyn Externs,
+}
+
+const TY_CX: TyCx<'static> = TyCx { x: &NO_EXTERNS };
+
+type TyActionFn = &'static dyn for<'a> Fn(&[TyV<'a>], &[Loc], Loc, TyCx<'a>) -> TyResult<TyV<'a>>;
+type TyConvertFn = &'static dyn for<'a> Fn(usize, &'a str, Loc, TyCx<'a>) -> Option<TyResult<TyV<'a>>>;
+
+fn ty_unit<'a>() -> TyV<'a> {
+    // One shared value per thread: tokens without a value and markers are common
+    thread_local!(static TY_UNIT: Value = Rc::new(()));
+    TyV::new(TY_UNIT.with(|u| u.clone()))
+}
+
+/// The value of the error symbol (and of an ERROR token)
+fn ty_err_val<'a>(_cx: TyCx<'a>, e: &SyntaxError) -> TyV<'a> {
+    TyV::new(Rc::new(e.clone()))
+}
+
+fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
+    v.0.downcast_ref::<SyntaxError>().cloned()
+}
+
+fn ty_check_token(_t: &TyToken<'_>) {}
 
 include!("../backend/rust/runtime.rs");
 
@@ -36,6 +79,16 @@ pub struct ParseTables(&'static TyParseTables);
 /// The lexer of one configuration
 #[derive(Clone, Copy)]
 pub struct LexTables(&'static TyLexTables);
+
+/// The closure as one that works for every lifetime of the values (closures are not inferred
+/// to be higher-ranked in their return types)
+fn hr_action<F: for<'a> Fn(&[TyV<'a>], &[Loc], Loc, TyCx<'a>) -> TyResult<TyV<'a>>>(f: F) -> F {
+    f
+}
+
+fn hr_convert<F: for<'a> Fn(usize, &'a str, Loc, TyCx<'a>) -> Option<TyResult<TyV<'a>>>>(f: F) -> F {
+    f
+}
 
 fn leak<T>(v: Vec<T>) -> &'static [T] {
     Box::leak(v.into_boxed_slice())
@@ -63,7 +116,10 @@ pub fn shared(c: &Checked, g: &Grammar, actions: Vec<ActionImpl>) -> Shared {
         .iter()
         .zip(actions)
         .map(|(p, a)| {
-            let f: TyActionFn = Box::leak(Box::new(move |v: &[Value], l: &[Loc], loc: Loc, _x: &dyn Externs| a(v, l, loc)));
+            let f: TyActionFn = Box::leak(Box::new(hr_action(move |v, l, loc, _x| {
+                let v: Vec<Value> = v.iter().map(|x| x.0.clone()).collect();
+                a(&v, l, loc).map(TyV::new)
+            })));
             (p.lhs, p.rhs.len(), f)
         })
         .collect();
@@ -142,43 +198,40 @@ pub fn lex_tables(l: &LexerInfo, convert: &'static ConvertImpl) -> LexTables {
             Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i32,
         })
         .collect();
-    let convert: TyConvertFn = Box::leak(Box::new(move |k: usize, s: &str, loc: Loc, _x: &dyn Externs| convert(k, s, loc)));
+    let convert: TyConvertFn = Box::leak(Box::new(hr_convert(move |k, s, loc, _x| convert(k, s, loc).map(|r| r.map(TyV::new)))));
     LexTables(Box::leak(Box::new(TyLexTables { byte_class: leak(d.byte_class.clone()), num_classes: d.num_classes, trans: leak(trans), accept: leak(accept), convert })))
 }
 
-pub fn tokenize(l: LexTables, text: &str) -> Vec<Token> {
-    ty_lex(l.0, text, &NO_EXTERNS)
+pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
+    ty_lex(l.0, text, TY_CX)
 }
 
 /// Parse, stopping at the first error.
-pub fn run(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token>) -> Result<Value, SyntaxError> {
+pub fn run(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> Result<Value, SyntaxError> {
     if glr {
-        ty_glr_run(t.0, state, tokens, &NO_EXTERNS)
+        ty_glr_run(t.0, state, tokens, TY_CX).map(|v| v.0)
     } else {
-        ty_run(t.0, state, tokens, &NO_EXTERNS)
+        ty_run(t.0, state, tokens, TY_CX).map(|v| v.0)
     }
 }
 
 /// Parse with error recovery: (value, errors, accepted).
-pub fn run_recover(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token>) -> (Option<Value>, Vec<SyntaxError>, bool) {
-    if glr {
-        ty_glr_run_recover(t.0, state, tokens, &NO_EXTERNS)
-    } else {
-        ty_run_recover(t.0, state, tokens, &NO_EXTERNS)
-    }
+pub fn run_recover(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
+    let (v, errors, accepted) = if glr { ty_glr_run_recover(t.0, state, tokens, TY_CX) } else { ty_run_recover(t.0, state, tokens, TY_CX) };
+    (v.map(|v| v.0), errors, accepted)
 }
 
 /// The checkpoint API, for tracing.
 pub fn start(t: ParseTables, state: usize) -> Checkpoint<'static> {
-    ty_start(t.0, state, &NO_EXTERNS)
+    ty_start(t.0, state, TY_CX)
 }
 
 pub fn value<T: 'static>(v: T) -> Value {
-    ty_val(v)
+    Rc::new(v)
 }
 
 pub fn unit() -> Value {
-    ty_unit()
+    ty_unit().0
 }
 
 pub fn error(message: &str, loc: Loc) -> ActionError {

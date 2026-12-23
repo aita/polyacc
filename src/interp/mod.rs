@@ -833,7 +833,7 @@ impl Interp {
     }
 
     /// Split the input into tokens; the last is the end of input.
-    pub fn tokenize(&self, config: usize, text: &str) -> Result<Vec<Token>, String> {
+    pub fn tokenize<'t>(&self, config: usize, text: &'t str) -> Result<Vec<Token<'t>>, String> {
         if self.lexers.is_empty() {
             return Err("the spec has no lexer: its tokens come from an external lexer".into());
         }
@@ -941,8 +941,8 @@ impl Interp {
     /// A token as JSON: `{"kind": "NUM", "text": "12", "value": 12, "loc": ...}`, without
     /// `value` for tokens that carry none (an ERROR token's value is its error).
     pub fn token_json(&self, t: &Token, locs: bool) -> Json {
-        let mut o = vec![("kind", Json::Str(self.token_name(t.kind).to_string())), ("text", Json::Str(t.text.clone()))];
-        let v = self.m.val(&t.value);
+        let mut o = vec![("kind", Json::Str(self.token_name(t.kind).to_string())), ("text", Json::Str(t.text.to_string()))];
+        let v = self.m.val(&t.value.0);
         if !matches!(v, Val::Unit) {
             o.push(("value", self.m.json(&v, locs)));
         }
@@ -1000,9 +1000,9 @@ impl Interp {
             let next = match &cp {
                 Checkpoint::InputNeeded(_) => {
                     let Some(tok) = toks.next() else { return Err("the input ended before the parser finished".into()) };
-                    let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(&tok.text), tok.loc);
+                    let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(tok.text), tok.loc);
                     // A lexer error token: `offer` records its error, which no `HandlingError` reports
-                    if let Some(e) = tok.value.downcast_ref::<SyntaxError>() {
+                    if let Some(e) = tok.value.0.downcast_ref::<SyntaxError>() {
                         let _ = writeln!(out, "error   {}", e);
                     }
                     cp.offer(tok)
@@ -1027,7 +1027,7 @@ impl Interp {
                     let rhs = item.rhs.join(" ");
                     match after.and_then(|e| e.top()) {
                         Some(top) if !matches!(next, Checkpoint::HandlingError(_)) => {
-                            let _ = writeln!(out, "reduce  {} -> {}  => {}", item.lhs, rhs, self.stack_sexp(&top.value));
+                            let _ = writeln!(out, "reduce  {} -> {}  => {}", item.lhs, rhs, self.stack_sexp(&top.value.0));
                             show_state(after.unwrap(), out);
                         }
                         _ => {
@@ -1066,7 +1066,7 @@ impl Interp {
                     next
                 }
                 Checkpoint::Accepted { value, errors } => {
-                    let v = self.m.val(value);
+                    let v = self.m.val(&value.0);
                     let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
                     // `#[check(f)]` runs on the value, as after `try_parse`
                     let checked = self.check(start, &v);
