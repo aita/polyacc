@@ -18,8 +18,10 @@ use crate::span::Span;
 
 /// Column of the alternatives' actions when they cannot be aligned (on a line of their own)
 const FIXED_ACTION_COL: usize = 6;
-/// Continuation indentation of long `token`, `start` and right-hand-side lines
+/// Continuation indentation of long `token`, `start` and `feature` lines
 const CONT_INDENT: usize = 6;
+/// Continuation indentation of a long right-hand side: under its first symbol, after `  | `
+const RHS_CONT_INDENT: usize = 4;
 
 /// The spelling of a binary operator.
 pub fn binop_str(op: BinOp) -> &'static str {
@@ -45,8 +47,9 @@ struct Top<'a> {
     kind: TopKind<'a>,
     /// Attributes before it (indices into `groups`)
     attrs: Vec<usize>,
-    /// Start (of its first attribute, else of its keyword) and end
+    /// Start (of its first attribute, else of its keyword), of its keyword, and end
     start: usize,
+    kw: usize,
     end: usize,
 }
 
@@ -67,6 +70,10 @@ pub struct Printer<'a> {
     /// Alignment columns end by this column; longer lines do not take part
     cap: usize,
     next_block: usize,
+    /// The action column of each rule, by its start (see [`Printer::rule_columns`])
+    rule_cols: HashMap<usize, usize>,
+    /// Break every `match` (see [`Printer::alt`])
+    break_matches: bool,
 }
 
 pub fn print(src: &str, toks: &[Token], spec: &Spec, width: usize) -> String {
@@ -152,8 +159,11 @@ impl<'a> Printer<'a> {
             missing: HashMap::new(),
             line_starts,
             width,
-            cap: width * 3 / 5,
+            // 3/5 of the width, without overflow
+            cap: width / 5 * 3 + width % 5 * 3 / 5,
             next_block: 0,
+            rule_cols: HashMap::new(),
+            break_matches: false,
         }
     }
 
@@ -285,6 +295,18 @@ impl<'a> Printer<'a> {
         cleaned
     }
 
+    /// The comments before `pos` not printed yet (those before a closing bracket), each on a
+    /// line of its own, after a line break
+    fn closing_comments(&mut self, pos: usize) -> Doc {
+        let mut lead = self.leading_inner(pos);
+        if lead.is_empty() {
+            return Doc::Nil;
+        }
+        lead.pop();
+        lead.insert(0, Doc::HardLine);
+        concat(lead)
+    }
+
     fn has_comment_in(&self, lo: usize, hi: usize) -> bool {
         self.comments.iter().zip(&self.taken).any(|(c, t)| !t && c.lo >= lo && c.lo < hi)
     }
@@ -308,10 +330,8 @@ impl<'a> Printer<'a> {
             return Doc::Nil;
         }
         self.taken[k] = true;
-        if c.text.contains('\n') {
-            // A block comment over several lines: keep it after the code
-            return concat(vec![text(" "), Doc::Raw(c.text.clone()), Doc::HardLine]);
-        }
+        // A block comment over several lines too: its first line after the code, the others as
+        // written
         Doc::Trailing(c.text.clone(), block)
     }
 
@@ -372,6 +392,16 @@ impl<'a> Printer<'a> {
             }
         }
         text(self.join_tokens(grp.t0, grp.t1))
+    }
+
+    /// An attribute on a line of its own, after the comments inside it, with its trailing comment
+    fn attr_line(&mut self, g: usize, block: usize) -> Vec<Doc> {
+        let close = self.toks[self.groups[g].t1].span;
+        let mut v = self.leading_inner(close.lo as usize);
+        v.push(self.attr_doc(g));
+        v.push(self.trailing(close.hi as usize, block));
+        v.push(Doc::HardLine);
+        v
     }
 
     fn attr_text(&mut self, g: usize) -> String {
@@ -449,7 +479,7 @@ impl<'a> Printer<'a> {
                 Decl::Prec(a, syms, sp) => TopKind::Prec(vec![(*a, syms, *sp)]),
                 d => TopKind::Decl(d),
             };
-            out.push(Top { kind, attrs, start, end: Self::end_of(d) });
+            out.push(Top { kind, attrs, start, kw: self.toks[kw].span.lo as usize, end: Self::end_of(d) });
         }
         out
     }
@@ -461,14 +491,15 @@ impl<'a> Printer<'a> {
         let attrs = self.attrs_before(gram_kw);
         let start = attrs.first().map_or(self.toks[gram_kw].span.lo as usize, |&g| self.groups[g].lo);
         out.extend(self.leading(start, &mut first));
-        for g in attrs {
-            out.push(self.attr_doc(g));
-            out.push(Doc::HardLine);
-        }
-        out.push(text(format!("grammar {}", spec.name.node)));
         let block = self.new_block();
+        for g in attrs {
+            out.extend(self.attr_line(g, block));
+        }
+        out.extend(self.leading_inner(self.toks[gram_kw].span.lo as usize));
+        out.push(text(format!("grammar {}", spec.name.node)));
         out.push(self.trailing(spec.name.span.hi as usize, block));
         out.push(Doc::HardLine);
+        out.extend(self.leading_inner(spec.name.span.hi as usize));
 
         let tops = self.tops(spec);
         // Runs of `token` and `skip` declarations without blank lines between them align their `=`
@@ -503,6 +534,7 @@ impl<'a> Printer<'a> {
             i = j;
         }
 
+        self.rule_columns(&tops);
         let mut run_block = self.new_block();
         for (k, t) in tops.iter().enumerate() {
             let lead = self.leading(t.start, &mut first);
@@ -511,21 +543,20 @@ impl<'a> Printer<'a> {
             }
             out.extend(lead);
             for &g in &t.attrs {
-                out.push(self.attr_doc(g));
-                let b = run_block;
-                out.push(self.trailing(self.toks[self.groups[g].t1].span.hi as usize, b));
-                out.push(Doc::HardLine);
+                out.extend(self.attr_line(g, run_block));
             }
+            // Comments between the attributes and the keyword
+            out.extend(self.leading_inner(t.kw));
             let d = self.top_item(t, run_block, eq_col[k]);
             out.push(d);
             out.push(Doc::HardLine);
+            // Comments inside it that it did not print, after it: they must not end up after the
+            // blank line before the next item
+            out.extend(self.leading_inner(t.end));
         }
+        // The comments at the end, after a blank line if one comes before them
         let mut first = false;
-        let rest = self.leading(usize::MAX, &mut first);
-        if !rest.is_empty() {
-            out.push(Doc::HardLine);
-            out.extend(rest);
-        }
+        out.extend(self.leading(usize::MAX, &mut first));
         concat(out)
     }
 
@@ -535,6 +566,16 @@ impl<'a> Printer<'a> {
             TopKind::Prec(levels) => return self.precedence(levels),
             TopKind::Decl(d) => *d,
         };
+        // Declarations that print no comments of their own: the comments inside go before them
+        if matches!(d, Decl::Tokens(_) | Decl::Skip(..) | Decl::Start(_) | Decl::Extern(_) | Decl::Feature(_)) {
+            let lead = self.leading_inner(t.end);
+            let d = self.top_item_doc(d, t, run_block, eq_col);
+            return concat(vec![concat(lead), d]);
+        }
+        self.top_item_doc(d, t, run_block, eq_col)
+    }
+
+    fn top_item_doc(&mut self, d: &'a Decl, t: &Top<'a>, run_block: usize, eq_col: Option<usize>) -> Doc {
         let line = |p: &mut Self, d: Doc| {
             let tr = p.trailing(t.end, run_block);
             concat(vec![d, tr])
@@ -552,8 +593,8 @@ impl<'a> Printer<'a> {
                 line(self, d)
             }
             Decl::Extern(x) => {
-                let ps: Vec<String> = x.params.iter().map(|t| self.ty(t)).collect();
-                let d = text(format!("extern {}({}) -> {}", x.name.node, ps.join(", "), self.ty(&x.ret)));
+                let ps: Vec<Doc> = x.params.iter().map(|t| text(self.ty(t))).collect();
+                let d = brackets(&format!("extern {}(", x.name.node), ps, &format!(") -> {}", self.ty(&x.ret)));
                 line(self, d)
             }
             Decl::Feature(f) => {
@@ -576,10 +617,21 @@ impl<'a> Printer<'a> {
                 line(self, d)
             }
             Decl::Diagnostic(dd) => {
-                // `diagnostic(CODE) Name(T, ...)`, with its spacing normalized
-                let src = self.slice(dd.span);
-                let d = text(src.split_whitespace().collect::<Vec<_>>().join(" "));
-                line(self, d)
+                // `diagnostic(CODE) Name(T, ...)`; comments inside go before it
+                let mut head = "diagnostic".to_string();
+                if let Some(c) = &dd.code {
+                    head.push_str(&format!("({})", c.node));
+                }
+                let mut v = self.leading_inner(dd.ctor.name.span.lo as usize);
+                let flat = format!("{} {}", head, self.ctor_flat(&dd.ctor));
+                if width(&flat) <= self.width {
+                    v.extend(self.leading_inner(dd.span.hi as usize));
+                    v.push(text(flat));
+                } else {
+                    v.push(text(format!("{} ", head)));
+                    v.push(self.ctor_broken(&dd.ctor));
+                }
+                line(self, concat(v))
             }
             Decl::Rule(r) => self.rule(r),
             Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) | Decl::Prec(..) => Doc::Nil,
@@ -728,7 +780,12 @@ impl<'a> Printer<'a> {
                 while width(&format!("  | {}", ctors[i..i + n + 1].join(" | "))) <= self.width {
                     n += 1;
                 }
-                out.push(text(format!("  | {}", ctors[i..i + n].join(" | "))));
+                if n == 1 && width(&format!("  | {}", ctors[i])) > self.width {
+                    out.push(text("  | "));
+                    out.push(align(self.ctor_broken(&td.ctors[i])));
+                } else {
+                    out.push(text(format!("  | {}", ctors[i..i + n].join(" | "))));
+                }
                 i += n;
             }
         }
@@ -857,33 +914,42 @@ impl<'a> Printer<'a> {
     // ---------- Functions and tests ----------
 
     fn fun(&mut self, f: &'a FunDecl) -> Doc {
-        let ps: Vec<String> = f.params.iter().map(|(n, t)| format!("{}: {}", n.node, self.ty(t))).collect();
-        let head = format!("fn {}({}) -> {} =", f.name.node, ps.join(", "), self.ty(&f.ret));
+        let ps: Vec<Doc> = f.params.iter().map(|(n, t)| text(format!("{}: {}", n.node, self.ty(t)))).collect();
+        // The parameters one per line if the head is too long
+        let head = brackets(&format!("fn {}(", f.name.node), ps, &format!(") -> {} =", self.ty(&f.ret)));
         let eq = {
             let k = self.tok_idx(f.ret.span.hi as usize);
             self.toks[k].span.hi as usize
         };
+        // Comments in the head go before it
+        let lead = concat(self.leading_inner(eq));
         let block = self.new_block();
         let tr = self.trailing(eq, block);
         let broken = !matches!(tr, Doc::Nil) || self.has_newline(eq, f.body.span.lo as usize);
         let body = self.expr(&f.body);
         if broken {
-            concat(vec![text(head), tr, nest(2, concat(vec![Doc::HardLine, body]))])
+            concat(vec![lead, head, tr, nest(2, concat(vec![Doc::HardLine, body]))])
         } else {
-            group(concat(vec![text(head), nest(2, concat(vec![Doc::Line, body]))]))
+            concat(vec![lead, group(concat(vec![head, nest(2, concat(vec![Doc::Line, body]))]))])
         }
     }
 
     fn test(&mut self, t: &'a TestDecl) -> Doc {
         let head = format!("test {} {}", t.rule.node, self.slice(t.input.span));
-        match &t.expect {
+        // Comments in the head go before it
+        let lead = concat(self.leading_inner(t.input.span.hi as usize));
+        let d = match &t.expect {
             TestExpect::Value(e) => {
                 let body = self.expr(e);
                 group(concat(vec![text(format!("{} =", head)), nest(2, concat(vec![Doc::Line, body]))]))
             }
             TestExpect::Fails(None) => text(format!("{} fails", head)),
-            TestExpect::Fails(Some(m)) => text(format!("{} fails {}", head, self.slice(m.span))),
-        }
+            TestExpect::Fails(Some(m)) => {
+                let lead = concat(self.leading_inner(m.span.lo as usize));
+                concat(vec![lead, text(format!("{} fails {}", head, self.slice(m.span)))])
+            }
+        };
+        concat(vec![lead, d])
     }
 
     // ---------- Rules ----------
@@ -906,8 +972,8 @@ impl<'a> Printer<'a> {
         }
     }
 
-    fn rule(&mut self, r: &'a RuleDecl) -> Doc {
-        let block = self.new_block();
+    /// The head of a rule (`rule name(params) =`), its trailing comment, and its alternatives
+    fn rule_parts(&mut self, r: &'a RuleDecl, block: usize) -> (String, Doc, Vec<AltInfo>) {
         let mut head = format!("rule {}", r.name.node);
         if !r.params.is_empty() {
             head.push_str(&format!("({})", r.params.iter().map(|p| p.node.clone()).collect::<Vec<_>>().join(", ")));
@@ -927,22 +993,26 @@ impl<'a> Printer<'a> {
             let info = self.alt(a, &mut first, block);
             alts.push(info);
         }
+        (head, head_tr, alts)
+    }
 
-        // The whole rule on one line, if it is written so
-        let rule_lo = r.span.lo as usize;
-        if !self.has_newline(rule_lo, r.span.hi as usize)
-            && matches!(head_tr, Doc::Nil)
-            && alts.iter().all(|a| a.leading.is_empty() && a.head.is_none() && a.cell().is_some())
-            && alts[..alts.len() - 1].iter().all(|a| matches!(a.trailing, Doc::Nil))
+    /// The rule on one line, if it is written so and fits
+    fn rule_one_line(&self, r: &RuleDecl, head: &str, head_tr: &Doc, alts: &[AltInfo]) -> Option<String> {
+        if self.has_newline(r.span.lo as usize, r.span.hi as usize)
+            || !matches!(head_tr, Doc::Nil)
+            || !alts.iter().all(|a| a.leading.is_empty() && a.head.is_none() && a.cell().is_some())
+            || !alts[..alts.len() - 1].iter().all(|a| matches!(a.trailing, Doc::Nil))
         {
-            let cells: Vec<String> = alts.iter().map(|a| a.cell().unwrap()).collect();
-            let line = format!("{} {}", head, cells.join(" "));
-            if width(&line) <= self.width {
-                let tr = std::mem::replace(&mut alts.last_mut().unwrap().trailing, Doc::Nil);
-                return concat(vec![text(line), tr]);
-            }
+            return None;
         }
+        let cells: Vec<String> = alts.iter().map(|a| a.cell().unwrap()).collect();
+        let line = format!("{} {}", head, cells.join(" "));
+        (width(&line) <= self.width).then_some(line)
+    }
 
+    /// The rows of a broken rule: each a list of alternatives, with its text when there are
+    /// several (a row of one alternative is laid out with the action column)
+    fn rule_rows(&self, alts: &[AltInfo]) -> Vec<(Vec<usize>, Option<String>)> {
         // Rows: alternatives written on one line stay on one line
         let mut rows: Vec<Vec<usize>> = Vec::new();
         for (i, a) in alts.iter().enumerate() {
@@ -982,8 +1052,14 @@ impl<'a> Printer<'a> {
             if rows[k..end].iter().all(|r| width(&row_line(r)) <= self.width) {
                 final_rows.extend(rows[k..end].iter().map(|r| (r.clone(), Some(row_line(r)))));
             } else {
+                // A row starts after a trailing comment, and at comments or a blank line
                 let mut cur: Vec<usize> = Vec::new();
                 for &i in rows[k..end].iter().flatten() {
+                    let a = &alts[i];
+                    let breaks = cur.last().is_some_and(|&p| !matches!(alts[p].trailing, Doc::Nil)) || !a.leading.is_empty() || a.blank;
+                    if !cur.is_empty() && breaks {
+                        final_rows.push((std::mem::take(&mut cur), None));
+                    }
                     cur.push(i);
                     if cur.len() > 1 && width(&row_line(&cur)) > self.width {
                         cur.pop();
@@ -1039,32 +1115,80 @@ impl<'a> Printer<'a> {
                 }
             }
         }
+        final_rows
+    }
 
-        // The column of the actions: one past the longest right-hand side among the
-        // alternatives on rows of their own that end by `cap` and fit with their action
-        let singles: Vec<usize> = final_rows.iter().filter(|r| r.1.is_none()).map(|r| r.0[0]).collect();
-        // An action that does not fit on the line takes part if its first line does: it may
-        // break there
-        let fits_after = |a: &AltInfo| a.last_width() + 1 + a.action.head_width() <= self.width;
+    /// The column of a rule's actions: one past the longest right-hand side among the
+    /// alternatives on rows of their own that end by `cap` and fit with their action; None if
+    /// no alternative qualifies
+    fn rule_column(&self, alts: &[AltInfo], rows: &[(Vec<usize>, Option<String>)]) -> Option<usize> {
+        let singles: Vec<usize> = rows.iter().filter(|r| r.1.is_none()).map(|r| r.0[0]).collect();
+        // An action that does not fit on the line takes part if it may break there: if that
+        // takes at most one line more than starting it on the next line at the fixed column
+        let fits_after = |a: &AltInfo| {
+            let c = a.last_width() + 1;
+            a.action_width.is_some_and(|w| c + w <= self.width) || self.compare_layouts(&a.action_broken, c, 1)
+        };
         let under_cap = |a: &AltInfo| a.last_width() < self.cap && a.rhs.len() == 1;
-        let mut col = 0;
         // 1. The alternatives that end by the cap and fit with their action; else 2. those that
         // fit (when all are long, they need not leave room for shorter ones); else 3. those that
         // end by the cap
-        for step in 0..3 {
+        (0..3).find_map(|step| {
             let pick = |a: &AltInfo| match step {
                 0 => under_cap(a) && fits_after(a),
                 1 => a.rhs.len() == 1 && fits_after(a),
                 _ => under_cap(a),
             };
-            col = singles.iter().filter(|&&i| pick(&alts[i])).map(|&i| alts[i].last_width() + 1).max().unwrap_or(0);
-            if col > 0 {
-                break;
+            singles.iter().filter(|&&i| pick(&alts[i])).map(|&i| alts[i].last_width() + 1).max()
+        })
+    }
+
+    /// The action columns of the rules, by the rule's start: its own column, else that of the
+    /// nearest rule before it that has one, else of the nearest after it. Computed by laying
+    /// out the alternatives without keeping the comments they take.
+    fn rule_columns(&mut self, tops: &[Top<'a>]) {
+        let saved = (self.taken.clone(), self.next_block);
+        let mut own: Vec<(usize, Option<usize>)> = Vec::new();
+        for t in tops {
+            let TopKind::Decl(Decl::Rule(r)) = t.kind else { continue };
+            // The comments before it are printed before it
+            for (c, taken) in self.comments.iter().zip(self.taken.iter_mut()) {
+                if c.lo < t.start {
+                    *taken = true;
+                }
             }
+            let (head, head_tr, alts) = self.rule_parts(r, 0);
+            let col = if self.rule_one_line(r, &head, &head_tr, &alts).is_some() {
+                None
+            } else {
+                let rows = self.rule_rows(&alts);
+                self.rule_column(&alts, &rows)
+            };
+            own.push((r.span.lo as usize, col));
         }
-        if col == 0 {
-            col = FIXED_ACTION_COL;
+        (self.taken, self.next_block) = saved;
+        for (k, &(lo, col)) in own.iter().enumerate() {
+            let col = col
+                .or_else(|| own[..k].iter().rev().find_map(|x| x.1))
+                .or_else(|| own[k + 1..].iter().find_map(|x| x.1))
+                .unwrap_or(FIXED_ACTION_COL);
+            self.rule_cols.insert(lo, col);
         }
+    }
+
+    fn rule(&mut self, r: &'a RuleDecl) -> Doc {
+        let block = self.new_block();
+        let (head, head_tr, mut alts) = self.rule_parts(r, block);
+        if let Some(line) = self.rule_one_line(r, &head, &head_tr, &alts) {
+            let tr = std::mem::replace(&mut alts.last_mut().unwrap().trailing, Doc::Nil);
+            return concat(vec![text(line), tr]);
+        }
+        let final_rows = self.rule_rows(&alts);
+        // Without a column of its own, the rule takes that of a neighbour
+        let col = match self.rule_column(&alts, &final_rows) {
+            Some(c) => c,
+            None => self.rule_cols.get(&(r.span.lo as usize)).copied().unwrap_or(FIXED_ACTION_COL),
+        };
 
         let mut out = vec![text(head), head_tr];
         for (row, row_text) in final_rows {
@@ -1093,19 +1217,15 @@ impl<'a> Printer<'a> {
             let l = a.last_width();
             let wrapped = a.rhs.len() > 1 || !matches!(out.last(), Some(Doc::Nil));
             let fits_at = |c: usize| a.action_width.is_some_and(|w| c + w <= self.width);
-            // (same line, column)
-            // An action that does not fit on the line breaks there if that takes no more lines
-            // than starting it on the next line at the fixed column, and fits; else it goes there
-            let (same, c) = if l < col && !wrapped {
-                if fits_at(col) || self.compare_layouts(&a.action, col, 1) {
-                    (true, col)
-                } else {
-                    (false, FIXED_ACTION_COL)
-                }
-            } else if fits_at(col) {
-                (false, col)
-            } else {
+            // (same line, column): the action starts at the column, on the line of the
+            // right-hand side if it ends before; there, an action too long for the line breaks
+            // if that takes at most one line more than starting it at the fixed column, where it
+            // goes otherwise
+            let at_col = fits_at(col) || self.compare_layouts(&a.action, col, 1);
+            let (same, c) = if !at_col {
                 (false, FIXED_ACTION_COL)
+            } else {
+                (l < col && !wrapped, col)
             };
             if !same {
                 out.push(Doc::HardLine);
@@ -1117,16 +1237,17 @@ impl<'a> Printer<'a> {
         concat(out)
     }
 
+    /// `action` laid out from column `col`, as lines
+    fn layout_at(&self, action: &Doc, col: usize) -> String {
+        super::doc::render(&concat(vec![Doc::PadTo(col), action.clone()]), self.width, self.cap)
+    }
+
     /// Whether `action` laid out from column `col` takes at most `extra` lines more than from
     /// the fixed column, and stays within the width
     fn compare_layouts(&self, action: &Doc, col: usize, extra: usize) -> bool {
-        let measure = |c: usize| {
-            let s = super::doc::render(&concat(vec![Doc::PadTo(c), action.clone()]), self.width, self.cap);
-            (s.lines().count(), s.lines().all(|l| width(l) <= self.width))
-        };
-        let (n_col, ok) = measure(col);
-        let (n_fixed, _) = measure(FIXED_ACTION_COL);
-        ok && n_col <= n_fixed + extra
+        let s = self.layout_at(action, col);
+        let n_fixed = self.layout_at(action, FIXED_ACTION_COL).lines().count();
+        s.lines().all(|l| width(l) <= self.width) && s.lines().count() <= n_fixed + extra
     }
 
     fn alt(&mut self, a: &'a Alt, first: &mut bool, block: usize) -> AltInfo {
@@ -1179,7 +1300,7 @@ impl<'a> Printer<'a> {
             let cur = rhs.last_mut().unwrap();
             let fresh = cur.trim().is_empty();
             if !fresh && width(cur) + 1 + width(&w) > self.width {
-                rhs.push(format!("{}{}", " ".repeat(CONT_INDENT), w));
+                rhs.push(format!("{}{}", " ".repeat(RHS_CONT_INDENT), w));
             } else {
                 if !fresh {
                     cur.push(' ');
@@ -1187,12 +1308,21 @@ impl<'a> Printer<'a> {
                 cur.push_str(&w);
             }
         }
+        // The action with every `match` broken, to choose the column: whether a `match` is
+        // broken depends on the source, and the output of a first formatting must choose the
+        // same column as its source did
+        let saved = (self.taken.clone(), self.next_block);
+        self.break_matches = true;
+        let body = self.expr(&a.action);
+        self.break_matches = false;
+        (self.taken, self.next_block) = saved;
+        let action_broken = concat(vec![text("{ "), align(body), text(" }")]);
         let body = self.expr(&a.action);
         let action = concat(vec![text("{ "), align(body), text(" }")]);
         let action_flat = action.flat_text();
         let action_width = action_flat.as_ref().map(|s| width(s));
         let trailing = self.trailing(a.span.hi as usize, block);
-        AltInfo { start, end: a.span.hi as usize, leading, blank, head, head_trailing, rhs, rhs_trailing, action, action_flat, action_width, trailing }
+        AltInfo { start, end: a.span.hi as usize, leading, blank, head, head_trailing, rhs, rhs_trailing, action, action_broken, action_flat, action_width, trailing }
     }
 
     // ---------- Expressions ----------
@@ -1244,6 +1374,21 @@ impl<'a> Printer<'a> {
         }
     }
 
+    fn seq_operands<'e>(&self, e: &'e Expr, out: &mut Vec<&'e Expr>) {
+        match &e.kind {
+            ExprKind::Seq(l, r) => {
+                for x in [l, r] {
+                    if matches!(x.kind, ExprKind::Seq(..)) && !self.parenthesized(x.span) {
+                        self.seq_operands(x, out);
+                    } else {
+                        out.push(x);
+                    }
+                }
+            }
+            _ => out.push(e),
+        }
+    }
+
     /// `a op b op c`, breaking before the operators
     fn chain(&mut self, operands: Vec<&'a Expr>, op: &str) -> Doc {
         let mut rest = Vec::new();
@@ -1256,17 +1401,21 @@ impl<'a> Printer<'a> {
         group(concat(vec![first, nest(2, concat(rest))]))
     }
 
-    /// `open e1, e2, ... close`, one per line if they do not fit; `tail` is a last element
-    /// printed after them (`..rest`)
-    fn seq(&mut self, open: &str, es: &[&'a Expr], tail: Option<&'a Expr>, close: &str) -> Doc {
-        if es.is_empty() && tail.is_none() {
-            return text(format!("{}{}", open, close));
+    /// `open e1, e2, ... close`, one per line if they do not fit; each element with a prefix
+    /// (`..` for the rest of a list, `k: ` for a keyword argument). The comments before `end`
+    /// go before `close`.
+    fn seq(&mut self, open: &str, es: &[(String, &'a Expr)], close: &str, end: usize) -> Doc {
+        if es.is_empty() {
+            let c = self.closing_comments(end);
+            if matches!(c, Doc::Nil) {
+                return text(format!("{}{}", open, close));
+            }
+            return concat(vec![text(open), nest(2, c), Doc::HardLine, text(close)]);
         }
         let mut parts = Vec::new();
-        let n = es.len() + tail.is_some() as usize;
+        let n = es.len();
         let block = self.new_block();
-        for k in 0..n {
-            let (e, prefix) = if k < es.len() { (es[k], "") } else { (tail.unwrap(), "..") };
+        for (k, (prefix, e)) in es.iter().enumerate() {
             let lead = self.leading_inner(e.span.lo as usize);
             if k > 0 {
                 parts.push(Doc::Line);
@@ -1275,17 +1424,23 @@ impl<'a> Printer<'a> {
             }
             parts.extend(lead);
             let d = self.expr(e);
-            parts.push(concat(vec![text(prefix), d]));
+            parts.push(concat(vec![text(prefix.clone()), d]));
             if k + 1 < n {
                 parts.push(text(","));
             }
             parts.push(self.trailing(e.span.hi as usize, block));
         }
+        parts.push(self.closing_comments(end));
         group(concat(vec![text(open), nest(2, concat(parts)), Doc::SoftLine, text(close)]))
     }
 
-    /// `{ f: e, g }` fields (after a constructor name or `r with`)
-    fn field_list(&mut self, fields: &'a [(Name, Expr)]) -> Doc {
+    fn plain<'e>(es: impl IntoIterator<Item = &'e Expr>) -> Vec<(String, &'e Expr)> {
+        es.into_iter().map(|e| (String::new(), e)).collect()
+    }
+
+    /// `{ f: e, g }` fields (after a constructor name or `r with`); the comments before `end`
+    /// go after them
+    fn field_list(&mut self, fields: &'a [(Name, Expr)], end: usize) -> Doc {
         let mut parts = Vec::new();
         let block = self.new_block();
         for (k, (f, e)) in fields.iter().enumerate() {
@@ -1305,6 +1460,7 @@ impl<'a> Printer<'a> {
             }
             parts.push(self.trailing(e.span.hi.max(f.span.hi) as usize, block));
         }
+        parts.push(self.closing_comments(end));
         nest(2, concat(parts))
     }
 
@@ -1316,42 +1472,24 @@ impl<'a> Printer<'a> {
             ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
             ExprKind::Unit => text("()"),
             ExprKind::Ctor(n, args) if args.is_empty() => text(n.node.clone()),
-            ExprKind::Ctor(n, args) => {
-                let es: Vec<&Expr> = args.iter().collect();
-                self.seq(&format!("{}(", n.node), &es, None, ")")
-            }
-            ExprKind::Call(n, args, kw) if kw.is_empty() => {
-                let es: Vec<&Expr> = args.iter().collect();
-                self.seq(&format!("{}(", n.node), &es, None, ")")
-            }
-            ExprKind::Call(n, args, kw) => {
-                // `f(e, ..., k: e)`: keyword arguments after the positional ones
-                let mut parts = vec![text(format!("{}(", n.node))];
-                let mut items: Vec<Doc> = args.iter().map(|a| self.expr(a)).collect();
-                for (k, v) in kw {
-                    let d = self.expr(v);
-                    items.push(concat(vec![text(format!("{}: ", k.node)), d]));
+            ExprKind::Ctor(n, args) | ExprKind::Call(n, args, _) => {
+                // Keyword arguments come after the positional ones
+                let mut es = Self::plain(args);
+                if let ExprKind::Call(_, _, kw) = &e.kind {
+                    es.extend(kw.iter().map(|(k, v)| (format!("{}: ", k.node), v)));
                 }
-                for (i, d) in items.into_iter().enumerate() {
-                    if i > 0 {
-                        parts.push(text(","));
-                        parts.push(Doc::Line);
-                    }
-                    parts.push(d);
-                }
-                parts.push(text(")"));
-                group(nest(2, concat(parts)))
+                self.seq(&format!("{}(", n.node), &es, ")", e.span.hi as usize)
             }
             ExprKind::CtorRecord(n, fields) => {
                 if fields.is_empty() {
                     return text(format!("{} {{}}", n.node));
                 }
-                let fs = self.field_list(fields);
+                let fs = self.field_list(fields, e.span.hi as usize);
                 group(concat(vec![text(format!("{} {{", n.node)), fs, Doc::Line, text("}")]))
             }
             ExprKind::Update(base, fields) => {
                 let b = self.expr(base);
-                let fs = self.field_list(fields);
+                let fs = self.field_list(fields, e.span.hi as usize);
                 group(concat(vec![text("{ "), b, text(" with"), fs, Doc::Line, text("}")]))
             }
             ExprKind::Field(x, f) => {
@@ -1364,11 +1502,10 @@ impl<'a> Printer<'a> {
                     let d = self.expr(es[0]);
                     return concat(vec![text("("), d, text(",)")]);
                 }
-                self.seq("(", &es, None, ")")
+                self.seq("(", &Self::plain(es), ")", e.span.hi as usize)
             }
             ExprKind::List(es) => {
-                let es: Vec<&Expr> = es.iter().collect();
-                self.seq("[", &es, None, "]")
+                self.seq("[", &Self::plain(es), "]", e.span.hi as usize)
             }
             ExprKind::Cons(..) => {
                 // `[a, b, ..t]`: the conses of one literal share its span, which starts before
@@ -1382,7 +1519,9 @@ impl<'a> Printer<'a> {
                         break;
                     }
                 }
-                self.seq("[", &heads, Some(cur), "]")
+                let mut es = Self::plain(heads);
+                es.push(("..".to_string(), cur));
+                self.seq("[", &es, "]", e.span.hi as usize)
             }
             ExprKind::Append(..) => {
                 let mut ops = Vec::new();
@@ -1406,22 +1545,24 @@ impl<'a> Printer<'a> {
                 let d = self.expr(x);
                 concat(vec![text("fail("), d, text(")")])
             }
-            ExprKind::Seq(a, b) => {
-                let a = self.expr(a);
-                let b = self.expr(b);
-                group(concat(vec![a, text(";"), Doc::Line, b]))
+            ExprKind::Seq(..) => {
+                // `a; b; c` on one line, or one part per line
+                let mut ops = Vec::new();
+                self.seq_operands(e, &mut ops);
+                let ds: Vec<Doc> = ops.into_iter().map(|o| self.expr(o)).collect();
+                group(join(ds, concat(vec![text(";"), Doc::Line])))
             }
             ExprKind::Loc(None) => text("$loc"),
             ExprKind::Loc(Some(x)) => text(format!("$loc({})", x.node)),
             ExprKind::Let(p, ty, v, body) => {
-                let mut head = format!("let {}", self.pat(p));
+                let mut head = vec![text("let "), self.pat(p)];
                 if let Some(t) = ty {
-                    head.push_str(&format!(": {}", self.ty(t)));
+                    head.push(text(format!(": {}", self.ty(t))));
                 }
-                head.push_str(" = ");
+                head.push(text(" = "));
                 let v = self.expr(v);
                 let b = self.expr(body);
-                group(concat(vec![text(head), nest(2, v), text(" in"), Doc::Line, b]))
+                group(concat(vec![concat(head), nest(2, v), text(" in"), Doc::Line, b]))
             }
             ExprKind::If(c, t, f) => {
                 let c = self.expr(c);
@@ -1437,7 +1578,7 @@ impl<'a> Printer<'a> {
             }
             ExprKind::Match(scrut, arms) => {
                 // A `match` written over several lines stays so
-                let force = self.has_newline(core.lo as usize, core.hi as usize);
+                let force = self.break_matches || self.has_newline(core.lo as usize, core.hi as usize);
                 let s = self.expr(scrut);
                 let mut parts = vec![text("match "), s, text(" with")];
                 let block = self.new_block();
@@ -1446,16 +1587,13 @@ impl<'a> Printer<'a> {
                     parts.push(if force || !lead.is_empty() { Doc::HardLine } else { Doc::Line });
                     parts.extend(lead);
                     parts.push(if i == 0 { if_break(text("| "), Doc::Nil) } else { text("| ") });
-                    let mut p = self.pat(&arm.pat);
+                    parts.push(self.pat(&arm.pat));
                     if let Some(g) = &arm.guard {
                         let g = self.expr(g);
-                        p.push_str(" if ");
-                        parts.push(text(p));
+                        parts.push(text(" if "));
                         parts.push(g);
-                        parts.push(text(" ->"));
-                    } else {
-                        parts.push(text(format!("{} ->", p)));
                     }
+                    parts.push(text(" ->"));
                     let b = self.expr(&arm.body);
                     parts.push(group(nest(4, concat(vec![Doc::Line, b]))));
                     parts.push(self.trailing(arm.body.span.hi as usize, block));
@@ -1467,57 +1605,57 @@ impl<'a> Printer<'a> {
 
     // ---------- Patterns ----------
 
-    fn pat(&self, p: &Pat) -> String {
-        let s = self.pat_kind(p);
+    fn pat(&self, p: &Pat) -> Doc {
+        let d = self.pat_kind(p);
         if !matches!(p.kind, PatKind::Tuple(_) | PatKind::Unit) && self.parenthesized(p.span) {
-            format!("({})", s)
+            concat(vec![text("("), align(d), text(")")])
         } else {
-            s
+            d
         }
     }
 
-    fn pat_kind(&self, p: &Pat) -> String {
+    fn pat_kind(&self, p: &Pat) -> Doc {
         let core = self.core(p.span);
-        let list = |ps: &[&Pat]| ps.iter().map(|p| self.pat(p)).collect::<Vec<_>>().join(", ");
+        let list = |ps: &[&Pat]| ps.iter().map(|p| self.pat(p)).collect::<Vec<_>>();
         match &p.kind {
-            PatKind::Wild => "_".into(),
-            PatKind::Var(x) => x.clone(),
-            PatKind::Int(_) | PatKind::Str(_) => self.slice(core).into(),
-            PatKind::Bool(b) => b.to_string(),
-            PatKind::Unit => "()".into(),
-            PatKind::Ctor(n, ps) if ps.is_empty() => n.node.clone(),
-            PatKind::Ctor(n, ps) => format!("{}({})", n.node, list(&ps.iter().collect::<Vec<_>>())),
+            PatKind::Wild => text("_"),
+            PatKind::Var(x) => text(x.clone()),
+            PatKind::Int(_) | PatKind::Str(_) => text(self.slice(core)),
+            PatKind::Bool(b) => text(b.to_string()),
+            PatKind::Unit => text("()"),
+            PatKind::Ctor(n, ps) if ps.is_empty() => text(n.node.clone()),
+            PatKind::Ctor(n, ps) => brackets(&format!("{}(", n.node), list(&ps.iter().collect::<Vec<_>>()), ")"),
             PatKind::CtorRecord(n, fs, rest) => {
                 if fs.is_empty() && *rest && self.src[n.span.hi as usize..].trim_start().starts_with('(') {
-                    return format!("{}(..)", n.node);
+                    return text(format!("{}(..)", n.node));
                 }
-                let mut items: Vec<String> = fs
+                let mut items: Vec<Doc> = fs
                     .iter()
                     .map(|(f, p)| {
                         if matches!(&p.kind, PatKind::Var(v) if *v == f.node) && p.span == f.span {
-                            f.node.clone()
+                            text(f.node.clone())
                         } else {
-                            format!("{}: {}", f.node, self.pat(p))
+                            concat(vec![text(format!("{}: ", f.node)), self.pat(p)])
                         }
                     })
                     .collect();
                 if *rest {
-                    items.push("..".into());
+                    items.push(text(".."));
                 }
                 if items.is_empty() {
-                    format!("{} {{}}", n.node)
-                } else {
-                    format!("{} {{ {} }}", n.node, items.join(", "))
+                    return text(format!("{} {{}}", n.node));
                 }
+                let sep = concat(vec![text(","), Doc::Line]);
+                group(concat(vec![text(format!("{} {{", n.node)), nest(2, concat(vec![Doc::Line, join(items, sep)])), Doc::Line, text("}")]))
             }
             PatKind::Tuple(ps) => {
                 if ps.len() == 1 {
-                    format!("({},)", self.pat(&ps[0]))
+                    concat(vec![text("("), self.pat(&ps[0]), text(",)")])
                 } else {
-                    format!("({})", list(&ps.iter().collect::<Vec<_>>()))
+                    brackets("(", list(&ps.iter().collect::<Vec<_>>()), ")")
                 }
             }
-            PatKind::List(ps) => format!("[{}]", list(&ps.iter().collect::<Vec<_>>())),
+            PatKind::List(ps) => brackets("[", list(&ps.iter().collect::<Vec<_>>()), "]"),
             PatKind::Cons(..) => {
                 let mut heads = Vec::new();
                 let mut cur = p;
@@ -1528,13 +1666,26 @@ impl<'a> Printer<'a> {
                         break;
                     }
                 }
-                let rest = if matches!(cur.kind, PatKind::Wild) && self.slice(cur.span) == ".." { String::new() } else { self.pat(cur) };
-                format!("[{}, ..{}]", list(&heads), rest)
+                let rest = if matches!(cur.kind, PatKind::Wild) && self.slice(cur.span) == ".." { Doc::Nil } else { self.pat(cur) };
+                let mut items = list(&heads);
+                items.push(concat(vec![text(".."), rest]));
+                brackets("[", items, "]")
             }
-            PatKind::As(x, q) => format!("{} @ {}", x.node, self.pat(q)),
-            PatKind::Or(ps) => ps.iter().map(|q| self.pat(q)).collect::<Vec<_>>().join(" | "),
+            PatKind::As(x, q) => concat(vec![text(format!("{} @ ", x.node)), self.pat(q)]),
+            // Broken before each `|`
+            PatKind::Or(ps) => group(join(ps.iter().map(|q| self.pat(q)).collect(), concat(vec![Doc::Line, text("| ")]))),
         }
     }
+}
+
+/// `open` and the items separated by commas, then `close`: on one line, or one item per line
+/// indented by 2
+fn brackets(open: &str, items: Vec<Doc>, close: &str) -> Doc {
+    if items.is_empty() {
+        return text(format!("{}{}", open, close));
+    }
+    let sep = concat(vec![text(","), Doc::Line]);
+    group(concat(vec![text(open), nest(2, concat(vec![Doc::SoftLine, join(items, sep)])), Doc::SoftLine, text(close)]))
 }
 
 /// Comments (from [`Printer::leading`]) indented by `n`: the lines around them are indented by
@@ -1562,6 +1713,8 @@ struct AltInfo {
     action: Doc,
     action_flat: Option<String>,
     action_width: Option<usize>,
+    /// The action with every `match` broken
+    action_broken: Doc,
     trailing: Doc,
 }
 

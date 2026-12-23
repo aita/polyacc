@@ -37,7 +37,8 @@ pub enum Doc {
     IfBreak(Box<Doc>, Box<Doc>),
     /// Spaces up to this column (none if the line is already that long)
     PadTo(usize),
-    /// A trailing comment, aligned with the others of the same block; a newline follows it
+    /// A trailing comment, aligned with the others of the same block; a newline follows it. A
+    /// block comment may span lines: its other lines are kept as written.
     Trailing(String, usize),
     /// Text whose newlines are kept verbatim, without indentation (block comments)
     Raw(String),
@@ -105,31 +106,6 @@ impl Doc {
                 n
             }
         })
-    }
-
-    /// The width of the first line when every group is broken: what any layout puts on the
-    /// first line at least.
-    pub fn head_width(&self) -> usize {
-        fn go(d: &Doc, n: &mut usize) -> bool {
-            match d {
-                Doc::Nil | Doc::PadTo(_) => false,
-                Doc::Text(s) => {
-                    *n += width(s);
-                    false
-                }
-                Doc::Line | Doc::SoftLine | Doc::HardLine | Doc::Trailing(..) => true,
-                Doc::Raw(s) => {
-                    *n += width(s.split('\n').next().unwrap_or(""));
-                    s.contains('\n')
-                }
-                Doc::Nest(_, d) | Doc::Align(d) | Doc::Group(d) => go(d, n),
-                Doc::IfBreak(b, _) => go(b, n),
-                Doc::Concat(ds) => ds.iter().any(|d| go(d, n)),
-            }
-        }
-        let mut n = 0;
-        go(self, &mut n);
-        n
     }
 
     /// The document laid out flat, if it can be.
@@ -248,8 +224,9 @@ impl Renderer {
                 },
                 Doc::PadTo(c) => col = col.max(*c),
                 Doc::Nest(_, d) | Doc::Align(d) => stack.push((m, d)),
-                // Groups of the rest are not decided yet: assume they are flat
-                Doc::Group(d) => stack.push((Mode::Flat, d)),
+                // Groups of the rest are not decided yet: those in a broken part may break at
+                // their first line break (the group itself is flat, so its groups are)
+                Doc::Group(d) => stack.push((m, d)),
                 Doc::IfBreak(b, f) => stack.push((m, if m == Mode::Flat { f } else { b })),
                 Doc::Concat(ds) => {
                     for d in ds.iter().rev() {
@@ -380,6 +357,16 @@ mod tests {
     fn group_flat_or_broken() {
         assert_eq!(render(&args(&["a", "b"]), 20, 10), "f(a, b)\n");
         assert_eq!(render(&args(&["aaaaaaaa", "bbbbbbbb", "cccccccc"]), 20, 10), "f(\n  aaaaaaaa,\n  bbbbbbbb,\n  cccccccc\n)\n");
+    }
+
+    #[test]
+    fn a_group_before_a_breakable_group_stays_flat() {
+        // `f(x) -> body`: the body's group may break, so `f(x)` need not; it used to count the
+        // following group as flat, and broke `f(` instead
+        let head = group(concat(vec![text("f("), nest(2, concat(vec![Doc::SoftLine, text("x")])), Doc::SoftLine, text(")")]));
+        let body = group(nest(4, concat(vec![Doc::Line, text("a long body")])));
+        let d = group(concat(vec![head, text(" ->"), body]));
+        assert_eq!(render(&d, 12, 10), "f(x) ->\n    a long body\n");
     }
 
     #[test]
