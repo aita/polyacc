@@ -1,0 +1,9 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+"plain";
+"tab\there" ; "quote\"q" ; "back\\slash";
+k: "v\tw";
+"bad \q escape"; "after";
+k: "bad \x"; k: "ok";
+"unterminated;
+k "missing colon";
+"été";

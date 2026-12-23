@@ -1,0 +1,24 @@
+// Extern conversions: string literals are unescaped by `unescape`, which each language
+// implements and which may report an error (an action error at the token, recovered by `error`).
+grammar Strs
+
+type Item =
+  | Str(string)
+  | Pair { key: string, value: string }
+  | Bad(string)
+
+token STR(string)   = /"([^"\\\n]|\\.)*"/ => unescape
+token IDENT(string) = /[a-z]+/
+token ":" ";"
+skip /[ \t\n]+/
+
+extern unescape(string) -> string
+
+start items
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | s=STR ";"                 { Str(s) }
+  | k=IDENT ":" v=STR ";"     { Pair { key: k, value: v } }
+  | e=error ";"               { Bad(e.message) }
