@@ -8,12 +8,18 @@ use crate::ast::BinOp;
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::{Action, Tables};
+use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
+mod deflate;
+
 const RUNTIME: &str = include_str!("runtime.py");
+const SPEEDUPS: &str = include_str!("speedups.pyx");
+
+/// Stands for the string table `_S` in the output until it is complete
+const STRS_MARK: &str = "\u{0}STRS\u{0}\n";
 
 const KEYWORDS: &[&str] = &[
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
@@ -70,9 +76,29 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, v, n: &names, out: String::new() };
+    let mut e = Emitter { c, g, v, n: &names, out: String::new(), strs: Vec::new(), str_index: HashMap::new(), made: Default::default() };
     e.emit_all();
-    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
+    let strs = e.strs_definition();
+    let out = e.out.replacen(STRS_MARK, &strs, 1);
+    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: out }
+}
+
+/// The Cython source of the extension module that speeds up the modules `generate` writes:
+/// `_polyacc_speedups.pyx`, to be built beside them (`cythonize -i _polyacc_speedups.pyx`). It holds a
+/// typed lexer and parsing loop, which a module uses when it can import them. It is the same for every
+/// grammar, so one build serves every parser of the same polyacc version in a directory.
+pub fn generate_speedups() -> OutputFile {
+    OutputFile { path: "_polyacc_speedups.pyx".into(), contents: SPEEDUPS.replace("@ABI@", &speedups_abi()) }
+}
+
+/// Identifies the runtime and the speedups source, so that a module ignores an extension built from
+/// another version (FNV-1a of both)
+fn speedups_abi() -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in RUNTIME.bytes().chain(SPEEDUPS.bytes()) {
+        h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{:016x}", h)
 }
 
 // ---------------- Names ----------------
@@ -88,6 +114,9 @@ struct Names {
     feature_enum: Vec<String>,
     /// Names that must not be used for local variables (class names, etc.)
     taken: HashSet<String>,
+    /// (TypeId, constructor) of a variant, or (TypeId, 0) of a record -> the prefix of the setters of
+    /// its slots, with which actions build it (`_mk_<class>`, see `Emitter::makers`)
+    mk: HashMap<(TypeId, usize), String>,
 }
 
 impl Names {
@@ -120,6 +149,21 @@ impl Names {
                 }
             }
         }
+        let mut mk = HashMap::new();
+        for (i, d) in c.types.decls.iter().enumerate() {
+            let id = TypeId(i as u32);
+            match &d.kind {
+                TypeKind::Variant(cs) if !d.is_enum() => {
+                    for k in 0..cs.len() {
+                        mk.insert((id, k), claim(format!("_mk_{}", ctor[&(id, k)]), &mut taken));
+                    }
+                }
+                TypeKind::Record(_) if id != c.syntax_error_type => {
+                    mk.insert((id, 0), claim(format!("_mk_{}", ty[i]), &mut taken));
+                }
+                _ => {}
+            }
+        }
         let (mut features, mut feature_enum) = (String::new(), Vec::new());
         if !c.features.is_empty() {
             features = claim("Features".into(), &mut taken);
@@ -127,7 +171,7 @@ impl Names {
                 feature_enum.push(if f.is_bool() { String::new() } else { claim(camel_case(&f.name), &mut taken) });
             }
         }
-        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken }
+        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk }
     }
 
     fn field(name: &str) -> String {
@@ -234,6 +278,11 @@ struct Emitter<'a> {
     v: &'a Variants,
     n: &'a Names,
     out: String,
+    /// The strings the tables refer to (`_S`). The tables are ints, stored compressed (see `blob`)
+    strs: Vec<String>,
+    str_index: HashMap<String, usize>,
+    /// The constructors and records that actions build (keys of `Names::mk`)
+    made: std::collections::BTreeSet<(TypeId, usize)>,
 }
 
 impl<'a> Emitter<'a> {
@@ -242,22 +291,65 @@ impl<'a> Emitter<'a> {
         self.out.push('\n');
     }
 
+    /// The index of a string in `_S`
+    fn str_id(&mut self, s: &str) -> i64 {
+        if let Some(&i) = self.str_index.get(s) {
+            return i as i64;
+        }
+        self.strs.push(s.to_string());
+        self.str_index.insert(s.to_string(), self.strs.len() - 1);
+        (self.strs.len() - 1) as i64
+    }
+
+    /// `_S`, which replaces STRS_MARK
+    fn strs_definition(&self) -> String {
+        let mut o = String::from("# Strings of the tables below, which refer to them by index\n_S: tuple[str, ...] = (\n");
+        for s in &self.strs {
+            let _ = writeln!(o, "    {},", py_str(s));
+        }
+        o.push_str(")\n\n");
+        o
+    }
+
+    /// A table of ints as `_ints(...)` (base64 of zlib-compressed little-endian int32), indented by `ind`.
+    /// Compact data keeps both the import and a Cython build fast: a literal table is thousands of
+    /// constants to build at import, and as many lines of C.
+    fn blob(data: &[i64], ind: &str) -> String {
+        let bytes: Vec<u8> = data.iter().flat_map(|&x| i32::try_from(x).expect("table entry out of range").to_le_bytes()).collect();
+        let b64 = deflate::base64(&deflate::zlib(&bytes));
+        let mut o = String::from("_ints(\n");
+        for chunk in b64.as_bytes().chunks(120) {
+            let _ = writeln!(o, "{}    \"{}\"", ind, std::str::from_utf8(chunk).unwrap());
+        }
+        let _ = write!(o, "{})", ind);
+        o
+    }
+
     fn emit_all(&mut self) {
         let c = self.c;
+        // In case the module itself is compiled with Cython: annotations are for mypy, not C types
+        self.line("# cython: annotation_typing=False, language_level=3");
         // Pattern casts are always emitted in case mypy can't narrow, so silence redundant-cast warnings
         self.line("# mypy: disable-error-code=\"redundant-cast\"");
         self.line(format!("\"\"\"{} parser. Generated by polyacc; do not edit.\"\"\"", c.name));
         self.line("");
         self.line("from __future__ import annotations");
         self.line("");
+        self.line("import array as _array");
+        self.line("import binascii as _binascii");
         self.line("import collections.abc as _abc");
         self.line("import dataclasses as _dc");
         self.line("import enum as _enum");
+        self.line("import importlib as _importlib");
+        self.line("import os as _os");
         self.line("import re as _re");
+        self.line("import sys as _sys");
         self.line("import typing as _t");
+        self.line("import warnings as _warnings");
+        self.line("import zlib as _zlib");
         self.line("");
         self.line("");
-        self.out.push_str(RUNTIME);
+        self.out.push_str(&RUNTIME.replace("@ABI@", &speedups_abi()));
         self.line("");
         self.line("");
         self.token_kinds();
@@ -378,8 +470,13 @@ impl<'a> Emitter<'a> {
         self.line("");
         let strides = crate::backend::feature_strides(c);
         let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        // Tables are loaded when first used
         self.line(format!("def _tables(features: {}) -> \"_ParseTables\":", cls));
-        self.line(format!("    return _TABLES[_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line(format!("    i = _BY_CONFIG[{}]", terms.join(" + ")));
+        self.line("    t = _TABLES[i]");
+        self.line("    if t is None:");
+        self.line("        t = _TABLES[i] = _TABLE_LOADERS[i]()");
+        self.line("    return t");
         self.line("");
         self.line("");
     }
@@ -404,6 +501,7 @@ impl<'a> Emitter<'a> {
         for p in 0..self.g.prods.len() {
             fns.push(self.production_fn(p));
         }
+        self.makers();
         let g = self.g;
         // Shared by every configuration
         self.line("_PRODS: tuple[tuple[int, int, _ActionFn], ...] = (");
@@ -428,21 +526,37 @@ impl<'a> Emitter<'a> {
         let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
         self.line(format!("_REPAIR_NTS: tuple[tuple[int, int], ...] = ({})", tuple_body(&nts)));
         self.line("");
-        self.line("_PROD_SYMS: tuple[tuple[str, tuple[str, ...]], ...] = (");
+        let mut ptr = vec![0i64];
+        let mut lhs = Vec::new();
+        let mut rhs = Vec::new();
         for pr in &g.prods {
-            let rhs: Vec<String> = pr.rhs.iter().map(|&x| py_str(g.sym_name(x))).collect();
-            self.line(format!("    ({}, ({})),", py_str(&g.nonterms[pr.lhs].name), tuple_body(&rhs)));
+            lhs.push(self.str_id(&g.nonterms[pr.lhs].name));
+            for &x in &pr.rhs {
+                rhs.push(self.str_id(g.sym_name(x)));
+            }
+            ptr.push(rhs.len() as i64);
         }
-        self.line(")");
+        let data: Vec<i64> = ptr.into_iter().chain(lhs).chain(rhs).collect();
+        self.out.push_str(STRS_MARK);
+        self.line(format!("_PROD_SYMS = _load_prod_syms({}, 0, {}, _S)", Self::blob(&data, ""), g.prods.len()));
         self.line("");
         let multi = !self.c.features.is_empty();
-        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
-            let suffix = if multi { format!("_{}", i) } else { String::new() };
-            self.parse_tables(&suffix, rg, t);
-        }
-        if multi {
-            let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("_TABLES_{}", i)).collect();
-            self.line(format!("_TABLES: tuple[_ParseTables, ...] = ({})", tuple_body(&all)));
+        if !multi {
+            let (rg, t) = &self.v.tables[0];
+            let load = self.parse_tables(rg, t, "");
+            self.line(format!("_TABLES = {}", load));
+            self.line("");
+        } else {
+            for (i, (rg, t)) in self.v.tables.iter().enumerate() {
+                let load = self.parse_tables(rg, t, "    ");
+                self.line(format!("def _tables_{}() -> _ParseTables:", i));
+                self.line(format!("    return {}", load));
+                self.line("");
+                self.line("");
+            }
+            let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("_tables_{}", i)).collect();
+            self.line(format!("_TABLE_LOADERS: tuple[_abc.Callable[[], _ParseTables], ...] = ({})", tuple_body(&all)));
+            self.line(format!("_TABLES: list[_ParseTables | None] = [None] * {}", all.len()));
             let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
             self.line(format!("_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
             self.line("");
@@ -451,83 +565,61 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
-    /// The table of one configuration: `_TABLES{suffix}`
-    fn parse_tables(&mut self, suffix: &str, g: &Grammar, t: &Tables) {
-        self.line(format!("_ACTION{}: tuple[dict[int, int], ...] = (", suffix));
-        for row in &t.action {
-            let cells: Vec<String> = row
-                .iter()
-                .map(|(term, a)| {
-                    let code = match a {
-                        Action::Shift(s) => *s as i64,
-                        Action::Accept => -1,
-                        Action::Reduce(p) => -(*p as i64) - 2,
-                    };
-                    format!("{}: {}", term, code)
-                })
-                .collect();
-            self.line(format!("    {{{}}},", cells.join(", ")));
-        }
-        self.line(")");
-        self.line("");
-        self.line(format!("_GOTO{}: tuple[dict[int, int], ...] = (", suffix));
-        for row in &t.goto {
-            let cells: Vec<String> = row.iter().map(|(n, s)| format!("{}: {}", n, s)).collect();
-            self.line(format!("    {{{}}},", cells.join(", ")));
-        }
-        self.line(")");
-        self.line("");
-        self.line(format!("_TABLES{} = _ParseTables(", suffix));
-        self.line(format!("    _ACTION{},", suffix));
-        self.line(format!("    _GOTO{},", suffix));
-        self.line("    _PRODS,");
-        self.line("    _TERM_NAMES,");
-        let state_syms: Vec<String> = t
-            .states
-            .iter()
-            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => py_str(g.sym_name(g.prods[p].rhs[d - 1])),
-                None => py_str(""),
-            })
-            .collect();
-        self.line(format!("    ({},),", state_syms.join(", ")));
-        self.line("    (");
+    /// The expression that loads the tables of one configuration (see `_load_tables` in the runtime)
+    fn parse_tables(&mut self, g: &Grammar, t: &Tables, ind: &str) -> String {
+        let n = t.states.len();
+        let mut data: Vec<i64> = Vec::new();
+        let sparse = |data: &mut Vec<i64>, rows: Vec<Vec<(usize, i64)>>| {
+            let mut ptr = vec![0i64];
+            for r in &rows {
+                ptr.push(ptr.last().unwrap() + r.len() as i64);
+            }
+            data.extend(ptr);
+            data.extend(rows.iter().flatten().map(|&(k, _)| k as i64));
+            data.extend(rows.iter().flatten().map(|&(_, v)| v));
+        };
+        sparse(&mut data, t.action.iter().map(|row| row.iter().map(|(&k, a)| (k, crate::backend::action_code(a))).collect()).collect());
+        sparse(&mut data, t.goto.iter().map(|row| row.iter().map(|(&k, &s)| (k, s as i64)).collect()).collect());
         for st in &t.states {
-            let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("({}, {})", p, d)).collect();
-            self.line(format!("        ({}),", tuple_body(&its)));
+            let sym = match st.kernel.iter().find(|&&(_, d)| d > 0) {
+                Some(&(p, d)) => g.sym_name(g.prods[p].rhs[d - 1]),
+                None => "",
+            };
+            data.push(self.str_id(sym));
         }
-        self.line("    ),");
-        self.line("    _PROD_SYMS,");
+        let mut ptr = vec![0i64];
+        for st in &t.states {
+            ptr.push(ptr.last().unwrap() + st.kernel.len() as i64);
+        }
+        data.extend(ptr);
+        for st in &t.states {
+            for &(p, d) in &st.kernel {
+                data.extend([p as i64, d as i64]);
+            }
+        }
         let ei = crate::backend::error_info(self.c, g, t);
-        let desc: Vec<String> = ei.desc.iter().map(|x| py_str(x)).collect();
-        self.line(format!("    ({}),", tuple_body(&desc)));
-        let single: Vec<String> = ei.single.iter().map(|&x| if x { "True".to_string() } else { "False".to_string() }).collect();
-        self.line(format!("    ({}),", tuple_body(&single)));
-        let ctx: Vec<String> = ei.ctx.iter().map(|x| py_str(x)).collect();
-        self.line(format!("    ({}),", tuple_body(&ctx)));
-        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
-        self.line(format!("    ({}),", tuple_body(&br)));
-        // Hand-written messages: only the states that have one are spelled out
-        if ei.message.iter().all(|m| m.is_empty()) {
-            self.line(format!("    (\"\",) * {},", ei.message.len()));
-        } else {
-            let msgs: Vec<String> = ei.message.iter().map(|x| py_str(x)).collect();
-            self.line(format!("    ({}),", tuple_body(&msgs)));
+        for x in &ei.desc {
+            data.push(self.str_id(x));
         }
-        let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
-            .iter()
-            .map(|((s, k), codes)| {
-                let cs: Vec<String> = codes.iter().map(|c| c.to_string()).collect();
-                format!("({}, {}): ({})", s, k, tuple_body(&cs))
-            })
-            .collect();
-        self.line(format!("    {{{}}},", extra.join(", ")));
-        self.line("    _PREFER,");
-        self.line("    _NT_NAMES,");
-        self.line("    _REPAIR_TERMS,");
-        self.line("    _REPAIR_NTS,");
-        self.line(")");
-        self.line("");
+        data.extend(ei.single.iter().map(|&b| b as i64));
+        for x in &ei.ctx {
+            data.push(self.str_id(x));
+        }
+        data.extend(ei.bracket.iter().copied());
+        for x in &ei.message {
+            data.push(self.str_id(x));
+        }
+        let extra = crate::backend::glr_extra(self.c, t);
+        data.push(extra.len() as i64);
+        for ((s, k), codes) in extra {
+            data.extend([s as i64, k as i64, codes.len() as i64]);
+            data.extend(codes);
+        }
+        format!(
+            "_load_tables(\n{ind}    {},\n{ind}    0,\n{ind}    {},\n{ind}    _S,\n{ind}    _PRODS,\n{ind}    _TERM_NAMES,\n{ind}    _PROD_SYMS,\n{ind}    _PREFER,\n{ind}    _NT_NAMES,\n{ind}    _REPAIR_TERMS,\n{ind}    _REPAIR_NTS,\n{ind})",
+            Self::blob(&data, &format!("{}    ", ind)),
+            n,
+        )
     }
 
     /// Emit the action function for a production and return the expression to put in the table.
@@ -541,10 +633,34 @@ impl<'a> Emitter<'a> {
             ProdAction::BuilderSingle => "_m_single".into(),
             ProdAction::BuilderCons { list, elem } => format!("_m_cons({}, {})", list, elem),
             ProdAction::User(ua) => {
+                // `{ x }` and `{ [] }` (with no inlined rule, whose action would run first) are done by
+                // the runtime, so the parsing loops can run them without a call
+                let alt = &self.c.rules[ua.rule].alts[ua.alt];
+                if ua.slots.iter().all(|s| matches!(s, SlotSrc::Rhs(_))) {
+                    match &alt.action.kind {
+                        TExprKind::Var(VarRef::Slot(i)) => {
+                            let SlotSrc::Rhs(j) = ua.slots[*i] else { unreachable!() };
+                            return if j == 0 { "_m_first".into() } else { format!("_m_pick({})", j) };
+                        }
+                        TExprKind::List(es) if es.is_empty() => return "_m_empty".into(),
+                        _ => {}
+                    }
+                }
                 let name = format!("_a{}", p);
                 let rule = &self.c.rules[ua.rule];
                 let mut f = FnGen::new(self.c, self.n);
                 let r = f.user_action(ua, "__loc".into());
+                self.made.extend(f.made.iter().copied());
+                // Drop the locations of inlined rules that nothing reads
+                let dead: Vec<usize> = (0..f.lines.len())
+                    .filter(|&i| {
+                        let Some((var, _)) = f.lines[i].trim_start().split_once(" = _range_loc(") else { return false };
+                        !f.lines.iter().enumerate().any(|(j, o)| j != i && mentions(o, var)) && !mentions(&r, var)
+                    })
+                    .collect();
+                for i in dead.into_iter().rev() {
+                    f.lines.remove(i);
+                }
                 let _ = write!(
                     self.out,
                     "def {}(__v: list[_t.Any], __l: list[Loc], __loc: Loc, __x: _t.Any) -> {}:\n    # {}\n",
@@ -564,21 +680,58 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The setters of the slots of the user types that actions build (`_mk_<class>_<field number>`): an
+    /// action builds a value with `object.__new__` and the setters, which is about twice as fast as
+    /// calling a frozen dataclass.
+    fn makers(&mut self) {
+        let c = self.c;
+        for (id, k) in self.made.clone() {
+            let (cls, fields) = match &c.types.get(id).kind {
+                TypeKind::Variant(_) => {
+                    let mut fields = Names::ctor_fields(c, id, k);
+                    if let Some(lf) = Names::auto_loc(c, id, k) {
+                        fields.push(lf);
+                    }
+                    (self.n.ctor[&(id, k)].clone(), fields)
+                }
+                TypeKind::Record(_) => (self.n.ty[id.0 as usize].clone(), Names::record_fields(c, id)),
+                TypeKind::Pending => unreachable!(),
+            };
+            let mk = self.n.mk[&(id, k)].clone();
+            for (i, f) in fields.iter().enumerate() {
+                self.line(format!("{}_{}: _t.Any = getattr({}, {}).__set__", mk, i, cls, py_str(f)));
+            }
+        }
+        if !self.made.is_empty() {
+            self.line("");
+            self.line("");
+        }
+    }
+
     fn lexer(&mut self) {
         let c = self.c;
         if c.lexers.is_empty() {
             return;
         }
         if !c.tokens_vary {
-            self.lexer_tables("_LEX", &c.lexers[0]);
+            let load = self.lexer_tables(&c.lexers[0], "");
+            self.line(format!("_LEX = {}", load));
+            self.line("");
+            self.line("");
             return;
         }
-        // One lexer per distinct set of tokens, chosen by the features like the parse tables
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables, and
+        // loaded when first used
         for (i, l) in c.lexers.iter().enumerate() {
-            self.lexer_tables(&format!("_LEX_{}", i), l);
+            let load = self.lexer_tables(l, "    ");
+            self.line(format!("def _lexer_{}() -> _LexTables:", i));
+            self.line(format!("    return {}", load));
+            self.line("");
+            self.line("");
         }
-        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("_LEX_{}", i)).collect();
-        self.line(format!("_LEXERS: tuple[_LexTables, ...] = ({})", tuple_body(&all)));
+        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("_lexer_{}", i)).collect();
+        self.line(format!("_LEXER_LOADERS: tuple[_abc.Callable[[], _LexTables], ...] = ({})", tuple_body(&all)));
+        self.line(format!("_LEXERS: list[_LexTables | None] = [None] * {}", all.len()));
         let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
         self.line(format!("_LEX_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
         self.line("");
@@ -586,52 +739,41 @@ impl<'a> Emitter<'a> {
         let strides = crate::backend::feature_strides(c);
         let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
         self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
-        self.line(format!("    return _LEXERS[_LEX_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line(format!("    i = _LEX_BY_CONFIG[{}]", terms.join(" + ")));
+        self.line("    t = _LEXERS[i]");
+        self.line("    if t is None:");
+        self.line("        t = _LEXERS[i] = _LEXER_LOADERS[i]()");
+        self.line("    return t");
         self.line("");
         self.line("");
     }
 
-    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
+    /// The expression that loads a lexer (see `_load_lexer` in the runtime)
+    fn lexer_tables(&mut self, l: &crate::elab::LexerInfo, ind: &str) -> String {
         let d = &l.dfa;
-        let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
-        let mut trans = Vec::new();
+        let mut data: Vec<i64> = d.byte_class.iter().map(|&c| c as i64).collect();
         for row in &d.trans {
-            for t in row {
-                trans.push(t.map(|t| t as i64).unwrap_or(-1).to_string());
-            }
+            data.extend(row.iter().map(|t| t.map_or(-1, |t| t as i64)));
         }
-        let accept: Vec<String> = d
-            .accept
-            .iter()
-            .map(|a| match a.map(|p| l.targets[p]) {
-                None => "-1".to_string(),
-                Some(LexTarget::Skip(_)) => "-2".to_string(),
-                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
-            })
-            .collect();
-        self.line(format!("{} = _LexTables(", name));
-        self.line(format!("    bytes(({},)),", classes.join(", ")));
-        self.line(format!("    {},", d.num_classes));
-        self.line(format!("    ({},),", trans.join(", ")));
-        self.line(format!("    ({},),", accept.join(", ")));
-        self.line("    {");
+        data.extend(d.accept.iter().map(|a| match a.map(|p| l.targets[p]) {
+            None => -1,
+            Some(LexTarget::Skip(_)) => -2,
+            Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i64,
+        }));
+        let mut o = format!("_load_lexer(\n{ind}    {},\n{ind}    0,\n{ind}    {},\n{ind}    {},\n{ind}    {{\n", Self::blob(&data, &format!("{}    ", ind)), d.trans.len(), d.num_classes);
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let conv = match tok.convert {
                 None => continue,
-                Some(Convert::Identity) => "lambda s, l, x: s".to_string(),
+                Some(Convert::Identity) => "_conv_str".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "lambda s, l, x: _int_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "lambda s, l, x: _float_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", Names::field(&self.c.externs[i].name)),
             };
-            self.line(format!("        {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display()));
+            let _ = writeln!(o, "{ind}        {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
         }
-        self.line("    },");
-        self.line(")");
-        self.line("");
-        if !self.c.tokens_vary {
-            self.line("");
-        }
+        let _ = write!(o, "{ind}    }},\n{ind})");
+        o
     }
 
     fn sexp(&mut self) {
@@ -814,6 +956,14 @@ impl<'a> Emitter<'a> {
     }
 }
 
+/// Whether Python code mentions an identifier
+fn mentions(code: &str, ident: &str) -> bool {
+    let is_id = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    code.match_indices(ident).any(|(i, _)| {
+        !code[..i].chars().next_back().is_some_and(is_id) && !code[i + ident.len()..].chars().next().is_some_and(is_id)
+    })
+}
+
 fn tuple_body(parts: &[String]) -> String {
     match parts.len() {
         0 => String::new(),
@@ -838,6 +988,8 @@ struct FnGen<'a> {
     indent: usize,
     used: HashSet<String>,
     scope: Vec<(String, String)>,
+    /// Keys of `Names::mk` this action uses
+    made: Vec<(TypeId, usize)>,
 }
 
 impl<'a> FnGen<'a> {
@@ -846,7 +998,7 @@ impl<'a> FnGen<'a> {
         for p in ["__v", "__l", "__loc", "__x", "_t", "_abc", "_re", "_dc", "_enum"] {
             used.insert(p.into());
         }
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![] }
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![] }
     }
 
     fn emit(&mut self, s: impl AsRef<str>) {
@@ -941,14 +1093,17 @@ impl<'a> FnGen<'a> {
                     return format!("{}.{}", self.n.ty[ty.0 as usize], c.types.ctor(*ty, *ctor).name);
                 }
                 let mut parts: Vec<String> = args.iter().map(|a| self.expr(a, cx)).collect();
-                if let Some(lf) = Names::auto_loc(c, *ty, *ctor) {
-                    parts.push(format!("{}={}", lf, cx.loc));
+                if Names::auto_loc(c, *ty, *ctor).is_some() {
+                    parts.push(cx.loc.clone());
                 }
-                format!("{}({})", self.n.ctor[&(*ty, *ctor)], parts.join(", "))
+                self.make((*ty, *ctor), &self.n.ctor[&(*ty, *ctor)], parts)
             }
             TExprKind::Record { ty, fields } => {
                 let parts: Vec<String> = fields.iter().map(|f| self.expr(f, cx)).collect();
-                format!("{}({})", self.n.ty[ty.0 as usize], parts.join(", "))
+                if *ty == c.syntax_error_type {
+                    return format!("{}({})", self.n.ty[ty.0 as usize], parts.join(", "));
+                }
+                self.make((*ty, 0), &self.n.ty[ty.0 as usize], parts)
             }
             TExprKind::Field { expr, ty, field } => {
                 let v = self.expr(expr, cx);
@@ -965,7 +1120,11 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::List(es) => {
                 let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                format!("FrozenList(({}))", tuple_body(&parts))
+                if parts.is_empty() {
+                    "FrozenList(())".into()
+                } else {
+                    format!("FrozenList._wrap(({}))", tuple_body(&parts))
+                }
             }
             TExprKind::Cons(h, t) => {
                 let hv = self.expr(h, cx);
@@ -1127,6 +1286,17 @@ impl<'a> FnGen<'a> {
             TExprKind::Loc(None) => cx.loc.clone(),
             TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
         }
+    }
+
+    /// Build a value of a user type, setting its slots directly (see `Emitter::makers`)
+    fn make(&mut self, key: (TypeId, usize), cls: &str, fields: Vec<String>) -> String {
+        self.made.push(key);
+        let o = self.fresh("_o");
+        self.emit(format!("{}: {} = _onew({})", o, cls, cls));
+        for (i, f) in fields.iter().enumerate() {
+            self.emit(format!("{}_{}({}, {})", self.n.mk[&key], i, o, f));
+        }
+        o
     }
 
     fn bind(&mut self, binds: Vec<(String, String, Ty)>) {

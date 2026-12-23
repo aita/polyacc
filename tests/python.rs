@@ -3,21 +3,45 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+use common::speedups;
+
 fn has(cmd: &str) -> bool {
     Command::new(cmd).arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
 }
 
-fn run_case(spec: &Path, script: &str) {
+/// Generate the parser of `spec` and run `script` on it. With `cython`, the parser uses the compiled
+/// speedups (the test is skipped without Cython); without, it is also checked with mypy --strict.
+fn run_case(spec: &Path, script: &str, cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-{}", std::process::id(), script));
+    let so = if cython {
+        match speedups() {
+            Some(so) => Some(so),
+            None => return,
+        }
+    } else {
+        None
+    };
+    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" }));
     std::fs::create_dir_all(&dir).unwrap();
     let src = std::fs::read_to_string(spec).unwrap();
     let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
+    let module = out.path.trim_end_matches(".py");
+    if let Some(so) = &so {
+        std::fs::copy(so, dir.join(so.file_name().unwrap())).unwrap();
+        // The module must pick up the compiled lexer and parsing loop
+        let check = format!("import {} as m; assert m._SPEEDUPS is not None, 'speedups not loaded'", module);
+        let r = Command::new("python3").args(["-W", "error", "-c", &check]).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    }
 
     let r = Command::new("python3").arg(script).env("POLYACC_ROOT", root).current_dir(&dir).output().expect("python3");
     assert!(r.status.success(), "{} failed:\n{}{}", script, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    if cython {
+        return;
+    }
 
     if has("mypy") {
         let r = Command::new("mypy").args(["--strict", "--no-incremental", &out.path]).current_dir(&dir).output().unwrap();
@@ -33,7 +57,16 @@ fn python_calc() {
         eprintln!("python3 not found; skipping");
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc"), "test_calc.py");
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc"), "test_calc.py", false);
+}
+
+#[test]
+fn python_calc_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc"), "test_calc.py", true);
 }
 
 #[test]
@@ -42,7 +75,16 @@ fn python_features() {
         eprintln!("python3 not found; skipping");
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py");
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py", false);
+}
+
+#[test]
+fn python_features_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py", true);
 }
 
 #[test]
@@ -51,7 +93,16 @@ fn python_recover() {
         eprintln!("python3 not found; skipping");
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py");
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", false);
+}
+
+#[test]
+fn python_recover_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", true);
 }
 
 /// The polycparser package (python/polycparser): the parsers generated from examples/c.polyacc
@@ -104,7 +155,16 @@ fn python_c_pp() {
         eprintln!("python3 not found; skipping");
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c_pp.polyacc"), "test_c_pp.py");
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c_pp.polyacc"), "test_c_pp.py", false);
+}
+
+#[test]
+fn python_c_pp_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c_pp.polyacc"), "test_c_pp.py", true);
 }
 
 #[test]
@@ -113,5 +173,14 @@ fn python_cpp17() {
         eprintln!("python3 not found; skipping");
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py");
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py", false);
+}
+
+#[test]
+fn python_cpp17_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py", true);
 }

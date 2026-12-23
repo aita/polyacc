@@ -16,17 +16,24 @@ usage:
   polyacc build  <spec.polyacc> --target python|go|rust|c [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
+                 [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
+                                           parsing loop for Cython (cythonize -i) that the
+                                           module uses when built beside it
 options:
   --short                                  Print diagnostics in one-line format";
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let short = if let Some(i) = args.iter().position(|a| a == "--short") {
-        args.remove(i);
-        true
-    } else {
-        false
+    let mut flag = |name: &str| {
+        if let Some(i) = args.iter().position(|a| a == name) {
+            args.remove(i);
+            true
+        } else {
+            false
+        }
     };
+    let short = flag("--short");
+    let cython = flag("--cython");
     let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
         let i = args.iter().position(|a| a == name)?;
         if i + 1 >= args.len() {
@@ -165,7 +172,15 @@ fn main() -> ExitCode {
                             return ExitCode::from(1);
                         }
                     }
-                    for f in f(&checked, &g, &tables) {
+                    let mut files = f(&checked, &g, &tables);
+                    if cython {
+                        if !matches!(tgt, "python" | "py") {
+                            eprintln!("error: --cython is only for --target python");
+                            return ExitCode::from(2);
+                        }
+                        files.push(polyacc::backend::python::generate_speedups());
+                    }
+                    for f in files {
                         let path = std::path::Path::new(&out_dir).join(&f.path);
                         if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
                             eprintln!("error: cannot write {}: {}", path.display(), e);

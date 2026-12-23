@@ -9,6 +9,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+
 fn has(cmd: &str, arg: &str) -> bool {
     Command::new(cmd).arg(arg).output().map(|o| o.status.success()).unwrap_or(false)
 }
@@ -412,6 +414,16 @@ fn run_spec(spec: &Spec) {
     } else {
         let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
         compare(&name, "the expected output", &cases, &py_out, &expected);
+    }
+    // Python again, with the lexer and parsing loop compiled by Cython
+    if let Some(so) = common::speedups() {
+        std::fs::copy(&so, dir.join(so.file_name().unwrap())).unwrap();
+        let check = format!("import {} as m; assert m._SPEEDUPS is not None, 'speedups not loaded'", module);
+        let r = Command::new("python3").args(["-W", "error", "-c", &check]).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "python driver with speedups failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        compare(&name, "Python with speedups", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
     }
 
     // Go

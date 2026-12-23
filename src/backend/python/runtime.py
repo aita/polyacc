@@ -2,7 +2,6 @@
 # polyacc runtime (Python). Generated code; do not edit.
 # ---------------------------------------------------------------------------
 
-
 class Pos(_t.NamedTuple):
     """A source position. offset is a UTF-8 byte offset; line / col are 1-based (col counts characters)."""
 
@@ -24,6 +23,9 @@ class Loc(_t.NamedTuple):
         return f"{self.start}-{self.end}"
 
 
+_tnew = tuple.__new__
+_onew = object.__new__
+
 START_POS = Pos(0, 1, 1)
 NO_LOC = Loc(START_POS, START_POS)
 
@@ -43,14 +45,14 @@ class FrozenList(_abc.Sequence[_T]):
     _hash: int | None
 
     def __init__(self, items: _abc.Iterable[_T] = ()) -> None:
-        object.__setattr__(self, "_items", tuple(items))
-        object.__setattr__(self, "_hash", None)
+        _fl_items(self, tuple(items))
+        _fl_hash(self, None)
 
     @staticmethod
     def _wrap(items: tuple[_U, ...]) -> "FrozenList[_U]":
-        r: FrozenList[_U] = object.__new__(FrozenList)
-        object.__setattr__(r, "_items", items)
-        object.__setattr__(r, "_hash", None)
+        r: FrozenList[_U] = _onew(FrozenList)
+        _fl_items(r, items)
+        _fl_hash(r, None)
         return r
 
     def __setattr__(self, name: str, value: object) -> None:
@@ -91,7 +93,7 @@ class FrozenList(_abc.Sequence[_T]):
         h = self._hash
         if h is None:
             h = hash((FrozenList, self._items))
-            object.__setattr__(self, "_hash", h)
+            _fl_hash(self, h)
         return h
 
     def __repr__(self) -> str:
@@ -114,6 +116,11 @@ class FrozenList(_abc.Sequence[_T]):
 
     def __reduce__(self) -> tuple[type, tuple[tuple[_T, ...]]]:
         return (FrozenList, (self._items,))
+
+
+# Setters of the slots of FrozenList (faster than object.__setattr__)
+_fl_items: _t.Any = getattr(FrozenList, "_items").__set__
+_fl_hash: _t.Any = getattr(FrozenList, "_hash").__set__
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -258,10 +265,26 @@ _Converter = _abc.Callable[[str, Loc, _t.Any], object]
 class _LexTables(_t.NamedTuple):
     byte_class: bytes
     num_classes: int
-    trans: tuple[int, ...]
+    # Next state by state * num_classes + class (-1: none)
+    trans: _abc.Sequence[int]
     # -1: not accepting, -2: skip, >= 0: terminal
     accept: tuple[int, ...]
     convert: dict[int, _Converter]
+
+
+def _ints(s: str) -> "_array.array[int]":
+    """Decode a table of ints: base64 of the zlib-compressed little-endian 32-bit values."""
+    a = _array.array("i")
+    a.frombytes(_zlib.decompress(_binascii.a2b_base64(s)))
+    if _sys.byteorder == "big":
+        a.byteswap()
+    return a
+
+
+def _load_lexer(d: "_array.array[int]", at: int, states: int, classes: int, convert: dict[int, _Converter]) -> _LexTables:
+    """The lexer stored at d[at:]: the class of each byte, the transitions, the accept code of each state."""
+    m = states * classes
+    return _LexTables(bytes(d[at : at + 256].tolist()), classes, d[at + 256 : at + 256 + m], tuple(d[at + 256 + m : at + 256 + m + states]), convert)
 
 
 def _advance(data: bytes, pos: Pos, n: int) -> Pos:
@@ -302,6 +325,13 @@ def _lex_rows(t: "_LexTables") -> tuple[tuple[int, ...], ...]:
 
 
 def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+    """The tokens of text, read on demand. The last token is EOF."""
+    if _SPEEDUPS is not None:
+        return _t.cast(_abc.Iterator[Token], _SPEEDUPS.lexer(t, text, externs))
+    return _lex_py(t, text, externs)
+
+
+def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     data = text.encode("utf-8")
     n = len(data)
     rows, accept = _lex_rows(t), t.accept
@@ -339,7 +369,7 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             conv = t.convert.get(last_acc)
             try:
                 try:
-                    value = conv(lexeme, loc, externs) if conv is not None else None
+                    value = lexeme if conv is _conv_str else conv(lexeme, loc, externs) if conv is not None else None
                 except ActionError as ae:
                     raise _ActionError(ae.message, loc) from None
             except _ActionError as e:
@@ -388,6 +418,81 @@ class _ParseTables(_t.NamedTuple):
     # nonterminals a repair may insert, with the production computing their value
     repair_terms: tuple[int, ...]
     repair_nts: tuple[tuple[int, int], ...]
+
+
+def _load_rows(d: "_array.array[int]", at: int, n: int) -> tuple[tuple[dict[int, int], ...], int]:
+    """n sparse rows stored at d[at:]: n + 1 row starts, the columns, the values. Also returns where they end."""
+    ptr = d[at : at + n + 1].tolist()
+    m = ptr[n]
+    at += n + 1
+    keys = d[at : at + m].tolist()
+    vals = d[at + m : at + 2 * m].tolist()
+    return tuple(dict(zip(keys[ptr[i] : ptr[i + 1]], vals[ptr[i] : ptr[i + 1]])) for i in range(n)), at + 2 * m
+
+
+def _load_prod_syms(d: "_array.array[int]", at: int, n: int, strs: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The symbol names of n productions stored at d[at:]: n + 1 starts of right-hand sides, left-hand
+    sides, right-hand sides, as indexes into strs."""
+    ptr = d[at : at + n + 1].tolist()
+    lhs = d[at + n + 1 : at + 2 * n + 1].tolist()
+    rhs = [strs[k] for k in d[at + 2 * n + 1 : at + 2 * n + 1 + ptr[n]]]
+    return tuple((strs[lhs[i]], tuple(rhs[ptr[i] : ptr[i + 1]])) for i in range(n))
+
+
+def _load_tables(
+    d: "_array.array[int]",
+    at: int,
+    n: int,
+    strs: tuple[str, ...],
+    prods: tuple[tuple[int, int, _ActionFn], ...],
+    term_names: tuple[str, ...],
+    prod_syms: tuple[tuple[str, tuple[str, ...]], ...],
+    prefer: tuple[bool, ...],
+    nt_names: tuple[str, ...],
+    repair_terms: tuple[int, ...],
+    repair_nts: tuple[tuple[int, int], ...],
+) -> _ParseTables:
+    """The tables of a configuration with n states, stored at d[at:] (see the Python backend)."""
+    action, at = _load_rows(d, at, n)
+    goto, at = _load_rows(d, at, n)
+
+    def take(k: int) -> list[int]:
+        nonlocal at
+        at += k
+        return d[at - k : at].tolist()
+
+    state_symbols = tuple(strs[k] for k in take(n))
+    ptr = take(n + 1)
+    flat = take(2 * ptr[n])
+    state_items = tuple(tuple((flat[j], flat[j + 1]) for j in range(2 * ptr[i], 2 * ptr[i + 1], 2)) for i in range(n))
+    err_desc = tuple(strs[k] for k in take(n))
+    err_single = tuple(k != 0 for k in take(n))
+    err_ctx = tuple(strs[k] for k in take(n))
+    err_bracket = tuple(take(n))
+    err_message = tuple(strs[k] for k in take(n))
+    extra: dict[tuple[int, int], tuple[int, ...]] = {}
+    for _ in range(take(1)[0]):
+        s, k, m = take(3)
+        extra[(s, k)] = tuple(take(m))
+    return _ParseTables(
+        action,
+        goto,
+        prods,
+        term_names,
+        state_symbols,
+        state_items,
+        prod_syms,
+        err_desc,
+        err_single,
+        err_ctx,
+        err_bracket,
+        err_message,
+        extra,
+        prefer,
+        nt_names,
+        repair_terms,
+        repair_nts,
+    )
 
 
 class _Frame(_t.NamedTuple):
@@ -820,11 +925,16 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
             if code == -1:
                 return True, values[-1], None
             lhs, n, fn = prods[-code - 2]
+            if fn is _m_first and n == 1:
+                # The production renames its one symbol: the value and location stay
+                state = goto[states[-2]][lhs]
+                states[-1] = state
+                continue
             if n:
                 sts = states[-n:]
                 vals = values[-n:]
                 ls = locs[-n:]
-                loc = Loc(ls[0].start, ls[-1].end)
+                loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
                 del states[-n:], values[-n:], locs[-n:]
             else:
                 sts = []
@@ -856,7 +966,7 @@ def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list
 
 def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
     """Parse without recovery: raise ParseError on the first error."""
-    ok, r, tok = _fast(tables, state, iter(tokens), externs)
+    ok, r, tok = _fast(tables, state, iter(tokens), externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, iter(tokens), externs)
     if ok:
         return r
     if tok is not None:
@@ -870,7 +980,7 @@ def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs
 def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
     """Parse with error recovery; never raises ParseError."""
     it = iter(tokens)
-    ok, r, tok = _fast(tables, state, it, externs)
+    ok, r, tok = _fast(tables, state, it, externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs)
     if ok:
         return ParseResult(r, FrozenList(), True)
     assert isinstance(r, Checkpoint)
@@ -1327,8 +1437,17 @@ def _m_first(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
     return v[0]
 
 
+def _m_pick(i: int) -> _ActionFn:
+    def f(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
+        return v[i]
+
+    # For the compiled parsing loop, which picks the value itself
+    setattr(f, "pick", i)
+    return f
+
+
 def _m_empty(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
-    return FrozenList(())
+    return FrozenList._wrap(())
 
 
 def _m_single(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
@@ -1339,6 +1458,8 @@ def _m_cons(li: int, ei: int) -> _ActionFn:
     def f(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
         return (v[ei], v[li])
 
+    # For the compiled parsing loop, which builds the pair itself
+    setattr(f, "cons", (li, ei))
     return f
 
 
@@ -1349,7 +1470,7 @@ def _m_freeze(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
         items.append(b[0])
         b = b[1]
     items.reverse()
-    return FrozenList(items)
+    return FrozenList._wrap(tuple(items))
 
 
 # ---------------- S-expressions (canonical form for cross-language tests) ----------------
@@ -1437,6 +1558,40 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
         assert isinstance(v, tuple)
         return "#(" + " ".join(_sexp(x, xd, info) for x, xd in zip(v, d[1])) + ")"
     raise _Unreachable()
+
+
+# ---------------- Compiled lexer and parsing loop ----------------
+
+
+def _conv_str(s: str, loc: Loc, x: object) -> object:
+    """The conversion of tokens whose value is their text."""
+    return s
+
+
+# Identifies the runtime the extension module must have been built for
+_SPEEDUPS_ABI = "@ABI@"
+
+
+def _load_speedups() -> _t.Any:
+    """The compiled lexer and parsing loop, or None: a Runtime of the extension module _polyacc_speedups
+    in the same package (or at top level), built with Cython from the .pyx that `polyacc build --cython`
+    writes beside this file. Results are identical without it. Setting POLYACC_NO_SPEEDUPS in the
+    environment turns it off."""
+    if _os.environ.get("POLYACC_NO_SPEEDUPS"):
+        return None
+    pkg = __name__.rpartition(".")[0]
+    name = f"{pkg}._polyacc_speedups" if pkg else "_polyacc_speedups"
+    try:
+        sp = _importlib.import_module(name)
+    except ImportError:
+        return None
+    if getattr(sp, "ABI", None) != _SPEEDUPS_ABI:
+        _warnings.warn(f"{name} was built for another version of polyacc; rebuild it from the new .pyx", RuntimeWarning, stacklevel=2)
+        return None
+    return sp.Runtime(globals())
+
+
+_SPEEDUPS = _load_speedups()
 
 
 # ---------------------------------------------------------------------------
