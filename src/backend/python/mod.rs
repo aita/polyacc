@@ -1191,6 +1191,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::StringConcat) => format!("\"\".join({})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
+                    Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
                     Callee::Fun(i) => format!("{}(__x, {}{})", self.n.fun[*i], cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };

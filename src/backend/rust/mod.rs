@@ -1043,6 +1043,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::StringConcat) => format!("ty_concat(&{})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => format!("ty_rev(&{})", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("(({}).len() as i64)", a[0]),
+                    Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Extern(i) => format!(
                         "x_.{}({}).map_err(|m| ty_err(&m, {}))?",
                         Names::field(&c.externs[*i].name),

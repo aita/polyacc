@@ -1223,6 +1223,7 @@ impl<'a> FnGen<'a> {
                         format!("tyRev[{}]({})", self.n.go(et), a[0])
                     }
                     Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
+                    Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
                     Callee::Fun(i) => format!("tyFn_{}(x_, {}{})", c.funs[*i].name, cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };

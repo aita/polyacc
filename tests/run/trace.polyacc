@@ -1,0 +1,12 @@
+// `trace(e)` (tests/run.rs)
+grammar Tr
+type E = | N(int) | Add(E, E)
+token NUM(int) = /[0-9]+/ => parse_int
+token "+"
+skip /[ ]+/
+precedence = | left "+"
+start e
+rule e =
+  | n=NUM { trace(N(n)) }
+  | a=e "+" b=e { Add(a, trace(b)) }
+test e "1 + 2" = Add(N(1), N(2))
