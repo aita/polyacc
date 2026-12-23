@@ -60,6 +60,10 @@ Everything translation phases 1 to 4 do, as GCC's preprocessor does it:
   `__has_attribute`, `__has_builtin`, `__has_feature`, assertions (`#cpu(x86_64)`), `true` and
   `false` in C23. Division by zero and the like are errors only where evaluated.
 * Include guards are detected, so a guarded header is not read twice.
+* A Preprocessor keeps the files it has lexed (translation phases 1 to 3) for its later runs,
+  while they are unchanged; the module functions (`parse_file`, ...) keep a few preprocessors per
+  configuration, and ask a compiler (`compiler=`) only once. Preprocessing all of Lua's files with
+  glibc's headers takes about half the time it took without.
 * Errors and warnings come with file, line and column (`PreprocessError.diagnostics`,
   `Preprocessed.warnings`). The output keeps the columns of the source's tokens and maps each
   line back to its source, so syntax errors (`CSyntaxError`) point into the original files.

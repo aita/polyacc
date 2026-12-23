@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import collections.abc as abc
 import dataclasses
+import functools
 import datetime
 import os
 import re
@@ -418,6 +419,35 @@ class Preprocessed:
 Defines = t.Union[abc.Mapping[str, "str | None"], abc.Iterable[str]]
 
 
+@functools.lru_cache(maxsize=None)
+def _compiler_setup(std: str, compiler: str) -> tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """A compiler's predefined macros, include directories ("<...>", then "...") and assertions."""
+    args = [compiler, f"-std={std}", "-E", "-x", "c", "-"]
+    defs = subprocess.run(args[:2] + ["-dM"] + args[2:], input="", capture_output=True, text=True, check=True).stdout
+    verbose = subprocess.run(args[:2] + ["-v"] + args[2:], input="", capture_output=True, text=True, check=True).stderr
+    dirs: list[str] = []
+    quote: list[str] = []
+    target = None
+    for line in verbose.splitlines():
+        if line.startswith("#include \"...\""):
+            target = quote
+        elif line.startswith("#include <...>"):
+            target = dirs
+        elif line.startswith("End of search list"):
+            target = None
+        elif target is not None and line.startswith(" "):
+            target.append(os.path.normpath(line.strip().split(" (")[0]))
+    names = {line.split()[1] for line in defs.splitlines() if line.startswith("#define ")}
+    asserts = [f"system({s})" for s, m in (("linux", "__linux__"), ("unix", "__unix__"), ("posix", "__unix__"),
+                                            ("gnu", "__gnu_hurd__")) if m in names]
+    for arch, m in (("x86_64", "__x86_64__"), ("i386", "__i386__"), ("aarch64", "__aarch64__"),
+                    ("arm", "__arm__"), ("riscv", "__riscv"), ("powerpc64", "__powerpc64__"),
+                    ("s390", "__s390__"), ("mips", "__mips__")):
+        if m in names:
+            asserts += [f"cpu({arch})", f"machine({arch})"]
+    return defs, tuple(dirs), tuple(quote), tuple(asserts)
+
+
 class Preprocessor:
     """A configured preprocessor. Each preprocess call starts from the configured state.
 
@@ -430,7 +460,11 @@ class Preprocessor:
     compiler's). files: virtual files, path -> text, looked up before the file system.
     assertions: GNU assertions, as "pred(answer)" (#assert; from_compiler sets system, cpu and
     machine). trigraphs: default on in the ISO modes before C23, as in GCC. date: for __DATE__ and
-    __TIME__.
+    __TIME__. cache: keep the files lexed by a run (translation phases 1 to 3) for later runs, as
+    long as they are unchanged (same modification time, size and inode, or the same object in
+    files); clear_cache() forgets them.
+
+    A Preprocessor runs one preprocess call at a time (it is not safe to share between threads).
     """
 
     def __init__(
@@ -448,8 +482,12 @@ class Preprocessor:
         assertions: abc.Iterable[str] = (),
         trigraphs: bool | None = None,
         date: datetime.datetime | None = None,
+        cache: bool = True,
     ) -> None:
         self.std, self.gnu = parse_std(std)
+        self.cache = cache
+        # (path, system) -> (stamp, file, its tokens): files lexed by earlier runs
+        self._lexed: dict[tuple[str, bool], tuple[object, _File, list[Token]]] = {}
         self.quote_dirs = list(quote_include_dirs)
         self.include_dirs = list(include_dirs)
         self.system_dirs = list(system_include_dirs)
@@ -474,35 +512,15 @@ class Preprocessor:
     @classmethod
     def from_compiler(cls, std: str = "gnu17", compiler: str = "cc", **kwargs: t.Any) -> Preprocessor:
         """A preprocessor with the predefined macros and system include directories of a
-        compiler (GCC or Clang), as `compiler -std=STD` has them."""
-        args = [compiler, f"-std={std}", "-E", "-x", "c", "-"]
-        defs = subprocess.run(args[:2] + ["-dM"] + args[2:], input="", capture_output=True, text=True, check=True).stdout
-        verbose = subprocess.run(args[:2] + ["-v"] + args[2:], input="", capture_output=True, text=True, check=True).stderr
-        dirs: list[str] = []
-        quote: list[str] = []
-        target = None
-        for line in verbose.splitlines():
-            if line.startswith("#include \"...\""):
-                target = quote
-            elif line.startswith("#include <...>"):
-                target = dirs
-            elif line.startswith("End of search list"):
-                target = None
-            elif target is not None and line.startswith(" "):
-                target.append(os.path.normpath(line.strip().split(" (")[0]))
-        names = {line.split()[1] for line in defs.splitlines() if line.startswith("#define ")}
-        asserts = [f"system({s})" for s, m in (("linux", "__linux__"), ("unix", "__unix__"), ("posix", "__unix__"),
-                                                ("gnu", "__gnu_hurd__")) if m in names]
-        for arch, m in (("x86_64", "__x86_64__"), ("i386", "__i386__"), ("aarch64", "__aarch64__"),
-                        ("arm", "__arm__"), ("riscv", "__riscv"), ("powerpc64", "__powerpc64__"),
-                        ("s390", "__s390__"), ("mips", "__mips__")):
-            if m in names:
-                asserts += [f"cpu({arch})", f"machine({arch})"]
-        kwargs.setdefault("assertions", asserts)
-        kwargs.setdefault("system_include_dirs", dirs)
-        kwargs.setdefault("quote_include_dirs", quote)
+        compiler (GCC or Clang), as `compiler -std=STD` has them (asked once per process)."""
+        defs, dirs, quote, asserts = _compiler_setup(std, compiler)
+        kwargs.setdefault("assertions", list(asserts))
+        kwargs.setdefault("system_include_dirs", list(dirs))
+        kwargs.setdefault("quote_include_dirs", list(quote))
         kwargs["predefines"] = defs + kwargs.get("predefines", "")
         return cls(std, **kwargs)
+
+    # ------------------------------------------------------------ Entry points
 
     # ------------------------------------------------------------ Entry points
 
@@ -517,7 +535,7 @@ class Preprocessor:
 
     def _reset(self) -> None:
         self.macros: dict[str, Macro] = {}
-        self._cache: dict[str, _File] = {}
+        self._cache: dict[str, _File] = {}  # files read in this run
         self.diags: list[Diagnostic] = []
         self.sources: list[_Source] = []
         self.once: set[str] = set()
@@ -665,24 +683,53 @@ class Preprocessor:
     def _exists(self, path: str) -> bool:
         return os.path.normpath(path) in self.files or os.path.isfile(path)
 
+    def _stamp(self, key: str) -> object:
+        """What tells whether a file changed since it was lexed: its contents in `files`, or
+        the modification time, size and inode of a file on disk (None if it cannot be read)."""
+        data = self.files.get(key)
+        if data is not None:
+            return data
+        try:
+            st = os.stat(key)
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size, st.st_ino)
+
     def _file(self, path: str, text: str | None = None, system: bool = False) -> _File:
         key = os.path.normpath(path)
         f = self._cache.get(key) if text is None else None
+        if f is None and text is None and self.cache:
+            # Lexed in an earlier run, unchanged since: phases 1 to 3 are not done again
+            stamp = self._stamp(key)
+            hit = self._lexed.get((key, system))
+            if hit is not None and stamp is not None and (hit[0] is stamp or hit[0] == stamp):
+                f = hit[1]
+                f.tokens, f.system = hit[2], system
+                self._cache[key] = f
         if f is None:
             if text is None:
+                stamp = self._stamp(key) if self.cache else None
                 text = self._read(path)
                 if text is None:
                     self._fatal(f"{path}: cannot read", None)
                 f = _File(path, path)
                 self._cache[key] = f
             else:
+                stamp = None
                 f = _File(path, path)
             f.system = system
             self._lex_into(f, text)
             f.guard = self._find_guard(f.tokens)
+            if stamp is not None:
+                # f.tokens may be replaced in a run (#pragma GCC system_header), so the list is kept
+                self._lexed[(key, system)] = (stamp, f, f.tokens)
         f.name = path
         f.line_delta = 0
         return f
+
+    def clear_cache(self) -> None:
+        """Forget the files lexed by earlier runs."""
+        self._lexed.clear()
 
     def _search_chain(self) -> list[tuple[str, bool]]:
         return ([(d, False) for d in self.quote_dirs] + [(d, False) for d in self.include_dirs]
@@ -1482,7 +1529,7 @@ class Preprocessor:
                 nl = text.find("\n", first.off)
                 if end < 0 or (0 <= nl < end):
                     # Not a header name: the tokens are macro-expanded (`#include <stddef.h` with h -> h>)
-                    exp = self._expand_list(toks)
+                    exp = [tk.copy() for tk in self._expand_list(toks)]
                     for tk in exp:
                         tk.from_macro = True
                     return self._header_name(exp, directive) if exp and exp[0].text == "<" else None
@@ -1496,7 +1543,7 @@ class Preprocessor:
             self._error("missing terminating > character", first)
             return None
         if any(tk.kind == IDENT for tk in toks[:1]):
-            exp = self._expand_list(toks)
+            exp = [tk.copy() for tk in self._expand_list(toks)]
             if exp and (exp[0].kind == STRING or exp[0].text == "<"):
                 for tk in exp:
                     tk.off = -1
@@ -1555,14 +1602,14 @@ class Preprocessor:
         out: list[Token] = []
         like = name_tok
         if data:
-            out += params.get("prefix", [])
+            out += [tk.copy() for tk in params.get("prefix", [])]
             for i, b in enumerate(data):
                 if i:
                     out.append(Token(PUNCT, ",", like.file, like.line, like.col))
                 out.append(Token(NUMBER, str(b), like.file, like.line, like.col))
-            out += params.get("suffix", [])
+            out += [tk.copy() for tk in params.get("suffix", [])]
         else:
-            out += params.get("if_empty", [])
+            out += [tk.copy() for tk in params.get("if_empty", [])]
         for tk in out:
             tk.from_macro = True
             tk.bol = False
