@@ -322,9 +322,9 @@ struct Search<'t, 'a> {
     budget: i64,
 }
 
-impl Search<'_, '_> {
+impl<'a> Search<'_, 'a> {
     /// Whether tokens i..end can be taken
-    fn check(&mut self, fr: Rc<TyRFrame>, i: usize, end: usize) -> bool {
+    fn check(&mut self, fr: Rc<TyFrame<'a>>, i: usize, end: usize) -> bool {
         if i == end {
             return true;
         }
@@ -339,7 +339,7 @@ impl Search<'_, '_> {
         })
     }
 
-    fn dfs(&mut self, fr: Rc<TyRFrame>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
+    fn dfs(&mut self, fr: Rc<TyFrame<'a>>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
         if n == 0 {
             return self.check(fr, d, (d + TY_REPAIR_CHECK).min(self.toks.len()));
         }
@@ -358,7 +358,7 @@ impl Search<'_, '_> {
             } else {
                 match self.t.goto_opt(fr.state, (-c - 1) as usize) {
                     None => continue,
-                    Some(to) => Rc::new(TyRFrame { state: to, below: Some(fr.clone()) }),
+                    Some(to) => ty_repair_frame(to, fr.clone()),
                 }
             };
             seq.push(c);
@@ -371,7 +371,7 @@ impl Search<'_, '_> {
     }
 }
 
-fn repair_search(fx: &Fx, t: &TyParseTables, top: Rc<TyRFrame>, toks: &[Token<'_>]) -> Option<(usize, Vec<i64>)> {
+fn repair_search<'a>(fx: &Fx, t: &TyParseTables, top: &Rc<TyFrame<'a>>, toks: &[Token<'a>]) -> Option<(usize, Vec<i64>)> {
     let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
     cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
     let mut s = Search { fx, t, toks, cands, budget: TY_REPAIR_BUDGET };
@@ -409,17 +409,7 @@ fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInser
         }
         toks.push(buf[k].clone());
     }
-    let mut states = Vec::new();
-    let mut f = Some(e.top.clone());
-    while let Some(fr) = f {
-        states.push(fr.state);
-        f = fr.below.clone();
-    }
-    let mut top: Option<Rc<TyRFrame>> = None;
-    for &s in states.iter().rev() {
-        top = Some(Rc::new(TyRFrame { state: s, below: top }));
-    }
-    let (d, seq) = repair_search(fx, t, top.unwrap(), &toks)?;
+    let (d, seq) = repair_search(fx, t, &e.top, &toks)?;
     let at = toks[d].loc.start;
     let loc = Loc { start: at, end: at };
     let mut inserted = Vec::new();

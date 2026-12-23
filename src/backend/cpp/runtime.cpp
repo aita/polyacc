@@ -605,13 +605,22 @@ struct TyFrame {
     size_t state;
     Value value;
     Loc loc;
-    std::shared_ptr<const TyFrame> below;
+    mutable std::shared_ptr<const TyFrame> below;
+
+    TyFrame(size_t s, Value v, Loc l, std::shared_ptr<const TyFrame> b) : state(s), value(std::move(v)), loc(l), below(std::move(b)) {}
+    TyFrame(const TyFrame&) = delete;
+    TyFrame& operator=(const TyFrame&) = delete;
+    /// (Not recursive, as it would be without this: the input decides how deep the stack is)
+    ~TyFrame() {
+        std::shared_ptr<const TyFrame> p = std::move(below);
+        while (p && p.use_count() == 1) p = std::shared_ptr<const TyFrame>(std::move(p->below));
+    }
 };
 
 using TyFramePtr = std::shared_ptr<const TyFrame>;
 
 static TyFramePtr ty_frame(size_t state, Value value, Loc loc, TyFramePtr below) {
-    return std::make_shared<const TyFrame>(TyFrame{state, std::move(value), loc, std::move(below)});
+    return std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below));
 }
 
 /// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
@@ -619,13 +628,21 @@ static constexpr size_t TY_ERR_SHIFTS = 3;
 
 struct TyErrList {
     SyntaxError info;
-    std::shared_ptr<const TyErrList> rest;
+    mutable std::shared_ptr<const TyErrList> rest;
+
+    TyErrList(SyntaxError i, std::shared_ptr<const TyErrList> r) : info(std::move(i)), rest(std::move(r)) {}
+    TyErrList(const TyErrList&) = delete;
+    TyErrList& operator=(const TyErrList&) = delete;
+    ~TyErrList() {
+        std::shared_ptr<const TyErrList> p = std::move(rest);
+        while (p && p.use_count() == 1) p = std::shared_ptr<const TyErrList>(std::move(p->rest));
+    }
 };
 
 using TyErrs = std::shared_ptr<const TyErrList>;
 
 static TyErrs ty_errs_push(SyntaxError info, TyErrs rest) {
-    return std::make_shared<const TyErrList>(TyErrList{std::move(info), std::move(rest)});
+    return std::make_shared<TyErrList>(std::move(info), std::move(rest));
 }
 
 static std::vector<SyntaxError> ty_errs_list(const TyErrs& e) {
@@ -1106,19 +1123,33 @@ struct TyAhead {
     }
 };
 
+/// A stack of the search: the frames of the parser from base down, and states above them. Copying it doesn't
+/// copy the parser's stack, whose depth the input decides.
+struct TyRStack {
+    const TyFrame* base;
+    std::vector<size_t> st = {};
+
+    size_t top() const { return st.empty() ? base->state : st.back(); }
+    void push(size_t state) { st.push_back(state); }
+    void pop(size_t n) {
+        for (; n && !st.empty(); n--) st.pop_back();
+        for (; n; n--) base = base->below.get();
+    }
+};
+
 /// Feed a terminal on a stack of states, in place: 0 after a shift, 1 on accept, 2 on an error.
-static int ty_repair_step(const TyParseTables* t, std::vector<size_t>& s, int kind) {
+static int ty_repair_step(const TyParseTables* t, TyRStack& s, int kind) {
     for (;;) {
         int32_t code;
-        if (!ty_action(t, s.back(), kind, &code)) return 2;
+        if (!ty_action(t, s.top(), kind, &code)) return 2;
         if (code == -1) return 1;
         if (code >= 0) {
-            s.push_back((size_t)code);
+            s.push((size_t)code);
             return 0;
         }
         const TyProd* p = &t->prods[-code - 2];
-        s.resize(s.size() - (size_t)p->n);
-        s.push_back(ty_goto(t, s.back(), p->lhs));
+        s.pop((size_t)p->n);
+        s.push(ty_goto(t, s.top(), p->lhs));
     }
 }
 
@@ -1129,7 +1160,7 @@ struct TyRepair {
     long budget;
     int seq[TY_REPAIR_COST];
 
-    bool check(std::vector<size_t> s, size_t d) {
+    bool check(TyRStack s, size_t d) {
         for (size_t i = d; i < d + TY_REPAIR_CHECK && i < toks->size(); i++) {
             budget--;
             int res = ty_repair_step(t, s, (*toks)[i].kind);
@@ -1139,19 +1170,19 @@ struct TyRepair {
         return true;
     }
 
-    bool dfs(const std::vector<size_t>& st, int left, int at, size_t d) {
+    bool dfs(const TyRStack& st, int left, int at, size_t d) {
         if (left == 0) return check(st, d);
         for (int c : cands) {
             if (budget <= 0) break;
             budget--;
-            std::vector<size_t> s = st;
+            TyRStack s = st;
             bool ok = true;
             if (c >= 0) {
                 ok = ty_repair_step(t, s, c) == 0;
             } else {
-                int32_t to = ty_goto_opt(t, s.back(), -c - 1);
+                int32_t to = ty_goto_opt(t, s.top(), -c - 1);
                 if (to < 0) ok = false;
-                else s.push_back((size_t)to);
+                else s.push((size_t)to);
             }
             if (ok) {
                 seq[at] = c;
@@ -1182,9 +1213,7 @@ static bool ty_try_repair(const HandlingError& h, TyAhead& tokens, std::vector<T
     for (size_t k = 2; k < t->repair_terms_len; k++)
         if (t->repair_terms[k] != -1) r.cands.push_back((int)k);
     r.budget = TY_REPAIR_BUDGET;
-    std::vector<size_t> st;
-    for (const TyFrame* f = e.ty_top.get(); f; f = f->below.get()) st.push_back(f->state);
-    std::reverse(st.begin(), st.end());
+    const TyRStack st{e.ty_top.get()};
     int found_d = -1, found_len = 0;
     for (int cost = 1; cost <= TY_REPAIR_COST && found_d < 0; cost++) {
         for (int d = 0; d <= cost; d++) {

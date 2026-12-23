@@ -1,0 +1,49 @@
+mod growth;
+
+extern "C" {
+    // CPU time in microseconds (Rust's library has none)
+    fn clock() -> isize;
+}
+
+fn text(f: &[&str], n: usize) -> String {
+    let piece = |k: usize, i: usize| f[4 + k].replace('@', &i.to_string()).replace('~', "\n");
+    (0..5).flat_map(|k| (0..if k % 2 == 1 { n } else { 1 }).map(move |i| (k, i))).map(|(k, i)| piece(k, i)).collect()
+}
+
+fn cost(f: &[&str], n: usize) -> f64 {
+    let s = text(f, n);
+    let t = unsafe { clock() };
+    {
+        let a = growth::Arena::new();
+        match f[1] {
+            "items" => {
+                let r = growth::try_parse_items(&a, &s);
+                if f[2] == "1" {
+                    let len: usize = r.errors.iter().map(|e| e.to_string().len()).sum();
+                    std::hint::black_box(len);
+                    if let Some(v) = r.value {
+                        std::hint::black_box(growth::to_sexp(&growth::to_owned(v)));
+                    }
+                }
+            }
+            "names" => drop(growth::try_parse_names(&a, &s)),
+            "ints" => drop(growth::try_parse_ints(&a, &s)),
+            "turned" => drop(growth::try_parse_turned(&a, &s)),
+            _ => drop(growth::try_parse_letters(&a, &s)),
+        }
+    }
+    (unsafe { clock() } - t) as f64 / 1e6
+}
+
+fn main() {
+    for line in std::fs::read_to_string(std::env::args().last().unwrap()).unwrap().lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        let mut n: usize = f[9].parse().unwrap();
+        let mut one = cost(&f, n);
+        while one < 0.005 && n < f[3].parse().unwrap() {
+            n *= 2;
+            one = cost(&f, n);
+        }
+        println!("{}\t{}\t{}\t{}", f[0], n, one, cost(&f, 8 * n));
+    }
+}
