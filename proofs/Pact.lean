@@ -11,4 +11,6 @@ import Pact.Sound
 import Pact.Recursion
 import Pact.Total
 import Pact.RecursionSound
+import Pact.Effects
+import Pact.Ints
 import Pact.Axioms

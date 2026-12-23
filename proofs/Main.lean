@@ -1,3 +1,4 @@
+import Pact.Effects
 import Link.Read
 import Link.Text
 /-!
@@ -97,7 +98,7 @@ def evaluate (S : Spec) (O : Order) (j : Json) : Except String String := do
     | k => throw s!"unknown code {k}"
   return outText P.types (m states)
 
-/-- What the checks of the model say, one line each: the ill-typed code, whether the recursion is structural,
+/-- What the checks of the model say, one line each: the ill-typed code, functions with operations, whether the recursion is structural,
 and each `match` with a missing value or redundant arms -/
 def checks (S : Spec) : List String :=
   let P := S.program
@@ -108,8 +109,8 @@ def checks (S : Spec) : List String :=
     let gone := (missing P.types s.ty ((s.arms.filter (!·.2)).map (·.1))).map (patText P.types)
     let dead := redundant P.types s.ty s.arms [] 0
     if gone.isNone && dead.isEmpty then none else some s!"match in {s.code}: missing {gone.getD "nothing"}, unreachable {dead}"
-  (bad.map fun n => s!"ill-typed: {n}") ++ [if P.structural then "structural" else "not structural"] ++
-    [s!"{S.sites.size} matches"] ++ sites
+  (bad.map fun n => s!"ill-typed: {n}") ++ ((P.funs.filter (!·.body.noOps)).map fun F => s!"operations in {F.name}") ++
+    [if P.structural then "structural" else "not structural", s!"{S.sites.size} matches"] ++ sites
 
 /-- Whether polyacc expanded the patterns of a `match` as the model does -/
 def expansion (j : Json) : Except String String := do
