@@ -138,7 +138,8 @@ pub enum MapKey {
 }
 
 impl MapKey {
-    fn of(v: &Val) -> MapKey {
+    /// The key that a value is; panics if no `Map` has it as a key
+    pub fn of(v: &Val) -> MapKey {
         match v {
             Val::Int(n) => MapKey::Int(*n),
             Val::Str(s) => MapKey::Str(s.clone()),
@@ -161,6 +162,11 @@ impl MapKey {
 impl Val {
     fn str(s: &str) -> Val {
         Val::Str(Rc::from(s))
+    }
+
+    /// The map with these entries, the last one of a key given twice
+    pub fn map(entries: Vec<(MapKey, Val)>) -> Val {
+        Val::Map(entries.into_iter().fold(map::Map::new(), |m, (k, v)| m.set(k, v)))
     }
 
     /// Structural equality, as `==` in actions: locations of constructors are not compared.
@@ -832,6 +838,28 @@ fn matches(p: &TPat, v: &Val, env: &mut Vec<(String, Val)>) -> bool {
 }
 
 
+/// A piece of a spec's Pact code, for `Interp::eval`
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Code {
+    /// A `fn`; its arguments are the values
+    Function(usize),
+    /// The action of alternative `alt` of a rule; the values and locations are those of its slots
+    Action { rule: usize, alt: usize },
+    /// The guard of a hidden terminal (an index into `Checked::guards`); one value and location, the token's
+    Guard(usize),
+    /// The initial state of a handler
+    Initial(usize),
+}
+
+/// What evaluating a piece of code came to
+pub struct Evaluation {
+    pub value: Result<Val, ActionError>,
+    /// The reports made, also before an error
+    pub reports: Vec<Report>,
+    /// The handlers' states after it. Those after an error are not defined: a parser drops them
+    pub states: Vec<Val>,
+}
+
 /// The result of a parse with error recovery
 pub struct Outcome {
     pub value: Option<Val>,
@@ -1129,6 +1157,25 @@ impl Interp {
             out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
         }
         out
+    }
+
+    /// Evaluate a piece of the spec's code by itself, at `$loc` = `loc` and with the handlers in
+    /// `states` (one for each). The values must have the types the code expects. What `trace` prints
+    /// is dropped. For tests that compare the evaluation of Pact with another (tests/lean.rs).
+    pub fn eval(&self, code: Code, values: &[Val], locs: &[Loc], loc: Loc, states: Vec<Val>) -> Evaluation {
+        let m = &self.m;
+        *m.states.borrow_mut() = rt::value(states);
+        m.reports.borrow_mut().clear();
+        *m.log.borrow_mut() = Some(Vec::new());
+        let expr = |e: &TExpr| m.eval(e, &Cx { slots: values.to_vec(), locs: locs.to_vec(), loc }, &mut Vec::new());
+        let value = match code {
+            Code::Function(f) => m.call(Callee::Fun(f), values, loc),
+            Code::Action { rule, alt } => expr(&m.c.rules[rule].alts[alt].action),
+            Code::Guard(k) => expr(&m.c.guards[k].expr),
+            Code::Initial(h) => expr(&m.c.handlers[h].init),
+        };
+        *m.log.borrow_mut() = None;
+        Evaluation { value, reports: std::mem::take(&mut *m.reports.borrow_mut()), states: m.states() }
     }
 
     /// Parse with error recovery (and repairs, with `#[repair]`).

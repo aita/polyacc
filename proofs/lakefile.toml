@@ -1,8 +1,17 @@
 name = "pact"
 version = "0.1.0"
-defaultTargets = ["Pact"]
+defaultTargets = ["Pact", "pact"]
 
 # No dependencies: core Lean only
 
 [[lean_lib]]
 name = "Pact"
+
+# What reads polyacc's IR and runs the model on it: nothing in it is proved
+[[lean_lib]]
+name = "Link"
+globs = ["Link.*"]
+
+[[lean_exe]]
+name = "pact"
+root = "Main"

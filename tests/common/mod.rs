@@ -28,6 +28,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("ocaml", "the OCaml parsers"),
     ("ts", "the TypeScript parsers"),
     ("java", "the Java parsers"),
+    ("lean", "the proofs about Pact, and polyacc against their model"),
 ];
 
 pub const SANITIZE: [&str; 2] = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"];
@@ -82,6 +83,7 @@ pub fn missing(tool: &str) -> Option<String> {
         "ocaml" => lacks(&["ocamlopt"]),
         "ts" => lacks(&["node", "tsc"]),
         "java" => lacks(&["javac", "java"]),
+        "lean" => lacks(&["lake"]),
         _ => panic!("no such tool: {}", tool),
     }
 }
