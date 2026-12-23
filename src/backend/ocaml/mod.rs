@@ -11,7 +11,7 @@
 //! source order (`Fx::args`); everything else is left as written.
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
@@ -1010,6 +1010,7 @@ struct Ctx {
 fn effectful(e: &TExpr) -> bool {
     let here = match &e.kind {
         TExprKind::Fail(_) => true,
+        TExprKind::Binary(BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr, _, _) => true,
         TExprKind::Call(callee, _) => !matches!(
             callee,
             Callee::Builtin(b) if !matches!(b, Builtin::IntOfString | Builtin::FloatOfString)
@@ -1200,8 +1201,34 @@ impl<'a> Fx<'a> {
                     let (pre, v) = self.args(&[(**a).clone(), (**b).clone()], cx);
                     format!("({}({} : {}) {} {})", pre, v[0], n.ml(&a.ty), if *op == BinOp::Eq { "=" } else { "<>" }, v[1])
                 }
+                // The integer operators (DESIGN §3.5): `int64`, wrapping; the ones that can fail
+                // are runtime functions that raise `Ty_error` at the action's location
+                _ => {
+                    let (pre, v) = self.args(&[(**a).clone(), (**b).clone()], cx);
+                    let (x, y) = (&v[0], &v[1]);
+                    let e = match op {
+                        BinOp::Add => format!("Int64.add {} {}", x, y),
+                        BinOp::Sub => format!("Int64.sub {} {}", x, y),
+                        BinOp::Mul => format!("Int64.mul {} {}", x, y),
+                        BinOp::Div => format!("ty_int_div {} {} {}", x, y, cx.loc),
+                        BinOp::Rem => format!("ty_int_rem {} {} {}", x, y, cx.loc),
+                        BinOp::Shl => format!("ty_int_shl {} {} {}", x, y, cx.loc),
+                        BinOp::Shr => format!("ty_int_shr {} {} {}", x, y, cx.loc),
+                        BinOp::BitAnd => format!("Int64.logand {} {}", x, y),
+                        BinOp::BitOr => format!("Int64.logor {} {}", x, y),
+                        BinOp::BitXor => format!("Int64.logxor {} {}", x, y),
+                        BinOp::Lt => format!("Int64.compare {} {} < 0", x, y),
+                        BinOp::Le => format!("Int64.compare {} {} <= 0", x, y),
+                        BinOp::Gt => format!("Int64.compare {} {} > 0", x, y),
+                        BinOp::Ge => format!("Int64.compare {} {} >= 0", x, y),
+                        BinOp::Eq | BinOp::Ne | BinOp::And | BinOp::Or => unreachable!(),
+                    };
+                    format!("({}{})", pre, e)
+                }
             },
             TExprKind::Not(a) => format!("(Stdlib.not {})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::Neg, a) => format!("(Int64.neg {})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::BitNot, a) => format!("(Int64.lognot {})", self.expr(a, cx)),
             TExprKind::Fail(msg) => {
                 let m = self.expr(msg, cx);
                 format!("(Stdlib.raise (Ty_error ({}, {})))", m, cx.loc)
@@ -1246,18 +1273,6 @@ impl<'a> Fx<'a> {
                     Ty::Named(id) => format!("{{ ({} : {}) with loc = {} }}", a[1], n.ty[id.0 as usize], a[0]),
                     _ => unreachable!("`at` takes a variant"),
                 },
-                Builtin::IntAdd => format!("Int64.add {} {}", a[0], a[1]),
-                Builtin::IntSub => format!("Int64.sub {} {}", a[0], a[1]),
-                Builtin::IntMul => format!("Int64.mul {} {}", a[0], a[1]),
-                Builtin::IntDiv => format!("ty_int_div {} {}", a[0], a[1]),
-                Builtin::IntRem => format!("ty_int_rem {} {}", a[0], a[1]),
-                Builtin::IntLt => format!("Int64.compare {} {} < 0", a[0], a[1]),
-                Builtin::IntLe => format!("Int64.compare {} {} <= 0", a[0], a[1]),
-                Builtin::IntAnd => format!("Int64.logand {} {}", a[0], a[1]),
-                Builtin::IntOr => format!("Int64.logor {} {}", a[0], a[1]),
-                Builtin::IntXor => format!("Int64.logxor {} {}", a[0], a[1]),
-                Builtin::IntShl => format!("ty_int_shl {} {}", a[0], a[1]),
-                Builtin::IntShr => format!("ty_int_shr {} {}", a[0], a[1]),
                 Builtin::Chars => format!("ty_chars {}", a[0]),
                 Builtin::CharCode => format!("ty_char_code {}", a[0]),
                 Builtin::CharOf => format!("ty_char_of {}", a[0]),

@@ -117,10 +117,23 @@ let ty_error_of (message : string) (loc : loc) : syntax_error = { loc; message; 
 
 let ty_append a b = List.rev_append (List.rev a) b
 
-let ty_int_div a b = if b = 0L then 0L else Int64.div a b
-let ty_int_rem a b = if b = 0L then 0L else Int64.rem a b
-let ty_int_shl a b = if b >= 0L && b < 64L then Int64.shift_left a (Int64.to_int b) else 0L
-let ty_int_shr a b = if b >= 0L && b < 64L then Int64.shift_right a (Int64.to_int b) else 0L
+(* The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
+   of a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
+   outside 0..63 are errors. *)
+let ty_int_div (a : int64) (b : int64) (loc : loc) : int64 =
+  if b = 0L then raise (Ty_error ("division by zero", loc))
+  else if b = -1L && a = Int64.min_int then raise (Ty_error ("integer overflow in division", loc))
+  else Int64.div a b
+
+let ty_int_rem (a : int64) (b : int64) (loc : loc) : int64 =
+  if b = 0L then raise (Ty_error ("division by zero", loc)) else Int64.rem a b
+
+let ty_shift_count (b : int64) (loc : loc) : int =
+  if b >= 0L && b < 64L then Int64.to_int b
+  else raise (Ty_error ("shift count out of range: " ^ Int64.to_string b, loc))
+
+let ty_int_shl (a : int64) (b : int64) (loc : loc) : int64 = Int64.shift_left a (ty_shift_count b loc)
+let ty_int_shr (a : int64) (b : int64) (loc : loc) : int64 = Int64.shift_right a (ty_shift_count b loc)
 
 let ty_chars (s : string) : string list =
   let n = String.length s in
