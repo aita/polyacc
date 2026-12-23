@@ -592,20 +592,51 @@ ParserIR    = { productions, action[state][term], goto[state][nonterm], starts,
                 items[state] (LR(0) kernel items, for the inspection API in §8 and error messages),
                 error_states }
 Production  = { id, lhs, rhs, action: ActionIR, result_ty, origin (which .polyacc rule it came from) }
-ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
+ActionIR    = the typed action (elab::texpr::TExpr), or lowered to A-normal form (§5.1)
 ```
-
-ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
 
 **The backend IR** (`polyacc::ir::Ir`, docs/IR.md) is this data as public Rust types, for backends added from outside (`polyacc::plugin::Backend`, `polyacc::cli::main_with`): types, terminals, productions with their actions (typed expressions with operators and built-ins by name), lexer DFAs, the tables of every configuration (also packed), syntax error message data and repair tables. `polyacc ir` dumps it (S-expression or JSON). The built-in emitters do not read it yet; it is computed from the same data with the same shared functions, and `examples/backend-plugin` (a Python runtime that interprets it) passes the conformance tests.
 
-The grammar IR (`grammar/mod.rs`) and LR tables (`grammar/lalr.rs`, `grammar/ielr.rs`) are language-neutral. ANF is not yet a separate pass; each emitter lifts statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is planned.
+The grammar IR (`grammar/mod.rs`) and the LR tables (`grammar/lalr.rs`, `grammar/ielr.rs`) are language-neutral.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
 - `#[inline]` is expanded into all combinations. An action slot is `SlotSrc::Rhs(i)` or `SlotSrc::Inline(…)`, the latter being the result of the inlined alternative's action. The inlined `$loc` is computed from the part of the expanded right-hand side it covers.
 - List sugar expands into a left-recursive helper symbol (a reversed linked list) plus a rule that freezes it. This keeps the stack shallow and preserves the persistence of `Env` (§8).
 - **Evaluation order is left to right.** Calls that may fail (`parse_int`, externs) and `error` are always lifted into statements, so every language evaluates them in the same order and reports the same error.
+
+### 5.1 The action IR
+
+The aim is one lowering of actions, functions, guards and handlers for all targets. **State:** `lower` makes the action IR, `ir::verify` checks it, the interpreter runs it, and `emit` has what backends share to print it. The eight backends still print the typed actions themselves; they move one at a time, C and OCaml first since they are the extremes (statements only, and expressions with an unspecified order of evaluation). Then `Ir` gets the new form (version 4), and `elab/tail.rs`, the expressions of version 3 and the backends' own namers go.
+
+`ir::code` is in A-normal form: every operation takes variables and literals and gives its value a name, so the order of evaluation is the order of the statements, and nothing is left for a backend to decide.
+
+- A **block** is a list of statements and an end. Statements: `Let` (the value of an operation), `Do` (an operation of type `()`), `Unpack` (take a value apart by a pattern that always matches), `Join` (run a branch, whose `Yield`s give values to variables, and go on), `Report`, `SetState`. Ends: `Yield`, `Again` (assign parameters and start the function again, for self tail calls), `Fail`, `If`, `Match`.
+- **Failing** is explicit: only `Checked` operations (division, shifts, `parse_*`), externs, calls of functions that fail, and `Fail` stop an action. Where `int` has 63 bits (OCaml), `Arith` and `Wide` literals can fail too. All of these carry the location of the error. Operands never fail.
+- **Patterns** stay nested. `p | q` is one arm with alternatives, unless the arm has a guard and the alternatives overlap: then a guard that fails for one must be tried for the other, so they are arms of their own. The last arm has no guard and needs no test. There are no decision trees: in the C grammar one switch on the head decides 182 of 217 matches.
+- **Units**: no variable has type `()`, except parameters; functions and joins of type `()` yield nothing.
+- `&&`, `||`, record updates, effects and handlers are lowered to simpler things. A clause of a handler is a function that returns the result, the new state or the pair, whichever changes (`Gives`). An inlined rule's action is part of the action around it. Productions with equal actions share a function; one that only passes a symbol's value on has none (`ProdAction::Pick`).
+- `Flags` say what a function does, itself or in what it calls: fail, report, read and write states, use locations and externs, allocate, recurse.
+
+`ir::verify` checks scopes, types, tail positions, that matches are exhaustive, that there are no useless forms (a variable without a use, a join without a branch), and that the flags are right. It runs on every lowering in debug builds and tests. The lowering does not inline functions or move code. It drops what is not used and cannot fail; whether arithmetic that is not used should still overflow with OCaml's 63-bit `int` is open (the interpreter and the present backends are not affected).
+
+`polyacc ir --code` prints the IR:
+
+```text
+// production 1
+action a0 "expr -> expr \"/\" NUM"(a: int = rhs 0, b: int = rhs 2) -> int   fails, loc
+  t = div a, b
+  yield t
+```
+
+**`emit`**, for backends:
+
+- `nest` turns the IR back into expressions. An operation without an effect whose value is used once may be printed at its use, wherever that is. One with an effect only goes into a later statement of its block, and only if what is evaluated in between, in the target's order, has no effect. A `NestPolicy` says how many effects an expression may have (none: C, C++; one: OCaml; from left to right: the others), which operations take statements, whether `c ? a : b` exists, and how deep expressions may get.
+- `matching` splits a match into a switch on one value and the tests that are left, or into a chain of tests, with the parts of values that several arms test, to be named once.
+- `moves` orders the assignments of an `Again`, with temporaries where they form a cycle.
+- `names` claims all public names in one fixed order; a `Style` per target (`backend/<target>/style.rs`) says how they are spelled and what is reserved.
+- `header` has the first lines of a generated file (not used yet).
+- `ir::facts` has what backends ask about types: which are used, which the host sees, which hold strings or nodes, which contain themselves by value.
 
 ## 6. Mapping to target languages
 
@@ -1112,7 +1143,7 @@ polyacc run spec.polyacc input --trace
 - `--cst` prints the concrete syntax tree in place of the value: `(expr 4 (expr 1 (NUM "1")) "+" (expr 1 (NUM "2")))` is the fourth alternative of `expr`, whose children are those of its symbols. A token that is its own text is a string, any other `(NUM "1")`; what `list`, `option` and the like read is a list in brackets, separators included; `#[inline]` rules have nodes of their own, while a group or a standard rule has none: what it reads is where it is written. What recovery skips is `(error "text")`, what a repair inserts `(missing expr)` or a token without text. With `--json`: `{"rule": "expr", "alternative": 4, "children": [...], "loc": ...}`, `{"kind": "NUM", "text": "1", "loc": ...}`, `{"missing": "expr", "loc": ...}` and arrays; `--no-locs` leaves out all the locations. In a GLR parse it is the tree of the reading that wins. The actions still run, since they may reject the input.
 - `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, the guards evaluated and the handlers' states when they change (§3.8), then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. After the parse, the start rule's `#[check]` runs as without `--trace`, and its errors are printed. The checkpoint API recovers with the `error` symbol only, so a traced parse makes no repairs (`#[repair]`, §7.3) and its recovery can differ from the untraced one. GLR parsers have no checkpoint API, so they cannot be traced.
 - **JSON.** `--json` prints the value — the AST — as JSON in place of the S-expression, for tools that consume the tree; errors are still reported on standard error, and the exit code is as without it. `()` and `None` are `null` and `Some(x)` is `x` (`{"some": null}` for `Some(None)`); lists and tuples are arrays and records objects of their fields; an enum value is its constructor's name as a string, any other constructor `{"ctor": "Add", "args": [...], "loc": ...}`, or with named fields `{"ctor": "Binop", "fields": {...}, "loc": ...}`; a location is `{"start": {"line", "col", "offset"}, "end": {...}}`, with 1-based lines and columns and 0-based byte offsets. `--no-locs` leaves out the constructors' locations; `--width`, `--indent` and `--compact` lay it out as the S-expression (an array or object stays on one line if it fits). Infinite and NaN floats, which JSON lacks, are the strings `"inf"`, `"-inf"` and `"nan"`. With `--tokens`, `--json` prints the tokens as an array of objects `{"kind", "text", "value", "loc"}` (always objects, laid out by the same rules): `kind` is the token's display name (`NUM`, `"+"`, `end of input`), `value` is present for tokens that carry one, and an ERROR token's value is its error, `{"loc", "message", "expected", "found"}`. `--json` cannot be combined with `--trace`.
-- **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that evaluates the checked action (`TExpr`) over dynamic values (`interp::Val`). Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
+- **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that runs the lowered action (§5.1) over dynamic values (`interp::Val`). `interp/machine.rs` does that: it has the variables of a function in registers, and a stack of its own for calls and joins, so the recursion of Pact functions takes no stack of the host. Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
 - **Externs** cannot run, since they are written in the target languages: calling one is an action error. A host embedding the interpreter as a library (`polyacc::interp::Interp`) can implement them with `set_extern`, as the conformance tests do.
 - **Conformance.** The cross-language tests run every case with the interpreter as one more implementation and compare its output with the generated parsers' (§10).
 
@@ -1461,7 +1492,7 @@ polyacc/
       expr.rs             bidirectional type checking of actions and function bodies
       funs.rs             `fn` declarations and the structural recursion check
       effects.rs          effects, handlers and guards of terminals (§3.8)
-      texpr.rs            typed actions (input to the Core IR)
+      texpr.rs            typed actions (input to the lowering)
       tail.rs             self tail calls: function bodies as loops
       exhaust.rs          exhaustiveness and redundancy checking
       checks_tests.rs     tests of inference, exhaustiveness and structural recursion against their definitions
@@ -1485,6 +1516,7 @@ polyacc/
     backend/
       mod.rs              naming shared by all languages (TokenKind names, ...)
       layout.rs           the table layout of C, C++, Rust, Go and `polyacc run` (§6.7)
+      <target>/style.rs   how the target spells public names (`emit::names`)
       python/mod.rs       Python emitter
       python/runtime.py   Python runtime (embedded in the output)
       go/mod.rs           Go emitter
@@ -1504,8 +1536,12 @@ polyacc/
       cpp/runtime.hpp, runtime_api.hpp, runtime.cpp
                           C++ runtime (embedded in the output, in the grammar's namespace)
     interp/
-      mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
+      mod.rs              `polyacc run`: S-expressions, tracing, externs, levels (§6.9)
       cst.rs              concrete syntax trees, `--cst`
+      machine.rs          runs the lowered actions
+      map.rs              persistent maps
+      oracle.rs           an evaluator of the typed actions, for tests of the lowering
+      nested.rs           runs functions as `emit` says to print them, for tests
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
       rt/fx.rs            parsing with effects and guarded terminals
     generate.rs           `polyacc generate`: random valid inputs from the grammar (§10)
@@ -1513,7 +1549,16 @@ polyacc/
       doc.rs              Wadler-style document algebra and renderer (aligns trailing comments)
       comments.rs         the comments of a spec, between its tokens
       printer.rs          the formatter: AST (with the source's spellings, parentheses and comments) to a document (§3.10)
-    ir/mod.rs, ir/tree.rs the backend IR (§5, docs/IR.md) and its S-expression / JSON dumps
+    lower/
+      mod.rs              typed actions → action IR (§5.1)
+      clean.rs, flags.rs  removes what is not used; what functions do
+      random.rs           random specs, for tests
+    ir/
+      mod.rs, tree.rs     the backend IR (§5, docs/IR.md) and its S-expression / JSON dumps
+      code.rs, text.rs, verify.rs
+                          the action IR, its text form and its invariants (§5.1)
+      facts.rs            facts about types, for backends
+    emit/                 what backends share to print the action IR: nest, matching, moves, names (§5.1)
     imports.rs            `import`: finding, reading and joining the files (§3.1)
     files.rs              writing files (temporary file and rename) and private temporary directories
     plugin.rs             the Backend trait for external backends; `build -t <added target>`
@@ -1567,6 +1612,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - **Parse tables** (`src/grammar/table_tests.rs`): textbook grammars by accepted words, parse trees and conflicts, and 12,000 random small grammars whose moves are compared with a plain canonical LR(1) construction in the test, and whose language, when there are no conflicts, is compared with the grammar's by enumeration. Nothing there depends on the states, so the tests hold for a stronger construction too; the constant `LR1` says which strength they demand.
 - **Checks of Pact** (`src/elab/checks_tests.rs`): exhaustiveness against the enumeration of all small values, structural recursion against the definition in §3.5, on random programs, and unification against all small ground solutions.
 - **Proofs about Pact** (`proofs/`, Lean 4; `proofs/README.md` says what is proved and what is not): for a model of Pact, the exhaustiveness check is exact, well-typed programs are never stuck, structural recursion terminates, expanding or-patterns changes nothing, functions depend on their arguments alone, and the integer operators do what §3.5 says. `tests/lean.rs` checks the proofs and compares the model with polyacc on the specs of the repository and on random programs: what the checks accept and report, and the values, errors, reports and states that code comes to in the interpreter. It needs `lake`, of the version in `proofs/lean-toolchain`.
+- **The lowering** (§5.1): every spec of the repository lowers to code that verifies. Random specs (`src/lower/random.rs`) that use all of Pact, whose externs record their calls, and every case of `tests/cross` run through the interpreter and through an evaluator of the typed actions (`src/interp/oracle.rs`), which must agree in values, errors, reports, states and the order of the calls. The same specs run as `emit` would print them, for nine policies like those of the backends (`src/interp/nested.rs`), where a target without an order of operands evaluates the last one first. `POLYACC_SEEDS=1..2000` runs other seeds. `emit::names` gives the names that the backends have now for every spec, and for one made of names that are taken.
 - **Tools.** A test that needs a missing tool is skipped, and says so once per test program on standard error, past the capture of the test harness; the last program, `tests/zz_tools.rs`, lists everything that was skipped. `POLYACC_REQUIRE=all` makes missing tools failures, as does a list such as `POLYACC_REQUIRE=python,cython,go` for those: `python`, `cython`, `mypy`, `go`, `rust`, `c`, `c-sanitizers`, `cpp`, `cpp-sanitizers`, `ocaml`, `ts`, `java`, `lean`. `CXX` selects the C++ compiler.
 - **Time.** All programs the tests run share 4 places (fewer with fewer CPUs), and a large C++ parser with the sanitizers takes several, for its memory. Built drivers are kept in `target/tmp/built`, keyed by their files, the commands and the versions of the compilers, so a spec whose generated code did not change is not compiled again (remove the directory to force it). `POLYACC_TIMES=1` prints how long each program took.
 - Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.
