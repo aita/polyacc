@@ -77,8 +77,9 @@ fn main() -> std::process::ExitCode {
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
   `Checked`, `Grammar` and `Variants` directly. `Ir` is computed from the same data, with the
-  same shared functions (`backend::error_info`, `action_comb`, `glr_extra`, `repair_tables`, ...).
-  It contains everything they use, so they can be moved to it one at a time.
+  same shared functions (`backend::error_info`, `glr_extra`, `repair_tables`, ...). It contains
+  everything they use, so they can be moved to it one at a time. They write the tables in a layout
+  that shares rows between configurations (DESIGN.md §6.7), which decodes to the tables here.
 
 ## What the IR contains
 

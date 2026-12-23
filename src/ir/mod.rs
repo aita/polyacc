@@ -2,7 +2,7 @@
 //!
 //! `build` computes it from the checked spec (`Checked`), the expanded grammar (`Grammar`) and the
 //! tables of every configuration (`Variants`), with the same shared computations the built-in
-//! backends use (`backend::error_info`, `action_comb`, `glr_extra`, `repair_tables`, ...), so a
+//! backends use (`backend::error_info`, `glr_extra`, `repair_tables`, ...), so a
 //! backend that reads only `Ir` produces parsers that behave exactly like the built-in ones.
 //!
 //! The types here are the interface of backends added with `polyacc::plugin`; they are versioned

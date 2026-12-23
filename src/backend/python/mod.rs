@@ -3,13 +3,13 @@
 //! Emits a single .py file containing the runtime, AST types, lexer DFA, LR table, semantic actions,
 //! and the public API (`parse_<start>`, `tokenize`, `start_<start>`, `to_sexp`).
 
+use super::layout::{self, Nums, Sections};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, FunInfo, LexTarget};
-use crate::grammar::lalr::Tables;
+use crate::elab::{Checked, Convert, FunInfo};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
@@ -20,9 +20,6 @@ mod cython;
 pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
-
-/// Stands for the string table `_S` in the output until it is complete
-const STRS_MARK: &str = "\u{0}STRS\u{0}\n";
 
 const KEYWORDS: &[&str] = &[
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
@@ -93,9 +90,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
     let mut e = Emitter { c, g, v, n: &names, out: String::new(), strs: Vec::new(), str_index: HashMap::new(), made: Default::default() };
     e.emit_all();
-    let strs = e.strs_definition();
-    let out = e.out.replacen(STRS_MARK, &strs, 1);
-    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: out }
+    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
 }
 
 /// The Cython source of the extension module that a module `generate` writes uses when it is built beside
@@ -372,7 +367,7 @@ struct Emitter<'a> {
     v: &'a Variants,
     n: &'a Names,
     out: String,
-    /// The strings the tables refer to (`_S`). The tables are ints, stored compressed (see `blob`)
+    /// The strings the tables refer to (`_S`). The tables are ints, stored compressed (see `data`)
     strs: Vec<String>,
     str_index: HashMap<String, usize>,
     /// The constructors and records that actions build (keys of `Names::mk`)
@@ -386,16 +381,15 @@ impl<'a> Emitter<'a> {
     }
 
     /// The index of a string in `_S`
-    fn str_id(&mut self, s: &str) -> i64 {
+    fn str_id(&mut self, s: &str) -> usize {
         if let Some(&i) = self.str_index.get(s) {
-            return i as i64;
+            return i;
         }
         self.strs.push(s.to_string());
         self.str_index.insert(s.to_string(), self.strs.len() - 1);
-        (self.strs.len() - 1) as i64
+        self.strs.len() - 1
     }
 
-    /// `_S`, which replaces STRS_MARK
     fn strs_definition(&self) -> String {
         let mut o = String::from("# Strings of the tables below, which refer to them by index\n_S: tuple[str, ...] = (\n");
         for s in &self.strs {
@@ -405,13 +399,12 @@ impl<'a> Emitter<'a> {
         o
     }
 
-    /// A table of ints as `_ints(...)` (base64 of zlib-compressed little-endian int32), indented by `ind`.
-    /// Compact data keeps both the import and a Cython build fast: a literal table is thousands of
-    /// constants to build at import, and as many lines of C.
-    fn blob(data: &[i64], ind: &str) -> String {
-        let bytes: Vec<u8> = data.iter().flat_map(|&x| i32::try_from(x).expect("table entry out of range").to_le_bytes()).collect();
-        let b64 = deflate::base64(&deflate::zlib(&bytes));
-        let mut o = String::from("_ints(\n");
+    /// Tables as a string for `_arrays`, in parentheses, in lines indented by `ind`. Compact data keeps both
+    /// the import and a Cython build fast: a literal table is thousands of constants to build at import,
+    /// and as many lines of C.
+    fn data(tables: &Sections, ind: &str) -> String {
+        let b64 = tables.base64();
+        let mut o = String::from("(\n");
         for chunk in b64.as_bytes().chunks(120) {
             let _ = writeln!(o, "{}    \"{}\"", ind, std::str::from_utf8(chunk).unwrap());
         }
@@ -659,7 +652,7 @@ impl<'a> Emitter<'a> {
         self.line(format!("    i = _BY_CONFIG[{}]", terms.join(" + ")));
         self.line("    t = _TABLES[i]");
         self.line("    if t is None:");
-        self.line("        t = _TABLES[i] = _TABLE_LOADERS[i]()");
+        self.line("        t = _TABLES[i] = _load_config(i)");
         self.line("    return t");
         self.line("");
         self.line("");
@@ -741,100 +734,66 @@ impl<'a> Emitter<'a> {
         let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
         self.line(format!("_REPAIR_NTS: tuple[tuple[int, int], ...] = ({})", tuple_body(&nts)));
         self.line("");
-        let mut ptr = vec![0i64];
-        let mut lhs = Vec::new();
-        let mut rhs = Vec::new();
-        for pr in &g.prods {
-            lhs.push(self.str_id(&g.nonterms[pr.lhs].name));
-            for &x in &pr.rhs {
-                rhs.push(self.str_id(g.sym_name(x)));
-            }
-            ptr.push(rhs.len() as i64);
+        let mut data = Sections::default();
+        data.nums(&Nums::of(g.prods.iter().map(|p| p.rhs.len())));
+        data.nums(&Nums::of(g.prods.iter().map(|p| self.str_id(&g.nonterms[p.lhs].name))));
+        data.nums(&Nums::of(g.prods.iter().flat_map(|p| &p.rhs).map(|&x| self.str_id(g.sym_name(x)))));
+        let l = layout::parse_layout(self.c, g, self.v);
+        let (act, act_rows) = l.act_rows(g);
+        let (goto, goto_rows) = l.goto_rows(g);
+        // The fields of `_Shared`
+        let mut shared = Sections::default();
+        for x in [act.default_ptr, act.defaults, act.ptr, act.columns] {
+            shared.nums(&Nums::of(x));
         }
-        let data: Vec<i64> = ptr.into_iter().chain(lhs).chain(rhs).collect();
-        self.out.push_str(STRS_MARK);
-        self.line(format!("_PROD_SYMS = _load_prod_syms({}, 0, {}, _S)", Self::blob(&data, ""), g.prods.len()));
+        shared.signed(act.codes);
+        shared.nums(&Nums::of(goto.ptr));
+        shared.nums(&Nums::of(goto.columns));
+        shared.signed(goto.codes);
+        l.record_sections(&mut shared, |x| self.str_id(x));
+        self.out.push_str(&self.strs_definition());
+        self.line(format!("_PROD_SYMS = _load_prod_syms({}, _S)", Self::data(&data, "")));
         self.line("");
-        let multi = !self.c.features.is_empty();
-        if !multi {
-            let (rg, t) = &self.v.tables[0];
-            let load = self.parse_tables(rg, t, "");
-            self.line(format!("_TABLES = {}", load));
+        // The tables of each configuration
+        let mut configs = Vec::new();
+        for (i, (s, (_, t))) in l.configs.iter().zip(&self.v.tables).enumerate() {
+            let mut data = Sections::default();
+            for x in [&act_rows[i], &s.act_default, &goto_rows[i], &s.kernel, &s.error] {
+                data.nums(x);
+            }
+            let extra = crate::backend::glr_extra(self.c, t);
+            data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
+            configs.push(data);
+        }
+        let load = |data: &str, shared: &str| format!("_load_tables({}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS)", data, shared);
+        if self.c.features.is_empty() {
+            self.line(format!("_SHARED = _load_shared({})", Self::data(&shared, "")));
+            self.line(format!("_TABLES = {}", load(&Self::data(&configs[0], ""), "_SHARED")));
             self.line("");
         } else {
-            for (i, (rg, t)) in self.v.tables.iter().enumerate() {
-                let load = self.parse_tables(rg, t, "    ");
-                self.line(format!("def _tables_{}() -> _ParseTables:", i));
-                self.line(format!("    return {}", load));
-                self.line("");
-                self.line("");
+            // Loaded when first used
+            self.line(format!("_SHARED_DATA = {}", Self::data(&shared, "")));
+            self.line("_SHARED: _Shared | None = None");
+            self.line("_TABLE_DATA: tuple[str, ...] = (");
+            for data in &configs {
+                self.line(format!("    {},", Self::data(data, "    ")));
             }
-            let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("_tables_{}", i)).collect();
-            self.line(format!("_TABLE_LOADERS: tuple[_abc.Callable[[], _ParseTables], ...] = ({})", tuple_body(&all)));
-            self.line(format!("_TABLES: list[_ParseTables | None] = [None] * {}", all.len()));
+            self.line(")");
+            self.line(format!("_TABLES: list[_ParseTables | None] = [None] * {}", configs.len()));
             let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
             self.line(format!("_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
             self.line("");
             self.line("");
+            self.line("def _load_config(i: int) -> _ParseTables:");
+            self.line("    global _SHARED");
+            self.line("    shared = _SHARED");
+            self.line("    if shared is None:");
+            self.line("        shared = _SHARED = _load_shared(_SHARED_DATA)");
+            self.line(format!("    return {}", load("_TABLE_DATA[i]", "shared")));
+            self.line("");
+            self.line("");
         }
         self.line("");
-    }
-
-    /// The expression that loads the tables of one configuration (see `_load_tables` in the runtime)
-    fn parse_tables(&mut self, g: &Grammar, t: &Tables, ind: &str) -> String {
-        let n = t.states.len();
-        let mut data: Vec<i64> = Vec::new();
-        let sparse = |data: &mut Vec<i64>, rows: Vec<Vec<(usize, i64)>>| {
-            let mut ptr = vec![0i64];
-            for r in &rows {
-                ptr.push(ptr.last().unwrap() + r.len() as i64);
-            }
-            data.extend(ptr);
-            data.extend(rows.iter().flatten().map(|&(k, _)| k as i64));
-            data.extend(rows.iter().flatten().map(|&(_, v)| v));
-        };
-        sparse(&mut data, t.action.iter().map(|row| row.iter().map(|(&k, a)| (k, crate::backend::action_code(a))).collect()).collect());
-        sparse(&mut data, t.goto.iter().map(|row| row.iter().map(|(&k, &s)| (k, s as i64)).collect()).collect());
-        for st in &t.states {
-            let sym = match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => g.sym_name(g.prods[p].rhs[d - 1]),
-                None => "",
-            };
-            data.push(self.str_id(sym));
-        }
-        let mut ptr = vec![0i64];
-        for st in &t.states {
-            ptr.push(ptr.last().unwrap() + st.kernel.len() as i64);
-        }
-        data.extend(ptr);
-        for st in &t.states {
-            for &(p, d) in &st.kernel {
-                data.extend([p as i64, d as i64]);
-            }
-        }
-        let ei = crate::backend::error_info(self.c, g, t);
-        for x in &ei.desc {
-            data.push(self.str_id(x));
-        }
-        data.extend(ei.single.iter().map(|&b| b as i64));
-        for x in &ei.ctx {
-            data.push(self.str_id(x));
-        }
-        data.extend(ei.bracket.iter().copied());
-        for x in &ei.message {
-            data.push(self.str_id(x));
-        }
-        let extra = crate::backend::glr_extra(self.c, t);
-        data.push(extra.len() as i64);
-        for ((s, k), codes) in extra {
-            data.extend([s as i64, k as i64, codes.len() as i64]);
-            data.extend(codes);
-        }
-        format!(
-            "_load_tables(\n{ind}    {},\n{ind}    0,\n{ind}    {},\n{ind}    _S,\n{ind}    _PRODS,\n{ind}    _TERM_NAMES,\n{ind}    _PROD_SYMS,\n{ind}    _PREFER,\n{ind}    _NT_NAMES,\n{ind}    _REPAIR_TERMS,\n{ind}    _REPAIR_NTS,\n{ind})",
-            Self::blob(&data, &format!("{}    ", ind)),
-            n,
-        )
     }
 
     /// Emit the action function for a production and return the expression to put in the table.
@@ -919,54 +878,11 @@ impl<'a> Emitter<'a> {
         if c.lexers.is_empty() {
             return;
         }
-        if !c.tokens_vary {
-            let load = self.lexer_tables(&c.lexers[0], "");
-            self.line(format!("_LEX = {}", load));
-            self.line("");
-            self.line("");
-            return;
-        }
-        // One lexer per distinct set of tokens, chosen by the features like the parse tables, and
-        // loaded when first used
-        for (i, l) in c.lexers.iter().enumerate() {
-            let load = self.lexer_tables(l, "    ");
-            self.line(format!("def _lexer_{}() -> _LexTables:", i));
-            self.line(format!("    return {}", load));
-            self.line("");
-            self.line("");
-        }
-        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("_lexer_{}", i)).collect();
-        self.line(format!("_LEXER_LOADERS: tuple[_abc.Callable[[], _LexTables], ...] = ({})", tuple_body(&all)));
-        self.line(format!("_LEXERS: list[_LexTables | None] = [None] * {}", all.len()));
-        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
-        self.line(format!("_LEX_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
-        self.line("");
-        self.line("");
-        let strides = crate::backend::feature_strides(c);
-        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
-        self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
-        self.line(format!("    i = _LEX_BY_CONFIG[{}]", terms.join(" + ")));
-        self.line("    t = _LEXERS[i]");
-        self.line("    if t is None:");
-        self.line("        t = _LEXERS[i] = _LEXER_LOADERS[i]()");
-        self.line("    return t");
-        self.line("");
-        self.line("");
-    }
-
-    /// The expression that loads a lexer (see `_load_lexer` in the runtime)
-    fn lexer_tables(&mut self, l: &crate::elab::LexerInfo, ind: &str) -> String {
-        let d = &l.dfa;
-        let mut data: Vec<i64> = d.byte_class.iter().map(|&c| c as i64).collect();
-        for row in &d.trans {
-            data.extend(row.iter().map(|t| t.map_or(-1, |t| t as i64)));
-        }
-        data.extend(d.accept.iter().map(|a| match a.map(|p| l.targets[p]) {
-            None => -1,
-            Some(LexTarget::Skip(_)) => -2,
-            Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i64,
-        }));
-        let mut o = format!("_load_lexer(\n{ind}    {},\n{ind}    0,\n{ind}    {},\n{ind}    {},\n{ind}    {{\n", Self::blob(&data, &format!("{}    ", ind)), d.trans.len(), d.num_classes);
+        let l = layout::lex_layout(c);
+        let mut data = Sections::default();
+        l.sections(&mut data);
+        data.nums(&Nums::of(l.starts));
+        let mut convert = String::from("_CONVERT: dict[int, _Converter] = {\n");
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let conv = match tok.convert {
                 None => continue,
@@ -976,10 +892,34 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", Names::field(&self.c.externs[i].name)),
             };
-            let _ = writeln!(o, "{ind}        {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
+            let _ = writeln!(convert, "    {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
         }
-        let _ = write!(o, "{ind}    }},\n{ind})");
-        o
+        convert.push_str("}\n");
+        self.out.push_str(&convert);
+        if !c.tokens_vary {
+            self.line(format!("_LEX = _load_lexers({}, _CONVERT)[0]", Self::data(&data, "")));
+            self.line("");
+            self.line("");
+            return;
+        }
+        // One lexer per distinct set of tokens, chosen by the features like the parse tables, and
+        // loaded when first used
+        self.line(format!("_LEXER_DATA = {}", Self::data(&data, "")));
+        self.line("_LEXERS: tuple[_LexTables, ...] | None = None");
+        let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+        self.line(format!("_LEX_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
+        self.line("");
+        self.line("");
+        let strides = crate::backend::feature_strides(c);
+        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
+        self.line("    global _LEXERS");
+        self.line("    lexers = _LEXERS");
+        self.line("    if lexers is None:");
+        self.line("        lexers = _LEXERS = _load_lexers(_LEXER_DATA, _CONVERT)");
+        self.line(format!("    return lexers[_LEX_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line("");
+        self.line("");
     }
 
     fn sexp(&mut self) {

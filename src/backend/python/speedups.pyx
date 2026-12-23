@@ -952,29 +952,88 @@ cdef int* ints(Py_ssize_t n, int x) except NULL:
     return p
 
 
+cdef int* numbers(object a) except NULL:
+    """The numbers of a table of the module (an array of 8, 16 or 32 bits, signed or not)."""
+    cdef Py_ssize_t i, n = len(a)
+    cdef int* p = ints(n, 0)
+    cdef bytes raw = a.tobytes()
+    cdef const char* b = raw
+    cdef str kind = a.typecode
+    if kind == "B":
+        for i in range(n):
+            p[i] = (<const unsigned char*>b)[i]
+    elif kind == "H":
+        for i in range(n):
+            p[i] = (<const unsigned short*>b)[i]
+    elif kind == "b":
+        for i in range(n):
+            p[i] = (<const signed char*>b)[i]
+    elif kind == "h":
+        for i in range(n):
+            p[i] = (<const short*>b)[i]
+    else:
+        for i in range(n):
+            p[i] = (<const int*>b)[i]
+    return p
+
+
 cdef class LexData:
     """A lexer table as compiled code reads it: transitions by (state << 8) | byte, with the byte
-    classes folded in; the accept code of each state; the converter of each terminal (or None)."""
+    classes folded in (-1: none); the accept code of each state (0: none, 1: skip); the start state; the
+    converter of each terminal (or None)."""
 
     cdef int* trans
     cdef int* accept
     cdef tuple convs
+    cdef int start
 
     def __init__(self, t):
-        cdef Py_ssize_t nc = t.num_classes, states = len(t.accept), s, b
+        cdef Py_ssize_t states = len(t.accept), nc = len(t.trans) // states, s, b
         cdef const unsigned char* bc = t.byte_class
-        cdef object src = t.trans
-        self.trans = ints(states * 256, -1)
-        self.accept = ints(states, -1)
+        cdef int* src = numbers(t.trans)
+        cdef int to
+        try:
+            self.trans = ints(states * 256, -1)
+            for s in range(states):
+                for b in range(256):
+                    to = src[s * nc + bc[b]]
+                    if to:
+                        self.trans[(s << 8) | b] = to
+        finally:
+            PyMem_Free(src)
+        self.accept = ints(states, 0)
         for s in range(states):
             self.accept[s] = t.accept[s]
-            for b in range(256):
-                self.trans[(s << 8) | b] = src[s * nc + bc[b]]
+        self.start = t.start
         self.convs = tuple([t.convert.get(k) for k in range(max(max(t.accept), max(t.convert, default=0), 0) + 1)])
 
     def __dealloc__(self):
         PyMem_Free(self.trans)
         PyMem_Free(self.accept)
+
+
+cdef int expand(int* out, Py_ssize_t width, row, ptr, cols, codes, default) except -1:
+    """Write the entries of row number row[s] into row s of the dense table out: the codes, or without
+    them the reduction default[s]."""
+    cdef int* r = NULL
+    cdef int* p = NULL
+    cdef int* c = NULL
+    cdef int* x = NULL
+    cdef Py_ssize_t s, i
+    try:
+        r = numbers(row)
+        p = numbers(ptr)
+        c = numbers(cols)
+        x = numbers(codes if default is None else default)
+        for s in range(len(row)):
+            for i in range(p[r[s]], p[r[s] + 1]):
+                out[s * width + c[i]] = x[i] if default is None else -x[s] - 2
+    finally:
+        PyMem_Free(r)
+        PyMem_Free(p)
+        PyMem_Free(c)
+        PyMem_Free(x)
+    return 0
 
 
 cdef class ParseData:
@@ -985,17 +1044,15 @@ cdef class ParseData:
     cdef Py_ssize_t nterms, nnts
 
     def __init__(self, tables):
-        cdef Py_ssize_t s, key, n = len(tables.action)
-        cdef int code
+        cdef Py_ssize_t n = len(tables.act_row)
+        sh = tables.shared
         self.nterms = len(tables.term_names)
-        self.nnts = 1 + max([max(row, default=-1) for row in tables.goto] + [max([p[0] for p in tables.prods], default=-1)])
+        self.nnts = len(tables.nt_names)
         self.action = ints(n * self.nterms, NO_ACTION)
         self.goto = ints(n * self.nnts, -1)
-        for s in range(n):
-            for key, code in tables.action[s].items():
-                self.action[s * self.nterms + key] = code
-            for key, code in tables.goto[s].items():
-                self.goto[s * self.nnts + key] = code
+        expand(self.action, self.nterms, tables.act_row, sh.act_ptr, sh.act_cols, sh.act_codes, None)
+        expand(self.action, self.nterms, tables.act_row, sh.act_default_ptr, sh.act_defaults, None, tables.act_default)
+        expand(self.goto, self.nnts, tables.goto_row, sh.goto_ptr, sh.goto_cols, sh.goto_codes, None)
 
     def __dealloc__(self):
         PyMem_Free(self.action)
@@ -1429,17 +1486,17 @@ cdef class Lexer:
                 self.end = start
                 self.done = True
                 return 0
-            state = 0
+            state = self.d.start
             i = start
             last_len = -1
-            last_acc = -1
+            last_acc = 0
             while i < n:
                 state = trans[(state << 8) | p[i]]
                 if state < 0:
                     break
                 i += 1
                 a = accept[state]
-                if a != -1:
+                if a:
                     last_len = i - start
                     last_acc = a
             if last_len < 0:
@@ -1452,7 +1509,7 @@ cdef class Lexer:
                 self.value = SyntaxErrorInfo(self.loc(), f"unexpected character {py_repr(ch)}", FrozenList(), py_repr(ch))
                 self.end = start + w
                 return 1
-            if last_acc < 0:
+            if last_acc == 1:
                 self.move(start + last_len)
                 continue
             self.first = self.here()
