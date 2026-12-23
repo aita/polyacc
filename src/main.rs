@@ -46,7 +46,7 @@ usage:
                  [--check]                 Write nothing; list the files that would change and
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
-  polyacc build  <spec.polyacc> --target python|go|rust|c|ocaml|ts [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go|rust|c|ocaml|ts|java [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
                  [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
@@ -353,7 +353,7 @@ fn cli() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "ocaml" | "ml" | "ts" | "typescript")) => {
+                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "ocaml" | "ml" | "ts" | "typescript" | "java")) => {
                     type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::Variants) -> Vec<polyacc::backend::OutputFile>;
                     let (problems, f): (Vec<String>, Gen) = match tgt {
                         "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
@@ -361,6 +361,7 @@ fn cli() -> ExitCode {
                         "c" => (polyacc::backend::c::unsupported(&checked, &g), polyacc::backend::c::generate),
                         "ocaml" | "ml" => (polyacc::backend::ocaml::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ocaml::generate(c, g, t)]),
                         "ts" | "typescript" => (polyacc::backend::ts::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ts::generate(c, g, t)]),
+                        "java" => (polyacc::backend::java::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::java::generate(c, g, t)]),
                         _ => (polyacc::backend::python::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::python::generate(c, g, t)]),
                     };
                     if !problems.is_empty() {
@@ -396,7 +397,7 @@ fn cli() -> ExitCode {
                     }
                     for f in files {
                         let path = std::path::Path::new(&out_dir).join(&f.path);
-                        if let Err(e) = std::fs::create_dir_all(&out_dir).and_then(|_| std::fs::write(&path, f.contents)) {
+                        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| std::fs::write(&path, f.contents)) {
                             eprintln!("error: cannot write {}: {}", path.display(), e);
                             return ExitCode::from(2);
                         }
@@ -411,7 +412,7 @@ fn cli() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, ocaml, ts)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, ocaml, ts, java)", other);
                     ExitCode::from(2)
                 }
                 None => {

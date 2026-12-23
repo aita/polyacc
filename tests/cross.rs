@@ -530,6 +530,160 @@ fn ts_features(f: &str) -> String {
     format!("{{ {} }}", parts.join(", "))
 }
 
+const JAVA_DRIVER: &str = r##"import PKG.CLASS;
+import PKG.CLASS.*;
+
+import java.io.BufferedOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Main {
+EXTERNS
+
+FEATS
+
+    static PrintStream out;
+
+    static void emit(String start, String src) {
+FEATSETUP
+        List<String> lines = new ArrayList<>();
+        boolean accepted;
+        Object value;
+        List<SyntaxError> errs;
+        List<Report> diags;
+        String strict;
+        switch (start) {
+CASES
+            default -> throw new RuntimeException("unknown start " + start);
+        }
+        if (accepted) {
+            lines.add("accepted");
+            lines.add("value " + CLASS.toSexp(value));
+        } else {
+            lines.add("rejected");
+        }
+        for (SyntaxError e : errs) {
+            lines.add("error " + CLASS.toSexp(e));
+        }
+        for (Report d : diags) {
+            String ds = d.diagnostic().map(CLASS::toSexp).orElse("-");
+            lines.add("report " + d.level() + " " + d.loc().start() + " " + ds + " " + d.message());
+        }
+        lines.add(strict);
+        StringBuilder toks = new StringBuilder("tokens");
+        for (Token t : CLASS.tokenize(src TXARG)) {
+            toks.append(' ').append(t.kind()).append(':').append(t.loc());
+        }
+        lines.add(toks.toString());
+        out.println(String.join("\n", lines));
+    }
+
+    /** Parse one JSON line of the form ["start", "input"]. */
+    static String[] jsonPair(String line) {
+        List<String> parts = new ArrayList<>();
+        int i = 0;
+        while (i < line.length()) {
+            if (line.charAt(i++) != '"') {
+                continue;
+            }
+            StringBuilder b = new StringBuilder();
+            while (true) {
+                char c = line.charAt(i++);
+                if (c == '"') {
+                    break;
+                }
+                if (c != '\\') {
+                    b.append(c);
+                    continue;
+                }
+                char d = line.charAt(i++);
+                switch (d) {
+                    case 'n' -> b.append('\n');
+                    case 't' -> b.append('\t');
+                    case 'r' -> b.append('\r');
+                    case 'u' -> {
+                        b.append((char) Integer.parseInt(line.substring(i, i + 4), 16));
+                        i += 4;
+                    }
+                    default -> b.append(d);
+                }
+            }
+            parts.add(b.toString());
+        }
+        return parts.toArray(new String[0]);
+    }
+
+    public static void main(String[] args) throws Exception {
+        out = new PrintStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16), false, StandardCharsets.UTF_8);
+        int i = 0;
+        for (String line : Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8)) {
+            String[] c = jsonPair(line);
+            out.println("# " + i++);
+            emit(c[0], c[1]);
+        }
+        out.flush();
+    }
+}
+"##;
+
+/// The members of the Java driver class for the specs that have externs: the externs as `X`
+fn java_externs(name: &str) -> &'static str {
+    match name {
+        "feat" => {
+            r#"
+    static final Externs X = new Externs() {
+        public long hex(String a0) {
+            return Long.parseLong(a0.substring(2), 16);
+        }
+
+        public V mk(String a0, long a1) {
+            return new V.P(new V.S(a0), new V.I(a1));
+        }
+    };
+"#
+        }
+        "strs" => {
+            r#"
+    static final Externs X = a0 -> {
+        StringBuilder b = new StringBuilder();
+        for (int i = 1; i < a0.length() - 1; i++) {
+            char c = a0.charAt(i);
+            if (c != '\\') {
+                b.append(c);
+                continue;
+            }
+            switch (a0.charAt(++i)) {
+                case 'n' -> b.append('\n');
+                case 't' -> b.append('\t');
+                case 'r' -> b.append('\r');
+                case '"', '\\' -> b.append(a0.charAt(i));
+                default -> throw new ActionError("invalid escape sequence");
+            }
+        }
+        return b.toString();
+    };
+"#
+        }
+        _ => "",
+    }
+}
+
+/// A Java `Features` value from the settings of a Rust one (`std=c17`, `gnu=true`)
+fn java_features(f: &str) -> String {
+    let mut out = "new Features()".to_string();
+    for s in rust_features(f) {
+        let (k, v) = s.split_once('=').unwrap();
+        let _ = write!(out, ".with({:?}, {:?})", k, v);
+    }
+    out
+}
+
 /// Compare another language's output with Python's.
 fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
     if py_out == other {
@@ -1002,6 +1156,62 @@ fn run_spec(spec: &Spec) {
         eprintln!("node or tsc not found; skipping TypeScript");
     }
 
+    // Java
+    if has("javac", "-version") && has("java", "-version") {
+        let jf = gen("java").pop().unwrap();
+        let jdir = dir.join("java");
+        let (pkg, file) = jf.path.split_once('/').unwrap();
+        let class = file.trim_end_matches(".java");
+        std::fs::create_dir_all(jdir.join(pkg)).unwrap();
+        std::fs::write(jdir.join(&jf.path), &jf.contents).unwrap();
+        let java_x = java_externs(&name);
+        let has_ext = !java_x.is_empty();
+        let xarg = if has_ext { ", X" } else { "" };
+        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", null" } else { "" });
+        let mut cases_java = String::new();
+        for (rule, _) in spec.starts {
+            let base = polyacc::backend::camel_case(rule);
+            let _ = writeln!(cases_java, "            case {:?} -> {{", rule);
+            let _ = writeln!(cases_java, "                var r = CLASS.tryParse{}(src{});", base, fxarg);
+            let _ = writeln!(cases_java, "                accepted = r.accepted();");
+            let _ = writeln!(cases_java, "                value = r.value().orElse(null);");
+            let _ = writeln!(cases_java, "                errs = r.errors();");
+            let _ = writeln!(cases_java, "                diags = r.diagnostics();");
+            let _ = writeln!(cases_java, "                String s;");
+            let _ = writeln!(cases_java, "                try {{");
+            let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}));", base, fxarg);
+            let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
+            let _ = writeln!(cases_java, "                    s = \"strict error \" + e.getMessage();");
+            let _ = writeln!(cases_java, "                }}");
+            let _ = writeln!(cases_java, "                strict = s;");
+            let _ = writeln!(cases_java, "            }}");
+        }
+        let (fdecl, fsetup) = if multi {
+            (
+                format!("    static final Features[] FEATURES = {{{}}};", spec.features.iter().map(|f| java_features(f[2])).collect::<Vec<_>>().join(", ")),
+                "        int at = start.indexOf('@');\n        Features F = FEATURES[Integer.parseInt(start.substring(at + 1))];\n        start = start.substring(0, at);".to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+        let driver = JAVA_DRIVER
+            .replace("FEATSETUP", &fsetup)
+            .replace("FEATS", &fdecl)
+            .replace("EXTERNS", java_x)
+            .replace("CASES\n", &cases_java)
+            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
+            .replace("PKG", pkg)
+            .replace("CLASS", class);
+        std::fs::write(jdir.join("Main.java"), driver).unwrap();
+        let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", "Main.java", &jf.path]).current_dir(&jdir).output().unwrap();
+        assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+        let r = Command::new("java").args(["-cp", "classes", "Main", "../inputs.jsonl"]).current_dir(&jdir).output().unwrap();
+        assert!(r.status.success(), "java driver failed:\n{}", java_stderr(&r.stderr));
+        compare(&name, "Java", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+    } else {
+        eprintln!("javac or java not found; skipping Java");
+    }
+
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
     eprintln!("{}: {} cases agree", name, n);
@@ -1056,6 +1266,12 @@ fn cross_dialects() {
         ],
     });
 }
+
+/// The JVM's standard error without the line it prints when JAVA_TOOL_OPTIONS is set.
+fn java_stderr(err: &[u8]) -> String {
+    String::from_utf8_lossy(err).lines().filter(|l| !l.starts_with("Picked up ")).collect::<Vec<_>>().join("\n")
+}
+
 
 fn available() -> bool {
     if !has("python3", "--version") || !has("go", "version") {
@@ -1770,6 +1986,29 @@ fn cross_pact_glr() {
     });
 }
 
+/// Java-specific API tests (tests/java/CalcApi.java) against the generated calc parser.
+#[test]
+fn java_calc_api() {
+    if !has("javac", "-version") || !has("java", "-version") {
+        eprintln!("javac or java not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-java-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("calc")).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let jf = polyacc::compile_java("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
+    std::fs::copy(root.join("tests/java/CalcApi.java"), dir.join("CalcApi.java")).unwrap();
+    let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "CalcApi.java", &jf.path]).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+    let r = Command::new("java").args(["-cp", "classes", "CalcApi"]).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "Java API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+
 /// `check_<rule>` (`Check<Rule>`, `<prefix>check_<rule>`, ...): a start rule's `#[check]` function
 /// on a value, with the declared levels and with others (`Levels`, set by code and by name), the
 /// table of the diagnostics, and a strict parse with those levels, in every language
@@ -2032,6 +2271,55 @@ try {{
         std::fs::write(tdir.join("api.ts"), driver).unwrap();
         tsc(&tdir, &["api.ts", "node.d.ts"]);
         assert_eq!(run(Command::new("node").args(["--experimental-strip-types", "--no-warnings", "api.ts"]).current_dir(&tdir), "node"), expected, "TypeScript");
+    }
+    if has("javac", "-version") && has("java", "-version") {
+        let jf = polyacc::compile_java(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::create_dir_all(dir.join("java/funs")).unwrap();
+        std::fs::write(dir.join("java").join(&jf.path), &jf.contents).unwrap();
+        let driver = format!(
+            r#"import funs.Funs;
+import funs.Funs.*;
+import java.util.List;
+
+public class Api {{
+    static void show(List<Report> rs) {{
+        for (Report r : rs) {{
+            String code = "-", name = "-";
+            if (r.diagnostic().isPresent()) {{
+                DiagnosticInfo info = Funs.diagnosticInfo(r.diagnostic().get());
+                name = info.name();
+                if (!info.code().isEmpty()) {{
+                    code = info.code();
+                }}
+            }}
+            System.out.println(r.level() + " " + r.loc().start() + " " + code + " " + name + " " + r.message());
+        }}
+    }}
+
+    public static void main(String[] args) {{
+        String input = {:?};
+        List<Out> v = Funs.tryParseProg(input).value().get();
+        show(Funs.checkProg(v));
+        Levels lv = new Levels();
+        if (!lv.set("FN01", Level.WARNING) || !lv.set("lucky", Level.NONE) || !lv.set("zero", Level.ERROR) || lv.set("FN09", Level.NONE) || Funs.DIAGNOSTICS.size() != 3) {{
+            throw new AssertionError("Levels.set");
+        }}
+        show(Funs.checkProg(v, lv));
+        try {{
+            Funs.parseProg(input, lv);
+        }} catch (ParseError e) {{
+            System.out.println("strict " + e.getMessage());
+        }}
+    }}
+}}
+"#,
+            input
+        );
+        std::fs::write(dir.join("java/Api.java"), driver).unwrap();
+        let jdir = dir.join("java");
+        let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "Api.java", &jf.path]).current_dir(&jdir).output().unwrap();
+        assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+        assert_eq!(run(Command::new("java").args(["-cp", "classes", "Api"]).current_dir(&jdir), "java"), expected, "Java");
     }
     // The interpreter, as `polyacc run` uses it
     {
