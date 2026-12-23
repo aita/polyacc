@@ -33,6 +33,105 @@ _T = _t.TypeVar("_T")
 _U = _t.TypeVar("_U")
 
 
+_K = _t.TypeVar("_K")
+_V = _t.TypeVar("_V")
+_MISSING: _t.Any = object()
+
+
+class Map(_t.Generic[_K, _V]):
+    """Persistent map (``Map<K, V>`` in the spec): ``set`` and ``remove`` return a new map and
+    leave this one unchanged.
+
+    The versions of a map share one dict: the newest holds it, and each older one holds the change
+    that turns it back into that version. Using an older version moves the dict back to it
+    ("rerooting"), so the usual use, where only the newest version is used, costs a dict operation.
+    Iteration is in key order.
+    """
+
+    __slots__ = ("_d",)
+
+    def __init__(self) -> None:
+        self._d: _t.Any = {}
+
+    def _root(self) -> dict[_K, _V]:
+        d = self._d
+        if type(d) is dict:
+            return d
+        path = []
+        m = self
+        while type(m._d) is not dict:
+            path.append(m)
+            m = m._d[2]
+        d = m._d
+        for v in reversed(path):
+            k, old, nxt = v._d
+            cur = d.get(k, _MISSING)
+            if old is _MISSING:
+                del d[k]
+            else:
+                d[k] = old
+            nxt._d = (k, cur, v)
+            v._d = d
+        return d
+
+    def get(self, k: _K) -> _V | None:
+        """The value of k, or None."""
+        return self._root().get(k)
+
+    def _with(self, k: _K, v: _t.Any) -> "Map[_K, _V]":
+        d = self._root()
+        old = d.get(k, _MISSING)
+        if old is v:
+            return self
+        if v is _MISSING:
+            del d[k]
+        else:
+            d[k] = v
+        new: Map[_K, _V] = _onew(Map)
+        new._d = d
+        self._d = (k, old, new)
+        return new
+
+    def set(self, k: _K, v: _V) -> "Map[_K, _V]":
+        """This map with k bound to v."""
+        return self._with(k, v)
+
+    def remove(self, k: _K) -> "Map[_K, _V]":
+        """This map without k."""
+        return self._with(k, _MISSING) if k in self._root() else self
+
+    def __len__(self) -> int:
+        return len(self._root())
+
+    def __contains__(self, k: object) -> bool:
+        return k in self._root()
+
+    def items(self) -> list[tuple[_K, _V]]:
+        """The entries, in key order."""
+        return sorted(self._root().items(), key=lambda kv: _map_key_order(kv[0]))
+
+    def __iter__(self) -> _abc.Iterator[_K]:
+        return iter([k for k, _ in self.items()])
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Map):
+            return self is other or dict(self._root()) == other._root()
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self._root().items()))
+
+    def __repr__(self) -> str:
+        return "Map({" + ", ".join(f"{k!r}: {v!r}" for k, v in self.items()) + "})"
+
+
+def _map_key_order(k: _t.Any) -> _t.Any:
+    """Keys in order: numbers and strings as Python orders them, enum members in declaration order."""
+    if isinstance(k, _enum.Enum):
+        return list(type(k)).index(k)
+    return k
+
+
 class FrozenList(_abc.Sequence[_T]):
     """Immutable list.
 
@@ -1731,6 +1830,9 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
         return "[" + " ".join(_sexp(x, d[1], info) for x in v) + "]"
     if tag == "O":
         return "None" if v is None else f"(Some {_sexp(v, d[1], info)})"
+    if tag == "M":
+        assert isinstance(v, Map)
+        return "(" + " ".join(["Map"] + [f"({_sexp(k, d[1], info)} {_sexp(x, d[2], info)})" for k, x in v.items()]) + ")"
     if tag == "T":
         assert isinstance(v, tuple)
         return "#(" + " ".join(_sexp(x, xd, info) for x, xd in zip(v, d[1])) + ")"

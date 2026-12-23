@@ -33,7 +33,7 @@ const RESERVED: &[&str] = &[
     "print", "isinstance", "range", "iter", "next", "repr", "hash", "id", "super", "reversed", "sorted", "map", "filter", "zip", "any",
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
-    "ParseResult", "Element", "Item", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS",
+    "ParseResult", "Element", "Item", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "Map",
     "tokenize", "to_sexp", "diagnostic_info",
 ];
 
@@ -43,6 +43,8 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         match t {
             Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
             Ty::List(x) => nested_option(x),
+            // `map_get` gives an option of the value
+            Ty::Map(k, v) => matches!(**v, Ty::Option(_)) || nested_option(k) || nested_option(v),
             Ty::Tuple(ts) => ts.iter().any(nested_option),
             _ => false,
         }
@@ -227,6 +229,7 @@ impl Names {
             Ty::Unit => "tuple[()]".into(),
             Ty::Named(id) => self.ty[id.0 as usize].clone(),
             Ty::List(x) => format!("FrozenList[{}]", self.ann(x)),
+            Ty::Map(k, v) => format!("Map[{}, {}]", self.ann(k), self.ann(v)),
             Ty::Option(x) => format!("{} | None", self.ann(x)),
             Ty::Tuple(ts) => format!("tuple[{}]", ts.iter().map(|t| self.ann(t)).collect::<Vec<_>>().join(", ")),
             Ty::Var(_) | Ty::Error => "_t.Any".into(),
@@ -276,6 +279,7 @@ fn desc(t: &Ty) -> String {
         Ty::Loc => "\"l\"".into(),
         Ty::Named(_) => "\"N\"".into(),
         Ty::List(x) => format!("(\"L\", {})", desc(x)),
+        Ty::Map(k, v) => format!("(\"M\", {}, {})", desc(k), desc(v)),
         Ty::Option(x) => format!("(\"O\", {})", desc(x)),
         Ty::Tuple(ts) => format!("(\"T\", ({},))", ts.iter().map(desc).collect::<Vec<_>>().join(", ")),
         Ty::Var(_) | Ty::Error => "\"?\"".into(),
@@ -952,7 +956,7 @@ impl<'a> Emitter<'a> {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
         let mut all: Vec<String> = vec![
-            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "SyntaxErrorInfo", "ParseError", "ActionError", "ParseResult", "Token", "TokenKind",
+            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "Map", "SyntaxErrorInfo", "ParseError", "ActionError", "ParseResult", "Token", "TokenKind",
             "Env", "Element", "Item", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
             "Rejected", "to_sexp",
         ]
@@ -1309,6 +1313,10 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::IntOfString) => format!("_int_of_string({}, {})", a[0], cx.loc),
                     Callee::Builtin(Builtin::FloatOfString) => format!("_float_of_string({}, {})", a[0], cx.loc),
                     Callee::Builtin(Builtin::StringOfInt) => format!("str({})", a[0]),
+                    Callee::Builtin(Builtin::MapEmpty) => "Map()".to_string(),
+                    Callee::Builtin(Builtin::MapGet) => format!("{}.get({})", a[0], a[1]),
+                    Callee::Builtin(Builtin::MapSet) => format!("{}.set({}, {})", a[0], a[1], a[2]),
+                    Callee::Builtin(Builtin::MapRemove) => format!("{}.remove({})", a[0], a[1]),
                     Callee::Builtin(Builtin::StringConcat) => format!("\"\".join({})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),

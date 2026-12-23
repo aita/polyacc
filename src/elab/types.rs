@@ -21,6 +21,8 @@ pub enum Ty {
     Named(TypeId),
     List(Box<Ty>),
     Option(Box<Ty>),
+    /// `Map<K, V>`: a persistent map; keys are int, string, bool or enum values
+    Map(Box<Ty>, Box<Ty>),
     Tuple(Vec<Ty>),
     /// Type variable under inference
     Var(u32),
@@ -39,6 +41,7 @@ impl Ty {
         match self {
             Ty::Var(_) => true,
             Ty::List(t) | Ty::Option(t) => t.has_var(),
+            Ty::Map(k, v) => k.has_var() || v.has_var(),
             Ty::Tuple(ts) => ts.iter().any(|t| t.has_var()),
             _ => false,
         }
@@ -47,6 +50,7 @@ impl Ty {
         match self {
             Ty::Error => true,
             Ty::List(t) | Ty::Option(t) => t.is_error(),
+            Ty::Map(k, v) => k.is_error() || v.is_error(),
             Ty::Tuple(ts) => ts.iter().any(|t| t.is_error()),
             _ => false,
         }
@@ -129,7 +133,17 @@ pub struct TypeTable {
 }
 
 pub const PRIMITIVE_TYPES: &[&str] = &["int", "float", "bool", "string", "loc"];
-pub const TYPE_CONSTRUCTORS: &[&str] = &["List", "Option"];
+pub const TYPE_CONSTRUCTORS: &[&str] = &["List", "Option", "Map"];
+
+/// Whether values of the type can be keys of a `Map`: int, string, bool and enum types (and the
+/// types not known yet)
+pub fn is_map_key(types: &TypeTable, t: &Ty) -> bool {
+    match t {
+        Ty::Int | Ty::String | Ty::Bool | Ty::Error | Ty::Var(_) => true,
+        Ty::Named(id) => types.get(*id).is_enum() || matches!(types.get(*id).kind, TypeKind::Pending),
+        _ => false,
+    }
+}
 pub const SYNTAX_ERROR_TYPE: &str = "SyntaxError";
 /// The built-in variant type whose constructors are the `diagnostic` declarations (only in specs
 /// that have some)
@@ -198,6 +212,7 @@ impl TypeTable {
             Ty::Named(id) => self.get(*id).name.clone(),
             Ty::List(t) => format!("List<{}>", self.show(t)),
             Ty::Option(t) => format!("Option<{}>", self.show(t)),
+            Ty::Map(k, v) => format!("Map<{}, {}>", self.show(k), self.show(v)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| self.show(t)).collect::<Vec<_>>().join(", ")),
             Ty::Var(_) => "_".into(),
             Ty::Error => "?".into(),
@@ -234,6 +249,7 @@ impl Unifier {
         match self.resolve(ty) {
             Ty::List(t) => Ty::list(self.zonk(&t)),
             Ty::Option(t) => Ty::option(self.zonk(&t)),
+            Ty::Map(k, v) => Ty::Map(Box::new(self.zonk(&k)), Box::new(self.zonk(&v))),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.zonk(t)).collect()),
             t => t,
         }
@@ -243,6 +259,7 @@ impl Unifier {
         match self.resolve(ty) {
             Ty::Var(w) => v == w,
             Ty::List(t) | Ty::Option(t) => self.occurs(v, &t),
+            Ty::Map(k, w) => self.occurs(v, &k) || self.occurs(v, &w),
             Ty::Tuple(ts) => ts.iter().any(|t| self.occurs(v, t)),
             _ => false,
         }
@@ -262,6 +279,10 @@ impl Unifier {
                 Ok(())
             }
             (Ty::List(x), Ty::List(y)) | (Ty::Option(x), Ty::Option(y)) => self.unify(x, y),
+            (Ty::Map(k1, v1), Ty::Map(k2, v2)) => {
+                self.unify(k1, k2)?;
+                self.unify(v1, v2)
+            }
             (Ty::Tuple(xs), Ty::Tuple(ys)) => {
                 if xs.len() != ys.len() {
                     return Err(Mismatch);
@@ -304,6 +325,14 @@ pub enum Builtin {
     CharCode,
     /// `char_of(n)`: the one-character string of code point `n` (U+FFFD if not a valid one)
     CharOf,
+    /// `map_empty()`: the empty `Map<K, V>`
+    MapEmpty,
+    /// `map_get(m, k)`: `Some` of the value of `k`, or `None`
+    MapGet,
+    /// `map_set(m, k, v)`: `m` with `k` bound to `v` (`m` itself is unchanged: maps are persistent)
+    MapSet,
+    /// `map_remove(m, k)`: `m` without `k`
+    MapRemove,
 }
 
 impl Builtin {
@@ -320,6 +349,10 @@ impl Builtin {
         Builtin::Chars,
         Builtin::CharCode,
         Builtin::CharOf,
+        Builtin::MapEmpty,
+        Builtin::MapGet,
+        Builtin::MapSet,
+        Builtin::MapRemove,
     ];
 
     pub fn name(self) -> &'static str {
@@ -336,6 +369,10 @@ impl Builtin {
             Builtin::Chars => "chars",
             Builtin::CharCode => "char_code",
             Builtin::CharOf => "char_of",
+            Builtin::MapEmpty => "map_empty",
+            Builtin::MapGet => "map_get",
+            Builtin::MapSet => "map_set",
+            Builtin::MapRemove => "map_remove",
         }
     }
 
@@ -370,6 +407,17 @@ impl Builtin {
             Builtin::Chars => (vec![Ty::String], Ty::list(Ty::String)),
             Builtin::CharCode => (vec![Ty::String], Ty::Int),
             Builtin::CharOf => (vec![Ty::Int], Ty::String),
+            Builtin::MapEmpty | Builtin::MapGet | Builtin::MapSet | Builtin::MapRemove => {
+                let k = u.fresh();
+                let v = u.fresh();
+                let m = Ty::Map(Box::new(k.clone()), Box::new(v.clone()));
+                match self {
+                    Builtin::MapEmpty => (vec![], m),
+                    Builtin::MapGet => (vec![m, k], Ty::option(v)),
+                    Builtin::MapSet => (vec![m.clone(), k, v], m),
+                    _ => (vec![m.clone(), k], m),
+                }
+            }
         }
     }
 }

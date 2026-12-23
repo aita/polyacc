@@ -161,7 +161,7 @@ rule stmt =
 
 ### 3.5 Action language
 
-A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions, and top-level functions. No lambdas, no statements. The only effect is the write-only one of reporting diagnostics, in `#[check]` functions (below). M7 adds persistent maps and effect operations (below).
+A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions, and top-level functions. No lambdas, no statements. The only effect is the write-only one of reporting diagnostics, in `#[check]` functions (below). Persistent maps are built in; M7 adds effect operations (below).
 
 ```
 e ::= x | 123 | 1.5 | "s" | true | false | ()
@@ -240,10 +240,17 @@ p ::= x | _ | 123 | "s" | true | false | ()
 
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
+- **Persistent maps** (implemented). `Map<K, V>` for `K` among `int`, `string`, `bool` and enum types (other key types are errors, where the type is written and where a `map_*` call fixes it), with the built-ins `map_empty() -> Map<K, V>`, `map_get(Map<K, V>, K) -> Option<V>`, `map_set(Map<K, V>, K, V) -> Map<K, V>` and `map_remove(Map<K, V>, K) -> Map<K, V>`. Maps are values: `map_set` returns a new map and leaves the old one as it was, and any version stays usable. They cannot be compared with `==` or matched (other than by a variable or `_`). `to_sexp` prints `(Map (k v) ...)` in key order: integers by value, strings by code point (byte order of UTF-8), `false` before `true`, enum constructors in declaration order. Python and Go cannot have `Map<K, Option<V>>` (`map_get` would give a nested option, which they do not represent).
+- **Map implementation.** Every target implements a map as a mutable hash table shared by all versions of the map, with **rerooting** (Baker's trick, as for persistent arrays): the newest version holds the table, and each older version holds one change (a key and its previous value, or its absence) and a pointer to the next newer version. `set` and `remove` update the table, make a new version that holds it, and turn the old version into a change; using an older version first walks to the holder and undoes the changes back to it, reversing the pointers. The common use, where only the newest version of a map is used again, costs one hash table operation; going back and forth between distant versions costs the changes in between. Results never depend on it. Per target (the API the generated code uses, for new backends to match):
+  - Python: `class Map(Generic[K, V])` in the runtime (a public name), around a `dict`: `Map()`, `m.get(k)` (None if absent), `m.set(k, v)`, `m.remove(k)`, `len(m)`, `k in m`, `m.items()` (key order; an enum key by its position in the enum), `==` by contents, hashable. Type `Map[K, V]`.
+  - Go: `type Map[K comparable, V any] struct` around a Go map, used as `*Map[K, V]` (nil is the empty map): `tyMapEmpty[K, V]()`, `tyMapGetN(m, k)` (the value or nil, for values that can be nil) or `tyMapGetP(m, k)` (a pointer, nil if absent), `m.Set(k, v)`, `m.Remove(k)`, `m.Len()`, `m.Keys(less)`; `to_sexp` passes `tyLessBool` or `<` as `less`.
+  - Rust: `pub struct Map<K, V>` (an `Rc<RefCell<...>>` around a `HashMap`; keys `Clone + Eq + Hash`, and `Ord` for `entries()`): `Map::new()`, `m.get(&k) -> Option<V>`, `m.set(k, v)`, `m.remove(&k)`, `m.len()`, `m.entries()` (key order), `PartialEq`, `Debug`, `Sexp`. Enums derive `PartialOrd, Ord` (declaration order) for the key order.
+  - C: one opaque type for all maps, `<P>Map *` (NULL is the empty map; `<prefix>map_len(m)` is public), an open-addressing table of `int64_t` keys (int, bool, enum) or string keys and boxed values, all in the arena. Per map type the generated code has `ty_mapget_<m>(m, k)` (an option of the value), `ty_mapset_<m>(arena, m, k, v)` (boxes `v`) and `ty_mapremove_<m>(arena, m, k)` over the runtime's `ty_map_get`, `ty_map_with` and `ty_map_keys` (sorted keys, for `to_sexp`).
+  - The interpreter uses the Rust runtime's `Map` with keys `MapKey` (`Int`, `Str`, `Bool`, `Enum(type, constructor)`); `--json` prints a map as an array of `[key, value]` pairs in key order.
+
 **Planned for M7** (with effects, §3.8):
 
 - **Polymorphic functions.** Type parameters, `fn name<T, ...>(x: A, ...) -> B = e`.
-- **Persistent maps.** `Map<K, V>` for `K` among `int`, `string`, `bool` and enum types, with `map_empty() -> Map<K, V>`, `map_get(Map<K, V>, K) -> Option<V>`, `map_set(Map<K, V>, K, V) -> Map<K, V>`, `map_remove(Map<K, V>, K) -> Map<K, V>`. They are values: `map_set` returns a new map and leaves the old one as it was.
 - **Effect operations** are called like functions (`declare(n, true)`) and may appear in rule actions and guards (§3.6), not in functions or handlers. Functions, built-ins, externs and operations share one namespace.
 
 ### 3.6 Lexing (implemented in M0)
@@ -374,7 +381,7 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 
 #### Implementation
 
-- **Values.** `Map` is a persistent map in each runtime (Python: a small HAMT or a sorted-array map in `runtime.py`, compiled in the Cython speedups; Go and Rust: a HAMT in the generated runtime; C: arena-allocated, persistent, never freed before the arena). A state is shared, never copied, so storing it on every frame costs one pointer.
+- **Values.** `Map` is the persistent map of §3.5 (rerooted hash tables). A state is shared, never copied, so storing it on every frame costs one pointer.
 - **Linear mode.** In `parse_<start>` (no recovery, no checkpoints) no state is ever used twice: each operation consumes the state and the parser keeps only the new one. The backends then run handlers **in place** (a mutable dict / map and a list of scopes), without persistent structures; this is the linear-types view of the same program, decided by the runtime and not written by the user. `try_parse_*` and the checkpoint API use persistent states. The two must give the same results; the cross-language tests run both.
 - **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with the Cython speedups), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
 - **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `#[glr]`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
@@ -1104,7 +1111,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `#[missing]`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
-| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | in progress: functions, match guards and record updates done (all four backends, `tests/cross/funs.polyacc`); polymorphic functions and the rest planned |
+| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all four backends, `tests/cross/funs.polyacc`, `tests/cross/maps.polyacc`); polymorphic functions and the rest planned |
 
 ## 12. Open questions
 

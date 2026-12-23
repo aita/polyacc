@@ -146,6 +146,196 @@ typedef struct {
     TyReporter *rep;
 } TyCtx;
 
+/* ---------------- Persistent maps ----------------
+   Map<K, V>: a hash table of keys (int64_t for int, bool and enum keys; strings) and boxed values,
+   arena-allocated. The versions of a map share one table: the newest holds it, and each older one
+   holds the change that turns it back into that version. Using an older version moves the table
+   back to it ("rerooting"), so the usual use, where only the newest version is used, costs a table
+   operation. */
+typedef union {
+    int64_t i;
+    const char *s;
+} TyMapKey;
+
+typedef struct {
+    TyPArena *arena;
+    bool str;              /* string keys */
+    size_t cap, len, used; /* used: full and deleted slots */
+    unsigned char *state;  /* 0 empty, 1 full, 2 deleted */
+    TyMapKey *keys;
+    void **vals;
+} TyMapTable;
+
+struct TyPMap {
+    TyMapTable *root; /* the data, in the version that holds it */
+    TyMapKey key;     /* otherwise: this version is next's with key bound to old (NULL: absent) */
+    void *old;
+    TyPMap *next;
+};
+
+static uint64_t ty_map_hash(bool str, TyMapKey k) {
+    if (str) {
+        uint64_t h = 1469598103934665603u;
+        for (const unsigned char *p = (const unsigned char *)k.s; *p; p++) h = (h ^ *p) * 1099511628211u;
+        return h;
+    }
+    uint64_t x = (uint64_t)k.i + 0x9e3779b97f4a7c15u;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu;
+    return x ^ (x >> 31);
+}
+
+static bool ty_map_key_eq(bool str, TyMapKey a, TyMapKey b) { return str ? strcmp(a.s, b.s) == 0 : a.i == b.i; }
+
+/* The slot of k, or of where it would go (the first deleted slot on the way, else the empty one) */
+static size_t ty_map_slot(const TyMapTable *t, TyMapKey k, bool *found) {
+    size_t mask = t->cap - 1, i = (size_t)ty_map_hash(t->str, k) & mask, del = SIZE_MAX;
+    for (;; i = (i + 1) & mask) {
+        if (t->state[i] == 0) {
+            *found = false;
+            return del != SIZE_MAX ? del : i;
+        }
+        if (t->state[i] == 2) {
+            if (del == SIZE_MAX) del = i;
+        } else if (ty_map_key_eq(t->str, t->keys[i], k)) {
+            *found = true;
+            return i;
+        }
+    }
+}
+
+static void ty_map_alloc(TyMapTable *t, size_t cap) {
+    t->cap = cap;
+    t->len = t->used = 0;
+    t->state = tyP_arena_alloc(t->arena, cap);
+    t->keys = tyP_arena_alloc(t->arena, cap * sizeof *t->keys);
+    t->vals = tyP_arena_alloc(t->arena, cap * sizeof *t->vals);
+}
+
+/* Bind k to the boxed value v, or remove it (v NULL); returns the previous value (NULL: absent) */
+static void *ty_map_put(TyMapTable *t, TyMapKey k, void *v) {
+    bool found;
+    size_t i = ty_map_slot(t, k, &found);
+    void *old = found ? t->vals[i] : NULL;
+    if (!v) {
+        if (found) {
+            t->state[i] = 2;
+            t->len--;
+        }
+        return old;
+    }
+    if (found) {
+        t->vals[i] = v;
+        return old;
+    }
+    if (t->state[i] == 0) t->used++;
+    t->state[i] = 1;
+    t->keys[i] = k;
+    t->vals[i] = v;
+    t->len++;
+    if (4 * t->used >= 3 * t->cap) {
+        /* Rehash, doubling unless most used slots are deleted ones */
+        TyMapTable n = *t;
+        ty_map_alloc(&n, 2 * t->len >= t->cap ? 2 * t->cap : t->cap);
+        for (size_t j = 0; j < t->cap; j++) {
+            if (t->state[j] == 1) {
+                bool f;
+                size_t s = ty_map_slot(&n, t->keys[j], &f);
+                n.state[s] = 1;
+                n.keys[s] = t->keys[j];
+                n.vals[s] = t->vals[j];
+                n.len++;
+                n.used++;
+            }
+        }
+        *t = n;
+    }
+    return old;
+}
+
+/* Make m the version that holds the table */
+static TyMapTable *ty_map_data(TyPMap *m) {
+    if (m->root) return m->root;
+    /* Reverse the links from m to the holder, then undo the changes from the holder back to m */
+    TyPMap *prev = NULL, *cur = m;
+    while (!cur->root) {
+        TyPMap *nx = cur->next;
+        cur->next = prev;
+        prev = cur;
+        cur = nx;
+    }
+    TyPMap *holder = cur, *v = prev;
+    while (v) {
+        TyPMap *toward_m = v->next;
+        TyMapTable *d = holder->root;
+        void *now = ty_map_put(d, v->key, v->old);
+        holder->root = NULL;
+        holder->key = v->key;
+        holder->old = now;
+        holder->next = v;
+        v->root = d;
+        v->old = NULL;
+        v->next = NULL;
+        holder = v;
+        v = toward_m;
+    }
+    return m->root;
+}
+
+static void *ty_map_get(TyPMap *m, TyMapKey k) {
+    if (!m) return NULL;
+    TyMapTable *d = ty_map_data(m);
+    bool found;
+    size_t i = ty_map_slot(d, k, &found);
+    return found ? d->vals[i] : NULL;
+}
+
+/* m with k bound to the boxed value v, or without k (v NULL) */
+static TyPMap *ty_map_with(TyPArena *a, TyPMap *m, bool str, TyMapKey k, void *v) {
+    if (!m) {
+        if (!v) return NULL;
+        TyPMap *r = tyP_arena_alloc(a, sizeof *r);
+        r->root = tyP_arena_alloc(a, sizeof *r->root);
+        r->root->arena = a;
+        r->root->str = str;
+        ty_map_alloc(r->root, 8);
+        ty_map_put(r->root, k, v);
+        return r;
+    }
+    if (!v && !ty_map_get(m, k)) return m;
+    TyMapTable *d = ty_map_data(m);
+    void *old = ty_map_put(d, k, v);
+    TyPMap *r = tyP_arena_alloc(a, sizeof *r);
+    r->root = d;
+    m->root = NULL;
+    m->key = k;
+    m->old = old;
+    m->next = r;
+    return r;
+}
+
+size_t tyP_map_len(TyPMap *m) { return m ? ty_map_data(m)->len : 0; }
+
+static int ty_map_cmp_int(const void *a, const void *b) {
+    int64_t x = ((const TyMapKey *)a)->i, y = ((const TyMapKey *)b)->i;
+    return x < y ? -1 : x > y;
+}
+
+static int ty_map_cmp_str(const void *a, const void *b) { return strcmp(((const TyMapKey *)a)->s, ((const TyMapKey *)b)->s); }
+
+/* The keys of m in order (ints by value, strings by their bytes) */
+static TyMapKey *ty_map_keys(TyPArena *a, TyPMap *m, size_t *n) {
+    *n = 0;
+    if (!m) return NULL;
+    TyMapTable *d = ty_map_data(m);
+    TyMapKey *ks = tyP_arena_alloc(a, (d->len ? d->len : 1) * sizeof *ks);
+    for (size_t i = 0; i < d->cap; i++) {
+        if (d->state[i] == 1) ks[(*n)++] = d->keys[i];
+    }
+    qsort(ks, *n, sizeof *ks, d->str ? ty_map_cmp_str : ty_map_cmp_int);
+    return ks;
+}
+
 /* `error(d, msg, loc: l)` and the like: the level of the report, overridden by the levels
    (TYP_LEVEL_NONE: dropped) */
 static TyPLevel ty_report_level(TyCtx *cx, TyPLevel level, const void *d) {

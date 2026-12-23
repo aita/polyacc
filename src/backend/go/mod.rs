@@ -26,7 +26,7 @@ const RESERVED: &[&str] = &[
     "real", "recover", "math", "sort", "strconv", "strings", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
     "ParseResult", "Token", "ActionError", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
-    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf",
+    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map",
 ];
 
 /// Constructs that cannot be represented in Go.
@@ -35,6 +35,8 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         match t {
             Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
             Ty::List(x) => nested_option(x),
+            // `map_get` gives an option of the value
+            Ty::Map(k, v) => matches!(**v, Ty::Option(_)) || nested_option(k) || nested_option(v),
             Ty::Tuple(ts) => ts.iter().any(nested_option),
             _ => false,
         }
@@ -219,6 +221,7 @@ impl Names {
                 _ => self.ty[id.0 as usize].clone(),
             },
             Ty::List(x) => format!("[]{}", self.go(x)),
+            Ty::Map(k, v) => format!("*Map[{}, {}]", self.go(k), self.go(v)),
             Ty::Option(x) => {
                 if self.nilable(x) {
                     self.go(x)
@@ -278,6 +281,10 @@ fn tuple_arities(t: &Ty, out: &mut BTreeSet<usize>) {
             ts.iter().for_each(|t| tuple_arities(t, out));
         }
         Ty::List(x) | Ty::Option(x) => tuple_arities(x, out),
+        Ty::Map(k, v) => {
+            tuple_arities(k, out);
+            tuple_arities(v, out);
+        }
         _ => {}
     }
 }
@@ -924,6 +931,22 @@ impl<'a> Emitter<'a> {
                     format!("tySexpOptPtr({}, func({} {}) string {{ return {} }})", acc, p, self.n.go(x), self.sx(x, &p, depth + 1))
                 }
             }
+            Ty::Map(k, v) => {
+                let (pk, pv) = (format!("k{}", depth), format!("e{}", depth));
+                let (gk, gv) = (self.n.go(k), self.n.go(v));
+                let less = if **k == Ty::Bool { "tyLessBool".to_string() } else { format!("func(a, b {}) bool {{ return a < b }}", gk) };
+                format!(
+                    "tySexpMap({}, {}, func({} {}) string {{ return {} }}, func({} {}) string {{ return {} }})",
+                    acc,
+                    less,
+                    pk,
+                    gk,
+                    self.sx(k, &pk, depth + 1),
+                    pv,
+                    gv,
+                    self.sx(v, &pv, depth + 1)
+                )
+            }
             Ty::Tuple(ts) => {
                 let parts: Vec<String> =
                     ts.iter().enumerate().map(|(i, t)| self.sx(t, &format!("{}.F{}", acc, i), depth + 1)).collect();
@@ -1347,6 +1370,16 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::IntOfString) => format!("tyIntOfString({}, {})", a[0], cx.loc),
                     Callee::Builtin(Builtin::FloatOfString) => format!("tyFloatOfString({}, {})", a[0], cx.loc),
                     Callee::Builtin(Builtin::StringOfInt) => format!("tyStringOfInt({})", a[0]),
+                    Callee::Builtin(Builtin::MapEmpty) => {
+                        let Ty::Map(k, v) = &e.ty else { unreachable!() };
+                        format!("tyMapEmpty[{}, {}]()", self.n.go(k), self.n.go(v))
+                    }
+                    Callee::Builtin(Builtin::MapGet) => {
+                        let Ty::Option(v) = &e.ty else { unreachable!() };
+                        format!("{}({}, {})", if self.n.nilable(v) { "tyMapGetN" } else { "tyMapGetP" }, a[0], a[1])
+                    }
+                    Callee::Builtin(Builtin::MapSet) => format!("{}.Set({}, {})", a[0], a[1], a[2]),
+                    Callee::Builtin(Builtin::MapRemove) => format!("{}.Remove({})", a[0], a[1]),
                     Callee::Builtin(Builtin::StringConcat) => format!("tyConcat({})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => {
                         let Ty::List(et) = &e.ty else { unreachable!() };

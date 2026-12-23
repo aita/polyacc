@@ -16,7 +16,8 @@ usage:
                  [--start <rule>]          Start rule (default: the first)
                  [-F <feature>[=<value>]]  Set a feature (repeatable); others take their first value
                  [--strict]                Stop at the first error instead of recovering
-                 [--tokens]                Print the tokens instead of parsing (with --json, as a
+                 [--tokens]                Print the tokens instead of parsing; exit with 1 on a
+                                           lexical error (with --json, as a
                                            JSON array of {kind, text, value, loc})
                  [--trace]                 Print each step: tokens read, shifts, reductions with
                                            the values they compute, errors and recovery
@@ -64,9 +65,28 @@ fn main() -> ExitCode {
 }
 
 fn cli() -> ExitCode {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|a| a == "fmt") {
-        return fmt(&args[1..]);
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    if all.first().is_some_and(|a| a == "fmt") {
+        return fmt(&all[1..]);
+    }
+    // One pass from the left: an option that takes a value takes the next argument whatever it
+    // is (`-e --json` parses the text `--json`); the rest are flags and operands
+    const VALUE_OPTS: &[&str] = &["--target", "-t", "-o", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W"];
+    let mut values: Vec<(String, String)> = Vec::new();
+    let mut args: Vec<String> = Vec::new();
+    let mut it = all.into_iter();
+    while let Some(a) = it.next() {
+        if VALUE_OPTS.contains(&a.as_str()) {
+            match it.next() {
+                Some(v) => values.push((a, v)),
+                None => {
+                    eprintln!("error: {} needs a value\n{}", a, USAGE);
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            args.push(a);
+        }
     }
     let mut flag = |name: &str| {
         if let Some(i) = args.iter().position(|a| a == name) {
@@ -89,30 +109,18 @@ fn cli() -> ExitCode {
         werror: flag("--werror"),
     };
     let cython = flag("--cython");
-    let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
-        let i = args.iter().position(|a| a == name)?;
-        if i + 1 >= args.len() {
-            return None;
-        }
-        let v = args.remove(i + 1);
-        args.remove(i);
-        Some(v)
-    };
-    let target = opt("--target", &mut args).or_else(|| opt("-t", &mut args));
-    let out_dir = opt("-o", &mut args).unwrap_or_else(|| ".".into());
-    let messages_path = opt("--messages", &mut args);
-    let start = opt("--start", &mut args);
-    let text = opt("-e", &mut args);
-    let graph_state = opt("--state", &mut args);
-    let graph_depth = opt("--depth", &mut args);
-    let mut features = Vec::new();
-    while let Some(f) = opt("-F", &mut args) {
-        features.push(f);
-    }
-    let mut levels = Vec::new();
-    while let Some(w) = opt("-W", &mut args) {
-        levels.push(w);
-    }
+    // The last occurrence of an option wins; -F and -W add up, in order
+    let all_of = |names: &[&str]| -> Vec<String> { values.iter().filter(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v.clone()).collect() };
+    let opt = |name: &str| all_of(&[name]).pop();
+    let target = all_of(&["--target", "-t"]).pop();
+    let out_dir = opt("-o").unwrap_or_else(|| ".".into());
+    let messages_path = opt("--messages");
+    let start = opt("--start");
+    let text = opt("-e");
+    let graph_state = opt("--state");
+    let graph_depth = opt("--depth");
+    let features = all_of(&["-F"]);
+    let levels = all_of(&["-W"]);
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
@@ -262,6 +270,10 @@ fn cli() -> ExitCode {
                 if !errors.is_empty() {
                     return ExitCode::from(1);
                 }
+            }
+            if text.is_some() && rest.len() > 1 {
+                eprintln!("error: give the input either with -e or as a file, not both");
+                return ExitCode::from(2);
             }
             let input = match (&text, rest.get(1).map(|s| s.as_str())) {
                 (Some(t), _) => ("<-e>".to_string(), t.clone()),
@@ -617,6 +629,8 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             Ok(t) => t,
             Err(e) => return fail(e),
         };
+        // As `polyacc lex`: a lexical error (a token of kind 1, ERROR) fails the run
+        let status = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
         if f.json {
             // An array of tokens; pretty-printed, one token per line
             let items: Vec<String> = toks.iter().map(|t| it.token_json(t, !f.no_locs).compact()).collect();
@@ -625,12 +639,12 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             } else {
                 println!("[\n  {}\n]", items.join(",\n  "));
             }
-            return ExitCode::SUCCESS;
+            return status;
         }
         for t in toks {
             println!("{}\t{}\t{:?}", t.loc, it.token_name(t.kind), t.text);
         }
-        return ExitCode::SUCCESS;
+        return status;
     }
     if f.trace || f.trace_items {
         let mut out = String::new();

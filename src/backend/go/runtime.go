@@ -2012,3 +2012,135 @@ func tySexpSyntaxError(e *SyntaxError) string {
 // ---------------------------------------------------------------------------
 // end of polyacc runtime
 // ---------------------------------------------------------------------------
+
+// Map is a persistent map (Map<K, V> in the spec): Set and Remove return a new map and leave this
+// one unchanged; nil is the empty map. The versions of a map share one Go map: the newest holds it,
+// and each older one holds the change that turns it back into that version. Using an older version
+// moves the Go map back to it ("rerooting"), so the usual use, where only the newest version is
+// used, costs a Go map operation.
+type Map[K comparable, V any] struct {
+	root map[K]V // the data, in the version that holds it
+	key  K       // otherwise: this version is next's with key bound to old (or absent: !had)
+	old  V
+	had  bool
+	next *Map[K, V]
+}
+
+func tyMapEmpty[K comparable, V any]() *Map[K, V] { return nil }
+
+func (m *Map[K, V]) data() map[K]V {
+	if m.root != nil {
+		return m.root
+	}
+	var path []*Map[K, V]
+	n := m
+	for n.root == nil {
+		path = append(path, n)
+		n = n.next
+	}
+	d := n.root
+	for i := len(path) - 1; i >= 0; i-- {
+		v := path[i]
+		nxt := v.next
+		cur, curHad := d[v.key]
+		if v.had {
+			d[v.key] = v.old
+		} else {
+			delete(d, v.key)
+		}
+		nxt.root, nxt.key, nxt.old, nxt.had, nxt.next = nil, v.key, cur, curHad, v
+		var zero V
+		v.root, v.old, v.next = d, zero, nil
+	}
+	return d
+}
+
+// Get returns the value of k and whether there is one.
+func (m *Map[K, V]) Get(k K) (V, bool) {
+	if m == nil {
+		var zero V
+		return zero, false
+	}
+	v, ok := m.data()[k]
+	return v, ok
+}
+
+func (m *Map[K, V]) with(k K, v V, remove bool) *Map[K, V] {
+	if m == nil {
+		if remove {
+			return nil
+		}
+		return &Map[K, V]{root: map[K]V{k: v}}
+	}
+	d := m.data()
+	old, had := d[k]
+	if remove {
+		if !had {
+			return m
+		}
+		delete(d, k)
+	} else {
+		d[k] = v
+	}
+	n := &Map[K, V]{root: d}
+	var zero V
+	m.root, m.key, m.old, m.had, m.next = nil, k, old, had, n
+	if !had {
+		m.old = zero
+	}
+	return n
+}
+
+// Set returns the map with k bound to v.
+func (m *Map[K, V]) Set(k K, v V) *Map[K, V] { return m.with(k, v, false) }
+
+// Remove returns the map without k.
+func (m *Map[K, V]) Remove(k K) *Map[K, V] {
+	var zero V
+	return m.with(k, zero, true)
+}
+
+// Len is the number of entries.
+func (m *Map[K, V]) Len() int {
+	if m == nil {
+		return 0
+	}
+	return len(m.data())
+}
+
+// Keys returns the keys in the order of less.
+func (m *Map[K, V]) Keys(less func(a, b K) bool) []K {
+	var ks []K
+	if m != nil {
+		for k := range m.data() {
+			ks = append(ks, k)
+		}
+	}
+	sort.Slice(ks, func(i, j int) bool { return less(ks[i], ks[j]) })
+	return ks
+}
+
+// The value of k in m (an option of a type that can be nil: nil if absent)
+func tyMapGetN[K comparable, V any](m *Map[K, V], k K) V {
+	v, _ := m.Get(k)
+	return v
+}
+
+// The value of k in m as an option of another type (a pointer, nil if absent)
+func tyMapGetP[K comparable, V any](m *Map[K, V], k K) *V {
+	if v, ok := m.Get(k); ok {
+		return &v
+	}
+	return nil
+}
+
+func tyLessBool(a, b bool) bool { return !a && b }
+
+func tySexpMap[K comparable, V any](m *Map[K, V], less func(a, b K) bool, sk func(K) string, sv func(V) string) string {
+	s := "(Map"
+	for _, k := range m.Keys(less) {
+		v, _ := m.Get(k)
+		s += " (" + sk(k) + " " + sv(v) + ")"
+	}
+	return s + ")"
+}

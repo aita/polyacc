@@ -8,7 +8,7 @@ dup_errors.polyacc:5:6: error: `Option` is a built-in type name and cannot be re
 dup_errors.polyacc:6:20: error: field `f` is defined more than once
   6:12: first defined here
 dup_errors.polyacc:6:34: error: unknown type `Unknown`
-dup_errors.polyacc:6:68: error: `int` takes no type arguments (only `List` and `Option` do)
+dup_errors.polyacc:6:68: error: `int` takes no type arguments (only `List`, `Option` and `Map` do)
 dup_errors.polyacc:6:72: error: unknown type `Foo`
 dup_errors.polyacc:6:81: error: `List` needs an element type, e.g. `List<int>`
 dup_errors.polyacc:6:90: error: `Option` needs an element type, e.g. `Option<int>`
