@@ -82,12 +82,23 @@ const RESERVED_TYPES: &[&str] = &[
     "From", "Pos", "Loc", "SyntaxError", "ErrorValue", "ParseResult", "Value", "Token", "ActionError", "Element", "Item", "Env",
     "HandlingError", "Checkpoint", "Externs", "NoExterns", "Sexp", "Debug", "Display", "Level", "DiagnosticInfo", "Report", "Map",
     "Arena", "ArenaValue", "Family", "Owned", "Borrowed", "PhantomData", "TypeId", "Cell", "MaybeUninit",
-    // Internal names of the runtime
-    "TyActionFn", "TyBuilder", "TyConvertFn", "TyErrList", "TyFrame", "TyLexTables", "TyParseTables", "TyResult", "TyCx", "TyV",
-    "TyMapNode", "TyMapLink", "TyReporter", "TyInsert", "TyNums", "TyCells", "TyErrInfo", "TyActCells", "TyGotoCells",
+    // Internal names of the generated code; those of the runtime are found by `declared_type`
+    "TyActionFn", "TyConvertFn", "TyCx", "TyV", "TyActCells", "TyGotoCells",
     "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyLexClass", "TyLexTrans", "TyLexAccept",
     "TyLexer", "TyShared", "TyScratch", "TyStack", "TyDiag",
 ];
+
+/// The type that a line of the runtime declares
+fn declared_type(line: &'static str) -> Option<&'static str> {
+    let line = line.strip_prefix("pub ").unwrap_or(line);
+    let name = ["struct ", "enum ", "trait ", "type ", "union "].iter().find_map(|k| line.strip_prefix(k))?;
+    name.split(|c: char| !c.is_ascii_alphanumeric()).next()
+}
+
+/// The types of the runtime
+fn runtime_types() -> Vec<&'static str> {
+    [RUNTIME, ARENA_RUNTIME].into_iter().flat_map(str::lines).flat_map(declared_type).collect()
+}
 
 /// Value-level names locals must avoid.
 const RESERVED_VALUES: &[&str] = &["v_", "l_", "loc_", "x_", "r_", "cx_", "d_", "to_owned", "to_sexp", "tokenize", "fmt"];
@@ -208,7 +219,7 @@ struct Names {
 
 impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
-        let mut taken: HashSet<String> = RESERVED_TYPES.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+        let mut taken: HashSet<String> = RESERVED_TYPES.iter().chain(KEYWORDS).copied().chain(runtime_types()).map(|s| s.to_string()).collect();
         let mut claim = |base: String| {
             let mut cand = if base.is_empty() { "T".to_string() } else { base };
             while taken.contains(&cand) {
@@ -510,8 +521,10 @@ impl<'a> Emitter<'a> {
                                 let parts: Vec<String> = fs.iter().map(|f| format!("{}: {}", Names::field(&f.name), self.n.ra(&f.ty))).collect();
                                 self.line(format!("    {} {{ {} }},", cn, parts.join(", ")));
                                 let fns: Vec<String> = fs.iter().map(|f| Names::field(&f.name)).collect();
-                                let os: Vec<String> = fns.iter().map(|f| format!("{}: {}.copy_into(a)", f, f)).collect();
-                                copies.push(format!("{}::{} {{ {} }} => {}::{} {{ {} }},", kind, cn, fns.join(", "), kind, cn, os.join(", ")));
+                                // (Bound to `f0`, ...: a field may be called `a`, like the arena)
+                                let vs: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}", f, j)).collect();
+                                let os: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}.copy_into(a)", f, j)).collect();
+                                copies.push(format!("{}::{} {{ {} }} => {}::{} {{ {} }},", kind, cn, vs.join(", "), kind, cn, os.join(", ")));
                             }
                         }
                     }

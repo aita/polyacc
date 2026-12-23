@@ -1,0 +1,3313 @@
+// Names that mean something in the languages of the generated code (their keywords, the names of their
+// libraries, what the runtimes use) for everything a spec names: types, constructors, fields, variables,
+// functions, rules, terminals. Left out, since some target does not take them: a field `int` followed by an
+// `int` (mypy), a type `TyStack` (Java), a field `__proto__` (TypeScript), `__class__`, `__slots__` and the
+// like as fields (Python), and two names that differ only in case, underscores or a `_` at the end.
+grammar Reserved
+
+type Item =
+  | Pair(string, int)
+  | OfCtor(Ctor)
+  | OfType(Types)
+  | Bad(string)
+  | F0 {
+      _a: int,
+      _asdict: int,
+      _fields: int,
+      _replace: int,
+      a1: int,
+      a__b: int,
+      abort: int,
+      abs: int,
+      abstract: int,
+      accept: int,
+      alignas: int,
+      alignof: int,
+    }
+  | F1 {
+      all: int,
+      and: int,
+      and_eq: int,
+      any: int,
+      append: int,
+      arena: int,
+      arguments: int,
+      array: int,
+      as: int,
+      asm: int,
+      asr: int,
+      assert: int,
+    }
+  | F2 {
+      async: int,
+      auto: int,
+      await: int,
+      b: int,
+      become: int,
+      begin: int,
+      bitand: int,
+      bitor: int,
+      bool: int,
+      boolean: int,
+      box: int,
+      break: int,
+    }
+  | F3 {
+      byte: int,
+      bytes: int,
+      c: int,
+      cap: int,
+      case: int,
+      catch: int,
+      cdef: int,
+      chan: int,
+      char: int,
+      char16_t: int,
+      char32_t: int,
+      char8_t: int,
+    }
+  | F4 {
+      checkpoint: int,
+      cimport: int,
+      class: int,
+      clear: int,
+      clippy: int,
+      clone: int,
+      close: int,
+      cls: int,
+      co_await: int,
+      co_return: int,
+      co_yield: int,
+      comparable: int,
+    }
+  | F5 {
+      compare: int,
+      compl: int,
+      complex: int,
+      complex128: int,
+      complex64: int,
+      concept: int,
+      console: int,
+      const: int,
+      const_cast: int,
+      consteval: int,
+      constexpr: int,
+      constinit: int,
+    }
+  | F6 {
+      constraint: int,
+      constructor: int,
+      continue: int,
+      copy: int,
+      count: int,
+      cpdef: int,
+      crate: int,
+      ctypedef: int,
+      cx: int,
+      d_: int,
+      debugger: int,
+      decltype: int,
+    }
+  | F7 {
+      def: int,
+      default: int,
+      defer: int,
+      del: int,
+      delete: int,
+      diagnostic_info: int,
+      dict: int,
+      do: int,
+      done: int,
+      double: int,
+      downto: int,
+      drop: int,
+    }
+  | F8 {
+      dyn: int,
+      dynamic_cast: int,
+      e: int,
+      effect: int,
+      element: int,
+      elif: int,
+      end: int,
+      enum: int,
+      env: int,
+      equals: int,
+      errno: int,
+      eval: int,
+    }
+  | F9 {
+      except: int,
+      exception: int,
+      exit: int,
+      exn: int,
+      explicit: int,
+      export: int,
+      exports: int,
+      extends: int,
+      extension_constructor: int,
+      external: int,
+      externs: int,
+      f: int,
+    }
+  | F10 {
+      failwith: int,
+      fallthrough: int,
+      features: int,
+      filter: int,
+      final: int,
+      finalize: int,
+      finally: int,
+      float: int,
+      float32: int,
+      float64: int,
+      floatarray: int,
+      fmt: int,
+    }
+  | F11 {
+      fn: int,
+      for: int,
+      format: int,
+      format4: int,
+      format6: int,
+      free: int,
+      friend: int,
+      from: int,
+      fst: int,
+      fun: int,
+      func: int,
+      function: int,
+    }
+  | F12 {
+      functor: int,
+      g: int,
+      gen: int,
+      get: int,
+      getClass: int,
+      getattr: int,
+      gil: int,
+      global: int,
+      globalThis: int,
+      go: int,
+      goto: int,
+      handling_error: int,
+    }
+  | F13 {
+      hasOwnProperty: int,
+      hash: int,
+      hashCode: int,
+      i: int,
+      id: int,
+      ignore: int,
+      imag: int,
+      imaginary: int,
+      impl: int,
+      implements: int,
+      import: int,
+      include: int,
+    }
+  | F14 {
+      index: int,
+      inherit: int,
+      init: int,
+      initializer: int,
+      inline: int,
+      instanceof: int,
+      int16: int,
+      int32: int,
+      int32_t: int,
+      int64: int,
+      int64_t: int,
+      int8: int,
+    }
+  | F15 {
+      interface: int,
+      iota: int,
+      is: int,
+      isinf: int,
+      isinstance: int,
+      isnan: int,
+      iter: int,
+      k: int,
+      kind: int,
+      l1: int,
+      l_: int,
+      lambda: int,
+    }
+  | F16 {
+      land: int,
+      lazy: int,
+      lazy_t: int,
+      length: int,
+      less: int,
+      levels: int,
+      lexer: int,
+      linux: int,
+      loc: int,
+      long: int,
+      loop: int,
+      lor: int,
+    }
+  | F17 {
+      lsl: int,
+      lsr: int,
+      lxor: int,
+      m: int,
+      macro: int,
+      macro_rules: int,
+      main: int,
+      major: int,
+      make: int,
+      makedev: int,
+      malloc: int,
+      map: int,
+    }
+  | F18 {
+      math: int,
+      max: int,
+      max_align_t: int,
+      message: int,
+      method: int,
+      min: int,
+      minor: int,
+      mod: int,
+      module: int,
+      move: int,
+      mut: int,
+      mutable: int,
+    }
+  | F19 {
+      n: int,
+      name: int,
+      namespace: int,
+      native: int,
+      nativeint: int,
+      new: int,
+      next: int,
+      nil: int,
+      node: int,
+      noexcept: int,
+      nogil: int,
+      nonlocal: int,
+    }
+  | F20 {
+      nonrec: int,
+      noreturn: int,
+      not: int,
+      not_eq: int,
+      notify: int,
+      notifyAll: int,
+      null: int,
+      nullptr: int,
+      object: int,
+      of: int,
+      offsetof: int,
+      open: int,
+    }
+  | F21 {
+      opens: int,
+      operator: int,
+      or: int,
+      or_eq: int,
+      out: int,
+      override: int,
+      owned: int,
+      p: int,
+      package: int,
+      panic: int,
+      parse: int,
+      parse_result: int,
+    }
+  | F22 {
+      parser: int,
+      pass: int,
+      permits: int,
+      pos: int,
+      print: int,
+      printf: int,
+      println: int,
+      priv: int,
+      private: int,
+      process: int,
+      protected: int,
+      prototype: int,
+    }
+  | F23 {
+      provides: int,
+      pub: int,
+      public: int,
+      r: int,
+      raise: int,
+      range: int,
+      real: int,
+      rec: int,
+      record: int,
+      recover: int,
+      ref: int,
+      register: int,
+    }
+  | F24 {
+      reinterpret_cast: int,
+      report: int,
+      repr: int,
+      require: int,
+      requires: int,
+      restrict: int,
+      result: int,
+      return: int,
+      reversed: int,
+      rune: int,
+      s: int,
+      sealed: int,
+    }
+  | F25 {
+      select: int,
+      self: int,
+      seq: int,
+      set: int,
+      sexp: int,
+      short: int,
+      sig: int,
+      signed: int,
+      size_t: int,
+      sizeof: int,
+      snd: int,
+      sort: int,
+    }
+  | F26 {
+      sorted: int,
+      static: int,
+      static_assert: int,
+      static_cast: int,
+      std: int,
+      stderr: int,
+      stdin: int,
+      stdout: int,
+      str: int,
+      strconv: int,
+      strictfp: int,
+      string: int,
+    }
+  | F27 {
+      strings: int,
+      struct: int,
+      sum: int,
+      super: int,
+      switch: int,
+      sync: int,
+      synchronized: int,
+      syntax_error: int,
+      t: int,
+      tag: int,
+      template: int,
+      text: int,
+    }
+  | F28 {
+      this: int,
+      thread_local: int,
+      throw: int,
+      throws: int,
+      to: int,
+      toString: int,
+      to_owned: int,
+      to_sexp: int,
+      tokenize: int,
+      tokens: int,
+      trait: int,
+      transient: int,
+    }
+  | F29 {
+      transitive: int,
+      try: int,
+      tuple: int,
+      ty: int,
+      tyX: int,
+      typedef: int,
+      typeid: int,
+      typename: int,
+      typeof: int,
+      uint: int,
+      uint16: int,
+      uint16_t: int,
+    }
+  | F30 {
+      uint32: int,
+      uint32_t: int,
+      uint64: int,
+      uint64_t: int,
+      uint8: int,
+      uint8_t: int,
+      uintptr: int,
+      undefined: int,
+      union: int,
+      unit: int,
+      unix: int,
+      unsafe: int,
+    }
+  | F31 {
+      unsigned: int,
+      unsized: int,
+      use: int,
+      uses: int,
+      using: int,
+      utf8: int,
+      v: int,
+      val: int,
+      value: int,
+      valueOf: int,
+      var: int,
+      vector: int,
+    }
+  | F32 {
+      virtual: int,
+      void: int,
+      volatile: int,
+      wait: int,
+      wchar_t: int,
+      when: int,
+      where: int,
+      while: int,
+      window: int,
+      withLoc: int,
+      x: int,
+      xor: int,
+    }
+  | F33 { xor_eq: int, xs: int, yield: int, zip: int }
+
+type Ctors0 =
+  | AboutToReduce
+  | Accepted(int)
+  | ActionError { actionerror_: int }
+  | Arc
+  | Arena(int)
+  | ArenaValue { arenavalue_: int }
+  | Array
+  | ArrayDeque(int)
+  | ArrayList { arraylist_: int }
+  | Arrays
+  | Assert(int)
+  | Assert_failure { assert_failure_: int }
+  | AutoCloseable
+  | BaseException(int)
+  | BigInt { bigint_: int }
+  | Boolean
+  | Borrowed(int)
+  | Box { box_: int }
+  | Byte
+  | Cell(int)
+  | CharSequence { charsequence_: int }
+  | Character
+  | Checkpoint(int)
+  | Class { class_: int }
+type Ctors1 =
+  | Clone
+  | Cloneable(int)
+  | Collections { collections_: int }
+  | Comparable
+  | Comparator(int)
+  | Copy { copy_: int }
+  | DEF
+  | DIAGNOSTICS(int)
+  | Date { date_: int }
+  | Debug
+  | Default(int)
+  | Delete { delete_: int }
+  | Deprecated
+  | DiagnosticInfo(int)
+  | DiagnosticInfoOf { diagnosticinfoof_: int }
+  | Display
+  | Division_by_zero(int)
+  | Double { double_: int }
+  | Drop
+  | EOF(int)
+  | Element { element_: int }
+  | End_of_file
+  | Enum(int)
+  | Env { env_: int }
+type Ctors2 =
+  | Eq
+  | Err(int)
+  | Errno { errno_: int }
+  | Error
+  | ErrorValue(int)
+  | Exception { exception_: int }
+  | Exit
+  | Failure(int)
+  | Family { family_: int }
+  | Fast_accepted
+  | Fast_stopped(int)
+  | Float { float_: int }
+  | Fn
+  | FnMut(int)
+  | FnOnce { fnonce_: int }
+  | Free
+  | From(int)
+  | FrozenList { frozenlist_: int }
+  | Function
+  | FunctionalInterface(int)
+  | HandlingError { handlingerror_: int }
+  | HashMap
+  | INFINITY(int)
+  | INT64_C { int64_c_: int }
+type Ctors3 =
+  | INT64_MAX
+  | INT64_MIN(int)
+  | IllegalArgumentException { illegalargumentexception_: int }
+  | IllegalStateException
+  | Import(int)
+  | InputNeeded { inputneeded_: int }
+  | Int32Array
+  | Int8(int)
+  | Integer { integer_: int }
+  | Into
+  | IntoIterator(int)
+  | Invalid_argument { invalid_argument_: int }
+  | Item
+  | Iterable(int)
+  | Iterator { iterator_: int }
+  | JSON
+  | LONG_MIN(int)
+  | Level { level_: int }
+  | LevelDefault
+  | LevelError(int)
+  | LevelNone { levelnone_: int }
+  | LevelWarning
+  | List(int)
+  | Loc { loc_: int }
+type Ctors4 =
+  | Long
+  | Main(int)
+  | Map { map_: int }
+  | Match_failure
+  | Math(int)
+  | MaybeUninit { maybeuninit_: int }
+  | NAN
+  | NO_LOC(int)
+  | NULL { null_: int }
+  | NoExterns
+  | Not_found(int)
+  | Number { number_: int }
+  | NumberFormatException
+  | O0(int)
+  | Object { object_: int }
+  | Objects
+  | Ok(int)
+  | Option { option_: int }
+  | Optional
+  | Ord(int)
+  | Out_of_memory { out_of_memory_: int }
+  | Override
+  | Owned(int)
+  | POLYACC_NS { polyacc_ns_: int }
+type Ctors5 =
+  | PRId64
+  | ParseError(int)
+  | ParseOptions { parseoptions_: int }
+  | ParseResult
+  | Partial(int)
+  | PartialEq { partialeq_: int }
+  | PartialOrd
+  | PersistentMap(int)
+  | PhantomData { phantomdata_: int }
+  | Pos
+  | Promise(int)
+  | Rc { rc_: int }
+  | Readonly
+  | ReadonlyArray(int)
+  | Record { record_: int }
+  | RegExp
+  | Rejected(int)
+  | Report { report_: int }
+  | Result
+  | Runnable(int)
+  | RuntimeException { runtimeexception_: int }
+  | SIZE_MAX
+  | START_POS(int)
+  | SafeVarargs { safevarargs_: int }
+type Ctors6 =
+  | Self
+  | Send(int)
+  | Set { set_: int }
+  | Sexp
+  | Shifting(int)
+  | Short { short_: int }
+  | Sized
+  | Stack_overflow(int)
+  | String { string_: int }
+  | StringBuilder
+  | SuppressWarnings(int)
+  | Symbol { symbol_: int }
+  | Sync
+  | SyntaxErrorInfo(int)
+  | Sys_blocked_io { sys_blocked_io_: int }
+  | Sys_error
+  | System(int)
+  | TY_UNUSED { ty_unused_: int }
+  | Thread
+  | Throwable(int)
+  | ToSexp { tosexp_: int }
+  | ToString
+  | Token(int)
+  | TokenKind { tokenkind_: int }
+type Ctors7 =
+  | Tokenize
+  | TyActBase(int)
+  | TyActCells { tyactcells_: int }
+  | TyActDefault
+  | TyActionFailure(int)
+  | TyActionFn { tyactionfn_: int }
+  | TyBuilder
+  | TyConvertFn(int)
+  | TyCursor { tycursor_: int }
+  | TyCx
+  | TyDiag(int)
+  | TyErrList { tyerrlist_: int }
+  | TyFrame
+  | TyGDeriv(int)
+  | TyGEdge { tygedge_: int }
+  | TyGItem
+  | TyGNode(int)
+  | TyGPath { tygpath_: int }
+  | TyGotoBase
+  | TyGotoCells(int)
+  | TyInsert { tyinsert_: int }
+  | TyLexAccept
+  | TyLexClass(int)
+  | TyLexTables { tylextables_: int }
+type Ctors8 =
+  | TyLexTrans
+  | TyLexer(int)
+  | TyParseTables { typarsetables_: int }
+  | TyReader
+  | TyRecovered(int)
+  | TyRepairSearch { tyrepairsearch_: int }
+  | TyReporter
+  | TyScratch(int)
+  | TySh { tysh_: int }
+  | TyShared
+  | TyStateError(int)
+  | TyStateKernel { tystatekernel_: int }
+  | TyV
+  | TyX(int)
+  | Ty_error { ty_error_: int }
+  | TypeId
+  | Uint8Array(int)
+  | Undefined_recursive_module { undefined_recursive_module_: int }
+  | Unit
+  | Value(int)
+  | Vec { vec_: int }
+  | Void
+
+type Ctor =
+  | Ci0(Ctors0)
+  | Ci1(Ctors1)
+  | Ci2(Ctors2)
+  | Ci3(Ctors3)
+  | Ci4(Ctors4)
+  | Ci5(Ctors5)
+  | Ci6(Ctors6)
+  | Ci7(Ctors7)
+  | Ci8(Ctors8)
+
+// Types with those names, with one constructor each
+type AboutToReduce = Tc0(int)
+type Accepted = Tc1(int)
+type ActionError = Tc2(int)
+type Arc = Tc3(int)
+type Arena = Tc4(int)
+type ArenaValue = Tc5(int)
+type Array = Tc6(int)
+type ArrayDeque = Tc7(int)
+type ArrayList = Tc8(int)
+type Arrays = Tc9(int)
+type Assert = Tc10(int)
+type Assert_failure = Tc11(int)
+type AutoCloseable = Tc12(int)
+type BaseException = Tc13(int)
+type BigInt = Tc14(int)
+type Boolean = Tc15(int)
+type Borrowed = Tc16(int)
+type Box = Tc17(int)
+type Byte = Tc18(int)
+type Cell = Tc19(int)
+type CharSequence = Tc20(int)
+type Character = Tc21(int)
+type Checkpoint = Tc22(int)
+type Class = Tc23(int)
+type Clone = Tc24(int)
+type Cloneable = Tc25(int)
+type Collections = Tc26(int)
+type Comparable = Tc27(int)
+type Comparator = Tc28(int)
+type Copy = Tc29(int)
+type DEF = Tc30(int)
+type DIAGNOSTICS = Tc31(int)
+type Date = Tc32(int)
+type Debug = Tc33(int)
+type Default = Tc34(int)
+type Delete = Tc35(int)
+type Deprecated = Tc36(int)
+type DiagnosticInfo = Tc37(int)
+type DiagnosticInfoOf = Tc38(int)
+type Display = Tc39(int)
+type Division_by_zero = Tc40(int)
+type Double = Tc41(int)
+type Drop = Tc42(int)
+type EOF = Tc43(int)
+type Element = Tc44(int)
+type End_of_file = Tc45(int)
+type Enum = Tc46(int)
+type Env = Tc47(int)
+type Eq = Tc48(int)
+type Err = Tc49(int)
+type Errno = Tc50(int)
+type ErrorValue = Tc51(int)
+type Exception = Tc52(int)
+type Exit = Tc53(int)
+type Failure = Tc54(int)
+type Family = Tc55(int)
+type Fast_accepted = Tc56(int)
+type Fast_stopped = Tc57(int)
+type Float = Tc58(int)
+type Fn = Tc59(int)
+type FnMut = Tc60(int)
+type FnOnce = Tc61(int)
+type Free = Tc62(int)
+type From = Tc63(int)
+type FrozenList = Tc64(int)
+type Function = Tc65(int)
+type FunctionalInterface = Tc66(int)
+type HandlingError = Tc67(int)
+type HashMap = Tc68(int)
+type INFINITY = Tc69(int)
+type INT64_C = Tc70(int)
+type INT64_MAX = Tc71(int)
+type INT64_MIN = Tc72(int)
+type IllegalArgumentException = Tc73(int)
+type IllegalStateException = Tc74(int)
+type Import = Tc75(int)
+type InputNeeded = Tc76(int)
+type Int32Array = Tc77(int)
+type Int8 = Tc78(int)
+type Integer = Tc79(int)
+type Into = Tc80(int)
+type IntoIterator = Tc81(int)
+type Invalid_argument = Tc82(int)
+type Iterable = Tc83(int)
+type Iterator = Tc84(int)
+type JSON = Tc85(int)
+type LONG_MIN = Tc86(int)
+type Level = Tc87(int)
+type LevelDefault = Tc88(int)
+type LevelError = Tc89(int)
+type LevelNone = Tc90(int)
+type LevelWarning = Tc91(int)
+type Long = Tc92(int)
+type Main = Tc93(int)
+type Match_failure = Tc94(int)
+type Math = Tc95(int)
+type MaybeUninit = Tc96(int)
+type NAN = Tc97(int)
+type NO_LOC = Tc98(int)
+type NULL = Tc99(int)
+type NoExterns = Tc100(int)
+type Not_found = Tc101(int)
+type Number = Tc102(int)
+type NumberFormatException = Tc103(int)
+type O0 = Tc104(int)
+type Object = Tc105(int)
+type Objects = Tc106(int)
+type Ok = Tc107(int)
+type Optional = Tc108(int)
+type Ord = Tc109(int)
+type Out_of_memory = Tc110(int)
+type Override = Tc111(int)
+type Owned = Tc112(int)
+type POLYACC_NS = Tc113(int)
+type PRId64 = Tc114(int)
+type ParseError = Tc115(int)
+type ParseOptions = Tc116(int)
+type ParseResult = Tc117(int)
+type Partial = Tc118(int)
+type PartialEq = Tc119(int)
+type PartialOrd = Tc120(int)
+type PersistentMap = Tc121(int)
+type PhantomData = Tc122(int)
+type Pos = Tc123(int)
+type Promise = Tc124(int)
+type Rc = Tc125(int)
+type Readonly = Tc126(int)
+type ReadonlyArray = Tc127(int)
+type Record = Tc128(int)
+type RegExp = Tc129(int)
+type Rejected = Tc130(int)
+type Report = Tc131(int)
+type Result = Tc132(int)
+type Runnable = Tc133(int)
+type RuntimeException = Tc134(int)
+type SIZE_MAX = Tc135(int)
+type START_POS = Tc136(int)
+type SafeVarargs = Tc137(int)
+type Self = Tc138(int)
+type Send = Tc139(int)
+type Set = Tc140(int)
+type Sexp = Tc141(int)
+type Shifting = Tc142(int)
+type Short = Tc143(int)
+type Sized = Tc144(int)
+type Stack_overflow = Tc145(int)
+type StringBuilder = Tc146(int)
+type SuppressWarnings = Tc147(int)
+type Symbol = Tc148(int)
+type Sync = Tc149(int)
+type SyntaxErrorInfo = Tc150(int)
+type Sys_blocked_io = Tc151(int)
+type Sys_error = Tc152(int)
+type System = Tc153(int)
+type TY_UNUSED = Tc154(int)
+type Thread = Tc155(int)
+type Throwable = Tc156(int)
+type ToSexp = Tc157(int)
+type ToString = Tc158(int)
+type Token = Tc159(int)
+type TokenKind = Tc160(int)
+type Tokenize = Tc161(int)
+type TyActBase = Tc162(int)
+type TyActCells = Tc163(int)
+type TyActDefault = Tc164(int)
+type TyActionFailure = Tc165(int)
+type TyActionFn = Tc166(int)
+type TyBuilder = Tc167(int)
+type TyConvertFn = Tc168(int)
+type TyCursor = Tc169(int)
+type TyCx = Tc170(int)
+type TyDiag = Tc171(int)
+type TyErrList = Tc172(int)
+type TyFrame = Tc173(int)
+type TyGDeriv = Tc174(int)
+type TyGEdge = Tc175(int)
+type TyGItem = Tc176(int)
+type TyGNode = Tc177(int)
+type TyGPath = Tc178(int)
+type TyGotoBase = Tc179(int)
+type TyGotoCells = Tc180(int)
+type TyInsert = Tc181(int)
+type TyLexAccept = Tc182(int)
+type TyLexClass = Tc183(int)
+type TyLexTables = Tc184(int)
+type TyLexTrans = Tc185(int)
+type TyLexer = Tc186(int)
+type TyParseTables = Tc187(int)
+type TyReader = Tc188(int)
+type TyRecovered = Tc189(int)
+type TyRepairSearch = Tc190(int)
+type TyReporter = Tc191(int)
+type TyScratch = Tc192(int)
+type TySh = Tc193(int)
+type TyShared = Tc194(int)
+type TyStateError = Tc195(int)
+type TyStateKernel = Tc196(int)
+type TyV = Tc197(int)
+type TyX = Tc198(int)
+type Ty_error = Tc199(int)
+type TypeId = Tc200(int)
+type Uint8Array = Tc201(int)
+type Undefined_recursive_module = Tc202(int)
+type Value = Tc203(int)
+type Vec = Tc204(int)
+type Void = Tc205(int)
+type Types0 =
+  | Ty0(AboutToReduce)
+  | Ty1(Accepted)
+  | Ty2(ActionError)
+  | Ty3(Arc)
+  | Ty4(Arena)
+  | Ty5(ArenaValue)
+  | Ty6(Array)
+  | Ty7(ArrayDeque)
+  | Ty8(ArrayList)
+  | Ty9(Arrays)
+  | Ty10(Assert)
+  | Ty11(Assert_failure)
+  | Ty12(AutoCloseable)
+  | Ty13(BaseException)
+  | Ty14(BigInt)
+  | Ty15(Boolean)
+  | Ty16(Borrowed)
+  | Ty17(Box)
+  | Ty18(Byte)
+  | Ty19(Cell)
+  | Ty20(CharSequence)
+  | Ty21(Character)
+  | Ty22(Checkpoint)
+  | Ty23(Class)
+type Types1 =
+  | Ty24(Clone)
+  | Ty25(Cloneable)
+  | Ty26(Collections)
+  | Ty27(Comparable)
+  | Ty28(Comparator)
+  | Ty29(Copy)
+  | Ty30(DEF)
+  | Ty31(DIAGNOSTICS)
+  | Ty32(Date)
+  | Ty33(Debug)
+  | Ty34(Default)
+  | Ty35(Delete)
+  | Ty36(Deprecated)
+  | Ty37(DiagnosticInfo)
+  | Ty38(DiagnosticInfoOf)
+  | Ty39(Display)
+  | Ty40(Division_by_zero)
+  | Ty41(Double)
+  | Ty42(Drop)
+  | Ty43(EOF)
+  | Ty44(Element)
+  | Ty45(End_of_file)
+  | Ty46(Enum)
+  | Ty47(Env)
+type Types2 =
+  | Ty48(Eq)
+  | Ty49(Err)
+  | Ty50(Errno)
+  | Ty51(ErrorValue)
+  | Ty52(Exception)
+  | Ty53(Exit)
+  | Ty54(Failure)
+  | Ty55(Family)
+  | Ty56(Fast_accepted)
+  | Ty57(Fast_stopped)
+  | Ty58(Float)
+  | Ty59(Fn)
+  | Ty60(FnMut)
+  | Ty61(FnOnce)
+  | Ty62(Free)
+  | Ty63(From)
+  | Ty64(FrozenList)
+  | Ty65(Function)
+  | Ty66(FunctionalInterface)
+  | Ty67(HandlingError)
+  | Ty68(HashMap)
+  | Ty69(INFINITY)
+  | Ty70(INT64_C)
+  | Ty71(INT64_MAX)
+type Types3 =
+  | Ty72(INT64_MIN)
+  | Ty73(IllegalArgumentException)
+  | Ty74(IllegalStateException)
+  | Ty75(Import)
+  | Ty76(InputNeeded)
+  | Ty77(Int32Array)
+  | Ty78(Int8)
+  | Ty79(Integer)
+  | Ty80(Into)
+  | Ty81(IntoIterator)
+  | Ty82(Invalid_argument)
+  | Ty83(Iterable)
+  | Ty84(Iterator)
+  | Ty85(JSON)
+  | Ty86(LONG_MIN)
+  | Ty87(Level)
+  | Ty88(LevelDefault)
+  | Ty89(LevelError)
+  | Ty90(LevelNone)
+  | Ty91(LevelWarning)
+  | Ty92(Long)
+  | Ty93(Main)
+  | Ty94(Match_failure)
+  | Ty95(Math)
+type Types4 =
+  | Ty96(MaybeUninit)
+  | Ty97(NAN)
+  | Ty98(NO_LOC)
+  | Ty99(NULL)
+  | Ty100(NoExterns)
+  | Ty101(Not_found)
+  | Ty102(Number)
+  | Ty103(NumberFormatException)
+  | Ty104(O0)
+  | Ty105(Object)
+  | Ty106(Objects)
+  | Ty107(Ok)
+  | Ty108(Optional)
+  | Ty109(Ord)
+  | Ty110(Out_of_memory)
+  | Ty111(Override)
+  | Ty112(Owned)
+  | Ty113(POLYACC_NS)
+  | Ty114(PRId64)
+  | Ty115(ParseError)
+  | Ty116(ParseOptions)
+  | Ty117(ParseResult)
+  | Ty118(Partial)
+  | Ty119(PartialEq)
+type Types5 =
+  | Ty120(PartialOrd)
+  | Ty121(PersistentMap)
+  | Ty122(PhantomData)
+  | Ty123(Pos)
+  | Ty124(Promise)
+  | Ty125(Rc)
+  | Ty126(Readonly)
+  | Ty127(ReadonlyArray)
+  | Ty128(Record)
+  | Ty129(RegExp)
+  | Ty130(Rejected)
+  | Ty131(Report)
+  | Ty132(Result)
+  | Ty133(Runnable)
+  | Ty134(RuntimeException)
+  | Ty135(SIZE_MAX)
+  | Ty136(START_POS)
+  | Ty137(SafeVarargs)
+  | Ty138(Self)
+  | Ty139(Send)
+  | Ty140(Set)
+  | Ty141(Sexp)
+  | Ty142(Shifting)
+  | Ty143(Short)
+type Types6 =
+  | Ty144(Sized)
+  | Ty145(Stack_overflow)
+  | Ty146(StringBuilder)
+  | Ty147(SuppressWarnings)
+  | Ty148(Symbol)
+  | Ty149(Sync)
+  | Ty150(SyntaxErrorInfo)
+  | Ty151(Sys_blocked_io)
+  | Ty152(Sys_error)
+  | Ty153(System)
+  | Ty154(TY_UNUSED)
+  | Ty155(Thread)
+  | Ty156(Throwable)
+  | Ty157(ToSexp)
+  | Ty158(ToString)
+  | Ty159(Token)
+  | Ty160(TokenKind)
+  | Ty161(Tokenize)
+  | Ty162(TyActBase)
+  | Ty163(TyActCells)
+  | Ty164(TyActDefault)
+  | Ty165(TyActionFailure)
+  | Ty166(TyActionFn)
+  | Ty167(TyBuilder)
+type Types7 =
+  | Ty168(TyConvertFn)
+  | Ty169(TyCursor)
+  | Ty170(TyCx)
+  | Ty171(TyDiag)
+  | Ty172(TyErrList)
+  | Ty173(TyFrame)
+  | Ty174(TyGDeriv)
+  | Ty175(TyGEdge)
+  | Ty176(TyGItem)
+  | Ty177(TyGNode)
+  | Ty178(TyGPath)
+  | Ty179(TyGotoBase)
+  | Ty180(TyGotoCells)
+  | Ty181(TyInsert)
+  | Ty182(TyLexAccept)
+  | Ty183(TyLexClass)
+  | Ty184(TyLexTables)
+  | Ty185(TyLexTrans)
+  | Ty186(TyLexer)
+  | Ty187(TyParseTables)
+  | Ty188(TyReader)
+  | Ty189(TyRecovered)
+  | Ty190(TyRepairSearch)
+  | Ty191(TyReporter)
+type Types8 =
+  | Ty192(TyScratch)
+  | Ty193(TySh)
+  | Ty194(TyShared)
+  | Ty195(TyStateError)
+  | Ty196(TyStateKernel)
+  | Ty197(TyV)
+  | Ty198(TyX)
+  | Ty199(Ty_error)
+  | Ty200(TypeId)
+  | Ty201(Uint8Array)
+  | Ty202(Undefined_recursive_module)
+  | Ty203(Value)
+  | Ty204(Vec)
+  | Ty205(Void)
+type Types =
+  | Tg0(Types0)
+  | Tg1(Types1)
+  | Tg2(Types2)
+  | Tg3(Types3)
+  | Tg4(Types4)
+  | Tg5(Types5)
+  | Tg6(Types6)
+  | Tg7(Types7)
+  | Tg8(Types8)
+
+token NUM(int)  = /[0-9]+/
+token EOF       = /EOF!/
+token ERROR     = /ERROR!/
+token NULL      = /NULL!/
+token INT_MAX   = /INT_MAX!/
+token EPERM     = /EPERM!/
+token NAN       = /NAN!/
+token INFINITY  = /INFINITY!/
+token TRUE      = /TRUE!/
+token FALSE     = /FALSE!/
+token BUFSIZ    = /BUFSIZ!/
+token EDOM      = /EDOM!/
+token I         = /I!/
+token DOMAIN    = /DOMAIN!/
+token OVERFLOW  = /OVERFLOW!/
+token None_     = /None_!/
+token CLASS     = /CLASS!/
+token MIN_VALUE = /MIN_VALUE!/
+token MAX_VALUE = /MAX_VALUE!/
+token TOK_NUM   = /TOK_NUM!/
+token "__proto__" "_a" "_asdict" "_fields" "_replace" "a1" "a__b" "abort" "abs" "abstract" "accept"
+      "alignas" "alignof" "all" "and" "and_eq" "any" "append" "arena" "arguments" "array" "as" "asm"
+      "asr" "assert" "async" "auto" "await" "b" "become" "begin" "bitand" "bitor" "bool" "boolean"
+      "box" "break" "byte" "bytes" "c" "cap" "case" "catch" "cdef" "chan" "char" "char16_t"
+      "char32_t" "char8_t" "checkpoint" "cimport" "class" "clear" "clippy" "clone" "close" "cls"
+      "co_await" "co_return" "co_yield" "comparable" "compare" "compl" "complex" "complex128"
+      "complex64" "concept" "console" "const" "const_cast" "consteval" "constexpr" "constinit"
+      "constraint" "constructor" "continue" "copy" "count" "cpdef" "crate" "ctypedef" "cx" "d_"
+      "debugger" "decltype" "def" "default" "defer" "del" "delete" "diagnostic_info" "dict" "do"
+      "done" "double" "downto" "drop" "dyn" "dynamic_cast" "e" "effect" "element" "elif" "end"
+      "enum" "env" "equals" "errno" "eval" "except" "exception" "exit" "exn" "explicit" "export"
+      "exports" "extends" "extension_constructor" "external" "externs" "f" "failwith" "fallthrough"
+      "features" "filter" "final" "finalize" "finally" "float" "float32" "float64" "floatarray"
+      "fmt" "fn" "for" "format" "format4" "format6" "free" "friend" "from" "fst" "fun" "func"
+      "function" "functor" "g" "gen" "get" "getClass" "getattr" "gil" "global" "globalThis" "go"
+      "goto" "handling_error" "hasOwnProperty" "hash" "hashCode" "i" "id" "ignore" "imag"
+      "imaginary" "impl" "implements" "import" "include" "index" "inherit" "init" "initializer"
+      "inline" "instanceof" "int16" "int32" "int32_t" "int64" "int64_t" "int8" "interface" "iota"
+      "is" "isinf" "isinstance" "isnan" "iter" "k" "kind" "l1" "l_" "lambda" "land" "lazy" "lazy_t"
+      "length" "less" "levels" "lexer" "linux" "loc" "long" "loop" "lor" "lsl" "lsr" "lxor" "m"
+      "macro" "macro_rules" "main" "major" "make" "makedev" "malloc" "map" "math" "max"
+      "max_align_t" "message" "method" "min" "minor" "mod" "module" "move" "mut" "mutable" "n"
+      "name" "namespace" "native" "nativeint" "new" "next" "nil" "node" "noexcept" "nogil"
+      "nonlocal" "nonrec" "noreturn" "not" "not_eq" "notify" "notifyAll" "null" "nullptr" "object"
+      "of" "offsetof" "open" "opens" "operator" "or" "or_eq" "out" "override" "owned" "p" "package"
+      "panic" "parse" "parse_result" "parser" "pass" "permits" "pos" "print" "printf" "println"
+      "priv" "private" "process" "protected" "prototype" "provides" "pub" "public" "r" "raise"
+      "range" "real" "rec" "record" "recover" "ref" "register" "reinterpret_cast" "report" "repr"
+      "require" "requires" "restrict" "result" "return" "reversed" "rune" "s" "sealed" "select"
+      "self" "seq" "set" "sexp" "short" "sig" "signed" "size_t" "sizeof" "snd" "sort" "sorted"
+      "static" "static_assert" "static_cast" "std" "stderr" "stdin" "stdout" "str" "strconv"
+      "strictfp" "string" "strings" "struct" "sum" "super" "switch" "sync" "synchronized"
+      "syntax_error" "t" "tag" "template" "text" "this" "thread_local" "throw" "throws" "to"
+      "toString" "to_owned" "to_sexp" "tokenize" "tokens" "trait" "transient" "transitive" "try"
+      "tuple" "ty" "tyX" "typedef" "typeid" "typename" "typeof" "uint" "uint16" "uint16_t" "uint32"
+      "uint32_t" "uint64" "uint64_t" "uint8" "uint8_t" "uintptr" "undefined" "union" "unit" "unix"
+      "unsafe" "unsigned" "unsized" "use" "uses" "using" "utf8" "v" "val" "value" "valueOf" "var"
+      "vector" "virtual" "void" "volatile" "wait" "wchar_t" "when" "where" "while" "window"
+      "withLoc" "x" "xor" "xor_eq" "xs" "yield" "zip"
+token "@f" "@c" "@y" ";"
+skip /[ \n]+/
+
+start items
+start main
+start class
+start constructor
+start delete
+start import
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | __proto__=__proto__ ";"             { Pair("__proto__", __proto__) }
+  | "_a" n=NUM ";"                      { Pair("_a", _a(n)) }
+  | "_asdict" n=NUM ";"                 { Pair("_asdict", _asdict(n)) }
+  | "_fields" n=NUM ";"                 { Pair("_fields", _fields(n)) }
+  | "_replace" n=NUM ";"                { Pair("_replace", _replace(n)) }
+  | "a1" n=NUM ";"                      { Pair("a1", a1(n)) }
+  | "a__b" n=NUM ";"                    { Pair("a__b", a__b(n)) }
+  | "abort" n=NUM ";"                   { Pair("abort", abort(n)) }
+  | "abs" n=NUM ";"                     { Pair("abs", abs(n)) }
+  | abstract=abstract ";"               { Pair("abstract", abstract) }
+  | "accept" n=NUM ";"                  { Pair("accept", accept(n)) }
+  | "alignas" n=NUM ";"                 { Pair("alignas", alignas(n)) }
+  | "alignof" n=NUM ";"                 { Pair("alignof", alignof(n)) }
+  | "all" n=NUM ";"                     { Pair("all", all(n)) }
+  | "and" n=NUM ";"                     { Pair("and", and(n)) }
+  | "and_eq" n=NUM ";"                  { Pair("and_eq", and_eq(n)) }
+  | "any" n=NUM ";"                     { Pair("any", any(n)) }
+  | "append" n=NUM ";"                  { Pair("append", append(n)) }
+  | arena=arena ";"                     { Pair("arena", arena) }
+  | "arguments" n=NUM ";"               { Pair("arguments", arguments(n)) }
+  | "array" n=NUM ";"                   { Pair("array", array(n)) }
+  | "as" n=NUM ";"                      { Pair("as", as(n)) }
+  | "asm" n=NUM ";"                     { Pair("asm", asm(n)) }
+  | "asr" n=NUM ";"                     { Pair("asr", asr(n)) }
+  | "assert" n=NUM ";"                  { Pair("assert", assert(n)) }
+  | "async" n=NUM ";"                   { Pair("async", async(n)) }
+  | "auto" n=NUM ";"                    { Pair("auto", auto(n)) }
+  | await=await ";"                     { Pair("await", await) }
+  | "b" n=NUM ";"                       { Pair("b", b(n)) }
+  | "become" n=NUM ";"                  { Pair("become", become(n)) }
+  | "begin" n=NUM ";"                   { Pair("begin", begin(n)) }
+  | "bitand" n=NUM ";"                  { Pair("bitand", bitand(n)) }
+  | "bitor" n=NUM ";"                   { Pair("bitor", bitor(n)) }
+  | "bool" n=NUM ";"                    { Pair("bool", bool(n)) }
+  | "boolean" n=NUM ";"                 { Pair("boolean", boolean(n)) }
+  | "box" n=NUM ";"                     { Pair("box", box(n)) }
+  | break=break ";"                     { Pair("break", break) }
+  | "byte" n=NUM ";"                    { Pair("byte", byte(n)) }
+  | "bytes" n=NUM ";"                   { Pair("bytes", bytes(n)) }
+  | "c" n=NUM ";"                       { Pair("c", c(n)) }
+  | "cap" n=NUM ";"                     { Pair("cap", cap(n)) }
+  | "case" n=NUM ";"                    { Pair("case", case(n)) }
+  | "catch" n=NUM ";"                   { Pair("catch", catch(n)) }
+  | "cdef" n=NUM ";"                    { Pair("cdef", cdef(n)) }
+  | "chan" n=NUM ";"                    { Pair("chan", chan(n)) }
+  | char=char ";"                       { Pair("char", char) }
+  | "char16_t" n=NUM ";"                { Pair("char16_t", char16_t(n)) }
+  | "char32_t" n=NUM ";"                { Pair("char32_t", char32_t(n)) }
+  | "char8_t" n=NUM ";"                 { Pair("char8_t", char8_t(n)) }
+  | "checkpoint" n=NUM ";"              { Pair("checkpoint", checkpoint(n)) }
+  | "cimport" n=NUM ";"                 { Pair("cimport", cimport(n)) }
+  | class=class ";"                     { Pair("class", class) }
+  | "clear" n=NUM ";"                   { Pair("clear", clear(n)) }
+  | "clippy" n=NUM ";"                  { Pair("clippy", clippy(n)) }
+  | clone=clone ";"                     { Pair("clone", clone) }
+  | "close" n=NUM ";"                   { Pair("close", close(n)) }
+  | "cls" n=NUM ";"                     { Pair("cls", cls(n)) }
+  | "co_await" n=NUM ";"                { Pair("co_await", co_await(n)) }
+  | "co_return" n=NUM ";"               { Pair("co_return", co_return(n)) }
+  | "co_yield" n=NUM ";"                { Pair("co_yield", co_yield(n)) }
+  | "comparable" n=NUM ";"              { Pair("comparable", comparable(n)) }
+  | "compare" n=NUM ";"                 { Pair("compare", compare(n)) }
+  | "compl" n=NUM ";"                   { Pair("compl", compl(n)) }
+  | complex=complex ";"                 { Pair("complex", complex) }
+  | "complex128" n=NUM ";"              { Pair("complex128", complex128(n)) }
+  | "complex64" n=NUM ";"               { Pair("complex64", complex64(n)) }
+  | "concept" n=NUM ";"                 { Pair("concept", concept(n)) }
+  | "console" n=NUM ";"                 { Pair("console", console(n)) }
+  | "const" n=NUM ";"                   { Pair("const", const(n)) }
+  | "const_cast" n=NUM ";"              { Pair("const_cast", const_cast(n)) }
+  | "consteval" n=NUM ";"               { Pair("consteval", consteval(n)) }
+  | "constexpr" n=NUM ";"               { Pair("constexpr", constexpr(n)) }
+  | constinit=constinit ";"             { Pair("constinit", constinit) }
+  | "constraint" n=NUM ";"              { Pair("constraint", constraint(n)) }
+  | constructor=constructor ";"         { Pair("constructor", constructor) }
+  | "continue" n=NUM ";"                { Pair("continue", continue(n)) }
+  | "copy" n=NUM ";"                    { Pair("copy", copy(n)) }
+  | "count" n=NUM ";"                   { Pair("count", count(n)) }
+  | "cpdef" n=NUM ";"                   { Pair("cpdef", cpdef(n)) }
+  | "crate" n=NUM ";"                   { Pair("crate", crate(n)) }
+  | "ctypedef" n=NUM ";"                { Pair("ctypedef", ctypedef(n)) }
+  | cx=cx ";"                           { Pair("cx", cx) }
+  | "d_" n=NUM ";"                      { Pair("d_", d_(n)) }
+  | "debugger" n=NUM ";"                { Pair("debugger", debugger(n)) }
+  | "decltype" n=NUM ";"                { Pair("decltype", decltype(n)) }
+  | "def" n=NUM ";"                     { Pair("def", def(n)) }
+  | "default" n=NUM ";"                 { Pair("default", default(n)) }
+  | "defer" n=NUM ";"                   { Pair("defer", defer(n)) }
+  | "del" n=NUM ";"                     { Pair("del", del(n)) }
+  | delete=delete ";"                   { Pair("delete", delete) }
+  | diagnostic_info=diagnostic_info ";" { Pair("diagnostic_info", diagnostic_info) }
+  | "dict" n=NUM ";"                    { Pair("dict", dict(n)) }
+  | "do" n=NUM ";"                      { Pair("do", do(n)) }
+  | "done" n=NUM ";"                    { Pair("done", done(n)) }
+  | "double" n=NUM ";"                  { Pair("double", double(n)) }
+  | "downto" n=NUM ";"                  { Pair("downto", downto(n)) }
+  | "drop" n=NUM ";"                    { Pair("drop", drop(n)) }
+  | "dyn" n=NUM ";"                     { Pair("dyn", dyn(n)) }
+  | "dynamic_cast" n=NUM ";"            { Pair("dynamic_cast", dynamic_cast(n)) }
+  | e=e ";"                             { Pair("e", e) }
+  | "effect" n=NUM ";"                  { Pair("effect", effect(n)) }
+  | "element" n=NUM ";"                 { Pair("element", element(n)) }
+  | "elif" n=NUM ";"                    { Pair("elif", elif(n)) }
+  | "end" n=NUM ";"                     { Pair("end", end(n)) }
+  | "enum" n=NUM ";"                    { Pair("enum", enum(n)) }
+  | "env" n=NUM ";"                     { Pair("env", env(n)) }
+  | "equals" n=NUM ";"                  { Pair("equals", equals(n)) }
+  | "errno" n=NUM ";"                   { Pair("errno", errno(n)) }
+  | eval=eval ";"                       { Pair("eval", eval) }
+  | "except" n=NUM ";"                  { Pair("except", except(n)) }
+  | "exception" n=NUM ";"               { Pair("exception", exception(n)) }
+  | "exit" n=NUM ";"                    { Pair("exit", exit(n)) }
+  | "exn" n=NUM ";"                     { Pair("exn", exn(n)) }
+  | "explicit" n=NUM ";"                { Pair("explicit", explicit(n)) }
+  | "export" n=NUM ";"                  { Pair("export", export(n)) }
+  | "exports" n=NUM ";"                 { Pair("exports", exports(n)) }
+  | "extends" n=NUM ";"                 { Pair("extends", extends(n)) }
+  | extension_constructor=extension_constructor ";"
+                                        { Pair("extension_constructor", extension_constructor) }
+  | "external" n=NUM ";"                { Pair("external", external(n)) }
+  | "externs" n=NUM ";"                 { Pair("externs", externs(n)) }
+  | "f" n=NUM ";"                       { Pair("f", f(n)) }
+  | "failwith" n=NUM ";"                { Pair("failwith", failwith(n)) }
+  | "fallthrough" n=NUM ";"             { Pair("fallthrough", fallthrough(n)) }
+  | "features" n=NUM ";"                { Pair("features", features(n)) }
+  | "filter" n=NUM ";"                  { Pair("filter", filter(n)) }
+  | "final" n=NUM ";"                   { Pair("final", final(n)) }
+  | finalize=finalize ";"               { Pair("finalize", finalize) }
+  | "finally" n=NUM ";"                 { Pair("finally", finally(n)) }
+  | "float" n=NUM ";"                   { Pair("float", float(n)) }
+  | "float32" n=NUM ";"                 { Pair("float32", float32(n)) }
+  | "float64" n=NUM ";"                 { Pair("float64", float64(n)) }
+  | "floatarray" n=NUM ";"              { Pair("floatarray", floatarray(n)) }
+  | "fmt" n=NUM ";"                     { Pair("fmt", fmt(n)) }
+  | "fn" n=NUM ";"                      { Pair("fn", fn(n)) }
+  | "for" n=NUM ";"                     { Pair("for", for(n)) }
+  | format=format ";"                   { Pair("format", format) }
+  | "format4" n=NUM ";"                 { Pair("format4", format4(n)) }
+  | "format6" n=NUM ";"                 { Pair("format6", format6(n)) }
+  | "free" n=NUM ";"                    { Pair("free", free(n)) }
+  | "friend" n=NUM ";"                  { Pair("friend", friend(n)) }
+  | "from" n=NUM ";"                    { Pair("from", from(n)) }
+  | "fst" n=NUM ";"                     { Pair("fst", fst(n)) }
+  | "fun" n=NUM ";"                     { Pair("fun", fun(n)) }
+  | "func" n=NUM ";"                    { Pair("func", func(n)) }
+  | function=function ";"               { Pair("function", function) }
+  | "functor" n=NUM ";"                 { Pair("functor", functor(n)) }
+  | "g" n=NUM ";"                       { Pair("g", g(n)) }
+  | "gen" n=NUM ";"                     { Pair("gen", gen(n)) }
+  | "get" n=NUM ";"                     { Pair("get", get(n)) }
+  | "getClass" n=NUM ";"                { Pair("getClass", getClass(n)) }
+  | "getattr" n=NUM ";"                 { Pair("getattr", getattr(n)) }
+  | "gil" n=NUM ";"                     { Pair("gil", gil(n)) }
+  | "global" n=NUM ";"                  { Pair("global", global(n)) }
+  | globalThis=globalThis ";"           { Pair("globalThis", globalThis) }
+  | "go" n=NUM ";"                      { Pair("go", go(n)) }
+  | "goto" n=NUM ";"                    { Pair("goto", goto(n)) }
+  | "handling_error" n=NUM ";"          { Pair("handling_error", handling_error(n)) }
+  | "hasOwnProperty" n=NUM ";"          { Pair("hasOwnProperty", hasOwnProperty(n)) }
+  | "hash" n=NUM ";"                    { Pair("hash", hash(n)) }
+  | "hashCode" n=NUM ";"                { Pair("hashCode", hashCode(n)) }
+  | "i" n=NUM ";"                       { Pair("i", i(n)) }
+  | "id" n=NUM ";"                      { Pair("id", id(n)) }
+  | ignore=ignore ";"                   { Pair("ignore", ignore) }
+  | "imag" n=NUM ";"                    { Pair("imag", imag(n)) }
+  | "imaginary" n=NUM ";"               { Pair("imaginary", imaginary(n)) }
+  | "impl" n=NUM ";"                    { Pair("impl", impl(n)) }
+  | "implements" n=NUM ";"              { Pair("implements", implements(n)) }
+  | import=import ";"                   { Pair("import", import) }
+  | "include" n=NUM ";"                 { Pair("include", include(n)) }
+  | "index" n=NUM ";"                   { Pair("index", index(n)) }
+  | "inherit" n=NUM ";"                 { Pair("inherit", inherit(n)) }
+  | init=init ";"                       { Pair("init", init) }
+  | "initializer" n=NUM ";"             { Pair("initializer", initializer(n)) }
+  | "inline" n=NUM ";"                  { Pair("inline", inline(n)) }
+  | "instanceof" n=NUM ";"              { Pair("instanceof", instanceof(n)) }
+  | "int16" n=NUM ";"                   { Pair("int16", int16(n)) }
+  | "int32" n=NUM ";"                   { Pair("int32", int32(n)) }
+  | "int32_t" n=NUM ";"                 { Pair("int32_t", int32_t(n)) }
+  | "int64" n=NUM ";"                   { Pair("int64", int64(n)) }
+  | "int64_t" n=NUM ";"                 { Pair("int64_t", int64_t(n)) }
+  | int8=int8 ";"                       { Pair("int8", int8) }
+  | "interface" n=NUM ";"               { Pair("interface", interface(n)) }
+  | "iota" n=NUM ";"                    { Pair("iota", iota(n)) }
+  | "is" n=NUM ";"                      { Pair("is", is(n)) }
+  | "isinf" n=NUM ";"                   { Pair("isinf", isinf(n)) }
+  | "isinstance" n=NUM ";"              { Pair("isinstance", isinstance(n)) }
+  | "isnan" n=NUM ";"                   { Pair("isnan", isnan(n)) }
+  | "iter" n=NUM ";"                    { Pair("iter", iter(n)) }
+  | "k" n=NUM ";"                       { Pair("k", k(n)) }
+  | kind=kind ";"                       { Pair("kind", kind) }
+  | "l1" n=NUM ";"                      { Pair("l1", l1(n)) }
+  | "l_" n=NUM ";"                      { Pair("l_", l_(n)) }
+  | "lambda" n=NUM ";"                  { Pair("lambda", lambda(n)) }
+  | "land" n=NUM ";"                    { Pair("land", land(n)) }
+  | "lazy" n=NUM ";"                    { Pair("lazy", lazy(n)) }
+  | "lazy_t" n=NUM ";"                  { Pair("lazy_t", lazy_t(n)) }
+  | "length" n=NUM ";"                  { Pair("length", length(n)) }
+  | "less" n=NUM ";"                    { Pair("less", less(n)) }
+  | levels=levels ";"                   { Pair("levels", levels) }
+  | "lexer" n=NUM ";"                   { Pair("lexer", lexer(n)) }
+  | "linux" n=NUM ";"                   { Pair("linux", linux(n)) }
+  | "loc" n=NUM ";"                     { Pair("loc", loc(n)) }
+  | "long" n=NUM ";"                    { Pair("long", long(n)) }
+  | "loop" n=NUM ";"                    { Pair("loop", loop(n)) }
+  | "lor" n=NUM ";"                     { Pair("lor", lor(n)) }
+  | "lsl" n=NUM ";"                     { Pair("lsl", lsl(n)) }
+  | "lsr" n=NUM ";"                     { Pair("lsr", lsr(n)) }
+  | lxor=lxor ";"                       { Pair("lxor", lxor) }
+  | "m" n=NUM ";"                       { Pair("m", m(n)) }
+  | "macro" n=NUM ";"                   { Pair("macro", macro(n)) }
+  | "macro_rules" n=NUM ";"             { Pair("macro_rules", macro_rules(n)) }
+  | main=main ";"                       { Pair("main", main) }
+  | "major" n=NUM ";"                   { Pair("major", major(n)) }
+  | "make" n=NUM ";"                    { Pair("make", make(n)) }
+  | "makedev" n=NUM ";"                 { Pair("makedev", makedev(n)) }
+  | "malloc" n=NUM ";"                  { Pair("malloc", malloc(n)) }
+  | map=map ";"                         { Pair("map", map) }
+  | "math" n=NUM ";"                    { Pair("math", math(n)) }
+  | "max" n=NUM ";"                     { Pair("max", max(n)) }
+  | "max_align_t" n=NUM ";"             { Pair("max_align_t", max_align_t(n)) }
+  | "message" n=NUM ";"                 { Pair("message", message(n)) }
+  | "method" n=NUM ";"                  { Pair("method", method(n)) }
+  | "min" n=NUM ";"                     { Pair("min", min(n)) }
+  | "minor" n=NUM ";"                   { Pair("minor", minor(n)) }
+  | "mod" n=NUM ";"                     { Pair("mod", mod(n)) }
+  | module=module ";"                   { Pair("module", module) }
+  | "move" n=NUM ";"                    { Pair("move", move(n)) }
+  | "mut" n=NUM ";"                     { Pair("mut", mut(n)) }
+  | "mutable" n=NUM ";"                 { Pair("mutable", mutable(n)) }
+  | "n" n=NUM ";"                       { Pair("n", n(n)) }
+  | "name" n=NUM ";"                    { Pair("name", name(n)) }
+  | "namespace" n=NUM ";"               { Pair("namespace", namespace(n)) }
+  | "native" n=NUM ";"                  { Pair("native", native(n)) }
+  | "nativeint" n=NUM ";"               { Pair("nativeint", nativeint(n)) }
+  | new=new ";"                         { Pair("new", new) }
+  | "next" n=NUM ";"                    { Pair("next", next(n)) }
+  | "nil" n=NUM ";"                     { Pair("nil", nil(n)) }
+  | "node" n=NUM ";"                    { Pair("node", node(n)) }
+  | "noexcept" n=NUM ";"                { Pair("noexcept", noexcept(n)) }
+  | "nogil" n=NUM ";"                   { Pair("nogil", nogil(n)) }
+  | "nonlocal" n=NUM ";"                { Pair("nonlocal", nonlocal(n)) }
+  | "nonrec" n=NUM ";"                  { Pair("nonrec", nonrec(n)) }
+  | "noreturn" n=NUM ";"                { Pair("noreturn", noreturn(n)) }
+  | not=not ";"                         { Pair("not", not) }
+  | "not_eq" n=NUM ";"                  { Pair("not_eq", not_eq(n)) }
+  | "notify" n=NUM ";"                  { Pair("notify", notify(n)) }
+  | "notifyAll" n=NUM ";"               { Pair("notifyAll", notifyAll(n)) }
+  | "null" n=NUM ";"                    { Pair("null", null(n)) }
+  | "nullptr" n=NUM ";"                 { Pair("nullptr", nullptr(n)) }
+  | "object" n=NUM ";"                  { Pair("object", object(n)) }
+  | "of" n=NUM ";"                      { Pair("of", of(n)) }
+  | "offsetof" n=NUM ";"                { Pair("offsetof", offsetof(n)) }
+  | open=open ";"                       { Pair("open", open) }
+  | "opens" n=NUM ";"                   { Pair("opens", opens(n)) }
+  | "operator" n=NUM ";"                { Pair("operator", operator(n)) }
+  | "or" n=NUM ";"                      { Pair("or", or(n)) }
+  | "or_eq" n=NUM ";"                   { Pair("or_eq", or_eq(n)) }
+  | "out" n=NUM ";"                     { Pair("out", out(n)) }
+  | "override" n=NUM ";"                { Pair("override", override(n)) }
+  | "owned" n=NUM ";"                   { Pair("owned", owned(n)) }
+  | "p" n=NUM ";"                       { Pair("p", p(n)) }
+  | package=package ";"                 { Pair("package", package) }
+  | "panic" n=NUM ";"                   { Pair("panic", panic(n)) }
+  | "parse" n=NUM ";"                   { Pair("parse", parse(n)) }
+  | "parse_result" n=NUM ";"            { Pair("parse_result", parse_result(n)) }
+  | "parser" n=NUM ";"                  { Pair("parser", parser(n)) }
+  | "pass" n=NUM ";"                    { Pair("pass", pass(n)) }
+  | "permits" n=NUM ";"                 { Pair("permits", permits(n)) }
+  | "pos" n=NUM ";"                     { Pair("pos", pos(n)) }
+  | "print" n=NUM ";"                   { Pair("print", print(n)) }
+  | printf=printf ";"                   { Pair("printf", printf) }
+  | "println" n=NUM ";"                 { Pair("println", println(n)) }
+  | "priv" n=NUM ";"                    { Pair("priv", priv(n)) }
+  | "private" n=NUM ";"                 { Pair("private", private(n)) }
+  | "process" n=NUM ";"                 { Pair("process", process(n)) }
+  | "protected" n=NUM ";"               { Pair("protected", protected(n)) }
+  | "prototype" n=NUM ";"               { Pair("prototype", prototype(n)) }
+  | "provides" n=NUM ";"                { Pair("provides", provides(n)) }
+  | "pub" n=NUM ";"                     { Pair("pub", pub(n)) }
+  | public=public ";"                   { Pair("public", public) }
+  | "r" n=NUM ";"                       { Pair("r", r(n)) }
+  | "raise" n=NUM ";"                   { Pair("raise", raise(n)) }
+  | "range" n=NUM ";"                   { Pair("range", range(n)) }
+  | "real" n=NUM ";"                    { Pair("real", real(n)) }
+  | "rec" n=NUM ";"                     { Pair("rec", rec(n)) }
+  | "record" n=NUM ";"                  { Pair("record", record(n)) }
+  | "recover" n=NUM ";"                 { Pair("recover", recover(n)) }
+  | "ref" n=NUM ";"                     { Pair("ref", ref(n)) }
+  | register=register ";"               { Pair("register", register) }
+  | "reinterpret_cast" n=NUM ";"        { Pair("reinterpret_cast", reinterpret_cast(n)) }
+  | "report" n=NUM ";"                  { Pair("report", report(n)) }
+  | "repr" n=NUM ";"                    { Pair("repr", repr(n)) }
+  | "require" n=NUM ";"                 { Pair("require", require(n)) }
+  | "requires" n=NUM ";"                { Pair("requires", requires(n)) }
+  | "restrict" n=NUM ";"                { Pair("restrict", restrict(n)) }
+  | "result" n=NUM ";"                  { Pair("result", result(n)) }
+  | "return" n=NUM ";"                  { Pair("return", return(n)) }
+  | reversed=reversed ";"               { Pair("reversed", reversed) }
+  | "rune" n=NUM ";"                    { Pair("rune", rune(n)) }
+  | "s" n=NUM ";"                       { Pair("s", s(n)) }
+  | "sealed" n=NUM ";"                  { Pair("sealed", sealed(n)) }
+  | "select" n=NUM ";"                  { Pair("select", select(n)) }
+  | "self" n=NUM ";"                    { Pair("self", self(n)) }
+  | "seq" n=NUM ";"                     { Pair("seq", seq(n)) }
+  | "set" n=NUM ";"                     { Pair("set", set(n)) }
+  | "sexp" n=NUM ";"                    { Pair("sexp", sexp(n)) }
+  | short=short ";"                     { Pair("short", short) }
+  | "sig" n=NUM ";"                     { Pair("sig", sig(n)) }
+  | "signed" n=NUM ";"                  { Pair("signed", signed(n)) }
+  | "size_t" n=NUM ";"                  { Pair("size_t", size_t(n)) }
+  | "sizeof" n=NUM ";"                  { Pair("sizeof", sizeof(n)) }
+  | "snd" n=NUM ";"                     { Pair("snd", snd(n)) }
+  | "sort" n=NUM ";"                    { Pair("sort", sort(n)) }
+  | "sorted" n=NUM ";"                  { Pair("sorted", sorted(n)) }
+  | "static" n=NUM ";"                  { Pair("static", static(n)) }
+  | static_assert=static_assert ";"     { Pair("static_assert", static_assert) }
+  | "static_cast" n=NUM ";"             { Pair("static_cast", static_cast(n)) }
+  | "std" n=NUM ";"                     { Pair("std", std(n)) }
+  | "stderr" n=NUM ";"                  { Pair("stderr", stderr(n)) }
+  | "stdin" n=NUM ";"                   { Pair("stdin", stdin(n)) }
+  | "stdout" n=NUM ";"                  { Pair("stdout", stdout(n)) }
+  | "str" n=NUM ";"                     { Pair("str", str(n)) }
+  | "strconv" n=NUM ";"                 { Pair("strconv", strconv(n)) }
+  | "strictfp" n=NUM ";"                { Pair("strictfp", strictfp(n)) }
+  | string=string ";"                   { Pair("string", string) }
+  | "strings" n=NUM ";"                 { Pair("strings", strings(n)) }
+  | "struct" n=NUM ";"                  { Pair("struct", struct(n)) }
+  | "sum" n=NUM ";"                     { Pair("sum", sum(n)) }
+  | "super" n=NUM ";"                   { Pair("super", super(n)) }
+  | "switch" n=NUM ";"                  { Pair("switch", switch(n)) }
+  | "sync" n=NUM ";"                    { Pair("sync", sync(n)) }
+  | "synchronized" n=NUM ";"            { Pair("synchronized", synchronized(n)) }
+  | "syntax_error" n=NUM ";"            { Pair("syntax_error", syntax_error(n)) }
+  | t=t ";"                             { Pair("t", t) }
+  | "tag" n=NUM ";"                     { Pair("tag", tag(n)) }
+  | "template" n=NUM ";"                { Pair("template", template(n)) }
+  | "text" n=NUM ";"                    { Pair("text", text(n)) }
+  | "this" n=NUM ";"                    { Pair("this", this(n)) }
+  | "thread_local" n=NUM ";"            { Pair("thread_local", thread_local(n)) }
+  | "throw" n=NUM ";"                   { Pair("throw", throw(n)) }
+  | "throws" n=NUM ";"                  { Pair("throws", throws(n)) }
+  | "to" n=NUM ";"                      { Pair("to", to(n)) }
+  | toString=toString ";"               { Pair("toString", toString) }
+  | "to_owned" n=NUM ";"                { Pair("to_owned", to_owned(n)) }
+  | "to_sexp" n=NUM ";"                 { Pair("to_sexp", to_sexp(n)) }
+  | "tokenize" n=NUM ";"                { Pair("tokenize", tokenize(n)) }
+  | "tokens" n=NUM ";"                  { Pair("tokens", tokens(n)) }
+  | "trait" n=NUM ";"                   { Pair("trait", trait(n)) }
+  | "transient" n=NUM ";"               { Pair("transient", transient(n)) }
+  | "transitive" n=NUM ";"              { Pair("transitive", transitive(n)) }
+  | "try" n=NUM ";"                     { Pair("try", try(n)) }
+  | tuple=tuple ";"                     { Pair("tuple", tuple) }
+  | "ty" n=NUM ";"                      { Pair("ty", ty(n)) }
+  | "tyX" n=NUM ";"                     { Pair("tyX", tyX(n)) }
+  | "typedef" n=NUM ";"                 { Pair("typedef", typedef(n)) }
+  | "typeid" n=NUM ";"                  { Pair("typeid", typeid(n)) }
+  | "typename" n=NUM ";"                { Pair("typename", typename(n)) }
+  | "typeof" n=NUM ";"                  { Pair("typeof", typeof(n)) }
+  | "uint" n=NUM ";"                    { Pair("uint", uint(n)) }
+  | "uint16" n=NUM ";"                  { Pair("uint16", uint16(n)) }
+  | uint16_t=uint16_t ";"               { Pair("uint16_t", uint16_t) }
+  | "uint32" n=NUM ";"                  { Pair("uint32", uint32(n)) }
+  | "uint32_t" n=NUM ";"                { Pair("uint32_t", uint32_t(n)) }
+  | "uint64" n=NUM ";"                  { Pair("uint64", uint64(n)) }
+  | "uint64_t" n=NUM ";"                { Pair("uint64_t", uint64_t(n)) }
+  | "uint8" n=NUM ";"                   { Pair("uint8", uint8(n)) }
+  | "uint8_t" n=NUM ";"                 { Pair("uint8_t", uint8_t(n)) }
+  | "uintptr" n=NUM ";"                 { Pair("uintptr", uintptr(n)) }
+  | "undefined" n=NUM ";"               { Pair("undefined", undefined(n)) }
+  | union=union ";"                     { Pair("union", union) }
+  | "unit" n=NUM ";"                    { Pair("unit", unit(n)) }
+  | "unix" n=NUM ";"                    { Pair("unix", unix(n)) }
+  | "unsafe" n=NUM ";"                  { Pair("unsafe", unsafe(n)) }
+  | "unsigned" n=NUM ";"                { Pair("unsigned", unsigned(n)) }
+  | "unsized" n=NUM ";"                 { Pair("unsized", unsized(n)) }
+  | "use" n=NUM ";"                     { Pair("use", use(n)) }
+  | "uses" n=NUM ";"                    { Pair("uses", uses(n)) }
+  | "using" n=NUM ";"                   { Pair("using", using(n)) }
+  | utf8=utf8 ";"                       { Pair("utf8", utf8) }
+  | "v" n=NUM ";"                       { Pair("v", v(n)) }
+  | "val" n=NUM ";"                     { Pair("val", val(n)) }
+  | "value" n=NUM ";"                   { Pair("value", value(n)) }
+  | "valueOf" n=NUM ";"                 { Pair("valueOf", valueOf(n)) }
+  | "var" n=NUM ";"                     { Pair("var", var(n)) }
+  | "vector" n=NUM ";"                  { Pair("vector", vector(n)) }
+  | "virtual" n=NUM ";"                 { Pair("virtual", virtual(n)) }
+  | "void" n=NUM ";"                    { Pair("void", void(n)) }
+  | volatile=volatile ";"               { Pair("volatile", volatile) }
+  | "wait" n=NUM ";"                    { Pair("wait", wait(n)) }
+  | "wchar_t" n=NUM ";"                 { Pair("wchar_t", wchar_t(n)) }
+  | "when" n=NUM ";"                    { Pair("when", when(n)) }
+  | "where" n=NUM ";"                   { Pair("where", where(n)) }
+  | "while" n=NUM ";"                   { Pair("while", while(n)) }
+  | "window" n=NUM ";"                  { Pair("window", window(n)) }
+  | "withLoc" n=NUM ";"                 { Pair("withLoc", withLoc(n)) }
+  | "x" n=NUM ";"                       { Pair("x", x(n)) }
+  | xor=xor ";"                         { Pair("xor", xor) }
+  | "xor_eq" n=NUM ";"                  { Pair("xor_eq", xor_eq(n)) }
+  | "xs" n=NUM ";"                      { Pair("xs", xs(n)) }
+  | "yield" n=NUM ";"                   { Pair("yield", yield(n)) }
+  | "zip" n=NUM ";"                     { Pair("zip", zip(n)) }
+  | "@f" "_a" n=NUM ";"                 { F0 {
+                                            _a: n + 0,
+                                            _asdict: n + 1,
+                                            _fields: n + 2,
+                                            _replace: n + 3,
+                                            a1: n + 4,
+                                            a__b: n + 5,
+                                            abort: n + 6,
+                                            abs: n + 7,
+                                            abstract: n + 8,
+                                            accept: n + 9,
+                                            alignas: n + 10,
+                                            alignof: n + 11,
+                                          } }
+  | "@f" "all" n=NUM ";"                { F1 {
+                                            all: n + 0,
+                                            and: n + 1,
+                                            and_eq: n + 2,
+                                            any: n + 3,
+                                            append: n + 4,
+                                            arena: n + 5,
+                                            arguments: n + 6,
+                                            array: n + 7,
+                                            as: n + 8,
+                                            asm: n + 9,
+                                            asr: n + 10,
+                                            assert: n + 11,
+                                          } }
+  | "@f" "async" n=NUM ";"              { F2 {
+                                            async: n + 0,
+                                            auto: n + 1,
+                                            await: n + 2,
+                                            b: n + 3,
+                                            become: n + 4,
+                                            begin: n + 5,
+                                            bitand: n + 6,
+                                            bitor: n + 7,
+                                            bool: n + 8,
+                                            boolean: n + 9,
+                                            box: n + 10,
+                                            break: n + 11,
+                                          } }
+  | "@f" "byte" n=NUM ";"               { F3 {
+                                            byte: n + 0,
+                                            bytes: n + 1,
+                                            c: n + 2,
+                                            cap: n + 3,
+                                            case: n + 4,
+                                            catch: n + 5,
+                                            cdef: n + 6,
+                                            chan: n + 7,
+                                            char: n + 8,
+                                            char16_t: n + 9,
+                                            char32_t: n + 10,
+                                            char8_t: n + 11,
+                                          } }
+  | "@f" "checkpoint" n=NUM ";"         { F4 {
+                                            checkpoint: n + 0,
+                                            cimport: n + 1,
+                                            class: n + 2,
+                                            clear: n + 3,
+                                            clippy: n + 4,
+                                            clone: n + 5,
+                                            close: n + 6,
+                                            cls: n + 7,
+                                            co_await: n + 8,
+                                            co_return: n + 9,
+                                            co_yield: n + 10,
+                                            comparable: n + 11,
+                                          } }
+  | "@f" "compare" n=NUM ";"            { F5 {
+                                            compare: n + 0,
+                                            compl: n + 1,
+                                            complex: n + 2,
+                                            complex128: n + 3,
+                                            complex64: n + 4,
+                                            concept: n + 5,
+                                            console: n + 6,
+                                            const: n + 7,
+                                            const_cast: n + 8,
+                                            consteval: n + 9,
+                                            constexpr: n + 10,
+                                            constinit: n + 11,
+                                          } }
+  | "@f" "constraint" n=NUM ";"         { F6 {
+                                            constraint: n + 0,
+                                            constructor: n + 1,
+                                            continue: n + 2,
+                                            copy: n + 3,
+                                            count: n + 4,
+                                            cpdef: n + 5,
+                                            crate: n + 6,
+                                            ctypedef: n + 7,
+                                            cx: n + 8,
+                                            d_: n + 9,
+                                            debugger: n + 10,
+                                            decltype: n + 11,
+                                          } }
+  | "@f" "def" n=NUM ";"                { F7 {
+                                            def: n + 0,
+                                            default: n + 1,
+                                            defer: n + 2,
+                                            del: n + 3,
+                                            delete: n + 4,
+                                            diagnostic_info: n + 5,
+                                            dict: n + 6,
+                                            do: n + 7,
+                                            done: n + 8,
+                                            double: n + 9,
+                                            downto: n + 10,
+                                            drop: n + 11,
+                                          } }
+  | "@f" "dyn" n=NUM ";"                { F8 {
+                                            dyn: n + 0,
+                                            dynamic_cast: n + 1,
+                                            e: n + 2,
+                                            effect: n + 3,
+                                            element: n + 4,
+                                            elif: n + 5,
+                                            end: n + 6,
+                                            enum: n + 7,
+                                            env: n + 8,
+                                            equals: n + 9,
+                                            errno: n + 10,
+                                            eval: n + 11,
+                                          } }
+  | "@f" "except" n=NUM ";"             { F9 {
+                                            except: n + 0,
+                                            exception: n + 1,
+                                            exit: n + 2,
+                                            exn: n + 3,
+                                            explicit: n + 4,
+                                            export: n + 5,
+                                            exports: n + 6,
+                                            extends: n + 7,
+                                            extension_constructor: n + 8,
+                                            external: n + 9,
+                                            externs: n + 10,
+                                            f: n + 11,
+                                          } }
+  | "@f" "failwith" n=NUM ";"           { F10 {
+                                            failwith: n + 0,
+                                            fallthrough: n + 1,
+                                            features: n + 2,
+                                            filter: n + 3,
+                                            final: n + 4,
+                                            finalize: n + 5,
+                                            finally: n + 6,
+                                            float: n + 7,
+                                            float32: n + 8,
+                                            float64: n + 9,
+                                            floatarray: n + 10,
+                                            fmt: n + 11,
+                                          } }
+  | "@f" "fn" n=NUM ";"                 { F11 {
+                                            fn: n + 0,
+                                            for: n + 1,
+                                            format: n + 2,
+                                            format4: n + 3,
+                                            format6: n + 4,
+                                            free: n + 5,
+                                            friend: n + 6,
+                                            from: n + 7,
+                                            fst: n + 8,
+                                            fun: n + 9,
+                                            func: n + 10,
+                                            function: n + 11,
+                                          } }
+  | "@f" "functor" n=NUM ";"            { F12 {
+                                            functor: n + 0,
+                                            g: n + 1,
+                                            gen: n + 2,
+                                            get: n + 3,
+                                            getClass: n + 4,
+                                            getattr: n + 5,
+                                            gil: n + 6,
+                                            global: n + 7,
+                                            globalThis: n + 8,
+                                            go: n + 9,
+                                            goto: n + 10,
+                                            handling_error: n + 11,
+                                          } }
+  | "@f" "hasOwnProperty" n=NUM ";"     { F13 {
+                                            hasOwnProperty: n + 0,
+                                            hash: n + 1,
+                                            hashCode: n + 2,
+                                            i: n + 3,
+                                            id: n + 4,
+                                            ignore: n + 5,
+                                            imag: n + 6,
+                                            imaginary: n + 7,
+                                            impl: n + 8,
+                                            implements: n + 9,
+                                            import: n + 10,
+                                            include: n + 11,
+                                          } }
+  | "@f" "index" n=NUM ";"              { F14 {
+                                            index: n + 0,
+                                            inherit: n + 1,
+                                            init: n + 2,
+                                            initializer: n + 3,
+                                            inline: n + 4,
+                                            instanceof: n + 5,
+                                            int16: n + 6,
+                                            int32: n + 7,
+                                            int32_t: n + 8,
+                                            int64: n + 9,
+                                            int64_t: n + 10,
+                                            int8: n + 11,
+                                          } }
+  | "@f" "interface" n=NUM ";"          { F15 {
+                                            interface: n + 0,
+                                            iota: n + 1,
+                                            is: n + 2,
+                                            isinf: n + 3,
+                                            isinstance: n + 4,
+                                            isnan: n + 5,
+                                            iter: n + 6,
+                                            k: n + 7,
+                                            kind: n + 8,
+                                            l1: n + 9,
+                                            l_: n + 10,
+                                            lambda: n + 11,
+                                          } }
+  | "@f" "land" n=NUM ";"               { F16 {
+                                            land: n + 0,
+                                            lazy: n + 1,
+                                            lazy_t: n + 2,
+                                            length: n + 3,
+                                            less: n + 4,
+                                            levels: n + 5,
+                                            lexer: n + 6,
+                                            linux: n + 7,
+                                            loc: n + 8,
+                                            long: n + 9,
+                                            loop: n + 10,
+                                            lor: n + 11,
+                                          } }
+  | "@f" "lsl" n=NUM ";"                { F17 {
+                                            lsl: n + 0,
+                                            lsr: n + 1,
+                                            lxor: n + 2,
+                                            m: n + 3,
+                                            macro: n + 4,
+                                            macro_rules: n + 5,
+                                            main: n + 6,
+                                            major: n + 7,
+                                            make: n + 8,
+                                            makedev: n + 9,
+                                            malloc: n + 10,
+                                            map: n + 11,
+                                          } }
+  | "@f" "math" n=NUM ";"               { F18 {
+                                            math: n + 0,
+                                            max: n + 1,
+                                            max_align_t: n + 2,
+                                            message: n + 3,
+                                            method: n + 4,
+                                            min: n + 5,
+                                            minor: n + 6,
+                                            mod: n + 7,
+                                            module: n + 8,
+                                            move: n + 9,
+                                            mut: n + 10,
+                                            mutable: n + 11,
+                                          } }
+  | "@f" "n" n=NUM ";"                  { F19 {
+                                            n: n + 0,
+                                            name: n + 1,
+                                            namespace: n + 2,
+                                            native: n + 3,
+                                            nativeint: n + 4,
+                                            new: n + 5,
+                                            next: n + 6,
+                                            nil: n + 7,
+                                            node: n + 8,
+                                            noexcept: n + 9,
+                                            nogil: n + 10,
+                                            nonlocal: n + 11,
+                                          } }
+  | "@f" "nonrec" n=NUM ";"             { F20 {
+                                            nonrec: n + 0,
+                                            noreturn: n + 1,
+                                            not: n + 2,
+                                            not_eq: n + 3,
+                                            notify: n + 4,
+                                            notifyAll: n + 5,
+                                            null: n + 6,
+                                            nullptr: n + 7,
+                                            object: n + 8,
+                                            of: n + 9,
+                                            offsetof: n + 10,
+                                            open: n + 11,
+                                          } }
+  | "@f" "opens" n=NUM ";"              { F21 {
+                                            opens: n + 0,
+                                            operator: n + 1,
+                                            or: n + 2,
+                                            or_eq: n + 3,
+                                            out: n + 4,
+                                            override: n + 5,
+                                            owned: n + 6,
+                                            p: n + 7,
+                                            package: n + 8,
+                                            panic: n + 9,
+                                            parse: n + 10,
+                                            parse_result: n + 11,
+                                          } }
+  | "@f" "parser" n=NUM ";"             { F22 {
+                                            parser: n + 0,
+                                            pass: n + 1,
+                                            permits: n + 2,
+                                            pos: n + 3,
+                                            print: n + 4,
+                                            printf: n + 5,
+                                            println: n + 6,
+                                            priv: n + 7,
+                                            private: n + 8,
+                                            process: n + 9,
+                                            protected: n + 10,
+                                            prototype: n + 11,
+                                          } }
+  | "@f" "provides" n=NUM ";"           { F23 {
+                                            provides: n + 0,
+                                            pub: n + 1,
+                                            public: n + 2,
+                                            r: n + 3,
+                                            raise: n + 4,
+                                            range: n + 5,
+                                            real: n + 6,
+                                            rec: n + 7,
+                                            record: n + 8,
+                                            recover: n + 9,
+                                            ref: n + 10,
+                                            register: n + 11,
+                                          } }
+  | "@f" "reinterpret_cast" n=NUM ";"   { F24 {
+                                            reinterpret_cast: n + 0,
+                                            report: n + 1,
+                                            repr: n + 2,
+                                            require: n + 3,
+                                            requires: n + 4,
+                                            restrict: n + 5,
+                                            result: n + 6,
+                                            return: n + 7,
+                                            reversed: n + 8,
+                                            rune: n + 9,
+                                            s: n + 10,
+                                            sealed: n + 11,
+                                          } }
+  | "@f" "select" n=NUM ";"             { F25 {
+                                            select: n + 0,
+                                            self: n + 1,
+                                            seq: n + 2,
+                                            set: n + 3,
+                                            sexp: n + 4,
+                                            short: n + 5,
+                                            sig: n + 6,
+                                            signed: n + 7,
+                                            size_t: n + 8,
+                                            sizeof: n + 9,
+                                            snd: n + 10,
+                                            sort: n + 11,
+                                          } }
+  | "@f" "sorted" n=NUM ";"             { F26 {
+                                            sorted: n + 0,
+                                            static: n + 1,
+                                            static_assert: n + 2,
+                                            static_cast: n + 3,
+                                            std: n + 4,
+                                            stderr: n + 5,
+                                            stdin: n + 6,
+                                            stdout: n + 7,
+                                            str: n + 8,
+                                            strconv: n + 9,
+                                            strictfp: n + 10,
+                                            string: n + 11,
+                                          } }
+  | "@f" "strings" n=NUM ";"            { F27 {
+                                            strings: n + 0,
+                                            struct: n + 1,
+                                            sum: n + 2,
+                                            super: n + 3,
+                                            switch: n + 4,
+                                            sync: n + 5,
+                                            synchronized: n + 6,
+                                            syntax_error: n + 7,
+                                            t: n + 8,
+                                            tag: n + 9,
+                                            template: n + 10,
+                                            text: n + 11,
+                                          } }
+  | "@f" "this" n=NUM ";"               { F28 {
+                                            this: n + 0,
+                                            thread_local: n + 1,
+                                            throw: n + 2,
+                                            throws: n + 3,
+                                            to: n + 4,
+                                            toString: n + 5,
+                                            to_owned: n + 6,
+                                            to_sexp: n + 7,
+                                            tokenize: n + 8,
+                                            tokens: n + 9,
+                                            trait: n + 10,
+                                            transient: n + 11,
+                                          } }
+  | "@f" "transitive" n=NUM ";"         { F29 {
+                                            transitive: n + 0,
+                                            try: n + 1,
+                                            tuple: n + 2,
+                                            ty: n + 3,
+                                            tyX: n + 4,
+                                            typedef: n + 5,
+                                            typeid: n + 6,
+                                            typename: n + 7,
+                                            typeof: n + 8,
+                                            uint: n + 9,
+                                            uint16: n + 10,
+                                            uint16_t: n + 11,
+                                          } }
+  | "@f" "uint32" n=NUM ";"             { F30 {
+                                            uint32: n + 0,
+                                            uint32_t: n + 1,
+                                            uint64: n + 2,
+                                            uint64_t: n + 3,
+                                            uint8: n + 4,
+                                            uint8_t: n + 5,
+                                            uintptr: n + 6,
+                                            undefined: n + 7,
+                                            union: n + 8,
+                                            unit: n + 9,
+                                            unix: n + 10,
+                                            unsafe: n + 11,
+                                          } }
+  | "@f" "unsigned" n=NUM ";"           { F31 {
+                                            unsigned: n + 0,
+                                            unsized: n + 1,
+                                            use: n + 2,
+                                            uses: n + 3,
+                                            using: n + 4,
+                                            utf8: n + 5,
+                                            v: n + 6,
+                                            val: n + 7,
+                                            value: n + 8,
+                                            valueOf: n + 9,
+                                            var: n + 10,
+                                            vector: n + 11,
+                                          } }
+  | "@f" "virtual" n=NUM ";"            { F32 {
+                                            virtual: n + 0,
+                                            void: n + 1,
+                                            volatile: n + 2,
+                                            wait: n + 3,
+                                            wchar_t: n + 4,
+                                            when: n + 5,
+                                            where: n + 6,
+                                            while: n + 7,
+                                            window: n + 8,
+                                            withLoc: n + 9,
+                                            x: n + 10,
+                                            xor: n + 11,
+                                          } }
+  | "@f" "xor_eq" n=NUM ";"
+      { F33 { xor_eq: n + 0, xs: n + 1, yield: n + 2, zip: n + 3 } }
+  | "@c" n=NUM m=NUM ";"                { OfCtor(ctor(n, m)) }
+  | "@y" n=NUM ";"                      { OfType(types(n)) }
+  | EOF                                 { Pair("EOF", 0) }
+  | ERROR                               { Pair("ERROR", 0) }
+  | NULL                                { Pair("NULL", 0) }
+  | INT_MAX                             { Pair("INT_MAX", 0) }
+  | EPERM                               { Pair("EPERM", 0) }
+  | NAN                                 { Pair("NAN", 0) }
+  | INFINITY                            { Pair("INFINITY", 0) }
+  | TRUE                                { Pair("TRUE", 0) }
+  | FALSE                               { Pair("FALSE", 0) }
+  | BUFSIZ                              { Pair("BUFSIZ", 0) }
+  | EDOM                                { Pair("EDOM", 0) }
+  | I                                   { Pair("I", 0) }
+  | DOMAIN                              { Pair("DOMAIN", 0) }
+  | OVERFLOW                            { Pair("OVERFLOW", 0) }
+  | None_                               { Pair("None_", 0) }
+  | CLASS                               { Pair("CLASS", 0) }
+  | MIN_VALUE                           { Pair("MIN_VALUE", 0) }
+  | MAX_VALUE                           { Pair("MAX_VALUE", 0) }
+  | TOK_NUM                             { Pair("TOK_NUM", 0) }
+  | e=error ";"                         { Bad(e.message) }
+
+rule __proto__ = | "__proto__" n=NUM { __proto__(n) }
+rule abstract = | "abstract" n=NUM { abstract(n) }
+rule arena = | "arena" n=NUM { arena(n) }
+rule await = | "await" n=NUM { await(n) }
+rule break = | "break" n=NUM { break(n) }
+rule char = | "char" n=NUM { char(n) }
+rule class = | "class" n=NUM { class(n) }
+rule clone = | "clone" n=NUM { clone(n) }
+rule complex = | "complex" n=NUM { complex(n) }
+rule constinit = | "constinit" n=NUM { constinit(n) }
+rule constructor = | "constructor" n=NUM { constructor(n) }
+rule cx = | "cx" n=NUM { cx(n) }
+rule delete = | "delete" n=NUM { delete(n) }
+rule diagnostic_info = | "diagnostic_info" n=NUM { diagnostic_info(n) }
+rule e = | "e" n=NUM { e(n) }
+rule eval = | "eval" n=NUM { eval(n) }
+rule extension_constructor = | "extension_constructor" n=NUM { extension_constructor(n) }
+rule finalize = | "finalize" n=NUM { finalize(n) }
+rule format = | "format" n=NUM { format(n) }
+rule function = | "function" n=NUM { function(n) }
+rule globalThis = | "globalThis" n=NUM { globalThis(n) }
+rule ignore = | "ignore" n=NUM { ignore(n) }
+rule import = | "import" n=NUM { import(n) }
+rule init = | "init" n=NUM { init(n) }
+rule int8 = | "int8" n=NUM { int8(n) }
+rule kind = | "kind" n=NUM { kind(n) }
+rule levels = | "levels" n=NUM { levels(n) }
+rule lxor = | "lxor" n=NUM { lxor(n) }
+rule main = | "main" n=NUM { main(n) }
+rule map = | "map" n=NUM { map(n) }
+rule module = | "module" n=NUM { module(n) }
+rule new = | "new" n=NUM { new(n) }
+rule not = | "not" n=NUM { not(n) }
+rule open = | "open" n=NUM { open(n) }
+rule package = | "package" n=NUM { package(n) }
+rule printf = | "printf" n=NUM { printf(n) }
+rule public = | "public" n=NUM { public(n) }
+rule register = | "register" n=NUM { register(n) }
+rule reversed = | "reversed" n=NUM { reversed(n) }
+rule short = | "short" n=NUM { short(n) }
+rule static_assert = | "static_assert" n=NUM { static_assert(n) }
+rule string = | "string" n=NUM { string(n) }
+rule t = | "t" n=NUM { t(n) }
+rule toString = | "toString" n=NUM { toString(n) }
+rule tuple = | "tuple" n=NUM { tuple(n) }
+rule uint16_t = | "uint16_t" n=NUM { uint16_t(n) }
+rule union = | "union" n=NUM { union(n) }
+rule utf8 = | "utf8" n=NUM { utf8(n) }
+rule volatile = | "volatile" n=NUM { volatile(n) }
+rule xor = | "xor" n=NUM { xor(n) }
+
+fn __proto__(_fields: int) -> int = let a1 = _fields + 1 in a1 * 2 - _fields
+fn _a(accept: int) -> int = let any = accept + 1 in any * 2 - accept
+fn _asdict(append: int) -> int = let await = append + 1 in await * 2 - append
+fn _fields(assert: int) -> int = let bytes = assert + 1 in bytes * 2 - assert
+fn _replace(bitand: int) -> int = let checkpoint = bitand + 1 in checkpoint * 2 - bitand
+fn a1(bytes: int) -> int = let comparable = bytes + 1 in comparable * 2 - bytes
+fn a__b(char: int) -> int = let constexpr = char + 1 in constexpr * 2 - char
+fn abort(clear: int) -> int = let d_ = clear + 1 in d_ * 2 - clear
+fn abs(co_yield: int) -> int = let done = co_yield + 1 in done * 2 - co_yield
+fn abstract(concept: int) -> int = let enum = concept + 1 in enum * 2 - concept
+fn accept(constraint: int) -> int = let exports = constraint + 1 in exports * 2 - constraint
+fn alignas(ctypedef: int) -> int = let finalize = ctypedef + 1 in finalize * 2 - ctypedef
+fn alignof(defer: int) -> int = let format6 = defer + 1 in format6 * 2 - defer
+fn all(double: int) -> int = let get = double + 1 in get * 2 - double
+fn and(element: int) -> int = let hashCode = element + 1 in hashCode * 2 - element
+fn and_eq(eval: int) -> int = let inherit = eval + 1 in inherit * 2 - eval
+fn any(exports: int) -> int = let interface = exports + 1 in interface * 2 - exports
+fn append(fallthrough: int) -> int = let lambda = fallthrough + 1 in lambda * 2 - fallthrough
+fn arena(float32: int) -> int = let loop = float32 + 1 in loop * 2 - float32
+fn arguments(format4: int) -> int = let makedev = format4 + 1 in makedev * 2 - format4
+fn array(func: int) -> int = let module = func + 1 in module * 2 - func
+fn as(getattr: int) -> int = let nil = getattr + 1 in nil * 2 - getattr
+fn asm(hasOwnProperty: int) -> int = let null = hasOwnProperty + 1 in null * 2 - hasOwnProperty
+fn asr(imaginary: int) -> int = let override = imaginary + 1 in override * 2 - imaginary
+fn assert(init: int) -> int = let print = init + 1 in print * 2 - init
+fn async(int64: int) -> int = let r = int64 + 1 in r * 2 - int64
+fn auto(isinstance: int) -> int = let repr = isinstance + 1 in repr * 2 - isinstance
+fn await(lambda: int) -> int = let self = lambda + 1 in self * 2 - lambda
+fn b(lexer: int) -> int = let sorted = lexer + 1 in sorted * 2 - lexer
+fn become(lsr: int) -> int = let string = lsr + 1 in string * 2 - lsr
+fn begin(make: int) -> int = let template = make + 1 in template * 2 - make
+fn bitand(message: int) -> int = let tokens = message + 1 in tokens * 2 - message
+fn bitor(mut: int) -> int = let typeof = mut + 1 in typeof * 2 - mut
+fn bool(new: int) -> int = let undefined = new + 1 in undefined * 2 - new
+fn boolean(nonrec: int) -> int = let v = nonrec + 1 in v * 2 - nonrec
+fn box(nullptr: int) -> int = let when = nullptr + 1 in when * 2 - nullptr
+fn break(or: int) -> int = let __proto__ = or + 1 in __proto__ * 2 - or
+fn byte(panic: int) -> int = let alignas = panic + 1 in alignas * 2 - panic
+fn bytes(print: int) -> int = let asm = print + 1 in asm * 2 - print
+fn c(prototype: int) -> int = let bool = prototype + 1 in bool * 2 - prototype
+fn cap(real: int) -> int = let chan = real + 1 in chan * 2 - real
+fn case(report: int) -> int = let close = report + 1 in close * 2 - report
+fn catch(reversed: int) -> int = let concept = reversed + 1 in concept * 2 - reversed
+fn cdef(set: int) -> int = let count = set + 1 in count * 2 - set
+fn chan(snd: int) -> int = let del = snd + 1 in del * 2 - snd
+fn char(stderr: int) -> int = let e = stderr + 1 in e * 2 - stderr
+fn char16_t(strings: int) -> int = let exception = strings + 1 in exception * 2 - strings
+fn char32_t(syntax_error: int) -> int =
+  let failwith = syntax_error + 1 in failwith * 2 - syntax_error
+fn char8_t(throw: int) -> int = let fmt = throw + 1 in fmt * 2 - throw
+fn checkpoint(tokens: int) -> int = let func = tokens + 1 in func * 2 - tokens
+fn cimport(tyX: int) -> int = let go = tyX + 1 in go * 2 - tyX
+fn class(uint16_t: int) -> int = let impl = uint16_t + 1 in impl * 2 - uint16_t
+fn clear(uintptr: int) -> int = let int32 = uintptr + 1 in int32 * 2 - uintptr
+fn clippy(unsized: int) -> int = let iter = unsized + 1 in iter * 2 - unsized
+fn clone(value: int) -> int = let levels = value + 1 in levels * 2 - value
+fn close(wait: int) -> int = let macro = wait + 1 in macro * 2 - wait
+fn cls(x: int) -> int = let message = x + 1 in message * 2 - x
+fn co_await(_a: int) -> int = let namespace = _a + 1 in namespace * 2 - _a
+fn co_return(abs: int) -> int = let noreturn = abs + 1 in noreturn * 2 - abs
+fn co_yield(and_eq: int) -> int = let opens = and_eq + 1 in opens * 2 - and_eq
+fn comparable(asm: int) -> int = let parse_result = asm + 1 in parse_result * 2 - asm
+fn compare(become: int) -> int = let protected = become + 1 in protected * 2 - become
+fn compl(break: int) -> int = let recover = break + 1 in recover * 2 - break
+fn complex(cdef: int) -> int = let reversed = cdef + 1 in reversed * 2 - cdef
+fn complex128(cimport: int) -> int = let signed = cimport + 1 in signed * 2 - cimport
+fn complex64(co_await: int) -> int = let stdin = co_await + 1 in stdin * 2 - co_await
+fn concept(complex128: int) -> int = let sync = complex128 + 1 in sync * 2 - complex128
+fn console(constexpr: int) -> int = let to = constexpr + 1 in to * 2 - constexpr
+fn const(cpdef: int) -> int = let ty = cpdef + 1 in ty * 2 - cpdef
+fn const_cast(def: int) -> int = let uint64 = def + 1 in uint64 * 2 - def
+fn consteval(do: int) -> int = let unsized = do + 1 in unsized * 2 - do
+fn constexpr(e: int) -> int = let virtual = e + 1 in virtual * 2 - e
+fn constinit(equals: int) -> int = let xor = equals + 1 in xor * 2 - equals
+fn constraint(explicit: int) -> int = let a__b = explicit + 1 in a__b * 2 - explicit
+fn constructor(f: int) -> int = let append = f + 1 in append * 2 - f
+fn continue(finally: int) -> int = let b = finally + 1 in b * 2 - finally
+fn copy(for: int) -> int = let c = for + 1 in c * 2 - for
+fn count(fst: int) -> int = let cimport = fst + 1 in cimport * 2 - fst
+fn cpdef(get: int) -> int = let compare = get + 1 in compare * 2 - get
+fn crate(goto: int) -> int = let constinit = goto + 1 in constinit * 2 - goto
+fn ctypedef(ignore: int) -> int = let debugger = ignore + 1 in debugger * 2 - ignore
+fn cx(index: int) -> int = let double = index + 1 in double * 2 - index
+fn d_(int32: int) -> int = let env = int32 + 1 in env * 2 - int32
+fn debugger(is: int) -> int = let extends = is + 1 in extends * 2 - is
+fn decltype(l1: int) -> int = let finally = l1 + 1 in finally * 2 - l1
+fn def(less: int) -> int = let free = less + 1 in free * 2 - less
+fn default(lor: int) -> int = let getClass = lor + 1 in getClass * 2 - lor
+fn defer(main: int) -> int = let i = main + 1 in i * 2 - main
+fn del(max: int) -> int = let init = max + 1 in init * 2 - max
+fn delete(module: int) -> int = let iota = module + 1 in iota * 2 - module
+fn diagnostic_info(native: int) -> int = let land = native + 1 in land * 2 - native
+fn dict(nogil: int) -> int = let lor = nogil + 1 in lor * 2 - nogil
+fn do(notifyAll: int) -> int = let malloc = notifyAll + 1 in malloc * 2 - notifyAll
+fn done(opens: int) -> int = let move = opens + 1 in move * 2 - opens
+fn double(p: int) -> int = let node = p + 1 in node * 2 - p
+fn downto(permits: int) -> int = let nullptr = permits + 1 in nullptr * 2 - permits
+fn drop(process: int) -> int = let owned = process + 1 in owned * 2 - process
+fn dyn(raise: int) -> int = let printf = raise + 1 in printf * 2 - raise
+fn dynamic_cast(register: int) -> int = let raise = register + 1 in raise * 2 - register
+fn e(result: int) -> int = let require = result + 1 in require * 2 - result
+fn effect(self: int) -> int = let seq = self + 1 in seq * 2 - self
+fn element(size_t: int) -> int = let static = size_t + 1 in static * 2 - size_t
+fn elif(static_cast: int) -> int = let strings = static_cast + 1 in strings * 2 - static_cast
+fn end(strictfp: int) -> int = let text = strictfp + 1 in text * 2 - strictfp
+fn enum(sync: int) -> int = let trait = sync + 1 in trait * 2 - sync
+fn env(this: int) -> int = let uint = this + 1 in uint * 2 - this
+fn equals(to_sexp: int) -> int = let union = to_sexp + 1 in union * 2 - to_sexp
+fn errno(tuple: int) -> int = let val = tuple + 1 in val * 2 - tuple
+fn eval(uint: int) -> int = let where = uint + 1 in where * 2 - uint
+fn except(uint8: int) -> int = let _a = uint8 + 1 in _a * 2 - uint8
+fn exception(unsafe: int) -> int = let alignof = unsafe + 1 in alignof * 2 - unsafe
+fn exit(v: int) -> int = let asr = v + 1 in asr * 2 - v
+fn exn(void: int) -> int = let boolean = void + 1 in boolean * 2 - void
+fn explicit(window: int) -> int = let char = window + 1 in char * 2 - window
+fn export(zip: int) -> int = let cls = zip + 1 in cls * 2 - zip
+fn exports(a__b: int) -> int = let console = a__b + 1 in console * 2 - a__b
+fn extends(all: int) -> int = let cpdef = all + 1 in cpdef * 2 - all
+fn extension_constructor(array: int) -> int = let delete = array + 1 in delete * 2 - array
+fn external(await: int) -> int = let effect = await + 1 in effect * 2 - await
+fn externs(boolean: int) -> int = let exit = boolean + 1 in exit * 2 - boolean
+fn f(case: int) -> int = let fallthrough = case + 1 in fallthrough * 2 - case
+fn failwith(char8_t: int) -> int = let fn = char8_t + 1 in fn * 2 - char8_t
+fn fallthrough(close: int) -> int = let function = close + 1 in function * 2 - close
+fn features(compl: int) -> int = let goto = compl + 1 in goto * 2 - compl
+fn filter(const_cast: int) -> int = let implements = const_cast + 1 in implements * 2 - const_cast
+fn final(copy: int) -> int = let int32_t = copy + 1 in int32_t * 2 - copy
+fn finalize(debugger: int) -> int = let k = debugger + 1 in k * 2 - debugger
+fn finally(diagnostic_info: int) -> int =
+  let lexer = diagnostic_info + 1 in lexer * 2 - diagnostic_info
+fn float(dyn: int) -> int = let macro_rules = dyn + 1 in macro_rules * 2 - dyn
+fn float32(enum: int) -> int = let method = enum + 1 in method * 2 - enum
+fn float64(exit: int) -> int = let native = exit + 1 in native * 2 - exit
+fn floatarray(external: int) -> int = let not = external + 1 in not * 2 - external
+fn fmt(final: int) -> int = let operator = final + 1 in operator * 2 - final
+fn fn(fmt: int) -> int = let parser = fmt + 1 in parser * 2 - fmt
+fn for(friend: int) -> int = let prototype = friend + 1 in prototype * 2 - friend
+fn format(g: int) -> int = let ref = g + 1 in ref * 2 - g
+fn format4(globalThis: int) -> int = let rune = globalThis + 1 in rune * 2 - globalThis
+fn format6(i: int) -> int = let size_t = i + 1 in size_t * 2 - i
+fn free(import: int) -> int = let stdout = import + 1 in stdout * 2 - import
+fn friend(instanceof: int) -> int =
+  let synchronized = instanceof + 1 in synchronized * 2 - instanceof
+fn from(interface: int) -> int = let toString = interface + 1 in toString * 2 - interface
+fn fst(k: int) -> int = let tyX = k + 1 in tyX * 2 - k
+fn fun(lazy_t: int) -> int = let uint64_t = lazy_t + 1 in uint64_t * 2 - lazy_t
+fn func(long: int) -> int = let use = long + 1 in use * 2 - long
+fn function(macro: int) -> int = let void = macro + 1 in void * 2 - macro
+fn functor(map: int) -> int = let xor_eq = map + 1 in xor_eq * 2 - map
+fn g(minor: int) -> int = let abort = minor + 1 in abort * 2 - minor
+fn gen(name: int) -> int = let arena = name + 1 in arena * 2 - name
+fn get(node: int) -> int = let become = node + 1 in become * 2 - node
+fn getClass(not_eq: int) -> int = let cap = not_eq + 1 in cap * 2 - not_eq
+fn getattr(offsetof: int) -> int = let class = offsetof + 1 in class * 2 - offsetof
+fn gil(override: int) -> int = let compl = override + 1 in compl * 2 - override
+fn global(parser: int) -> int = let constraint = parser + 1 in constraint * 2 - parser
+fn globalThis(priv: int) -> int = let decltype = priv + 1 in decltype * 2 - priv
+fn go(public: int) -> int = let downto = public + 1 in downto * 2 - public
+fn goto(recover: int) -> int = let equals = recover + 1 in equals * 2 - recover
+fn handling_error(requires: int) -> int =
+  let extension_constructor = requires + 1 in extension_constructor * 2 - requires
+fn hasOwnProperty(sealed: int) -> int = let float = sealed + 1 in float * 2 - sealed
+fn hash(sig: int) -> int = let friend = sig + 1 in friend * 2 - sig
+fn hashCode(static: int) -> int = let getattr = static + 1 in getattr * 2 - static
+fn i(str: int) -> int = let id = str + 1 in id * 2 - str
+fn id(super: int) -> int = let initializer = super + 1 in initializer * 2 - super
+fn ignore(template: int) -> int = let is = template + 1 in is * 2 - template
+fn imag(toString: int) -> int = let lazy = toString + 1 in lazy * 2 - toString
+fn imaginary(transitive: int) -> int = let lsl = transitive + 1 in lsl * 2 - transitive
+fn impl(typename: int) -> int = let map = typename + 1 in map * 2 - typename
+fn implements(uint64: int) -> int = let mut = uint64 + 1 in mut * 2 - uint64
+fn import(unit: int) -> int = let noexcept = unit + 1 in noexcept * 2 - unit
+fn include(using: int) -> int = let object = using + 1 in object * 2 - using
+fn index(vector: int) -> int = let p = vector + 1 in p * 2 - vector
+fn inherit(where: int) -> int = let println = where + 1 in println * 2 - where
+fn init(xs: int) -> int = let range = xs + 1 in range * 2 - xs
+fn initializer(_replace: int) -> int = let requires = _replace + 1 in requires * 2 - _replace
+fn inline(alignas: int) -> int = let set = alignas + 1 in set * 2 - alignas
+fn instanceof(arena: int) -> int = let static_assert = arena + 1 in static_assert * 2 - arena
+fn int16(async: int) -> int = let struct = async + 1 in struct * 2 - async
+fn int32(bitor: int) -> int = let this = bitor + 1 in this * 2 - bitor
+fn int32_t(c: int) -> int = let transient = c + 1 in transient * 2 - c
+fn int64(char16_t: int) -> int = let uint16 = char16_t + 1 in uint16 * 2 - char16_t
+fn int64_t(clippy: int) -> int = let unit = clippy + 1 in unit * 2 - clippy
+fn int8(comparable: int) -> int = let value = comparable + 1 in value * 2 - comparable
+fn interface(console: int) -> int = let while = console + 1 in while * 2 - console
+fn iota(constructor: int) -> int = let _asdict = constructor + 1 in _asdict * 2 - constructor
+fn is(cx: int) -> int = let all = cx + 1 in all * 2 - cx
+fn isinf(del: int) -> int = let assert = del + 1 in assert * 2 - del
+fn isinstance(downto: int) -> int = let box = downto + 1 in box * 2 - downto
+fn isnan(elif: int) -> int = let char16_t = elif + 1 in char16_t * 2 - elif
+fn iter(except: int) -> int = let co_await = except + 1 in co_await * 2 - except
+fn k(extends: int) -> int = let const = extends + 1 in const * 2 - extends
+fn kind(features: int) -> int = let crate = features + 1 in crate * 2 - features
+fn l1(float64: int) -> int = let diagnostic_info = float64 + 1 in diagnostic_info * 2 - float64
+fn l_(format6: int) -> int = let element = format6 + 1 in element * 2 - format6
+fn lambda(function: int) -> int = let exn = function + 1 in exn * 2 - function
+fn land(gil: int) -> int = let features = gil + 1 in features * 2 - gil
+fn lazy(hash: int) -> int = let for = hash + 1 in for * 2 - hash
+fn lazy_t(impl: int) -> int = let functor = impl + 1 in functor * 2 - impl
+fn length(initializer: int) -> int =
+  let handling_error = initializer + 1 in handling_error * 2 - initializer
+fn less(int64_t: int) -> int = let import = int64_t + 1 in import * 2 - int64_t
+fn levels(isnan: int) -> int = let int64 = isnan + 1 in int64 * 2 - isnan
+fn lexer(land: int) -> int = let kind = land + 1 in kind * 2 - land
+fn linux(linux: int) -> int = let linux_ = linux + 1 in linux_ * 2 - linux
+fn loc(lxor: int) -> int = let main = lxor + 1 in main * 2 - lxor
+fn long(makedev: int) -> int = let min = makedev + 1 in min * 2 - makedev
+fn loop(method: int) -> int = let nativeint = method + 1 in nativeint * 2 - method
+fn lor(mutable: int) -> int = let not_eq = mutable + 1 in not_eq * 2 - mutable
+fn lsl(next: int) -> int = let or = next + 1 in or * 2 - next
+fn lsr(noreturn: int) -> int = let pass = noreturn + 1 in pass * 2 - noreturn
+fn lxor(object: int) -> int = let provides = object + 1 in provides * 2 - object
+fn m(or_eq: int) -> int = let register = or_eq + 1 in register * 2 - or_eq
+fn macro(parse: int) -> int = let s = parse + 1 in s * 2 - parse
+fn macro_rules(printf: int) -> int = let sizeof = printf + 1 in sizeof * 2 - printf
+fn main(provides: int) -> int = let str = provides + 1 in str * 2 - provides
+fn major(rec: int) -> int = let syntax_error = rec + 1 in syntax_error * 2 - rec
+fn make(repr: int) -> int = let to_owned = repr + 1 in to_owned * 2 - repr
+fn makedev(rune: int) -> int = let typedef = rune + 1 in typedef * 2 - rune
+fn malloc(sexp: int) -> int = let uint8 = sexp + 1 in uint8 * 2 - sexp
+fn map(sort: int) -> int = let uses = sort + 1 in uses * 2 - sort
+fn math(stdin: int) -> int = let volatile = stdin + 1 in volatile * 2 - stdin
+fn max(struct: int) -> int = let xs = struct + 1 in xs * 2 - struct
+fn max_align_t(t: int) -> int = let abs = t + 1 in abs * 2 - t
+fn message(throws: int) -> int = let arguments = throws + 1 in arguments * 2 - throws
+fn method(trait: int) -> int = let begin = trait + 1 in begin * 2 - trait
+fn min(typedef: int) -> int = let case = typedef + 1 in case * 2 - typedef
+fn minor(uint32: int) -> int = let clear = uint32 + 1 in clear * 2 - uint32
+fn mod(undefined: int) -> int = let complex = undefined + 1 in complex * 2 - undefined
+fn module(use: int) -> int = let constructor = use + 1 in constructor * 2 - use
+fn move(valueOf: int) -> int = let def = valueOf + 1 in def * 2 - valueOf
+fn mut(wchar_t: int) -> int = let drop = wchar_t + 1 in drop * 2 - wchar_t
+fn mutable(xor: int) -> int = let errno = xor + 1 in errno * 2 - xor
+fn n(_asdict: int) -> int = let external = _asdict + 1 in external * 2 - _asdict
+fn name(abstract: int) -> int = let float32 = abstract + 1 in float32 * 2 - abstract
+fn namespace(any: int) -> int = let from = any + 1 in from * 2 - any
+fn native(asr: int) -> int = let gil = asr + 1 in gil * 2 - asr
+fn nativeint(begin: int) -> int = let ignore = begin + 1 in ignore * 2 - begin
+fn new(byte: int) -> int = let inline = byte + 1 in inline * 2 - byte
+fn next(chan: int) -> int = let isinf = chan + 1 in isinf * 2 - chan
+fn nil(class: int) -> int = let lazy_t = class + 1 in lazy_t * 2 - class
+fn node(co_return: int) -> int = let lsr = co_return + 1 in lsr * 2 - co_return
+fn noexcept(complex64: int) -> int = let math = complex64 + 1 in math * 2 - complex64
+fn nogil(constinit: int) -> int = let mutable = constinit + 1 in mutable * 2 - constinit
+fn nonlocal(crate: int) -> int = let nogil = crate + 1 in nogil * 2 - crate
+fn nonrec(default: int) -> int = let of = default + 1 in of * 2 - default
+fn noreturn(done: int) -> int = let package = done + 1 in package * 2 - done
+fn not(effect: int) -> int = let priv = effect + 1 in priv * 2 - effect
+fn not_eq(errno: int) -> int = let real = errno + 1 in real * 2 - errno
+fn notify(export: int) -> int = let restrict = export + 1 in restrict * 2 - export
+fn notifyAll(failwith: int) -> int = let sexp = failwith + 1 in sexp * 2 - failwith
+fn null(float: int) -> int = let static_cast = float + 1 in static_cast * 2 - float
+fn nullptr(format: int) -> int = let sum = format + 1 in sum * 2 - format
+fn object(fun: int) -> int = let thread_local = fun + 1 in thread_local * 2 - fun
+fn of(getClass: int) -> int = let transitive = getClass + 1 in transitive * 2 - getClass
+fn offsetof(handling_error: int) -> int =
+  let uint16_t = handling_error + 1 in uint16_t * 2 - handling_error
+fn open(imag: int) -> int = let unix = imag + 1 in unix * 2 - imag
+fn opens(inherit: int) -> int = let valueOf = inherit + 1 in valueOf * 2 - inherit
+fn operator(int32_t: int) -> int = let window = int32_t + 1 in window * 2 - int32_t
+fn or(isinf: int) -> int = let _fields = isinf + 1 in _fields * 2 - isinf
+fn or_eq(l_: int) -> int = let and = l_ + 1 in and * 2 - l_
+fn out(levels: int) -> int = let async = levels + 1 in async * 2 - levels
+fn override(lsl: int) -> int = let break = lsl + 1 in break * 2 - lsl
+fn owned(major: int) -> int = let char32_t = major + 1 in char32_t * 2 - major
+fn p(max_align_t: int) -> int = let co_return = max_align_t + 1 in co_return * 2 - max_align_t
+fn package(move: int) -> int = let const_cast = move + 1 in const_cast * 2 - move
+fn panic(nativeint: int) -> int = let ctypedef = nativeint + 1 in ctypedef * 2 - nativeint
+fn parse(nonlocal: int) -> int = let dict = nonlocal + 1 in dict * 2 - nonlocal
+fn parse_result(null: int) -> int = let elif = null + 1 in elif * 2 - null
+fn parser(operator: int) -> int = let explicit = operator + 1 in explicit * 2 - operator
+fn pass(package: int) -> int = let filter = package + 1 in filter * 2 - package
+fn permits(pos: int) -> int = let format = pos + 1 in format * 2 - pos
+fn pos(protected: int) -> int = let g = protected + 1 in g * 2 - protected
+fn print(range: int) -> int = let hasOwnProperty = range + 1 in hasOwnProperty * 2 - range
+fn printf(reinterpret_cast: int) -> int =
+  let include = reinterpret_cast + 1 in include * 2 - reinterpret_cast
+fn println(return: int) -> int = let int64_t = return + 1 in int64_t * 2 - return
+fn priv(seq: int) -> int = let l1 = seq + 1 in l1 * 2 - seq
+fn private(sizeof: int) -> int = let loc = sizeof + 1 in loc * 2 - sizeof
+fn process(std: int) -> int = let major = std + 1 in major * 2 - std
+fn protected(string: int) -> int = let minor = string + 1 in minor * 2 - string
+fn prototype(synchronized: int) -> int = let new = synchronized + 1 in new * 2 - synchronized
+fn provides(thread_local: int) -> int = let notify = thread_local + 1 in notify * 2 - thread_local
+fn pub(tokenize: int) -> int = let or_eq = tokenize + 1 in or_eq * 2 - tokenize
+fn public(ty: int) -> int = let permits = ty + 1 in permits * 2 - ty
+fn r(uint16: int) -> int = let pub = uint16 + 1 in pub * 2 - uint16
+fn raise(uint8_t: int) -> int = let reinterpret_cast = uint8_t + 1 in reinterpret_cast * 2 - uint8_t
+fn range(unsigned: int) -> int = let sealed = unsigned + 1 in sealed * 2 - unsigned
+fn real(val: int) -> int = let snd = val + 1 in snd * 2 - val
+fn rec(volatile: int) -> int = let strconv = volatile + 1 in strconv * 2 - volatile
+fn record(withLoc: int) -> int = let t = withLoc + 1 in t * 2 - withLoc
+fn recover(__proto__: int) -> int = let to_sexp = __proto__ + 1 in to_sexp * 2 - __proto__
+fn ref(abort: int) -> int = let typeid = abort + 1 in typeid * 2 - abort
+fn register(and: int) -> int = let uint8_t = and + 1 in uint8_t * 2 - and
+fn reinterpret_cast(as: int) -> int = let using = as + 1 in using * 2 - as
+fn report(b: int) -> int = let wait = b + 1 in wait * 2 - b
+fn repr(box: int) -> int = let yield = box + 1 in yield * 2 - box
+fn require(catch: int) -> int = let abstract = catch + 1 in abstract * 2 - catch
+fn requires(checkpoint: int) -> int = let array = checkpoint + 1 in array * 2 - checkpoint
+fn restrict(cls: int) -> int = let bitand = cls + 1 in bitand * 2 - cls
+fn result(complex: int) -> int = let catch = complex + 1 in catch * 2 - complex
+fn return(consteval: int) -> int = let clippy = consteval + 1 in clippy * 2 - consteval
+fn reversed(count: int) -> int = let complex128 = count + 1 in complex128 * 2 - count
+fn rune(decltype: int) -> int = let continue = decltype + 1 in continue * 2 - decltype
+fn s(dict: int) -> int = let default = dict + 1 in default * 2 - dict
+fn sealed(dynamic_cast: int) -> int = let dyn = dynamic_cast + 1 in dyn * 2 - dynamic_cast
+fn select(env: int) -> int = let eval = env + 1 in eval * 2 - env
+fn self(exn: int) -> int = let externs = exn + 1 in externs * 2 - exn
+fn seq(externs: int) -> int = let float64 = externs + 1 in float64 * 2 - externs
+fn set(finalize: int) -> int = let fst = finalize + 1 in fst * 2 - finalize
+fn sexp(fn: int) -> int = let global = fn + 1 in global * 2 - fn
+fn short(from: int) -> int = let imag = from + 1 in imag * 2 - from
+fn sig(gen: int) -> int = let instanceof = gen + 1 in instanceof * 2 - gen
+fn signed(go: int) -> int = let isinstance = go + 1 in isinstance * 2 - go
+fn size_t(id: int) -> int = let length = id + 1 in length * 2 - id
+fn sizeof(include: int) -> int = let lxor = include + 1 in lxor * 2 - include
+fn snd(int16: int) -> int = let max = int16 + 1 in max * 2 - int16
+fn sort(iota: int) -> int = let n = iota + 1 in n * 2 - iota
+fn sorted(kind: int) -> int = let nonlocal = kind + 1 in nonlocal * 2 - kind
+fn static(length: int) -> int = let offsetof = length + 1 in offsetof * 2 - length
+fn static_assert(loop: int) -> int = let panic = loop + 1 in panic * 2 - loop
+fn static_cast(macro_rules: int) -> int = let private = macro_rules + 1 in private * 2 - macro_rules
+fn std(math: int) -> int = let rec = math + 1 in rec * 2 - math
+fn stderr(mod: int) -> int = let result = mod + 1 in result * 2 - mod
+fn stdin(namespace: int) -> int = let short = namespace + 1 in short * 2 - namespace
+fn stdout(noexcept: int) -> int = let std = noexcept + 1 in std * 2 - noexcept
+fn str(notify: int) -> int = let super = notify + 1 in super * 2 - notify
+fn strconv(open: int) -> int = let throw = open + 1 in throw * 2 - open
+fn strictfp(owned: int) -> int = let try = owned + 1 in try * 2 - owned
+fn string(pass: int) -> int = let uint32 = pass + 1 in uint32 * 2 - pass
+fn strings(private: int) -> int = let unsafe = private + 1 in unsafe * 2 - private
+fn struct(r: int) -> int = let var = r + 1 in var * 2 - r
+fn sum(ref: int) -> int = let withLoc = ref + 1 in withLoc * 2 - ref
+fn super(restrict: int) -> int = let _replace = restrict + 1 in _replace * 2 - restrict
+fn switch(select: int) -> int = let and_eq = select + 1 in and_eq * 2 - select
+fn sync(signed: int) -> int = let auto = signed + 1 in auto * 2 - signed
+fn synchronized(static_assert: int) -> int =
+  let byte = static_assert + 1 in byte * 2 - static_assert
+fn syntax_error(strconv: int) -> int = let char8_t = strconv + 1 in char8_t * 2 - strconv
+fn t(switch: int) -> int = let co_yield = switch + 1 in co_yield * 2 - switch
+fn tag(text: int) -> int = let consteval = text + 1 in consteval * 2 - text
+fn template(to_owned: int) -> int = let cx = to_owned + 1 in cx * 2 - to_owned
+fn text(try: int) -> int = let do = try + 1 in do * 2 - try
+fn this(typeof: int) -> int = let end = typeof + 1 in end * 2 - typeof
+fn thread_local(uint64_t: int) -> int = let export = uint64_t + 1 in export * 2 - uint64_t
+fn throw(unix: int) -> int = let final = unix + 1 in final * 2 - unix
+fn throws(utf8: int) -> int = let format4 = utf8 + 1 in format4 * 2 - utf8
+fn to(virtual: int) -> int = let gen = virtual + 1 in gen * 2 - virtual
+fn toString(while: int) -> int = let hash = while + 1 in hash * 2 - while
+fn to_owned(yield: int) -> int = let index = yield + 1 in index * 2 - yield
+fn to_sexp(a1: int) -> int = let int8 = a1 + 1 in int8 * 2 - a1
+fn tokenize(alignof: int) -> int = let l_ = alignof + 1 in l_ * 2 - alignof
+fn tokens(arguments: int) -> int = let long = arguments + 1 in long * 2 - arguments
+fn trait(auto: int) -> int = let make = auto + 1 in make * 2 - auto
+fn transient(bool: int) -> int = let mod = bool + 1 in mod * 2 - bool
+fn transitive(cap: int) -> int = let next = cap + 1 in next * 2 - cap
+fn try(char32_t: int) -> int = let notifyAll = char32_t + 1 in notifyAll * 2 - char32_t
+fn tuple(clone: int) -> int = let out = clone + 1 in out * 2 - clone
+fn ty(compare: int) -> int = let pos = compare + 1 in pos * 2 - compare
+fn tyX(const: int) -> int = let public = const + 1 in public * 2 - const
+fn typedef(continue: int) -> int = let report = continue + 1 in report * 2 - continue
+fn typeid(d_: int) -> int = let select = d_ + 1 in select * 2 - d_
+fn typename(delete: int) -> int = let sort = delete + 1 in sort * 2 - delete
+fn typeof(drop: int) -> int = let strictfp = drop + 1 in strictfp * 2 - drop
+fn uint(end: int) -> int = let tag = end + 1 in tag * 2 - end
+fn uint16(exception: int) -> int = let tokenize = exception + 1 in tokenize * 2 - exception
+fn uint16_t(extension_constructor: int) -> int =
+  let typename = extension_constructor + 1 in typename * 2 - extension_constructor
+fn uint32(filter: int) -> int = let uintptr = filter + 1 in uintptr * 2 - filter
+fn uint32_t(floatarray: int) -> int = let utf8 = floatarray + 1 in utf8 * 2 - floatarray
+fn uint64(free: int) -> int = let wchar_t = free + 1 in wchar_t * 2 - free
+fn uint64_t(functor: int) -> int = let zip = functor + 1 in zip * 2 - functor
+fn uint8(global: int) -> int = let accept = global + 1 in accept * 2 - global
+fn uint8_t(hashCode: int) -> int = let as = hashCode + 1 in as * 2 - hashCode
+fn uintptr(implements: int) -> int = let bitor = implements + 1 in bitor * 2 - implements
+fn undefined(inline: int) -> int = let cdef = inline + 1 in cdef * 2 - inline
+fn union(int8: int) -> int = let clone = int8 + 1 in clone * 2 - int8
+fn unit(iter: int) -> int = let complex64 = iter + 1 in complex64 * 2 - iter
+fn unix(lazy: int) -> int = let copy = lazy + 1 in copy * 2 - lazy
+fn unsafe(loc: int) -> int = let defer = loc + 1 in defer * 2 - loc
+fn unsigned(m: int) -> int = let dynamic_cast = m + 1 in dynamic_cast * 2 - m
+fn unsized(malloc: int) -> int = let except = malloc + 1 in except * 2 - malloc
+fn use(min: int) -> int = let f = min + 1 in f * 2 - min
+fn uses(n: int) -> int = let floatarray = n + 1 in floatarray * 2 - n
+fn using(nil: int) -> int = let fun = nil + 1 in fun * 2 - nil
+fn utf8(not: int) -> int = let globalThis = not + 1 in globalThis * 2 - not
+fn v(of: int) -> int = let imaginary = of + 1 in imaginary * 2 - of
+fn val(out: int) -> int = let int16 = out + 1 in int16 * 2 - out
+fn value(parse_result: int) -> int = let isnan = parse_result + 1 in isnan * 2 - parse_result
+fn valueOf(println: int) -> int = let less = println + 1 in less * 2 - println
+fn var(pub: int) -> int = let m = pub + 1 in m * 2 - pub
+fn vector(record: int) -> int = let max_align_t = record + 1 in max_align_t * 2 - record
+fn virtual(require: int) -> int = let name = require + 1 in name * 2 - require
+fn void(s: int) -> int = let nonrec = s + 1 in nonrec * 2 - s
+fn volatile(short: int) -> int = let open = short + 1 in open * 2 - short
+fn wait(sorted: int) -> int = let parse = sorted + 1 in parse * 2 - sorted
+fn wchar_t(stdout: int) -> int = let process = stdout + 1 in process * 2 - stdout
+fn when(sum: int) -> int = let record = sum + 1 in record * 2 - sum
+fn where(tag: int) -> int = let return = tag + 1 in return * 2 - tag
+fn while(to: int) -> int = let sig = to + 1 in sig * 2 - to
+fn window(transient: int) -> int = let stderr = transient + 1 in stderr * 2 - transient
+fn withLoc(typeid: int) -> int = let switch = typeid + 1 in switch * 2 - typeid
+fn x(uint32_t: int) -> int = let throws = uint32_t + 1 in throws * 2 - uint32_t
+fn xor(union: int) -> int = let tuple = union + 1 in tuple * 2 - union
+fn xor_eq(uses: int) -> int = let uint32_t = uses + 1 in uint32_t * 2 - uses
+fn xs(var: int) -> int = let unsigned = var + 1 in unsigned * 2 - var
+fn yield(when: int) -> int = let vector = when + 1 in vector * 2 - when
+fn zip(xor_eq: int) -> int = let x = xor_eq + 1 in x * 2 - xor_eq
+
+fn ctor(n: int, k: int) -> Ctor =
+  match n with
+  | 0 -> Ci0(ctors0(k))
+  | 1 -> Ci1(ctors1(k))
+  | 2 -> Ci2(ctors2(k))
+  | 3 -> Ci3(ctors3(k))
+  | 4 -> Ci4(ctors4(k))
+  | 5 -> Ci5(ctors5(k))
+  | 6 -> Ci6(ctors6(k))
+  | 7 -> Ci7(ctors7(k))
+  | _ -> Ci8(ctors8(k))
+
+fn ctors0(k: int) -> Ctors0 =
+  match k with
+  | 0 -> AboutToReduce
+  | 1 -> Accepted(k)
+  | 2 -> ActionError { actionerror_: k }
+  | 3 -> Arc
+  | 4 -> Arena(k)
+  | 5 -> ArenaValue { arenavalue_: k }
+  | 6 -> Array
+  | 7 -> ArrayDeque(k)
+  | 8 -> ArrayList { arraylist_: k }
+  | 9 -> Arrays
+  | 10 -> Assert(k)
+  | 11 -> Assert_failure { assert_failure_: k }
+  | 12 -> AutoCloseable
+  | 13 -> BaseException(k)
+  | 14 -> BigInt { bigint_: k }
+  | 15 -> Boolean
+  | 16 -> Borrowed(k)
+  | 17 -> Box { box_: k }
+  | 18 -> Byte
+  | 19 -> Cell(k)
+  | 20 -> CharSequence { charsequence_: k }
+  | 21 -> Character
+  | 22 -> Checkpoint(k)
+  | _ -> if back0(Class { class_: k }) == 23 then Class { class_: k } else AboutToReduce
+
+fn back0(c: Ctors0) -> int =
+  match c with
+  | AboutToReduce -> 0
+  | Accepted(_) -> 1
+  | ActionError { .. } -> 2
+  | Arc -> 3
+  | Arena(_) -> 4
+  | ArenaValue { .. } -> 5
+  | Array -> 6
+  | ArrayDeque(_) -> 7
+  | ArrayList { .. } -> 8
+  | Arrays -> 9
+  | Assert(_) -> 10
+  | Assert_failure { .. } -> 11
+  | AutoCloseable -> 12
+  | BaseException(_) -> 13
+  | BigInt { .. } -> 14
+  | Boolean -> 15
+  | Borrowed(_) -> 16
+  | Box { .. } -> 17
+  | Byte -> 18
+  | Cell(_) -> 19
+  | CharSequence { .. } -> 20
+  | Character -> 21
+  | Checkpoint(_) -> 22
+  | Class { .. } -> 23
+
+fn ctors1(k: int) -> Ctors1 =
+  match k with
+  | 0 -> Clone
+  | 1 -> Cloneable(k)
+  | 2 -> Collections { collections_: k }
+  | 3 -> Comparable
+  | 4 -> Comparator(k)
+  | 5 -> Copy { copy_: k }
+  | 6 -> DEF
+  | 7 -> DIAGNOSTICS(k)
+  | 8 -> Date { date_: k }
+  | 9 -> Debug
+  | 10 -> Default(k)
+  | 11 -> Delete { delete_: k }
+  | 12 -> Deprecated
+  | 13 -> DiagnosticInfo(k)
+  | 14 -> DiagnosticInfoOf { diagnosticinfoof_: k }
+  | 15 -> Display
+  | 16 -> Division_by_zero(k)
+  | 17 -> Double { double_: k }
+  | 18 -> Drop
+  | 19 -> EOF(k)
+  | 20 -> Element { element_: k }
+  | 21 -> End_of_file
+  | 22 -> Enum(k)
+  | _ -> if back1(Env { env_: k }) == 23 then Env { env_: k } else Clone
+
+fn back1(c: Ctors1) -> int =
+  match c with
+  | Clone -> 0
+  | Cloneable(_) -> 1
+  | Collections { .. } -> 2
+  | Comparable -> 3
+  | Comparator(_) -> 4
+  | Copy { .. } -> 5
+  | DEF -> 6
+  | DIAGNOSTICS(_) -> 7
+  | Date { .. } -> 8
+  | Debug -> 9
+  | Default(_) -> 10
+  | Delete { .. } -> 11
+  | Deprecated -> 12
+  | DiagnosticInfo(_) -> 13
+  | DiagnosticInfoOf { .. } -> 14
+  | Display -> 15
+  | Division_by_zero(_) -> 16
+  | Double { .. } -> 17
+  | Drop -> 18
+  | EOF(_) -> 19
+  | Element { .. } -> 20
+  | End_of_file -> 21
+  | Enum(_) -> 22
+  | Env { .. } -> 23
+
+fn ctors2(k: int) -> Ctors2 =
+  match k with
+  | 0 -> Eq
+  | 1 -> Err(k)
+  | 2 -> Errno { errno_: k }
+  | 3 -> Error
+  | 4 -> ErrorValue(k)
+  | 5 -> Exception { exception_: k }
+  | 6 -> Exit
+  | 7 -> Failure(k)
+  | 8 -> Family { family_: k }
+  | 9 -> Fast_accepted
+  | 10 -> Fast_stopped(k)
+  | 11 -> Float { float_: k }
+  | 12 -> Fn
+  | 13 -> FnMut(k)
+  | 14 -> FnOnce { fnonce_: k }
+  | 15 -> Free
+  | 16 -> From(k)
+  | 17 -> FrozenList { frozenlist_: k }
+  | 18 -> Function
+  | 19 -> FunctionalInterface(k)
+  | 20 -> HandlingError { handlingerror_: k }
+  | 21 -> HashMap
+  | 22 -> INFINITY(k)
+  | _ -> if back2(INT64_C { int64_c_: k }) == 23 then INT64_C { int64_c_: k } else Eq
+
+fn back2(c: Ctors2) -> int =
+  match c with
+  | Eq -> 0
+  | Err(_) -> 1
+  | Errno { .. } -> 2
+  | Error -> 3
+  | ErrorValue(_) -> 4
+  | Exception { .. } -> 5
+  | Exit -> 6
+  | Failure(_) -> 7
+  | Family { .. } -> 8
+  | Fast_accepted -> 9
+  | Fast_stopped(_) -> 10
+  | Float { .. } -> 11
+  | Fn -> 12
+  | FnMut(_) -> 13
+  | FnOnce { .. } -> 14
+  | Free -> 15
+  | From(_) -> 16
+  | FrozenList { .. } -> 17
+  | Function -> 18
+  | FunctionalInterface(_) -> 19
+  | HandlingError { .. } -> 20
+  | HashMap -> 21
+  | INFINITY(_) -> 22
+  | INT64_C { .. } -> 23
+
+fn ctors3(k: int) -> Ctors3 =
+  match k with
+  | 0 -> INT64_MAX
+  | 1 -> INT64_MIN(k)
+  | 2 -> IllegalArgumentException { illegalargumentexception_: k }
+  | 3 -> IllegalStateException
+  | 4 -> Import(k)
+  | 5 -> InputNeeded { inputneeded_: k }
+  | 6 -> Int32Array
+  | 7 -> Int8(k)
+  | 8 -> Integer { integer_: k }
+  | 9 -> Into
+  | 10 -> IntoIterator(k)
+  | 11 -> Invalid_argument { invalid_argument_: k }
+  | 12 -> Item
+  | 13 -> Iterable(k)
+  | 14 -> Iterator { iterator_: k }
+  | 15 -> JSON
+  | 16 -> LONG_MIN(k)
+  | 17 -> Level { level_: k }
+  | 18 -> LevelDefault
+  | 19 -> LevelError(k)
+  | 20 -> LevelNone { levelnone_: k }
+  | 21 -> LevelWarning
+  | 22 -> List(k)
+  | _ -> if back3(Loc { loc_: k }) == 23 then Loc { loc_: k } else INT64_MAX
+
+fn back3(c: Ctors3) -> int =
+  match c with
+  | INT64_MAX -> 0
+  | INT64_MIN(_) -> 1
+  | IllegalArgumentException { .. } -> 2
+  | IllegalStateException -> 3
+  | Import(_) -> 4
+  | InputNeeded { .. } -> 5
+  | Int32Array -> 6
+  | Int8(_) -> 7
+  | Integer { .. } -> 8
+  | Into -> 9
+  | IntoIterator(_) -> 10
+  | Invalid_argument { .. } -> 11
+  | Item -> 12
+  | Iterable(_) -> 13
+  | Iterator { .. } -> 14
+  | JSON -> 15
+  | LONG_MIN(_) -> 16
+  | Level { .. } -> 17
+  | LevelDefault -> 18
+  | LevelError(_) -> 19
+  | LevelNone { .. } -> 20
+  | LevelWarning -> 21
+  | List(_) -> 22
+  | Loc { .. } -> 23
+
+fn ctors4(k: int) -> Ctors4 =
+  match k with
+  | 0 -> Long
+  | 1 -> Main(k)
+  | 2 -> Map { map_: k }
+  | 3 -> Match_failure
+  | 4 -> Math(k)
+  | 5 -> MaybeUninit { maybeuninit_: k }
+  | 6 -> NAN
+  | 7 -> NO_LOC(k)
+  | 8 -> NULL { null_: k }
+  | 9 -> NoExterns
+  | 10 -> Not_found(k)
+  | 11 -> Number { number_: k }
+  | 12 -> NumberFormatException
+  | 13 -> O0(k)
+  | 14 -> Object { object_: k }
+  | 15 -> Objects
+  | 16 -> Ok(k)
+  | 17 -> Option { option_: k }
+  | 18 -> Optional
+  | 19 -> Ord(k)
+  | 20 -> Out_of_memory { out_of_memory_: k }
+  | 21 -> Override
+  | 22 -> Owned(k)
+  | _ -> if back4(POLYACC_NS { polyacc_ns_: k }) == 23 then POLYACC_NS { polyacc_ns_: k } else Long
+
+fn back4(c: Ctors4) -> int =
+  match c with
+  | Long -> 0
+  | Main(_) -> 1
+  | Map { .. } -> 2
+  | Match_failure -> 3
+  | Math(_) -> 4
+  | MaybeUninit { .. } -> 5
+  | NAN -> 6
+  | NO_LOC(_) -> 7
+  | NULL { .. } -> 8
+  | NoExterns -> 9
+  | Not_found(_) -> 10
+  | Number { .. } -> 11
+  | NumberFormatException -> 12
+  | O0(_) -> 13
+  | Object { .. } -> 14
+  | Objects -> 15
+  | Ok(_) -> 16
+  | Option { .. } -> 17
+  | Optional -> 18
+  | Ord(_) -> 19
+  | Out_of_memory { .. } -> 20
+  | Override -> 21
+  | Owned(_) -> 22
+  | POLYACC_NS { .. } -> 23
+
+fn ctors5(k: int) -> Ctors5 =
+  match k with
+  | 0 -> PRId64
+  | 1 -> ParseError(k)
+  | 2 -> ParseOptions { parseoptions_: k }
+  | 3 -> ParseResult
+  | 4 -> Partial(k)
+  | 5 -> PartialEq { partialeq_: k }
+  | 6 -> PartialOrd
+  | 7 -> PersistentMap(k)
+  | 8 -> PhantomData { phantomdata_: k }
+  | 9 -> Pos
+  | 10 -> Promise(k)
+  | 11 -> Rc { rc_: k }
+  | 12 -> Readonly
+  | 13 -> ReadonlyArray(k)
+  | 14 -> Record { record_: k }
+  | 15 -> RegExp
+  | 16 -> Rejected(k)
+  | 17 -> Report { report_: k }
+  | 18 -> Result
+  | 19 -> Runnable(k)
+  | 20 -> RuntimeException { runtimeexception_: k }
+  | 21 -> SIZE_MAX
+  | 22 -> START_POS(k)
+  | _ ->
+      if back5(SafeVarargs { safevarargs_: k }) == 23 then
+        SafeVarargs { safevarargs_: k }
+      else
+        PRId64
+
+fn back5(c: Ctors5) -> int =
+  match c with
+  | PRId64 -> 0
+  | ParseError(_) -> 1
+  | ParseOptions { .. } -> 2
+  | ParseResult -> 3
+  | Partial(_) -> 4
+  | PartialEq { .. } -> 5
+  | PartialOrd -> 6
+  | PersistentMap(_) -> 7
+  | PhantomData { .. } -> 8
+  | Pos -> 9
+  | Promise(_) -> 10
+  | Rc { .. } -> 11
+  | Readonly -> 12
+  | ReadonlyArray(_) -> 13
+  | Record { .. } -> 14
+  | RegExp -> 15
+  | Rejected(_) -> 16
+  | Report { .. } -> 17
+  | Result -> 18
+  | Runnable(_) -> 19
+  | RuntimeException { .. } -> 20
+  | SIZE_MAX -> 21
+  | START_POS(_) -> 22
+  | SafeVarargs { .. } -> 23
+
+fn ctors6(k: int) -> Ctors6 =
+  match k with
+  | 0 -> Self
+  | 1 -> Send(k)
+  | 2 -> Set { set_: k }
+  | 3 -> Sexp
+  | 4 -> Shifting(k)
+  | 5 -> Short { short_: k }
+  | 6 -> Sized
+  | 7 -> Stack_overflow(k)
+  | 8 -> String { string_: k }
+  | 9 -> StringBuilder
+  | 10 -> SuppressWarnings(k)
+  | 11 -> Symbol { symbol_: k }
+  | 12 -> Sync
+  | 13 -> SyntaxErrorInfo(k)
+  | 14 -> Sys_blocked_io { sys_blocked_io_: k }
+  | 15 -> Sys_error
+  | 16 -> System(k)
+  | 17 -> TY_UNUSED { ty_unused_: k }
+  | 18 -> Thread
+  | 19 -> Throwable(k)
+  | 20 -> ToSexp { tosexp_: k }
+  | 21 -> ToString
+  | 22 -> Token(k)
+  | _ -> if back6(TokenKind { tokenkind_: k }) == 23 then TokenKind { tokenkind_: k } else Self
+
+fn back6(c: Ctors6) -> int =
+  match c with
+  | Self -> 0
+  | Send(_) -> 1
+  | Set { .. } -> 2
+  | Sexp -> 3
+  | Shifting(_) -> 4
+  | Short { .. } -> 5
+  | Sized -> 6
+  | Stack_overflow(_) -> 7
+  | String { .. } -> 8
+  | StringBuilder -> 9
+  | SuppressWarnings(_) -> 10
+  | Symbol { .. } -> 11
+  | Sync -> 12
+  | SyntaxErrorInfo(_) -> 13
+  | Sys_blocked_io { .. } -> 14
+  | Sys_error -> 15
+  | System(_) -> 16
+  | TY_UNUSED { .. } -> 17
+  | Thread -> 18
+  | Throwable(_) -> 19
+  | ToSexp { .. } -> 20
+  | ToString -> 21
+  | Token(_) -> 22
+  | TokenKind { .. } -> 23
+
+fn ctors7(k: int) -> Ctors7 =
+  match k with
+  | 0 -> Tokenize
+  | 1 -> TyActBase(k)
+  | 2 -> TyActCells { tyactcells_: k }
+  | 3 -> TyActDefault
+  | 4 -> TyActionFailure(k)
+  | 5 -> TyActionFn { tyactionfn_: k }
+  | 6 -> TyBuilder
+  | 7 -> TyConvertFn(k)
+  | 8 -> TyCursor { tycursor_: k }
+  | 9 -> TyCx
+  | 10 -> TyDiag(k)
+  | 11 -> TyErrList { tyerrlist_: k }
+  | 12 -> TyFrame
+  | 13 -> TyGDeriv(k)
+  | 14 -> TyGEdge { tygedge_: k }
+  | 15 -> TyGItem
+  | 16 -> TyGNode(k)
+  | 17 -> TyGPath { tygpath_: k }
+  | 18 -> TyGotoBase
+  | 19 -> TyGotoCells(k)
+  | 20 -> TyInsert { tyinsert_: k }
+  | 21 -> TyLexAccept
+  | 22 -> TyLexClass(k)
+  | _ ->
+      if back7(TyLexTables { tylextables_: k }) == 23 then
+        TyLexTables { tylextables_: k }
+      else
+        Tokenize
+
+fn back7(c: Ctors7) -> int =
+  match c with
+  | Tokenize -> 0
+  | TyActBase(_) -> 1
+  | TyActCells { .. } -> 2
+  | TyActDefault -> 3
+  | TyActionFailure(_) -> 4
+  | TyActionFn { .. } -> 5
+  | TyBuilder -> 6
+  | TyConvertFn(_) -> 7
+  | TyCursor { .. } -> 8
+  | TyCx -> 9
+  | TyDiag(_) -> 10
+  | TyErrList { .. } -> 11
+  | TyFrame -> 12
+  | TyGDeriv(_) -> 13
+  | TyGEdge { .. } -> 14
+  | TyGItem -> 15
+  | TyGNode(_) -> 16
+  | TyGPath { .. } -> 17
+  | TyGotoBase -> 18
+  | TyGotoCells(_) -> 19
+  | TyInsert { .. } -> 20
+  | TyLexAccept -> 21
+  | TyLexClass(_) -> 22
+  | TyLexTables { .. } -> 23
+
+fn ctors8(k: int) -> Ctors8 =
+  match k with
+  | 0 -> TyLexTrans
+  | 1 -> TyLexer(k)
+  | 2 -> TyParseTables { typarsetables_: k }
+  | 3 -> TyReader
+  | 4 -> TyRecovered(k)
+  | 5 -> TyRepairSearch { tyrepairsearch_: k }
+  | 6 -> TyReporter
+  | 7 -> TyScratch(k)
+  | 8 -> TySh { tysh_: k }
+  | 9 -> TyShared
+  | 10 -> TyStateError(k)
+  | 11 -> TyStateKernel { tystatekernel_: k }
+  | 12 -> TyV
+  | 13 -> TyX(k)
+  | 14 -> Ty_error { ty_error_: k }
+  | 15 -> TypeId
+  | 16 -> Uint8Array(k)
+  | 17 -> Undefined_recursive_module { undefined_recursive_module_: k }
+  | 18 -> Unit
+  | 19 -> Value(k)
+  | 20 -> Vec { vec_: k }
+  | _ -> if back8(Void) == 21 then Void else TyLexTrans
+
+fn back8(c: Ctors8) -> int =
+  match c with
+  | TyLexTrans -> 0
+  | TyLexer(_) -> 1
+  | TyParseTables { .. } -> 2
+  | TyReader -> 3
+  | TyRecovered(_) -> 4
+  | TyRepairSearch { .. } -> 5
+  | TyReporter -> 6
+  | TyScratch(_) -> 7
+  | TySh { .. } -> 8
+  | TyShared -> 9
+  | TyStateError(_) -> 10
+  | TyStateKernel { .. } -> 11
+  | TyV -> 12
+  | TyX(_) -> 13
+  | Ty_error { .. } -> 14
+  | TypeId -> 15
+  | Uint8Array(_) -> 16
+  | Undefined_recursive_module { .. } -> 17
+  | Unit -> 18
+  | Value(_) -> 19
+  | Vec { .. } -> 20
+  | Void -> 21
+
+fn types(n: int) -> Types =
+  match n / 24 with
+  | 0 -> Tg0(types0(n))
+  | 1 -> Tg1(types1(n))
+  | 2 -> Tg2(types2(n))
+  | 3 -> Tg3(types3(n))
+  | 4 -> Tg4(types4(n))
+  | 5 -> Tg5(types5(n))
+  | 6 -> Tg6(types6(n))
+  | 7 -> Tg7(types7(n))
+  | _ -> Tg8(types8(n))
+
+fn types0(n: int) -> Types0 =
+  match n with
+  | 0 -> Ty0(Tc0(n))
+  | 1 -> Ty1(Tc1(n))
+  | 2 -> Ty2(Tc2(n))
+  | 3 -> Ty3(Tc3(n))
+  | 4 -> Ty4(Tc4(n))
+  | 5 -> Ty5(Tc5(n))
+  | 6 -> Ty6(Tc6(n))
+  | 7 -> Ty7(Tc7(n))
+  | 8 -> Ty8(Tc8(n))
+  | 9 -> Ty9(Tc9(n))
+  | 10 -> Ty10(Tc10(n))
+  | 11 -> Ty11(Tc11(n))
+  | 12 -> Ty12(Tc12(n))
+  | 13 -> Ty13(Tc13(n))
+  | 14 -> Ty14(Tc14(n))
+  | 15 -> Ty15(Tc15(n))
+  | 16 -> Ty16(Tc16(n))
+  | 17 -> Ty17(Tc17(n))
+  | 18 -> Ty18(Tc18(n))
+  | 19 -> Ty19(Tc19(n))
+  | 20 -> Ty20(Tc20(n))
+  | 21 -> Ty21(Tc21(n))
+  | 22 -> Ty22(Tc22(n))
+  | _ -> Ty23(Tc23(n))
+
+fn types1(n: int) -> Types1 =
+  match n with
+  | 24 -> Ty24(Tc24(n))
+  | 25 -> Ty25(Tc25(n))
+  | 26 -> Ty26(Tc26(n))
+  | 27 -> Ty27(Tc27(n))
+  | 28 -> Ty28(Tc28(n))
+  | 29 -> Ty29(Tc29(n))
+  | 30 -> Ty30(Tc30(n))
+  | 31 -> Ty31(Tc31(n))
+  | 32 -> Ty32(Tc32(n))
+  | 33 -> Ty33(Tc33(n))
+  | 34 -> Ty34(Tc34(n))
+  | 35 -> Ty35(Tc35(n))
+  | 36 -> Ty36(Tc36(n))
+  | 37 -> Ty37(Tc37(n))
+  | 38 -> Ty38(Tc38(n))
+  | 39 -> Ty39(Tc39(n))
+  | 40 -> Ty40(Tc40(n))
+  | 41 -> Ty41(Tc41(n))
+  | 42 -> Ty42(Tc42(n))
+  | 43 -> Ty43(Tc43(n))
+  | 44 -> Ty44(Tc44(n))
+  | 45 -> Ty45(Tc45(n))
+  | 46 -> Ty46(Tc46(n))
+  | _ -> Ty47(Tc47(n))
+
+fn types2(n: int) -> Types2 =
+  match n with
+  | 48 -> Ty48(Tc48(n))
+  | 49 -> Ty49(Tc49(n))
+  | 50 -> Ty50(Tc50(n))
+  | 51 -> Ty51(Tc51(n))
+  | 52 -> Ty52(Tc52(n))
+  | 53 -> Ty53(Tc53(n))
+  | 54 -> Ty54(Tc54(n))
+  | 55 -> Ty55(Tc55(n))
+  | 56 -> Ty56(Tc56(n))
+  | 57 -> Ty57(Tc57(n))
+  | 58 -> Ty58(Tc58(n))
+  | 59 -> Ty59(Tc59(n))
+  | 60 -> Ty60(Tc60(n))
+  | 61 -> Ty61(Tc61(n))
+  | 62 -> Ty62(Tc62(n))
+  | 63 -> Ty63(Tc63(n))
+  | 64 -> Ty64(Tc64(n))
+  | 65 -> Ty65(Tc65(n))
+  | 66 -> Ty66(Tc66(n))
+  | 67 -> Ty67(Tc67(n))
+  | 68 -> Ty68(Tc68(n))
+  | 69 -> Ty69(Tc69(n))
+  | 70 -> Ty70(Tc70(n))
+  | _ -> Ty71(Tc71(n))
+
+fn types3(n: int) -> Types3 =
+  match n with
+  | 72 -> Ty72(Tc72(n))
+  | 73 -> Ty73(Tc73(n))
+  | 74 -> Ty74(Tc74(n))
+  | 75 -> Ty75(Tc75(n))
+  | 76 -> Ty76(Tc76(n))
+  | 77 -> Ty77(Tc77(n))
+  | 78 -> Ty78(Tc78(n))
+  | 79 -> Ty79(Tc79(n))
+  | 80 -> Ty80(Tc80(n))
+  | 81 -> Ty81(Tc81(n))
+  | 82 -> Ty82(Tc82(n))
+  | 83 -> Ty83(Tc83(n))
+  | 84 -> Ty84(Tc84(n))
+  | 85 -> Ty85(Tc85(n))
+  | 86 -> Ty86(Tc86(n))
+  | 87 -> Ty87(Tc87(n))
+  | 88 -> Ty88(Tc88(n))
+  | 89 -> Ty89(Tc89(n))
+  | 90 -> Ty90(Tc90(n))
+  | 91 -> Ty91(Tc91(n))
+  | 92 -> Ty92(Tc92(n))
+  | 93 -> Ty93(Tc93(n))
+  | 94 -> Ty94(Tc94(n))
+  | _ -> Ty95(Tc95(n))
+
+fn types4(n: int) -> Types4 =
+  match n with
+  | 96 -> Ty96(Tc96(n))
+  | 97 -> Ty97(Tc97(n))
+  | 98 -> Ty98(Tc98(n))
+  | 99 -> Ty99(Tc99(n))
+  | 100 -> Ty100(Tc100(n))
+  | 101 -> Ty101(Tc101(n))
+  | 102 -> Ty102(Tc102(n))
+  | 103 -> Ty103(Tc103(n))
+  | 104 -> Ty104(Tc104(n))
+  | 105 -> Ty105(Tc105(n))
+  | 106 -> Ty106(Tc106(n))
+  | 107 -> Ty107(Tc107(n))
+  | 108 -> Ty108(Tc108(n))
+  | 109 -> Ty109(Tc109(n))
+  | 110 -> Ty110(Tc110(n))
+  | 111 -> Ty111(Tc111(n))
+  | 112 -> Ty112(Tc112(n))
+  | 113 -> Ty113(Tc113(n))
+  | 114 -> Ty114(Tc114(n))
+  | 115 -> Ty115(Tc115(n))
+  | 116 -> Ty116(Tc116(n))
+  | 117 -> Ty117(Tc117(n))
+  | 118 -> Ty118(Tc118(n))
+  | _ -> Ty119(Tc119(n))
+
+fn types5(n: int) -> Types5 =
+  match n with
+  | 120 -> Ty120(Tc120(n))
+  | 121 -> Ty121(Tc121(n))
+  | 122 -> Ty122(Tc122(n))
+  | 123 -> Ty123(Tc123(n))
+  | 124 -> Ty124(Tc124(n))
+  | 125 -> Ty125(Tc125(n))
+  | 126 -> Ty126(Tc126(n))
+  | 127 -> Ty127(Tc127(n))
+  | 128 -> Ty128(Tc128(n))
+  | 129 -> Ty129(Tc129(n))
+  | 130 -> Ty130(Tc130(n))
+  | 131 -> Ty131(Tc131(n))
+  | 132 -> Ty132(Tc132(n))
+  | 133 -> Ty133(Tc133(n))
+  | 134 -> Ty134(Tc134(n))
+  | 135 -> Ty135(Tc135(n))
+  | 136 -> Ty136(Tc136(n))
+  | 137 -> Ty137(Tc137(n))
+  | 138 -> Ty138(Tc138(n))
+  | 139 -> Ty139(Tc139(n))
+  | 140 -> Ty140(Tc140(n))
+  | 141 -> Ty141(Tc141(n))
+  | 142 -> Ty142(Tc142(n))
+  | _ -> Ty143(Tc143(n))
+
+fn types6(n: int) -> Types6 =
+  match n with
+  | 144 -> Ty144(Tc144(n))
+  | 145 -> Ty145(Tc145(n))
+  | 146 -> Ty146(Tc146(n))
+  | 147 -> Ty147(Tc147(n))
+  | 148 -> Ty148(Tc148(n))
+  | 149 -> Ty149(Tc149(n))
+  | 150 -> Ty150(Tc150(n))
+  | 151 -> Ty151(Tc151(n))
+  | 152 -> Ty152(Tc152(n))
+  | 153 -> Ty153(Tc153(n))
+  | 154 -> Ty154(Tc154(n))
+  | 155 -> Ty155(Tc155(n))
+  | 156 -> Ty156(Tc156(n))
+  | 157 -> Ty157(Tc157(n))
+  | 158 -> Ty158(Tc158(n))
+  | 159 -> Ty159(Tc159(n))
+  | 160 -> Ty160(Tc160(n))
+  | 161 -> Ty161(Tc161(n))
+  | 162 -> Ty162(Tc162(n))
+  | 163 -> Ty163(Tc163(n))
+  | 164 -> Ty164(Tc164(n))
+  | 165 -> Ty165(Tc165(n))
+  | 166 -> Ty166(Tc166(n))
+  | _ -> Ty167(Tc167(n))
+
+fn types7(n: int) -> Types7 =
+  match n with
+  | 168 -> Ty168(Tc168(n))
+  | 169 -> Ty169(Tc169(n))
+  | 170 -> Ty170(Tc170(n))
+  | 171 -> Ty171(Tc171(n))
+  | 172 -> Ty172(Tc172(n))
+  | 173 -> Ty173(Tc173(n))
+  | 174 -> Ty174(Tc174(n))
+  | 175 -> Ty175(Tc175(n))
+  | 176 -> Ty176(Tc176(n))
+  | 177 -> Ty177(Tc177(n))
+  | 178 -> Ty178(Tc178(n))
+  | 179 -> Ty179(Tc179(n))
+  | 180 -> Ty180(Tc180(n))
+  | 181 -> Ty181(Tc181(n))
+  | 182 -> Ty182(Tc182(n))
+  | 183 -> Ty183(Tc183(n))
+  | 184 -> Ty184(Tc184(n))
+  | 185 -> Ty185(Tc185(n))
+  | 186 -> Ty186(Tc186(n))
+  | 187 -> Ty187(Tc187(n))
+  | 188 -> Ty188(Tc188(n))
+  | 189 -> Ty189(Tc189(n))
+  | 190 -> Ty190(Tc190(n))
+  | _ -> Ty191(Tc191(n))
+
+fn types8(n: int) -> Types8 =
+  match n with
+  | 192 -> Ty192(Tc192(n))
+  | 193 -> Ty193(Tc193(n))
+  | 194 -> Ty194(Tc194(n))
+  | 195 -> Ty195(Tc195(n))
+  | 196 -> Ty196(Tc196(n))
+  | 197 -> Ty197(Tc197(n))
+  | 198 -> Ty198(Tc198(n))
+  | 199 -> Ty199(Tc199(n))
+  | 200 -> Ty200(Tc200(n))
+  | 201 -> Ty201(Tc201(n))
+  | 202 -> Ty202(Tc202(n))
+  | 203 -> Ty203(Tc203(n))
+  | 204 -> Ty204(Tc204(n))
+  | _ -> Ty205(Tc205(n))

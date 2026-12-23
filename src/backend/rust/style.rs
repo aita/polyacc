@@ -35,7 +35,7 @@ impl Style for RustStyle {
     }
 
     fn reserved(&self, scope: Scope) -> Vec<String> {
-        if scope == Scope::Module { strings(&[RESERVED_TYPES, KEYWORDS]) } else { vec![] }
+        if scope == Scope::Module { strings(&[RESERVED_TYPES, KEYWORDS, &runtime_types()]) } else { vec![] }
     }
 
     fn syntax_error(&self) -> String {

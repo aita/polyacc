@@ -42,8 +42,8 @@ pub struct Entry {
 /// A problem in a `.messages` file: (is an error, 1-based line, text)
 pub type Problem = (bool, usize, String);
 
-/// Split a sentence's tokens: names, and literals in double quotes (with `\"` and `\\`), which are
-/// returned quoted the way the grammar shows them.
+/// Split a sentence's tokens: names, and literals in double quotes (with the escapes that `list_errors`
+/// writes, which are those of Rust), which are returned quoted the way the grammar shows them.
 fn split_tokens(s: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut it = s.chars().peekable();
@@ -62,6 +62,12 @@ fn split_tokens(s: &str) -> Result<Vec<String>, String> {
                     Some('\\') => match it.next() {
                         Some('n') => lit.push('\n'),
                         Some('t') => lit.push('\t'),
+                        Some('r') => lit.push('\r'),
+                        Some('0') => lit.push('\0'),
+                        Some('u') if it.peek() == Some(&'{') => {
+                            let hex: String = it.by_ref().skip(1).take_while(|&c| c != '}').collect();
+                            lit.push(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32).ok_or("wrong `\\u{...}`")?);
+                        }
                         Some(e) => lit.push(e),
                         None => return Err("unclosed `\"`".into()),
                     },
@@ -364,7 +370,9 @@ pub fn list_errors(v: &Variants, rule_names: &[String], default: &dyn Fn(usize, 
             let toks: Vec<String> = w.iter().map(|&x| name(x)).collect();
             out.push_str(&format!("{}: {}\n", rule_names[g.starts[k].0], toks.join(" ")));
             let table = if v.tables.len() > 1 { format!("table {}, ", ti) } else { String::new() };
-            out.push_str(&format!("# {}state {}; by default: {}\n", table, s, default(ti, s)));
+            // (A literal in the message may have a line break, which would end the comment)
+            let message: String = default(ti, s).chars().flat_map(|c| if c.is_control() { c.escape_default().collect() } else { vec![c] }).collect();
+            out.push_str(&format!("# {}state {}; by default: {}\n", table, s, message));
             out.push_str(PLACEHOLDER);
             out.push('\n');
             listed.push((k, w));
@@ -386,6 +394,9 @@ mod tests {
         assert_eq!(es[0].sentences[0].tokens, vec!["\"a\"", "B"]);
         assert_eq!(es[0].message, "first line\nsecond line");
         assert_eq!(es[1].sentences[0].tokens, vec!["\"\\\"\""]);
+        // Literals as `list_errors` writes them
+        let lit = "a\n\r\t\0\u{1}\u{2028}\u{202e}\"\\é";
+        assert_eq!(split_tokens(&format!("{:?} B", lit)), Ok(vec![format!("{:?}", lit), "B".to_string()]));
         let (_, ps) = parse("prog: A\n\nmsg\n");
         assert_eq!(ps.len(), 2);
     }

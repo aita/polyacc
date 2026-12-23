@@ -1,0 +1,121 @@
+// Every name
+__proto__ 0; _a 1; _asdict 2; _fields 3; _replace 4; a1 5; a__b 6; abort 7;
+abs 8; abstract 9; accept 10; alignas 11; alignof 12; all 13; and 14; and_eq 15;
+any 16; append 17; arena 18; arguments 19; array 20; as 21; asm 22; asr 23;
+assert 24; async 25; auto 26; await 27; b 28; become 29; begin 30; bitand 31;
+bitor 32; bool 33; boolean 34; box 35; break 36; byte 37; bytes 38; c 39;
+cap 40; case 41; catch 42; cdef 43; chan 44; char 45; char16_t 46; char32_t 47;
+char8_t 48; checkpoint 49; cimport 50; class 51; clear 52; clippy 53; clone 54; close 55;
+cls 56; co_await 57; co_return 58; co_yield 59; comparable 60; compare 61; compl 62; complex 63;
+complex128 64; complex64 65; concept 66; console 67; const 68; const_cast 69; consteval 70; constexpr 71;
+constinit 72; constraint 73; constructor 74; continue 75; copy 76; count 77; cpdef 78; crate 79;
+ctypedef 80; cx 81; d_ 82; debugger 83; decltype 84; def 85; default 86; defer 87;
+del 88; delete 89; diagnostic_info 90; dict 91; do 92; done 93; double 94; downto 95;
+drop 96; dyn 97; dynamic_cast 98; e 99; effect 100; element 101; elif 102; end 103;
+enum 104; env 105; equals 106; errno 107; eval 108; except 109; exception 110; exit 111;
+exn 112; explicit 113; export 114; exports 115; extends 116; extension_constructor 117; external 118; externs 119;
+f 120; failwith 121; fallthrough 122; features 123; filter 124; final 125; finalize 126; finally 127;
+float 128; float32 129; float64 130; floatarray 131; fmt 132; fn 133; for 134; format 135;
+format4 136; format6 137; free 138; friend 139; from 140; fst 141; fun 142; func 143;
+function 144; functor 145; g 146; gen 147; get 148; getClass 149; getattr 150; gil 151;
+global 152; globalThis 153; go 154; goto 155; handling_error 156; hasOwnProperty 157; hash 158; hashCode 159;
+i 160; id 161; ignore 162; imag 163; imaginary 164; impl 165; implements 166; import 167;
+include 168; index 169; inherit 170; init 171; initializer 172; inline 173; instanceof 174; int16 175;
+int32 176; int32_t 177; int64 178; int64_t 179; int8 180; interface 181; iota 182; is 183;
+isinf 184; isinstance 185; isnan 186; iter 187; k 188; kind 189; l1 190; l_ 191;
+lambda 192; land 193; lazy 194; lazy_t 195; length 196; less 197; levels 198; lexer 199;
+linux 200; loc 201; long 202; loop 203; lor 204; lsl 205; lsr 206; lxor 207;
+m 208; macro 209; macro_rules 210; main 211; major 212; make 213; makedev 214; malloc 215;
+map 216; math 217; max 218; max_align_t 219; message 220; method 221; min 222; minor 223;
+mod 224; module 225; move 226; mut 227; mutable 228; n 229; name 230; namespace 231;
+native 232; nativeint 233; new 234; next 235; nil 236; node 237; noexcept 238; nogil 239;
+nonlocal 240; nonrec 241; noreturn 242; not 243; not_eq 244; notify 245; notifyAll 246; null 247;
+nullptr 248; object 249; of 250; offsetof 251; open 252; opens 253; operator 254; or 255;
+or_eq 256; out 257; override 258; owned 259; p 260; package 261; panic 262; parse 263;
+parse_result 264; parser 265; pass 266; permits 267; pos 268; print 269; printf 270; println 271;
+priv 272; private 273; process 274; protected 275; prototype 276; provides 277; pub 278; public 279;
+r 280; raise 281; range 282; real 283; rec 284; record 285; recover 286; ref 287;
+register 288; reinterpret_cast 289; report 290; repr 291; require 292; requires 293; restrict 294; result 295;
+return 296; reversed 297; rune 298; s 299; sealed 300; select 301; self 302; seq 303;
+set 304; sexp 305; short 306; sig 307; signed 308; size_t 309; sizeof 310; snd 311;
+sort 312; sorted 313; static 314; static_assert 315; static_cast 316; std 317; stderr 318; stdin 319;
+stdout 320; str 321; strconv 322; strictfp 323; string 324; strings 325; struct 326; sum 327;
+super 328; switch 329; sync 330; synchronized 331; syntax_error 332; t 333; tag 334; template 335;
+text 336; this 337; thread_local 338; throw 339; throws 340; to 341; toString 342; to_owned 343;
+to_sexp 344; tokenize 345; tokens 346; trait 347; transient 348; transitive 349; try 350; tuple 351;
+ty 352; tyX 353; typedef 354; typeid 355; typename 356; typeof 357; uint 358; uint16 359;
+uint16_t 360; uint32 361; uint32_t 362; uint64 363; uint64_t 364; uint8 365; uint8_t 366; uintptr 367;
+undefined 368; union 369; unit 370; unix 371; unsafe 372; unsigned 373; unsized 374; use 375;
+uses 376; using 377; utf8 378; v 379; val 380; value 381; valueOf 382; var 383;
+vector 384; virtual 385; void 386; volatile 387; wait 388; wchar_t 389; when 390; where 391;
+while 392; window 393; withLoc 394; x 395; xor 396; xor_eq 397; xs 398; yield 399;
+zip 400; @f _a 1; @f all 1; @f async 1; @f byte 1; @f checkpoint 1; @f compare 1; @f constraint 1;
+@f def 1; @f dyn 1; @f except 1; @f failwith 1; @f fn 1; @f functor 1; @f hasOwnProperty 1; @f index 1;
+@f interface 1; @f land 1; @f lsl 1; @f math 1; @f n 1; @f nonrec 1; @f opens 1; @f parser 1;
+@f provides 1; @f reinterpret_cast 1; @f select 1; @f sorted 1; @f strings 1; @f this 1; @f transitive 1; @f uint32 1;
+@f unsigned 1; @f virtual 1; @f xor_eq 1; @c 0 0; @c 0 1; @c 0 2; @c 0 3; @c 0 4;
+@c 0 5; @c 0 6; @c 0 7; @c 0 8; @c 0 9; @c 0 10; @c 0 11; @c 0 12;
+@c 0 13; @c 0 14; @c 0 15; @c 0 16; @c 0 17; @c 0 18; @c 0 19; @c 0 20;
+@c 0 21; @c 0 22; @c 0 23; @c 1 0; @c 1 1; @c 1 2; @c 1 3; @c 1 4;
+@c 1 5; @c 1 6; @c 1 7; @c 1 8; @c 1 9; @c 1 10; @c 1 11; @c 1 12;
+@c 1 13; @c 1 14; @c 1 15; @c 1 16; @c 1 17; @c 1 18; @c 1 19; @c 1 20;
+@c 1 21; @c 1 22; @c 1 23; @c 2 0; @c 2 1; @c 2 2; @c 2 3; @c 2 4;
+@c 2 5; @c 2 6; @c 2 7; @c 2 8; @c 2 9; @c 2 10; @c 2 11; @c 2 12;
+@c 2 13; @c 2 14; @c 2 15; @c 2 16; @c 2 17; @c 2 18; @c 2 19; @c 2 20;
+@c 2 21; @c 2 22; @c 2 23; @c 3 0; @c 3 1; @c 3 2; @c 3 3; @c 3 4;
+@c 3 5; @c 3 6; @c 3 7; @c 3 8; @c 3 9; @c 3 10; @c 3 11; @c 3 12;
+@c 3 13; @c 3 14; @c 3 15; @c 3 16; @c 3 17; @c 3 18; @c 3 19; @c 3 20;
+@c 3 21; @c 3 22; @c 3 23; @c 4 0; @c 4 1; @c 4 2; @c 4 3; @c 4 4;
+@c 4 5; @c 4 6; @c 4 7; @c 4 8; @c 4 9; @c 4 10; @c 4 11; @c 4 12;
+@c 4 13; @c 4 14; @c 4 15; @c 4 16; @c 4 17; @c 4 18; @c 4 19; @c 4 20;
+@c 4 21; @c 4 22; @c 4 23; @c 5 0; @c 5 1; @c 5 2; @c 5 3; @c 5 4;
+@c 5 5; @c 5 6; @c 5 7; @c 5 8; @c 5 9; @c 5 10; @c 5 11; @c 5 12;
+@c 5 13; @c 5 14; @c 5 15; @c 5 16; @c 5 17; @c 5 18; @c 5 19; @c 5 20;
+@c 5 21; @c 5 22; @c 5 23; @c 6 0; @c 6 1; @c 6 2; @c 6 3; @c 6 4;
+@c 6 5; @c 6 6; @c 6 7; @c 6 8; @c 6 9; @c 6 10; @c 6 11; @c 6 12;
+@c 6 13; @c 6 14; @c 6 15; @c 6 16; @c 6 17; @c 6 18; @c 6 19; @c 6 20;
+@c 6 21; @c 6 22; @c 6 23; @c 7 0; @c 7 1; @c 7 2; @c 7 3; @c 7 4;
+@c 7 5; @c 7 6; @c 7 7; @c 7 8; @c 7 9; @c 7 10; @c 7 11; @c 7 12;
+@c 7 13; @c 7 14; @c 7 15; @c 7 16; @c 7 17; @c 7 18; @c 7 19; @c 7 20;
+@c 7 21; @c 7 22; @c 7 23; @c 8 0; @c 8 1; @c 8 2; @c 8 3; @c 8 4;
+@c 8 5; @c 8 6; @c 8 7; @c 8 8; @c 8 9; @c 8 10; @c 8 11; @c 8 12;
+@c 8 13; @c 8 14; @c 8 15; @c 8 16; @c 8 17; @c 8 18; @c 8 19; @c 8 20;
+@c 8 21; @y 0; @y 1; @y 2; @y 3; @y 4; @y 5; @y 6;
+@y 7; @y 8; @y 9; @y 10; @y 11; @y 12; @y 13; @y 14;
+@y 15; @y 16; @y 17; @y 18; @y 19; @y 20; @y 21; @y 22;
+@y 23; @y 24; @y 25; @y 26; @y 27; @y 28; @y 29; @y 30;
+@y 31; @y 32; @y 33; @y 34; @y 35; @y 36; @y 37; @y 38;
+@y 39; @y 40; @y 41; @y 42; @y 43; @y 44; @y 45; @y 46;
+@y 47; @y 48; @y 49; @y 50; @y 51; @y 52; @y 53; @y 54;
+@y 55; @y 56; @y 57; @y 58; @y 59; @y 60; @y 61; @y 62;
+@y 63; @y 64; @y 65; @y 66; @y 67; @y 68; @y 69; @y 70;
+@y 71; @y 72; @y 73; @y 74; @y 75; @y 76; @y 77; @y 78;
+@y 79; @y 80; @y 81; @y 82; @y 83; @y 84; @y 85; @y 86;
+@y 87; @y 88; @y 89; @y 90; @y 91; @y 92; @y 93; @y 94;
+@y 95; @y 96; @y 97; @y 98; @y 99; @y 100; @y 101; @y 102;
+@y 103; @y 104; @y 105; @y 106; @y 107; @y 108; @y 109; @y 110;
+@y 111; @y 112; @y 113; @y 114; @y 115; @y 116; @y 117; @y 118;
+@y 119; @y 120; @y 121; @y 122; @y 123; @y 124; @y 125; @y 126;
+@y 127; @y 128; @y 129; @y 130; @y 131; @y 132; @y 133; @y 134;
+@y 135; @y 136; @y 137; @y 138; @y 139; @y 140; @y 141; @y 142;
+@y 143; @y 144; @y 145; @y 146; @y 147; @y 148; @y 149; @y 150;
+@y 151; @y 152; @y 153; @y 154; @y 155; @y 156; @y 157; @y 158;
+@y 159; @y 160; @y 161; @y 162; @y 163; @y 164; @y 165; @y 166;
+@y 167; @y 168; @y 169; @y 170; @y 171; @y 172; @y 173; @y 174;
+@y 175; @y 176; @y 177; @y 178; @y 179; @y 180; @y 181; @y 182;
+@y 183; @y 184; @y 185; @y 186; @y 187; @y 188; @y 189; @y 190;
+@y 191; @y 192; @y 193; @y 194; @y 195; @y 196; @y 197; @y 198;
+@y 199; @y 200; @y 201; @y 202; @y 203; @y 204; @y 205; EOF!
+ERROR! NULL! INT_MAX! EPERM! NAN! INFINITY! TRUE! FALSE!
+BUFSIZ! EDOM! I! DOMAIN! OVERFLOW! None_! CLASS! MIN_VALUE!
+MAX_VALUE! TOK_NUM! class; class class @f class
+main	main 7
+class	class 7
+constructor	constructor 7
+delete	delete 7
+import	import 7
+main	main x
+class	class x
+constructor	constructor x
+delete	delete x
+import	import x
