@@ -1,6 +1,5 @@
 //! Rust API tests against the generated calc module (compiled with `rustc --test`). They also run
-//! under Miri (`polyacc build examples/calc.polyacc --target rust`, then this file as a crate's
-//! `main.rs` with `cargo +nightly miri test`).
+//! under Miri (`scripts/miri.sh rust_calc_api`).
 mod calc;
 use calc::*;
 

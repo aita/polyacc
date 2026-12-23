@@ -549,7 +549,11 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 		}
 		end := tyAdvance(data, pos, lastLen)
 		if lastAcc != 1 {
-			lexeme := strings.ToValidUTF8(data[start:end.Offset], "�")
+			lexeme := data[start:end.Offset]
+			if !utf8.ValidString(lexeme) {
+				// Each invalid byte is U+FFFD, as for lexical errors (strings.ToValidUTF8 makes one of several)
+				lexeme = string([]rune(lexeme))
+			}
 			loc := Loc{pos, end}
 			var value any
 			if conv := t.convert[int(lastAcc)]; conv != nil {
