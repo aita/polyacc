@@ -14,10 +14,10 @@ type V =
   | Bad { loc: loc, msg: string }
 type Info = { name: string, size: int }
 
-token N(int)      = /[0-9]+/
-token HEX(int)    = /0x[0-9a-f]+/ => hex
-token FL(float)   = /[0-9]+\.[0-9]+/
-token W(string)   = /[a-z]+/
+token N(int)    = /[0-9]+/
+token HEX(int)  = /0x[0-9a-f]+/ => hex
+token FL(float) = /[0-9]+\.[0-9]+/
+token W(string) = /[a-z]+/
 token "," "(" ")" "[" "]" "!" "?" "#" "@" "~"
 token "pair" "opt" "count" "rev" "info" "boom" "eq" "big" "cat" "alt" "why" "pos" "drop"
 extern hex(string) -> int
@@ -38,42 +38,55 @@ rule top = | xs=separated_nonempty_list(",", item) { xs }
 rule one = | i=item { i }
 
 rule item =
-  | n=N                       { I(n) }
-  | h=HEX                     { I(h) }
-  | f=FL                      { F(f) }
-  | w=W                       { if w == "yes" || w == "no" then B(w == "yes") else S(w) }
-  | "(" a=item "," b=item ")" { P(a, b) }
-  | "[" xs=list(item) "]"     { L(xs) }
-  | "opt" w=W o=option(N)     { R { k: KInt, items: [], tag: (match o with Some(n) -> Some(int_to_string(n)) | None -> None), at: $loc (w) } }
-  | "count" "(" xs=separated_list(",", N) ")"
-                              { I(len(xs)) }
-  | "pair" a=item b=item      { match (a, b) with
-                                | (I(x), I(y)) -> I(parse_int(concat([int_to_string(x), int_to_string(y)])))
-                                | (L(xs), L([y, ..ys])) -> L(xs ++ [y, ..ys])
-                                | (R { k: KStr, items, .. }, _) -> L(items)
-                                | _ -> let (p, q) = (a, b) in P(q, p) }
-  | "drop" "[" xs=list(item) "]" { L(drop0(xs)) }
-  | "rev" "[" xs=list(item) "]"
-                              { L(reverse(xs)) }
-  | "info" w=W n=N            { let r = Info { name: w, size: n } in if r.size == 0 then S(r.name) else P(S(r.name), I(r.size)) }
-  | "pos" w=W n=N             { let r = Info { name: w, size: n } in let Info { name: m, .. } = r in S(m ++ int_to_string(r.size)) }
-  | "boom"                    { fail("boom!") }
-  | "why" w=W                 { if w == "ok" then S(w) else fail("bad word " ++ w ++ "!") }
-  | "eq" a=W b=W              { B(a == b && !(a != b)) }
-  | "cat" a=W b=W             { S(a ++ "-" ++ b) }
-  | "alt" a=item              { match a with
-                                | I(0) | I(1) -> B(true)
-                                | S("x") | S("y") | B(_) -> B(false)
-                                | P(I(x), _) | P(_, I(x)) -> I(x)
-                                | whole @ L([_, ..]) -> P(whole, whole)
-                                | R { .. } | Bad { .. } -> U(())
-                                | _ -> a }
-  | "~" w=W                   { mk(w, 7) }
-  | "~" "~" w=W               { R { k: KInt, items: [], tag: None, at: loc_of(mk(w, 7)) } }
-  | "@"                       { R { k: KStr, items: [U(()), I(1)], tag: None, at: $loc } }
-  | "big" w=W                 { if w == "ok" then I(1) else I(parse_int(w)) }
-  | o=prefix e=item           { P(S(o), e) }
-  | "!" e=item                { Bad { loc: $loc(e), msg: "bang" } }
+  | n=N                                       { I(n) }
+  | h=HEX                                     { I(h) }
+  | f=FL                                      { F(f) }
+  | w=W
+      { if w == "yes" || w == "no" then B(w == "yes") else S(w) }
+  | "(" a=item "," b=item ")"                 { P(a, b) }
+  | "[" xs=list(item) "]"                     { L(xs) }
+  | "opt" w=W o=option(N)
+      { R {
+          k: KInt,
+          items: [],
+          tag: (match o with Some(n) -> Some(int_to_string(n)) | None -> None),
+          at: $loc(w),
+        } }
+  | "count" "(" xs=separated_list(",", N) ")" { I(len(xs)) }
+  | "pair" a=item b=item
+      { match (a, b) with
+        | (I(x), I(y)) -> I(parse_int(concat([int_to_string(x), int_to_string(y)])))
+        | (L(xs), L([y, ..ys])) -> L(xs ++ [y, ..ys])
+        | (R { k: KStr, items, .. }, _) -> L(items)
+        | _ -> let (p, q) = (a, b) in P(q, p) }
+  | "drop" "[" xs=list(item) "]"              { L(drop0(xs)) }
+  | "rev" "[" xs=list(item) "]"               { L(reverse(xs)) }
+  | "info" w=W n=N
+      { let r = Info { name: w, size: n } in
+        if r.size == 0 then S(r.name) else P(S(r.name), I(r.size)) }
+  | "pos" w=W n=N                             { let r = Info { name: w, size: n } in
+                                                let Info { name: m, .. } = r in
+                                                S(m ++ int_to_string(r.size)) }
+  | "boom"                                    { fail("boom!") }
+  | "why" w=W
+      { if w == "ok" then S(w) else fail("bad word " ++ w ++ "!") }
+  | "eq" a=W b=W                              { B(a == b && !(a != b)) }
+  | "cat" a=W b=W                             { S(a ++ "-" ++ b) }
+  | "alt" a=item                              { match a with
+                                                | I(0) | I(1) -> B(true)
+                                                | S("x") | S("y") | B(_) -> B(false)
+                                                | P(I(x), _) | P(_, I(x)) -> I(x)
+                                                | whole @ L([_, ..]) -> P(whole, whole)
+                                                | R { .. } | Bad { .. } -> U(())
+                                                | _ -> a }
+  | "~" w=W                                   { mk(w, 7) }
+  | "~" "~" w=W
+      { R { k: KInt, items: [], tag: None, at: loc_of(mk(w, 7)) } }
+  | "@"
+      { R { k: KStr, items: [U(()), I(1)], tag: None, at: $loc } }
+  | "big" w=W                                 { if w == "ok" then I(1) else I(parse_int(w)) }
+  | o=prefix e=item                           { P(S(o), e) }
+  | "!" e=item                                { Bad { loc: $loc(e), msg: "bang" } }
 
 #[inline]
 rule prefix =

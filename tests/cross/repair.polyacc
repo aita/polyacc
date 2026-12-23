@@ -31,16 +31,16 @@ start prog
 rule prog = | ss=list(stmt) { ss }
 
 rule stmt =
-  | "let" x=IDENT "=" e=expr ";"                         { Let(x, e) }
-  | "print" es=separated_nonempty_list(",", expr) ";"    { Print(es) }
-  | "{" ss=list(stmt) "}"                                { Block(ss) }
-  | e=error ";"                                          { Bad(e.message) }
+  | "let" x=IDENT "=" e=expr ";"                      { Let(x, e) }
+  | "print" es=separated_nonempty_list(",", expr) ";" { Print(es) }
+  | "{" ss=list(stmt) "}"                             { Block(ss) }
+  | e=error ";"                                       { Bad(e.message) }
 
 #[missing = Missing]
 rule expr =
-  | a=expr "+" b=expr                                    { Bin("+", a, b) }
-  | a=expr "*" b=expr                                    { Bin("*", a, b) }
-  | n=NUM                                                { Num(n) }
-  | x=IDENT                                              { Var(x) }
-  | f=IDENT "(" xs=separated_list(",", expr) ")"         { Call(f, xs) }
-  | "(" e=expr ")"                                       { e }
+  | a=expr "+" b=expr                            { Bin("+", a, b) }
+  | a=expr "*" b=expr                            { Bin("*", a, b) }
+  | n=NUM                                        { Num(n) }
+  | x=IDENT                                      { Var(x) }
+  | f=IDENT "(" xs=separated_list(",", expr) ")" { Call(f, xs) }
+  | "(" e=expr ")"                               { e }

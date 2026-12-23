@@ -27,7 +27,7 @@ type Out =
   | Us(List<U>, List<loc>)
   | Bad
 
-token NUM(int) = /[0-9]+/
+token NUM(int)     = /[0-9]+/
 token WORD(string) = /[a-z]+/
 token "n" "g" "u" "f" "(" ")" "," ";" "l" "e" "i" "o" "k" "p" "s" "z" "v"
 skip /\s+/
@@ -41,9 +41,20 @@ start optt
 fn func(default: int, int: int) -> int = if default == int then 0 else 1
 fn str(len: string, type_: string) -> string = len ++ type_
 fn x_(loc_: int, cx: int) -> int = if loc_ == cx then loc_ else cx
-fn arena(a: int, err: int, out: int, ok: int, v: int, ret: int) -> List<int> = [a, err, out, ok, v, ret]
-fn self_(self: int, nil: int, chan: int, go: int, select: int) -> List<int> = [self, nil, chan, go, select]
-fn char(char: int, unsigned: int, static: int, struct: int, switch: int, case: int, goto: int, break_: int) -> List<int> =
+fn arena(a: int, err: int, out: int, ok: int, v: int, ret: int) -> List<int> =
+  [a, err, out, ok, v, ret]
+fn self_(self: int, nil: int, chan: int, go: int, select: int) -> List<int> =
+  [self, nil, chan, go, select]
+fn char(
+  char: int,
+  unsigned: int,
+  static: int,
+  struct: int,
+  switch: int,
+  case: int,
+  goto: int,
+  break_: int
+) -> List<int> =
   [char, unsigned, static, struct, switch, case, goto, break_]
 fn mk(r: R, upd: int) -> R = { r with x: upd, y: r.x }
 fn none_() -> Option<int> = None
@@ -53,7 +64,8 @@ fn empty() -> List<int> = []
 fn unused(a: int, _b: string) -> int = a
 fn len_(xs: List<int>) -> int = len(xs)
 fn s_(e: string, l: string) -> string = e ++ l
-fn join(xs: List<string>) -> string = match xs with | [] -> "" | [x] -> x | [x, ..rest] -> x ++ "," ++ join(rest)
+fn join(xs: List<string>) -> string =
+  match xs with [] -> "" | [x] -> x | [x, ..rest] -> x ++ "," ++ join(rest)
 
 fn deep(t: T, n: int) -> List<int> =
   match t with
@@ -63,21 +75,38 @@ fn deep(t: T, n: int) -> List<int> =
   | C(l, r) -> deep(l, n) ++ deep(r, n)
 
 // Options and lists of every kind of element (C: NULL-able pointers, `has` flags, arena lists)
-fn opt_t(n: int) -> Option<T> = match n with | 0 -> None | k if k == 1 -> Some(B("one")) | k -> Some(A(k))
+fn opt_t(n: int) -> Option<T> =
+  match n with 0 -> None | k if k == 1 -> Some(B("one")) | k -> Some(A(k))
 fn opt_s(n: int) -> Option<string> = if n == 0 then None else Some(int_to_string(n))
-fn opt_l(n: int) -> Option<List<int>> = match n with | 0 -> None | 1 -> Some([]) | k -> Some([k, k])
+fn opt_l(n: int) -> Option<List<int>> = match n with 0 -> None | 1 -> Some([]) | k -> Some([k, k])
 fn opt_r(n: int) -> Option<R> = if n == 0 then None else Some(R { x: n, y: n, s: "r" })
 fn opt_p(n: int) -> Option<(int, string)> = if n == 0 then None else Some((n, "p"))
 fn opts(n: int) -> List<Option<int>> = [None, Some(n), None]
 fn nones() -> List<Option<T>> = [None, opt_t(1)]
 fn show_opts(n: int) -> List<string> =
-  [ match opt_t(n) with | None -> "none" | Some(A(k)) if k == 2 -> "two" | Some(A(_)) -> "a" | Some(B(w)) -> w | Some(C(_, _)) -> "c"
-  , match opt_s(n) with | Some(w) if w == "3" -> "three" | Some(w) -> w | None -> "-"
-  , match opt_l(n) with | Some([]) -> "empty" | Some([k, ..]) if k == 2 -> "list2" | Some(_) -> "list" | None -> "-"
-  , match opt_r(n) with | Some(R { x, .. }) if x == 4 -> "four" | Some(r) -> { r with s: "rr" }.s | None -> "-"
-  , match opt_p(n) with | Some((k, w)) if k == 5 -> w ++ "5" | Some((_, w)) -> w | None -> "-"
-  , match opts(n) with | [None, Some(k), None] if k == 0 -> "zero" | [_, Some(_), _] -> "some" | _ -> "?"
-  , trace(match trace(nones()) with | [None, Some(B(w))] if trace(w) == "one" -> trace(w) | _ -> "?")
+  [
+    match opt_t(n) with
+    | None -> "none"
+    | Some(A(k)) if k == 2 -> "two"
+    | Some(A(_)) -> "a"
+    | Some(B(w)) -> w
+    | Some(C(_, _)) -> "c",
+    match opt_s(n) with Some(w) if w == "3" -> "three" | Some(w) -> w | None -> "-",
+    match opt_l(n) with
+    | Some([]) -> "empty"
+    | Some([k, ..]) if k == 2 -> "list2"
+    | Some(_) -> "list"
+    | None -> "-",
+    match opt_r(n) with
+    | Some(R { x, .. }) if x == 4 -> "four"
+    | Some(r) -> { r with s: "rr" }.s
+    | None -> "-",
+    match opt_p(n) with Some((k, w)) if k == 5 -> w ++ "5" | Some((_, w)) -> w | None -> "-",
+    match opts(n) with
+    | [None, Some(k), None] if k == 0 -> "zero"
+    | [_, Some(_), _] -> "some"
+    | _ -> "?",
+    trace(match trace(nones()) with [None, Some(B(w))] if trace(w) == "one" -> trace(w) | _ -> "?")
   ]
 
 // The first error raised wins: operands are evaluated left to right, a record update's record
@@ -86,31 +115,35 @@ fn e_(s: string) -> int = fail(s)
 fn errs(n: int) -> int =
   match n with
   | 0 -> len([e_("a"), e_("b")])
-  | 1 -> (match (e_("a"), e_("b")) with | _ -> 0)
+  | 1 -> (match (e_("a"), e_("b")) with _ -> 0)
   | 2 -> len([e_("h"), ..[e_("t")]])
   | 3 -> len([e_("a")] ++ [e_("b")])
   | 4 -> if e_("a") == e_("b") then 1 else 0
   | 5 -> func(e_("a"), e_("b"))
-  | 6 -> { (if n == 6 then fail("base") else R { x: 1, y: 2, s: "" }) with y: e_("y"), x: e_("x") }.x
+  | 6 ->
+      { (if n == 6 then fail("base") else R { x: 1, y: 2, s: "" }) with y: e_("y"), x: e_("x") }.x
   | 7 -> { R { x: 1, y: 2, s: "" } with y: e_("y"), x: e_("x") }.x
   | 8 -> { R { x: 1, y: 2, s: "" } with s: fail("s"), y: e_("y") }.x
-  | 9 -> (match n with | k if e_("guard") == k -> 1 | _ -> 2)
-  | 10 -> (match e_("scrut") with | k if e_("guard") == k -> 1 | _ -> 2)
+  | 9 -> (match n with k if e_("guard") == k -> 1 | _ -> 2)
+  | 10 -> (match e_("scrut") with k if e_("guard") == k -> 1 | _ -> 2)
   | 11 -> R { s: fail("s"), y: e_("y"), x: e_("x") }.x
-  | 12 -> (match C(A(e_("l")), A(e_("r"))) with | _ -> 0)
+  | 12 -> (match C(A(e_("l")), A(e_("r"))) with _ -> 0)
   | 13 -> if n == 13 && e_("and") == 1 || e_("or") == 1 then 1 else 0
   | 14 -> let (a, b) = (e_("a"), e_("b")) in func(a, b)
   | _ -> len(locs(C(mk_a(e_("mk")), A(e_("A")))))
 
 // A guarded match with no catch-all arm ends in `abort()` / `panic(...)` / `raise _Unreachable()`
-fn abort_(abort: bool, panic: bool) -> int = match abort with | true if panic -> 1 | true -> 2 | false -> 3
+fn abort_(abort: bool, panic: bool) -> int =
+  match abort with true if panic -> 1 | true -> 2 | false -> 3
 
 // Guards: on or-patterns, nested in guards, raising errors, as arguments and list elements
 fn g1(t: T) -> int =
   match t with
   | A(n) | C(A(n), _) | C(_, A(n)) if n == 1 || n == 2 -> n
-  | A(n) | C(A(n), _) if (match n with | 0 -> true | k if k == 5 -> true | _ -> false) -> 100
-  | C(l, r) if (match l with | B(s) if s == "x" -> (match r with | B(u) if u == s -> true | _ -> false) | _ -> false) -> 200
+  | A(n) | C(A(n), _) if (match n with 0 -> true | k if k == 5 -> true | _ -> false) -> 100
+  | C(l, r) if (match l with
+                | B(s) if s == "x" -> (match r with B(u) if u == s -> true | _ -> false)
+                | _ -> false) -> 200
   | B(s) if trace(s == "boom") -> trace(fail(trace("boom guard")))
   | B(s) if (if s == "err" then fail("in guard") else false) -> 1
   | _ -> 0
@@ -119,7 +152,7 @@ fn g2(xs: List<int>) -> List<int> =
   match xs with
   | [] -> []
   | [x, ..rest] if x == 0 -> g2(rest)
-  | [x, ..rest] -> [(match x with | 1 -> 10 | k if k == 2 -> 20 | _ -> x), ..g2(rest)]
+  | [x, ..rest] -> [(match x with 1 -> 10 | k if k == 2 -> 20 | _ -> x), ..g2(rest)]
 
 // Tails of lists in every position: bound by `@`, measured, matched again, passed on, kept in
 // a value, appended, compared, returned
@@ -127,13 +160,14 @@ fn tails(xs: List<int>, ys: List<int>) -> List<int> =
   match xs with
   | [] -> ys
   | [a, b, ..r @ [c, ..]] if a == 0 -> tails(r, [a + b + c + len(r), ..ys])
-  | [a, ..rest] if a == 9 -> let t = rest in (match t with | [] -> [a, ..ys] ++ xs | [_, ..u] -> tails(u, ys ++ rest))
+  | [a, ..rest] if a == 9 ->
+      let t = rest in (match t with [] -> [a, ..ys] ++ xs | [_, ..u] -> tails(u, ys ++ rest))
   | [a, ..rest] if a == 8 -> unl(keep(rest)) ++ ys
   | [a, ..rest] -> tails(rest, [len(unl(keep(rest))), ..ys])
 
 fn keep(xs: List<int>) -> Out = L(xs)
 
-fn unl(o: Out) -> List<int> = match o with | L(l) -> l | _ -> []
+fn unl(o: Out) -> List<int> = match o with L(l) -> l | _ -> []
 
 // Locals named like the Python runtime's helpers that the code around them calls
 fn hide(n: int) -> int =
@@ -145,16 +179,20 @@ fn hide(n: int) -> int =
   let _map_key_order = map_set(map_empty(), n, char_of(_char_of)) in
   let _deep = 3 in
   let _Reporter = 4 in
-  _i64 / _int_div + (_i64 << _int_shl) % 1000 + char_code(_char_code) + _deep + _Reporter
-    + (match map_get(_map_key_order, n) with | Some(c) -> char_code(c) | None -> 0)
+  _i64 / _int_div
+    + (_i64 << _int_shl) % 1000
+    + char_code(_char_code)
+    + _deep
+    + _Reporter
+    + (match map_get(_map_key_order, n) with Some(c) -> char_code(c) | None -> 0)
 
 fn g3(a: int, b: int) -> int =
-  func((match a with | k if k == b -> 1 | _ -> 2), (match b with | 0 -> 0 | k if k == a -> 1 | _ -> 3))
+  func((match a with k if k == b -> 1 | _ -> 2), (match b with 0 -> 0 | k if k == a -> 1 | _ -> 3))
 
 // A guarded match as the scrutinee of another, and after `&&` and `||`
 fn g4(a: int) -> bool =
-  (match (match a with | k if k == 1 -> 2 | k -> k) with | 2 -> true | k if k == 3 -> true | _ -> false)
-  && (a == 9 || (match a with | k if k == 1 -> true | _ -> false))
+  (match (match a with k if k == 1 -> 2 | k -> k) with 2 -> true | k if k == 3 -> true | _ -> false)
+    && (a == 9 || (match a with k if k == 1 -> true | _ -> false))
 
 // Record updates: values that mention the record, nested updates, inside guards
 fn u1(r: R) -> R = { r with x: r.y, y: r.x, s: r.s ++ "!" }
@@ -199,7 +237,8 @@ fn chk(ss: List<Out>) -> () =
   match ss with
   | [] -> ()
   | [Lc(_), ..rest] -> chk(rest)
-  | [Bad, ..rest] -> error(BadStmt, "bad stmt " ++ int_to_string(__r), loc: loc_of(mk_a(1))); chk(rest)
+  | [Bad, ..rest] ->
+      error(BadStmt, "bad stmt " ++ int_to_string(__r), loc: loc_of(mk_a(1))); chk(rest)
   | [_, ..rest] -> chk(rest)
 
 fn chk_tree(t: T) -> () = chk_t(t, 13)
@@ -208,38 +247,83 @@ fn chk_tree(t: T) -> () = chk_t(t, 13)
 rule prog = | ss=separated_list(";", stmt) { ss }
 
 rule stmt =
-  | "n" a=NUM b=NUM {
-      let default = a in let int = b in let match_ = a in let typ = 1 in
-      L([func(default, int), x_(default, int), match_, typ] ++ arena(a, b, a, b, a, b) ++ self_(a, b, a, b, a) ++ char(a, b, a, b, a, b, a, b))
-    }
-  | "g" w=WORD { S(str(w, w)) }
-  | "u" a=NUM b=NUM {
-      let __x = a in let x_ = b in let cx = a in let loc_ = b in
-      Rr(mk(R { x: __x, y: x_, s: "r" }, func(cx, loc_)))
-    }
-  | "g" "(" t=tree ")" { I(g1(t)) }
-  | "n" "(" xs=list(NUM) ")" { L(g2(xs)) }
-  | "u" "(" a=NUM b=NUM ")" { L([g3(a, b), if g4(a) then 1 else 0, u3(R { x: a, y: b, s: "" })]) }
-  | "u" "(" a=NUM b=NUM w=WORD ")" { L([u1(R { x: a, y: b, s: w }).x, u2(R { x: a, y: b, s: w }).y, u4(R { x: a, y: b, s: w }, 5).y]) }
-  | "l" t=tree { Lc(locs(t)) }
-  | "l" "e" e=emp t=tree { Lc(locs(e) ++ locs(t) ++ locs(mk_a(1))) }
-  | "l" "i" t=leaf u=leaf { Lc(locs(t) ++ locs(u) ++ [$loc]) }
-  | error { Bad }
-  | "f" "(" w=WORD ")" {
-      let _int_of_string = "1" ++ int_to_string(len([w])) in let _range_loc = 1 in let _ActionError = 2 in let _Unreachable = 3 in
-      let _fn_mk_a = 4 in let _fn_func = 5 in let _t = 6 in let _sys = 7 in let _mk_A = 8 in let tyFn_func = 9 in
-      let ty_fn_func = 10 in let ty_fail = 11 in let tyFail = 12 in let ty_err = 13 in let _o = 14 in
-      L([func(_range_loc, _ActionError), parse_int(_int_of_string), _Unreachable, _fn_mk_a, _fn_func, _t, _sys, _mk_A,
-         tyFn_func, ty_fn_func, ty_fail, tyFail, ty_err, _o, len(locs(mk_a(_o))), abort_(true, false), abort_(true, true), abort_(false, true)]) }
-  | "k" "(" u=uval ")" { Lc([loc_of(u), $loc(u), $loc]) }
-  | "k" u=uval { let v = at($loc, u) in Us([u, v], [loc_of(u), loc_of(v)]) }
-  | "z" n=NUM { I(errs(n)) }
-  | "z" "z" n=NUM { let _i64 = n in let _int_div = hide(n) in I(_i64 + _int_div) }
-  | "o" n=NUM { S(join(show_opts(n))) }
-  | "i" xs=list(NUM) { I(len(g2(xs))) }
-  | "v" xs=list(NUM) { match xs with | [_, ..rest] -> L(tails(rest, [])) | [] -> L(tails(xs, [])) }
-  | "e" t=tree { I(len(flat(t))) }
-  | "f" a=NUM { match a with | 0 -> O(none_()) | _ -> O(some(a)) }
+  | "n" a=NUM b=NUM                { let default = a in
+                                     let int = b in
+                                     let match_ = a in
+                                     let typ = 1 in
+                                     L(
+                                       [func(default, int), x_(default, int), match_, typ]
+                                         ++ arena(a, b, a, b, a, b)
+                                         ++ self_(a, b, a, b, a)
+                                         ++ char(a, b, a, b, a, b, a, b)
+                                     ) }
+  | "g" w=WORD                     { S(str(w, w)) }
+  | "u" a=NUM b=NUM
+      { let __x = a in
+        let x_ = b in
+        let cx = a in let loc_ = b in Rr(mk(R { x: __x, y: x_, s: "r" }, func(cx, loc_))) }
+  | "g" "(" t=tree ")"             { I(g1(t)) }
+  | "n" "(" xs=list(NUM) ")"       { L(g2(xs)) }
+  | "u" "(" a=NUM b=NUM ")"
+      { L([g3(a, b), if g4(a) then 1 else 0, u3(R { x: a, y: b, s: "" })]) }
+  | "u" "(" a=NUM b=NUM w=WORD ")" { L(
+                                       [
+                                         u1(R { x: a, y: b, s: w }).x,
+                                         u2(R { x: a, y: b, s: w }).y,
+                                         u4(R { x: a, y: b, s: w }, 5).y
+                                       ]
+                                     ) }
+  | "l" t=tree                     { Lc(locs(t)) }
+  | "l" "e" e=emp t=tree           { Lc(locs(e) ++ locs(t) ++ locs(mk_a(1))) }
+  | "l" "i" t=leaf u=leaf          { Lc(locs(t) ++ locs(u) ++ [$loc]) }
+  | error                          { Bad }
+  | "f" "(" w=WORD ")"             { let _int_of_string = "1" ++ int_to_string(len([w])) in
+                                     let _range_loc = 1 in
+                                     let _ActionError = 2 in
+                                     let _Unreachable = 3 in
+                                     let _fn_mk_a = 4 in
+                                     let _fn_func = 5 in
+                                     let _t = 6 in
+                                     let _sys = 7 in
+                                     let _mk_A = 8 in
+                                     let tyFn_func = 9 in
+                                     let ty_fn_func = 10 in
+                                     let ty_fail = 11 in
+                                     let tyFail = 12 in
+                                     let ty_err = 13 in
+                                     let _o = 14 in
+                                     L(
+                                       [
+                                         func(_range_loc, _ActionError),
+                                         parse_int(_int_of_string),
+                                         _Unreachable,
+                                         _fn_mk_a,
+                                         _fn_func,
+                                         _t,
+                                         _sys,
+                                         _mk_A,
+                                         tyFn_func,
+                                         ty_fn_func,
+                                         ty_fail,
+                                         tyFail,
+                                         ty_err,
+                                         _o,
+                                         len(locs(mk_a(_o))),
+                                         abort_(true, false),
+                                         abort_(true, true),
+                                         abort_(false, true)
+                                       ]
+                                     ) }
+  | "k" "(" u=uval ")"             { Lc([loc_of(u), $loc(u), $loc]) }
+  | "k" u=uval                     { let v = at($loc, u) in Us([u, v], [loc_of(u), loc_of(v)]) }
+  | "z" n=NUM                      { I(errs(n)) }
+  | "z" "z" n=NUM                  { let _i64 = n in let _int_div = hide(n) in I(_i64 + _int_div) }
+  | "o" n=NUM                      { S(join(show_opts(n))) }
+  | "i" xs=list(NUM)               { I(len(g2(xs))) }
+  | "v" xs=list(NUM)
+      { match xs with [_, ..rest] -> L(tails(rest, [])) | [] -> L(tails(xs, [])) }
+  | "e" t=tree                     { I(len(flat(t))) }
+  | "f" a=NUM                      { match a with 0 -> O(none_()) | _ -> O(some(a)) }
 
 // `#[check]` on a start rule whose value may be None
 fn chk_opt(o: Option<int>) -> () =
@@ -248,7 +332,7 @@ fn chk_opt(o: Option<int>) -> () =
   | Some(n) if n == 13 -> fail("unlucky option")
   | Some(_) -> ()
 
-fn chk_optt(o: Option<T>) -> () = match o with | None -> chk_opt(None) | Some(t) -> chk_t(t, 0)
+fn chk_optt(o: Option<T>) -> () = match o with None -> chk_opt(None) | Some(t) -> chk_t(t, 0)
 
 #[check(chk_optt)]
 rule optt = | "f" o=option(tree) { o }
@@ -261,8 +345,8 @@ rule top = | t=tree { t }
 
 #[missing = A(42)]
 rule tree =
-  | n=NUM { A(n) }
-  | w=WORD { B(w) }
+  | n=NUM                     { A(n) }
+  | w=WORD                    { B(w) }
   | "(" l=tree "," r=tree ")" { C(l, r) }
 
 #[inline]
@@ -271,7 +355,7 @@ rule leaf = | n=NUM { A(n) } | "(" w=WORD ")" { B(w) }
 rule emp = | { A(0) }
 
 rule uval =
-  | "n" { Nil }
-  | "p" n=NUM { P { loc: $loc(n), n } }
+  | "n"        { Nil }
+  | "p" n=NUM  { P { loc: $loc(n), n } }
   | "s" w=WORD { Sl { loc: w } }
-  | n=NUM { K(n) }
+  | n=NUM      { K(n) }

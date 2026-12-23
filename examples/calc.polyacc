@@ -10,10 +10,10 @@ type Expr =
   | Num(int)
   | Var(string)
   | Neg(Expr)
-  | Binop { op: Binop, lhs: Expr, rhs: Expr }   // named fields
+  | Binop { op: Binop, lhs: Expr, rhs: Expr }  // named fields
   | Call { fn: string, args: List<Expr> }
   | Let { name: string, value: Expr, body: Expr }
-  | If(Expr, Expr, Option<Expr>)                 // positional fields
+  | If(Expr, Expr, Option<Expr>)               // positional fields
 
 // A record type: values are built as `Program { ... }`
 type Program = { defs: List<Def>, main: Expr }
@@ -22,7 +22,7 @@ type Def = { name: string, params: List<string>, body: Expr, loc: loc }
 
 // ---------- Tokens ----------
 
-token NUM(int)      = /[0-9]+/               // token with a value: lexeme converted to int
+token NUM(int)      = /[0-9]+/                 // token with a value: lexeme converted to int
 token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
 token "+" "-" "*" "/" "(" ")" "," "="
 token "let" "in" "if" "then" "else" "def" ";"  // keywords take priority over IDENT
@@ -32,10 +32,10 @@ skip /#[^\n]*/
 // ---------- Precedence (yacc-compatible; later lines bind tighter) ----------
 
 precedence =
-  | nonassoc "in" "then"   // let / if bodies extend as far right as possible
-  | nonassoc "else"        // dangling else binds to the innermost if
-  | left  "+" "-"
-  | left  "*" "/"
+  | nonassoc "in" "then"  // let / if bodies extend as far right as possible
+  | nonassoc "else"       // dangling else binds to the innermost if
+  | left "+" "-"
+  | left "*" "/"
   | right UMINUS
 
 // ---------- Rules (result types are inferred from the actions) ----------
@@ -43,24 +43,23 @@ precedence =
 start program
 
 rule program =
-  | ds=list(def) e=expr                      { Program { defs: ds, main: e } }
+  | ds=list(def) e=expr { Program { defs: ds, main: e } }
 
 rule def =
   | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";"
-                                             { Def { name: f, params: ps, body: b, loc: $loc } }
+                        { Def { name: f, params: ps, body: b, loc: $loc } }
 
 #[name = "an expression"]
 rule expr =
-  | n=NUM                                    { Num(n) }
-  | x=IDENT                                  { Var(x) }
-  | f=IDENT "(" xs=separated_list(",", expr) ")"
-                                             { Call { fn: f, args: xs } }
-  | a=expr o=binop b=expr                    { Binop { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr               { Neg(e) }
-  | "(" e=expr ")"                           { e }
-  | "let" x=IDENT "=" v=expr "in" b=expr     { Let { name: x, value: v, body: b } }
-  | "if" c=expr "then" t=expr                { If(c, t, None) }
-  | "if" c=expr "then" t=expr "else" e=expr  { If(c, t, Some(e)) }
+  | n=NUM                                        { Num(n) }
+  | x=IDENT                                      { Var(x) }
+  | f=IDENT "(" xs=separated_list(",", expr) ")" { Call { fn: f, args: xs } }
+  | a=expr o=binop b=expr                        { Binop { op: o, lhs: a, rhs: b } }
+  | #[prec(UMINUS)] "-" e=expr                   { Neg(e) }
+  | "(" e=expr ")"                               { e }
+  | "let" x=IDENT "=" v=expr "in" b=expr         { Let { name: x, value: v, body: b } }
+  | "if" c=expr "then" t=expr                    { If(c, t, None) }
+  | "if" c=expr "then" t=expr "else" e=expr      { If(c, t, Some(e)) }
 
 #[inline]
 rule binop =
@@ -69,8 +68,12 @@ rule binop =
 // Tests: `polyacc test examples/calc.polyacc` parses each input with the interpreter and
 // compares the value (constructors' locations are not compared).
 test program "1 + 2 * 3" =
-  Program { defs: [], main: Binop { op: Add, lhs: Num(1), rhs: Binop { op: Mul, lhs: Num(2), rhs: Num(3) } } }
-test program "-x - 1" = Program { defs: [], main: Binop { op: Sub, lhs: Neg(Var("x")), rhs: Num(1) } }
+  Program {
+    defs: [],
+    main: Binop { op: Add, lhs: Num(1), rhs: Binop { op: Mul, lhs: Num(2), rhs: Num(3) } },
+  }
+test program "-x - 1" =
+  Program { defs: [], main: Binop { op: Sub, lhs: Neg(Var("x")), rhs: Num(1) } }
 test program "if a then if b then c else d" =
   Program { defs: [], main: If(Var("a"), If(Var("b"), Var("c"), Some(Var("d"))), None) }
 test program "1 +" fails "expected an expression"

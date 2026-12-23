@@ -28,7 +28,7 @@ fn bad(e: E) -> () =
   | Call(f, a) if f == "bad" -> error(CallOfBad, "call of bad", loc: loc_of(e)); bad(a)
   | Call(_, a) -> bad(a)
   | Decl(t, x) if t == "bad" -> warning(DeclOfBad(x), "decl of " ++ x, loc: loc_of(e))
-  | Ext(x) if (match x with | Var(v) -> v == "boom" | _ -> false) -> fail("boom")
+  | Ext(x) if (match x with Var(v) -> v == "boom" | _ -> false) -> fail("boom")
   | Ext(x) -> bad(x)
   | _ -> ()
 
@@ -42,9 +42,9 @@ rule prog = | ss=list(stmt) { ss }
 
 rule stmt =
   | #[prefer] t=IDENT "(" x=IDENT ")" ";" { Decl(t, x) }
-  | e=expr ";" { e }
+  | e=expr ";"                            { e }
 
 rule expr =
-  | x=IDENT { Var(x) }
-  | f=IDENT "(" a=expr ")" { Call(f, a) }
+  | x=IDENT                 { Var(x) }
+  | f=IDENT "(" a=expr ")"  { Call(f, a) }
   | #[when(ext)] "!" a=expr { Ext(a) }

@@ -18,20 +18,20 @@ start main
 rule main = | xs=list(item) { xs }
 
 rule item =
-  | e=expr ";"                       { Item { what: "expr", at: $loc, inner: $loc(e), of: loc_of(e) } }
-  | "[" xs=list(NUM) "]"             { Item { what: "list", at: $loc, inner: $loc(xs), of: $loc } }
-  | o=option(NUM) "?"                { Item { what: "opt", at: $loc, inner: $loc(o), of: $loc } }
-  | e=empty "é"                      { Item { what: "empty", at: $loc, inner: $loc(e), of: $loc } }
-  | w=wrap ";"                       { w }
-  | x=error ";"                      { Item { what: x.message, at: $loc, inner: x.loc, of: $loc(x) } }
+  | e=expr ";"           { Item { what: "expr", at: $loc, inner: $loc(e), of: loc_of(e) } }
+  | "[" xs=list(NUM) "]" { Item { what: "list", at: $loc, inner: $loc(xs), of: $loc } }
+  | o=option(NUM) "?"    { Item { what: "opt", at: $loc, inner: $loc(o), of: $loc } }
+  | e=empty "é"          { Item { what: "empty", at: $loc, inner: $loc(e), of: $loc } }
+  | w=wrap ";"           { w }
+  | x=error ";"          { Item { what: x.message, at: $loc, inner: x.loc, of: $loc(x) } }
 
 rule empty = | { $loc }
 
 #[inline]
-rule wrap = | "~" "~" n=NUM          { Item { what: "inline", at: $loc, inner: $loc(n), of: $loc } }
+rule wrap = | "~" "~" n=NUM { Item { what: "inline", at: $loc, inner: $loc(n), of: $loc } }
 
 rule expr =
-  | n=NUM                            { Num(n) }
-  | "-" e=expr                       { Neg(e) }
-  | "(" e=expr ")"                   { e }
-  | "<" e=expr ">"                   { Grp(e) }
+  | n=NUM          { Num(n) }
+  | "-" e=expr     { Neg(e) }
+  | "(" e=expr ")" { e }
+  | "<" e=expr ">" { Grp(e) }

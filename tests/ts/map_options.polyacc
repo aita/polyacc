@@ -12,7 +12,10 @@ rule main = | ws=list(item) { build(ws, map_empty()) }
 
 rule item = | w=WORD { (w, None) } | w=WORD n=NUM { (w, Some(n)) }
 
-fn build(ws: List<(string, Option<int>)>, m: Map<string, Option<int>>) -> (Map<string, Option<int>>, Option<Option<int>>, Option<Option<int>>) =
+fn build(
+  ws: List<(string, Option<int>)>,
+  m: Map<string, Option<int>>
+) -> (Map<string, Option<int>>, Option<Option<int>>, Option<Option<int>>) =
   match ws with
   | [] -> (m, map_get(m, "a"), map_get(m, "zz"))
   | [(w, n), ..rest] -> build(rest, map_set(m, w, n))
