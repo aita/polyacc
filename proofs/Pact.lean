@@ -9,3 +9,5 @@ import Pact.PrimSound
 import Pact.Sound
 import Pact.Recursion
 import Pact.Total
+import Pact.RecursionSound
+import Pact.Axioms
