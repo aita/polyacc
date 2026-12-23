@@ -62,12 +62,22 @@ struct Spec {
 }
 
 const PY_DRIVER: &str = r##"
-import json, sys
+import json, re, sys
 import MODULE as m
 
 EXTERNS
 
 FEATS
+
+SURROGATES = sys.argv[1].endswith("surrogates.jsonl")
+
+def plain(text: str, escape: str = r"\\") -> str:
+    # Texts keep surrogates, and messages show them as \\udfff
+    return re.sub(r"[\ud800-\udfff]|" + escape + "ud[89a-f][0-9a-f]{2}", "\ufffd", text) if SURROGATES else text
+
+def sexp(v: object) -> str:
+    # The backslash of a message is escaped here. (Others before it are of the text)
+    return plain(m.to_sexp(v), r"\\\\")
 
 def emit(start: str, src: str) -> None:
     out = []
@@ -76,17 +86,17 @@ def emit(start: str, src: str) -> None:
     r = getattr(m, "try_parse_" + start)(src, *X, **kw)
     out.append("accepted" if r.accepted else "rejected")
     if r.accepted:
-        out.append("value " + m.to_sexp(r.value))
+        out.append("value " + sexp(r.value))
     for e in r.errors:
-        out.append("error " + m.to_sexp(e))
+        out.append("error " + sexp(e))
     for d in r.diagnostics:
-        ds = "-" if d.diagnostic is None else m.to_sexp(d.diagnostic)
-        out.append(f"report {d.level} {d.loc.start} {ds} {d.message}")
+        ds = "-" if d.diagnostic is None else sexp(d.diagnostic)
+        out.append(f"report {d.level} {d.loc.start} {ds} {plain(d.message)}")
     try:
         v = getattr(m, "parse_" + start)(src, *X, **kw)
-        out.append("strict ok " + m.to_sexp(v))
+        out.append("strict ok " + sexp(v))
     except m.ParseError as e:
-        out.append("strict error " + str(e))
+        out.append("strict error " + plain(str(e)))
     toks = [f"{t.kind}:{t.loc}" for t in m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))]
     out.append("tokens " + " ".join(toks))
     print("\n".join(out))
@@ -101,9 +111,9 @@ const GO_DRIVER: &str = r##"package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	m "gotest/PKG"
@@ -155,6 +165,43 @@ CASES
 	fmt.Println(strings.Join(out, "\n"))
 }
 
+// Parse one JSON line of the form ["start", "input"]. (encoding/json replaces bytes that are not UTF-8.)
+func jsonPair(line string) []string {
+	var out []string
+	for i := 0; i < len(line); i++ {
+		if line[i] != '"' {
+			continue
+		}
+		var b []byte
+		for i++; line[i] != '"'; i++ {
+			if line[i] != '\\' {
+				b = append(b, line[i])
+				continue
+			}
+			i++
+			switch line[i] {
+			case 'n':
+				b = append(b, '\n')
+			case 't':
+				b = append(b, '\t')
+			case 'r':
+				b = append(b, '\r')
+			case 'u':
+				c, err := strconv.ParseUint(line[i+1:i+5], 16, 32)
+				if err != nil {
+					panic(err)
+				}
+				b = append(b, string(rune(c))...)
+				i += 4
+			default:
+				b = append(b, line[i])
+			}
+		}
+		out = append(out, string(b))
+	}
+	return out
+}
+
 func main() {
 	f, err := os.Open(os.Args[1])
 	if err != nil {
@@ -164,10 +211,7 @@ func main() {
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	i := 0
 	for sc.Scan() {
-		var c [2]string
-		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
-			panic(err)
-		}
+		c := jsonPair(sc.Text())
 		fmt.Printf("# %d\n", i)
 		emit(c[0], c[1])
 		i++
@@ -268,7 +312,7 @@ const C_DRIVER: &str = r##"#include "MODULE.h"
 EXTERNS
 
 /* Parse a JSON string starting at *p (just after the opening quote) into buf. */
-static char *json_str(const char **p) {
+static char *json_str(const char **p, size_t *len) {
     const char *s = *p;
     char *out = malloc(strlen(s) * 3 + 1);
     size_t n = 0;
@@ -301,13 +345,14 @@ static char *json_str(const char **p) {
         }
     }
     out[n] = 0;
+    *len = n;
     *p = s + 1;
     return out;
 }
 
 FEATS
 
-static void emit(const char *start, const char *src) {
+static void emit(const char *start, const char *src, size_t len) {
 FEATSETUP
     /* An arena that is reset for every other input, and one of its own for the others */
     static PArena *shared;
@@ -316,7 +361,6 @@ FEATSETUP
     if (!shared) shared = P_arena_new();
     if (reuse) P_arena_reset(shared);
     PArena *a = reuse ? shared : P_arena_new();
-    size_t len = strlen(src);
     if (0) {
     }
 CASES
@@ -347,11 +391,12 @@ int main(int argc, char **argv) {
         char *nl = strchr(line, '\n');
         *nl = 0;
         const char *p = strchr(line, '"') + 1;
-        char *start = json_str(&p);
+        size_t len;
+        char *start = json_str(&p, &len);
         p = strchr(p, '"') + 1;
-        char *src = json_str(&p);
+        char *src = json_str(&p, &len);
         printf("# %d\n", i);
-        emit(start, src);
+        emit(start, src, len);
         free(start);
         free(src);
         line = nl + 1;
@@ -867,23 +912,45 @@ fn cpp_features(f: &str) -> String {
 
 /// Compare a language's output with the interpreter's.
 fn compare(name: &str, lang: &str, cases: &[(String, String)], want: &str, other: &str) {
-    if want == other {
-        return;
+    if want != other {
+        panic!("{}", differ(name, "the interpreter", lang, cases, want, other));
     }
+}
+
+/// How two outputs differ
+fn differ(name: &str, first: &str, lang: &str, cases: &[(String, String)], want: &str, other: &str) -> String {
     let (pl, gl): (Vec<&str>, Vec<&str>) = (want.lines().collect(), other.lines().collect());
     let i = pl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(pl.len().min(gl.len()));
     let case = pl[..i].iter().rev().find(|l| l.starts_with("# ")).copied().unwrap_or("?");
     let idx: usize = case.trim_start_matches("# ").parse().unwrap_or(0);
-    panic!(
-        "{}: the interpreter and {} disagree on case {} {:?}\n  interpreter: {}\n  {}: {}",
+    format!(
+        "{}: {} and {} disagree on case {} {:?}\n  {}: {}\n  {}: {}",
         name,
+        first,
         lang,
         case,
         cases.get(idx),
+        first,
         pl.get(i).unwrap_or(&"<end>"),
         lang,
         gl.get(i).unwrap_or(&"<end>")
-    );
+    )
+}
+
+/// The output without the cases whose input has a NUL character, which C alone rejects (DESIGN.md §6.6)
+fn without_nul(cases: &[(String, String)], out: &str) -> String {
+    let mut keep = true;
+    let mut kept = String::new();
+    for l in out.lines() {
+        if let Some(i) = l.strip_prefix("# ") {
+            keep = !cases[i.parse::<usize>().unwrap()].1.contains('\0');
+        }
+        if keep {
+            kept.push_str(l);
+            kept.push('\n');
+        }
+    }
+    kept
 }
 
 /// Whether `text` mentions an integer outside OCaml's 63-bit `int` range [-2^62, 2^62): a maximal
@@ -918,12 +985,14 @@ fn mentions_wide_int(text: &str) -> bool {
 /// OCaml's `int` cannot hold, so OCaml reports an error instead:
 /// 1. The case's input or expected output mentions an integer outside [-2^62, 2^62)
 ///    (`mentions_wide_int`), and OCaml's output for the case contains "integer overflow" or
-///    "integer out of range" (from an operator or parse_int).
+///    "integer out of range" (from an operator or parse_int), or its tokens have more errors: one soon
+///    after another error is not reported.
 /// 2. The outputs are identical once "integer overflow in division" is read as "integer
 ///    overflow": the 64-bit targets' error for `min / -1`, where OCaml cannot compute the minimum.
 /// 3. OCaml's output contains "integer overflow", and the spec is known to compute a wide value
 ///    that is not printed (`hidden`): `ar` of tests/cross/funs.polyacc, in the input or added by a
 ///    repair, computes the 64-bit minimum (`-9223372036854775807 - 1`) whatever its operands are,
+///    `shl` of the same spec shifts, whose result an error after it may keep from being printed,
 ///    and `order` of tests/cross/tail.polyacc computes `1 << (x - 1)`.
 ///
 /// Other intermediate results beyond 63 bits that are never printed are not covered.
@@ -953,12 +1022,14 @@ fn compare_native(name: &str, cases: &[(String, String)], want: &str, other: &st
         let word = |w: &str| input.split(|c: char| !c.is_ascii_lowercase()).any(|x| x == w);
         let number = |n: &str| input.split(|c: char| !c.is_ascii_digit()).any(|x| x.trim_start_matches('0') == n);
         let hidden = match name {
-            "funs" => word("ar") || repaired_by(a, "\\\"ar\\\""),
+            "funs" => word("ar") || word("shl") || repaired_by(a, "\\\"ar\\\""),
             "tail" => number("63") || number("64"),
             _ => false,
         };
+        let lexical_errors = |out: &str| out.lines().rfind(|l| l.starts_with("tokens")).unwrap_or("").split(' ').filter(|t| t.starts_with("1:")).count();
         let excused = a.replace("integer overflow in division", "integer overflow") == *b
             || hidden && b.contains("integer overflow")
+            || mentions_wide_int(input) && lexical_errors(b) > lexical_errors(a)
             || (mentions_wide_int(input) || mentions_wide_int(a)) && (b.contains("integer overflow") || b.contains("integer out of range"));
         assert!(excused, "{}: the interpreter and OCaml (int) disagree on case {:?}\n--- interpreter\n{}--- ocaml\n{}", name, cases.get(idx), a, b);
         wide += 1;
@@ -1065,6 +1136,76 @@ fn damage(text: &str, vocab: &[&str], seed: u64) -> Option<String> {
 /// Sentences per configuration and seed beyond those that cover the grammar
 const SENTENCES: usize = 60;
 
+/// Per seed, inputs with characters changed (`mutants`), and inputs that are not valid Unicode
+const MUTANTS: usize = 200;
+const INVALID: usize = 60;
+
+/// Texts to insert into inputs: what lexers, conversions, strings and the tables of a language may get wrong
+const UNUSUAL: &[&str] = &[
+    "\0", "\u{1}", "\u{7f}", "\u{85}", "\r", "\r\n", "\n", "\t", "\u{b}", "\u{a0}", "\u{2028}", "\u{2029}", "\u{feff}", "\u{202e}", "\u{e9}", "e\u{301}",
+    "\u{d7ff}", "\u{e000}", "\u{fffd}", "\u{ffff}", "\u{10000}", "\u{1d4b3}", "\u{10ffff}", "9223372036854775807", "9223372036854775808",
+    "-9223372036854775808", "00000000000000000000001", "99999999999999999999999", "0x", "1e999", "\"", "'", "\\", "\\\"", "`", "/*", "*/", "//", "(*", "#", "${x}",
+    "%s%n", "{}", "\u{661}", "__proto__", "constructor", "toString", "hasOwnProperty", "None", "null", "undefined", "NaN",
+];
+
+/// `n` of the cases with one to three pieces of their text inserted, deleted, repeated or replaced, not
+/// at the borders of tokens as in `damage`
+fn mutants(cases: &[(String, String)], n: usize, seed: u64, insert: &[&str]) -> Vec<(String, String)> {
+    let mut rng = Lcg(seed);
+    let cases: Vec<_> = cases.iter().filter(|c| c.1.len() < 200).collect();
+    (0..n)
+        .map(|_| {
+            let (start, text) = cases[rng.next(cases.len())];
+            let mut text: Vec<char> = text.chars().collect();
+            for k in 0..1 + rng.next(3) {
+                let i = rng.next(text.len() + 1);
+                let j = (i + 1 + rng.next(6)).min(text.len());
+                let unusual = |rng: &mut Lcg| insert[rng.next(insert.len())].chars().collect::<Vec<_>>();
+                match rng.next(5) {
+                    1 if k > 0 => drop(text.splice(i..j, [])),
+                    2 if k > 0 => drop(text.splice(i..i, text[i..j].to_vec())),
+                    3 => drop(text.splice(i..j, unusual(&mut rng))),
+                    _ => drop(text.splice(i..i, unusual(&mut rng))),
+                }
+            }
+            (start.clone(), text.into_iter().collect())
+        })
+        .collect()
+}
+
+/// `INVALID` of the cases with pieces that are no Unicode text, which the generators' `String`s cannot
+/// hold: `pieces` has characters for private use instead
+fn invalid(cases: &[(String, String)], pieces: &[&str]) -> Vec<(String, String)> {
+    common::seeds().flat_map(|seed| mutants(cases, INVALID, seed, pieces)).collect()
+}
+
+/// For the languages whose strings are bytes: U+F780 to U+F7FF stand for the bytes 80 to FF
+const BYTES: &[&str] = &["\u{f7ff}", "\u{f780}", "\u{f7c3}", "\u{f7e2}\u{f782}", "\u{f7f0}\u{f79f}\u{f798}", "\u{f7c0}\u{f780}", "\u{f7ed}\u{f7a0}\u{f780}", "\u{f7f4}\u{f790}\u{f780}\u{f780}"];
+
+fn with_bytes(text: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for c in text.chars() {
+        match c as u32 {
+            c @ 0xF780..=0xF7FF => out.push(c as u8),
+            _ => out.extend(c.encode_utf8(&mut [0; 4]).bytes()),
+        }
+    }
+    out
+}
+
+/// For the others: U+E800 to U+EFFF stand for the surrogates, U+D800 to U+DFFF
+const SURROGATES: &[&str] = &["\u{e800}", "\u{efff}"];
+
+fn is_surrogate(c: char) -> bool {
+    ('\u{e800}'..='\u{efff}').contains(&c)
+}
+
+/// JSON with escapes of the surrogates. (Those of one line are the same, so that they make no pairs.)
+fn with_surrogates(line: &str) -> String {
+    let Some(first) = line.chars().find(|c| is_surrogate(*c)) else { return line.to_string() };
+    line.replace(is_surrogate, &format!("\\u{:04x}", first as u32 - 0x1000))
+}
+
 /// What the check of each language needs
 struct Cx<'a> {
     spec: &'a Spec,
@@ -1083,6 +1224,12 @@ struct Cx<'a> {
     diags: bool,
     /// `tokenize` takes the features too
     vary: bool,
+    /// Inputs with bytes that are not UTF-8, for C, C++, Go and OCaml, and what the drivers printed
+    bytes: &'a Path,
+    bytes_out: &'a std::sync::Mutex<Vec<(String, String)>>,
+    /// Inputs with surrogates, for Python, TypeScript and Java
+    surrogates: &'a Path,
+    surrogates_cases: &'a [(String, String)],
 }
 
 impl Cx<'_> {
@@ -1107,6 +1254,38 @@ impl Cx<'_> {
     /// Run a driver on the cases and compare what it prints.
     fn check(&self, lang: &str, driver: &mut Command) {
         compare(self.name, lang, self.cases, self.want, &self.output(lang, driver));
+    }
+
+    /// Run a driver on the inputs that are not UTF-8. `run_spec` compares what those of all languages print.
+    fn check_bytes(&self, lang: &str, driver: &mut Command) {
+        let r = driver.arg(self.bytes).run();
+        assert!(r.status.success(), "{}: the {} driver failed on bytes that are not UTF-8:\n{}", self.name, lang, String::from_utf8_lossy(&r.stderr));
+        // (OCaml takes the bytes of an incomplete character together, as `Uchar.utf_decode_length` counts
+        // them, and prints them as they are; the others report each as U+FFFD)
+        if lang.starts_with("OCaml") {
+            return;
+        }
+        self.bytes_out.lock().unwrap().push((lang.to_string(), String::from_utf8_lossy(&r.stdout).to_string()));
+    }
+
+    /// Run a driver on the inputs with surrogates, which lexers read as U+FFFD
+    fn check_surrogates(&self, lang: &str, driver: &mut Command) {
+        if self.surrogates_cases.is_empty() {
+            return;
+        }
+        let r = driver.arg(self.surrogates).run();
+        assert!(r.status.success(), "{}: the {} driver failed on surrogates:\n{}", self.name, lang, java_stderr(&r.stderr));
+        let out = String::from_utf8(r.stdout).unwrap();
+        // Known: Java's lexer reads one as `?` (`String.getBytes`)
+        if lang != "Java" || out != self.surrogates_as("?") {
+            compare(self.name, &format!("{} (surrogates)", lang), &[], &self.surrogates_as("\u{fffd}"), &out);
+        }
+    }
+
+    /// The interpreter's output for these inputs with another text in place of each surrogate
+    fn surrogates_as(&self, text: &str) -> String {
+        let cases: Vec<_> = self.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, text))).collect();
+        big_stack(&|| interpret(self.spec, self.src, self.messages, &cases))
     }
 }
 
@@ -1146,6 +1325,14 @@ fn run_spec(spec: &Spec) {
     } else {
         cases.extend(sentences(spec, &[], &src));
     }
+    let known = cases.clone();
+    for seed in common::seeds() {
+        cases.extend(mutants(&known, MUTANTS, seed, UNUSUAL));
+    }
+    let miri = std::env::var_os("POLYACC_MIRI").is_some();
+    if miri {
+        cases = miri_cases(&known[..n_expected], &cases[known.len()..]);
+    }
     // Hand-written syntax error messages, if the spec has a .messages file
     let messages = std::fs::read_to_string(root.join(spec.path).with_extension("messages")).ok();
     let messages = messages.as_deref().map(|m| ("messages", m));
@@ -1159,18 +1346,27 @@ fn run_spec(spec: &Spec) {
     // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions, on a
     // thread with a stack as large as `polyacc`'s, for functions that recurse deeply. It needs no
     // tools, so its output is what the languages are compared with
-    let want = std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(1 << 30);
-        t.spawn_scoped(s, || interpret(spec, &src, messages, &cases)).unwrap().join().unwrap()
-    });
+    let want = big_stack(&|| interpret(spec, &src, messages, &cases));
     let n = want.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
+    let diags = polyacc::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
+    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
+    // Inputs that are not Unicode text
+    let line = |(start, text): &(String, String)| format!("[{}, {}]\n", json_str(start), json_str(text));
+    let bytes = dir.join("bytes.jsonl");
+    let cases_b = invalid(&known, BYTES);
+    std::fs::write(&bytes, with_bytes(&cases_b.iter().map(line).collect::<String>())).unwrap();
+    let cases_s = invalid(&known, SURROGATES);
+    let surrogates = dir.join("surrogates.jsonl");
+    std::fs::write(&surrogates, cases_s.iter().map(|c| with_surrogates(&line(c))).collect::<String>()).unwrap();
     let expected_path = root.join("tests/cross").join(format!("{}.expected", name));
     let short = match want.find(&format!("\n# {}\n", n_expected)) {
         Some(i) => &want[..i + 1],
         None => &want[..],
     };
-    if std::env::var("BLESS").is_ok() {
+    if miri {
+        // (Other cases)
+    } else if std::env::var("BLESS").is_ok() {
         std::fs::write(&expected_path, short).unwrap();
     } else {
         let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
@@ -1178,9 +1374,14 @@ fn run_spec(spec: &Spec) {
     }
 
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
-    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
-    let diags = polyacc::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
-    let cx = Cx { spec, name: &name, src: &src, messages, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary };
+    let bytes_out = std::sync::Mutex::new(Vec::new());
+    let cx = Cx { spec, name: &name, src: &src, messages, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
+    if miri {
+        check_miri(&cx);
+        eprintln!("{}: {} cases pass under Miri", name, n);
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
     type Check = fn(&Cx);
     let checks: [(&str, Check); 9] = [
         ("cpp", check_cpp),
@@ -1214,8 +1415,18 @@ fn run_spec(spec: &Spec) {
             .collect()
     });
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    let outs = bytes_out.into_inner().unwrap();
+    for (lang, out) in outs.iter().skip(1) {
+        let (first, want) = &outs[0];
+        assert!(want == out, "{}", differ(&format!("{} on bytes that are not UTF-8", name), first, lang, &cases_b, want, out));
+    }
     eprintln!("{}: {} cases agree in {} languages", name, n, ran);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Run f on a thread with a stack as large as `polyacc`'s
+fn big_stack(f: &(dyn Fn() -> String + Sync)) -> String {
+    std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).unwrap().join().unwrap())
 }
 
 /// The interpreter's output for the cases.
@@ -1249,8 +1460,10 @@ fn check_python(cx: &Cx) {
         .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", cx.feats(0).join(", "), if cx.vary { "True" } else { "False" }));
     std::fs::write(dir.join("driver.py"), driver).unwrap();
     cx.check("Python", Command::new("python3").arg("driver.py").current_dir(dir));
+    cx.check_surrogates("Python", Command::new("python3").arg("driver.py").current_dir(dir));
     if common::install_extension(Path::new(cx.spec.path), module, dir) {
         cx.check("Python with Cython", Command::new("python3").arg("driver.py").current_dir(dir));
+        cx.check_surrogates("Python with Cython", Command::new("python3").arg("driver.py").current_dir(dir));
     }
 }
 
@@ -1290,9 +1503,48 @@ fn check_go(cx: &Cx) {
         &[vec!["go", "vet", "./..."], vec!["go", "build", "-o", "driver", "."]],
     );
     cx.check("Go", &mut Command::new(dir.join("driver")));
+    cx.check_bytes("Go", &mut Command::new(dir.join("driver")));
 }
 
-fn check_rust(cx: &Cx) {
+/// Some short ones of the cases in the expected output, and of the mutants: Miri takes about a second for
+/// a few hundred tokens
+fn miri_cases(known: &[(String, String)], mutants: &[(String, String)]) -> Vec<(String, String)> {
+    let short = |cases: &[(String, String)], n: usize| -> Vec<(String, String)> {
+        let cases: Vec<_> = cases.iter().filter(|c| c.1.len() < 200).collect();
+        let step = (cases.len() / n).max(1);
+        cases.into_iter().step_by(step).cloned().collect()
+    };
+    [short(known, 40), short(mutants, 40)].concat()
+}
+
+/// Run a program under Miri: `main` with the generated module, on the arguments (`run`), or its tests
+fn miri(name: &str, module: &polyacc::backend::OutputFile, main: &str, args: &[&str]) -> std::process::Output {
+    let dir = polyacc::files::temp_dir(&format!("polyacc-miri-{}-{}", std::process::id(), name)).unwrap();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"driver\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n").unwrap();
+    std::fs::write(dir.join("src").join(&module.path), &module.contents).unwrap();
+    std::fs::write(dir.join("src/main.rs"), main).unwrap();
+    let mut c = Command::new("cargo");
+    c.args(["+nightly", "miri"]).args(args).current_dir(&dir);
+    // (Of `cargo test`, for the stable toolchain. The drivers read files.)
+    for v in ["CARGO", "RUSTC", "RUSTDOC", "RUSTUP_TOOLCHAIN", "CARGO_TARGET_DIR"] {
+        c.env_remove(v);
+    }
+    let r = c.env("MIRIFLAGS", "-Zmiri-disable-isolation").run();
+    let _ = std::fs::remove_dir_all(&dir);
+    r
+}
+
+/// The Rust driver under Miri
+fn check_miri(cx: &Cx) {
+    let (rs, driver) = rust_driver(cx);
+    let r = miri(cx.name, &rs, &driver, &["run", "-q", "--", &cx.inputs.to_string_lossy()]);
+    assert!(r.status.success(), "{}: Miri:\n{}", cx.name, String::from_utf8_lossy(&r.stderr));
+    compare(cx.name, "Rust under Miri", cx.cases, cx.want, &String::from_utf8_lossy(&r.stdout));
+}
+
+/// The generated module and the driver
+fn rust_driver(cx: &Cx) -> (polyacc::backend::OutputFile, String) {
     let rs = cx.gen("rust").pop().unwrap();
     let module = rs.path.trim_end_matches(".rs").to_string();
     let has_ext = !cx.spec.rs_externs.is_empty();
@@ -1341,6 +1593,11 @@ fn check_rust(cx: &Cx) {
         .replace("CASES\n", &cases_rs)
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", f" } else { "" }))
         .replace(" XARG", xarg);
+    (rs, driver)
+}
+
+fn check_rust(cx: &Cx) {
+    let (rs, driver) = rust_driver(cx);
     // Debug assertions check the types of the values on the stack
     let rustc = vec!["rustc", "--edition", "2021", "-D", "warnings", "-O", "-C", "debug-assertions", "-C", "overflow-checks=off", "main.rs", "-o", "driver"];
     let dir = build(&format!("{}-rust", cx.name), &[(&rs.path, &rs.contents), ("main.rs", &driver)], &[rustc]);
@@ -1410,7 +1667,9 @@ fn check_c(cx: &Cx) {
         gcc.push("-O2");
     }
     let dir = build(&format!("{}-c", cx.name), &[(&files[0].path, &files[0].contents), (&files[1].path, &files[1].contents), ("main.c", &driver)], &[gcc]);
-    cx.check("C", &mut Command::new(dir.join("driver")));
+    let out = cx.output("C", &mut Command::new(dir.join("driver")));
+    compare(cx.name, "C", cx.cases, &without_nul(cx.cases, cx.want), &without_nul(cx.cases, &out));
+    cx.check_bytes("C", &mut Command::new(dir.join("driver")));
 }
 
 /// OCaml with `int64` (bit-identical), or with the default 63-bit `int` (see `compare_native`)
@@ -1462,6 +1721,7 @@ fn check_ocaml(cx: &Cx, int64: bool) {
     let mut cmd = Command::new(dir.join("driver"));
     if int64 {
         cx.check("OCaml (int64)", &mut cmd);
+        cx.check_bytes("OCaml (int64)", &mut Command::new(dir.join("driver")));
     } else {
         compare_native(cx.name, cx.cases, cx.want, &cx.output("OCaml", &mut cmd));
     }
@@ -1509,7 +1769,13 @@ fn check_ts(cx: &Cx) {
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", { features: F }" } else { "" }));
     let files = [(ts.path.as_str(), ts.contents.as_str()), ("package.json", "{\"type\": \"module\"}\n"), ("node.d.ts", TS_NODE_DECLS), ("driver.ts", &driver)];
     let dir = build(&format!("{}-ts", cx.name), &files, &[[&TSC[..], &["driver.ts", "node.d.ts"]].concat()]);
-    cx.check("TypeScript", Command::new("node").args(["--experimental-strip-types", "--no-warnings"]).arg(dir.join("driver.ts")));
+    let node = || {
+        let mut c = Command::new("node");
+        c.args(["--experimental-strip-types", "--no-warnings"]).arg(dir.join("driver.ts"));
+        c
+    };
+    cx.check("TypeScript", &mut node());
+    cx.check_surrogates("TypeScript", &mut node());
 }
 
 fn check_java(cx: &Cx) {
@@ -1557,6 +1823,7 @@ fn check_java(cx: &Cx) {
     let javac = vec!["javac", "-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", "Main.java", &jf.path];
     let dir = build(&format!("{}-java", cx.name), &[(&jf.path, &jf.contents), ("Main.java", &driver)], &[javac]);
     cx.check("Java", Command::new("java").arg("-cp").arg(dir.join("classes")).arg("Main"));
+    cx.check_surrogates("Java", Command::new("java").arg("-cp").arg(dir.join("classes")).arg("Main"));
 }
 
 /// C++, with the sanitizers (CXX selects the compiler; g++ by default)
@@ -1624,6 +1891,7 @@ fn check_cpp(cx: &Cx) {
     commands.push(args);
     let dir = build(&format!("{}-cpp", cx.name), &[(&files[0].path, &files[0].contents), (&files[1].path, &files[1].contents), ("main.cpp", &driver)], &commands);
     cx.check("C++", &mut Command::new(dir.join("driver")));
+    cx.check_bytes("C++", &mut Command::new(dir.join("driver")));
 }
 
 #[test]
@@ -2128,6 +2396,60 @@ fn cross_stacks() {
     });
 }
 
+/// Names that mean something in the languages of the generated code
+#[test]
+fn cross_reserved() {
+    run_spec(&Spec {
+        path: "tests/cross/reserved.polyacc",
+        starts: &[("items", "Items"), ("main", "Main"), ("class", "Class"), ("constructor", "Constructor"), ("delete", "Delete"), ("import", "Import")],
+        vocab: &["class", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// Strings of the spec, and hand-written messages, that try to leave the literals and comments of the
+/// generated code
+#[test]
+fn cross_hostile() {
+    run_spec(&Spec {
+        path: "tests/cross/hostile.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &[
+            "a\npwned(1);#",
+            "b\rpwned(2);#",
+            "c\u{2028}pwned(3);//\u{202e}\u{2066}",
+            r"d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \",
+            r#"e'"'"""'''`$(id)`+pwned(5)+'"#,
+            "<nl>",
+            "<cr>",
+            "<ls>",
+            "<mix>",
+            "<quote>",
+            "fail",
+            "warn",
+            "is",
+            "7",
+            "(",
+            ";",
+            ";",
+            "$",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 #[test]
 fn cross_strs() {
     run_spec(&Spec {
@@ -2297,6 +2619,11 @@ fn rust_calc_api() {
     let dir = polyacc::files::temp_dir(&format!("polyacc-rs-{}-calc", std::process::id())).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    if std::env::var_os("POLYACC_MIRI").is_some() {
+        let r = miri("calc_api", &rs, &std::fs::read_to_string(root.join("tests/rust/calc_api.rs")).unwrap(), &["test", "-q"]);
+        assert!(r.status.success(), "Miri:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        return;
+    }
     std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
     std::fs::copy(root.join("tests/rust/calc_api.rs"), dir.join("main.rs")).unwrap();
     let r = Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "--test", "main.rs", "-o", "t"]).current_dir(&dir).run();

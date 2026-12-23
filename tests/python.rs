@@ -209,3 +209,14 @@ fn python_pact_types() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(r.status.success(), "mypy --strict {}:\n{}", out.path, String::from_utf8_lossy(&r.stdout));
 }
+
+/// Wrong arguments: an exception, but no crash (tests/python/test_hostile.py)
+#[test]
+fn python_hostile() {
+    if !have("python") {
+        return;
+    }
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc");
+    run_case(&spec, "test_hostile.py", false);
+    run_case(&spec, "test_hostile.py", true);
+}
