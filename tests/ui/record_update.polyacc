@@ -20,7 +20,7 @@ rule s =
   | "g" v=v { let w = { v with x: 1 } in P { x: 1, y: 1, name: "" } }
   | "h" p=s { let q: Q = { p with x: 1 } in P { x: q.x, y: 0, name: "" } }
   | "i" p=s { let q = { p with name: "a" } in q }
-  | "j"     { let r = { error("no") with x: 1 } in r }
-  | "k"     { { error("no") with name: "a" } }
+  | "j"     { let r = { fail("no") with x: 1 } in r }
+  | "k"     { { fail("no") with name: "a" } }
 
 rule v = | "v" { D }

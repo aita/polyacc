@@ -21,6 +21,8 @@ pub enum Decl {
     Extern(ExternDecl),
     /// `fn name(x: T, ...) -> R = body`
     Fun(FunDecl),
+    /// `diagnostic(CODE) Name(T, ...)`
+    Diagnostic(DiagnosticDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
     /// `#[glr]`: generate a GLR parser
@@ -173,6 +175,16 @@ pub struct FunDecl {
     pub span: Span,
 }
 
+/// `diagnostic(PC0101) DuplicateCase(int)`: a constructor of the built-in variant type
+/// `Diagnostic`, with an optional code. Check functions report such values (`error(d, msg)`).
+#[derive(Debug, Clone)]
+pub struct DiagnosticDecl {
+    /// `(PC0101)`, optional
+    pub code: Option<Spanned<String>>,
+    pub ctor: CtorDef,
+    pub span: Span,
+}
+
 // ---------- Rules ----------
 
 #[derive(Debug, Clone)]
@@ -312,7 +324,9 @@ pub enum ExprKind {
     Cons(Box<Expr>, Box<Expr>),
     /// `a ++ b` (lists or strings)
     Append(Box<Expr>, Box<Expr>),
-    Call(Name, Vec<Expr>),
+    /// `f(e, ..., k: e, ...)`; keyword arguments come after the positional ones (only the report
+    /// operations take any: `error(d, msg, loc: l)`)
+    Call(Name, Vec<Expr>, Vec<(Name, Expr)>),
     /// `{ let p: T = e; body }`
     Let(Pat, Option<TypeExpr>, Box<Expr>, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
@@ -321,8 +335,10 @@ pub enum ExprKind {
     Update(Box<Expr>, Vec<(Name, Expr)>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
-    /// `error(msg)`
-    Error(Box<Expr>),
+    /// `fail(msg)`
+    Fail(Box<Expr>),
+    /// `e1; e2`
+    Seq(Box<Expr>, Box<Expr>),
     /// `$loc` / `$loc(x)`
     Loc(Option<Name>),
 }

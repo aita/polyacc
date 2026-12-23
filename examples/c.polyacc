@@ -116,7 +116,9 @@ type AttrToken = ATok(string) | AGroup(string, List<AttrToken>)   // AGroup("(",
 
 // ---------- AST: declarations ----------
 
-type Storage = Typedef | Extern | Static | ThreadLocal | Auto | Register | Constexpr
+// ThreadLocal: `_Thread_local` and `thread_local`; GnuThread: GNU `__thread`, the same but for where
+// GCC accepts it (before `static` and `extern` only)
+type Storage = Typedef | Extern | Static | ThreadLocal | GnuThread | Auto | Register | Constexpr
 type Qual = Const | Restrict | Volatile | Atomic | QAttr(Attribute)
 type FuncSpec = Inline | Noreturn
 type StructKind = Struct | Union
@@ -144,7 +146,8 @@ type Spec =
   | SAttr(Attribute)
 
 type FieldDecl =
-  | Field { attrs: List<Attribute>, specs: List<Spec>, declarators: List<FieldDeclarator> }   // no declarators: anonymous struct / union
+  // No declarators: an anonymous struct / union. extension: after GNU `__extension__`
+  | Field { attrs: List<Attribute>, specs: List<Spec>, declarators: List<FieldDeclarator>, extension: bool }
   | FieldAssert(StaticAssert)
   | FieldDirective(Directive)
 
@@ -180,7 +183,8 @@ type InitDeclarator = { decl: Declarator, asm_name: Option<List<string>>, attrs:
 type StaticAssert = { cond: Expr, message: Option<List<string>> }
 
 type Decl =
-  | Declaration { attrs: List<Attribute>, specs: List<Spec>, inits: List<InitDeclarator>, loc: loc }
+  // extension: the specifiers follow GNU `__extension__` (which silences pedantic warnings)
+  | Declaration { attrs: List<Attribute>, specs: List<Spec>, inits: List<InitDeclarator>, extension: bool, loc: loc }
   | StaticAssertDecl(StaticAssert)
   | AttrDecl(List<Attribute>)        // C23 `[[...]];`
   | LocalLabels(List<string>)        // GNU `__label__ a, b;`
@@ -238,6 +242,8 @@ type FunctionDef = {
   decl: Declarator,
   old_params: List<Decl>,            // K&R parameter declarations
   body: List<BlockItem>,
+  extension: bool,                   // after GNU `__extension__`
+  body_loc: loc,                     // the body, from `{` to `}`
   loc: loc,
 }
 
@@ -248,7 +254,11 @@ type External =
   | TopDirective(Directive)
   | EmptyDecl                         // GNU stray `;`
 
-type TranslationUnit = { decls: List<External> }
+// The dialect the unit was parsed in (from the features `std` and `gnu`), for the semantic checks
+type Edition = C89 | C99 | C11 | C17 | C23
+type Dialect = { std: Edition, gnu: bool }
+
+type TranslationUnit = { dialect: Dialect, decls: List<External> }
 
 // ---------- Tokens ----------
 
@@ -632,20 +642,21 @@ rule leading_rev =
 
 #[name = "a declaration"]
 rule declaration =
-  | a=leading s=declaration_specifiers_ext ";" { Declaration { attrs: a, specs: s, inits: [], loc: $loc } }
-  | a=leading s=declaration_specifiers_ext is=init_declarator_list ";"
-                                             { Declaration { attrs: a, specs: s, inits: is, loc: $loc } }
+  | a=leading p=declaration_specifiers_ext ";"
+      { let (x, s) = p in Declaration { attrs: a, specs: s, inits: [], extension: x, loc: $loc } }
+  | a=leading p=declaration_specifiers_ext is=init_declarator_list ";"
+      { let (x, s) = p in Declaration { attrs: a, specs: s, inits: is, extension: x, loc: $loc } }
   | x=static_assert_declaration              { StaticAssertDecl(x) }
   | #[when(std >= c23)]                      // `enum E : int;` (only as a declaration of its own)
     a=leading "enum" as=list(attribute_specifier) x=member_name u=enum_type ";"
       { Declaration { attrs: a, specs: [SType(EnumSpec { attrs: as, tag: Some(x), underlying: Some(u), items: None })],
-                      inits: [], loc: $loc } }
+                      inits: [], extension: false, loc: $loc } }
 
-// GNU `__extension__` before a declaration (it only silences warnings, so the AST drops it)
+// GNU `__extension__` before a declaration: whether there is one, and the specifiers
 #[name = "declaration specifiers"]
 rule declaration_specifiers_ext =
-  | s=declaration_specifiers                 { s }
-  | "__extension__" s=declaration_specifiers_ext { s }
+  | s=declaration_specifiers                 { (false, s) }
+  | "__extension__" p=declaration_specifiers_ext { let (_, s) = p in (true, s) }
 
 // Specifier lists. A typedef name is a type specifier only if no other type specifier precedes
 // it, and then no other may follow (see the header). Non-type specifiers come in any order.
@@ -742,7 +753,7 @@ rule typedef_name = | x=TYPE_NAME            { SType(TypedefName(x)) }
 #[name = "a storage class"]
 rule storage_class_specifier =
   | "typedef" { Typedef } | "extern" { Extern } | "static" { Static } | "register" { Register }
-  | "_Thread_local" { ThreadLocal } | "thread_local" { ThreadLocal } | "__thread" { ThreadLocal }
+  | "_Thread_local" { ThreadLocal } | "thread_local" { ThreadLocal } | "__thread" { GnuThread }
   | "constexpr" { Constexpr }
 
 #[name = "a type"]
@@ -804,8 +815,8 @@ rule struct_declarations =
 
 #[name = "a member declaration"]
 rule struct_declaration_unterminated =
-  | a=leading s=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator)
-                                             { Field { attrs: a, specs: s, declarators: ds } }
+  | a=leading p=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator)
+      { let (x, s) = p in Field { attrs: a, specs: s, declarators: ds, extension: x } }
 
 #[name = "a member declaration"]
 rule struct_declaration_rev =
@@ -815,17 +826,17 @@ rule struct_declaration_rev =
 
 #[name = "a member declaration"]
 rule struct_declaration =
-  | a=leading s=specifier_qualifier_list_ext ";"
-                                             { Field { attrs: a, specs: s, declarators: [] } }
-  | a=leading s=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator) ";"
-                                             { Field { attrs: a, specs: s, declarators: ds } }
+  | a=leading p=specifier_qualifier_list_ext ";"
+      { let (x, s) = p in Field { attrs: a, specs: s, declarators: [], extension: x } }
+  | a=leading p=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator) ";"
+      { let (x, s) = p in Field { attrs: a, specs: s, declarators: ds, extension: x } }
   | x=static_assert_declaration              { FieldAssert(x) }
   | d=directive                              { FieldDirective(d) }
 
 #[name = "a type"]
 rule specifier_qualifier_list_ext =
-  | s=specifier_qualifier_list               { s }
-  | "__extension__" s=specifier_qualifier_list_ext { s }
+  | s=specifier_qualifier_list               { (false, s) }
+  | "__extension__" p=specifier_qualifier_list_ext { let (_, s) = p in (true, s) }
 
 #[name = "a declarator"]
 rule struct_declarator =
@@ -1118,9 +1129,10 @@ rule unlabeled_statement =
 // ambiguous)
 #[name = "a declaration"]
 rule for_declaration =
-  | s=declaration_specifiers_ext ";"         { Declaration { attrs: [], specs: s, inits: [], loc: $loc } }
-  | s=declaration_specifiers_ext is=init_declarator_list ";"
-                                             { Declaration { attrs: [], specs: s, inits: is, loc: $loc } }
+  | p=declaration_specifiers_ext ";"
+      { let (x, s) = p in Declaration { attrs: [], specs: s, inits: [], extension: x, loc: $loc } }
+  | p=declaration_specifiers_ext is=init_declarator_list ";"
+      { let (x, s) = p in Declaration { attrs: [], specs: s, inits: is, extension: x, loc: $loc } }
 
 #[name = "a block"]
 rule compound_statement =
@@ -1136,7 +1148,7 @@ rule c89_items =
   |                                          { ([], false) }
   | p=c89_items d=declaration
       { let (xs, stmts) = p in
-        if stmts then error("a declaration after a statement needs C99 or GNU C") else ([BDecl(d), ..xs], false) }
+        if stmts then fail("a declaration after a statement needs C99 or GNU C") else ([BDecl(d), ..xs], false) }
   | p=c89_items s=statement                  { let (xs, _) = p in ([BStmt(s), ..xs], true) }
   | p=c89_items d=directive                  { let (xs, stmts) = p in ([BDirective(d), ..xs], stmts) }
 
@@ -1198,7 +1210,21 @@ rule directive =
 // ---------- A.2.4 External definitions ----------
 
 #[name = "a declaration"]
-rule translation_unit = | ds=list(external_declaration) { TranslationUnit { decls: ds } }
+rule translation_unit = | d=dialect ds=list(external_declaration) { TranslationUnit { dialect: d, decls: ds } }
+
+// The features as a value: an empty rule with one alternative per configuration (exactly one is
+// left in each), so the parser reduces it before the first token, without conflicts
+rule dialect =
+  | #[when(all(std = c89, not(gnu)))] { Dialect { std: C89, gnu: false } }
+  | #[when(all(std = c99, not(gnu)))] { Dialect { std: C99, gnu: false } }
+  | #[when(all(std = c11, not(gnu)))] { Dialect { std: C11, gnu: false } }
+  | #[when(all(std = c17, not(gnu)))] { Dialect { std: C17, gnu: false } }
+  | #[when(all(std = c23, not(gnu)))] { Dialect { std: C23, gnu: false } }
+  | #[when(all(std = c89, gnu))]      { Dialect { std: C89, gnu: true } }
+  | #[when(all(std = c99, gnu))]      { Dialect { std: C99, gnu: true } }
+  | #[when(all(std = c11, gnu))]      { Dialect { std: C11, gnu: true } }
+  | #[when(all(std = c17, gnu))]      { Dialect { std: C17, gnu: true } }
+  | #[when(all(std = c23, gnu))]      { Dialect { std: C23, gnu: true } }
 
 #[name = "a declaration"]
 rule external_declaration =
@@ -1206,7 +1232,7 @@ rule external_declaration =
   | f=implicit_int_function_definition       { FuncDef(f) }
   | d=declaration                            { TopDecl(d) }
   | #[when(gnu)]                             // GNU: `x, y = 1;` at file scope declares ints
-    a=leading is=init_declarator_list ";"    { TopDecl(Declaration { attrs: a, specs: [], inits: is, loc: $loc }) }
+    a=leading is=init_declarator_list ";"    { TopDecl(Declaration { attrs: a, specs: [], inits: is, extension: false, loc: $loc }) }
   | d=directive                              { TopDirective(d) }
   | asm_keyword "(" ss=strings ")" ";"       { TopAsm(ss) }
   | #[when(any(std >= c23, gnu))]            // C23 attribute declaration; GNU stray `;`
@@ -1215,23 +1241,25 @@ rule external_declaration =
 #[name = "a function definition"]
 rule function_definition =
   | h=function_head b=compound_statement
-      { let (a, s, d, k) = h in FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, loc: $loc } }
+      { let (a, x, s, d, k) = h in
+        FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, extension: x, body_loc: $loc(b), loc: $loc } }
 
 #[name = "a function definition"]
 rule implicit_int_function_definition =
   | h=implicit_int_function_head b=compound_statement
-      { let (a, s, d, k) = h in FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, loc: $loc } }
+      { let (a, x, s, d, k) = h in
+        FunctionDef { attrs: a, specs: s, decl: d, old_params: k, body: b, extension: x, body_loc: $loc(b), loc: $loc } }
 
 // Reduced right before the body: the driver opens the function's scope with its parameters then.
 #[name = "a declaration"]
 rule function_head =
-  | a=leading s=declaration_specifiers_ext d=declarator k=kr_declarations { (a, s, d, k) }
+  | a=leading p=declaration_specifiers_ext d=declarator k=kr_declarations { let (x, s) = p in (a, x, s, d, k) }
 
 // Implicit int at file scope: `main() { ... }` (c89, and with gnu as GCC 13 accepts it)
 #[name = "a declaration"]
 rule implicit_int_function_head =
   | #[when(any(std = c89, gnu))]
-    a=leading d=declarator k=kr_declarations { (a, [], d, k) }
+    a=leading d=declarator k=kr_declarations { (a, false, [], d, k) }
 
 // K&R parameter declarations (up to c17, and with gnu)
 #[name = "a parameter declaration"]
@@ -1242,7 +1270,7 @@ rule kr_declarations =
 #[name = "a parameter declaration"]
 rule kr_declaration =
   | s=declaration_specifiers ds=separated_nonempty_list(",", kr_declarator) ";"
-                                             { Declaration { attrs: [], specs: s, inits: ds, loc: $loc } }
+                                             { Declaration { attrs: [], specs: s, inits: ds, extension: false, loc: $loc } }
 
 #[name = "a declarator"]
 rule kr_declarator = | d=declarator          { InitDeclarator { decl: d, asm_name: None, attrs: [], init: None } }

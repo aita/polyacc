@@ -1,0 +1,4 @@
+fail_rename.polyacc:5:35: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
+  note: to stop with an error in an action, write `fail(message)`
+fail_rename.polyacc:5:54: error: type mismatch: expected `()`, found `int`
+fail_rename.polyacc:6:4: error: `fail` is a built-in function and cannot be redefined

@@ -202,7 +202,8 @@ class Driver:
         elif lhs == "enumerator":
             self.scopes.declare(t.cast(c.Enumerator, top.value).name, False)
         elif lhs in FUNCTION_HEADS:
-            decl = t.cast(tuple[object, object, c.Declarator, object], top.value)[2]
+            # (attributes, after `__extension__`, specifiers, declarator, K&R declarations)
+            decl = t.cast(tuple[object, bool, object, c.Declarator, object], top.value)[3]
             name = declared_name(decl.direct)
             if name is not None:
                 self.scopes.declare(name, False)
@@ -216,7 +217,9 @@ class Driver:
         """Whether the nearest declaration specifiers on the stack contain `typedef`."""
         for el in reversed(env.stack()):
             if el.symbol in ("declaration_specifiers", "declaration_specifiers_ext"):
-                specs = t.cast(c.FrozenList[c.Spec], el.value)
+                # declaration_specifiers_ext is (after `__extension__`, specifiers)
+                value = el.value if el.symbol == "declaration_specifiers" else t.cast(tuple[bool, object], el.value)[1]
+                specs = t.cast(c.FrozenList[c.Spec], value)
                 return any(isinstance(s, SStorage) and s._0 == Storage.Typedef for s in specs)
         return False
 

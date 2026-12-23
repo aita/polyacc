@@ -1,0 +1,2 @@
+diagnostic_type.polyacc:3:6: error: `Diagnostic` is a built-in type in a spec that declares diagnostics
+  note: its constructors are the `diagnostic` declarations

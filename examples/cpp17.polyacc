@@ -1092,7 +1092,7 @@ rule pack_opt = | { false } | "..." { true }
 rule virt_specifier =
   | x=IDENT
       { if x == "override" then Override else if x == "final" then Final
-        else error("expected `override` or `final` after the declarator, found `" ++ x ++ "`") }
+        else fail("expected `override` or `final` after the declarator, found `" ++ x ++ "`") }
 
 // ---------- Classes ----------
 
@@ -1115,7 +1115,7 @@ rule name_opt = | { None } | n=type_name { Some(n) }
 rule final_opt =
   | { false }
   | #[prefer] x=IDENT
-      { if x == "final" then true else error("expected `final`, `:` or `{` after the class name, found `" ++ x ++ "`") }
+      { if x == "final" then true else fail("expected `final`, `:` or `{` after the class name, found `" ++ x ++ "`") }
 
 #[inline]
 rule base_clause_opt =

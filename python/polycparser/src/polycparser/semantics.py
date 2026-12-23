@@ -307,6 +307,7 @@ def _fold_binary(e: Binary) -> int | _FloatType | None:
 _STORAGE_NAMES = {
     Storage.Typedef: "typedef", Storage.Extern: "extern", Storage.Static: "static", Storage.Auto: "auto",
     Storage.Register: "register", Storage.Constexpr: "constexpr", Storage.ThreadLocal: "_Thread_local",
+    Storage.GnuThread: "__thread",
 }
 # Width in bits of the plain integer types, the same on all of GCC's targets (long: at most 64)
 _WIDTHS = {"_Bool": 1, "char": 8, "short": 16, "int": 32, "long": 64, "long long": 64, "__int128": 128}
@@ -743,7 +744,7 @@ class _Checker:
 
     def storage_class(self, info: _Specs, sc: Storage, loc: Loc, c23_auto: Loc | None) -> Loc | None:
         """One storage class specifier, as GCC's declspecs_add_scspec."""
-        if sc == Storage.ThreadLocal:
+        if sc in (Storage.ThreadLocal, Storage.GnuThread):
             spelling = self.spelling(loc) or "_Thread_local"
             if info.thread is not None:
                 self.error(loc, "duplicate '_Thread_local' or '__thread'")

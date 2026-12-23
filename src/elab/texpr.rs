@@ -2,6 +2,7 @@
 //! The core IR (actions in ANF) is built from this.
 
 use super::types::{Builtin, Ty, TypeId};
+use super::Level;
 use crate::ast::BinOp;
 use crate::span::Span;
 
@@ -26,6 +27,9 @@ pub enum Callee {
     Extern(usize),
     /// A `fn` declared in the spec (index into `Checked::funs`)
     Fun(usize),
+    /// `error(d, msg, loc: l)`, `warning(...)`, `none(...)`: record a report at this default
+    /// level. The arguments are always (diagnostic: `Option<Diagnostic>`, message, location).
+    Report(Level),
 }
 
 #[derive(Clone, Debug)]
@@ -53,8 +57,9 @@ pub enum TExprKind {
     Match(Box<TExpr>, Vec<TArm>),
     Binary(BinOp, Box<TExpr>, Box<TExpr>),
     Not(Box<TExpr>),
-    /// Report a syntax error from a semantic action (the message is a `String` expression)
-    Error(Box<TExpr>),
+    /// `fail(msg)`: stop with an error (a syntax error in an action; the message is a `String`
+    /// expression)
+    Fail(Box<TExpr>),
     /// `$loc` (None) / `$loc(x)` (Some(slot))
     Loc(Option<usize>),
 }
@@ -99,4 +104,27 @@ impl TPat {
             _ => false,
         }
     }
+}
+
+impl TExpr {
+    /// The direct subexpressions
+    pub fn children(&self) -> Vec<&TExpr> {
+        match &self.kind {
+            TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } => es.iter().collect(),
+            TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => es.iter().collect(),
+            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Fail(a) => vec![a],
+            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => vec![a, b],
+            TExprKind::If(a, b, c) => vec![a, b, c],
+            TExprKind::Match(s, arms) => {
+                let mut out: Vec<&TExpr> = vec![s];
+                for arm in arms {
+                    out.extend(arm.guard.as_ref());
+                    out.push(&arm.body);
+                }
+                out
+            }
+            _ => vec![],
+        }
+    }
+
 }

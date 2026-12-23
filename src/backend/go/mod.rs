@@ -25,7 +25,8 @@ const RESERVED: &[&str] = &[
     "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print", "println",
     "real", "recover", "math", "sort", "strconv", "strings", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
     "ParseResult", "Token", "ActionError", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
-    "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_",
+    "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
+    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf",
 ];
 
 /// Constructs that cannot be represented in Go.
@@ -94,6 +95,8 @@ struct Names {
     /// Struct of the feature settings (`Features`); for each enumerated feature its type and constants
     features: String,
     feature_enum: Vec<(String, Vec<String>)>,
+    /// Struct of the diagnostics' levels (`Levels`), when the spec declares diagnostics
+    levels: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -153,8 +156,9 @@ impl Names {
                 feature_enum.push((t, vs));
             }
         }
+        let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
         let term = terminal_idents(g, c).into_iter().map(|t| format!("Tok{}", t)).collect();
-        Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_enum }
+        Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_enum, levels }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -345,6 +349,7 @@ impl<'a> Emitter<'a> {
         self.types();
         self.externs();
         self.features();
+        self.levels();
         self.actions_and_tables();
         self.lexer();
         self.sexp();
@@ -451,6 +456,7 @@ impl<'a> Emitter<'a> {
                     self.line(format!("\ttyIs{}()", name));
                     self.line("\t// Location is the source range the node was built from.");
                     self.line("\tLocation() Loc");
+                    self.line(format!("\ttyAt(Loc) {}", name));
                     self.line("}");
                     self.line("");
                     for (k, ct) in cs.iter().enumerate() {
@@ -473,6 +479,7 @@ impl<'a> Emitter<'a> {
                             Ok(f) | Err(f) => f,
                         };
                         self.line(format!("func (n *{}) Location() Loc {{ return n.{} }}", cn, lf));
+                        self.line(format!("func (n *{}) tyAt(l Loc) {} {{ m := *n; m.{} = l; return &m }}", cn, name, lf));
                         self.line("");
                     }
                 }
@@ -505,6 +512,70 @@ impl<'a> Emitter<'a> {
             let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!("a{} {}", i, self.n.go(t))).collect();
             self.line(format!("\t{}({}) {}", Names::field(&x.name), ps.join(", "), self.n.go(&x.ret)));
         }
+        self.line("}");
+        self.line("");
+    }
+
+    /// `Diagnostics`, the table of the spec's `diagnostic` declarations, `DiagnosticInfoOf`, which
+    /// looks a value up in it, and `Levels`, the levels the parse functions report diagnostics at
+    /// instead of those the check function gives
+    fn levels(&mut self) {
+        let c = self.c;
+        let Some(dt) = c.diagnostic_type else { return };
+        let dn = self.n.ty[dt.0 as usize].clone();
+        self.line("// Diagnostics are the spec's `diagnostic` declarations, in order (a diagnostic's index is");
+        self.line("// that of its constructor).");
+        self.line("var Diagnostics = []DiagnosticInfo{");
+        for d in &c.diagnostics {
+            self.line(format!("\t{{{}, {}}},", go_str(d.code.as_deref().unwrap_or("")), go_str(&d.kebab())));
+        }
+        self.line("}");
+        self.line("");
+        self.line("// DiagnosticInfoOf returns the declaration of a diagnostic: its code and name.");
+        self.line(format!("func DiagnosticInfoOf(d {}) DiagnosticInfo {{ return Diagnostics[d.tyTag()] }}", dn));
+        self.line("");
+        let st = self.n.levels.clone();
+        let fields: Vec<String> = c.diagnostics.iter().map(|d| camel_case(&d.name)).collect();
+        self.line(format!("// {} is the level each diagnostic is reported at. LevelDefault (the zero value) keeps the", st));
+        self.line("// level the check function reports it at; LevelNone drops it.");
+        self.line(format!("type {} struct {{", st));
+        for f in &fields {
+            self.line(format!("\t{} Level", f));
+        }
+        self.line("}");
+        self.line("");
+        self.line("// Get returns the level of the diagnostic with this index in Diagnostics.");
+        self.line(format!("func (l *{}) Get(index int) Level {{", st));
+        self.line("\tswitch index {");
+        for (i, f) in fields.iter().enumerate() {
+            self.line(format!("\tcase {}:", i));
+            self.line(format!("\t\treturn l.{}", f));
+        }
+        self.line("\t}");
+        self.line("\treturn LevelDefault");
+        self.line("}");
+        self.line("");
+        self.line("// Set sets the level of the diagnostic with this name or code (`duplicate-case`, `PC0703`);");
+        self.line("// false if there is none.");
+        self.line(format!("func (l *{}) Set(nameOrCode string, level Level) bool {{", st));
+        self.line("\tswitch nameOrCode {");
+        for (d, f) in c.diagnostics.iter().zip(&fields) {
+            let mut pats = vec![go_str(&d.kebab())];
+            pats.extend(d.code.iter().map(|x| go_str(x)));
+            self.line(format!("\tcase {}:", pats.join(", ")));
+            self.line(format!("\t\tl.{} = level", f));
+        }
+        self.line("\tdefault:");
+        self.line("\t\treturn false");
+        self.line("\t}");
+        self.line("\treturn true");
+        self.line("}");
+        self.line("");
+        self.line(format!("func tyLevelOf(l *{}) func(any) Level {{", st));
+        self.line("\tif l == nil {");
+        self.line("\t\treturn nil");
+        self.line("\t}");
+        self.line(format!("\treturn func(d any) Level {{ return l.Get(d.({}).tyTag()) }}", dn));
         self.line("}");
         self.line("");
     }
@@ -574,7 +645,9 @@ impl<'a> Emitter<'a> {
             }
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
             let r = f.expr(&fd.body, &cx);
-            let _ = writeln!(self.out, "func tyFn_{}(x_ Externs, loc_ Loc{}) {} {{", fd.name, params.concat(), self.n.go(&fd.ret));
+            // A function that reports takes the collector of the reports
+            let rp = if fd.reports { ", r_ *tyReporter" } else { "" };
+            let _ = writeln!(self.out, "func tyFn_{}(x_ Externs, loc_ Loc{}{}) {} {{", fd.name, rp, params.concat(), self.n.go(&fd.ret));
             for l in &f.lines {
                 self.out.push_str(l);
                 self.out.push('\n');
@@ -973,6 +1046,15 @@ impl<'a> Emitter<'a> {
             ext_param.push_str(&format!(", features {}", self.n.features));
             ext_pass.push_str(", features");
         }
+        // The levels of the diagnostics, after the features (the checkpoint API runs no checks)
+        let start_param = ext_param.clone();
+        let level_of = if self.n.levels.is_empty() {
+            "nil"
+        } else {
+            ext_param.push_str(&format!(", levels *{}", self.n.levels));
+            ext_pass.push_str(", levels");
+            "tyLevelOf(levels)"
+        };
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let ret = self.n.go(&r.ty);
@@ -981,7 +1063,7 @@ impl<'a> Emitter<'a> {
             let mut base = if base.is_empty() { "Start".to_string() } else { base };
             // Avoid the runtime's names (e.g. `StartPos` for a start rule `pos`) and the generated types
             let clash = |b: &str| {
-                ["Parse", "TryParse", "Start"].iter().any(|p| {
+                ["Parse", "TryParse", "Start", "Check"].iter().any(|p| {
                     let f = format!("{}{}", p, b);
                     RESERVED.contains(&f.as_str()) || self.n.ty.contains(&f) || self.n.ctor.values().any(|c| *c == f)
                 })
@@ -1014,11 +1096,13 @@ impl<'a> Emitter<'a> {
             self.line(format!("\t\tvar z {}", ret));
             self.line("\t\treturn z, err");
             self.line("\t}");
+            // `#[check(f)]`: its reports
+            let run_check = |f: usize, v: &str| format!("tyRunCheck({}, func(r_ *tyReporter) {{ tyFn_{}({}, NoLoc, r_, {}) }})", level_of, c.funs[f].name, ext_arg, v);
             if let Some(f) = r.check {
-                // `#[check(f)]`: the first error it finds fails the parse
-                self.line(format!("\tif errs := tyCheck(func() []*SyntaxError {{ return tyFn_{}({}, NoLoc, tyAs[{}](v)) }}); len(errs) > 0 {{", c.funs[f].name, ext_arg, ret));
+                // The first error-level report fails the parse
+                self.line(format!("\tif err := tyFirstError({}); err != nil {{", run_check(f, &format!("tyAs[{}](v)", ret))));
                 self.line(format!("\t\tvar z {}", ret));
-                self.line("\t\treturn z, errs[0]");
+                self.line("\t\treturn z, err");
                 self.line("\t}");
             }
             self.line(format!("\treturn tyAs[{}](v), nil", ret));
@@ -1027,18 +1111,29 @@ impl<'a> Emitter<'a> {
             self.line(format!("// TryParse{}Tokens parses a token sequence with error recovery. ERROR tokens are reported as errors.", base));
             self.line(format!("func TryParse{}Tokens(tokens []Token{}) ParseResult[{}] {{", base, ext_param, ret));
             self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, ext_arg));
+            self.line("\tvar reports []Report");
             if let Some(f) = r.check {
-                // `#[check(f)]`: its errors follow the parse's
                 self.line("\tif v != nil {");
-                self.line(format!("\t\terrs = append(errs, tyCheck(func() []*SyntaxError {{ return tyFn_{}({}, NoLoc, tyAs[{}](v)) }})...)", c.funs[f].name, ext_arg, ret));
+                self.line(format!("\t\treports = {}", run_check(f, &format!("tyAs[{}](v)", ret))));
                 self.line("\t}");
             }
-            self.line(format!("\treturn ParseResult[{}]{{tyAs[{}](v), errs, ok}}", ret, ret));
+            self.line(format!("\treturn ParseResult[{}]{{tyAs[{}](v), errs, ok, reports}}", ret, ret));
             self.line("}");
             self.line("");
+            // `Check<Rule>`: the check function on a value of the rule
+            if let Some(f) = r.check {
+                let xp = if has_ext { "x Externs, " } else { "" };
+                let lp = if self.n.levels.is_empty() { String::new() } else { format!(", levels *{}", self.n.levels) };
+                self.line(format!("// Check{} returns what `#[check]` reports on a value of `{}`, in the order it reports it.", base, r.name));
+                self.line("// An error raised in the check function (`fail`) is the last report, an error.");
+                self.line(format!("func Check{}({}value {}{}) []Report {{", base, xp, ret, lp));
+                self.line(format!("\treturn {}", run_check(f, "value")));
+                self.line("}");
+                self.line("");
+            }
             if !c.glr {
                 self.line(format!("// Start{} is the entry point of the checkpoint API.", base));
-                self.line(format!("func Start{}({}) *InputNeeded {{ return tyStart({}, {}, {}) }}", base, ext_param.trim_start_matches(", "), tables, state, ext_arg));
+                self.line(format!("func Start{}({}) *InputNeeded {{ return tyStart({}, {}, {}) }}", base, start_param.trim_start_matches(", "), tables, state, ext_arg));
                 self.line("");
             }
         }
@@ -1238,8 +1333,36 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).Location()", a[0]),
+                    Callee::Builtin(Builtin::IntAdd) => format!("({} + {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntSub) => format!("({} - {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntMul) => format!("({} * {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntDiv) => format!("tyIntDiv({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntRem) => format!("tyIntRem({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLt) => format!("({} < {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLe) => format!("({} <= {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntAnd) => format!("({} & {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntOr) => format!("({} | {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntXor) => format!("({} ^ {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShl) => format!("tyIntShl({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShr) => format!("tyIntShr({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::Chars) => format!("tyChars({})", a[0]),
+                    Callee::Builtin(Builtin::CharCode) => format!("tyCharCode({})", a[0]),
+                    Callee::Builtin(Builtin::CharOf) => format!("tyCharOf({})", a[0]),
                     Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
-                    Callee::Fun(i) => format!("tyFn_{}(x_, {}{})", c.funs[*i].name, cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
+                    Callee::Fun(i) => format!(
+                        "tyFn_{}(x_, {}{}{})",
+                        c.funs[*i].name,
+                        cx.loc,
+                        if c.funs[*i].reports { ", r_" } else { "" },
+                        a.iter().map(|x| format!(", {}", x)).collect::<String>()
+                    ),
+                    Callee::Builtin(Builtin::At) => format!("({}).tyAt({})", a[1], a[0]),
+                    Callee::Report(l) => {
+                        let lv = format!("Level{}", camel_case(l.name()));
+                        // An option of a diagnostic is the interface value itself (nil: none)
+                        let d = if c.diagnostic_type.is_some() { a[0].clone() } else { "nil".into() };
+                        format!("r_.report({}, {}, {}, {})", lv, d, a[1], a[2])
+                    }
                 };
                 // Hoist calls into statements so they are evaluated left to right in every language
                 self.declare("c", &e.ty, &call)
@@ -1247,6 +1370,10 @@ impl<'a> FnGen<'a> {
             TExprKind::Let(p, e1, e2) => {
                 let v = self.expr(e1, cx);
                 let v = if is_simple(&v) { v } else { self.declare("t", &e1.ty, &v) };
+                if matches!(p, TPat::Wild) {
+                    // `e1; e2` (or `let _ = e1 in e2`): e1's value is not used
+                    self.emit(format!("_ = {}", v));
+                }
                 let depth = self.scope.len();
                 let mut conds = Vec::new();
                 let mut binds = Vec::new();
@@ -1356,7 +1483,7 @@ impl<'a> FnGen<'a> {
                 let v = self.expr(a, cx);
                 format!("(!{})", v)
             }
-            TExprKind::Error(msg) => {
+            TExprKind::Fail(msg) => {
                 // Hoisted like a call, so errors are raised in the same order as in other languages
                 let m = self.expr(msg, cx);
                 let call = format!("tyFail[{}]({}, {})", self.n.go(&e.ty), m, cx.loc);

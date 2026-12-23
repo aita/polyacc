@@ -15,7 +15,7 @@ rule f = | e=e "+" "+" { e }
 rule g = | n=NUM { N(n) }
 #[check(ok)]
 rule h = | n=NUM { N(n) }
-fn ok(_x: E) -> List<SyntaxError> = []
+fn ok(_x: E) -> () = ()
 fn wrong_type(_x: E) -> int = 0
 fn loc_int(x: int) -> loc = loc_of(x)
 fn loc_enum(x: Color) -> loc = loc_of(x)

@@ -50,8 +50,8 @@ rule item =
                               { L(reverse(xs)) }
   | "info" w=W n=N            { let r = Info { name: w, size: n } in if r.size == 0 then S(r.name) else P(S(r.name), I(r.size)) }
   | "pos" w=W n=N             { let r = Info { name: w, size: n } in let Info { name: m, .. } = r in S(m ++ int_to_string(r.size)) }
-  | "boom"                    { error("boom!") }
-  | "why" w=W                 { if w == "ok" then S(w) else error("bad word " ++ w ++ "!") }
+  | "boom"                    { fail("boom!") }
+  | "why" w=W                 { if w == "ok" then S(w) else fail("bad word " ++ w ++ "!") }
   | "eq" a=W b=W              { B(a == b && !(a != b)) }
   | "cat" a=W b=W             { S(a ++ "-" ++ b) }
   | "alt" a=item              { match a with

@@ -25,6 +25,10 @@ usage:
                  [--json] [--no-locs]      Print the value (the AST) as JSON instead
                                            (--no-locs: without constructors' locations)
                  [--messages <file>]       Use the syntax error messages of a .messages file
+                 [-W <diagnostic>=<level>] Report a diagnostic of the `#[check]` function (its
+                                           name, as in `duplicate-case`, or its code) at level
+                                           none, warning or error instead (repeatable)
+                 [--werror]                Report warnings as errors
   polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
@@ -73,6 +77,7 @@ fn main() -> ExitCode {
         compact: flag("--compact"),
         json: flag("--json"),
         no_locs: flag("--no-locs"),
+        werror: flag("--werror"),
     };
     let cython = flag("--cython");
     let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
@@ -94,6 +99,10 @@ fn main() -> ExitCode {
     let mut features = Vec::new();
     while let Some(f) = opt("-F", &mut args) {
         features.push(f);
+    }
+    let mut levels = Vec::new();
+    while let Some(w) = opt("-W", &mut args) {
+        levels.push(w);
     }
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
@@ -264,6 +273,22 @@ fn main() -> ExitCode {
                 }
             };
             let it = polyacc::interp::Interp::new(checked, g, tables);
+            for w in &levels {
+                let set = match w.split_once('=') {
+                    Some((d, l)) => match polyacc::interp::Level::from_name(l.trim()) {
+                        Some(l) => it.set_level(d.trim(), l),
+                        None => Err(format!("unknown level `{}` (the levels are none, warning and error)", l.trim())),
+                    },
+                    None => Err(format!("-W takes <diagnostic>=<level>, not `{}`", w)),
+                };
+                if let Err(e) = set {
+                    eprintln!("error: {}", e);
+                    return ExitCode::from(2);
+                }
+            }
+            if run_flags.werror {
+                it.promote_warnings();
+            }
             run(&it, &input, start.as_deref(), &features, &run_flags)
         }
         "list-errors" => {
@@ -535,6 +560,8 @@ struct RunFlags {
     compact: bool,
     json: bool,
     no_locs: bool,
+    /// Warnings of the `#[check]` function are reported as errors
+    werror: bool,
 }
 
 /// `polyacc run`
@@ -561,6 +588,13 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         }
     };
     let report = |e: &polyacc::interp::SyntaxError| eprintln!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
+    // The reports of the `#[check]` function: `file:1:2: error[PC0801]: message` (no brackets
+    // without a code); only errors change the exit code
+    let print_report = |r: &polyacc::interp::Report| {
+        let code = it.code(r).map(|c| format!("[{}]", c)).unwrap_or_default();
+        eprintln!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
+    };
+    let is_error = |r: &polyacc::interp::Report| r.level == polyacc::interp::Level::Error;
     let fail = |e: String| {
         eprintln!("error: {}", e);
         ExitCode::from(2)
@@ -599,8 +633,17 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         };
     }
     if f.strict {
-        return match it.parse(config, &start, text) {
+        return match it.parse_unchecked(config, &start, text) {
             Ok(Ok(v)) => {
+                // As `parse_*`, stop at the first error the check reports
+                let rs = it.check(&start, &v);
+                let n = rs.iter().position(is_error).map_or(rs.len(), |k| k + 1);
+                for r in &rs[..n] {
+                    print_report(r);
+                }
+                if rs[..n].iter().any(is_error) {
+                    return ExitCode::from(1);
+                }
                 println!("{}", show(&v));
                 ExitCode::SUCCESS
             }
@@ -616,10 +659,13 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             for e in &r.errors {
                 report(e);
             }
+            for d in &r.diagnostics {
+                print_report(d);
+            }
             if let Some(v) = &r.value {
                 println!("{}", show(v));
             }
-            if r.accepted && r.errors.is_empty() {
+            if r.accepted && r.errors.is_empty() && !r.diagnostics.iter().any(is_error) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)

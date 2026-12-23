@@ -23,7 +23,7 @@ rule e =
   | p=pairs               { p.left }
   | p=pairs NUM           { p.middle }
   | x=ID "+"              { Num(x ++ 1) }
-  | x=ID "+" "+"          { error(42) }
+  | x=ID "+" "+"          { fail(42) }
   | n=NUM "+"             { Add { left: Num(n) } }
   | n=NUM "+" "+"         { Num { } }
   | NUM ID                { Num(n.value) }

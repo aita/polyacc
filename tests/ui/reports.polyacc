@@ -1,0 +1,34 @@
+// Reports (`error(d, msg, loc: l)`, `warning`, `none`): where they may appear, and their arguments
+grammar Reports
+type E = | N(int) | Add(E, E)
+token NUM(int) = /[0-9]+/ => parse_int
+token "+" "-"
+start e g
+diagnostic(R01) Odd(int)
+#[check(check_e)]
+rule e =
+  | n=NUM             { N(n) }
+  | a=e "+" b=NUM     { error("a message only"); Add(a, N(b)) }
+  | a=e "-" b=NUM     { visit(a); N(b) }
+#[check(bad_check)]
+rule g = | n=NUM { match n with | k if reports(k) -> N(k) | k -> N(k) }
+fn check_e(x: E) -> () = visit(x)
+// It reports through `odd`, which reports
+fn visit(x: E) -> () =
+  match x with
+  | N(n) -> odd(n, loc_of(x))
+  | Add(a, b) -> visit(a); visit(b)
+fn odd(n: int, l: loc) -> () = warning(Odd(n), "odd", loc: l)
+fn reports(n: int) -> bool = (warning("guard"); n == 0)
+fn bad_check(_x: E) -> List<int> = []
+fn args(x: E) -> () =
+  error();
+  warning(Odd(1), "a", "b");
+  error(Odd(1), "m", at: loc_of(x));
+  error(Odd(1), "m", loc: loc_of(x), loc: loc_of(x));
+  error(Odd(1), 42);
+  none(1, "not a diagnostic")
+fn kw(x: E) -> E = visit(x, loc: loc_of(x)); x
+fn warning(x: int) -> int = x
+test e "1 + 2" = Add(N(1), N(2))
+test g "1" = N(odd(1, $loc); 1)

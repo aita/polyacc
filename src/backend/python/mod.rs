@@ -33,8 +33,8 @@ const RESERVED: &[&str] = &[
     "print", "isinstance", "range", "iter", "next", "repr", "hash", "id", "super", "reversed", "sorted", "map", "filter", "zip", "any",
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
-    "ParseResult", "Element", "Item", "ActionError",
-    "tokenize", "to_sexp",
+    "ParseResult", "Element", "Item", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS",
+    "tokenize", "to_sexp", "diagnostic_info",
 ];
 
 /// Find types Python cannot represent. `T option option` cannot be distinguished with `T | None`.
@@ -125,6 +125,8 @@ struct Names {
     mk: HashMap<(TypeId, usize), String>,
     /// `fn` declarations -> Python function names (`_fn_<name>`)
     fun: Vec<String>,
+    /// Class of the diagnostics' levels (`Levels`), when the spec declares diagnostics
+    levels: String,
 }
 
 impl Names {
@@ -180,7 +182,8 @@ impl Names {
             }
         }
         let fun = c.funs.iter().map(|f| claim(format!("_fn_{}", f.name), &mut taken)).collect();
-        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk, fun }
+        let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into(), &mut taken) };
+        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk, fun, levels }
     }
 
     fn field(name: &str) -> String {
@@ -365,6 +368,7 @@ impl<'a> Emitter<'a> {
         self.types();
         self.externs();
         self.features();
+        self.levels();
         self.actions_and_tables();
         self.lexer();
         self.sexp();
@@ -444,6 +448,84 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `DIAGNOSTICS`, the table of the spec's `diagnostic` declarations, `diagnostic_info`, which
+    /// looks a value up in it, and `Levels`, the levels the parse functions report diagnostics at
+    /// instead of those the check function gives
+    fn levels(&mut self) {
+        let c = self.c;
+        let Some(dt) = c.diagnostic_type else { return };
+        let ann = self.n.ty[dt.0 as usize].clone();
+        self.line("DIAGNOSTICS: tuple[DiagnosticInfo, ...] = (");
+        for d in &c.diagnostics {
+            self.line(format!("    DiagnosticInfo({}, {}),", d.code.as_deref().map_or("None".to_string(), py_str), py_str(&d.kebab())));
+        }
+        self.line(")");
+        self.line("\"\"\"The spec's `diagnostic` declarations, in order.\"\"\"");
+        self.line("");
+        let idx: Vec<String> = c.diagnostics.iter().enumerate().map(|(i, d)| format!("{}: {}", self.n.ctor[&(dt, d.ctor)], i)).collect();
+        self.line(format!("_DIAG_INDEX: dict[type, int] = {{{}}}", idx.join(", ")));
+        self.line("");
+        self.line("");
+        self.line(format!("def diagnostic_info(d: {}) -> DiagnosticInfo:", ann));
+        self.line("    \"\"\"The declaration of a diagnostic: its code and name.\"\"\"");
+        self.line("    return DIAGNOSTICS[_DIAG_INDEX[type(d)]]");
+        self.line("");
+        self.line("");
+        let fields: Vec<String> = c
+            .diagnostics
+            .iter()
+            .map(|d| {
+                let f = Names::field(&d.field());
+                if f == "get" || f == "set" {
+                    format!("{}_", f)
+                } else {
+                    f
+                }
+            })
+            .collect();
+        let st = self.n.levels.clone();
+        self.line("@_dc.dataclass");
+        self.line(format!("class {}:", st));
+        self.line("    \"\"\"The level each diagnostic is reported at. None (the default) keeps the level the check");
+        self.line("    function reports it at; ``Level.NONE`` drops it.\"\"\"");
+        self.line("");
+        for f in &fields {
+            self.line(format!("    {}: Level | None = None", f));
+        }
+        self.line("");
+        self.line("    def get(self, index: int) -> Level | None:");
+        self.line("        \"\"\"The level of the diagnostic with this index in DIAGNOSTICS, if it is set.\"\"\"");
+        self.line("        return _t.cast(\"Level | None\", getattr(self, _LEVEL_FIELDS[index]))");
+        self.line("");
+        self.line("    def set(self, name_or_code: str, level: Level) -> bool:");
+        self.line("        \"\"\"Set the level of the diagnostic with this name or code (``duplicate-case``,");
+        self.line("        ``PC0703``); False if there is none.\"\"\"");
+        self.line("        f = _LEVEL_KEYS.get(name_or_code)");
+        self.line("        if f is None:");
+        self.line("            return False");
+        self.line("        setattr(self, f, level)");
+        self.line("        return True");
+        self.line("");
+        self.line("");
+        self.line(format!("_LEVEL_FIELDS: tuple[str, ...] = ({})", fields.iter().map(|f| format!("{}, ", py_str(f))).collect::<String>()));
+        let mut keys = Vec::new();
+        for (d, f) in c.diagnostics.iter().zip(&fields) {
+            keys.push(format!("{}: {}", py_str(&d.kebab()), py_str(f)));
+            if let Some(code) = &d.code {
+                keys.push(format!("{}: {}", py_str(code), py_str(f)));
+            }
+        }
+        self.line(format!("_LEVEL_KEYS: dict[str, str] = {{{}}}", keys.join(", ")));
+        self.line("");
+        self.line("");
+        self.line(format!("def _level_of(levels: {} | None) -> _abc.Callable[[_t.Any], Level | None] | None:", st));
+        self.line("    if levels is None:");
+        self.line("        return None");
+        self.line("    return lambda d: levels.get(_DIAG_INDEX[type(d)])");
+        self.line("");
+        self.line("");
+    }
+
     /// `Features`, the settings of the spec's `feature` declarations, passed to the parse functions
     fn features(&mut self) {
         let c = self.c;
@@ -519,7 +601,9 @@ impl<'a> Emitter<'a> {
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "__loc".into() };
             let r = f.expr(&fd.body, &cx);
             self.made.extend(f.made.iter().copied());
-            let _ = writeln!(self.out, "def {}(__x: _t.Any, __loc: Loc{}) -> {}:", self.n.fun[i], params.concat(), self.n.ann(&fd.ret));
+            // A function that reports takes the collector of the reports
+            let rp = if fd.reports { ", __r: _Reporter" } else { "" };
+            let _ = writeln!(self.out, "def {}(__x: _t.Any, __loc: Loc{}{}) -> {}:", self.n.fun[i], rp, params.concat(), self.n.ann(&fd.ret));
             for l in &f.lines {
                 self.out.push_str(l);
                 self.out.push('\n');
@@ -896,6 +980,18 @@ impl<'a> Emitter<'a> {
         if has_ext {
             all.push("Externs".into());
         }
+        // The levels of the diagnostics, after the features (the checkpoint API runs no checks)
+        let start_param = ext_param.clone();
+        let level_of = if self.n.levels.is_empty() {
+            "None"
+        } else {
+            ext_param.push_str(&format!("{}levels: {} | None = None", if multi { ", " } else { ", *, " }, self.n.levels));
+            all.extend(["Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "diagnostic_info", &self.n.levels].map(String::from));
+            "_level_of(levels)"
+        };
+        if self.n.levels.is_empty() && c.rules.iter().any(|r| r.check.is_some()) {
+            all.extend(["Level", "Report"].map(String::from));
+        }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
         if !c.lexers.is_empty() {
             let mut params = if has_ext { ", externs: Externs".to_string() } else { String::new() };
@@ -917,11 +1013,11 @@ impl<'a> Emitter<'a> {
             // `#[check(f)]`: run `f` on the value; `wrap` / `wrap_result` apply it
             let check = r.check.map(|f| self.n.fun[f].clone());
             let wrap = |e: String| match &check {
-                Some(f) => format!("_check({}, {}, {})", f, ext_arg, e),
+                Some(f) => format!("_check({}, {}, {}, {})", f, ext_arg, e, level_of),
                 None => e,
             };
             let wrap_result = |e: String| match &check {
-                Some(f) => format!("_check_result({}, {}, {})", f, ext_arg, e),
+                Some(f) => format!("_check_result({}, {}, {}, {})", f, ext_arg, e, level_of),
                 None => e,
             };
             if !c.lexers.is_empty() {
@@ -962,8 +1058,20 @@ impl<'a> Emitter<'a> {
             self.line("");
             all.push(format!("try_parse_{}_tokens", base));
             all.push(format!("parse_{}_tokens", base));
+            // `check_<rule>`: the check function on a value of the rule
+            if let Some(f) = &check {
+                let xp = if has_ext { ", externs: Externs" } else { "" };
+                let lp = if self.n.levels.is_empty() { String::new() } else { format!(", *, levels: {} | None = None", self.n.levels) };
+                self.line(format!("def check_{}(value: {}{}{}) -> FrozenList[Report]:", base, py_str(&ret), xp, lp));
+                self.line(format!("    \"\"\"What `#[check]` reports on a value of `{}`, in the order it reports it. An error", r.name));
+                self.line("    raised in the check function (`fail`) is the last report, an error.\"\"\"");
+                self.line(format!("    return _run_check({}, {}, value, {})", f, ext_arg, level_of));
+                self.line("");
+                self.line("");
+                all.push(format!("check_{}", base));
+            }
             if !c.glr {
-                self.line(format!("def start_{}({}) -> InputNeeded:", base, ext_param.trim_start_matches(", ")));
+                self.line(format!("def start_{}({}) -> InputNeeded:", base, start_param.trim_start_matches(", ")));
                 self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
                 self.line(format!("    return _start({}, {}, {})", tables, state, ext_arg));
                 self.line("");
@@ -1190,8 +1298,34 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
+                    Callee::Builtin(Builtin::IntAdd) => format!("_i64({} + {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntSub) => format!("_i64({} - {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntMul) => format!("_i64({} * {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntDiv) => format!("_int_div({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntRem) => format!("_int_rem({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLt) => format!("({} < {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLe) => format!("({} <= {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntAnd) => format!("({} & {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntOr) => format!("({} | {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntXor) => format!("({} ^ {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShl) => format!("_int_shl({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShr) => format!("_int_shr({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::Chars) => format!("FrozenList({})", a[0]),
+                    Callee::Builtin(Builtin::CharCode) => format!("_char_code({})", a[0]),
+                    Callee::Builtin(Builtin::CharOf) => format!("_char_of({})", a[0]),
                     Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
-                    Callee::Fun(i) => format!("{}(__x, {}{})", self.n.fun[*i], cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
+                    Callee::Fun(i) => format!(
+                        "{}(__x, {}{}{})",
+                        self.n.fun[*i],
+                        cx.loc,
+                        if c.funs[*i].reports { ", __r" } else { "" },
+                        a.iter().map(|x| format!(", {}", x)).collect::<String>()
+                    ),
+                    Callee::Builtin(Builtin::At) => format!("_at({}, {})", a[1], a[0]),
+                    Callee::Report(l) => {
+                        self.emit(format!("__r.report(Level.{}, {}, {}, {})", l.name().to_uppercase(), a[0], a[1], a[2]));
+                        "()".into()
+                    }
                 };
                 // Hoist fallible calls into statements so they are evaluated left to right
                 let t = self.fresh("_c");
@@ -1317,7 +1451,7 @@ impl<'a> FnGen<'a> {
                 let v = self.expr(a, cx);
                 format!("(not {})", v)
             }
-            TExprKind::Error(msg) => {
+            TExprKind::Fail(msg) => {
                 let m = self.expr(msg, cx);
                 self.emit(format!("raise _ActionError({}, {})", m, cx.loc));
                 "None".into()

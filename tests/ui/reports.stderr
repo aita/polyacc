@@ -1,0 +1,20 @@
+reports.polyacc:11:25: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
+  note: to stop with an error in an action, write `fail(message)`
+reports.polyacc:12:25: error: this calls a function that reports diagnostics
+  note: reports are only allowed in a `#[check]` function and the functions it calls
+reports.polyacc:13:9: error: `bad_check` must take the value of `g` and return `()`: `fn bad_check(x: E) -> ()`
+  note: it reports what it finds with `error(...)`, `warning(...)` and `none(...)`
+reports.polyacc:14:40: error: a guard cannot report diagnostics
+  note: reports are only allowed in a `#[check]` function and the functions it calls
+reports.polyacc:25:3: error: `error` takes a message, or a diagnostic and a message, and `loc:`
+  note: as in `error(DuplicateCase(v), "duplicate case value", loc: loc_of(c))`
+reports.polyacc:26:3: error: `warning` takes a message, or a diagnostic and a message, and `loc:`
+  note: as in `warning(DuplicateCase(v), "duplicate case value", loc: loc_of(c))`
+reports.polyacc:27:22: error: unknown keyword argument `at` (`error` takes `loc:`)
+reports.polyacc:28:38: error: `loc:` is given twice
+reports.polyacc:29:17: error: type mismatch: expected `string`, found `int`
+reports.polyacc:30:8: error: type mismatch: expected `Diagnostic`, found `int`
+reports.polyacc:31:29: error: `visit` takes no keyword arguments
+reports.polyacc:32:4: error: `warning` is a built-in function and cannot be redefined
+reports.polyacc:34:16: error: this calls a function that reports diagnostics
+  note: reports are only allowed in a `#[check]` function and the functions it calls

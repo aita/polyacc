@@ -3,6 +3,7 @@
 pub mod exhaust;
 pub mod expr;
 pub mod features;
+mod diagnostics;
 mod funs;
 pub mod params;
 pub mod texpr;
@@ -35,6 +36,9 @@ pub struct FunInfo {
     pub params: Vec<(String, Ty)>,
     pub ret: Ty,
     pub body: TExpr,
+    /// It reports (calls `error(...)`, `warning(...)`, `none(...)` or a function that reports):
+    /// the targets give it the collector of the reports
+    pub reports: bool,
     /// The function's name in the spec
     pub span: Span,
 }
@@ -185,8 +189,8 @@ pub struct RuleInfo {
     pub inline: bool,
     pub ty: Ty,
     pub alts: Vec<AltInfo>,
-    /// `#[check(f)]` on a start rule: the function `f` (rule type -> `List<SyntaxError>`) whose
-    /// errors are added to those of a parse
+    /// `#[check(f)]` on a start rule: the function `f` (rule type -> `()`) run after a parse, whose
+    /// reports are the parse's diagnostics
     pub check: Option<usize>,
     pub span: Span,
 }
@@ -259,6 +263,62 @@ pub struct Checked {
     pub lexer_by_config: Vec<usize>,
     /// Some token or skip has `#[when]`: the lexer depends on the features
     pub tokens_vary: bool,
+    /// `diagnostic` declarations, in order (the same as the constructors of `Diagnostic`)
+    pub diagnostics: Vec<DiagnosticInfo>,
+    /// The built-in variant type `Diagnostic`, whose constructors are the `diagnostic`
+    /// declarations, when the spec has some
+    pub diagnostic_type: Option<TypeId>,
+}
+
+/// The level of a report: `error(...)`, `warning(...)` or `none(...)` (SARIF's levels; `note`
+/// may come later)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// Not reported
+    None,
+    Warning,
+    Error,
+}
+
+impl Level {
+    pub const ALL: [Level; 3] = [Level::None, Level::Warning, Level::Error];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::None => "none",
+            Level::Warning => "warning",
+            Level::Error => "error",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Level> {
+        Level::ALL.into_iter().find(|l| l.name() == s)
+    }
+}
+
+/// `diagnostic(CODE) Name(T, ...)` (the code is optional)
+#[derive(Debug, Clone)]
+pub struct DiagnosticInfo {
+    /// The constructor's name (`DuplicateCase`)
+    pub name: String,
+    /// `PC0101`, if the declaration gives one
+    pub code: Option<String>,
+    /// The constructor's index in `Diagnostic`
+    pub ctor: usize,
+    pub span: Span,
+    pub code_span: Span,
+}
+
+impl DiagnosticInfo {
+    /// The name hosts and the command line use: `duplicate-case`
+    pub fn kebab(&self) -> String {
+        diagnostics::kebab_case(&self.name)
+    }
+
+    /// The field of `Levels`: `duplicate_case`
+    pub fn field(&self) -> String {
+        self.kebab().replace('-', "_")
+    }
 }
 
 // ---------------- Checker ----------------
@@ -286,6 +346,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         missing: vec![],
         tests: vec![],
         checks: vec![],
+        diagnostics: vec![],
+        diagnostic_type: None,
         expect: None,
         prefers: vec![],
         error_uses: vec![],
@@ -318,6 +380,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         lexers,
         lexer_by_config,
         tokens_vary,
+        diagnostics: e.diagnostics,
+        diagnostic_type: e.diagnostic_type,
     }
 }
 
@@ -346,6 +410,8 @@ struct Elab<'d> {
     tests: Vec<TestInfo>,
     /// `#[check(f)]` attributes: (rule, function name, attribute)
     checks: Vec<(usize, ast::Name, Span)>,
+    diagnostics: Vec<DiagnosticInfo>,
+    diagnostic_type: Option<TypeId>,
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
@@ -370,6 +436,8 @@ enum PrecKey {
 impl<'d> Elab<'d> {
     fn run(&mut self, spec: &ast::Spec) {
         self.add_builtin_types();
+        let diag_decls: Vec<&ast::DiagnosticDecl> = spec.decls.iter().filter_map(|d| if let Decl::Diagnostic(x) = d { Some(x) } else { None }).collect();
+        self.declare_diagnostic_type(&diag_decls);
         // 1. Register type names (before bodies, for mutual recursion)
         let typedefs: Vec<&ast::TypeDef> = spec
             .decls
@@ -380,12 +448,13 @@ impl<'d> Elab<'d> {
         for td in &typedefs {
             ids.push(self.declare_type(td));
         }
-        // 2. Type bodies
+        // 2. Type bodies, then the constructors of `Diagnostic`
         for (td, id) in typedefs.iter().zip(&ids) {
             if let Some(id) = id {
                 self.define_type(td, *id);
             }
         }
+        self.define_diagnostics(&diag_decls);
         // 3. extern
         for d in &spec.decls {
             if let Decl::Extern(x) = d {
@@ -540,6 +609,8 @@ impl<'d> Elab<'d> {
         }
         self.finish_inference();
         self.resolve_checks();
+        self.report_effects();
+        self.unused_diagnostics();
         // Features no `#[when]` uses (each multiplies the number of tables for nothing)
         for d in &spec.decls {
             if let Decl::Feature(f) = d {
@@ -599,6 +670,12 @@ impl<'d> Elab<'d> {
         let name = &td.name.node;
         if PRIMITIVE_TYPES.contains(&name.as_str()) || TYPE_CONSTRUCTORS.contains(&name.as_str()) || name == SYNTAX_ERROR_TYPE {
             self.diags.error(td.name.span, format!("`{}` is a built-in type name and cannot be redefined", name));
+            return None;
+        }
+        if name == DIAGNOSTIC_TYPE && self.diagnostic_type.is_some() {
+            let d = Diagnostic::error(td.name.span, format!("`{}` is a built-in type in a spec that declares diagnostics", name))
+                .note("its constructors are the `diagnostic` declarations");
+            self.diags.push(d);
             return None;
         }
         if let Some(&prev) = self.types.by_name.get(name) {
@@ -1353,7 +1430,8 @@ impl<'d> Elab<'d> {
         }
     }
 
-    /// `#[check(f)]`: `f` takes the start rule's value and returns the errors it finds.
+    /// `#[check(f)]`: the function takes the start rule's value and returns the diagnostics it
+    /// finds.
     fn resolve_checks(&mut self) {
         for (rule, f, sp) in std::mem::take(&mut self.checks) {
             let r = &self.rules[rule];
@@ -1372,17 +1450,11 @@ impl<'d> Elab<'d> {
                 continue;
             };
             let fun = &self.funs[k];
-            let want_ret = Ty::list(Ty::Named(self.syntax_error_type));
-            let ok = fun.params.len() == 1 && fun.params[0].1 == r.ty && fun.ret == want_ret;
+            let ok = fun.params.len() == 1 && fun.params[0].1 == r.ty && fun.ret == Ty::Unit;
             if !ok {
-                let msg = format!(
-                    "`{}` must take the value of `{}` and return its errors: `fn {}(x: {}) -> List<SyntaxError>`",
-                    f.node,
-                    r.name,
-                    f.node,
-                    self.types.show(&r.ty)
-                );
-                self.diags.error(f.span, msg);
+                let msg = format!("`{}` must take the value of `{}` and return `()`: `fn {}(x: {}) -> ()`", f.node, r.name, f.node, self.types.show(&r.ty));
+                let d = Diagnostic::error(f.span, msg).note("it reports what it finds with `error(...)`, `warning(...)` and `none(...)`");
+                self.diags.push(d);
                 continue;
             }
             self.rules[rule].check = Some(k);

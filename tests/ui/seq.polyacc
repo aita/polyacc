@@ -1,0 +1,19 @@
+// `e1; e2`: `e1` must be `()`; `;` binds loosest, but not into an `else` branch
+grammar Seq
+type T = | L | N(T, T)
+token "x"
+start s
+rule s = | "x" { 0 }
+fn unit(_t: T) -> () = ()
+// (if ...); 1
+fn after_if(b: bool, t: T) -> int = if b then unit(t) else unit(t); 1
+// A sequence in the `then` branch, a `let` body and a `match` arm
+fn in_then(b: bool, t: T) -> int = if b then unit(t); 1 else 2
+fn in_let(t: T) -> int = let u = unit(t) in u; 3
+fn in_arm(t: T) -> int =
+  match t with
+  | L -> unit(t); unit(t); 4
+  | N(a, _) -> in_arm(a)
+// Errors: the first part is not `()`
+fn not_unit(t: T) -> int = in_arm(t); 5
+fn else_branch(b: bool, t: T) -> int = if b then 1 else unit(t); 2

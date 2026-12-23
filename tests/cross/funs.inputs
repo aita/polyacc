@@ -36,3 +36,12 @@ tree <1 2; num 3
 mirror <13 <2 13>>; tree 13
 mirror <1 99>
 mirror 13; mirror <99 13>
+mirror <7 <2 7>>
+mirror <7 0>; tree 7; mirror 5
+tree 1; mirror <7 13>; mirror 7
+mirror 13; mirror 99
+mirror <13 7>
+ar 7 2
+ar 100 3; ar 0 0
+chs abc
+chs

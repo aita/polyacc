@@ -169,7 +169,7 @@ assert b[5] == '(BStmt (Labeled (LName "end") (Return None)))', b[5]
 assert body("x: int y; z:", std=Std.C23) == [
     '(BLabel :attrs [] :label (LName "x"))',
     '(BDecl (Declaration :attrs [] :specs [(SType Int)] :inits [{InitDeclarator :decl '
-    '{Declarator :pointers [] :direct (DName "y")} :asm_name None :attrs [] :init None}] :loc @1:17-1:24))',
+    '{Declarator :pointers [] :direct (DName "y")} :asm_name None :attrs [] :init None}] :extension false :loc @1:17-1:24))',
     '(BLabel :attrs [] :label (LName "z"))',
 ]
 # GNU statements

@@ -77,6 +77,9 @@ def emit(start: str, src: str) -> None:
         out.append("value " + m.to_sexp(r.value))
     for e in r.errors:
         out.append("error " + m.to_sexp(e))
+    for d in r.diagnostics:
+        ds = "-" if d.diagnostic is None else m.to_sexp(d.diagnostic)
+        out.append(f"report {d.level} {d.loc.start} {ds} {d.message}")
     try:
         v = getattr(m, "parse_" + start)(src, *X, **kw)
         out.append("strict ok " + m.to_sexp(v))
@@ -114,6 +117,7 @@ FEATSETUP
 	var accepted bool
 	var value any
 	var errs []*m.SyntaxError
+	var diags []m.Report
 	var sv any
 	var serr error
 	switch start {
@@ -128,6 +132,13 @@ CASES
 	}
 	for _, e := range errs {
 		out = append(out, "error "+m.ToSexp(e))
+	}
+	for _, d := range diags {
+		ds := "-"
+		if d.Diagnostic != nil {
+			ds = m.ToSexp(d.Diagnostic)
+		}
+		out = append(out, fmt.Sprintf("report %s %s %s %s", d.Level, d.Loc.Start, ds, d.Message))
 	}
 	if serr != nil {
 		out = append(out, "strict error "+serr.Error())
@@ -202,7 +213,7 @@ FEATS
 fn emit(start: &str, src: &str) {
 FEATSETUP
     let mut out: Vec<String> = Vec::new();
-    let (accepted, value, errs, strict): (bool, Option<String>, Vec<String>, String) = match start {
+    let (accepted, value, errs, diags, strict): (bool, Option<String>, Vec<String>, Vec<String>, String) = match start {
 CASES
         _ => panic!("unknown start {}", start),
     };
@@ -214,6 +225,9 @@ CASES
     }
     for e in errs {
         out.push(format!("error {}", e));
+    }
+    for d in diags {
+        out.push(d);
     }
     out.push(strict);
     let toks: Vec<String> = m::tokenize(src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
@@ -460,6 +474,8 @@ fn run_spec(spec: &Spec) {
         cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
     }
     let multi = !spec.features.is_empty();
+    // A spec with `diagnostic` declarations: its parse functions take the levels too
+    let diags = src.lines().any(|l| l.starts_with("diagnostic"));
     // Hand-written syntax error messages, if the spec has a .messages file
     let messages_path = root.join(spec.path).with_extension("messages");
     let messages = std::fs::read_to_string(&messages_path).ok();
@@ -520,12 +536,12 @@ fn run_spec(spec: &Spec) {
     std::fs::write(gdir.join(&pkg).join(&go.path), &go.contents).unwrap();
     let has_ext = !spec.go_externs.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let fxarg = format!("{}{}", xarg, if multi { ", F" } else { "" });
+    let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", nil" } else { "" });
     let mut cases_go = String::new();
     for (rule, gname) in spec.starts {
         let _ = writeln!(cases_go, "\tcase {:?}:", rule);
         let _ = writeln!(cases_go, "\t\tr := m.TryParse{}(src{})", gname, fxarg);
-        let _ = writeln!(cases_go, "\t\taccepted, value, errs = r.Accepted, r.Value, r.Errors");
+        let _ = writeln!(cases_go, "\t\taccepted, value, errs, diags = r.Accepted, r.Value, r.Errors, r.Diagnostics");
         let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{})", gname, fxarg);
     }
     let (fdecl, fsetup) = if multi {
@@ -561,7 +577,8 @@ fn run_spec(spec: &Spec) {
     std::fs::write(rdir.join(&rs.path), &rs.contents).unwrap();
     let has_ext = !spec.rs_externs.is_empty();
     let xarg = if has_ext { ", &Ext" } else { "" };
-    let fxarg = format!("{}{}", xarg, if multi { ", f" } else { "" });
+    let fxarg = format!("{}{}{}", xarg, if multi { ", f" } else { "" }, if diags { ", &m::Levels::default()" } else { "" });
+    let ds = if diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
     let mut cases_rs = String::new();
     for (rule, _) in spec.starts {
         let _ = writeln!(cases_rs, "        {:?} => {{", rule);
@@ -573,7 +590,8 @@ fn run_spec(spec: &Spec) {
         );
         let _ = writeln!(
             cases_rs,
-            "            (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), strict)"
+            "            (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), r.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect(), strict)",
+            ds
         );
         let _ = writeln!(cases_rs, "        }}");
     }
@@ -619,7 +637,8 @@ fn run_spec(spec: &Spec) {
         let camel: String = module.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
         let has_ext = !spec.c_externs.is_empty();
         let xarg = if has_ext { ", &X" } else { "" };
-        let fxarg = format!("{}{}", xarg, if multi { ", F" } else { "" });
+        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", NULL" } else { "" });
+        let ds = if diags { format!("d->diagnostic ? {}sexp_diagnostic(a, d->diagnostic) : \"-\"", lower) } else { "\"-\"".to_string() };
         let mut cases_c = String::new();
         for (rule, _) in spec.starts {
             // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
@@ -629,6 +648,14 @@ fn run_spec(spec: &Spec) {
             let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
             let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
             let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
+            let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
+            let _ = writeln!(cases_c, "            const {}Report *d = &r.diagnostics.items[i];", camel);
+            let _ = writeln!(
+                cases_c,
+                "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message);",
+                lower, ds
+            );
+            let _ = writeln!(cases_c, "        }}");
             let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
             let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
             let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, fxarg, lower, rule);
@@ -707,10 +734,10 @@ fn cross_dialects() {
         c_externs: "",
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
-            ["m.Features(level=m.Level.MIDDLE)", "m.Features{Level: m.LevelMiddle}", "m::Features { ext: false, level: m::Level::Middle }", "{.level = DIALECTS_LEVEL_MIDDLE}"],
-            ["m.Features(level=m.Level.FULL)", "m.Features{Level: m.LevelFull}", "m::Features { ext: false, level: m::Level::Full }", "{.level = DIALECTS_LEVEL_FULL}"],
+            ["m.Features(level=m.Level_.MIDDLE)", "m.Features{Level: m.Level_Middle}", "m::Features { ext: false, level: m::Level_::Middle }", "{.level = DIALECTS_LEVEL_MIDDLE}"],
+            ["m.Features(level=m.Level_.FULL)", "m.Features{Level: m.Level_Full}", "m::Features { ext: false, level: m::Level_::Full }", "{.level = DIALECTS_LEVEL_FULL}"],
             ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
-            ["m.Features(ext=True, level=m.Level.FULL)", "m.Features{Ext: true, Level: m.LevelFull}", "m::Features { ext: true, level: m::Level::Full }", "{.ext = true, .level = DIALECTS_LEVEL_FULL}"],
+            ["m.Features(ext=True, level=m.Level_.FULL)", "m.Features{Ext: true, Level: m.Level_Full}", "m::Features { ext: true, level: m::Level_::Full }", "{.ext = true, .level = DIALECTS_LEVEL_FULL}"],
         ],
     });
 }
@@ -950,8 +977,8 @@ fn cross_lexdialects() {
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
             ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
-            ["m.Features(level=m.Level.FULL)", "m.Features{Level: m.LevelFull}", "m::Features { ext: false, level: m::Level::Full }", "{.level = LEXDIALECTS_LEVEL_FULL}"],
-            ["m.Features(ext=True, level=m.Level.FULL)", "m.Features{Ext: true, Level: m.LevelFull}", "m::Features { ext: true, level: m::Level::Full }", "{.ext = true, .level = LEXDIALECTS_LEVEL_FULL}"],
+            ["m.Features(level=m.Level_.FULL)", "m.Features{Level: m.Level_Full}", "m::Features { ext: false, level: m::Level_::Full }", "{.level = LEXDIALECTS_LEVEL_FULL}"],
+            ["m.Features(ext=True, level=m.Level_.FULL)", "m.Features{Ext: true, Level: m.Level_Full}", "m::Features { ext: true, level: m::Level_::Full }", "{.ext = true, .level = LEXDIALECTS_LEVEL_FULL}"],
         ],
     });
 }
@@ -1196,4 +1223,217 @@ fn c_calc_api() {
     assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "C API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// `check_<rule>` (`Check<Rule>`, `<prefix>check_<rule>`, ...): a start rule's `#[check]` function
+/// on a value, with the declared levels and with others (`Levels`, set by code and by name), the
+/// table of the diagnostics, and a strict parse with those levels, in every language
+/// (tests/cross/funs.polyacc).
+#[test]
+fn check_api() {
+    if !available() {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-api-{}-funs", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = "tests/cross/funs.polyacc";
+    let src = std::fs::read_to_string(root.join(path)).unwrap();
+    let input = "mirror <13 7>; mirror <0 2>";
+    // Lines: level, position, code, name, message. Then with FN01 a warning, lucky dropped and zero
+    // an error, which fails the strict parse.
+    let expected = "\
+warning 1:12 - lucky lucky leaf 7
+error 1:9 FN01 unlucky unlucky leaf
+warning 1:1 - - tree at an odd position
+warning 1:9 FN01 unlucky unlucky leaf
+warning 1:1 - - tree at an odd position
+error 1:24 FN02 zero zero leaf
+strict 1:24: zero leaf
+";
+    let run = |cmd: &mut Command, what: &str| -> String {
+        let r = cmd.output().unwrap();
+        assert!(r.status.success(), "{} failed:\n{}{}", what, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        String::from_utf8(r.stdout).unwrap()
+    };
+
+    let py = polyacc::compile_python(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&py.path), &py.contents).unwrap();
+    let driver = format!(
+        r#"import funs as m
+INPUT = {:?}
+def show(rs):
+    for r in rs:
+        code = name = "-"
+        if r.diagnostic is not None:
+            info = m.diagnostic_info(r.diagnostic)
+            code, name = info.code or "-", info.name
+        print(r.level, r.loc.start, code, name, r.message)
+v = m.try_parse_prog(INPUT).value
+show(m.check_prog(v))
+lv = m.Levels()
+assert lv.set("FN01", m.Level.WARNING) and lv.set("lucky", m.Level.NONE) and lv.set("zero", m.Level.ERROR)
+assert not lv.set("FN09", m.Level.NONE) and len(m.DIAGNOSTICS) == 3
+show(m.check_prog(v, levels=lv))
+try:
+    m.parse_prog(INPUT, levels=lv)
+except m.ParseError as e:
+    print("strict", e)
+"#,
+        input
+    );
+    std::fs::write(dir.join("api.py"), driver).unwrap();
+    assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python");
+
+    let go = polyacc::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::create_dir_all(dir.join("go/funs")).unwrap();
+    std::fs::write(dir.join("go/go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
+    std::fs::write(dir.join("go/funs").join(&go.path), &go.contents).unwrap();
+    let driver = format!(
+        r#"package main
+
+import (
+	"fmt"
+
+	m "gotest/funs"
+)
+
+func show(rs []m.Report) {{
+	for _, r := range rs {{
+		code, name := "-", "-"
+		if d, ok := r.Diagnostic.(m.Diagnostic); ok {{
+			info := m.DiagnosticInfoOf(d)
+			name = info.Name
+			if info.Code != "" {{
+				code = info.Code
+			}}
+		}}
+		fmt.Println(r.Level, r.Loc.Start, code, name, r.Message)
+	}}
+}}
+
+func main() {{
+	input := {:?}
+	v := m.TryParseProg(input, nil).Value
+	show(m.CheckProg(v, nil))
+	lv := &m.Levels{{}}
+	if !lv.Set("FN01", m.LevelWarning) || !lv.Set("lucky", m.LevelNone) || !lv.Set("zero", m.LevelError) || lv.Set("FN09", m.LevelNone) || len(m.Diagnostics) != 3 {{
+		panic("Levels.Set")
+	}}
+	show(m.CheckProg(v, lv))
+	if _, err := m.ParseProg(input, lv); err != nil {{
+		fmt.Println("strict", err)
+	}}
+}}
+"#,
+        input
+    );
+    std::fs::write(dir.join("go/main.go"), driver).unwrap();
+    assert_eq!(run(Command::new("go").args(["run", "."]).current_dir(dir.join("go")), "go"), expected, "Go");
+
+    let rs = polyacc::compile_rust(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
+    let driver = format!(
+        r#"mod funs;
+fn show(rs: &[funs::Report<funs::Diagnostic>]) {{
+    for r in rs {{
+        let (code, name) = match &r.diagnostic {{
+            Some(d) => (if d.code().is_empty() {{ "-" }} else {{ d.code() }}, d.name()),
+            None => ("-", "-"),
+        }};
+        println!("{{}} {{}} {{}} {{}} {{}}", r.level, r.loc.start, code, name, r.message);
+    }}
+}}
+fn main() {{
+    let input = {:?};
+    let v = funs::try_parse_prog(input, &funs::Levels::default()).value.unwrap();
+    show(&funs::check_prog(&v, &funs::Levels::default()));
+    let mut lv = funs::Levels::default();
+    assert!(lv.set("FN01", funs::Level::Warning) && lv.set("lucky", funs::Level::None) && lv.set("zero", funs::Level::Error));
+    assert!(!lv.set("FN09", funs::Level::None) && funs::DIAGNOSTICS.len() == 3);
+    show(&funs::check_prog(&v, &lv));
+    if let Err(e) = funs::parse_prog(input, &lv) {{
+        println!("strict {{}}", e);
+    }}
+}}
+"#,
+        input
+    );
+    std::fs::write(dir.join("main.rs"), driver).unwrap();
+    run(Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "main.rs", "-o", "rs_api"]).current_dir(&dir), "rustc");
+    assert_eq!(run(&mut Command::new(dir.join("rs_api")), "rust"), expected, "Rust");
+
+    if has("gcc", "--version") {
+        let files = polyacc::compile_c(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        for f in &files {
+            std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+        }
+        let driver = format!(
+            r#"#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "funs.h"
+
+static void show(FunsReports rs) {{
+    for (size_t i = 0; i < rs.len; i++) {{
+        const FunsReport *r = &rs.items[i];
+        const char *code = "-", *name = "-";
+        if (r->diagnostic) {{
+            const FunsDiagnosticInfo *info = funs_diagnostic_info(r->diagnostic);
+            name = info->name;
+            if (*info->code) code = info->code;
+        }}
+        printf("%s %d:%d %s %s %s\n", funs_level_name(r->level), (int)r->loc.start.line, (int)r->loc.start.col, code, name, r->message);
+    }}
+}}
+
+int main(void) {{
+    FunsArena *a = funs_arena_new();
+    const char *src = {:?};
+    FunsProgResult r = funs_try_parse_prog(a, src, strlen(src), NULL);
+    show(funs_check_prog(a, r.value, NULL));
+    FunsLevels lv = {{0}};
+    if (!funs_levels_set(&lv, "FN01", FUNS_LEVEL_WARNING) || !funs_levels_set(&lv, "lucky", FUNS_LEVEL_NONE) || !funs_levels_set(&lv, "zero", FUNS_LEVEL_ERROR) || funs_levels_set(&lv, "FN09", FUNS_LEVEL_NONE)) abort();
+    if (sizeof funs_diagnostics / sizeof funs_diagnostics[0] != 3) abort();
+    show(funs_check_prog(a, r.value, &lv));
+    FunsProgResult s;
+    FunsSyntaxError *e = NULL;
+    if (!funs_parse_prog(a, src, strlen(src), &lv, &s.value, &e)) printf("strict %s\n", funs_error_string(a, e));
+    funs_arena_free(a);
+    return 0;
+}}
+"#,
+            input
+        );
+        std::fs::write(dir.join("main.c"), driver).unwrap();
+        run(Command::new("gcc").args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", "funs.c", "-o", "c_api"]).current_dir(&dir), "gcc");
+        assert_eq!(run(&mut Command::new(dir.join("c_api")), "c"), expected, "C");
+    }
+    // The interpreter, as `polyacc run` uses it
+    {
+        use polyacc::interp::{Interp, Level};
+        let out = polyacc::check(path, &src);
+        let (g, v) = out.grammar.unwrap();
+        let it = Interp::new(out.checked.unwrap(), g, v);
+        let show = |rs: &[polyacc::interp::Report], out: &mut String| {
+            for r in rs {
+                let code = it.code(r).unwrap_or("-");
+                let _ = writeln!(out, "{} {} {}", r.level, r.loc.start, code);
+            }
+        };
+        let v = it.try_parse(0, "prog", input).unwrap().value.unwrap();
+        let mut got = String::new();
+        show(&it.check("prog", &v), &mut got);
+        it.set_level("FN01", Level::Warning).unwrap();
+        it.set_level("lucky", Level::None).unwrap();
+        it.set_level("zero", Level::Error).unwrap();
+        assert!(it.set_level("FN09", Level::None).is_err());
+        show(&it.check("prog", &v), &mut got);
+        let want: String = expected.lines().filter(|l| !l.starts_with("strict")).map(|l| l.split(' ').take(3).collect::<Vec<_>>().join(" ") + "\n").collect();
+        assert_eq!(got, want, "interpreter");
+        let e = it.parse(0, "prog", input).unwrap().unwrap_err();
+        assert_eq!(format!("strict {}: {}\n", e.loc.start, e.message), expected.lines().last().unwrap().to_string() + "\n");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -139,6 +139,11 @@ struct Names {
     /// `CalcFeatures`; for each enumerated feature its enum type and constants
     features: String,
     feature_enum: Vec<(String, Vec<String>)>,
+    /// `CalcLevels`, `calc_diagnostics` and `calc_diagnostic_info`, when the spec declares
+    /// diagnostics
+    levels: String,
+    diag_table: String,
+    diag_info: String,
     taken: HashSet<String>,
 }
 
@@ -179,6 +184,9 @@ impl Names {
             kinds: vec![],
             features: String::new(),
             feature_enum: vec![],
+            levels: String::new(),
+            diag_table: String::new(),
+            diag_info: String::new(),
             taken: HashSet::new(),
         };
         n.taken = runtime_names(&n);
@@ -246,6 +254,11 @@ impl Names {
                 let vs = f.values.iter().map(|v| n.claim(format!("{}_{}", up, c_ident(v).to_ascii_uppercase()))).collect();
                 n.feature_enum.push((t, vs));
             }
+        }
+        if !c.diagnostics.is_empty() {
+            n.levels = n.claim(format!("{}Levels", n.camel));
+            n.diag_table = n.claim(format!("{}diagnostics", n.lower));
+            n.diag_info = n.claim(format!("{}diagnostic_info", n.lower));
         }
         n
     }
@@ -547,6 +560,7 @@ impl<'a> Emitter<'a> {
         self.types(&comps);
         self.externs();
         self.features();
+        self.levels();
         self.h.push_str(&subst(RUNTIME_API_H, n));
         self.hl("");
 
@@ -801,6 +815,79 @@ impl<'a> Emitter<'a> {
     }
 
     /// `<Prefix>Features`, the settings of the spec's `feature` declarations, passed to the parse functions
+    /// The table of the spec's `diagnostic` declarations, `<prefix>diagnostic_info`, which looks a
+    /// value up in it, and `<P>Levels`, the levels the parse functions report diagnostics at
+    /// instead of those the check function gives
+    fn levels(&mut self) {
+        let c = self.c;
+        let n = self.n;
+        let Some(dt) = c.diagnostic_type else { return };
+        let cm = n.camel.clone();
+        let dn = n.ty[dt.0 as usize].clone();
+        let count = c.diagnostics.len();
+        self.hl("/* The spec's `diagnostic` declarations, in order (a diagnostic's index is its tag). */");
+        self.hl(format!("extern const {}DiagnosticInfo {}[{}];", cm, n.diag_table, count));
+        self.hl("/* The declaration of a diagnostic: its code and name. */");
+        self.hl(format!("const {}DiagnosticInfo *{}(const {} *d);", cm, n.diag_info, dn));
+        self.hl("");
+        self.hl("/* The level each diagnostic is reported at. LEVEL_DEFAULT (zero) keeps the level the check");
+        self.hl(" * function reports it at; LEVEL_NONE drops it. */");
+        self.hl("typedef struct {");
+        for d in &c.diagnostics {
+            self.hl(format!("    {}Level {};", cm, c_field(&d.field())));
+        }
+        self.hl(format!("}} {};", n.levels));
+        self.hl("");
+        self.hl("/* Set the level of the diagnostic with this name or code (`duplicate-case`, `PC0703`); false if");
+        self.hl(" * there is none. */");
+        let set = format!("bool {}levels_set({} *levels, const char *name_or_code, {}Level level)", n.lower, n.levels, cm);
+        self.hl(format!("{};", set));
+        self.hl("");
+    }
+
+    /// The definitions of `levels`' declarations (in the .c file, after the runtime)
+    fn levels_impl(&mut self) {
+        let c = self.c;
+        let n = self.n;
+        let Some(dt) = c.diagnostic_type else { return };
+        let cm = n.camel.clone();
+        let dn = n.ty[dt.0 as usize].clone();
+        let count = c.diagnostics.len();
+        let set = format!("bool {}levels_set({} *levels, const char *name_or_code, {}Level level)", n.lower, n.levels, cm);
+        self.line(format!("const {}DiagnosticInfo {}[{}] = {{", cm, n.diag_table, count));
+        for d in &c.diagnostics {
+            self.line(format!("    {{{}, {}}},", c_str(d.code.as_deref().unwrap_or("")), c_str(&d.kebab())));
+        }
+        self.line("};");
+        self.line("");
+        self.line(format!("const {}DiagnosticInfo *{}(const {} *d) {{", cm, n.diag_info, dn));
+        self.line(format!("    return &{}[d->tag];", n.diag_table));
+        self.line("}");
+        self.line("");
+        self.line(format!("{} {{", set));
+        for d in &c.diagnostics {
+            let mut conds = vec![format!("strcmp(name_or_code, {}) == 0", c_str(&d.kebab()))];
+            conds.extend(d.code.iter().map(|x| format!("strcmp(name_or_code, {}) == 0", c_str(x))));
+            self.line(format!("    if ({}) {{", conds.join(" || ")));
+            self.line(format!("        levels->{} = level;", c_field(&d.field())));
+            self.line("        return true;");
+            self.line("    }");
+        }
+        self.line("    return false;");
+        self.line("}");
+        self.line("");
+        self.line(format!("static {}Level ty_level_of(const void *levels, const void *d) {{", cm));
+        self.line(format!("    const {} *l = levels;", n.levels));
+        self.line(format!("    switch (((const {} *)d)->tag) {{", dn));
+        for d in &c.diagnostics {
+            self.line(format!("    case {}: return l->{};", n.ctor_const[&(dt, d.ctor)], c_field(&d.field())));
+        }
+        self.line("    }");
+        self.line(format!("    return {}LEVEL_DEFAULT;", n.upper));
+        self.line("}");
+        self.line("");
+    }
+
     fn features(&mut self) {
         let c = self.c;
         let n = self.n;
@@ -1020,6 +1107,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn actions_and_tables(&mut self) {
+        self.levels_impl();
         self.funs();
         let mut fns = Vec::new();
         for p in 0..self.g.prods.len() {
@@ -1534,6 +1622,14 @@ impl<'a> Emitter<'a> {
         let fparam = if multi { format!(", {} features", n.features) } else { String::new() };
         let fpass = if multi { ", features" } else { "" };
         let ext_arg = if has_ext { "x" } else { "NULL" };
+        // The parse functions also take the levels of the diagnostics, after the features
+        let (pparam, ppass) = if n.levels.is_empty() {
+            (fparam.clone(), fpass.to_string())
+        } else {
+            (format!("{}, const {} *levels", fparam, n.levels), format!("{}, levels", fpass))
+        };
+        let level_of = if n.levels.is_empty() { "NULL" } else { "levels ? ty_level_of : NULL" };
+        let levels_arg = if n.levels.is_empty() { "NULL" } else { "levels" };
         self.hl("/* ---------------- Parser API ---------------- */");
         self.hl("");
         let lex = if c.tokens_vary { "ty_lexer_for(features)" } else { "&ty_lexer" };
@@ -1569,35 +1665,37 @@ impl<'a> Emitter<'a> {
             let f_try_t = claim(format!("{}try_parse_{}_tokens", lo, snake));
             let f_start = claim(format!("{}start_{}", lo, snake));
             let f_sexp = claim(format!("{}sexp_start_{}", lo, snake));
+            let f_check = r.check.map(|_| claim(format!("{}check_{}", lo, snake)));
             let out_p = decl(&ptr(&rt), "out");
             self.hl(format!("/* Result of {} (with error recovery). value is meaningful only if accepted. */", f_try));
             self.hl("typedef struct {");
             self.hl(format!("    {};", decl(&rt, "value")));
             self.hl(format!("    {}Errors errors;", cm));
             self.hl("    bool accepted;");
+            self.hl(format!("    {}Reports diagnostics; /* what the `#[check]` function reported (empty without one) */", cm));
             self.hl(format!("}} {};", res));
             self.hl("");
             if !c.lexers.is_empty() {
                 self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
                 let sig = format!(
                     "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
-                    f_parse, cm, ext_param, fparam, out_p, cm
+                    f_parse, cm, ext_param, pparam, out_p, cm
                 );
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{}, out, err);", f_parse_t, lex, ext_arg, if has_ext { ", x" } else { "" }, fpass));
+                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{}, out, err);", f_parse_t, lex, ext_arg, if has_ext { ", x" } else { "" }, ppass));
                 self.line("}");
                 self.line("");
                 self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
-                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, fparam);
+                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, pparam);
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{});", f_try_t, lex, ext_arg, if has_ext { ", x" } else { "" }, fpass));
+                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{});", f_try_t, lex, ext_arg, if has_ext { ", x" } else { "" }, ppass));
                 self.line("}");
                 self.line("");
             }
             self.hl("/* Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
-            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, fparam, out_p, cm);
+            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, pparam, out_p, cm);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
             self.line(format!("    {}SyntaxError *e = NULL;", cm));
@@ -1606,14 +1704,19 @@ impl<'a> Emitter<'a> {
             self.line("        if (err) *err = e;");
             self.line("        return false;");
             self.line("    }");
+            // `#[check(f)]`: its reports, in the block `run_check` opens (`rs`)
+            let run_check = |f: usize, v: &str, lv: &str| {
+                format!(
+                    "TyReporter rep = {{{}, {}, NULL, 0, 0}};\n        TyCtx cx = {{a, {}, NULL, ty_no_loc, &rep}};\n        char u;\n        {}Reports rs = ty_reports_done(&cx, ty_fn_{}(&cx, ty_no_loc, {}, &u));",
+                    level_of, lv, ext_arg, cm, c.funs[f].name, v
+                )
+            };
             if let Some(f) = r.check {
-                // `#[check(f)]`: the first error it finds fails the parse
-                self.line(format!("    {{
-        TyCtx cx = {{a, {}, NULL, ty_no_loc}};
-        {}Errors es;", ext_arg, cm));
-                self.line(format!("        if (!ty_fn_{}(&cx, ty_no_loc, *({})v, (void *)&es)) es = ty_check_failed(&cx);", c.funs[f].name, ptr(&rt)));
-                self.line("        if (es.len) {");
-                self.line("            if (err) *err = es.items[0];");
+                // The first error-level report fails the parse
+                self.line(format!("    {{\n        {}", run_check(f, &format!("*({})v", ptr(&rt)), levels_arg)));
+                self.line(format!("        {}SyntaxError *ce = ty_first_error(a, rs);", cm));
+                self.line("        if (ce) {");
+                self.line("            if (err) *err = ce;");
                 self.line("            return false;");
                 self.line("        }");
                 self.line("    }");
@@ -1623,7 +1726,7 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
             self.hl("/* Parse a token sequence with error recovery. ERROR tokens are reported as errors. */");
-            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, fparam);
+            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, pparam);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
             self.line(format!("    {} r;", res));
@@ -1631,17 +1734,27 @@ impl<'a> Emitter<'a> {
             self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    if (r.accepted) r.value = *({})v;", ptr(&rt)));
             if let Some(f) = r.check {
-                // `#[check(f)]`: its errors follow the parse's
                 self.line("    if (r.accepted) {");
-                self.line(format!("        TyCtx cx = {{a, {}, NULL, ty_no_loc}};", ext_arg));
-                self.line(format!("        {}Errors es;", cm));
-                self.line(format!("        if (!ty_fn_{}(&cx, ty_no_loc, r.value, (void *)&es)) es = ty_check_failed(&cx);", c.funs[f].name));
-                self.line("        r.errors = ty_errs_concat(a, r.errors, es);");
+                self.line(format!("        {}", run_check(f, "r.value", levels_arg)));
+                self.line("        r.diagnostics = rs;");
                 self.line("    }");
             }
             self.line("    return r;");
             self.line("}");
             self.line("");
+            // `<prefix>check_<rule>`: the check function on a value of the rule
+            if let (Some(name), Some(f)) = (f_check, r.check) {
+                self.hl(format!("/* What `#[check]` reports on a value of `{}`, in the order it reports it (allocated in a). An", r.name));
+                self.hl(" * error raised in the check function (`fail`) is the last report, an error. */");
+                let lp = if n.levels.is_empty() { String::new() } else { format!(", const {} *levels", n.levels) };
+                let sig = format!("{}Reports {}({}Arena *a, {}{}{})", cm, name, cm, decl(&rt, "value"), ext_param, lp);
+                self.hl(format!("{};", sig));
+                self.line(format!("{} {{", sig));
+                self.line(format!("    {}", run_check(f, "value", levels_arg).replace("\n        ", "\n    ")));
+                self.line("    return rs;");
+                self.line("}");
+                self.line("");
+            }
             if !c.glr {
                 self.hl(format!("/* Entry point of the checkpoint API. On ACCEPTED, value points to a {}. */", rt.trim_end()));
                 let sig = format!("{}Checkpoint {}({}Arena *a{}{})", cm, f_start, cm, ext_param, fparam);
@@ -1888,6 +2001,36 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => self.declare("c", &e.ty, &format!("(int64_t){}.len", paren(&a[0]))),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("{}->loc", paren(&a[0])),
+                    Callee::Builtin(Builtin::IntAdd) => format!("(int64_t)((uint64_t)({}) + (uint64_t)({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntSub) => format!("(int64_t)((uint64_t)({}) - (uint64_t)({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntMul) => format!("(int64_t)((uint64_t)({}) * (uint64_t)({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntDiv) => format!("ty_int_div({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntRem) => format!("ty_int_rem({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLt) => format!("(({}) < ({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntLe) => format!("(({}) <= ({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntAnd) => format!("(({}) & ({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntOr) => format!("(({}) | ({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntXor) => format!("(({}) ^ ({}))", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShl) => format!("ty_int_shl({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::IntShr) => format!("ty_int_shr({}, {})", a[0], a[1]),
+                    Callee::Builtin(Builtin::Chars) => self.declare("c", &e.ty, &format!("ty_chars(cx->arena, {})", a[0])),
+                    Callee::Builtin(Builtin::CharCode) => format!("ty_char_code({})", a[0]),
+                    Callee::Builtin(Builtin::CharOf) => self.declare("c", &e.ty, &format!("ty_char_of(cx->arena, {})", a[0])),
+                    Callee::Builtin(Builtin::At) => {
+                        // A copy of the node with the location replaced
+                        let Ty::Named(id) = &args[1].ty else { unreachable!("`at` takes a variant") };
+                        let tn = &n.ty[id.0 as usize];
+                        let v = self.declare("c", &e.ty, &format!("{}arena_alloc(cx->arena, sizeof(struct {}))", n.lower, tn));
+                        self.emit(format!("*{} = *{};", v, paren(&a[1])));
+                        self.emit(format!("{}->loc = {};", v, a[0]));
+                        v
+                    }
+                    Callee::Report(l) => {
+                        let lv = format!("{}LEVEL_{}", n.upper, l.name().to_ascii_uppercase());
+                        // An option of a diagnostic is a pointer (NULL: none)
+                        let d = if c.diagnostic_type.is_some() { a[0].clone() } else { "NULL".into() };
+                        self.declare("c", &e.ty, &format!("ty_report(cx, {}, {}, {}, {})", lv, d, a[1], a[2]))
+                    }
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);
                         let args: String = a.iter().map(|x| format!(", {}", x)).collect();
@@ -1910,6 +2053,10 @@ impl<'a> FnGen<'a> {
             TExprKind::Let(p, e1, e2) => {
                 let v = self.expr(e1, cx);
                 let v = if is_simple(&v) { v } else { self.declare("t", &e1.ty, &v) };
+                if matches!(p, TPat::Wild) {
+                    // `e1; e2` (or `let _ = e1 in e2`): e1's value is not used
+                    self.emit(format!("(void){};", v));
+                }
                 let depth = self.scope.len();
                 let mut conds = Vec::new();
                 let mut binds = Vec::new();
@@ -2018,7 +2165,7 @@ impl<'a> FnGen<'a> {
                 let v = self.expr(a, cx);
                 format!("(!{})", v)
             }
-            TExprKind::Error(msg) => {
+            TExprKind::Fail(msg) => {
                 let m = self.expr(msg, cx);
                 let v = self.declare_zero("c", &e.ty);
                 self.emit(format!("(void){};", v));

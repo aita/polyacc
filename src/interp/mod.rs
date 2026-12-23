@@ -22,7 +22,19 @@ use crate::elab::types::{Builtin, Payload, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, TestExpectInfo};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants};
 
-pub use rt::{ActionError, Checkpoint, Loc, Pos, SyntaxError, Token, Value, NO_LOC};
+pub use rt::{ActionError, Checkpoint, Level, Loc, Pos, SyntaxError, Token, Value, NO_LOC};
+
+/// A diagnostic of a `#[check]` function and the level it is reported at
+pub type Report = rt::Report<Val>;
+
+/// The runtime's level of a declared one
+fn rt_level(l: crate::elab::Level) -> Level {
+    match l {
+        crate::elab::Level::None => Level::None,
+        crate::elab::Level::Warning => Level::Warning,
+        crate::elab::Level::Error => Level::Error,
+    }
+}
 
 /// A value computed by an action.
 #[derive(Clone, Debug)]
@@ -84,6 +96,12 @@ struct Model {
     error_fields: Vec<String>,
     /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
     log: RefCell<Option<Vec<String>>>,
+    /// The level each diagnostic (by constructor of `Diagnostic`) is overridden to (`-W`)
+    levels: RefCell<Vec<Option<Level>>>,
+    /// Warning-level reports are made errors (`--werror`)
+    werror: std::cell::Cell<bool>,
+    /// The reports of the check function running
+    reports: RefCell<Vec<Report>>,
 }
 
 /// What an action sees: its slots, their locations and `$loc`.
@@ -125,23 +143,6 @@ impl Model {
         Val::Record { ty: self.c.syntax_error_type, fields: Rc::from(fields) }
     }
 
-    /// A `SyntaxError` record as the runtime's error.
-    fn syntax_error(&self, v: &Val) -> SyntaxError {
-        let Val::Record { fields, .. } = v else { unreachable!() };
-        let mut e = SyntaxError { loc: NO_LOC, message: String::new(), expected: Rc::from(vec![]), found: String::new() };
-        for (name, f) in self.error_fields.iter().zip(fields.iter()) {
-            match (name.as_str(), f) {
-                ("loc", Val::Loc(l)) => e.loc = *l,
-                ("message", Val::Str(m)) => e.message = m.to_string(),
-                ("expected", Val::List(xs)) => {
-                    e.expected = xs.iter().map(|x| if let Val::Str(s) = x { s.to_string() } else { String::new() }).collect()
-                }
-                ("found", Val::Str(m)) => e.found = m.to_string(),
-                _ => {}
-            }
-        }
-        e
-    }
 
     fn production(&self, p: usize, v: &[Value], l: &[Loc], loc: Loc) -> Res<Val> {
         Ok(match &self.g.prods[p].action {
@@ -284,7 +285,7 @@ impl Model {
                 Val::Bool(b) => Val::Bool(!b),
                 _ => unreachable!(),
             },
-            TExprKind::Error(msg) => {
+            TExprKind::Fail(msg) => {
                 let Val::Str(m) = self.eval(msg, cx, env)? else { unreachable!() };
                 return Err(rt::error(&m, cx.loc));
             }
@@ -303,6 +304,25 @@ impl Model {
             _ => unreachable!(),
         };
         Ok(match callee {
+            Callee::Report(level) => {
+                let diagnostic = match &a[0] {
+                    Val::Option(Some(d)) => Some((**d).clone()),
+                    _ => None,
+                };
+                let over = match &diagnostic {
+                    Some(Val::Ctor { ctor, .. }) => self.levels.borrow()[*ctor],
+                    _ => None,
+                };
+                let mut level = over.unwrap_or(rt_level(level));
+                if level == Level::Warning && self.werror.get() {
+                    level = Level::Error;
+                }
+                if level != Level::None {
+                    let Val::Loc(loc) = a[2] else { unreachable!() };
+                    self.reports.borrow_mut().push(Report { level, diagnostic, message: s(&a[1]).to_string(), loc });
+                }
+                Val::Unit
+            }
             Callee::Builtin(Builtin::IntOfString) => Val::Int(rt::int_of_string(&s(&a[0]), loc)?),
             Callee::Builtin(Builtin::FloatOfString) => Val::Float(rt::float_of_string(&s(&a[0]), loc)?),
             Callee::Builtin(Builtin::StringOfInt) => match a[0] {
@@ -315,6 +335,35 @@ impl Model {
             Callee::Builtin(Builtin::LocOf) => match &a[0] {
                 Val::Ctor { loc, .. } => Val::Loc(*loc),
                 _ => unreachable!("loc_of of a non-variant value"),
+            },
+            Callee::Builtin(Builtin::At) => match (&a[0], &a[1]) {
+                (Val::Loc(l), Val::Ctor { ty, ctor, args, .. }) => Val::Ctor { ty: *ty, ctor: *ctor, args: args.clone(), loc: *l },
+                _ => unreachable!("at of a non-variant value"),
+            },
+            Callee::Builtin(b @ (Builtin::IntLt | Builtin::IntLe)) => match (&a[0], &a[1]) {
+                (Val::Int(x), Val::Int(y)) => Val::Bool(if b == Builtin::IntLt { x < y } else { x <= y }),
+                _ => unreachable!(),
+            },
+            Callee::Builtin(
+                b @ (Builtin::IntAdd
+                | Builtin::IntSub
+                | Builtin::IntMul
+                | Builtin::IntDiv
+                | Builtin::IntRem
+                | Builtin::IntAnd
+                | Builtin::IntOr
+                | Builtin::IntXor
+                | Builtin::IntShl
+                | Builtin::IntShr),
+            ) => match (&a[0], &a[1]) {
+                (Val::Int(x), Val::Int(y)) => Val::Int(int_op(b, *x, *y)),
+                _ => unreachable!(),
+            },
+            Callee::Builtin(Builtin::Chars) => Val::List(s(&a[0]).chars().map(|c| Val::str(c.encode_utf8(&mut [0; 4]))).collect()),
+            Callee::Builtin(Builtin::CharCode) => Val::Int(s(&a[0]).chars().next().map_or(-1, |c| c as i64)),
+            Callee::Builtin(Builtin::CharOf) => match a[0] {
+                Val::Int(n) => Val::str(&u32::try_from(n).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}').to_string()),
+                _ => unreachable!(),
             },
             Callee::Builtin(Builtin::Trace) => {
                 let mut s = String::new();
@@ -531,11 +580,32 @@ fn matches(p: &TPat, v: &Val, env: &mut Vec<(String, Val)>) -> bool {
     }
 }
 
+/// The integer built-ins (`int_add`, ...) on 64-bit two's complement values: they wrap around,
+/// division truncates toward zero and gives 0 for a zero divisor, and shifts by a count outside
+/// 0..=63 give 0. The generated parsers do the same.
+pub fn int_op(b: Builtin, x: i64, y: i64) -> i64 {
+    match b {
+        Builtin::IntAdd => x.wrapping_add(y),
+        Builtin::IntSub => x.wrapping_sub(y),
+        Builtin::IntMul => x.wrapping_mul(y),
+        Builtin::IntDiv => if y == 0 { 0 } else { x.wrapping_div(y) },
+        Builtin::IntRem => if y == 0 { 0 } else { x.wrapping_rem(y) },
+        Builtin::IntAnd => x & y,
+        Builtin::IntOr => x | y,
+        Builtin::IntXor => x ^ y,
+        Builtin::IntShl => if (0..64).contains(&y) { x.wrapping_shl(y as u32) } else { 0 },
+        Builtin::IntShr => if (0..64).contains(&y) { x >> y } else { 0 },
+        _ => unreachable!(),
+    }
+}
+
 /// The result of a parse with error recovery
 pub struct Outcome {
     pub value: Option<Val>,
     pub errors: Vec<SyntaxError>,
     pub accepted: bool,
+    /// What the start rule's `#[check]` function reports, in the order it reports it
+    pub diagnostics: Vec<Report>,
 }
 
 /// The configuration number of feature settings `name` / `name=value`; unset features take
@@ -588,7 +658,20 @@ impl Interp {
     pub fn new(c: Checked, g: Grammar, v: Variants) -> Interp {
         let error_fields = c.types.record_fields(c.syntax_error_type).unwrap_or(&[]).iter().map(|f| f.name.clone()).collect();
         let starts = g.starts.iter().enumerate().map(|(k, &(rule, _))| (c.rules[rule].name.clone(), v.tables[0].1.start_states[k])).collect();
-        let m = Rc::new(Model { c, g, externs: RefCell::new(HashMap::new()), error_fields, log: RefCell::new(None) });
+        let n_diags = c.diagnostic_type.map_or(0, |d| match &c.types.get(d).kind {
+            TypeKind::Variant(cs) => cs.len(),
+            _ => 0,
+        });
+        let m = Rc::new(Model {
+            c,
+            g,
+            externs: RefCell::new(HashMap::new()),
+            error_fields,
+            log: RefCell::new(None),
+            levels: RefCell::new(vec![None; n_diags]),
+            werror: std::cell::Cell::new(false),
+            reports: RefCell::new(vec![]),
+        });
         let actions = (0..m.g.prods.len())
             .map(|p| {
                 let m = m.clone();
@@ -652,31 +735,71 @@ impl Interp {
         Ok(rt::tokenize(self.lexers[self.lex_by_config.get(config).copied().unwrap_or(0)], text))
     }
 
-    /// Parse, stopping at the first error.
-    pub fn parse(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
+    /// Parse, stopping at the first error, without the `#[check]` function.
+    pub fn parse_unchecked(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
-        let v = match rt::run(t, self.m.c.glr, state, toks) {
-            Ok(v) => self.m.val(&v),
+        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.m.val(&v)))
+    }
+
+    /// Parse, stopping at the first error or error-level report of the `#[check]` function
+    /// (an error with the report's message).
+    pub fn parse(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
+        let v = match self.parse_unchecked(config, start, text)? {
+            Ok(v) => v,
             Err(e) => return Ok(Err(e)),
         };
-        // `#[check(f)]`: the first error it finds fails the parse
-        Ok(match self.check(start, &v).into_iter().next() {
-            Some(e) => Err(e),
+        Ok(match self.check(start, &v).into_iter().find(|r| r.level == Level::Error) {
+            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: Rc::from(vec![]), found: String::new() }),
             None => Ok(v),
         })
     }
 
-    /// The errors the start rule's `#[check]` function finds in its value.
-    fn check(&self, start: &str, v: &Val) -> Vec<SyntaxError> {
+    /// A report as the cross tests print it: `error 1:2 (DuplicateCase 3) message`, `-` for no
+    /// diagnostic.
+    pub fn report_line(&self, r: &Report) -> String {
+        let d = r.diagnostic.as_ref().map_or("-".to_string(), |d| self.to_sexp(d));
+        format!("{} {} {} {}", r.level, r.loc.start, d, r.message)
+    }
+
+    /// The code of a report's diagnostic, if it has one and its declaration gives one.
+    pub fn code<'a>(&'a self, r: &Report) -> Option<&'a str> {
+        let Some(Val::Ctor { ctor, .. }) = &r.diagnostic else { return None };
+        self.m.c.diagnostics.iter().find(|x| x.ctor == *ctor)?.code.as_deref()
+    }
+
+    /// Override the level of the diagnostic with this name or code (`duplicate-case`, `PC0703`).
+    pub fn set_level(&self, name_or_code: &str, level: Level) -> Result<(), String> {
+        let ds = &self.m.c.diagnostics;
+        let Some(d) = ds.iter().find(|d| d.code.as_deref() == Some(name_or_code) || d.kebab() == name_or_code) else {
+            return Err(if ds.is_empty() {
+                "the spec declares no diagnostics".to_string()
+            } else {
+                format!("unknown diagnostic `{}` (give its name, as in `{}`, or its code)", name_or_code, ds[0].kebab())
+            });
+        };
+        self.m.levels.borrow_mut()[d.ctor] = Some(level);
+        Ok(())
+    }
+
+    /// Report warnings as errors (`--werror`); levels set with `set_level` are kept.
+    pub fn promote_warnings(&self) {
+        self.m.werror.set(true);
+    }
+
+    /// What the start rule's `#[check]` function reports on its value, in the order it reports
+    /// it; an error raised in the function (`fail`) is the last report, an error.
+    pub fn check(&self, start: &str, v: &Val) -> Vec<Report> {
         let Some(f) = self.m.c.rules.iter().find(|r| r.name == start).and_then(|r| r.check) else {
             return vec![];
         };
-        match self.m.call(Callee::Fun(f), std::slice::from_ref(v), NO_LOC) {
-            Ok(Val::List(es)) => es.iter().map(|e| self.m.syntax_error(e)).collect(),
-            Ok(_) => unreachable!(),
-            Err(e) => vec![SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() }],
+        self.m.reports.borrow_mut().clear();
+        let r = self.m.call(Callee::Fun(f), std::slice::from_ref(v), NO_LOC);
+        let mut out = std::mem::take(&mut *self.m.reports.borrow_mut());
+        if let Err(e) = r {
+            out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
         }
+        out
     }
 
     /// Parse with error recovery (and repairs, with `#[repair]`).
@@ -685,11 +808,8 @@ impl Interp {
         let toks = self.tokenize(config, text)?;
         let (v, errors, accepted) = rt::run_recover(t, self.m.c.glr, state, toks);
         let value = v.map(|v| self.m.val(&v));
-        let mut errors = errors;
-        if let Some(v) = &value {
-            errors.extend(self.check(start, v));
-        }
-        Ok(Outcome { value, errors, accepted })
+        let diagnostics = value.as_ref().map_or(vec![], |v| self.check(start, v));
+        Ok(Outcome { value, errors, accepted, diagnostics })
     }
 
     /// A value in the canonical S-expression form of the generated parsers' `to_sexp`
@@ -878,6 +998,9 @@ pub fn cross_output(it: &Interp, config_of: &dyn Fn(&str) -> (String, usize), ca
         }
         for e in &r.errors {
             let _ = writeln!(out, "error {}", it.error_sexp(e));
+        }
+        for d in &r.diagnostics {
+            let _ = writeln!(out, "report {}", it.report_line(d));
         }
         match it.parse(config, &start, text).expect("cross case") {
             Ok(v) => {

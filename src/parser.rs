@@ -11,6 +11,9 @@ pub struct Reported;
 
 type PResult<T> = Result<T, Reported>;
 
+/// The arguments of a call: positional, keyword (`loc: e`), and the span of the closing `)`
+type CallArgs = (Vec<Expr>, Vec<(Name, Expr)>, Span);
+
 pub struct Parser<'d> {
     toks: Vec<Token>,
     pos: usize,
@@ -163,7 +166,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn(),
+            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic(),
             Tok::Eof => true,
             _ => false,
         }
@@ -172,6 +175,12 @@ impl<'d> Parser<'d> {
     /// `fn name(`: `fn` is a keyword only at the start of a declaration (it is a common field name)
     fn at_fn(&self) -> bool {
         matches!(self.peek(), Tok::LIdent(s) if s == "fn") && matches!(self.peek_at(1), Tok::LIdent(_) | Tok::UIdent(_))
+    }
+
+    /// `diagnostic(` or `diagnostic Name`: `diagnostic` is a keyword only at the start of a
+    /// declaration
+    fn at_diagnostic(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "diagnostic") && matches!(self.peek_at(1), Tok::LParen | Tok::UIdent(_))
     }
 
     fn recover(&mut self, decl_start: usize) {
@@ -304,6 +313,9 @@ impl<'d> Parser<'d> {
         if self.at_fn() {
             return self.fun_decl();
         }
+        if self.at_diagnostic() {
+            return self.diagnostic_decl();
+        }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
             Tok::Kw(Kw::Token) => self.token_decl(),
@@ -319,7 +331,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Start) => {
                 self.bump();
                 let mut names = vec![self.lident("a rule name")?];
-                while matches!(self.peek(), Tok::LIdent(_)) && !self.at_fn() {
+                while matches!(self.peek(), Tok::LIdent(_)) && !self.at_fn() && !self.at_diagnostic() {
                     names.push(self.lident("a rule name")?);
                 }
                 Ok(Decl::Start(names))
@@ -401,6 +413,8 @@ impl<'d> Parser<'d> {
             CtorArgs::Tuple(tys)
         } else {
             match self.peek() {
+                // A nullary constructor may end a `diagnostic` declaration, before the next one
+                Tok::LIdent(_) if self.at_decl_start() => CtorArgs::None,
                 Tok::UIdent(_) | Tok::LIdent(_) | Tok::LBracket => {
                     let sp = self.span();
                     self.diags.error(sp, format!("constructor arguments are written in parentheses, e.g. `{}(int, string)`", name.node));
@@ -618,6 +632,30 @@ impl<'d> Parser<'d> {
         let body = self.expr()?;
         let span = kw.to(self.prev_span());
         Ok(Decl::Fun(FunDecl { name, params, ret, body, span }))
+    }
+
+    /// `diagnostic(PC0101) Name(T, ...)`, also `Name { f: T, ... }` or `Name`; the code is
+    /// optional
+    fn diagnostic_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // diagnostic
+        let mut code = None;
+        if self.eat(&Tok::LParen) {
+            code = Some(match self.peek().clone() {
+                Tok::UIdent(s) | Tok::LIdent(s) => Spanned::new(s, self.bump().span),
+                Tok::Int(_) => {
+                    let sp = self.span();
+                    self.diags.push(
+                        crate::diag::Diagnostic::error(sp, "a diagnostic code starts with letters").note("a code is letters followed by digits, as in `PC0101`"),
+                    );
+                    return Err(Reported);
+                }
+                _ => return self.err("a diagnostic code, as in `diagnostic(PC0101) BreakOutside`"),
+            });
+            self.expect(&Tok::RParen, "`)` after the diagnostic code")?;
+        }
+        let ctor = self.ctor_def()?;
+        let span = kw.to(self.prev_span());
+        Ok(Decl::Diagnostic(DiagnosticDecl { code, ctor, span }))
     }
 
     /// `precedence = | left "+" "-" | left "*" "/" | right UMINUS`: loosest first
@@ -983,10 +1021,44 @@ impl<'d> Parser<'d> {
     //            | let p (: T)? = e in e | if e then e else e | match e with | p -> e | ...
     //
     // `let`, `if` and `match` extend as far to the right as possible (also as an operand), as in
-    // ML: a `match` nested in an arm takes all the following arms, so parenthesize it.
+    // ML: a `match` nested in an arm takes all the following arms, so parenthesize it. `e1; e2`
+    // binds loosest: a `let` body, a `match` arm and the `then` branch take a sequence, but the
+    // `else` branch does not (`if c then a else b; d` runs `d` either way).
 
     pub fn expr(&mut self) -> PResult<Expr> {
-        self.binary(0)
+        // `e1; e2` binds loosest of all
+        let e = self.binary(0)?;
+        if self.eat(&Tok::Semi) {
+            let rest = self.expr()?;
+            let span = e.span.to(rest.span);
+            return Ok(Expr { kind: ExprKind::Seq(Box::new(e), Box::new(rest)), span });
+        }
+        Ok(e)
+    }
+
+    /// The arguments of a call after `(`: positional ones, then keyword ones (`loc: e`).
+    fn call_args(&mut self) -> PResult<CallArgs> {
+        let mut args = Vec::new();
+        let mut kwargs: Vec<(Name, Expr)> = Vec::new();
+        while !self.at(&Tok::RParen) {
+            if let (Tok::LIdent(k), Tok::Colon) = (self.peek().clone(), self.peek_at(1).clone()) {
+                let ks = self.bump().span;
+                self.bump();
+                kwargs.push((Spanned::new(k, ks), self.expr()?));
+            } else {
+                let e = self.expr()?;
+                if !kwargs.is_empty() {
+                    self.diags.error(e.span, "positional arguments come before keyword arguments (`name: e`)");
+                    return Err(Reported);
+                }
+                args.push(e);
+            }
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
+        Ok((args, kwargs, hi))
     }
 
     fn op_info(&self) -> Option<(u8, bool)> {
@@ -1061,8 +1133,15 @@ impl<'d> Parser<'d> {
             Tok::LIdent(s) => {
                 self.bump();
                 if self.eat(&Tok::LParen) {
-                    let (args, hi) = self.args(Tok::RParen, "`,` or `)`")?;
-                    return mk(ExprKind::Call(Spanned::new(s, lo), args), lo.to(hi));
+                    let (mut args, kwargs, hi) = self.call_args()?;
+                    if s == "fail" {
+                        if args.len() != 1 || !kwargs.is_empty() {
+                            self.diags.error(lo.to(hi), "`fail` takes one argument, the message: `fail(\"bad input\")`");
+                            return Err(Reported);
+                        }
+                        return mk(ExprKind::Fail(Box::new(args.pop().unwrap())), lo.to(hi));
+                    }
+                    return mk(ExprKind::Call(Spanned::new(s, lo), args, kwargs), lo.to(hi));
                 }
                 mk(ExprKind::Var(s), lo)
             }
@@ -1198,7 +1277,8 @@ impl<'d> Parser<'d> {
                     self.diags.error(sp, format!("expected `else`, found {} (every `if` needs an `else` branch)", self.peek().describe()));
                     return Err(Reported);
                 }
-                let e = self.expr()?;
+                // `if c then a else b; d` is `(if c then a else b); d`, as in OCaml
+                let e = self.binary(0)?;
                 let span = lo.to(e.span);
                 mk(ExprKind::If(Box::new(c), Box::new(t), Box::new(e)), span)
             }
@@ -1222,11 +1302,11 @@ impl<'d> Parser<'d> {
                 mk(ExprKind::Match(Box::new(scrut), arms), span)
             }
             Tok::Kw(Kw::Error) => {
+                // The report operation `error(d, msg, loc: l)`
                 self.bump();
-                self.expect(&Tok::LParen, "`(` and a message, e.g. `error(\"bad input\")`")?;
-                let e = self.expr()?;
-                let hi = self.expect(&Tok::RParen, "`)`")?;
-                mk(ExprKind::Error(Box::new(e)), lo.to(hi))
+                self.expect(&Tok::LParen, "`(`: `error(Diagnostic, \"message\")` reports an error in a check function")?;
+                let (args, kwargs, hi) = self.call_args()?;
+                mk(ExprKind::Call(Spanned::new("error".to_string(), lo), args, kwargs), lo.to(hi))
             }
             _ => self.err("an expression"),
         }
