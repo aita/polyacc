@@ -359,6 +359,44 @@ test translation_unit "int x = __alignof__(int);" = ...
 - `test` is a keyword only at the start of a declaration followed by a rule name and a string. The generated parsers ignore tests.
 - `polyacc test` prints `file:line:col: test rule "input" ... ok` or `FAILED` with the expected and found values, then the counts; the exit code is 1 if a test failed. `polyacc check` type-checks tests but does not run them.
 
+### 3.10 Formatting: `polyacc fmt`
+
+`polyacc fmt` prints specs in one style, like `rustfmt` or `gofmt`:
+
+```
+polyacc fmt spec.polyacc ...       rewrite the files in place (a file already formatted is not written)
+polyacc fmt --check spec.polyacc   write nothing; list the files that would change, exit code 1 if any
+polyacc fmt -                      format standard input to standard output
+polyacc fmt --width 80 ...         the line width (default 100)
+```
+
+A file with syntax errors is reported with the usual diagnostics and left as it is; the exit code is then 2. The repository's specs are formatted, except the UI tests' (`tests/ui/*.polyacc`), whose expected diagnostics give lines and columns of deliberately written layouts; `tests/fmt.rs` checks it.
+
+**Meaning and comments.** The formatter prints the AST, taking from the source what the AST does not keep, so that the printed tokens parse as the source did:
+
+- String literals, regexes, numbers and token literals are printed as written (escapes included).
+- Parentheses in expressions and patterns are kept as written (redundant ones too, except a second pair around the same expression and parentheses around types): precedence is never re-derived, so a `match` nested in an arm stays parenthesized, and operators need no table.
+- Comments are found between the tokens. A comment with code before it on its line stays at the end of that line (after the code it followed; a comma between them is allowed). Any other comment goes on its own line before the next item: a declaration, an attribute, an alternative, a constructor, a record field, a precedence level, a match arm or an element of a list or of arguments. A comment inside a right-hand side goes before its alternative. Block comments are printed verbatim. No comment is dropped.
+- `tests/fmt.rs` formats every spec of the repository (at widths 100, 60 and 40) and checks that the multiset of comments, the AST without spans, the diagnostics and `polyacc dump` are unchanged, and that formatting the output again changes nothing.
+
+**Layout.**
+
+- Width 100 (`--width`), 2-space indentation, no trailing spaces, a newline at the end. Blank lines between declarations, alternatives, constructors and fields are kept; several in a row become one.
+- Attributes go on lines of their own before their declaration (`#[name = "..."]`, `#[when(...)]`, `#[features(...)]` before a `test`, `#[glr]` before `grammar`), except those of an alternative, which follow its `|`: on the `|` line before the symbols if written so and it fits, else on a line of their own with the symbols on the next line, under the attributes.
+- Expressions use a Wadler-style pretty printer (src/fmt/doc.rs: text, line breaks, groups, nesting and alignment): a group goes on one line if it fits, else its breaks become newlines. Arguments, lists and tuples break after the opening bracket with the elements indented by 2; records `C { f: e }` one field per line with a trailing comma; operator chains before each operator; `if c then a else b` as `if c then` / `a` / `else` / `b`; `let p = e in` then the body on the next line. A `match` goes on one line (`match e with p -> a | q -> b`) if it fits and was written on one line; else one arm per line, `| p -> e`, under `match`, with a body too long for the arm's line on the next line, indented by 4.
+- Constructs that the author wrote on one line stay on one line if they fit: a type declaration (`type Binop = Add | Sub`), a record type, a rule (`rule op = | "+" { Add } | "-" { Sub }`), a precedence declaration, a row of constructors or of alternatives within a broken declaration (`| Mul | Div | Mod`). What does not fit breaks: a type declaration into rows of constructors after `type T =` (as many on a row as fit; a record type, or a record constructor too long for its line, one field per line); a rule into one row per line. The leading `|` is dropped in one-line type declarations and always written in rules, features and precedence declarations.
+- `fn f(x: T) -> R = body` puts the body on the next line, indented by 2, if it does not fit after `=` or was written so. `test r "input" = value` likewise.
+- `token` lines with several tokens, `start` and `feature` fill lines and continue with an indentation of 6.
+
+**Alignment.** Columns are aligned where the examples did it by hand; each rule says what a too-long line does, so that one outlier never pushes a column to the far right:
+
+- *Rule actions.* In a rule whose alternatives are on lines of their own, every `{` of an action starts in one column: one past the longest right-hand side (with `  | ` and the alternative's attributes when on the same line) among the alternatives that end before column 60 (3/5 of the width) and whose action, or its first line, fits after them. If no alternative qualifies, the column is set by those that fit with their action, else by those that end before column 60, else it is column 6. An alternative whose right-hand side reaches the column puts its action on the next line, at the column if it fits there, else at column 6. An action that does not fit at the column stays there and breaks if that takes no more lines than starting it on the next line at column 6, and otherwise goes there; so a `match` written over several lines starts at the column with its arms under `match`. A right-hand side longer than the width wraps, continuing at column 6, and its action goes on the next line.
+- *Rows of alternatives* (`| "+" { Add } | "-" { Sub }`): when a rule has several, their cells are aligned as a grid if it fits in the width, else printed as written; consecutive rows that do not all fit are refilled, as many alternatives per row as fit.
+- *Token patterns.* In a run of `token` and `skip` declarations not separated by a blank line, the `=` of single-token declarations is aligned one past the longest `token NAME(T) "lit"` among those that end by column 60 and fit with their pattern. A pattern too long for the line goes on the next one, indented by 2.
+- *Trailing comments.* Trailing comments start 2 spaces after their code. Within a block they are aligned in one column, 2 past the longest code among their lines that end by column 60; longer lines keep 2 spaces. A block is a type declaration, a rule, a precedence declaration, or a run of one-line declarations not separated by a blank line. Comments are not wrapped, so an aligned comment may go past the width.
+
+The precedence levels' symbols and the `=` of consecutive type declarations are not aligned.
+
 ## 4. Static checks (elaboration)
 
 | Area | Checks |
@@ -927,13 +965,18 @@ polyacc/
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
-    main.rs               CLI: check / dump / lex / states / graph / list-errors / build / run / test
+    fmt/
+      doc.rs              Wadler-style document algebra and renderer (aligns trailing comments)
+      comments.rs         the comments of a spec, between its tokens
+      printer.rs          the formatter: AST (with the source's spellings, parentheses and comments) to a document (§3.10)
+    main.rs               CLI: check / dump / lex / states / graph / list-errors / build / run / test / fmt
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
   tests/cross.rs          cross-language conformance (Python vs Go, Rust, C and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
+  tests/fmt.rs            `polyacc fmt` keeps comments and meaning, is idempotent, and the specs are formatted
   tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
   tests/go/, tests/rust/, tests/c/
                           API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan)
@@ -951,6 +994,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. The interpreter (`polyacc run`, §6.9) runs every case too and must print the same output.
   5. Not yet: generating random *valid* sentences from the grammar.
+- Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
 
