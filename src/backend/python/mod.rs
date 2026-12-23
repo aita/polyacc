@@ -14,6 +14,8 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
+pub mod style;
+
 mod cython;
 pub(crate) mod deflate;
 

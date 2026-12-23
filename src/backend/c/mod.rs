@@ -17,6 +17,8 @@ use crate::grammar::{Variants, Grammar, ProdAction, SlotSrc, UserAction, FIRST_T
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
+pub mod style;
+
 const RUNTIME_H: &str = include_str!("runtime.h");
 const RUNTIME_API_H: &str = include_str!("runtime_api.h");
 const RUNTIME_C: &str = include_str!("runtime.c");
@@ -59,6 +61,10 @@ pub fn file_base(grammar: &str) -> String {
 
 /// Replace the runtime's placeholder prefixes (`TyP`, `tyP_`, `TYP_`).
 fn subst(src: &str, n: &Names) -> String {
+    subst_prefixes(src, &n.camel, &n.lower, &n.upper)
+}
+
+fn subst_prefixes(src: &str, camel: &str, lower: &str, upper: &str) -> String {
     let b = src.as_bytes();
     let mut out = String::with_capacity(src.len());
     let mut i = 0;
@@ -66,13 +72,13 @@ fn subst(src: &str, n: &Names) -> String {
         let rest = &src[i..];
         let boundary = i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_');
         if boundary && rest.starts_with("TyP") && rest.len() > 3 && b[i + 3].is_ascii_uppercase() {
-            out.push_str(&n.camel);
+            out.push_str(camel);
             i += 3;
         } else if boundary && rest.starts_with("tyP_") {
-            out.push_str(&n.lower);
+            out.push_str(lower);
             i += 4;
         } else if boundary && rest.starts_with("TYP_") {
-            out.push_str(&n.upper);
+            out.push_str(upper);
             i += 4;
         } else {
             let ch = rest.chars().next().unwrap();
@@ -84,16 +90,16 @@ fn subst(src: &str, n: &Names) -> String {
 }
 
 /// Identifiers that the runtime defines, after prefix substitution.
-fn runtime_names(n: &Names) -> HashSet<String> {
+fn runtime_names(camel: &str, lower: &str, upper: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C] {
-        let s = subst(src, n);
+        let s = subst_prefixes(src, camel, lower, upper);
         let mut cur = String::new();
         for ch in s.chars().chain(std::iter::once(' ')) {
             if ch.is_ascii_alphanumeric() || ch == '_' {
                 cur.push(ch);
             } else {
-                if cur.starts_with(&n.camel) || cur.starts_with(&n.lower) || cur.starts_with(&n.upper) {
+                if cur.starts_with(camel) || cur.starts_with(lower) || cur.starts_with(upper) {
                     out.insert(cur.clone());
                 }
                 cur.clear();
@@ -201,7 +207,7 @@ impl Names {
             diag_info: String::new(),
             taken: HashSet::new(),
         };
-        n.taken = runtime_names(&n);
+        n.taken = runtime_names(&n.camel, &n.lower, &n.upper);
         n.taken.extend(KEYWORDS.iter().map(|s| s.to_string()));
         for t in terminal_idents(g, c) {
             let name = n.claim(format!("{}TOK_{}", n.upper, t));

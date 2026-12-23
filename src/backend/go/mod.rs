@@ -13,6 +13,7 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
+pub mod style;
 
 const RUNTIME: &str = include_str!("runtime.go");
 
