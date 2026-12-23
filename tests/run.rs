@@ -453,3 +453,16 @@ fn option_values_are_taken_verbatim() {
     assert_eq!(code, 2);
     assert!(err.starts_with("error: -e needs a value"), "{}", err);
 }
+
+#[cfg(unix)]
+#[test]
+fn closed_output_pipe_is_quiet() {
+    // `polyacc ir ... | head -1`: more output than a pipe holds, and a reader that leaves
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polyacc"));
+    cmd.args(["ir", "examples/calc.polyacc"]).current_dir(env!("CARGO_MANIFEST_DIR"));
+    cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+}
