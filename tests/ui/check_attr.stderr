@@ -1,5 +1,6 @@
 check_attr.polyacc:9:9: error: unknown function `no_such_fn`
-check_attr.polyacc:11:9: error: `wrong_type` must take the value of `f` and return its errors: `fn wrong_type(x: E) -> List<SyntaxError>`
+check_attr.polyacc:11:9: error: `wrong_type` must take the value of `f` and return `()`: `fn wrong_type(x: E) -> ()`
+  note: it reports what it finds with `error(...)`, `warning(...)` and `none(...)`
 check_attr.polyacc:14:1: error: rule `g` already has a `#[check]`
 check_attr.polyacc:16:1: error: `#[check]` applies to start rules, and `h` is not one
   note: the check runs on the value of a whole parse

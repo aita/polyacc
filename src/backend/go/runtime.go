@@ -37,17 +37,119 @@ type SyntaxError struct {
 
 func (e *SyntaxError) Error() string { return e.Loc.Start.String() + ": " + e.Message }
 
+// Level is the level of a report of a `#[check]` function. LevelDefault, in Levels, keeps the
+// level the check function reports a diagnostic at.
+type Level int
+
+const (
+	LevelDefault Level = iota
+	LevelNone
+	LevelWarning
+	LevelError
+)
+
+func (l Level) String() string {
+	switch l {
+	case LevelNone:
+		return "none"
+	case LevelWarning:
+		return "warning"
+	case LevelError:
+		return "error"
+	}
+	return "default"
+}
+
+// DiagnosticInfo is a `diagnostic` declaration: its code ("" if it has none) and its name in
+// kebab-case (`duplicate-case`).
+type DiagnosticInfo struct {
+	Code string
+	Name string
+}
+
+// Report is what a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never
+// LevelNone), the diagnostic if one was given (else nil), the message and where.
+type Report struct {
+	Level      Level
+	Diagnostic any
+	Message    string
+	Loc        Loc
+}
+
+// tyReporter collects the reports of a check function; levelOf gives the level a diagnostic is
+// overridden to (LevelDefault: none).
+type tyReporter struct {
+	levelOf func(any) Level
+	out     []Report
+}
+
+func (r *tyReporter) report(level Level, d any, message string, loc Loc) struct{} {
+	if d != nil && r.levelOf != nil {
+		if l := r.levelOf(d); l != LevelDefault {
+			level = l
+		}
+	}
+	if level != LevelNone {
+		r.out = append(r.out, Report{level, d, message, loc})
+	}
+	return struct{}{}
+}
+
+// tyRunCheck runs a check function with a collector of reports; an error raised in it (`fail`)
+// is the last report.
+func tyRunCheck(levelOf func(any) Level, f func(r *tyReporter)) (out []Report) {
+	r := &tyReporter{levelOf: levelOf}
+	defer func() {
+		if p := recover(); p != nil {
+			switch e := p.(type) {
+			case *tyActionError:
+				r.out = append(r.out, Report{LevelError, nil, e.message, e.loc})
+			case *ActionError:
+				r.out = append(r.out, Report{LevelError, nil, e.Message, NoLoc})
+			default:
+				panic(p)
+			}
+			out = r.out
+		}
+	}()
+	f(r)
+	return r.out
+}
+
+// tyFirstError is the error of a non-recovering parse at the first error-level report, or nil.
+func tyFirstError(rs []Report) *SyntaxError {
+	for _, r := range rs {
+		if r.Level == LevelError {
+			return &SyntaxError{Loc: r.Loc, Message: r.Message}
+		}
+	}
+	return nil
+}
+
 // ParseResult is the result of a recovering parse.
 // Accepted is false when recovery failed; Value is then the zero value.
 // Errors lists every reported error in input order.
+// Diagnostics holds what the start rule's `#[check]` function reported, in the order it reported
+// them (nil without one).
 type ParseResult[T any] struct {
-	Value    T
-	Errors   []*SyntaxError
-	Accepted bool
+	Value       T
+	Errors      []*SyntaxError
+	Accepted    bool
+	Diagnostics []Report
 }
 
-// OK reports whether the input was accepted without any error.
-func (r ParseResult[T]) OK() bool { return r.Accepted && len(r.Errors) == 0 }
+// OK reports whether the input was accepted without any error or error-level report.
+func (r ParseResult[T]) OK() bool {
+	if !r.Accepted || len(r.Errors) > 0 {
+		return false
+	}
+	for _, d := range r.Diagnostics {
+		if d.Level == LevelError {
+			return false
+		}
+	}
+	return true
+}
 
 // Token is one token. Kind is a TokenKind value; Kind 1 (ERROR) carries a *SyntaxError.
 type Token struct {
@@ -68,23 +170,6 @@ type ActionError struct{ Message string }
 // tyFail reports an error from a semantic action. It never returns.
 func tyFail[T any](message string, loc Loc) T {
 	panic(&tyActionError{message, loc})
-}
-
-// tyCheck runs a `#[check]` function; an error raised in it becomes its only error.
-func tyCheck(f func() []*SyntaxError) (errs []*SyntaxError) {
-	defer func() {
-		if r := recover(); r != nil {
-			switch e := r.(type) {
-			case *tyActionError:
-				errs = []*SyntaxError{{Loc: e.loc, Message: e.message}}
-			case *ActionError:
-				errs = []*SyntaxError{{Loc: NoLoc, Message: e.Message}}
-			default:
-				panic(r)
-			}
-		}
-	}()
-	return f()
 }
 
 // tyAs converts a stack value to its static type (nil becomes the zero value).
@@ -121,6 +206,59 @@ func tyRev[T any](a []T) []T {
 func tyConcat(a []string) string { return strings.Join(a, "") }
 
 func tyStringOfInt(n int64) string { return strconv.FormatInt(n, 10) }
+
+// The integer built-ins: division truncates toward zero and gives 0 for a zero divisor; shifts by
+// a count outside 0..63 give 0
+func tyIntDiv(a, b int64) int64 {
+	if b == 0 {
+		return 0
+	}
+	return a / b
+}
+
+func tyIntRem(a, b int64) int64 {
+	if b == 0 {
+		return 0
+	}
+	return a % b
+}
+
+func tyIntShl(a, b int64) int64 {
+	if b < 0 || b > 63 {
+		return 0
+	}
+	return a << uint(b)
+}
+
+func tyIntShr(a, b int64) int64 {
+	if b < 0 || b > 63 {
+		return 0
+	}
+	return a >> uint(b)
+}
+
+// tyChars: the characters of s (an invalid UTF-8 byte gives U+FFFD)
+func tyChars(s string) []string {
+	out := []string{}
+	for _, r := range s {
+		out = append(out, string(r))
+	}
+	return out
+}
+
+func tyCharCode(s string) int64 {
+	for _, r := range s {
+		return int64(r)
+	}
+	return -1
+}
+
+func tyCharOf(n int64) string {
+	if n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) {
+		return "\uFFFD"
+	}
+	return string(rune(n))
+}
 
 func tyIsDigits(s string) bool {
 	if s == "" {

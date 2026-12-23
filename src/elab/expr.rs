@@ -3,7 +3,7 @@
 use super::exhaust;
 use super::texpr::*;
 use super::types::*;
-use super::{ExternInfo, FunInfo};
+use super::{ExternInfo, FunInfo, Level};
 use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
@@ -108,7 +108,7 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
             kids.push(a);
             kids.push(b);
         }
-        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Error(a) => kids.push(a),
+        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Fail(a) => kids.push(a),
         TExprKind::If(a, b, c) => {
             kids.push(a);
             kids.push(b);
@@ -126,15 +126,20 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
     for k in kids {
         zonk_expr(u, types, diags, k, reported);
     }
-    if let TExprKind::Call(Callee::Builtin(Builtin::LocOf), args) = &e.kind {
-        let t = &args[0].ty;
+    let located = match &e.kind {
+        TExprKind::Call(Callee::Builtin(Builtin::LocOf), args) => Some(("loc_of", &args[0])),
+        TExprKind::Call(Callee::Builtin(Builtin::At), args) => Some(("at", &args[1])),
+        _ => None,
+    };
+    if let Some((f, arg)) = located {
+        let t = &arg.ty;
         let ok = match t {
             Ty::Named(id) => matches!(types.get(*id).kind, TypeKind::Variant(_)) && !types.get(*id).is_enum(),
             Ty::Error => true,
             _ => false,
         };
         if !ok && !*reported {
-            let d = Diagnostic::error(args[0].span, format!("`loc_of` takes a value of a variant type, not `{}`", types.show(t)))
+            let d = Diagnostic::error(arg.span, format!("`{}` takes a value of a variant type, not `{}`", f, types.show(t)))
                 .note("constructors of variant types remember where they were built; enums, records and other values do not");
             diags.push(d);
         }
@@ -350,7 +355,21 @@ impl<'a> ExprChecker<'a> {
                 self.expect(span, &ty, exp);
                 self.mk(TExprKind::Append(Box::new(tl), Box::new(tr)), ty, span)
             }
-            ExprKind::Call(name, args) => self.check_call(span, name.node.as_str(), name.span, args, exp),
+            ExprKind::Call(name, args, kwargs) => match Level::from_name(&name.node) {
+                Some(level) if !self.funs.iter().any(|f| f.name == name.node) => self.check_report(span, level, args, kwargs, exp),
+                _ => {
+                    if let Some((k, _)) = kwargs.first() {
+                        self.diags.error(k.span, format!("`{}` takes no keyword arguments", name.node));
+                    }
+                    self.check_call(span, name.node.as_str(), name.span, args, exp)
+                }
+            },
+            ExprKind::Seq(first, rest) => {
+                let a = self.check(first, &Ty::Unit);
+                let b = self.check(rest, exp);
+                let ty = b.ty.clone();
+                self.mk(TExprKind::Let(TPat::Wild, Box::new(a), Box::new(b)), ty, span)
+            }
             ExprKind::Let(p, ann, e1, e2) => {
                 let t = match ann {
                     Some(te) => super::resolve_type(self.types, self.diags, te),
@@ -436,9 +455,9 @@ impl<'a> ExprChecker<'a> {
                 self.expect(span, &Ty::Bool, exp);
                 self.mk(TExprKind::Not(Box::new(ti)), Ty::Bool, span)
             }
-            ExprKind::Error(msg) => {
+            ExprKind::Fail(msg) => {
                 let tm = self.check(msg, &Ty::String);
-                self.mk(TExprKind::Error(Box::new(tm)), exp.clone(), span)
+                self.mk(TExprKind::Fail(Box::new(tm)), exp.clone(), span)
             }
             ExprKind::Update(base, inits) => self.check_update(span, base, inits, exp),
             ExprKind::Loc(_) if self.in_fun => {
@@ -698,6 +717,57 @@ impl<'a> ExprChecker<'a> {
         } else {
             None
         }
+    }
+
+    /// `error(d, msg, loc: l)`, `warning(...)`, `none(...)`: `d` is optional, and so is `loc:`
+    /// (by default `$loc`, in a function the location it was called with).
+    fn check_report(&mut self, span: Span, level: Level, args: &[Expr], kwargs: &[(crate::ast::Name, Expr)], exp: &Ty) -> TExpr {
+        let op = level.name();
+        let diag_ty = self.types.by_name.get(super::types::DIAGNOSTIC_TYPE).copied().filter(|&d| self.types.get(d).builtin);
+        if !self.in_fun {
+            let mut d = Diagnostic::error(span, format!("`{}(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do", op));
+            if level == Level::Error && args.len() == 1 && kwargs.is_empty() {
+                d = d.note("to stop with an error in an action, write `fail(message)`");
+            }
+            self.diags.push(d);
+        }
+        let opt = |d: Option<super::types::TypeId>| Ty::option(d.map_or(Ty::Unit, Ty::Named));
+        let (diag, msg) = match args {
+            [m] => (self.mk(TExprKind::None, opt(diag_ty), span), self.check(m, &Ty::String)),
+            [d, m] => {
+                let td = match diag_ty {
+                    Some(t) => self.check(d, &Ty::Named(t)),
+                    None => {
+                        let d0 = Diagnostic::error(d.span, "the spec declares no diagnostics")
+                            .note("declare one with `diagnostic(CODE) Name(T, ...)`, or report just a message");
+                        self.diags.push(d0);
+                        let t = self.u.fresh();
+                        self.check(d, &t)
+                    }
+                };
+                let sp = td.span;
+                (self.mk(TExprKind::Some(Box::new(td)), opt(diag_ty), sp), self.check(m, &Ty::String))
+            }
+            _ => {
+                let d = Diagnostic::error(span, format!("`{}` takes a message, or a diagnostic and a message, and `loc:`", op))
+                    .note(format!("as in `{}(DuplicateCase(v), \"duplicate case value\", loc: loc_of(c))`", op));
+                self.diags.push(d);
+                return self.err_expr(span);
+            }
+        };
+        let mut loc = None;
+        for (k, e) in kwargs {
+            if k.node != "loc" {
+                self.diags.error(k.span, format!("unknown keyword argument `{}` (`{}` takes `loc:`)", k.node, op));
+            } else if loc.is_some() {
+                self.diags.error(k.span, "`loc:` is given twice");
+            } else {
+                loc = Some(self.check(e, &Ty::Loc));
+            }
+        }
+        let loc = loc.unwrap_or_else(|| self.mk(TExprKind::Loc(None), Ty::Loc, span));
+        self.expect(span, &Ty::Unit, exp);
+        self.mk(TExprKind::Call(Callee::Report(level), vec![diag, msg, loc]), Ty::Unit, span)
     }
 
     fn check_call(&mut self, span: Span, name: &str, name_span: Span, args: &[Expr], exp: &Ty) -> TExpr {
@@ -962,8 +1032,10 @@ pub fn uses_var(e: &Expr, x: &str) -> bool {
         K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
         K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
         K::Update(r, fs) => uses_var(r, x) || fs.iter().any(|(_, e)| uses_var(e, x)),
-        K::Field(e, _) | K::Not(e) | K::Error(e) => uses_var(e, x),
-        K::Ctor(_, es) | K::Tuple(es) | K::List(es) | K::Call(_, es) => es.iter().any(|e| uses_var(e, x)),
+        K::Field(e, _) | K::Not(e) | K::Fail(e) => uses_var(e, x),
+        K::Seq(a, b) => uses_var(a, x) || uses_var(b, x),
+        K::Call(_, es, kw) => es.iter().any(|e| uses_var(e, x)) || kw.iter().any(|(_, e)| uses_var(e, x)),
+        K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().any(|e| uses_var(e, x)),
         K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => uses_var(a, x) || uses_var(b, x),
         K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
         K::Match(s, arms) => uses_var(s, x) || arms.iter().any(|a| a.guard.as_ref().is_some_and(|g| uses_var(g, x)) || uses_var(&a.body, x)),

@@ -72,4 +72,4 @@ rule expr =
   | #[prefer] f=IDENT "<" a=expr ">"         { Tmpl(f, a) }
   | a=expr "<" b=expr                       { Lt(a, b) }
   | a=expr ">" b=expr                       { Gt(a, b) }
-  | "check" n=NUM                           { if n == 0 then error("check failed") else Num(n) }
+  | "check" n=NUM                           { if n == 0 then fail("check failed") else Num(n) }

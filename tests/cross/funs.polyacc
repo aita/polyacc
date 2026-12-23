@@ -1,5 +1,5 @@
 // Pact functions (`fn`, with structural and mutual recursion), match guards and record updates.
-// `#[missing]` calls a function too.
+// `#[missing]` calls a function too. `#[check]` on the start rule reports diagnostics.
 #[repair]
 grammar Funs
 
@@ -26,10 +26,15 @@ type Out =
   | Rec(Pt)
   | Num_(int)
 
+// What the check reports: with a code or without, with arguments, named fields or none
+diagnostic(FN01) Unlucky(int)
+diagnostic Lucky { leaf: int }
+diagnostic(FN02) Zero
+
 token NUM(int) = /[0-9]+/
 #[missing = fill("w")]
 token WORD(string) = /[a-z]+/
-token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name" "tag" "swap"
+token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name" "tag" "swap" "ar" "chs"
 skip /\s+/
 
 start prog
@@ -78,7 +83,7 @@ fn join(xs: List<string>, sep: string) -> string =
 // Errors in functions are reported at the rule being reduced
 fn num_of(s: string) -> int = parse_int(s)
 
-fn check(w: string) -> string = if w == "bad" then error("bad word: " ++ w) else w
+fn check(w: string) -> string = if w == "bad" then fail("bad word: " ++ w) else w
 
 // Record updates, with guards
 fn step(m: Mod, p: Pt) -> Pt =
@@ -108,20 +113,47 @@ fn classify(xs: List<Item>) -> string =
   | [Num(n), ..rest] -> "num " ++ int_to_string(n) ++ " then " ++ classify(rest)
   | [Word(w), ..rest] -> w ++ " then " ++ classify(rest)
 
-// `#[check]`: after the parse, a leaf 13 in a mirrored tree is an error at the leaf, and a leaf 99
-// raises one (reported at the start of the input)
-fn unlucky(t: Tree) -> List<SyntaxError> =
+// `#[check]`: after the parse, in a mirrored tree, a leaf 13 is an error at the leaf, a leaf 7 a
+// warning, a leaf 0 is reported at level none (dropped, unless the levels say otherwise), a leaf 5
+// is a warning without a diagnostic, and a leaf 99 raises an error. A tree at an odd position is
+// reported without a diagnostic or `loc:` (at the location the check runs at, the start).
+fn unlucky(t: Tree) -> () =
   match t with
-  | Leaf(13) -> [SyntaxError { loc: loc_of(t), message: "unlucky leaf", expected: [], found: "13" }]
-  | Leaf(99) -> error("leaf 99")
-  | Leaf(_) -> []
-  | Node(l, r) -> unlucky(l) ++ unlucky(r)
+  | Leaf(13) -> error(Unlucky(13), "unlucky leaf", loc: loc_of(t))
+  | Leaf(7) -> warning(Lucky { leaf: 7 }, "lucky leaf " ++ int_to_string(7), loc: loc_of(t))
+  | Leaf(0) -> none(at(loc_of(t), Zero), "zero leaf", loc: loc_of(t))
+  | Leaf(5) -> warning("five", loc: loc_of(t))
+  | Leaf(99) -> fail("leaf 99")
+  | Leaf(_) -> ()
+  | Node(l, r) -> unlucky(l); unlucky(r)
 
-fn lint(ss: List<Out>) -> List<SyntaxError> =
+// Mutual recursion: `lint` reports only through `unlucky` and `lint_odd`, which reports itself
+fn lint(ss: List<Out>) -> () =
   match ss with
-  | [] -> []
-  | [Tr(t), ..rest] -> unlucky(t) ++ lint(rest)
+  | [] -> ()
+  | [Tr(t), ..rest] -> unlucky(t); lint_odd(rest)
+  | [_, ..rest] -> lint_odd(rest)
+
+fn lint_odd(ss: List<Out>) -> () =
+  match ss with
+  | [] -> ()
+  | [Tr(t), ..rest] -> warning("tree at an odd position"); unlucky(t); lint(rest)
   | [_, ..rest] -> lint(rest)
+
+// Integer and character built-ins: with b and with -b, then wrapping, shifts out of range and
+// division by zero
+fn arith(a: int, b: int) -> List<int> =
+  let n = int_sub(0, b) in
+  let big = int_shl(1, 62) in
+  [int_add(a, b), int_sub(a, b), int_mul(a, n), int_div(a, n), int_rem(a, n), int_div(n, 3), int_rem(n, 3),
+   int_and(a, n), int_or(a, b), int_xor(a, n), int_shl(a, b), int_shr(n, 1), int_shr(a, b),
+   if int_lt(a, b) then 1 else 0, if int_le(a, b) then 1 else 0, if int_lt(n, a) then 1 else 0,
+   int_add(big, big), int_mul(big, 4), int_shl(a, 64), int_shr(a, int_sub(0, 1)), int_div(a, 0), int_rem(a, 0)]
+
+fn codes(cs: List<string>) -> List<string> =
+  match cs with
+  | [] -> []
+  | [c, ..rest] -> [c, int_to_string(char_code(c)), char_of(int_sub(char_code(c), 32)), ..codes(rest)]
 
 #[check(lint)]
 rule prog = | ss=separated_list(";", stmt) { ss }
@@ -136,6 +168,8 @@ rule stmt =
                                   { Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] })) }
   | "num" w=WORD                  { Num_(num_of(w)) }
   | "check" w=WORD                { Text(check(w)) }
+  | "ar" a=NUM b=NUM                { Ints(arith(a, b)) }
+  | "chs" w=WORD                    { Text(join(codes(chars(w)), " ") ++ " " ++ int_to_string(char_code("")) ++ char_of(int_sub(0, 1)) ++ char_of(960)) }
   | "cls" "(" xs=separated_list(",", item) ")"
                                   { Text(classify(xs)) }
 

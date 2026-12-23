@@ -177,3 +177,31 @@ fn json_output() {
          \"message\":\"unexpected character '$'\",\"expected\":[],\"found\":\"'$'\"}},{\"kind\":\"end of input\",\"text\":\"\"}]\n"
     );
 }
+
+#[test]
+fn reports_and_levels() {
+    // The reports of `#[check]` go to stderr, with their code if they have one; only errors
+    // change the exit code. -W sets a diagnostic's level (by name or code), --werror makes
+    // warnings errors. tests/cross/funs.polyacc: a leaf 13 in a mirrored tree is an error FN01,
+    // a leaf 7 a warning `lucky` (no code), a leaf 0 FN02 at level none, a leaf 5 a warning
+    // without a diagnostic
+    let args = ["run", "tests/cross/funs.polyacc", "-e", "mirror <7 0>; rev a; mirror 5", "--compact"];
+    let (code, out, err) = polyacc(&args, None);
+    assert_eq!((code, err.as_str()), (0, "<-e>:1:9: warning: lucky leaf 7\n<-e>:1:29: warning: five\n"));
+    assert_eq!(out, "[(Tr (Node (Leaf 0) (Leaf 7))) (Text \"a\") (Tr (Leaf 5))]\n");
+    let (code, _, err) = polyacc(&[&args[..], &["--json"]].concat(), None);
+    assert_eq!((code, err.as_str()), (0, "<-e>:1:9: warning: lucky leaf 7\n<-e>:1:29: warning: five\n"));
+    let (code, _, err) = polyacc(&[&args[..], &["--werror"]].concat(), None);
+    assert_eq!((code, err.as_str()), (1, "<-e>:1:9: error: lucky leaf 7\n<-e>:1:29: error: five\n"));
+    let (code, _, err) = polyacc(&[&args[..], &["-W", "FN02=warning", "-W", "lucky=none"]].concat(), None);
+    assert_eq!((code, err.as_str()), (0, "<-e>:1:11: warning[FN02]: zero leaf\n<-e>:1:29: warning: five\n"));
+    // Strict: stop at the first error
+    let (code, out, err) = polyacc(&[&args[..], &["--strict", "-W", "zero=error"]].concat(), None);
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "", "<-e>:1:11: error[FN02]: zero leaf\n"));
+    let (code, _, err) = polyacc(&[&args[..], &["-W", "FN09=none"]].concat(), None);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown diagnostic `FN09`"), "{}", err);
+    let (code, _, err) = polyacc(&[&args[..], &["-W", "zero=loud"]].concat(), None);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown level `loud`"), "{}", err);
+}

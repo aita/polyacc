@@ -1,0 +1,2 @@
+seq.polyacc:18:28: error: type mismatch: expected `()`, found `int`
+seq.polyacc:19:50: error: type mismatch: expected `()`, found `int`

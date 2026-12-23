@@ -54,19 +54,101 @@ impl fmt::Display for SyntaxError {
 
 impl std::error::Error for SyntaxError {}
 
-/// Result of a recovering parse. `accepted` is false when recovery failed (`value` is then None).
-/// `errors` lists every reported error in input order.
+/// The level of a report of a `#[check]` function (SARIF's levels; 1 is kept for `note`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Level {
+    /// Not reported
+    None = 0,
+    Warning = 2,
+    Error = 3,
+}
+
+impl Level {
+    /// `none`, `warning` or `error`
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::None => "none",
+            Level::Warning => "warning",
+            Level::Error => "error",
+        }
+    }
+
+    /// The level named `none`, `warning` or `error`
+    pub fn from_name(s: &str) -> Option<Level> {
+        [Level::None, Level::Warning, Level::Error].into_iter().find(|l| l.name() == s)
+    }
+}
+
+impl fmt::Display for Level {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// A `diagnostic` declaration: its code ("" if it has none) and its name in kebab-case
+/// (`duplicate-case`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiagnosticInfo {
+    pub code: &'static str,
+    pub name: &'static str,
+}
+
+/// What a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never `None`), the
+/// diagnostic if one was given (`D` is the spec's `Diagnostic` type), the message and where.
 #[derive(Clone, Debug)]
-pub struct ParseResult<T> {
+pub struct Report<D = ()> {
+    pub level: Level,
+    pub diagnostic: Option<D>,
+    pub message: String,
+    pub loc: Loc,
+}
+
+/// The collector of the reports of a `#[check]` function, passed to the functions that report.
+/// `level_of` gives the level a diagnostic is overridden to, if any.
+pub struct TyReporter<'a, D> {
+    level_of: &'a dyn Fn(&D) -> Option<Level>,
+    out: std::cell::RefCell<Vec<Report<D>>>,
+}
+
+impl<'a, D> TyReporter<'a, D> {
+    fn new(level_of: &'a dyn Fn(&D) -> Option<Level>) -> Self {
+        TyReporter { level_of, out: std::cell::RefCell::new(vec![]) }
+    }
+
+    /// Record a report at `level`, unless the levels override it; `None` drops it.
+    fn report(&self, level: Level, diagnostic: Option<D>, message: String, loc: Loc) {
+        let level = diagnostic.as_ref().and_then(|d| (self.level_of)(d)).unwrap_or(level);
+        if level != Level::None {
+            self.out.borrow_mut().push(Report { level, diagnostic, message, loc });
+        }
+    }
+
+    /// The reports, in the order they were made; an error raised in the check function (`r`)
+    /// is the last, at level `Error`.
+    fn finish(self, r: TyResult<()>) -> Vec<Report<D>> {
+        let mut out = self.out.into_inner();
+        if let Err(e) = r {
+            out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
+        }
+        out
+    }
+}
+
+/// Result of a recovering parse. `accepted` is false when recovery failed (`value` is then None).
+/// `errors` lists every reported error in input order. `diagnostics` holds what the start rule's
+/// `#[check]` function reported, in the order it reported them.
+#[derive(Clone, Debug)]
+pub struct ParseResult<T, D = ()> {
     pub value: Option<T>,
     pub errors: Vec<SyntaxError>,
     pub accepted: bool,
+    pub diagnostics: Vec<Report<D>>,
 }
 
-impl<T> ParseResult<T> {
-    /// Accepted without any error.
+impl<T, D> ParseResult<T, D> {
+    /// Accepted without any error or error-level report.
     pub fn ok(&self) -> bool {
-        self.accepted && self.errors.is_empty()
+        self.accepted && self.errors.is_empty() && self.diagnostics.iter().all(|r| r.level != Level::Error)
     }
 }
 
@@ -117,6 +199,11 @@ fn ty_action_error(e: ActionError) -> SyntaxError {
     SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() }
 }
 
+/// The error of a non-recovering parse at an error-level report.
+fn ty_report_error<D>(r: &Report<D>) -> SyntaxError {
+    SyntaxError { loc: r.loc, message: r.message.clone(), expected: Rc::from(vec![]), found: String::new() }
+}
+
 fn ty_val<T: 'static>(v: T) -> Value {
     Rc::new(v)
 }
@@ -137,6 +224,36 @@ fn ty_append<T: Clone>(a: &List<T>, b: &List<T>) -> List<T> {
 
 fn ty_rev<T: Clone>(a: &List<T>) -> List<T> {
     a.iter().rev().cloned().collect()
+}
+
+// The integer built-ins: division truncates toward zero and gives 0 for a zero divisor; shifts by
+// a count outside 0..=63 give 0
+fn ty_int_div(a: i64, b: i64) -> i64 {
+    if b == 0 { 0 } else { a.wrapping_div(b) }
+}
+
+fn ty_int_rem(a: i64, b: i64) -> i64 {
+    if b == 0 { 0 } else { a.wrapping_rem(b) }
+}
+
+fn ty_int_shl(a: i64, b: i64) -> i64 {
+    if (0..64).contains(&b) { a.wrapping_shl(b as u32) } else { 0 }
+}
+
+fn ty_int_shr(a: i64, b: i64) -> i64 {
+    if (0..64).contains(&b) { a >> b } else { 0 }
+}
+
+fn ty_chars(s: &str) -> List<String> {
+    s.chars().map(|c| c.to_string()).collect()
+}
+
+fn ty_char_code(s: &str) -> i64 {
+    s.chars().next().map_or(-1, |c| c as i64)
+}
+
+fn ty_char_of(n: i64) -> String {
+    u32::try_from(n).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}').to_string()
 }
 
 fn ty_concat(a: &List<String>) -> String {

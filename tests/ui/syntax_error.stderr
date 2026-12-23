@@ -10,7 +10,7 @@ syntax_error.polyacc:15:7: error: rules have no type annotation
   note: the result type is inferred from the actions; write `rule name = | ...`
 syntax_error.polyacc:16:8: error: expected `=`: a record type is declared as `type W = { field: T, ... }`
 syntax_error.polyacc:17:26: error: expected `else`, found `}` (every `if` needs an `else` branch)
-syntax_error.polyacc:18:23: error: expected `in`, found `;`
+syntax_error.polyacc:18:27: error: expected `in`, found `}`
 syntax_error.polyacc:20:10: error: the token type is written in parentheses, e.g. `token OLD(string) = /.../`
 syntax_error.polyacc:21:7: error: a token without a value is written just `EMPTY`
 syntax_error.polyacc:22:15: error: a token carries one value; use a tuple type, e.g. `PAIR((int, string))`

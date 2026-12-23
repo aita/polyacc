@@ -30,7 +30,7 @@ rule prog =
 rule stmt =
   | "print" e=expr ";"        { Print(e) }
   | x=IDENT "=" e=expr ";"    { Assign(x, e) }
-  | "check" n=NUM ";"         { if n == 0 then error("check failed") else Print(Num(n)) }
+  | "check" n=NUM ";"         { if n == 0 then fail("check failed") else Print(Num(n)) }
   | e=error ";"               { Bad { msg: e.message, at: e.loc, span: $loc(e) } }
 
 rule expr =

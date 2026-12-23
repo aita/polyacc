@@ -1,0 +1,7 @@
+// Reports in a spec that declares no diagnostics: only messages
+grammar NoDiags
+token NUM(int) = /[0-9]+/ => parse_int
+start e
+#[check(f)]
+rule e = | n=NUM { n }
+fn f(x: int) -> () = if x == 0 then warning("zero") else error(x, "bad")

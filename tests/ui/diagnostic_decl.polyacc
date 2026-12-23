@@ -1,0 +1,23 @@
+// `diagnostic` declarations: elaboration errors, and a diagnostic that is never reported
+grammar Diags
+type E = | N(int) | Clash
+token NUM(int) = /[0-9]+/ => parse_int
+start e
+diagnostic(PC0101) Storage(string, string)
+diagnostic(PC0101) Again
+diagnostic(PC0102) Storage
+diagnostic(PC102) Short
+diagnostic(XY0103) Other
+diagnostic(pc0104) Lower
+diagnostic(PC01X5) Digits
+diagnostic Clash
+diagnostic(PC0106) Unused { name: string }
+diagnostic NoCode
+#[check(f)]
+rule e = | n=NUM { N(n) }
+fn f(x: E) -> () =
+  match x with
+  | N(0) -> error(Storage("a", "b"), "two storage classes", loc: loc_of(x)); error(Again, "again")
+  | N(1) -> warning(Short, "short"); warning(Other, "other"); warning(Lower, "lower"); warning(Digits, "digits")
+  | N(_) -> none(NoCode, "no code")
+  | Clash -> ()

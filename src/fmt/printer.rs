@@ -397,6 +397,7 @@ impl<'a> Printer<'a> {
             Decl::Start(ns) => self.tok_idx(ns[0].span.lo as usize) - 1,
             Decl::Extern(x) => self.tok_idx(x.span.lo as usize),
             Decl::Fun(f) => self.tok_idx(f.span.lo as usize),
+            Decl::Diagnostic(d) => self.tok_idx(d.span.lo as usize),
             Decl::Rule(r) => self.tok_idx(r.span.lo as usize),
             Decl::Feature(f) => self.tok_idx(f.span.lo as usize),
             Decl::Test(t) => self.tok_idx(t.rule.span.lo as usize) - 1,
@@ -420,6 +421,7 @@ impl<'a> Printer<'a> {
             Decl::Start(ns) => ns.last().unwrap().span.hi,
             Decl::Extern(x) => x.span.hi,
             Decl::Fun(f) => f.span.hi,
+            Decl::Diagnostic(d) => d.span.hi,
             Decl::Rule(r) => r.span.hi,
             Decl::Feature(f) => f.span.hi,
             Decl::Test(t) => t.span.hi,
@@ -576,6 +578,12 @@ impl<'a> Printer<'a> {
             }
             Decl::Test(td) => {
                 let d = self.test(td);
+                line(self, d)
+            }
+            Decl::Diagnostic(dd) => {
+                // `diagnostic(CODE) Name(T, ...)`, with its spacing normalized
+                let src = self.slice(dd.span);
+                let d = text(src.split_whitespace().collect::<Vec<_>>().join(" "));
                 line(self, d)
             }
             Decl::Rule(r) => self.rule(r),
@@ -1313,9 +1321,31 @@ impl<'a> Printer<'a> {
             ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
             ExprKind::Unit => text("()"),
             ExprKind::Ctor(n, args) if args.is_empty() => text(n.node.clone()),
-            ExprKind::Ctor(n, args) | ExprKind::Call(n, args) => {
+            ExprKind::Ctor(n, args) => {
                 let es: Vec<&Expr> = args.iter().collect();
                 self.seq(&format!("{}(", n.node), &es, None, ")")
+            }
+            ExprKind::Call(n, args, kw) if kw.is_empty() => {
+                let es: Vec<&Expr> = args.iter().collect();
+                self.seq(&format!("{}(", n.node), &es, None, ")")
+            }
+            ExprKind::Call(n, args, kw) => {
+                // `f(e, ..., k: e)`: keyword arguments after the positional ones
+                let mut parts = vec![text(format!("{}(", n.node))];
+                let mut items: Vec<Doc> = args.iter().map(|a| self.expr(a)).collect();
+                for (k, v) in kw {
+                    let d = self.expr(v);
+                    items.push(concat(vec![text(format!("{}: ", k.node)), d]));
+                }
+                for (i, d) in items.into_iter().enumerate() {
+                    if i > 0 {
+                        parts.push(text(","));
+                        parts.push(Doc::Line);
+                    }
+                    parts.push(d);
+                }
+                parts.push(text(")"));
+                group(nest(2, concat(parts)))
             }
             ExprKind::CtorRecord(n, fields) => {
                 if fields.is_empty() {
@@ -1373,9 +1403,14 @@ impl<'a> Printer<'a> {
                 let d = self.expr(x);
                 concat(vec![text("!"), d])
             }
-            ExprKind::Error(x) => {
+            ExprKind::Fail(x) => {
                 let d = self.expr(x);
-                concat(vec![text("error("), d, text(")")])
+                concat(vec![text("fail("), d, text(")")])
+            }
+            ExprKind::Seq(a, b) => {
+                let a = self.expr(a);
+                let b = self.expr(b);
+                group(concat(vec![a, text(";"), Doc::Line, b]))
             }
             ExprKind::Loc(None) => text("$loc"),
             ExprKind::Loc(Some(x)) => text(format!("$loc({})", x.node)),

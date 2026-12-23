@@ -47,6 +47,36 @@ typedef struct {
     TyPSyntaxError **items;
 } TyPErrors;
 
+/* The level of a report of a `#[check]` function. TYP_LEVEL_DEFAULT, in Levels, keeps the level the
+ * check function reports a diagnostic at. */
+typedef enum { TYP_LEVEL_DEFAULT, TYP_LEVEL_NONE, TYP_LEVEL_WARNING, TYP_LEVEL_ERROR } TyPLevel;
+
+/* "none", "warning" or "error" ("default" for TYP_LEVEL_DEFAULT). */
+const char *tyP_level_name(TyPLevel level);
+
+/* A `diagnostic` declaration: its code ("" if it has none) and its name in kebab-case
+ * (`duplicate-case`). */
+typedef struct {
+    const char *code;
+    const char *name;
+} TyPDiagnosticInfo;
+
+/* What a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never
+ * TYP_LEVEL_NONE), the diagnostic if one was given (a pointer to the spec's `Diagnostic` type, else
+ * NULL), the message and where. */
+typedef struct {
+    TyPLevel level;
+    void *diagnostic;
+    const char *message;
+    TyPLoc loc;
+} TyPReport;
+
+/* Reports, in the order the check function made them. */
+typedef struct {
+    size_t len;
+    TyPReport *items;
+} TyPReports;
+
 /* "line:col: message" in the arena. */
 const char *tyP_error_string(TyPArena *a, const TyPSyntaxError *e);
 /* Canonical S-expression of an error, in the arena. */

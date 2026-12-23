@@ -159,22 +159,72 @@ class ParseError(Exception):
         return SyntaxErrorInfo(self.loc, self.message, self.expected, self.found)
 
 
+class Level(_enum.Enum):
+    """The level of a report of a ``#[check]`` function."""
+
+    NONE = "none"
+    WARNING = "warning"
+    ERROR = "error"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@_dc.dataclass(frozen=True, slots=True)
+class DiagnosticInfo:
+    """A ``diagnostic`` declaration: its code (None if it has none) and its name in kebab-case
+    (``duplicate-case``)."""
+
+    code: str | None
+    name: str
+
+
+@_dc.dataclass(frozen=True, slots=True)
+class Report:
+    """What a ``#[check]`` function reported (``error(d, msg, loc: l)``): the level (never
+    ``Level.NONE``), the diagnostic if one was given, the message and where."""
+
+    level: Level
+    diagnostic: _t.Any
+    message: str
+    loc: Loc
+
+
+class _Reporter:
+    """The collector of the reports of a check function. ``level_of`` gives the level a
+    diagnostic is overridden to, or None."""
+
+    __slots__ = ("level_of", "out")
+
+    def __init__(self, level_of: _abc.Callable[[_t.Any], Level | None] | None) -> None:
+        self.level_of = level_of
+        self.out: list[Report] = []
+
+    def report(self, level: Level, d: _t.Any, message: str, loc: Loc) -> None:
+        if d is not None and self.level_of is not None:
+            level = self.level_of(d) or level
+        if level is not Level.NONE:
+            self.out.append(Report(level, d, message, loc))
+
+
 @_dc.dataclass(frozen=True, slots=True)
 class ParseResult(_t.Generic[_T]):
     """Result of a recovering parse.
 
     ``accepted`` is False when recovery failed; ``value`` is then None.
-    ``errors`` lists every reported error in input order.
+    ``errors`` lists every reported error in input order. ``diagnostics`` holds what the start
+    rule's ``#[check]`` function reported, in the order it reported them (empty without one).
     """
 
     value: _T | None
     errors: FrozenList[SyntaxErrorInfo]
     accepted: bool
+    diagnostics: FrozenList[Report] = _dc.field(default_factory=FrozenList)
 
     @property
     def ok(self) -> bool:
-        """Accepted without any error."""
-        return self.accepted and not self.errors
+        """Accepted without any error or error-level report."""
+        return self.accepted and not self.errors and all(r.level is not Level.ERROR for r in self.diagnostics)
 
 
 class Token(_t.NamedTuple):
@@ -200,28 +250,71 @@ class _ActionError(Exception):
         self.loc = loc
 
 
-def _check(f: _t.Any, x: _t.Any, v: _t.Any) -> _t.Any:
-    """`#[check(f)]` on a non-recovering parse: the first error fails it."""
+def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[Report]:
+    """The reports of the check function f on v; an error raised in f (``fail``) is the last."""
+    r = _Reporter(level_of)
     try:
-        errs = f(x, NO_LOC, v)
+        f(x, NO_LOC, r, v)
     except _ActionError as e:
-        raise ParseError(e.loc, e.message) from None
-    if errs:
-        raise ParseError.of(errs[0])
+        r.out.append(Report(Level.ERROR, None, e.message, e.loc))
+    return FrozenList(r.out)
+
+
+def _check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> _t.Any:
+    """`#[check(f)]` on a non-recovering parse: the first error-level report fails it."""
+    for r in _run_check(f, x, v, level_of):
+        if r.level is Level.ERROR:
+            raise ParseError(r.loc, r.message)
     return v
 
 
-def _check_result(f: _t.Any, x: _t.Any, r: _t.Any) -> _t.Any:
-    """`#[check(f)]` on a recovering parse: its errors follow the parse's."""
-    if r.value is None:
-        return r
-    try:
-        errs = f(x, NO_LOC, r.value)
-    except _ActionError as e:
-        errs = (SyntaxErrorInfo(e.loc, e.message, FrozenList(), ""),)
-    if not errs:
-        return r
-    return ParseResult(r.value, FrozenList([*r.errors, *errs]), r.accepted)
+def _check_result(f: _t.Any, x: _t.Any, res: _t.Any, level_of: _t.Any) -> _t.Any:
+    """`#[check(f)]` on a recovering parse: its reports."""
+    if res.value is None:
+        return res
+    return ParseResult(res.value, res.errors, res.accepted, _run_check(f, x, res.value, level_of))
+
+
+def _at(x: _t.Any, loc: Loc) -> _t.Any:
+    """`at(l, x)`: x with its location set to l."""
+    return _dc.replace(x, **{"loc_" if "loc_" in x.__dataclass_fields__ else "loc": loc})
+
+
+def _i64(x: int) -> int:
+    """x as a 64-bit two's complement integer (the integer built-ins wrap around)."""
+    return x if -0x8000000000000000 <= x <= 0x7FFFFFFFFFFFFFFF else ((x + 0x8000000000000000) & 0xFFFFFFFFFFFFFFFF) - 0x8000000000000000
+
+
+def _int_div(a: int, b: int) -> int:
+    """`int_div`: truncated toward zero; 0 for a zero divisor."""
+    if b == 0:
+        return 0
+    q = abs(a) // abs(b)
+    return _i64(-q if (a < 0) != (b < 0) else q)
+
+
+def _int_rem(a: int, b: int) -> int:
+    """`int_rem`: the remainder of `int_div` (the sign of a); 0 for a zero divisor."""
+    if b == 0:
+        return 0
+    r = abs(a) % abs(b)
+    return -r if a < 0 else r
+
+
+def _int_shl(a: int, b: int) -> int:
+    return _i64(a << b) if 0 <= b < 64 else 0
+
+
+def _int_shr(a: int, b: int) -> int:
+    return a >> b if 0 <= b < 64 else 0
+
+
+def _char_code(s: str) -> int:
+    return ord(s[0]) if s else -1
+
+
+def _char_of(n: int) -> str:
+    return chr(n) if 0 <= n <= 0x10FFFF and not 0xD800 <= n <= 0xDFFF else "\ufffd"
 
 
 class _Unreachable(Exception):

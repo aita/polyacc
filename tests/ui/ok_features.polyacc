@@ -34,7 +34,7 @@ rule item =
   | "(" ")"                   { let r = Info { name: "unit", label: "u", size: 0 } in S(r.name ++ r.label) }
   | "*" w=W                   { let r = Info { name: w, label: w, size: 1 } in
                                 let Info { size: n, .. } = r in
-                                if n == 1 then S(w) else if n == 2 then S("two") else error("bad " ++ w) }
+                                if n == 1 then S(w) else if n == 2 then S("two") else fail("bad " ++ w) }
   | "#" x=opt                 { match x with Some(v) -> v | None -> S("none") }
   | e=error                   { S(e.message) }
 // The result type of `opt` is inferred from its use in `item`
