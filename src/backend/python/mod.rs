@@ -596,6 +596,7 @@ impl<'a> Emitter<'a> {
     fn funs(&mut self) {
         for (i, fd) in self.c.funs.iter().enumerate() {
             let mut f = FnGen::new(self.c, self.n);
+            f.in_fun = true;
             let mut params = Vec::new();
             for (p, t) in &fd.params {
                 let py = f.fresh(p);
@@ -1100,6 +1101,20 @@ impl<'a> Emitter<'a> {
     }
 }
 
+/// The names the runtime defines at module level (functions, classes and constants), and the
+/// modules it imports.
+fn runtime_globals() -> Vec<String> {
+    let mut out: Vec<String> = ["_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
+    for l in RUNTIME.lines() {
+        let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);
+        let end = l.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(l.len());
+        if end > 0 && !l.starts_with(|c: char| c.is_ascii_digit()) && l[end..].trim_start().starts_with(['(', ':', '=']) {
+            out.push(l[..end].to_string());
+        }
+    }
+    out
+}
+
 /// Whether Python code mentions an identifier
 fn mentions(code: &str, ident: &str) -> bool {
     let is_id = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -1134,15 +1149,19 @@ struct FnGen<'a> {
     scope: Vec<(String, String)>,
     /// Keys of `Names::mk` this action uses
     made: Vec<(TypeId, usize)>,
+    /// Whether this is a `fn` body (calls from actions raise the recursion limit, see `_deep`)
+    in_fun: bool,
 }
 
 impl<'a> FnGen<'a> {
     fn new(c: &'a Checked, n: &'a Names) -> Self {
         let mut used: HashSet<String> = n.taken.clone();
-        for p in ["__v", "__l", "__loc", "__x", "_t", "_abc", "_re", "_dc", "_enum"] {
+        for p in ["__v", "__l", "__loc", "__x", "__r", "_t", "_abc", "_re", "_dc", "_enum"] {
             used.insert(p.into());
         }
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![] }
+        // The runtime's module-level names, which actions and functions call (`_int_of_string`, ...)
+        used.extend(runtime_globals());
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false }
     }
 
     fn emit(&mut self, s: impl AsRef<str>) {
@@ -1150,7 +1169,11 @@ impl<'a> FnGen<'a> {
     }
 
     fn fresh(&mut self, base: &str) -> String {
-        let base = if KEYWORDS.contains(&base) { format!("{}_", base) } else { base.to_string() };
+        let mut base = if KEYWORDS.contains(&base) { format!("{}_", base) } else { base.to_string() };
+        // `_mk_<C>_<i>` and `_fn_<f>` are module-level names
+        if base.starts_with("_mk_") || base.starts_with("_fn_") {
+            base = format!("u{}", base);
+        }
         let mut cand = base.clone();
         let mut k = 2;
         while self.used.contains(&cand) {
@@ -1321,18 +1344,39 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
-                    Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
+                    Callee::Builtin(Builtin::LocOf) => {
+                        // The automatic field is `loc_` in constructors with a `loc` field of another type
+                        let Ty::Named(id) = &args[0].ty else { unreachable!("loc_of of a non-variant") };
+                        let n_ctors = match &c.types.get(*id).kind {
+                            TypeKind::Variant(cs) => cs.len(),
+                            _ => 0,
+                        };
+                        let renamed: Vec<&str> = (0..n_ctors)
+                            .filter(|&k| Names::auto_loc(c, *id, k).as_deref() == Some("loc_"))
+                            .map(|k| self.n.ctor[&(*id, k)].as_str())
+                            .collect();
+                        if renamed.is_empty() {
+                            format!("({}).loc", a[0])
+                        } else {
+                            let v = self.name_of(a[0].clone(), &args[0].ty, "_v");
+                            // (The base class then declares no `loc`)
+                            format!("({}.loc_ if isinstance({}, ({},)) else getattr({}, \"loc\"))", v, v, renamed.join(", "), v)
+                        }
+                    }
                     Callee::Builtin(Builtin::Chars) => format!("FrozenList({})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("_char_code({})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("_char_of({})", a[0]),
                     Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
-                    Callee::Fun(i) => format!(
-                        "{}(__x, {}{}{})",
-                        self.n.fun[*i],
-                        cx.loc,
-                        if c.funs[*i].reports { ", __r" } else { "" },
-                        a.iter().map(|x| format!(", {}", x)).collect::<String>()
-                    ),
+                    Callee::Fun(i) => {
+                        let args = format!("{}{}", if c.funs[*i].reports { ", __r" } else { "" }, a.iter().map(|x| format!(", {}", x)).collect::<String>());
+                        // Functions recurse as deep as the values they walk: an action calls them with
+                        // the recursion limit raised
+                        if self.in_fun {
+                            format!("{}(__x, {}{})", self.n.fun[*i], cx.loc, args)
+                        } else {
+                            format!("_deep({}, __x, {}{})", self.n.fun[*i], cx.loc, args)
+                        }
+                    }
                     Callee::Builtin(Builtin::At) => format!("_at({}, {})", a[1], a[0]),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };

@@ -212,3 +212,20 @@ fn python_cpp17_cython() {
     }
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py", true);
 }
+
+/// mypy --strict on the parser of a spec that has no Python test script.
+#[test]
+fn python_pact_types() {
+    if !has("python3") || !has("mypy") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let spec = root.join("tests/cross/pact.polyacc");
+    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-pact", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = polyacc::compile_python(&spec.to_string_lossy(), &std::fs::read_to_string(&spec).unwrap()).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&out.path), &out.contents).unwrap();
+    let r = Command::new("mypy").args(["--strict", "--no-incremental", &out.path]).current_dir(&dir).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(r.status.success(), "mypy --strict {}:\n{}", out.path, String::from_utf8_lossy(&r.stdout));
+}

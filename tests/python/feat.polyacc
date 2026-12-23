@@ -19,7 +19,7 @@ token HEX(int)    = /0x[0-9a-f]+/ => hex
 token FL(float)   = /[0-9]+\.[0-9]+/
 token W(string)   = /[a-z]+/
 token "," "(" ")" "[" "]" "!" "?" "#" "@" "~"
-token "pair" "opt" "count" "rev" "info" "boom" "eq" "big" "cat" "alt" "why" "pos"
+token "pair" "opt" "count" "rev" "info" "boom" "eq" "big" "cat" "alt" "why" "pos" "drop"
 extern hex(string) -> int
 extern mk(string, int) -> V
 skip /\s+/
@@ -27,6 +27,12 @@ skip /--[^\n]*/
 
 start top
 start one
+
+// Walks down a list with `[x, ..rest]`: linear in the length of the list
+fn drop0(xs: List<V>) -> List<V> =
+  match xs with
+  | [I(0), ..rest] -> drop0(rest)
+  | _ -> xs
 
 rule top = | xs=separated_nonempty_list(",", item) { xs }
 rule one = | i=item { i }
@@ -46,6 +52,7 @@ rule item =
                                 | (L(xs), L([y, ..ys])) -> L(xs ++ [y, ..ys])
                                 | (R { k: KStr, items, .. }, _) -> L(items)
                                 | _ -> let (p, q) = (a, b) in P(q, p) }
+  | "drop" "[" xs=list(item) "]" { L(drop0(xs)) }
   | "rev" "[" xs=list(item) "]"
                               { L(reverse(xs)) }
   | "info" w=W n=N            { let r = Info { name: w, size: n } in if r.size == 0 then S(r.name) else P(S(r.name), I(r.size)) }
@@ -62,6 +69,7 @@ rule item =
                                 | R { .. } | Bad { .. } -> U(())
                                 | _ -> a }
   | "~" w=W                   { mk(w, 7) }
+  | "~" "~" w=W               { R { k: KInt, items: [], tag: None, at: loc_of(mk(w, 7)) } }
   | "@"                       { R { k: KStr, items: [U(()), I(1)], tag: None, at: $loc } }
   | "big" w=W                 { if w == "ok" then I(1) else I(parse_int(w)) }
   | o=prefix e=item           { P(S(o), e) }

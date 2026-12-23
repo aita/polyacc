@@ -25,6 +25,14 @@ var StartPos = Pos{0, 1, 1}
 // NoLoc is the empty location at the start of the input.
 var NoLoc = Loc{StartPos, StartPos}
 
+// tyLocOr is l, or NoLoc for the zero Loc (the automatic location of a node built without one).
+func tyLocOr(l Loc) Loc {
+	if l == (Loc{}) {
+		return NoLoc
+	}
+	return l
+}
+
 // SyntaxError is one lexical, syntax, or semantic-action error.
 // It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
 // Found is the display name of the offending token ("" for action errors).

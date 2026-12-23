@@ -208,7 +208,8 @@ function $check<T>(f: $CheckFn, x: unknown, v: T, levelOf: ((d: unknown) => Leve
 
 /** `#[check(f)]` on a recovering parse: its reports. */
 function $checkResult<T, D>(f: $CheckFn, x: unknown, res: ParseResult<T, D>, levelOf: ((d: unknown) => Level | null) | null): ParseResult<T, D> {
-  if (res.value === null) {
+  // On an accepted parse, even when the value is null (an option start rule's None)
+  if (!res.accepted) {
     return res;
   }
   return $result(res.value, res.errors, res.accepted, $runCheck<D>(f, x, res.value, levelOf));

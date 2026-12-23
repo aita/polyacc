@@ -103,6 +103,22 @@ struct Names {
     diag: String,
 }
 
+/// The OCaml constructors of a variant type that have their own `loc: loc` field, and whether
+/// that is all of them
+fn own_loc_ctors(c: &Checked, n: &Names, id: TypeId) -> (Vec<String>, bool) {
+    let TypeKind::Variant(cs) = &c.types.get(id).kind else {
+        return (vec![], false);
+    };
+    let own: Vec<String> = cs
+        .iter()
+        .enumerate()
+        .filter(|(_, ct)| matches!(&ct.payload, Payload::Record(fs) if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc)))
+        .map(|(k, _)| n.ctor[&(id, k)].clone())
+        .collect();
+    let all = own.len() == cs.len();
+    (own, all)
+}
+
 fn ident_ok(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '\'' { c } else { '_' }).collect();
     if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
@@ -1271,12 +1287,37 @@ impl<'a> Fx<'a> {
                 Builtin::ListRev => format!("List.rev {}", a[0]),
                 Builtin::ListLength => format!("Int64.of_int (List.length {})", a[0]),
                 Builtin::Trace => format!("Fun.id {}", a[0]),
+                // A constructor's own `loc: loc` field is its location: `loc_of` reads it and
+                // `at` replaces it too, as in the other targets
                 Builtin::LocOf => match &args[0].ty {
-                    Ty::Named(id) => format!("({} : {}).loc", a[0], n.ty[id.0 as usize]),
+                    Ty::Named(id) => {
+                        let (own, all) = own_loc_ctors(c, n, *id);
+                        if own.is_empty() {
+                            format!("({} : {}).loc", a[0], n.ty[id.0 as usize])
+                        } else {
+                            let v = self.fresh("v");
+                            let arms: String = own.iter().map(|k| format!(" | {} {{ loc = l_; _ }} -> l_", k)).collect();
+                            let rest = if all { String::new() } else { format!(" | _ -> {}.loc", v) };
+                            format!("(let {} : {} = {} in match {}.kind with{}{})", v, n.ty[id.0 as usize], a[0], v, arms, rest)
+                        }
+                    }
                     _ => unreachable!("`loc_of` takes a variant"),
                 },
                 Builtin::At => match &args[1].ty {
-                    Ty::Named(id) => format!("{{ ({} : {}) with loc = {} }}", a[1], n.ty[id.0 as usize], a[0]),
+                    Ty::Named(id) => {
+                        let (own, all) = own_loc_ctors(c, n, *id);
+                        if own.is_empty() {
+                            format!("{{ ({} : {}) with loc = {} }}", a[1], n.ty[id.0 as usize], a[0])
+                        } else {
+                            let (v, l) = (self.fresh("v"), self.fresh("l"));
+                            let arms: String = own.iter().map(|k| format!(" | {} r_ -> {} {{ r_ with loc = {} }}", k, k, l)).collect();
+                            let rest = if all { String::new() } else { " | k_ -> k_".to_string() };
+                            format!(
+                                "(let {} : {} = {} in let {} = {} in {{ loc = {}; kind = (match {}.kind with{}{}) }})",
+                                v, n.ty[id.0 as usize], a[1], l, a[0], l, v, arms, rest
+                            )
+                        }
+                    }
                     _ => unreachable!("`at` takes a variant"),
                 },
                 Builtin::Chars => format!("ty_chars {}", a[0]),

@@ -482,10 +482,15 @@ impl<'a> Emitter<'a> {
                         self.line("");
                         self.line(format!("func (*{}) tyTag() int {{ return {} }}", cn, k));
                         self.line(format!("func (*{}) tyIs{}() {{}}", cn, name));
-                        let lf = match loc {
-                            Ok(f) | Err(f) => f,
+                        let lf = match &loc {
+                            Ok(f) | Err(f) => f.clone(),
                         };
-                        self.line(format!("func (n *{}) Location() Loc {{ return n.{} }}", cn, lf));
+                        if loc.is_ok() {
+                            // A node built by an extern may leave its automatic location zero
+                            self.line(format!("func (n *{}) Location() Loc {{ return tyLocOr(n.{}) }}", cn, lf));
+                        } else {
+                            self.line(format!("func (n *{}) Location() Loc {{ return n.{} }}", cn, lf));
+                        }
                         self.line(format!("func (n *{}) tyAt(l Loc) {} {{ m := *n; m.{} = l; return &m }}", cn, name, lf));
                         self.line("");
                     }
@@ -1136,7 +1141,7 @@ impl<'a> Emitter<'a> {
             self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, ext_arg));
             self.line("\tvar reports []Report");
             if let Some(f) = r.check {
-                self.line("\tif v != nil {");
+                self.line("\tif ok {");
                 self.line(format!("\t\treports = {}", run_check(f, &format!("tyAs[{}](v)", ret))));
                 self.line("\t}");
             }
