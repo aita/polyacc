@@ -432,6 +432,22 @@ class FrozenList(Sequence[T]):
 - `match` is compiled to tag tests and bindings. Python's `match` statement is not used because it cannot tell `Some(x)` from `None` in `T | None`.
 - `Option<Option<T>>` cannot be represented in Python, so generation reports an error.
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
+- The tables are stored as ints, compressed (base64 of zlib-compressed int32, which the module decodes with the standard library); strings in them are indexes into one tuple. This keeps the file small (the C grammar's parser went from 8.1 MB to 0.8 MB) and the import fast. With features, each configuration's tables and lexer are loaded when first used.
+
+#### Cython speedups
+
+`polyacc build calc.polyacc --target python --cython -o out/` also writes `out/_polyacc_speedups.pyx`: a lexer and LR parsing loop written for Cython. Built into an extension module in the same directory, every parser there uses it; nothing else changes:
+
+```sh
+polyacc build c.polyacc --target python --cython -o pkg/
+cythonize -i pkg/_polyacc_speedups.pyx      # or cythonize() in setup.py; needs a C compiler
+```
+
+- The `.py` is the same with or without `--cython`, and still runs (and type-checks) without Cython. At import it looks for `_polyacc_speedups` in its own package (or at top level for a top-level module) and, if found, hands it its runtime (`Runtime(globals())`). Results, errors, recovery, locations and the checkpoint API are identical: only `tokenize`, the lexer behind `parse_*` / `try_parse_*`, and the loop up to the first error (`_fast`) are replaced. The GLR parser uses the compiled lexer only.
+- The extension is the same for every grammar, so one build serves all the parsers of one polyacc version in a directory. Each module checks a fingerprint of the runtime and the `.pyx` (`ABI`); a build from another version is ignored with a `RuntimeWarning`. `POLYACC_NO_SPEEDUPS=1` in the environment turns it off.
+- What it does differently: the lexer reads the input through a C pointer and a flat transition table indexed by `(state << 8) | byte`, and builds `Pos` / `Loc` with `tuple.__new__` at the C level, untracked by the garbage collector (they only hold ints, so they cannot be in a cycle; this alone saves about a fifth of the time, which went to collections traversing them). The parser keeps its states in a C array, looks actions and gotos up in dense `int` tables, reads token kind, value and location from the lexer without building `Token`s, and runs the actions of EBNF expansions and of `{ x }` itself (`_m_first`, `_m_pick`, `_m_cons`, `_m_single`, `_m_freeze`, ...): only user actions are Python calls.
+- Why a separate module rather than compiling the generated `.py`: Cython turns every action, class and table entry into C, so the C grammar's module becomes 360k lines of C that gcc does not compile within ten minutes, while compiled actions are only about 10% faster (their time goes to allocating and to calling Python). The speedups module is 47k lines of C, compiled in about 13 s, whatever the grammar. (Compiling the `.py` itself still works for small grammars; it begins with `# cython: annotation_typing=False`.)
+- Tested by `cargo test --test python` (every Python test again with the extension) and `cargo test --test cross` (the cross-language inputs again with it, compared with the expected output), when `python3 -m Cython.Build.Cythonize`, setuptools and `cc` are available.
 
 ### 6.4 Go output (implemented in M3)
 
@@ -514,6 +530,16 @@ Each target embeds a **dependency-free runtime** in the generated output.
 - Reduce: dispatch on the production number and run the expanded ANF action
 - The runtime is built on the checkpoint API of §8. The ordinary `parse()` and `try_parse()` do not step through checkpoints: they run a fast loop with the stack in plain arrays and no intermediate states, and at the first error build the checkpoint the API would have reached there and continue from it (recovery, messages and results are unchanged).
 - Go, Rust and C look actions and gotos up in tables packed by row displacement (`base[s] + c`, checked by `check[]`); the per-state rows are kept for inspection and error messages. Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
+- Python: an action that only returns one of its symbols (`e=x { e }`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
+
+Python with and without the Cython speedups (§6.3), on Python 3.13; milliseconds, best of 7 (CPU time), parsing includes tokenizing. calc: 230 KiB, 96k tokens; C: `bench/bench.py`'s generated C, 134 KiB, 58k tokens, `parse_translation_unit` with `std=C11`:
+
+| | calc tokenize | calc parse | C tokenize | C parse | C import |
+|---|---|---|---|---|---|
+| Before: CPython | 225 | 313 | 117 | 440 | 149 |
+| Before: whole `.py` compiled by Cython | 205 | 263 | — | — (gcc gave up) | — |
+| CPython | 220 | 283 | 116 | 300 | 105 |
+| CPython with `_polyacc_speedups` | 72 | 72 | 32 | 88 | 105 |
 
 Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; seconds, parsing includes tokenizing):
 
