@@ -6,6 +6,7 @@ to skip them); without them the parsers run as plain Python, with the same resul
 
 import importlib.util
 import os
+import sys
 
 from setuptools import Extension, setup
 from setuptools.command.build_py import build_py
@@ -35,7 +36,10 @@ def extensions() -> list[Extension]:
     except ImportError:
         return []
     ensure_parsers()
-    exts = [Extension(f"polycparser.{e}", [f"src/polycparser/{e}.pyx"], optional=True) for e in EXTENSIONS]
+    # Without debug information (Python's own flags often ask for it) the C parser's extension is a
+    # quarter of the size, and takes two thirds of the time and memory to build
+    flags = [] if sys.platform == "win32" else ["-g0"]
+    exts = [Extension(f"polycparser.{e}", [f"src/polycparser/{e}.pyx"], extra_compile_args=flags, optional=True) for e in EXTENSIONS]
     return list(cythonize(exts, language_level=3, quiet=True))
 
 

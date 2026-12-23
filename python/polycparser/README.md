@@ -130,7 +130,7 @@ the tokens, or that both reject a file:
 
 The parsers have optional extension modules (the lexer, the parsing loop, the actions and the AST
 classes in C, built with Cython from the `_polyacc_c.pyx` and `_polyacc_c_pp.pyx` polyacc writes):
-`pip install` builds them, in about 50 s of CPU time, when Cython and a C compiler are available
+`pip install` builds them, in about 95 s of CPU time and 600 MB of memory, when Cython and a C compiler are available
 (`POLYCPARSER_NO_CYTHON=1` skips them), and the package runs as plain Python without them, with the same
 results. On Lua's `lvm.c` with glibc's headers (230 KiB preprocessed, Python 3.13):
 
