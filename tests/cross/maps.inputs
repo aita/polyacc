@@ -1,0 +1,9 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+
+get a
+set a 1 get a set b 2 get b get c
+set a 1 set a 2 peek a undo get a undo get a undo
+set a 1 set b 2 del a get a peek a undo get a del zz get b
+set x 1 set y 2 set z 3 undo undo peek x set w 4 get y get w undo get z
+paint red 1 paint red 2 paint blue 3 paint green 4
+set a 1 paint green 5 set b 2 del a

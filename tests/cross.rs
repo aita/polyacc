@@ -1121,6 +1121,23 @@ fn cross_floats() {
 }
 
 #[test]
+fn cross_maps() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/maps.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "a", "b", "1", "2"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_locs() {
     if !available() {
         return;

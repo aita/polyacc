@@ -54,6 +54,39 @@ pub enum Val {
     Record { ty: TypeId, fields: Rc<[Val]> },
     /// A list under construction by `list(...)` and the like: a reversed linked list
     Builder(Option<Rc<(Val, Val)>>),
+    /// `Map<K, V>`, with the runtime's persistent map
+    Map(rt::Map<MapKey, Val>),
+}
+
+/// A key of a `Map`: an int, string, bool or enum value. Ordered as the targets order keys (an
+/// enum in declaration order).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MapKey {
+    Int(i64),
+    Str(Rc<str>),
+    Bool(bool),
+    Enum(TypeId, usize),
+}
+
+impl MapKey {
+    fn of(v: &Val) -> MapKey {
+        match v {
+            Val::Int(n) => MapKey::Int(*n),
+            Val::Str(s) => MapKey::Str(s.clone()),
+            Val::Bool(b) => MapKey::Bool(*b),
+            Val::Ctor { ty, ctor, .. } => MapKey::Enum(*ty, *ctor),
+            _ => unreachable!("not a map key: {:?}", v),
+        }
+    }
+
+    fn val(&self) -> Val {
+        match self {
+            MapKey::Int(n) => Val::Int(*n),
+            MapKey::Str(s) => Val::Str(s.clone()),
+            MapKey::Bool(b) => Val::Bool(*b),
+            MapKey::Enum(ty, ctor) => Val::Ctor { ty: *ty, ctor: *ctor, args: Rc::from(Vec::new()), loc: NO_LOC },
+        }
+    }
 }
 
 impl Val {
@@ -79,6 +112,10 @@ impl Val {
             },
             (Val::Ctor { ty: t1, ctor: c1, args: a1, .. }, Val::Ctor { ty: t2, ctor: c2, args: a2, .. }) => t1 == t2 && c1 == c2 && all(a1, a2),
             (Val::Record { ty: t1, fields: f1 }, Val::Record { ty: t2, fields: f2 }) => t1 == t2 && all(f1, f2),
+            (Val::Map(a), Val::Map(b)) => {
+                let (a, b) = (a.entries(), b.entries());
+                a.len() == b.len() && a.iter().zip(&b).all(|((k1, v1), (k2, v2))| k1 == k2 && v1.equals(v2))
+            }
             _ => false,
         }
     }
@@ -96,6 +133,8 @@ struct Model {
     error_fields: Vec<String>,
     /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
     log: RefCell<Option<Vec<String>>>,
+    /// The first extern a run called that `polyacc run` has no implementation of
+    missing_extern: RefCell<Option<String>>,
     /// The level each diagnostic (by constructor of `Diagnostic`) is overridden to (`-W`)
     levels: RefCell<Vec<Option<Level>>>,
     /// Warning-level reports are made errors (`--werror`)
@@ -341,6 +380,16 @@ impl Model {
         Ok(match callee {
             Callee::Report(_) => unreachable!("reports are evaluated in eval"),
             Callee::Builtin(Builtin::IntOfString) => Val::Int(rt::int_of_string(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::MapEmpty) => Val::Map(rt::Map::new()),
+            Callee::Builtin(b @ (Builtin::MapGet | Builtin::MapSet | Builtin::MapRemove)) => {
+                let Val::Map(m) = &a[0] else { unreachable!() };
+                let k = MapKey::of(&a[1]);
+                match b {
+                    Builtin::MapGet => Val::Option(m.get(&k).map(Rc::new)),
+                    Builtin::MapSet => Val::Map(m.set(k, a[2].clone())),
+                    _ => Val::Map(m.remove(&k)),
+                }
+            }
             Callee::Builtin(Builtin::FloatOfString) => Val::Float(rt::float_of_string(&s(&a[0]), loc)?),
             Callee::Builtin(Builtin::StringOfInt) => match a[0] {
                 Val::Int(n) => Val::str(&n.to_string()),
@@ -388,7 +437,10 @@ impl Model {
         let name = &self.c.externs[i].name;
         match self.externs.borrow().get(name) {
             Some(f) => f(a).map_err(|m| rt::error(&m, loc)),
-            None => Err(rt::error(&format!("extern `{}` is not available in `polyacc run`", name), loc)),
+            None => {
+                self.missing_extern.borrow_mut().get_or_insert_with(|| name.clone());
+                Err(rt::error(&format!("extern `{}` is not available in `polyacc run`", name), loc))
+            }
         }
     }
 
@@ -449,6 +501,8 @@ impl Model {
                 let TypeKind::Record(fs) = &self.c.types.get(*ty).kind else { unreachable!() };
                 Json::Object(fs.iter().zip(fields.iter()).map(|(f, x)| (f.name.clone(), self.json(x, locs))).collect())
             }
+            // An array of [key, value] pairs, in key order
+            Val::Map(m) => Json::Array(m.entries().iter().map(|(k, v)| Json::Array(vec![self.json(&k.val(), locs), self.json(v, locs)])).collect()),
             Val::Builder(_) => {
                 let mut items = Vec::new();
                 let mut b = v.clone();
@@ -529,6 +583,17 @@ impl Model {
                     self.sexp(x, out);
                 }
                 out.push('}');
+            }
+            Val::Map(m) => {
+                out.push_str("(Map");
+                for (k, x) in m.entries() {
+                    out.push_str(" (");
+                    self.sexp(&k.val(), out);
+                    out.push(' ');
+                    self.sexp(&x, out);
+                    out.push(')');
+                }
+                out.push(')');
             }
             Val::Builder(_) => {
                 // A list under construction: its items so far
@@ -648,6 +713,7 @@ impl Interp {
             externs: RefCell::new(HashMap::new()),
             error_fields,
             log: RefCell::new(None),
+            missing_extern: RefCell::new(None),
             levels: RefCell::new(vec![None; n_diags]),
             werror: std::cell::Cell::new(false),
             reports: RefCell::new(vec![]),
@@ -972,7 +1038,12 @@ impl Interp {
         let strides = crate::backend::feature_strides(&self.m.c);
         let config = t.config.iter().zip(&strides).map(|(v, s)| v * s).sum();
         let start = &self.m.c.rules[t.rule].name;
+        self.m.missing_extern.borrow_mut().take();
         let got = self.parse(config, start, &t.input)?;
+        // An extern without an implementation is not the error a `fails` test expects
+        if let Some(x) = self.m.missing_extern.borrow_mut().take() {
+            return Err(format!("cannot run: the actions call extern `{}`, which is not available in `polyacc test`", x));
+        }
         let show = |v: &Val| pretty(&self.to_sexp(v), 100).replace('\n', "\n            ");
         match (&t.expect, got) {
             (TestExpectInfo::Value(e), Ok(v)) => {

@@ -1779,6 +1779,10 @@ pub fn resolve_type(types: &TypeTable, diags: &mut Diagnostics, t: &TypeExpr) ->
                 diags.error(t.span, format!("`{}` needs an element type, e.g. `{}<int>`", n, n));
                 Ty::Error
             }
+            "Map" => {
+                diags.error(t.span, "`Map` needs a key and a value type, e.g. `Map<string, int>`");
+                Ty::Error
+            }
             _ => match types.by_name.get(n) {
                 Some(&id) => Ty::Named(id),
                 None => {
@@ -1807,8 +1811,23 @@ pub fn resolve_type(types: &TypeTable, diags: &mut Diagnostics, t: &TypeExpr) ->
                 }
                 "List" => Ty::list(tys.into_iter().next().unwrap()),
                 "Option" => Ty::option(tys.into_iter().next().unwrap()),
+                "Map" if tys.len() != 2 => {
+                    diags.error(t.span, "`Map` takes two type arguments, the key and the value: `Map<string, int>`");
+                    Ty::Error
+                }
+                "Map" => {
+                    let mut it = tys.into_iter();
+                    let (k, v) = (it.next().unwrap(), it.next().unwrap());
+                    if !is_map_key(types, &k) {
+                        diags.push(
+                            Diagnostic::error(args[0].span, format!("`{}` cannot be the key type of a `Map`", types.show(&k)))
+                                .note("keys are int, string, bool or enum values"),
+                        );
+                    }
+                    Ty::Map(Box::new(k), Box::new(v))
+                }
                 other => {
-                    diags.error(head.span, format!("`{}` takes no type arguments (only `List` and `Option` do)", other));
+                    diags.error(head.span, format!("`{}` takes no type arguments (only `List`, `Option` and `Map` do)", other));
                     Ty::Error
                 }
             }

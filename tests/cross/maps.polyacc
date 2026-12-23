@@ -1,0 +1,80 @@
+// Persistent maps: keys of each kind (string, int, bool, enum), values of several types, nested
+// maps, and old versions used after newer ones (`undo` and `peek`), which the targets implement by
+// moving the shared table back ("rerooting").
+grammar Maps
+
+type Color = Red | Green | Blue
+type Op = Set(string, int) | Del(string) | Get(string) | Peek(string) | Undo | Paint(Color, int)
+type Pt = { x: int, y: int }
+type Out = {
+  log: List<string>,
+  final: Map<string, int>,
+  colors: Map<Color, Pt>,
+  flags: Map<bool, List<int>>,
+  ints: Map<int, string>,
+  nested: Map<string, Map<string, int>>,
+}
+
+token WORD(string) = /[a-z]+/
+token NUM(int) = /[0-9]+/
+token "set" "del" "get" "peek" "undo" "paint" "red" "green" "blue"
+skip /[ \t\n]+/
+
+start main
+
+rule main = | ops=list(op) { run(ops) }
+
+rule op =
+  | "set" k=WORD v=NUM           { Set(k, v) }
+  | "del" k=WORD                 { Del(k) }
+  | "get" k=WORD                 { Get(k) }
+  | "peek" k=WORD                { Peek(k) }
+  | "undo"                       { Undo }
+  | "paint" c=color n=NUM        { Paint(c, n) }
+
+rule color = | "red" { Red } | "green" { Green } | "blue" { Blue }
+
+fn show(o: Option<int>) -> string =
+  match o with
+  | None -> "none"
+  | Some(n) -> int_to_string(n)
+
+fn show_pt(o: Option<Pt>) -> string =
+  match o with
+  | None -> "none"
+  | Some(p) -> int_to_string(p.x) ++ "," ++ int_to_string(p.y)
+
+fn prev(hist: List<Map<string, int>>, k: string) -> Option<int> =
+  match hist with
+  | [] -> None
+  | [h, .._] -> map_get(h, k)
+
+// m: the current version; hist: the versions before it, newest first
+fn go(ops: List<Op>, m: Map<string, int>, hist: List<Map<string, int>>, cs: Map<Color, Pt>, log: List<string>)
+    -> (Map<string, int>, Map<Color, Pt>, List<string>) =
+  match ops with
+  | [] -> (m, cs, log)
+  | [Set(k, v), ..rest] -> go(rest, map_set(m, k, v), [m, ..hist], cs, log)
+  | [Del(k), ..rest] -> go(rest, map_remove(m, k), [m, ..hist], cs, log)
+  | [Get(k), ..rest] -> go(rest, m, hist, cs, [k ++ "=" ++ show(map_get(m, k)), ..log])
+  | [Peek(k), ..rest] -> go(rest, m, hist, cs, [k ++ "@prev=" ++ show(prev(hist, k)), k ++ "=" ++ show(map_get(m, k)), ..log])
+  | [Undo, ..rest] ->
+    (match hist with
+     | [] -> go(rest, m, hist, cs, ["nothing to undo", ..log])
+     | [h, ..hs] -> go(rest, h, hs, cs, log))
+  | [Paint(c, n), ..rest] ->
+    let old = map_get(cs, c) in
+    go(rest, m, hist, map_set(cs, c, Pt { x: n, y: len(log) }), [show_pt(old) ++ "->" ++ int_to_string(n), ..log])
+
+fn run(ops: List<Op>) -> Out =
+  let (m, cs, log) = go(ops, map_empty(), [], map_empty(), []) in
+  let ints = map_remove(map_set(map_set(map_set(map_empty(), 3, "c"), -1, "m"), 10, "t"), 10) in
+  let ints2 = map_remove(ints, 99) in
+  Out {
+    log: reverse([show_pt(map_get(cs, Green)), ..log]),
+    final: m,
+    colors: map_remove(cs, Blue),
+    flags: map_set(map_set(map_empty(), true, [1, 2]), false, []),
+    ints: ints2,
+    nested: map_set(map_set(map_empty(), "all", m), "none", map_empty()),
+  }

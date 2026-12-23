@@ -1,0 +1,12 @@
+// A `fails` test whose actions call an extern (tests/run.rs): `polyacc test` has no
+// implementation of it, and that is not the error the test expects
+grammar Ext
+type E = N(int)
+token NUM(int) = /[0-9]+/ => parse_int
+skip /[ ]+/
+extern twice(int) -> int
+start e
+rule e =
+  | n=NUM { N(twice(n)) }
+test e "1" fails
+test e "1" fails "not available"

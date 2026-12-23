@@ -174,7 +174,8 @@ fn json_output() {
     assert!(err.contains("--json cannot be used with --trace"), "{}", err);
     // Tokens
     let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "-e", "1+$", "--tokens", "--json", "--compact", "--no-locs"], None);
-    assert_eq!(code, 0);
+    // A lexical error fails the run, as with `polyacc lex`
+    assert_eq!(code, 1);
     assert_eq!(
         out,
         "[{\"kind\":\"NUM\",\"text\":\"1\",\"value\":1},{\"kind\":\"\\\"+\\\"\",\"text\":\"+\"},\
@@ -253,4 +254,40 @@ fn trace_shows_every_error() {
     assert_eq!(err, "<-e>:1:11: error: expected \"print\" before \"(\"\n<-e>:1:1: error: check failed\n");
     let (_, out, _) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input, "--trace"], None);
     assert!(out.contains("error   1:11: expected \"print\" before \"(\"\nrecover\nerror   1:1: check failed\nshift   error\n"), "{}", out);
+}
+
+#[test]
+fn tokens_exit_code() {
+    // `run --tokens` exits with 1 when the input has a lexical error, in every output form
+    for extra in [&[][..], &["--json"][..]] {
+        let (code, _, _) = polyacc(&[&["run", "examples/calc.polyacc", "-e", "1+$", "--tokens"][..], extra].concat(), None);
+        assert_eq!(code, 1);
+        let (code, _, _) = polyacc(&[&["run", "examples/calc.polyacc", "-e", "1+2", "--tokens"][..], extra].concat(), None);
+        assert_eq!(code, 0);
+    }
+}
+
+#[test]
+fn fails_test_with_missing_extern() {
+    // `polyacc test` has no implementation of an extern: a `fails` test whose actions call one
+    // fails instead of counting "not available" as the expected error
+    let (code, out, _) = polyacc(&["test", "tests/run/extern_test.polyacc"], None);
+    assert_eq!(code, 1);
+    assert_eq!(out.matches("cannot run: the actions call extern `twice`").count(), 2, "{}", out);
+    assert!(out.ends_with("0 passed; 2 failed\n"), "{}", out);
+}
+
+#[test]
+fn option_values_are_taken_verbatim() {
+    // An option's value is the next argument, even if it looks like a flag
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "--json", "--compact"], None);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, "{Program :defs [] :main (Neg (Neg (Var \"json\")))}\n");
+    // -e and an input file together, and an option without its value, are usage errors
+    let (code, _, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1", "examples/calc.polyacc"], None);
+    assert_eq!(code, 2);
+    assert!(err.contains("either with -e or as a file"), "{}", err);
+    let (code, _, err) = polyacc(&["run", "examples/calc.polyacc", "-e"], None);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: -e needs a value"), "{}", err);
 }

@@ -39,6 +39,8 @@ pub enum Deferred {
     },
     /// `==` / `!=` on a comparable type
     Compare { span: Span, ty: Ty, op: BinOp },
+    /// The key type of a `map_*` call
+    MapKey { span: Span, ty: Ty },
 }
 
 pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: Deferred) {
@@ -84,6 +86,15 @@ pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: 
                     types.show(&zt)
                 );
                 diags.error(span, msg);
+            }
+        }
+        Deferred::MapKey { span, ty } => {
+            let zt = u.zonk(&ty);
+            if !is_map_key(types, &zt) {
+                diags.push(
+                    Diagnostic::error(span, format!("`{}` cannot be the key type of a `Map`", types.show(&zt)))
+                        .note("keys are int, string, bool or enum values"),
+                );
             }
         }
     }
@@ -803,6 +814,9 @@ impl<'a> ExprChecker<'a> {
     fn check_call(&mut self, span: Span, name: &str, name_span: Span, args: &[Expr], exp: &Ty) -> TExpr {
         let (callee, params, ret) = if let Some(b) = Builtin::from_name(name) {
             let (p, r) = b.signature(self.u);
+            if let Some(Ty::Map(k, _)) = p.first().or(Some(&r)) {
+                self.deferred.push(Deferred::MapKey { span, ty: (**k).clone() });
+            }
             (Callee::Builtin(b), p, r)
         } else if let Some(i) = self.externs.iter().position(|x| x.name == name) {
             let x = &self.externs[i];

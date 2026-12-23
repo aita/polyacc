@@ -316,6 +316,7 @@ impl Names {
             Ty::Named(id) => c_ident(&snake_case(&c.types.decls[id.0 as usize].name)),
             Ty::List(x) => format!("list_{}", self.mangle(c, x)),
             Ty::Option(x) => format!("opt_{}", self.mangle(c, x)),
+            Ty::Map(k, v) => format!("map_{}_{}", self.mangle(c, k), self.mangle(c, v)),
             Ty::Tuple(ts) => format!("tup{}_{}", ts.len(), ts.iter().map(|t| self.mangle(c, t)).collect::<Vec<_>>().join("_")),
             Ty::Var(_) | Ty::Error => "any".into(),
         }
@@ -327,6 +328,8 @@ impl Names {
             Ty::List(x) => format!("{}List_{}", self.camel, self.mangle(c, x)),
             Ty::Option(x) => format!("{}Opt_{}", self.camel, self.mangle(c, x)),
             Ty::Tuple(_) => format!("{}Tup{}", self.camel, &self.mangle(c, t)[3..]),
+            // Every map has the runtime's type
+            Ty::Map(..) => format!("{}Map *", self.camel),
             _ => unreachable!(),
         }
     }
@@ -345,7 +348,7 @@ impl Names {
                 _ => format!("{} *", self.ty[id.0 as usize]),
             },
             Ty::Option(x) if self.nilable(x) => self.ct(c, x),
-            Ty::List(_) | Ty::Option(_) | Ty::Tuple(_) => self.composite(c, t),
+            Ty::List(_) | Ty::Option(_) | Ty::Tuple(_) | Ty::Map(..) => self.composite(c, t),
             Ty::Var(_) | Ty::Error => "void *".into(),
         }
     }
@@ -654,6 +657,12 @@ impl<'a> Emitter<'a> {
             match t {
                 Ty::List(x) | Ty::Option(x) => visit(e, x, seen, out),
                 Ty::Tuple(ts) => ts.iter().for_each(|t| visit(e, t, seen, out)),
+                Ty::Map(k, v) => {
+                    visit(e, k, seen, out);
+                    visit(e, v, seen, out);
+                    // map_get gives an option of the value
+                    visit(e, &Ty::option((**v).clone()), seen, out);
+                }
                 _ => return,
             }
             if matches!(t, Ty::Option(x) if e.n.nilable(x)) {
@@ -680,7 +689,7 @@ impl<'a> Emitter<'a> {
             }
         }
         for cp in comps {
-            if cp.mangled != "list_str" {
+            if cp.mangled != "list_str" && !matches!(cp.ty, Ty::Map(..)) {
                 self.hl(format!("typedef struct {} {};", cp.name, cp.name));
             }
         }
@@ -727,6 +736,7 @@ impl<'a> Emitter<'a> {
                     }
                     self.hl("};");
                 }
+                Ty::Map(..) => continue,
                 _ => unreachable!(),
             }
             self.hl("");
@@ -1054,6 +1064,41 @@ impl<'a> Emitter<'a> {
                     self.line(format!("    {} r = {{true, *({})v[0]}};", l, ptr(&e)));
                     self.line("    *out = ty_box(cx->arena, &r, sizeof r);");
                     self.line("    return true;");
+                    self.line("}");
+                }
+                Ty::Map(k, v) => {
+                    // Keys are int64_t (int, bool, enum) or strings; values are boxed
+                    let (kt, vt, ot) = (self.ct(k), self.ct(v), self.ct(&Ty::option((**v).clone())));
+                    let key = if **k == Ty::String { "(TyMapKey){.s = k}" } else { "(TyMapKey){.i = (int64_t)k}" };
+                    let str_ = if **k == Ty::String { "true" } else { "false" };
+                    self.line(format!("static TY_UNUSED {} ty_mapget_{}({}Map *m, {}) {{", ot, m, n.camel, decl(&kt, "k")));
+                    self.line(format!("    {} = ty_map_get(m, {});", decl(&ptr(&vt), "p"), key));
+                    if n.nilable(v) {
+                        self.line("    return p ? *p : NULL;");
+                    } else {
+                        self.line(format!("    {} r = {{0}};", ot));
+                        self.line("    if (p) {");
+                        self.line("        r.has = true;");
+                        self.line("        r.val = *p;");
+                        self.line("    }");
+                        self.line("    return r;");
+                    }
+                    self.line("}");
+                    self.line(format!(
+                        "static TY_UNUSED {}Map *ty_mapset_{}({}, {}Map *m, {}, {}) {{",
+                        n.camel,
+                        m,
+                        arena,
+                        n.camel,
+                        decl(&kt, "k"),
+                        decl(&vt, "v")
+                    ));
+                    self.line(format!("    {} = {}arena_alloc(a, sizeof *b);", decl(&ptr(&vt), "b"), n.lower));
+                    self.line("    *b = v;");
+                    self.line(format!("    return ty_map_with(a, m, {}, {}, (void *)b);", str_, key));
+                    self.line("}");
+                    self.line(format!("static TY_UNUSED {}Map *ty_mapremove_{}({}, {}Map *m, {}) {{", n.camel, m, arena, n.camel, decl(&kt, "k")));
+                    self.line(format!("    return ty_map_with(a, m, {}, {}, NULL);", str_, key));
                     self.line("}");
                 }
                 _ => {}
@@ -1481,7 +1526,7 @@ impl<'a> Emitter<'a> {
             Ty::Loc => format!("ty_sexp_loc(a, {})", acc),
             Ty::Named(id) => format!("{}(a, {})", n.sexp_fn[id.0 as usize], acc),
             Ty::Option(x) if n.nilable(x) => format!("ty_sx_opt_{}(a, {})", self.mangle(x), acc),
-            Ty::List(_) | Ty::Option(_) | Ty::Tuple(_) => format!("ty_sx_{}(a, {})", self.mangle(t), acc),
+            Ty::List(_) | Ty::Option(_) | Ty::Tuple(_) | Ty::Map(..) => format!("ty_sx_{}(a, {})", self.mangle(t), acc),
             Ty::Var(_) | Ty::Error => "\"?\"".into(),
         }
     }
@@ -1552,6 +1597,30 @@ impl<'a> Emitter<'a> {
                     let parts: Vec<String> = ts.iter().enumerate().map(|(i, t)| self.sx(t, &format!("v.f{}", i))).collect();
                     self.line(format!("    const char *p[] = {{{}, NULL}};", parts.join(", ")));
                     self.line("    return ty_sexp_join(a, \"#(\", \"\", p, \")\");");
+                }
+                Ty::Map(k, x) => {
+                    let kt = self.ct(k);
+                    let of_key = match &**k {
+                        Ty::String => "ks[i].s".to_string(),
+                        Ty::Int => "ks[i].i".to_string(),
+                        Ty::Bool => "ks[i].i != 0".to_string(),
+                        _ => format!("({})ks[i].i", kt),
+                    };
+                    self.line("    size_t len;");
+                    self.line("    TyMapKey *ks = ty_map_keys(a, v, &len);");
+                    self.line("    TyBuf b = {a, 0, 0, 0};");
+                    self.line("    ty_buf_str(&b, \"(Map\");");
+                    self.line("    for (size_t i = 0; i < len; i++) {");
+                    self.line(format!("        {} = {};", decl(&kt, "k"), of_key));
+                    self.line(format!("        {} = *({})ty_map_get(v, ks[i]);", decl(&self.ct(x), "x"), ptr(&self.ct(x))));
+                    self.line("        ty_buf_str(&b, \" (\");");
+                    self.line(format!("        ty_buf_str(&b, {});", self.sx(k, "k")));
+                    self.line("        ty_buf_str(&b, \" \");");
+                    self.line(format!("        ty_buf_str(&b, {});", self.sx(x, "x")));
+                    self.line("        ty_buf_str(&b, \")\");");
+                    self.line("    }");
+                    self.line("    ty_buf_str(&b, \")\");");
+                    self.line("    return ty_buf_done(&b);");
                 }
                 _ => unreachable!(),
             }
@@ -2017,6 +2086,19 @@ impl<'a> FnGen<'a> {
                         v
                     }
                     Callee::Builtin(Builtin::StringOfInt) => self.declare("c", &e.ty, &format!("ty_string_of_int(cx->arena, {})", a[0])),
+                    Callee::Builtin(Builtin::MapEmpty) => format!("(({})NULL)", self.ct(&e.ty)),
+                    Callee::Builtin(Builtin::MapGet) => {
+                        let call = format!("ty_mapget_{}({}, {})", self.mangle(&args[0].ty), a[0], a[1]);
+                        self.declare("c", &e.ty, &call)
+                    }
+                    Callee::Builtin(Builtin::MapSet) => {
+                        let call = format!("ty_mapset_{}(cx->arena, {}, {}, {})", self.mangle(&args[0].ty), a[0], a[1], a[2]);
+                        self.declare("c", &e.ty, &call)
+                    }
+                    Callee::Builtin(Builtin::MapRemove) => {
+                        let call = format!("ty_mapremove_{}(cx->arena, {}, {})", self.mangle(&args[0].ty), a[0], a[1]);
+                        self.declare("c", &e.ty, &call)
+                    }
                     Callee::Builtin(Builtin::StringConcat) => self.declare("c", &e.ty, &format!("ty_concat(cx->arena, {})", a[0])),
                     Callee::Builtin(Builtin::ListRev) => {
                         let call = format!("ty_rev_{}(cx->arena, {})", self.mangle(&e.ty), a[0]);

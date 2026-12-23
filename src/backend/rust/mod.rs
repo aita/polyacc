@@ -28,7 +28,8 @@ const RESERVED_TYPES: &[&str] = &[
     "Option", "Some", "None", "Result", "Ok", "Err", "String", "Vec", "Box", "Rc", "Any", "Clone", "Copy", "Send", "Sync", "Sized",
     "Drop", "Fn", "FnMut", "FnOnce", "Default", "Iterator", "Eq", "PartialEq", "Ord", "PartialOrd", "ToString", "Into", "From",
     "Pos", "Loc", "List", "SyntaxError", "ParseResult", "Value", "Token", "ActionError", "Element", "Item", "Env", "HandlingError",
-    "Checkpoint", "Externs", "NoExterns", "Sexp", "Debug", "Display", "Level", "DiagnosticInfo", "Report",
+    "Checkpoint", "Externs", "NoExterns", "Sexp", "Debug", "Display", "Level", "DiagnosticInfo", "Report", "Map", "HashMap",
+    "RefCell",
     // Internal names of the runtime
     "TyActionFn", "TyBuilder", "TyConvertFn", "TyErrList", "TyFrame", "TyLexTables", "TyParseTables", "TyResult",
 ];
@@ -42,6 +43,7 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         match t {
             Ty::Tuple(ts) => ts.len() > 8 || ts.iter().any(too_wide),
             Ty::List(x) | Ty::Option(x) => too_wide(x),
+            Ty::Map(k, v) => too_wide(k) || too_wide(v),
             _ => false,
         }
     }
@@ -210,6 +212,7 @@ impl Names {
             Ty::Named(id) => self.ty[id.0 as usize].clone(),
             Ty::List(x) => format!("List<{}>", self.rs(x)),
             Ty::Option(x) => format!("Option<{}>", self.rs(x)),
+            Ty::Map(k, v) => format!("Map<{}, {}>", self.rs(k), self.rs(v)),
             Ty::Tuple(ts) => format!("({},)", ts.iter().map(|t| self.rs(t)).collect::<Vec<_>>().join(", ")),
             Ty::Var(_) | Ty::Error => "()".into(),
         }
@@ -322,7 +325,8 @@ impl<'a> Emitter<'a> {
                 Kind::Enum => {
                     let TypeKind::Variant(cs) = &d.kind else { unreachable!() };
                     self.line(format!("/// The enum `{}`.", d.name));
-                    self.line("#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]");
+                    // Ord: in the key order of maps (declaration order)
+                    self.line("#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]");
                     self.line(format!("pub enum {} {{", name));
                     for k in 0..cs.len() {
                         self.line(format!("    {},", self.n.ctor[&(id, k)]));
@@ -1178,6 +1182,10 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::IntOfString) => format!("ty_int_of_string(&{}, {})?", a[0], cx.loc),
                     Callee::Builtin(Builtin::FloatOfString) => format!("ty_float_of_string(&{}, {})?", a[0], cx.loc),
                     Callee::Builtin(Builtin::StringOfInt) => format!("({}).to_string()", a[0]),
+                    Callee::Builtin(Builtin::MapEmpty) => "Map::new()".to_string(),
+                    Callee::Builtin(Builtin::MapGet) => format!("({}).get(&{})", a[0], a[1]),
+                    Callee::Builtin(Builtin::MapSet) => format!("({}).set({}, {})", a[0], a[1], a[2]),
+                    Callee::Builtin(Builtin::MapRemove) => format!("({}).remove(&{})", a[0], a[1]),
                     Callee::Builtin(Builtin::StringConcat) => format!("ty_concat(&{})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => format!("ty_rev(&{})", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("(({}).len() as i64)", a[0]),

@@ -25,6 +25,12 @@ void *tyP_arena_alloc(TyPArena *a, size_t n);
 /* Copy of a NUL-terminated string in the arena. */
 const char *tyP_arena_strdup(TyPArena *a, const char *s);
 
+/* A persistent map (Map<K, V> in the spec), opaque; NULL is the empty map. Values of every Map
+   type have this C type. */
+typedef struct TyPMap TyPMap;
+/* The number of entries. */
+size_t tyP_map_len(TyPMap *m);
+
 /* List of strings. */
 typedef struct {
     size_t len;
