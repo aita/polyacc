@@ -254,6 +254,30 @@ fn recursion_is_accepted_iff_structural() {
     assert!(accepted > 300 && rejected > 300);
 }
 
+/// Long cycles in which each function has several candidates: a wrong choice must be given up as soon
+/// as a call contradicts it, whatever the order of the declarations.
+#[test]
+fn long_cycles() {
+    let cycle = |n: usize, step: usize, swaps: usize| {
+        let mut src = String::from("grammar T\ntoken X\nstart s\nrule s = | X { () }\n");
+        for k in 0..n {
+            let j = k * step % n;
+            let args = if j < swaps { "y, x" } else { "x, y" };
+            src += &format!("fn f{}(a: List<int>, b: List<int>) -> int = match (a, b) with | ([_, ..x], [_, ..y]) -> f{}({}) | _ -> 0\n", j, (j + 1) % n, args);
+        }
+        check("t", &src)
+    };
+    for step in [1, 7, 27] {
+        // With an even number of swaps a cycle keeps each list at its place
+        for swaps in [0, 2, 10] {
+            assert!(!cycle(40, step, swaps).diags.has_errors(), "{} {}", step, swaps);
+        }
+        // With an odd number no parameter gets smaller each time round
+        let out = cycle(40, step, 1);
+        assert!(out.diags.items.iter().any(|d| d.message.contains("is not structural")), "{}", step);
+    }
+}
+
 // ---------------- Inference ----------------
 
 /// The types of all rules, as `name: type`
