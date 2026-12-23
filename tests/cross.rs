@@ -1114,6 +1114,8 @@ fn cross_floats() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -1131,6 +1133,8 @@ fn cross_locs() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
