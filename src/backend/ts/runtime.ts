@@ -601,123 +601,123 @@ function $decode(d: Uint8Array, start: number, end: number): string {
 
 const $B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/** The bytes of base64 text in lines of a multiple of 4 characters. */
 function $base64(s: string): Uint8Array {
-  const val = new Int16Array(128).fill(-1);
+  const val = new Uint8Array(128);
   for (let i = 0; i < 64; i++) val[$B64.charCodeAt(i)] = i;
-  const out = new Uint8Array(Math.floor((s.length * 3) / 4));
-  let acc = 0;
-  let bits = 0;
+  const out = new Uint8Array(((s.length * 3) >> 2) + 3);
   let j = 0;
-  for (let i = 0; i < s.length; i++) {
-    const v = val[s.charCodeAt(i)] ?? -1;
-    if (v < 0) continue;
-    acc = (acc << 6) | v;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out[j++] = (acc >> bits) & 0xff;
+  for (let i = 0; i < s.length; ) {
+    if (s.charCodeAt(i) === 10) {
+      i++;
+      continue;
     }
+    const w = (val[s.charCodeAt(i)]! << 18) | (val[s.charCodeAt(i + 1)]! << 12) | (val[s.charCodeAt(i + 2)]! << 6) | val[s.charCodeAt(i + 3)]!;
+    i += 4;
+    out[j++] = w >> 16;
+    out[j++] = w >> 8;
+    out[j++] = w;
   }
   return out.subarray(0, j);
 }
 
-/** zlib (RFC 1950 / 1951) decompression of stored and fixed-Huffman blocks, which is what polyacc writes. */
-function $inflate(z: Uint8Array): Uint8Array {
-  let out = new Uint8Array(z.length * 4 + 64);
-  let n = 0;
-  let pos = 2 * 8; // after the zlib header
-  const bit = (): number => {
-    const b = (z[pos >> 3]! >> (pos & 7)) & 1;
-    pos++;
-    return b;
-  };
-  const bits = (k: number): number => {
-    let v = 0;
-    for (let i = 0; i < k; i++) v |= bit() << i;
-    return v;
-  };
-  const put = (b: number): void => {
-    if (n === out.length) {
-      const o = new Uint8Array(out.length * 2);
-      o.set(out);
-      out = o;
-    }
-    out[n++] = b;
-  };
+/** zlib (RFC 1950 / 1951) decompression, to `size` bytes, of one block with the fixed Huffman code, which is what polyacc writes. */
+function $inflate(z: Uint8Array, size: number): Uint8Array {
+  const out = new Uint8Array(size);
   const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
   const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
   const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
   const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-  // A fixed-Huffman literal/length symbol: codes are read most significant bit first
-  const sym = (): number => {
-    let c = 0;
-    for (let i = 0; i < 7; i++) c = (c << 1) | bit();
-    if (c <= 0x17) return 256 + c;
-    c = (c << 1) | bit();
-    if (c >= 0x30 && c <= 0xbf) return c - 0x30;
-    if (c >= 0xc0 && c <= 0xc7) return 280 + c - 0xc0;
-    c = (c << 1) | bit();
-    return 144 + c - 0x190;
+  // Literal / length symbols by the next 9 bits: symbol << 4 | bits of its code. The first bit read is
+  // the lowest here and the highest of a code.
+  const syms = new Uint16Array(512);
+  const rev = (c: number, k: number): number => {
+    let r = 0;
+    for (let i = 0; i < k; i++) r |= ((c >> i) & 1) << (k - 1 - i);
+    return r;
   };
-  for (;;) {
-    const last = bit();
-    const type = bits(2);
-    if (type === 0) {
-      pos = (pos + 7) & ~7;
-      const len = bits(16);
-      bits(16);
-      for (let i = 0; i < len; i++) put(bits(8));
-    } else if (type === 1) {
-      for (;;) {
-        const s = sym();
-        if (s < 256) {
-          put(s);
-        } else if (s === 256) {
-          break;
-        } else {
-          const li = s - 257;
-          const len = LEN_BASE[li]! + bits(LEN_EXTRA[li]!);
-          let dc = 0;
-          for (let i = 0; i < 5; i++) dc = (dc << 1) | bit();
-          const dist = DIST_BASE[dc]! + bits(DIST_EXTRA[dc]!);
-          for (let i = 0; i < len; i++) put(out[n - dist]!);
-        }
-      }
-    } else {
-      throw new Error("polyacc: unsupported compressed table");
+  for (let i = 0; i < 512; i++) {
+    const c = rev(i, 9);
+    if (c < 0x60) syms[i] = ((256 + (c >> 2)) << 4) | 7;
+    else if (c < 0x180) syms[i] = (((c >> 1) - 0x30) << 4) | 8;
+    else if (c < 0x190) syms[i] = ((280 + (c >> 1) - 0xc0) << 4) | 8;
+    else syms[i] = ((144 + c - 0x190) << 4) | 9;
+  }
+  const dists = Array.from({ length: 32 }, (_, i) => rev(i, 5));
+  let pos = 2; // after the zlib header
+  let hold = 0;
+  let bits = 0;
+  if ((z[pos]! & 7) !== 3) throw new Error("polyacc: unsupported compressed table");
+  hold = z[pos++]! >> 3;
+  bits = 5;
+  for (let n = 0; ; ) {
+    for (; bits < 24; bits += 8) hold |= z[pos++]! << bits;
+    const e = syms[hold & 511]!;
+    const sym = e >> 4;
+    hold >>>= e & 15;
+    bits -= e & 15;
+    if (sym < 256) {
+      out[n++] = sym;
+      continue;
     }
-    if (last) break;
+    if (sym === 256) return out;
+    const lx = LEN_EXTRA[sym - 257]!;
+    const len = LEN_BASE[sym - 257]! + (hold & ((1 << lx) - 1));
+    hold >>>= lx;
+    bits -= lx;
+    for (; bits < 24; bits += 8) hold |= z[pos++]! << bits;
+    const d = dists[hold & 31]!;
+    const dx = DIST_EXTRA[d]!;
+    const dist = DIST_BASE[d]! + ((hold >> 5) & ((1 << dx) - 1));
+    hold >>>= 5 + dx;
+    bits -= 5 + dx;
+    for (const end = n + len; n < end; n++) out[n] = out[n - dist]!;
   }
-  return out.subarray(0, n);
 }
 
-/** Decode a table of ints: base64 of the zlib-compressed little-endian 32-bit values. */
-function $ints(s: string): Int32Array {
-  const b = $inflate($base64(s));
-  const out = new Int32Array(b.length >> 2);
-  for (let i = 0; i < out.length; i++) {
-    const k = i * 4;
-    out[i] = b[k]! | (b[k + 1]! << 8) | (b[k + 2]! << 16) | (b[k + 3]! << 24);
-  }
-  return out;
-}
+type $Nums = Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;
 
-/** Reads a decoded table in order. */
+/** Reads tables one after the other: base64 of zlib-compressed bytes, `size` of them (see `Sections` in polyacc's backend/layout.rs). */
 class $Reader {
-  readonly d: Int32Array;
+  readonly b: Uint8Array;
+  readonly swap: boolean;
   at: number = 0;
 
-  constructor(d: Int32Array) {
-    this.d = d;
+  constructor(s: string, size: number) {
+    this.b = $inflate($base64(s), size);
+    this.swap = new Uint8Array(new Uint16Array([1]).buffer)[0] === 0;
   }
 
-  take(k: number): Int32Array {
-    this.at += k;
-    return this.d.subarray(this.at - k, this.at);
+  /** The next table: 32 bits, `length << 3 | signed << 2 | log2(bytes of a number)`, and its numbers in multiples of 4 bytes. */
+  nums(): $Nums {
+    const b = this.b;
+    const at = this.at + 4;
+    const head = (b[at - 4]! | (b[at - 3]! << 8) | (b[at - 2]! << 16) | (b[at - 1]! << 24)) >>> 0;
+    const n = head >>> 3;
+    const size = 1 << (head & 3);
+    this.at = at + ((n * size + 3) & ~3);
+    if (this.swap) {
+      for (let i = at; i < at + n * size; i += size) b.subarray(i, i + size).reverse();
+    }
+    switch (head & 7) {
+      case 0:
+        return new Uint8Array(b.buffer, at, n);
+      case 1:
+        return new Uint16Array(b.buffer, at, n);
+      case 2:
+        return new Uint32Array(b.buffer, at, n);
+      case 4:
+        return new Int8Array(b.buffer, at, n);
+      case 5:
+        return new Int16Array(b.buffer, at, n);
+      default:
+        return new Int32Array(b.buffer, at, n);
+    }
   }
 
-  one(): number {
-    return this.d[this.at++]!;
+  /** The next table, of indexes into strs. */
+  strs(strs: readonly string[]): string[] {
+    return Array.from(this.nums(), (k) => strs[k]!);
   }
 }
 
@@ -734,19 +734,22 @@ export interface Token {
 type $Converter = (s: string, loc: Loc, x: unknown) => unknown;
 
 interface $LexTables {
-  // Next state by state * 256 + byte (-1: none)
-  readonly rows: Int32Array;
-  // -1: not accepting, -2: skip, >= 0: terminal
-  readonly accept: Int32Array;
+  // Next state by state * 256 + byte (0: none). The lexers of all configurations have these in common.
+  readonly rows: Uint16Array | Int32Array;
+  // 0: not accepting, 1: skip, else the terminal
+  readonly accept: $Nums;
+  readonly start: number;
   readonly convert: readonly ($Converter | undefined)[];
 }
 
-/** The lexer stored in d: the class of each byte, the transitions by class, the accept code of each state. */
-function $loadLexer(d: Int32Array, states: number, classes: number, convert: { readonly [k: number]: $Converter }): $LexTables {
-  const cls = d.subarray(0, 256);
-  const trans = d.subarray(256, 256 + states * classes);
-  const accept = d.slice(256 + states * classes, 256 + states * classes + states);
-  const rows = new Int32Array(states * 256);
+/** The lexers of all configurations, which differ in the start state: the class of each byte, the transitions by class, the accept codes. */
+function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly [k: number]: $Converter }): $LexTables[] {
+  const cls = r.nums();
+  const trans = r.nums();
+  const accept = r.nums();
+  const states = accept.length;
+  const classes = trans.length / states;
+  const rows = states <= 0x10000 ? new Uint16Array(states * 256) : new Int32Array(states * 256);
   for (let s = 0; s < states; s++) {
     for (let b = 0; b < 256; b++) {
       rows[s * 256 + b] = trans[s * classes + cls[b]!]!;
@@ -756,7 +759,7 @@ function $loadLexer(d: Int32Array, states: number, classes: number, convert: { r
   for (const k of Object.keys(convert)) {
     conv[Number(k)] = convert[Number(k)];
   }
-  return { rows, accept, convert: conv };
+  return starts.map((start) => ({ rows, accept, start, convert: conv }));
 }
 
 function $advance(data: Uint8Array, pos: Pos, n: number): Pos {
@@ -786,16 +789,16 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   let pos = START_POS;
   while (pos.offset < n) {
     const start = pos.offset;
-    let state = 0;
+    let state = t.start;
     let i = start;
     let lastLen = -1;
-    let lastAcc = -1;
+    let lastAcc = 0;
     while (i < n) {
       state = rows[state * 256 + data[i]!]!;
-      if (state < 0) break;
+      if (state === 0) break;
       i++;
       const a = accept[state]!;
-      if (a !== -1) {
+      if (a !== 0) {
         lastLen = i - start;
         lastAcc = a;
       }
@@ -812,7 +815,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
       continue;
     }
     const end = $advance(data, pos, lastLen);
-    if (lastAcc >= 0) {
+    if (lastAcc > 1) {
       const lexeme = ascii ? text.slice(start, end.offset) : $decode(data, start, end.offset);
       const loc = new Loc(pos, end);
       const conv = t.convert[lastAcc];
@@ -881,30 +884,34 @@ interface $Shared {
   // nonterminals a repair may insert, with the production computing their value
   readonly repairTerms: readonly number[];
   readonly repairNts: readonly (readonly [number, number])[];
+  // The rows of the action and goto tables, packed by row displacement: the entry of column c in the
+  // row at b is in codes[b + c] if cols[b + c] === c.
+  // Actions: >= 0 shift target, -1 accept, <= -2 reduce (production = -code - 2); the production one
+  // past the last stands for actDefault of the state.
+  readonly actCols: $Nums;
+  readonly actCodes: $Nums;
+  readonly gotoCols: $Nums;
+  readonly gotoCodes: $Nums;
+  // Kernel items: (production, dot) pairs of kernel k at kernelPtr[k] * 2 .. kernelPtr[k + 1] * 2
+  readonly kernelPtr: $Nums;
+  readonly items: $Nums;
+  // Records for syntax error messages (see $syntaxErrorOf): what a state expects, what was just read,
+  // a hand-written message, whether it expects a single category, +close / -close for bracket states
+  readonly errDesc: readonly string[];
+  readonly errCtx: readonly string[];
+  readonly errMessage: readonly string[];
+  readonly errSingle: $Nums;
+  readonly errBracket: $Nums;
 }
 
 interface $Tables extends $Shared {
   readonly nTerms: number;
-  // Packed by row displacement: entry (s, c) is at base[s] + c if check[base[s] + c] === s.
-  // Actions: >= 0 shift target, -1 accept, <= -2 reduce (production = -code - 2)
-  readonly actBase: Int32Array;
-  readonly actCheck: Int32Array;
-  readonly actValue: Int32Array;
-  readonly gotoBase: Int32Array;
-  readonly gotoCheck: Int32Array;
-  readonly gotoValue: Int32Array;
-  // Accessing symbol of each state (for Env.top / Env.stack)
-  readonly stateSymbols: readonly string[];
-  // Kernel items of state s: (production, dot) pairs at itemPtr[s] * 2 .. itemPtr[s + 1] * 2
-  readonly itemPtr: Int32Array;
-  readonly items: Int32Array;
-  // Syntax error messages of each state (see $syntaxErrorOf): what it expects, whether that is a single
-  // category, what was just read, +close / -close for bracket states, and a hand-written message
-  readonly errDesc: readonly string[];
-  readonly errSingle: Int32Array;
-  readonly errCtx: readonly string[];
-  readonly errBracket: Int32Array;
-  readonly errMessage: readonly string[];
+  // Of each state: where its rows are, its most frequent reduction, its kernel, its error record
+  readonly actBase: $Nums;
+  readonly actDefault: $Nums;
+  readonly gotoBase: $Nums;
+  readonly stateKernel: $Nums;
+  readonly stateError: $Nums;
   // GLR (empty unless #[glr]): actions besides the one in the table, by state * nTerms + terminal
   readonly extra: ReadonlyMap<number, readonly number[]>;
 }
@@ -914,58 +921,57 @@ const $NONE = -0x80000000;
 
 function $act(t: $Tables, s: number, k: number): number {
   const i = t.actBase[s]! + k;
-  return t.actCheck[i] === s ? t.actValue[i]! : $NONE;
+  if (t.actCols[i] !== k) return $NONE;
+  const code = t.actCodes[i]!;
+  return -code - 2 === t.prods.length ? -t.actDefault[s]! - 2 : code;
 }
 
 /** The goto of state s on nonterminal n, or -1. */
 function $goto(t: $Tables, s: number, n: number): number {
   const i = t.gotoBase[s]! + n;
-  return t.gotoCheck[i] === s ? t.gotoValue[i]! : -1;
+  return t.gotoCols[i] === n ? t.gotoCodes[i]! : -1;
 }
 
-function $loadShared(d: Int32Array, strs: readonly string[], fns: readonly $ActionFn[], nTerms: number, nNts: number, repairTerms: readonly number[], repairNts: readonly (readonly [number, number])[]): $Shared {
-  const r = new $Reader(d);
-  const np = fns.length;
-  const lhs = r.take(np);
-  const lens = r.take(np);
-  const prefer = Array.from(r.take(np), (b) => b !== 0);
-  const prods: $Prod[] = [];
-  for (let p = 0; p < np; p++) prods.push([lhs[p]!, lens[p]!, fns[p]!]);
-  const termNames = Array.from(r.take(nTerms), (k) => strs[k]!);
-  const ntNames = Array.from(r.take(nNts), (k) => strs[k]!);
-  const prodLhs = Array.from(r.take(np), (k) => strs[k]!);
-  const prodRhs: string[][] = [];
-  for (let p = 0; p < np; p++) prodRhs.push(Array.from(r.take(lens[p]!), (k) => strs[k]!));
-  return { prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts };
-}
-
-/** The tables of a configuration (see the TypeScript backend for the layout). */
-function $loadTables(d: Int32Array, strs: readonly string[], sh: $Shared): $Tables {
-  const r = new $Reader(d);
-  const n = r.one();
-  const str = (a: Int32Array): string[] => Array.from(a, (k) => strs[k]!);
-  const actBase = r.take(n);
-  const actCheck = r.take(r.one());
-  const actValue = r.take(actCheck.length);
-  const gotoBase = r.take(n);
-  const gotoCheck = r.take(r.one());
-  const gotoValue = r.take(gotoCheck.length);
-  const stateSymbols = str(r.take(n));
-  const itemPtr = r.take(n + 1);
-  const items = r.take(2 * itemPtr[n]!);
-  const errDesc = str(r.take(n));
-  const errSingle = r.take(n);
-  const errCtx = str(r.take(n));
-  const errBracket = r.take(n);
-  const errMessage = str(r.take(n));
-  const nTerms = sh.termNames.length;
-  const extra = new Map<number, readonly number[]>();
-  for (let i = r.one(); i > 0; i--) {
-    const s = r.one();
-    const k = r.one();
-    extra.set(s * nTerms + k, Array.from(r.take(r.one())));
+/** The symbol state s is entered on (for Env.top / Env.stack). */
+function $symbol(t: $Tables, s: number): string {
+  const k = t.stateKernel[s]!;
+  for (let i = t.kernelPtr[k]!; i < t.kernelPtr[k + 1]!; i++) {
+    const dot = t.items[2 * i + 1]!;
+    if (dot > 0) return t.prodRhs[t.items[2 * i]!]![dot - 1]!;
   }
-  return { ...sh, nTerms, actBase, actCheck, actValue, gotoBase, gotoCheck, gotoValue, stateSymbols, itemPtr, items, errDesc, errSingle, errCtx, errBracket, errMessage, extra };
+  return "";
+}
+
+function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionFn[], repairTerms: readonly number[], repairNts: readonly (readonly [number, number])[]): $Shared {
+  const lhs = r.nums();
+  const lens = r.nums();
+  const prefer = Array.from(r.nums(), (b) => b !== 0);
+  const prods = fns.map((f, p): $Prod => [lhs[p]!, lens[p]!, f]);
+  const termNames = r.strs(strs);
+  const ntNames = r.strs(strs);
+  const prodLhs = r.strs(strs);
+  const rhs = r.strs(strs);
+  let at = 0;
+  const prodRhs = Array.from(lens, (n) => rhs.slice(at, (at += n)));
+  return {
+    prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts,
+    actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
+    kernelPtr: r.nums(), items: r.nums(),
+    errDesc: r.strs(strs), errCtx: r.strs(strs), errMessage: r.strs(strs), errSingle: r.nums(), errBracket: r.nums(),
+  };
+}
+
+/** The tables of a configuration. */
+function $loadTables(r: $Reader, sh: $Shared): $Tables {
+  const nTerms = sh.termNames.length;
+  const states = { actBase: r.nums(), actDefault: r.nums(), gotoBase: r.nums(), stateKernel: r.nums(), stateError: r.nums() };
+  // Groups of a state, a terminal, the number of codes and the codes
+  const more = r.nums();
+  const extra = new Map<number, readonly number[]>();
+  for (let i = 0; i < more.length; i += 3 + more[i + 2]!) {
+    extra.set(more[i]! * nTerms + more[i + 1]!, Array.from(more.subarray(i + 3, i + 3 + more[i + 2]!)));
+  }
+  return { ...sh, ...states, nTerms, extra };
 }
 
 class $Frame {
@@ -1073,7 +1079,7 @@ export class Env {
   top(): Element | null {
     const f = this.$top;
     if (f.below === null) return null;
-    return { state: f.state, symbol: this.$t.stateSymbols[f.state]!, value: f.value, loc: f.loc };
+    return { state: f.state, symbol: $symbol(this.$t, f.state), value: f.value, loc: f.loc };
   }
 
   /** This state with the top stack entry removed, or null if the stack holds only the start state. */
@@ -1087,7 +1093,7 @@ export class Env {
   stack(): Element[] {
     const out: Element[] = [];
     for (let f = this.$top; f.below !== null; f = f.below) {
-      out.push({ state: f.state, symbol: this.$t.stateSymbols[f.state]!, value: f.value, loc: f.loc });
+      out.push({ state: f.state, symbol: $symbol(this.$t, f.state), value: f.value, loc: f.loc });
     }
     return out.reverse();
   }
@@ -1097,7 +1103,8 @@ export class Env {
     const t = this.$t;
     const s = state ?? this.$top.state;
     const out: Item[] = [];
-    for (let i = t.itemPtr[s]!; i < t.itemPtr[s + 1]!; i++) {
+    const k = t.stateKernel[s]!;
+    for (let i = t.kernelPtr[k]!; i < t.kernelPtr[k + 1]!; i++) {
       const p = t.items[2 * i]!;
       out.push(new Item(p, t.items[2 * i + 1]!, t.prodLhs[p]!, t.prodRhs[p]!));
     }
@@ -1416,26 +1423,27 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
     const f = $feed(t, env.$top, k);
     if (f !== null && $feed(t, f, la.kind) !== null) fits.push(k);
   }
-  if (t.errMessage[s]) return $syntaxError(la.loc, t.errMessage[s]!, expected, found);
+  const r = t.stateError[s]!;
+  if (t.errMessage[r]) return $syntaxError(la.loc, t.errMessage[r]!, expected, found);
   let msg = "";
-  if (!t.errSingle[s] && fits.length === 1) {
+  if (!t.errSingle[r] && fits.length === 1) {
     const where = la.kind === 0 ? "at end of input" : "before " + found;
     msg = `expected ${t.termNames[fits[0]!]} ${where}`;
   }
   if (!msg) {
-    msg = t.errDesc[s] ? `expected ${t.errDesc[s]}${t.errCtx[s]}, found ${found}` : `unexpected ${found}${t.errCtx[s]}`;
+    msg = t.errDesc[r] ? `expected ${t.errDesc[r]}${t.errCtx[r]}, found ${found}` : `unexpected ${found}${t.errCtx[r]}`;
   }
   // The innermost unclosed bracket, if inserting its closing bracket would fix the error
   const pending: number[] = [];
   for (let fr: $Frame | null = env.$top; fr !== null && fr.below !== null; fr = fr.below) {
-    const b = t.errBracket[fr.state]!;
+    const b = t.errBracket[t.stateError[fr.state]!]!;
     if (b < 0) {
       pending.push(-b);
     } else if (b > 0) {
       if (pending.length === 0) {
         if (fits.includes(b)) {
           const p = fr.loc.start;
-          msg += `; ${t.stateSymbols[fr.state]} at ${p.line}:${p.col} has no matching ${t.termNames[b]}`;
+          msg += `; ${$symbol(t, fr.state)} at ${p.line}:${p.col} has no matching ${t.termNames[b]}`;
         }
         break;
       }
@@ -1455,11 +1463,12 @@ type $FastResult = { readonly ok: true; readonly value: unknown } | { readonly o
  */
 function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastResult {
   const actBase = t.actBase;
-  const actCheck = t.actCheck;
-  const actValue = t.actValue;
+  const actCols = t.actCols;
+  const actCodes = t.actCodes;
   const gotoBase = t.gotoBase;
-  const gotoValue = t.gotoValue;
+  const gotoCodes = t.gotoCodes;
   const prods = t.prods;
+  const nProds = prods.length;
   const states: number[] = [state];
   const values: unknown[] = [null];
   const locs: Loc[] = [NO_LOC];
@@ -1471,10 +1480,10 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
     }
     for (;;) {
       const ai = actBase[state]! + kind;
-      if (actCheck[ai] !== state) {
+      if (actCols[ai] !== kind) {
         return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
       }
-      const code = actValue[ai]!;
+      const code = actCodes[ai]!;
       if (code >= 0) {
         state = code;
         states.push(code);
@@ -1485,10 +1494,11 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
       if (code === -1) {
         return { ok: true, value: values[values.length - 1] };
       }
-      const [lhs, n, fn] = prods[-code - 2]!;
+      const p = -code - 2;
+      const [lhs, n, fn] = prods[p === nProds ? t.actDefault[state]! : p]!;
       if (fn === $mFirst && n === 1) {
         // The production renames its one symbol: the value and location stay
-        state = gotoValue[gotoBase[states[states.length - 2]!]! + lhs]!;
+        state = gotoCodes[gotoBase[states[states.length - 2]!]! + lhs]!;
         states[states.length - 1] = state;
         continue;
       }
@@ -1518,7 +1528,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
         const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
         return { ok: false, cp: new HandlingError(env, info, info, n, false), tok: null };
       }
-      state = gotoValue[gotoBase[states[states.length - 1]!]! + lhs]!;
+      state = gotoCodes[gotoBase[states[states.length - 1]!]! + lhs]!;
       states.push(state);
       values.push(value);
       locs.push(loc);
@@ -1897,19 +1907,19 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], tok: Token): S
   const kind = tok.kind;
   let dead = frontier.filter((n) => $glrActions(t, n.state, kind).length === 0);
   if (dead.length === 0) dead = [...frontier];
-  const s = dead[0]!.state;
+  const r = t.stateError[dead[0]!.state]!;
   const found = kind === 0 ? "end of input" : t.termNames[kind]!;
   const kinds: string[] = [];
   for (let k = 0; k < t.nTerms; k++) {
     if (k !== 1 && dead.some((n) => $act(t, n.state, k) !== $NONE)) kinds.push(t.termNames[k]!);
   }
   let msg: string;
-  if (t.errMessage[s]) {
-    msg = t.errMessage[s]!;
-  } else if (t.errDesc[s]) {
-    msg = `expected ${t.errDesc[s]}${t.errCtx[s]}, found ${found}`;
+  if (t.errMessage[r]) {
+    msg = t.errMessage[r]!;
+  } else if (t.errDesc[r]) {
+    msg = `expected ${t.errDesc[r]}${t.errCtx[r]}, found ${found}`;
   } else {
-    msg = `unexpected ${found}${t.errCtx[s]}`;
+    msg = `unexpected ${found}${t.errCtx[r]}`;
   }
   return $syntaxError(tok.loc, msg, kinds, found);
 }
