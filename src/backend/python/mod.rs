@@ -189,6 +189,14 @@ struct Names {
     levels: String,
 }
 
+/// Whether an `Enum` can have a member of this name: not a keyword (`True`), nor `_x_` and `__x__`,
+/// which `Enum` keeps for itself, nor `__x`, which Python renames in a class
+fn enum_member(name: &str) -> bool {
+    let inner = name.trim_matches('_');
+    let (lead, trail) = (name.len() - name.trim_start_matches('_').len(), name.len() - name.trim_end_matches('_').len());
+    !KEYWORDS.contains(&name) && (inner.is_empty() || !(lead == 1 && trail == 1 || lead == 2 && trail == 2 || lead >= 2 && trail < 2))
+}
+
 impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
         let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
@@ -243,7 +251,17 @@ impl Names {
         }
         let fun = c.funs.iter().map(|f| claim(format!("_fn_{}", f.name), &mut taken)).collect();
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into(), &mut taken) };
-        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk, fun, levels }
+        let mut tused = HashSet::new();
+        let term = terminal_idents(g, c)
+            .into_iter()
+            .map(|mut t| {
+                while !enum_member(&t) || !tused.insert(t.clone()) {
+                    t.push('_');
+                }
+                t
+            })
+            .collect();
+        Names { ty, ctor, term, features, feature_enum, taken, mk, fun, levels }
     }
 
     fn field(name: &str) -> String {

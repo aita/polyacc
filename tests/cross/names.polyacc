@@ -1,0 +1,34 @@
+// Tokens whose texts and names are no names in some target: digits, other scripts, keywords, texts
+// and names that differ in case only, what Python's `Enum` keeps for itself, comment signs. And a start
+// rule without a check in a spec with diagnostics, of which there is one.
+grammar Names
+
+diagnostic Twice(string)
+
+token "123" "1a" "é" "日本" "class" "Class" "CLASS" "error" "eof" "None" "a b" "A_U20_B"
+token "_x" "_x_" "__y__" "__z" "__" "/*" "*/" "*)" "\\" "\""
+token True "yes" None "no" Num "num" NUM "NUM!" PLUS "add" "+"
+skip / /
+
+start checked
+start unchecked
+
+#[check(check_names)]
+rule checked = | xs=name* { xs }
+
+rule unchecked = | xs=name* { xs }
+
+rule name =
+  | "123" { "123" } | "1a" { "1a" } | "é" { "e'" } | "日本" { "nihon" } | "class" { "class" }
+  | "Class" { "Class" } | "CLASS" { "CLASS" } | "error" { "error" } | "eof" { "eof" }
+  | "None" { "None" } | "a b" { "a b" } | "A_U20_B" { "A_U20_B" } | "_x" { "_x" } | "_x_" { "_x_" }
+  | "__y__" { "__y__" } | "__z" { "__z" } | "__" { "__" } | "/*" { "open" } | "*/" { "close" }
+  | "*)" { "close ml" } | "\\" { "backslash" } | "\"" { "quote" } | True { "True" }
+  | None { "None" } | Num { "Num" } | NUM { "NUM" } | PLUS { "add" } | "+" { "+" }
+
+fn check_names(xs: List<string>) -> () = check_after("", xs)
+
+fn check_after(last: string, xs: List<string>) -> () =
+  match xs with
+  | [x, ..rest] -> (if x == last then error(Twice(x), x ++ " twice") else ()); check_after(x, rest)
+  | [] -> ()

@@ -434,7 +434,7 @@ pub fn c_str(s: &str) -> String {
 
 /// Text safe inside a C comment.
 fn comment(s: &str) -> String {
-    s.replace("*/", "* /").replace("??", "? ?").replace('\n', " ")
+    s.replace("*/", "* /").replace("/*", "/ *").replace("??", "? ?").replace('\n', " ")
 }
 
 fn c_float(f: f64) -> String {
@@ -1882,6 +1882,10 @@ impl<'a> Emitter<'a> {
             self.hl(format!("}} {};", res));
             self.hl("");
             self.line(format!("static bool ty_parse_{}{}, {}, {}SyntaxError **err) {{", k, run_params, out_p, cm));
+            let unused_levels = r.check.is_none() && !n.levels.is_empty();
+            if unused_levels {
+                self.line("    (void)levels;");
+            }
             self.line(format!("    {}SyntaxError *e = NULL;", cm));
             self.line(format!("    void *v = {}({}, {}, a, src, {}, &e);", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
             self.line("    if (e) {");
@@ -1910,6 +1914,9 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
             self.line(format!("static {} ty_try_parse_{}{}) {{", res, k, run_params));
+            if unused_levels {
+                self.line("    (void)levels;");
+            }
             self.line(format!("    {} r;", res));
             self.line("    memset(&r, 0, sizeof r);");
             self.line(format!("    void *v = {}({}, {}, a, src, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));

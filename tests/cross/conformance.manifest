@@ -160,6 +160,14 @@ starts = ["main"]
 vocab = ["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "tag"]
 configs = []
 
+[names]
+path = tests/cross/names.polyacc
+inputs = tests/cross/names.inputs
+expected = tests/cross/names.expected
+starts = ["checked", "unchecked"]
+vocab = ["123", "1a", "é", "日本", "class", "Class", "CLASS", "error", "eof", "None", "a b", "A_U20_B", "_x", "_x_", "__y__", "__z", "__", "/*", "*/", "*)", "\\", "\"", "yes", "no", "num", "NUM!", "add", "+"]
+configs = []
+
 [lr1]
 path = tests/cross/lr1.polyacc
 inputs = tests/cross/lr1.inputs
