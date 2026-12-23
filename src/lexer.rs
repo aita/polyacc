@@ -88,6 +88,16 @@ pub enum Tok {
     LBracket,
     RBracket,
     PlusPlus,
+    Plus,
+    Minus,
+    Star,
+    /// `/` after an operand (elsewhere `/` starts a regex)
+    Slash,
+    /// `%` after an operand or before a space (elsewhere `%name` is a yacc directive)
+    Percent,
+    Amp,
+    Caret,
+    Tilde,
     At,
     Hash,
     Arrow,
@@ -138,6 +148,14 @@ fn punct_str(t: &Tok) -> &'static str {
         Tok::PlusPlus => "++",
         Tok::At => "@",
         Tok::Hash => "#",
+        Tok::Plus => "+",
+        Tok::Minus => "-",
+        Tok::Star => "*",
+        Tok::Slash => "/",
+        Tok::Percent => "%",
+        Tok::Amp => "&",
+        Tok::Caret => "^",
+        Tok::Tilde => "~",
         Tok::Arrow => "->",
         Tok::FatArrow => "=>",
         _ => "?",
@@ -155,6 +173,26 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
     let mut i = 0;
     let mut out = Vec::new();
     let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+
+    // Whether the last token ends an operand, so that `/` and `%` are operators after it
+    let after_operand = |out: &Vec<Token>| {
+        matches!(
+            out.last().map(|t| &t.tok),
+            Some(
+                Tok::LIdent(_)
+                    | Tok::UIdent(_)
+                    | Tok::Int(_)
+                    | Tok::Float(_)
+                    | Tok::Str(_)
+                    | Tok::Dollar(_)
+                    | Tok::Kw(Kw::True)
+                    | Tok::Kw(Kw::False)
+                    | Tok::RParen
+                    | Tok::RBracket
+                    | Tok::RBrace
+            )
+        )
+    };
 
     while i < b.len() {
         let c = b[i];
@@ -287,6 +325,16 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             push(&mut out, Tok::Str(s), i);
             continue;
         }
+        // A yacc directive (an error, reported with a hint): `%name` at the start of a line, or `%prec`
+        let directive = c == b'%'
+            && b.get(i + 1).is_some_and(|&n| n.is_ascii_alphabetic())
+            && (src[i + 1..].starts_with("prec") || src[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()));
+        if (c == b'/' || c == b'%') && after_operand(&out) && !directive {
+            let tok = if c == b'/' { Tok::Slash } else { Tok::Percent };
+            out.push(Token { tok, span: Span::new(start, start + 1) });
+            i += 1;
+            continue;
+        }
         if c == b'/' {
             // Regex literal. Keep its contents verbatim.
             i += 1;
@@ -326,6 +374,10 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                 i += 1;
             }
             let name = src[start + 1..i].to_string();
+            if name.is_empty() && c == b'%' {
+                push(&mut out, Tok::Percent, i);
+                continue;
+            }
             if name.is_empty() {
                 diags.error(Span::new(start, i), format!("expected a name after `{}`", c as char));
                 continue;
@@ -370,6 +422,12 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                 b'!' => Tok::Bang,
                 b'<' => Tok::Lt,
                 b'>' => Tok::Gt,
+                b'+' => Tok::Plus,
+                b'-' => Tok::Minus,
+                b'*' => Tok::Star,
+                b'&' => Tok::Amp,
+                b'^' => Tok::Caret,
+                b'~' => Tok::Tilde,
                 _ => {
                     let ch = src[i..].chars().next().unwrap();
                     diags.error(Span::new(i, i + ch.len_utf8()), format!("unexpected character `{}`", ch));
@@ -445,5 +503,19 @@ mod tests {
     #[test]
     fn regex_with_slash_in_class() {
         assert_eq!(toks(r"skip /[^/]\/x/"), vec![Tok::Kw(Kw::Skip), Tok::Regex(r"[^/]\/x".into()), Tok::Eof]);
+    }
+
+    #[test]
+    fn operators_regexes_and_directives() {
+        use Tok::*;
+        // `/` and `%` after an operand are operators; elsewhere `/` starts a regex
+        assert_eq!(
+            toks("a / b % (c) /2/ x %d"),
+            vec![LIdent("a".into()), Slash, LIdent("b".into()), Percent, LParen, LIdent("c".into()), RParen, Slash, Int(2), Slash, LIdent("x".into()), Percent, LIdent("d".into()), Eof]
+        );
+        assert_eq!(toks("= /a/"), vec![Eq, Regex("a".into()), Eof]);
+        // `%name` at the start of a line, and `%prec`, are directives
+        assert_eq!(toks("x\n  %left y %prec"), vec![LIdent("x".into()), Directive("left".into()), LIdent("y".into()), Directive("prec".into()), Eof]);
+        assert_eq!(toks("+-*&^~<<>>->"), vec![Plus, Minus, Star, Amp, Caret, Tilde, Lt, Lt, Gt, Gt, Arrow, Eof]);
     }
 }

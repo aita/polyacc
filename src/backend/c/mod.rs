@@ -6,7 +6,7 @@
 //! All public names start with the grammar's prefix (`Calc`, `calc_`, `CALC_` for `grammar Calc`).
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
@@ -2025,18 +2025,6 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => self.declare("c", &e.ty, &format!("(int64_t){}.len", paren(&a[0]))),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("{}->loc", paren(&a[0])),
-                    Callee::Builtin(Builtin::IntAdd) => format!("(int64_t)((uint64_t)({}) + (uint64_t)({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntSub) => format!("(int64_t)((uint64_t)({}) - (uint64_t)({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntMul) => format!("(int64_t)((uint64_t)({}) * (uint64_t)({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntDiv) => format!("ty_int_div({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntRem) => format!("ty_int_rem({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLt) => format!("(({}) < ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLe) => format!("(({}) <= ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntAnd) => format!("(({}) & ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntOr) => format!("(({}) | ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntXor) => format!("(({}) ^ ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShl) => format!("ty_int_shl({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShr) => format!("ty_int_shr({}, {})", a[0], a[1]),
                     Callee::Builtin(Builtin::Chars) => self.declare("c", &e.ty, &format!("ty_chars(cx->arena, {})", a[0])),
                     Callee::Builtin(Builtin::CharCode) => format!("ty_char_code({})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => self.declare("c", &e.ty, &format!("ty_char_of(cx->arena, {})", a[0])),
@@ -2162,6 +2150,27 @@ impl<'a> FnGen<'a> {
                             format!("({} {} {})", av, if *op == BinOp::Eq { "==" } else { "!=" }, bv)
                         }
                     }
+                    // Wrapping: in unsigned arithmetic
+                    BinOp::Add | BinOp::Sub | BinOp::Mul => {
+                        let bv = self.expr(b, cx);
+                        format!("(int64_t)((uint64_t)({}) {} (uint64_t)({}))", av, op.spelling(), bv)
+                    }
+                    BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr => {
+                        let bv = self.expr(b, cx);
+                        let v = self.declare_zero("c", &Ty::Int);
+                        let c = match op {
+                            BinOp::Div => '/',
+                            BinOp::Rem => '%',
+                            BinOp::Shl => '<',
+                            _ => '>',
+                        };
+                        self.emit(format!("if (!ty_int_op(cx, '{}', {}, {}, {}, &{})) return false;", c, av, bv, cx.loc, v));
+                        v
+                    }
+                    BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                        let bv = self.expr(b, cx);
+                        format!("(({}) {} ({}))", av, op.spelling(), bv)
+                    }
                     BinOp::And | BinOp::Or => {
                         let (bb, bv) = self.block(|s| s.expr(b, cx));
                         let cop = if *op == BinOp::And { "&&" } else { "||" };
@@ -2179,6 +2188,10 @@ impl<'a> FnGen<'a> {
                         r
                     }
                 }
+            }
+            TExprKind::Unary(op, a) => {
+                let v = self.expr(a, cx);
+                if *op == UnOp::Neg { format!("(int64_t)(0 - (uint64_t)({}))", v) } else { format!("(~({}))", v) }
             }
             TExprKind::Not(a) => {
                 let v = self.expr(a, cx);

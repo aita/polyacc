@@ -42,6 +42,12 @@ tree 1; mirror <7 13>; mirror 7
 mirror 13; mirror 99
 mirror <13 7>
 ar 7 2
-ar 100 3; ar 0 0
+ar 100 3; ar 0 1
+op div 7 0
+op rem 7 0
+op shl 1 64
+op shr 1 1
+op divmin 0 1
+op rem 7 2; op shl 1 63; op divmin 0 2; op or 1 4; op or 3 6; op or 5 1
 chs abc
 chs

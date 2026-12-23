@@ -23,12 +23,7 @@ const CONT_INDENT: usize = 6;
 
 /// The spelling of a binary operator.
 pub fn binop_str(op: BinOp) -> &'static str {
-    match op {
-        BinOp::Eq => "==",
-        BinOp::Ne => "!=",
-        BinOp::And => "&&",
-        BinOp::Or => "||",
-    }
+    op.spelling()
 }
 
 /// An attribute `#[...]` as found in the tokens
@@ -1402,6 +1397,10 @@ impl<'a> Printer<'a> {
             ExprKind::Not(x) => {
                 let d = self.expr(x);
                 concat(vec![text("!"), d])
+            }
+            ExprKind::Unary(op, x) => {
+                let d = self.expr(x);
+                concat(vec![text(if *op == UnOp::Neg { "-" } else { "~" }), d])
             }
             ExprKind::Fail(x) => {
                 let d = self.expr(x);

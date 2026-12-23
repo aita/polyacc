@@ -34,7 +34,7 @@ diagnostic(FN02) Zero
 token NUM(int) = /[0-9]+/
 #[missing = fill("w")]
 token WORD(string) = /[a-z]+/
-token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name" "tag" "swap" "ar" "chs"
+token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name" "tag" "swap" "ar" "chs" "op"
 skip /\s+/
 
 start prog
@@ -143,20 +143,33 @@ fn lint_odd(ss: List<Out>) -> () =
   | [Tr(t), ..rest] -> warning("tree at an odd position"); unlucky(t); lint(rest)
   | [_, ..rest] -> lint(rest)
 
-// Integer and character built-ins: with b and with -b, then wrapping, shifts out of range and
-// division by zero
+// Integer operators: with b and with -b, then wrapping, the smallest integer, precedence. A
+// division by zero, the smallest integer divided by -1 and a shift count out of range are errors
+// (`op`).
 fn arith(a: int, b: int) -> List<int> =
-  let n = int_sub(0, b) in
-  let big = int_shl(1, 62) in
-  [int_add(a, b), int_sub(a, b), int_mul(a, n), int_div(a, n), int_rem(a, n), int_div(n, 3), int_rem(n, 3),
-   int_and(a, n), int_or(a, b), int_xor(a, n), int_shl(a, b), int_shr(n, 1), int_shr(a, b),
-   if int_lt(a, b) then 1 else 0, if int_le(a, b) then 1 else 0, if int_lt(n, a) then 1 else 0,
-   int_add(big, big), int_mul(big, 4), int_shl(a, 64), int_shr(a, int_sub(0, 1)), int_div(a, 0), int_rem(a, 0)]
+  let n = -b in
+  let big = 1 << 62 in
+  let min = -9223372036854775807 - 1 in
+  [a + b, a - b, a * n, a / n, a % n, n / 3, n % 3, a & n, a | b, a ^ n, a << b, n >> 1, a >> b, ~a, -a,
+   if a < b then 1 else 0, if a <= b then 1 else 0, if n < a then 1 else 0, if a > b then 1 else 0,
+   if a >= b then 1 else 0, if a >= a - b then 1 else 0,
+   big + big, big * 4, -min, min - 1, min % -1, min >> 63, -1 >> 63, min / 2,
+   1 + 2 * 3, 7 - 2 - 1, 100 / 10 / 5, 1 << 2 + 1, 6 & 3 ^ 5 | 8, 6 & (3 ^ 5 | 8), -2 * -3, ~0 + 1,
+   - -5, a - -b]
+
+fn op(w: string, a: int, b: int) -> int =
+  match w with
+  | "div" -> a / b
+  | "rem" -> a % b
+  | "shl" -> a << b
+  | "shr" -> a >> -b
+  | "divmin" -> (-9223372036854775807 - 1) / -b
+  | _ -> (match a with | 0 -> a | 1 | 2 -> (a | b) | _ -> a ^ b)
 
 fn codes(cs: List<string>) -> List<string> =
   match cs with
   | [] -> []
-  | [c, ..rest] -> [c, int_to_string(char_code(c)), char_of(int_sub(char_code(c), 32)), ..codes(rest)]
+  | [c, ..rest] -> [c, int_to_string(char_code(c)), char_of(char_code(c) - 32), ..codes(rest)]
 
 #[check(lint)]
 rule prog = | ss=separated_list(";", stmt) { ss }
@@ -172,7 +185,8 @@ rule stmt =
   | "num" w=WORD                  { Num_(num_of(w)) }
   | "check" w=WORD                { Text(check(w)) }
   | "ar" a=NUM b=NUM                { Ints(arith(a, b)) }
-  | "chs" w=WORD                    { Text(join(codes(chars(w)), " ") ++ " " ++ int_to_string(char_code("")) ++ char_of(int_sub(0, 1)) ++ char_of(960)) }
+  | "op" w=WORD a=NUM b=NUM         { Num_(op(w, a, b)) }
+  | "chs" w=WORD                    { Text(join(codes(chars(w)), " ") ++ " " ++ int_to_string(char_code("")) ++ char_of(-1) ++ char_of(960)) }
   | "cls" "(" xs=separated_list(",", item) ")"
                                   { Text(classify(xs)) }
 

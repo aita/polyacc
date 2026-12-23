@@ -3,7 +3,7 @@
 
 use super::types::{Builtin, Ty, TypeId};
 use super::Level;
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::span::Span;
 
 #[derive(Clone, Debug)]
@@ -57,6 +57,8 @@ pub enum TExprKind {
     Match(Box<TExpr>, Vec<TArm>),
     Binary(BinOp, Box<TExpr>, Box<TExpr>),
     Not(Box<TExpr>),
+    /// `-e`, `~e` on `int`
+    Unary(UnOp, Box<TExpr>),
     /// `fail(msg)`: stop with an error (a syntax error in an action; the message is a `String`
     /// expression)
     Fail(Box<TExpr>),
@@ -112,7 +114,7 @@ impl TExpr {
         match &self.kind {
             TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } => es.iter().collect(),
             TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => es.iter().collect(),
-            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Fail(a) => vec![a],
+            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) | TExprKind::Fail(a) => vec![a],
             TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => vec![a, b],
             TExprKind::If(a, b, c) => vec![a, b, c],
             TExprKind::Match(s, arms) => {

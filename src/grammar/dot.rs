@@ -84,11 +84,12 @@ pub fn lr(g: &Grammar, t: &Tables, from: Option<usize>, depth: usize) -> String 
         if conflicted.contains(&s) {
             attrs.push_str(", color=red, fontcolor=red");
         }
-        if t.start_states.contains(&s) {
-            attrs.push_str(", style=bold");
-        }
-        if Some(s) == from {
-            attrs.push_str(", style=filled, fillcolor=lightyellow");
+        // One `style` attribute: a second one would replace the first
+        match (t.start_states.contains(&s), Some(s) == from) {
+            (true, true) => attrs.push_str(", style=\"bold,filled\", fillcolor=lightyellow"),
+            (true, false) => attrs.push_str(", style=bold"),
+            (false, true) => attrs.push_str(", style=filled, fillcolor=lightyellow"),
+            (false, false) => {}
         }
         let _ = writeln!(out, "  s{} [label=\"{}\"{}];", s, label, attrs);
     }

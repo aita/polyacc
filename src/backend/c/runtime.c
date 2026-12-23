@@ -326,22 +326,30 @@ static const char *ty_concat(TyPArena *a, TyPList_str l) {
 
 static bool ty_streq(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
-/* The integer built-ins: division truncates toward zero and gives 0 for a zero divisor (and wraps
-   for INT64_MIN / -1); shifts by a count outside 0..63 give 0 */
-static int64_t ty_int_div(int64_t a, int64_t b) {
-    if (b == 0) return 0;
-    if (b == -1) return (int64_t)(0 - (uint64_t)a);
-    return a / b;
+/* The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign of
+   a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
+   outside 0..63 are errors. The result goes to *out. */
+static bool ty_int_op(TyCtx *cx, char op, int64_t a, int64_t b, TyPLoc loc, int64_t *out) {
+    if (op == '/' || op == '%') {
+        if (b == 0) return ty_fail(cx, "division by zero", loc);
+        if (b == -1) {
+            if (op == '/' && a == INT64_MIN) return ty_fail(cx, "integer overflow in division", loc);
+            *out = op == '/' ? (int64_t)(0 - (uint64_t)a) : 0;
+            return true;
+        }
+        *out = op == '/' ? a / b : a % b;
+        return true;
+    }
+    if (b < 0 || b > 63) {
+        TyBuf m = {cx->arena, 0, 0, 0};
+        ty_buf_str(&m, "shift count out of range: ");
+        ty_buf_str(&m, ty_string_of_int(cx->arena, b));
+        return ty_fail(cx, ty_buf_done(&m), loc);
+    }
+    /* `>>` of a negative number is arithmetic on every compiler polyacc supports */
+    *out = op == '<' ? (int64_t)((uint64_t)a << b) : a >> b;
+    return true;
 }
-
-static int64_t ty_int_rem(int64_t a, int64_t b) {
-    if (b == 0 || b == -1) return 0;
-    return a % b;
-}
-
-static int64_t ty_int_shl(int64_t a, int64_t b) { return b < 0 || b > 63 ? 0 : (int64_t)((uint64_t)a << b); }
-
-static int64_t ty_int_shr(int64_t a, int64_t b) { return b < 0 || b > 63 ? 0 : a >> b; }
 
 /* The next code point of UTF-8 text at *s (U+FFFD for an invalid byte, which it skips) */
 static int32_t ty_utf8_next(const unsigned char **s) {

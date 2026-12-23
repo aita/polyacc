@@ -1102,6 +1102,40 @@ fn cross_cpp17() {
 }
 
 #[test]
+fn cross_floats() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/floats.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["1.5", "-0.0", "1e309", "5e-324", "0.1", "=", "lit", "(", ")", ",", "'a\\\"'", "'x'"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_locs() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/locs.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["1", "(", ")", "-", ";", "[", "]", "?", "é", "~", "<", ">", "\n"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_unicode() {
     if !available() {
         return;

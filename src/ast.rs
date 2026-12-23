@@ -303,6 +303,66 @@ pub enum BinOp {
     Ne,
     And,
     Or,
+    // On `int` (§3.5): 64-bit two's complement, wrapping
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl BinOp {
+    pub fn spelling(self) -> &'static str {
+        use BinOp::*;
+        match self {
+            Eq => "==",
+            Ne => "!=",
+            And => "&&",
+            Or => "||",
+            Add => "+",
+            Sub => "-",
+            Mul => "*",
+            Div => "/",
+            Rem => "%",
+            BitAnd => "&",
+            BitOr => "|",
+            BitXor => "^",
+            Shl => "<<",
+            Shr => ">>",
+            Lt => "<",
+            Le => "<=",
+            Gt => ">",
+            Ge => ">=",
+        }
+    }
+
+    /// The operators on two `int`s that give an `int`
+    pub fn is_arith(self) -> bool {
+        !matches!(self, BinOp::Eq | BinOp::Ne | BinOp::And | BinOp::Or) && !self.is_order()
+    }
+
+    /// `<`, `<=`, `>`, `>=` (on `int`)
+    pub fn is_order(self) -> bool {
+        matches!(self, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge)
+    }
+}
+
+/// Prefix operators on `int` (`!` on `bool` is `ExprKind::Not`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnOp {
+    /// `-e` (wrapping)
+    Neg,
+    /// `~e`
+    BitNot,
 }
 
 #[derive(Debug, Clone)]
@@ -335,6 +395,8 @@ pub enum ExprKind {
     Update(Box<Expr>, Vec<(Name, Expr)>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
+    /// `-e`, `~e`
+    Unary(UnOp, Box<Expr>),
     /// `fail(msg)`
     Fail(Box<Expr>),
     /// `e1; e2`

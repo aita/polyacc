@@ -1,0 +1,2 @@
+int_ops_chain.polyacc:6:52: error: `<=` cannot follow `<` without parentheses: comparisons do not chain
+int_ops_chain.polyacc:7:48: error: `!=` cannot follow `==` without parentheses: comparisons do not chain

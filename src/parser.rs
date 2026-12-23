@@ -20,10 +20,13 @@ pub struct Parser<'d> {
     diags: &'d mut Diagnostics,
     /// Declarations made by attributes (`#[missing = ...]`), added after the declaration they are on
     extra: Vec<Decl>,
+    /// In a `match` arm (outside brackets), where `|` starts the next arm instead of being the
+    /// bitwise or: `| A -> (a | b) | B -> c`
+    in_arm: bool,
 }
 
 pub fn parse(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new() };
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false };
     p.spec().ok()
 }
 
@@ -1012,12 +1015,13 @@ impl<'d> Parser<'d> {
 
     // ---------- Expressions ----------
     //
-    //   expr    := binary operators, loosest first:
-    //                ||  (left)   &&  (left)   == !=  (non-associative)   ++  (right)
-    //   unary   := '!' unary | postfix
+    //   expr    := e ; e (right), then binary operators, loosest first (as in C, DESIGN §3.5):
+    //                ||  &&  |  ^  &  (left)   == !=  < <= > >=  (non-associative)   ++  (right)
+    //                << >>  + -  * / %  (left)
+    //   unary   := ('!' | '-' | '~') unary | postfix
     //   postfix := primary ('.' field)*
     //   primary := literal | x | f(e, ...) | C | C(e, ...) | C { f: e, g } | (e) | (e, ...) | ()
-    //            | [e, ...] | [e, ..xs] | error(e) | $loc | $loc(x)
+    //            | [e, ...] | [e, ..xs] | fail(e) | error(d, e, loc: e) | $loc | $loc(x)
     //            | let p (: T)? = e in e | if e then e else e | match e with | p -> e | ...
     //
     // `let`, `if` and `match` extend as far to the right as possible (also as an operand), as in
@@ -1036,6 +1040,22 @@ impl<'d> Parser<'d> {
         Ok(e)
     }
 
+    /// An expression up to a closing bracket or keyword, where `|` is the bitwise or again.
+    fn delimited_expr(&mut self) -> PResult<Expr> {
+        let saved = std::mem::replace(&mut self.in_arm, false);
+        let r = self.expr();
+        self.in_arm = saved;
+        r
+    }
+
+    /// The body of a `match` arm, which ends at a `|` (the next arm).
+    fn arm_body(&mut self) -> PResult<Expr> {
+        let saved = std::mem::replace(&mut self.in_arm, true);
+        let r = self.expr();
+        self.in_arm = saved;
+        r
+    }
+
     /// The arguments of a call after `(`: positional ones, then keyword ones (`loc: e`).
     fn call_args(&mut self) -> PResult<CallArgs> {
         let mut args = Vec::new();
@@ -1044,9 +1064,9 @@ impl<'d> Parser<'d> {
             if let (Tok::LIdent(k), Tok::Colon) = (self.peek().clone(), self.peek_at(1).clone()) {
                 let ks = self.bump().span;
                 self.bump();
-                kwargs.push((Spanned::new(k, ks), self.expr()?));
+                kwargs.push((Spanned::new(k, ks), self.delimited_expr()?));
             } else {
-                let e = self.expr()?;
+                let e = self.delimited_expr()?;
                 if !kwargs.is_empty() {
                     self.diags.error(e.span, "positional arguments come before keyword arguments (`name: e`)");
                     return Err(Reported);
@@ -1061,38 +1081,69 @@ impl<'d> Parser<'d> {
         Ok((args, kwargs, hi))
     }
 
-    fn op_info(&self) -> Option<(u8, bool)> {
-        // (precedence, right-associative)
+    /// Whether the token after the next one starts right where the next one ends (`<<` is two
+    /// `<` tokens, so that `List<List<int>>` lexes)
+    fn adjacent(&self, tok: &Tok) -> bool {
+        self.peek_at(1) == tok && self.toks[self.pos].span.hi == self.toks[self.pos + 1].span.lo
+    }
+
+    /// The binary operator at the cursor: (operator, number of tokens, precedence). `None` is
+    /// `++`. Precedence as in C, loosest first (§3.5); all are left-associative but `++`.
+    fn op_info(&self) -> Option<(Option<BinOp>, usize, u8)> {
+        use BinOp::*;
         Some(match self.peek() {
-            Tok::OrOr => (1, false),
-            Tok::AndAnd => (2, false),
-            Tok::EqEq | Tok::NotEq => (3, false),
-            Tok::PlusPlus => (4, true),
+            Tok::OrOr => (Some(Or), 1, 1),
+            Tok::AndAnd => (Some(And), 1, 2),
+            Tok::Bar if !self.in_arm => (Some(BitOr), 1, 3),
+            Tok::Caret => (Some(BitXor), 1, 4),
+            Tok::Amp => (Some(BitAnd), 1, 5),
+            Tok::EqEq => (Some(Eq), 1, 6),
+            Tok::NotEq => (Some(Ne), 1, 6),
+            Tok::Lt if self.adjacent(&Tok::Lt) => (Some(Shl), 2, 9),
+            Tok::Gt if self.adjacent(&Tok::Gt) => (Some(Shr), 2, 9),
+            Tok::Lt if self.adjacent(&Tok::Eq) => (Some(Le), 2, 7),
+            Tok::Gt if self.adjacent(&Tok::Eq) => (Some(Ge), 2, 7),
+            Tok::Lt => (Some(Lt), 1, 7),
+            Tok::Gt => (Some(Gt), 1, 7),
+            Tok::PlusPlus => (None, 1, 8),
+            Tok::Plus => (Some(Add), 1, 10),
+            Tok::Minus => (Some(Sub), 1, 10),
+            Tok::Star => (Some(Mul), 1, 11),
+            Tok::Slash => (Some(Div), 1, 11),
+            Tok::Percent => (Some(Rem), 1, 11),
             _ => return None,
         })
     }
 
     fn binary(&mut self, min: u8) -> PResult<Expr> {
         let mut l = self.unary()?;
-        while let Some((prec, right)) = self.op_info() {
+        while let Some((op, ntoks, prec)) = self.op_info() {
             if prec < min {
                 break;
             }
-            let op = self.bump();
-            let r = self.binary(if right { prec } else { prec + 1 })?;
+            for _ in 0..ntoks {
+                self.bump();
+            }
+            // `++` is right-associative
+            let r = self.binary(if op.is_none() { prec } else { prec + 1 })?;
             let span = l.span.to(r.span);
-            let kind = match op.tok {
-                Tok::OrOr => ExprKind::Binary(BinOp::Or, Box::new(l), Box::new(r)),
-                Tok::AndAnd => ExprKind::Binary(BinOp::And, Box::new(l), Box::new(r)),
-                Tok::EqEq => ExprKind::Binary(BinOp::Eq, Box::new(l), Box::new(r)),
-                Tok::NotEq => ExprKind::Binary(BinOp::Ne, Box::new(l), Box::new(r)),
-                _ => ExprKind::Append(Box::new(l), Box::new(r)),
+            let kind = match op {
+                Some(op) => ExprKind::Binary(op, Box::new(l), Box::new(r)),
+                None => ExprKind::Append(Box::new(l), Box::new(r)),
             };
             l = Expr { kind, span };
-            if prec == 3 && matches!(self.peek(), Tok::EqEq | Tok::NotEq) {
-                let sp = self.span();
-                self.diags.error(sp, format!("{} cannot be chained; add parentheses", self.peek().describe()));
-                return Err(Reported);
+            // Comparisons do not associate: `a < b < c` and `a == b == c` are errors
+            if let (Some(op), 6 | 7) = (op, prec) {
+                if let Some((Some(next), n, p)) = self.op_info() {
+                    if p == prec {
+                        let sp = self.span().to(self.toks[self.pos + n - 1].span);
+                        self.diags.error(
+                            sp,
+                            format!("`{}` cannot follow `{}` without parentheses: comparisons do not chain", next.spelling(), op.spelling()),
+                        );
+                        return Err(Reported);
+                    }
+                }
             }
         }
         Ok(l)
@@ -1104,6 +1155,13 @@ impl<'d> Parser<'d> {
             let e = self.unary()?;
             let span = lo.to(e.span);
             return Ok(Expr { kind: ExprKind::Not(Box::new(e)), span });
+        }
+        if let Tok::Minus | Tok::Tilde = self.peek() {
+            let op = if self.at(&Tok::Minus) { UnOp::Neg } else { UnOp::BitNot };
+            let lo = self.bump().span;
+            let e = self.unary()?;
+            let span = lo.to(e.span);
+            return Ok(Expr { kind: ExprKind::Unary(op, Box::new(e)), span });
         }
         let mut e = self.primary()?;
         while self.eat(&Tok::Dot) {
@@ -1117,7 +1175,7 @@ impl<'d> Parser<'d> {
     fn args(&mut self, close: Tok, what: &str) -> PResult<(Vec<Expr>, Span)> {
         let mut es = Vec::new();
         while !self.at(&close) {
-            es.push(self.expr()?);
+            es.push(self.delimited_expr()?);
             if !self.eat(&Tok::Comma) {
                 break;
             }
@@ -1161,7 +1219,7 @@ impl<'d> Parser<'d> {
                     while !self.at(&Tok::RBrace) {
                         let f = self.lident("a field name")?;
                         let e = if self.eat(&Tok::Colon) {
-                            self.expr()?
+                            self.delimited_expr()?
                         } else {
                             // Shorthand: `C { x }` means `C { x: x }`
                             Expr { kind: ExprKind::Var(f.node.clone()), span: f.span }
@@ -1227,7 +1285,7 @@ impl<'d> Parser<'d> {
             Tok::LBrace => {
                 // `{ r with f: e, ... }`
                 self.bump();
-                let base = self.expr()?;
+                let base = self.delimited_expr()?;
                 if !self.eat(&Tok::Kw(Kw::With)) {
                     self.diags.push(
                         crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
@@ -1239,7 +1297,7 @@ impl<'d> Parser<'d> {
                 while !self.at(&Tok::RBrace) {
                     let f = self.lident("a field name")?;
                     let e = if self.eat(&Tok::Colon) {
-                        self.expr()?
+                        self.delimited_expr()?
                     } else {
                         // Shorthand: `{ r with x }` means `{ r with x: x }`
                         Expr { kind: ExprKind::Var(f.node.clone()), span: f.span }
@@ -1261,7 +1319,7 @@ impl<'d> Parser<'d> {
                 let p = self.pattern()?;
                 let ty = if self.eat(&Tok::Colon) { Some(self.type_expr()?) } else { None };
                 self.expect(&Tok::Eq, "`=`")?;
-                let e = self.expr()?;
+                let e = self.delimited_expr()?;
                 self.expect(&Tok::Kw(Kw::In), "`in`")?;
                 let body = self.expr()?;
                 let span = lo.to(body.span);
@@ -1269,9 +1327,9 @@ impl<'d> Parser<'d> {
             }
             Tok::Kw(Kw::If) => {
                 self.bump();
-                let c = self.expr()?;
+                let c = self.delimited_expr()?;
                 self.expect(&Tok::Kw(Kw::Then), "`then`")?;
-                let t = self.expr()?;
+                let t = self.delimited_expr()?;
                 if !self.eat(&Tok::Kw(Kw::Else)) {
                     let sp = self.span();
                     self.diags.error(sp, format!("expected `else`, found {} (every `if` needs an `else` branch)", self.peek().describe()));
@@ -1284,15 +1342,15 @@ impl<'d> Parser<'d> {
             }
             Tok::Kw(Kw::Match) => {
                 self.bump();
-                let scrut = self.expr()?;
+                let scrut = self.delimited_expr()?;
                 self.expect(&Tok::Kw(Kw::With), "`with`")?;
                 self.eat(&Tok::Bar);
                 let mut arms = Vec::new();
                 loop {
                     let pat = self.pattern()?;
-                    let guard = if self.eat(&Tok::Kw(Kw::If)) { Some(self.expr()?) } else { None };
+                    let guard = if self.eat(&Tok::Kw(Kw::If)) { Some(self.delimited_expr()?) } else { None };
                     self.expect(&Tok::Arrow, if guard.is_some() { "`->`" } else { "`->` or `if` and a guard" })?;
-                    let body = self.expr()?;
+                    let body = self.arm_body()?;
                     arms.push(Arm { pat, guard, body });
                     if !self.eat(&Tok::Bar) {
                         break;
@@ -1318,10 +1376,10 @@ impl<'d> Parser<'d> {
         let mut rest = None;
         while !self.at(&Tok::RBracket) {
             if self.eat(&Tok::DotDot) {
-                rest = Some(self.expr()?);
+                rest = Some(self.delimited_expr()?);
                 break;
             }
-            es.push(self.expr()?);
+            es.push(self.delimited_expr()?);
             if !self.eat(&Tok::Comma) {
                 break;
             }

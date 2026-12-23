@@ -298,21 +298,6 @@ pub enum Builtin {
     LocOf,
     /// `at(l, x)`: `x` (a value of a variant type) with the location `l`
     At,
-    /// Integer arithmetic on 64-bit two's complement values (wrapping): `int_add(a, b)`, ...
-    /// `int_div` and `int_rem` truncate toward zero and give 0 for a zero divisor; shifts by a
-    /// count outside 0..=63 give 0 (`int_shr` is arithmetic)
-    IntAdd,
-    IntSub,
-    IntMul,
-    IntDiv,
-    IntRem,
-    IntLt,
-    IntLe,
-    IntAnd,
-    IntOr,
-    IntXor,
-    IntShl,
-    IntShr,
     /// `chars(s)`: the characters of a string, each a string of one character
     Chars,
     /// `char_code(s)`: the code point of the first character of `s` (-1 if empty)
@@ -332,18 +317,6 @@ impl Builtin {
         Builtin::Trace,
         Builtin::LocOf,
         Builtin::At,
-        Builtin::IntAdd,
-        Builtin::IntSub,
-        Builtin::IntMul,
-        Builtin::IntDiv,
-        Builtin::IntRem,
-        Builtin::IntLt,
-        Builtin::IntLe,
-        Builtin::IntAnd,
-        Builtin::IntOr,
-        Builtin::IntXor,
-        Builtin::IntShl,
-        Builtin::IntShr,
         Builtin::Chars,
         Builtin::CharCode,
         Builtin::CharOf,
@@ -360,18 +333,6 @@ impl Builtin {
             Builtin::Trace => "trace",
             Builtin::LocOf => "loc_of",
             Builtin::At => "at",
-            Builtin::IntAdd => "int_add",
-            Builtin::IntSub => "int_sub",
-            Builtin::IntMul => "int_mul",
-            Builtin::IntDiv => "int_div",
-            Builtin::IntRem => "int_rem",
-            Builtin::IntLt => "int_lt",
-            Builtin::IntLe => "int_le",
-            Builtin::IntAnd => "int_and",
-            Builtin::IntOr => "int_or",
-            Builtin::IntXor => "int_xor",
-            Builtin::IntShl => "int_shl",
-            Builtin::IntShr => "int_shr",
             Builtin::Chars => "chars",
             Builtin::CharCode => "char_code",
             Builtin::CharOf => "char_of",
@@ -406,17 +367,6 @@ impl Builtin {
                 let a = u.fresh();
                 (vec![Ty::Loc, a.clone()], a)
             }
-            Builtin::IntLt | Builtin::IntLe => (vec![Ty::Int, Ty::Int], Ty::Bool),
-            Builtin::IntAdd
-            | Builtin::IntSub
-            | Builtin::IntMul
-            | Builtin::IntDiv
-            | Builtin::IntRem
-            | Builtin::IntAnd
-            | Builtin::IntOr
-            | Builtin::IntXor
-            | Builtin::IntShl
-            | Builtin::IntShr => (vec![Ty::Int, Ty::Int], Ty::Int),
             Builtin::Chars => (vec![Ty::String], Ty::list(Ty::String)),
             Builtin::CharCode => (vec![Ty::String], Ty::Int),
             Builtin::CharOf => (vec![Ty::Int], Ty::String),
