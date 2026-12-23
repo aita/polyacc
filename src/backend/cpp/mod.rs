@@ -211,7 +211,7 @@ impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
         let mut taken = runtime_names();
         taken.extend(KEYWORDS.iter().map(|s| s.to_string()));
-        for s in ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize"] {
+        for s in ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "Kind"] {
             taken.insert(s.to_string());
         }
         let mut ns = ident(&file_base(&c.name));
@@ -251,7 +251,7 @@ impl Names {
             if let TypeKind::Variant(cs) = &d.kind {
                 // Constructors are scoped in their type: they only avoid its other members
                 let mut local: HashSet<String> = KEYWORDS.iter().map(|s| s.to_string()).collect();
-                for s in [tn.as_str(), "Kind", "TyNode", "kind", "loc", "is", "as", "get_if", "index", "with_loc", "node_"] {
+                for s in [tn.as_str(), "Kind", "TyNode", "Arena", "kind", "loc", "is", "as", "get_if", "index", "with_loc", "node_"] {
                     local.insert(s.to_string());
                 }
                 for (k, ct) in cs.iter().enumerate() {

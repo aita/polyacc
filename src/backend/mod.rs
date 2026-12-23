@@ -30,10 +30,13 @@ pub fn terminal_idents(g: &Grammar, c: &Checked) -> Vec<String> {
     for t in &c.tokens {
         if let Some(n) = &t.name {
             used.insert(n.clone());
+            used.insert(format!("{}_", n));
         }
     }
     for t in &c.tokens {
         let id = match &t.name {
+            // (These name the terminals of every grammar)
+            Some(n) if n == "EOF" || n == "ERROR" => format!("{}_", n),
             Some(n) => n.clone(),
             None => {
                 let lit = t.literal.clone().unwrap_or_default();

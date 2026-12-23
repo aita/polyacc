@@ -209,6 +209,22 @@ starts = ["main"]
 vocab = ["ints", "texts", "recs", "opts", "lists", "pairs", "trees", "bools", "floats", "units", "walk", "many", "deep", "0", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "15", "20", "33", "64"]
 configs = []
 
+[hostile]
+path = tests/cross/hostile.polyacc
+inputs = tests/cross/hostile.inputs
+expected = tests/cross/hostile.expected
+starts = ["items"]
+vocab = ["a\npwned(1);#", "b\rpwned(2);#", "c\u2028pwned(3);//\u202e\u2066", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'", "<nl>", "<cr>", "<ls>", "<mix>", "<quote>", "fail", "warn", "is", "7", "(", ";", ";", "$"]
+configs = []
+
+[reserved]
+path = tests/cross/reserved.polyacc
+inputs = tests/cross/reserved.inputs
+expected = tests/cross/reserved.expected
+starts = ["items", "main", "class", "constructor", "delete", "import"]
+vocab = ["class", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"]
+configs = []
+
 [strs]
 path = tests/cross/strs.polyacc
 inputs = tests/cross/strs.inputs

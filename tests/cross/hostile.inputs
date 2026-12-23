@@ -1,0 +1,66 @@
+// Each string as a token, a value, an error of an action, a diagnostic, and a pattern; and errors that name it
+a\npwned(1);# 7;
+(a\npwned(1);# <nl>;
+a\npwned(1);# fail;
+a\npwned(1);# warn;
+a\npwned(1);# is <nl>;
+a\npwned(1);#;
+(a\npwned(1);#;
+(a\npwned(1);#
+a\npwned(1);#
+a\npwned(1);#a\npwned(1);#
+a\npwned(1);# is;
+<nl>;
+a\npwned(1);# 7
+bpwned(2);# 7;
+(bpwned(2);# <cr>;
+bpwned(2);# fail;
+bpwned(2);# warn;
+bpwned(2);# is <cr>;
+bpwned(2);#;
+(bpwned(2);#;
+(bpwned(2);#
+bpwned(2);#
+bpwned(2);#bpwned(2);#
+bpwned(2);# is;
+<cr>;
+bpwned(2);# 7
+c pwned(3);//‮⁦ 7;
+(c pwned(3);//‮⁦ <ls>;
+c pwned(3);//‮⁦ fail;
+c pwned(3);//‮⁦ warn;
+c pwned(3);//‮⁦ is <ls>;
+c pwned(3);//‮⁦;
+(c pwned(3);//‮⁦;
+(c pwned(3);//‮⁦
+c pwned(3);//‮⁦
+c pwned(3);//‮⁦c pwned(3);//‮⁦
+c pwned(3);//‮⁦ is;
+<ls>;
+c pwned(3);//‮⁦ 7
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ 7;
+(d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ <mix>;
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ fail;
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ warn;
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ is <mix>;
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \;
+(d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \;
+(d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ is;
+<mix>;
+d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ 7
+e'"'"""'''`$(id)`+pwned(5)+' 7;
+(e'"'"""'''`$(id)`+pwned(5)+' <quote>;
+e'"'"""'''`$(id)`+pwned(5)+' fail;
+e'"'"""'''`$(id)`+pwned(5)+' warn;
+e'"'"""'''`$(id)`+pwned(5)+' is <quote>;
+e'"'"""'''`$(id)`+pwned(5)+';
+(e'"'"""'''`$(id)`+pwned(5)+';
+(e'"'"""'''`$(id)`+pwned(5)+'
+e'"'"""'''`$(id)`+pwned(5)+'
+e'"'"""'''`$(id)`+pwned(5)+'e'"'"""'''`$(id)`+pwned(5)+'
+e'"'"""'''`$(id)`+pwned(5)+' is;
+<quote>;
+e'"'"""'''`$(id)`+pwned(5)+' 7

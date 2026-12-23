@@ -1,0 +1,312 @@
+//! What a spec says must not get out of the strings and comments of what polyacc writes: generated code,
+//! Graphviz and JSON. The parsers of such a spec also run (tests/cross/hostile.polyacc, and reserved.polyacc
+//! for the names of a spec); here are what cannot run everywhere, and names that only the program calling
+//! the parser sees.
+
+use std::path::Path;
+use std::process::Command;
+
+mod common;
+use common::{build, have, java_stderr};
+
+const TARGETS: [&str; 8] = ["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"];
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// The code without comments, strings and characters, by the rules of each language
+fn strip(target: &str, code: &str) -> String {
+    let mut out = String::new();
+    let mut s = code;
+    let nested = matches!(target, "rust" | "ocaml");
+    let (open, close) = if target == "ocaml" { ("(*", "*)") } else { ("/*", "*/") };
+    // The length of a string from its first quote on
+    let quoted = |s: &str, q: &str, escapes: bool| -> usize {
+        let mut i = q.len();
+        while !s[i..].starts_with(q) {
+            let c = s[i..].chars().next().unwrap_or_else(|| panic!("{}: a string is not closed: {:.80}", target, s));
+            assert!(q.len() > 1 || c != '\n' || target == "rust" || target == "ocaml" || q == "`", "{}: a string has a line break: {:.80}", target, s);
+            i += c.len_utf8();
+            if c == '\\' && escapes {
+                i += s[i..].chars().next().unwrap().len_utf8();
+            }
+        }
+        i + q.len()
+    };
+    let line = |s: &str| {
+        // JavaScript and C++ see more line breaks than others, which would end a comment
+        let more: &[char] = if target == "ts" { &['\u{2028}', '\u{2029}', '\r'] } else { &['\r'] };
+        let l = &s[..s.find('\n').unwrap_or(s.len())];
+        assert!(!l.contains(more), "{}: a comment has a line break: {}", target, l);
+        assert!(!matches!(target, "c" | "cpp") || !l.ends_with(['\\']), "{}: a comment goes on on the next line: {}", target, l);
+        l.len()
+    };
+    while let Some(c) = s.chars().next() {
+        let n = if s.starts_with(open) && target != "python" {
+            let (mut depth, mut i) = (1, 2);
+            while depth > 0 {
+                if s[i..].starts_with(close) {
+                    depth -= 1;
+                    i += 2;
+                } else if target == "ocaml" && s[i..].starts_with("'\"'") {
+                    i += 3;
+                } else if target == "ocaml" && s[i..].starts_with('"') {
+                    // (OCaml reads strings in comments)
+                    i += quoted(&s[i..], "\"", true);
+                } else if nested && s[i..].starts_with(open) {
+                    depth += 1;
+                    i += 2;
+                } else {
+                    i += s[i..].chars().next().unwrap_or_else(|| panic!("{}: a comment is not closed", target)).len_utf8();
+                }
+            }
+            i
+        } else if (target == "python" && c == '#') || (!matches!(target, "python" | "ocaml") && s.starts_with("//")) {
+            line(s)
+        } else if target == "python" && (s.starts_with("\"\"\"") || s.starts_with("'''")) {
+            quoted(s, &s[..3], true)
+        } else if target == "rust" && (s.starts_with("r#") || s.starts_with("r\"")) && !out.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            let h = s[1..].find('"').filter(|&h| s[1..=h].bytes().all(|b| b == b'#'));
+            h.map_or(1, |h| s[h + 2..].find(&format!("\"{}", "#".repeat(h))).unwrap() + 2 * h + 3)
+        } else if c == '"' || (c == '`' && target == "ts") {
+            quoted(s, &s[..1], true)
+        } else if c == '`' && target == "go" {
+            quoted(s, "`", false)
+        } else if c == '\'' && matches!(target, "rust" | "ocaml") {
+            // A character, not a lifetime or a type variable
+            let t = &s[1..];
+            let i = if t.starts_with('\\') { t[2..].find('\'').map(|i| i + 2) } else { t.chars().next().map(|c| c.len_utf8()).filter(|&i| t[i..].starts_with('\'')) };
+            i.map_or(1, |i| i + 2)
+        } else if c == '\'' && !out.ends_with(|c: char| c.is_ascii_digit()) {
+            quoted(s, "'", true)
+        } else {
+            out.push(c);
+            s = &s[c.len_utf8()..];
+            continue;
+        };
+        out.push(' ');
+        s = &s[n..];
+    }
+    out
+}
+
+/// Compile the files of a target, with the warnings that the cross-language tests turn on
+fn compile(target: &str, name: &str, files: &[polyacc::backend::OutputFile]) {
+    let mut fs: Vec<(&str, &str)> = files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).collect();
+    let last = files.last().unwrap().path.as_str();
+    let (cxx, go);
+    let commands: Vec<Vec<&str>> = match target {
+        "python" => {
+            let mut v = vec![vec!["python3", "-W", "error", "-m", "py_compile", last]];
+            if have("mypy") {
+                v.push(vec!["mypy", "--strict", "--no-incremental", last]);
+            }
+            v
+        }
+        "go" => {
+            go = format!("p/{}", last);
+            fs = vec![("go.mod", "module hostile\n\ngo 1.21\n"), (&go, fs[0].1)];
+            vec![vec!["go", "vet", "./..."]]
+        }
+        "rust" => vec![vec!["rustc", "--edition", "2021", "-D", "warnings", "--crate-type", "lib", "--emit", "metadata", last]],
+        "c" => vec![vec!["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-fsyntax-only", last]],
+        "cpp" => {
+            cxx = common::cxx();
+            vec![vec![&cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", last]]
+        }
+        "ocaml" => vec![vec!["ocamlopt", "-c", last]],
+        "ts" => vec![vec!["tsc", "--strict", "--noUncheckedIndexedAccess", "--erasableSyntaxOnly", "--noEmit", "--target", "es2022", last]],
+        "java" => vec![vec!["javac", "-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", last]],
+        _ => unreachable!(),
+    };
+    build(&format!("{}-{}", name, target), &fs, &commands);
+}
+
+
+fn generate(target: &str, path: &str, src: &str, messages: Option<(&str, &str)>) -> Vec<polyacc::backend::OutputFile> {
+    polyacc::compile_with_messages(target, path, src, messages).unwrap_or_else(|e| panic!("{}: {}", target, e.join("\n"))).0
+}
+
+/// The strings and comments of a spec and its file's name stay in strings and comments.
+#[test]
+fn strings_and_comments() {
+    let src = std::fs::read_to_string(root().join("tests/cross/hostile.polyacc")).unwrap();
+    let messages = std::fs::read_to_string(root().join("tests/cross/hostile.messages")).unwrap();
+    let path = "dir/x\npwned(9);\r\u{2028}pwned(9);*/ pwned(9); *) pwned(9) \\u000a pwned(9); \"\"\"\\";
+    // Its strings say `pwned(` in the code of every target, or this shows nothing
+    for target in TARGETS {
+        for f in generate(target, path, &src, Some((path, &messages))) {
+            assert!(f.contents.contains("pwned(") || f.path.ends_with(".h") || f.path.ends_with(".hpp"), "{}: {}", target, f.path);
+            let code = strip(target, &f.contents);
+            assert!(!code.contains("pwned("), "{}: {}", target, code.lines().find(|l| l.contains("pwned(")).unwrap());
+        }
+    }
+    // The compiled extension of Python
+    let f = polyacc::compile_python_cython(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let code = strip("python", &f.contents);
+    assert!(!code.contains("pwned("), "{}: {}", f.path, code.lines().find(|l| l.contains("pwned(")).unwrap());
+}
+
+/// NUL characters, which C strings do without, in everything a spec says: the code compiles.
+#[test]
+fn nul_characters() {
+    let src = std::fs::read_to_string(root().join("tests/hostile/nul.polyacc")).unwrap();
+    for target in TARGETS {
+        let files = generate(target, "nul.polyacc", &src, None);
+        for f in &files {
+            assert!(!f.contents.contains('\0'), "{}: {}", target, f.path);
+        }
+        if have(target) {
+            compile(target, "nul", &files);
+        }
+    }
+}
+
+/// Externs and features with the names of tests/cross/reserved.polyacc, whose functions become externs here
+#[test]
+fn names_of_the_interface() {
+    let names = std::fs::read_to_string(root().join("tests/cross/reserved.polyacc")).unwrap();
+    let names: Vec<&str> = names.lines().filter_map(|l| l.strip_prefix("fn ")?.split_once(": int) -> int =")?.0.split('(').next()).collect();
+    // (Python: an extern `str` hides the type in the declarations that follow, for type checkers.
+    // TypeScript: `new(...)` in an interface is a constructor, not a method.)
+    let names: Vec<&str> = names.into_iter().filter(|n| !matches!(*n, "str" | "new")).collect();
+    assert!(names.len() > 300, "{}", names.len());
+    let mut src = "grammar Interface\n\nfeature class\nfeature delete = | new | int | __proto__ | none\nfeature with_import\nfeature constructor = | a | b\n\ntoken NUM(int) = /[0-9]+/\nskip /[ \\n]+/\nstart top\n".to_string();
+    for (i, n) in names.iter().enumerate() {
+        src += &format!("extern {}(int, string) -> int\n", n);
+        src += &format!("token \"@{}\"\n", i);
+    }
+    src += "\nrule top = | xs=list(one) { xs }\nrule one =\n";
+    for (i, n) in names.iter().enumerate() {
+        src += &format!("  | \"@{}\" n=NUM {{ {}(n, \"{}\") }}\n", i, n, n);
+    }
+    src += "  | #[when(class)] \"@0\" { 0 }\n  | #[when(delete >= int)] \"@1\" { 1 }\n  | #[when(constructor >= b)] \"@2\" { 2 }\n  | #[when(with_import)] \"@3\" { 3 }\n";
+    let failures: Vec<String> = std::thread::scope(|s| {
+        let threads = TARGETS.map(|target| {
+            let src = &src;
+            s.spawn(move || {
+                let files = generate(target, "interface.polyacc", src, None);
+                if have(target) {
+                    compile(target, "interface", &files);
+                }
+            })
+        });
+        threads.into_iter().filter_map(|t| t.join().err()).map(|e| e.downcast_ref::<String>().cloned().unwrap_or_default()).collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn polyacc(args: &[&str]) -> String {
+    let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(root()).output().unwrap();
+    assert!(r.stderr.is_empty(), "{:?}: {}", args, java_stderr(&r.stderr));
+    String::from_utf8(r.stdout).unwrap()
+}
+
+/// `polyacc graph` writes well-formed graphs, whatever the literals of the spec are.
+#[test]
+fn graphviz() {
+    let graphs = [&["graph", "tests/cross/hostile.polyacc"][..], &["graph", "tests/cross/hostile.polyacc", "--lexer"], &["graph", "tests/hostile/nul.polyacc"], &["graph", "tests/hostile/nul.polyacc", "--lexer"]];
+    for args in graphs {
+        let g = polyacc(args);
+        assert!(!g.contains(['\0', '\r']), "{:?}", args);
+        // Every line is a statement of its own, with closed strings
+        for l in g.lines() {
+            let mut quotes = 0;
+            let mut cs = l.chars();
+            while let Some(c) = cs.next() {
+                match c {
+                    '\\' => drop(cs.next()),
+                    '"' => quotes += 1,
+                    _ => {}
+                }
+            }
+            assert!(quotes % 2 == 0, "{:?}: {}", args, l);
+            assert!(l.ends_with(['{', '}', ';']), "{:?}: {}", args, l);
+        }
+        // Graphviz may be missing: it only confirms
+        if let Ok(mut dot) = Command::new("dot").arg("-Tcanon").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).spawn() {
+            std::io::Write::write_all(&mut dot.stdin.take().unwrap(), g.as_bytes()).unwrap();
+            let r = dot.wait_with_output().unwrap();
+            assert!(r.status.success() && r.stderr.is_empty(), "{:?}: dot: {}", args, String::from_utf8_lossy(&r.stderr));
+        }
+    }
+}
+
+/// The rest after a JSON value
+fn json(s: &str) -> Result<&str, String> {
+    let s = s.trim_start_matches([' ', '\n']);
+    let err = |s: &str| Err(format!("not JSON: {:.80}", s));
+    let close = |s: &str, end: char| s.trim_start_matches([' ', '\n']).strip_prefix(end).map(|r| r.len());
+    match s.chars().next() {
+        Some('"') => {
+            let mut cs = s[1..].chars();
+            loop {
+                match cs.next() {
+                    Some('"') => return Ok(cs.as_str()),
+                    Some('\\') => match cs.next() {
+                        Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't') => {}
+                        Some('u') if (0..4).all(|_| cs.next().is_some_and(|c| c.is_ascii_hexdigit())) => {}
+                        _ => return err(s),
+                    },
+                    Some(c) if c >= ' ' => {}
+                    _ => return err(s),
+                }
+            }
+        }
+        Some(open @ ('[' | '{')) => {
+            let end = if open == '[' { ']' } else { '}' };
+            let mut r = &s[1..];
+            if let Some(n) = close(r, end) {
+                return Ok(&r[r.len() - n..]);
+            }
+            loop {
+                if open == '{' {
+                    if !r.trim_start_matches([' ', '\n']).starts_with('"') {
+                        return err(r);
+                    }
+                    r = json(r)?.trim_start_matches([' ', '\n']).strip_prefix(':').ok_or("no `:`")?;
+                }
+                r = json(r)?;
+                if let Some(n) = close(r, end) {
+                    return Ok(&r[r.len() - n..]);
+                }
+                r = r.trim_start_matches([' ', '\n']).strip_prefix(',').ok_or(format!("no `,`: {:.80}", r))?;
+            }
+        }
+        _ => {
+            let n = s.find(|c: char| !(c.is_ascii_alphanumeric() || "+-.".contains(c))).unwrap_or(s.len());
+            let word = &s[..n];
+            if matches!(word, "true" | "false" | "null") || (word.parse::<f64>().is_ok() && word.starts_with(|c: char| c == '-' || c.is_ascii_digit())) {
+                Ok(&s[n..])
+            } else {
+                err(s)
+            }
+        }
+    }
+}
+
+/// What `--json` prints is JSON, whatever the literals and the input are.
+#[test]
+fn json_output() {
+    let hostile = "a\npwned(1);# 7; ( b\rpwned(2);# <cr>; e'\"'\"\"\"'''`$(id)`+pwned(5)+' fail; c\u{2028}pwned(3);//\u{202e}\u{2066} 1; \u{1}\u{7f}\u{0085}\u{feff}\\;";
+    let nul = "a\0b7";
+    let file = std::env::temp_dir().join(format!("polyacc-hostile-{}.txt", std::process::id()));
+    for (spec, text) in [("tests/cross/hostile.polyacc", hostile), ("tests/hostile/nul.polyacc", nul)] {
+        std::fs::write(&file, text).unwrap();
+        let file = file.to_str().unwrap();
+        for args in [
+            &["run", spec, "--json", file][..],
+            &["run", spec, "--tokens", "--json", file],
+            &["ir", spec, "--json"],
+            &["ir", spec, "--json", "--compact"],
+            &["generate", spec, "--json", "--count", "1"],
+        ] {
+            let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(root()).output().unwrap();
+            let out = String::from_utf8(r.stdout).unwrap();
+            assert!(!out.is_empty(), "{:?}: {}", args, String::from_utf8_lossy(&r.stderr));
+            assert_eq!(json(&out).map(str::trim), Ok(""), "{:?}: {:.2000}", args, out);
+        }
+    }
+    let _ = std::fs::remove_file(&file);
+}

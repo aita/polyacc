@@ -1,0 +1,19 @@
+// NUL characters in everything a spec says (tests/hostile.rs)
+#[repair]
+grammar Nul
+
+type T = A(string, int) | B
+
+token NUM(int)    = /[0-9]+/
+#[missing = "a\0b"]
+token STR(string) = /'[a-z"\0]*'/
+token "a\0b" "\0" "f" "zz\0b"
+
+start s
+
+#[name = "a\0b"]
+rule s =
+  | "a\0b" n=NUM { A("a\0b", n) }
+  | x=STR        { A(x, if x == "\0" then 1 else 2) }
+  | "f"          { fail("a\0b") }
+  | "zz\0b" "\0" { B }
