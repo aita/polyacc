@@ -124,6 +124,8 @@ enum P {
     Var(String),
     As(String, Box<P>),
     Node(Vec<String>, Vec<P>),
+    /// Alternatives inside of a pattern
+    Or(Vec<P>),
 }
 
 impl P {
@@ -132,6 +134,7 @@ impl P {
             P::Wild => "_".into(),
             P::Var(x) => x.clone(),
             P::As(x, p) => format!("{} @ {}", x, p.show()),
+            P::Or(ps) => format!("({})", ps.iter().map(P::show).collect::<Vec<_>>().join(" | ")),
             P::Node(texts, ps) => {
                 let mut out = texts[0].clone();
                 for (p, t) in ps.iter().zip(&texts[1..]) {
@@ -147,7 +150,7 @@ impl P {
         match self {
             P::Wild => false,
             P::Var(_) | P::As(..) => true,
-            P::Node(_, ps) => ps.iter().any(P::binds),
+            P::Node(_, ps) | P::Or(ps) => ps.iter().any(P::binds),
         }
     }
 }
@@ -532,6 +535,16 @@ impl Gen<'_> {
     }
 
     fn pattern(&mut self, t: &T, depth: usize, size: Size, env: &[Var], out: &mut Vec<Var>) -> P {
+        let p = self.simple(t, depth, size, env, out);
+        if depth > 0 && self.rng.once(10) {
+            let other = self.alternative(&p);
+            return P::Or(vec![p, other]);
+        }
+        p
+    }
+
+    /// A pattern that is not `p | q` itself
+    fn simple(&mut self, t: &T, depth: usize, size: Size, env: &[Var], out: &mut Vec<Var>) -> P {
         let k = self.rng.below(12);
         if depth == 0 || k < 3 {
             if k == 0 || depth == 0 && self.rng.once(2) {
@@ -613,6 +626,7 @@ impl Gen<'_> {
     /// Another pattern with the same variables: some parts without variables are others
     fn alternative(&mut self, p: &P) -> P {
         match p {
+            P::Or(ps) => P::Or(ps.iter().map(|q| self.alternative(q)).collect()),
             P::Node(texts, ps) if p.binds() => P::Node(texts.clone(), ps.iter().map(|q| self.alternative(q)).collect()),
             P::As(x, q) => P::As(x.clone(), Box::new(self.alternative(q))),
             P::Node(texts, _) => match texts[0].as_str() {

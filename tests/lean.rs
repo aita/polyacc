@@ -5,6 +5,8 @@
 //! - what functions, actions, guards and initial states come to on random values: the value with its
 //!   locations and the bits of its floats, or the error and where; the reports in their order; the states
 //!
+//! - which arms the or-patterns of each `match` are expanded into
+//!
 //! polyacc's side is the interpreter (`Interp::eval`), and the checks of elaboration.
 //! `POLYACC_SEEDS=20` runs more random programs (seeds 1 to 20).
 
@@ -13,6 +15,7 @@ mod common;
 mod random;
 
 use common::{have, seeds, Run};
+use polyacc::ast::{self, ExprKind, Pat, PatKind, Spec};
 use polyacc::diag::Severity;
 use polyacc::elab::texpr::{Callee, TExpr, TExprKind, VarRef};
 use polyacc::elab::types::{Payload, Ty, TypeKind, TypeTable};
@@ -20,6 +23,7 @@ use polyacc::elab::{exhaust, Checked};
 use polyacc::grammar::{Grammar, Variants};
 use polyacc::interp::{Code, Interp, Json, Layout, Level, Loc, MapKey, Pos, Val};
 use random::{Rng, TEXTS};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -259,6 +263,73 @@ fn calls(e: &TExpr) -> Vec<usize> {
     out
 }
 
+/// A pattern as it is written, in the form of the IR's patterns, with `{"k":"Or","alts":[...]}` for
+/// alternatives. What polyacc makes of the names and of fields that are left out is taken as given
+fn written(types: &TypeTable, p: &Pat) -> String {
+    let many = |ps: &[Pat]| format!("[{}]", ps.iter().map(|p| written(types, p)).collect::<Vec<_>>().join(","));
+    let node = |name: &str, args: String| match (types.record_ctors.get(name), types.ctors.get(name)) {
+        (Some(t), _) => format!("{{\"k\":\"Record\",\"type\":{},\"fields\":{}}}", t.0, args),
+        (_, Some((t, k))) => format!("{{\"k\":\"Ctor\",\"type\":{},\"ctor\":{},\"args\":{}}}", t.0, k, args),
+        _ => panic!("{}", name),
+    };
+    match &p.kind {
+        PatKind::Wild => "\"Wild\"".into(),
+        PatKind::Var(x) => format!("{{\"k\":\"Var\",\"name\":\"{}\"}}", x),
+        PatKind::Int(n) => format!("{{\"k\":\"Int\",\"value\":{}}}", n),
+        PatKind::Str(s) => format!("{{\"k\":\"Str\",\"value\":{}}}", Json::Str(s.clone()).compact()),
+        PatKind::Bool(b) => format!("{{\"k\":\"Bool\",\"value\":{}}}", b),
+        PatKind::Unit => "\"Unit\"".into(),
+        PatKind::Or(ps) => format!("{{\"k\":\"Or\",\"alts\":{}}}", many(ps)),
+        PatKind::As(x, p) => format!("{{\"k\":\"As\",\"name\":\"{}\",\"pat\":{}}}", x.node, written(types, p)),
+        PatKind::Tuple(ps) => format!("{{\"k\":\"Tuple\",\"items\":{}}}", many(ps)),
+        PatKind::Cons(h, t) => format!("{{\"k\":\"Cons\",\"head\":{},\"tail\":{}}}", written(types, h), written(types, t)),
+        PatKind::List(ps) => ps.iter().rev().fold("\"Nil\"".into(), |t, h| format!("{{\"k\":\"Cons\",\"head\":{},\"tail\":{}}}", written(types, h), t)),
+        PatKind::Ctor(c, ps) => match (c.node.as_str(), &ps[..]) {
+            ("None", _) => "\"None\"".into(),
+            ("Some", [p]) => format!("{{\"k\":\"Some\",\"value\":{}}}", written(types, p)),
+            _ => node(&c.node, many(ps)),
+        },
+        PatKind::CtorRecord(c, ps, _) => {
+            let name = c.node.as_str();
+            let tys = match (types.record_ctors.get(name), types.ctors.get(name)) {
+                (Some(t), _) => types.record_fields(*t).unwrap().iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+                (_, Some(&(t, k))) => match &types.ctor(t, k).payload {
+                    Payload::Record(fs) => fs.iter().map(|f| f.name.clone()).collect(),
+                    p => p.tys().iter().map(|_| String::new()).collect(),
+                },
+                _ => panic!("{}", name),
+            };
+            let field = |f: &String| ps.iter().find(|p| p.0.node == *f).map_or("\"Wild\"".into(), |p| written(types, &p.1));
+            node(name, format!("[{}]", tys.iter().map(field).collect::<Vec<_>>().join(",")))
+        }
+    }
+}
+
+/// For each `match` in the functions of a spec, its patterns as written and those of its arms
+fn expansions(spec: &Spec, c: &Checked, out: &mut Vec<String>) {
+    let mut matches = HashMap::new();
+    let mut todo: Vec<&ast::Expr> = spec.decls.iter().filter_map(|d| if let ast::Decl::Fun(f) = d { Some(&f.body) } else { None }).collect();
+    while let Some(e) = todo.pop() {
+        if let ExprKind::Match(_, arms) = &e.kind {
+            matches.insert(e.span, arms);
+        }
+        todo.extend(polyacc::elab::expr::children(e));
+    }
+    let mut todo: Vec<&TExpr> = c.funs.iter().map(|f| &f.body).collect();
+    while let Some(e) = todo.pop() {
+        if let TExprKind::Match(_, arms) = &e.kind {
+            // (once, though the alternatives of an outer arm share it)
+            if let Some(source) = matches.remove(&e.span) {
+                let source: Vec<String> = source.iter().map(|a| written(&c.types, &a.pat)).collect();
+                let arms: Vec<String> = arms.iter().map(|a| polyacc::ir::tree::pat(&polyacc::ir::pat(&a.pat)).to_json().compact()).collect();
+                out.push(format!("{{\"written\":[{}],\"arms\":[{}]}}", source.join(","), arms.join(",")));
+            }
+        }
+        todo.extend(e.children());
+    }
+    assert!(matches.is_empty());
+}
+
 // ---------------- Requests ----------------
 
 /// The types of the slots of an action or guard, of those that it uses
@@ -397,7 +468,7 @@ struct Case {
     want: Vec<String>,
 }
 
-type Spec = (Checked, Grammar, Variants);
+type Built = (Checked, Grammar, Variants);
 
 /// Compare; the errors show the first difference of each case.
 fn compare(cases: Vec<Case>) {
@@ -416,7 +487,7 @@ fn compare(cases: Vec<Case>) {
 }
 
 /// The case of a spec, with `times` random calls of each piece of its code unless it has errors
-fn case(name: &str, src: &str, (c, g, v): Spec, errors: &[String], times: usize, rng: &mut Rng) -> (Case, Checks) {
+fn case(name: &str, src: &str, (c, g, v): Built, errors: &[String], times: usize, rng: &mut Rng) -> (Case, Checks) {
     let ir = ir(&c, &g, &v);
     let k = checks(&c, errors);
     let mut want = k.lines.clone();
@@ -478,20 +549,22 @@ fn random_programs() {
         return;
     }
     on_big_stack(|| {
-        let mut n = [0; 8];
+        let mut n = [0; 9];
         for seed in seeds() {
             let mut rng = Rng(seed);
-            let mut cases = vec![];
+            let (mut cases, mut arms) = (vec![], vec![]);
             for i in 0..300 {
                 let src = random::spec(&mut rng);
                 let mut diags = polyacc::diag::Diagnostics::new();
                 let file = polyacc::span::SourceFile::new("t", &src);
                 let spec = polyacc::parser::parse(polyacc::lexer::lex(&file.src, &mut diags), &mut diags);
-                let c = spec.filter(|_| !diags.has_errors()).map(|s| polyacc::elab::elaborate(&s, &mut diags));
+                let spec = spec.filter(|_| !diags.has_errors());
+                let c = spec.as_ref().map(|s| polyacc::elab::elaborate(s, &mut diags));
                 let errors: Vec<String> = diags.items.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
                 let other = errors.iter().find(|m| *m != "this `match` is not exhaustive" && !m.contains("not structural"));
                 assert!(other.is_none(), "{}: {}\n{}", i, other.unwrap(), src);
                 let c = c.unwrap();
+                expansions(&spec.unwrap(), &c, &mut arms);
                 // (some function calls itself, or one after it, which has to call it or another before)
                 let recursive = c.funs.iter().enumerate().any(|(i, f)| calls(&f.body).iter().any(|&g| g >= i));
                 let g = polyacc::grammar::build(&c);
@@ -511,9 +584,13 @@ fn random_programs() {
                 cases.push(case);
             }
             compare(cases);
+            for (m, answer) in arms.iter().zip(&ask(&[format!("{{\"expand\":[{}]}}", arms.join(","))])[0]) {
+                assert!(answer.ends_with(" arms"), "{}\n{}", m, answer);
+            }
+            n[8] += arms.iter().filter(|m| m.contains("\"Or\"")).count();
         }
-        println!("programs: {} accepted ({} of them with recursion), {} not structural, {} with a missing arm, {} with an unreachable one; runs: {} values, {} errors, {} with reports", n[0], n[7], n[1], n[2], n[3], n[4], n[5], n[6]);
-        assert!(n[0] > 100 && n[1] > 20 && n[2] > 20 && n[3] > 100 && n[4] > 5000 && n[5] > 2000 && n[6] > 200 && n[7] > 50, "{:?}", n);
+        println!("programs: {} accepted ({} of them with recursion), {} not structural, {} with a missing arm, {} with an unreachable one; runs: {} values, {} errors, {} with reports; {} matches with or-patterns", n[0], n[7], n[1], n[2], n[3], n[4], n[5], n[6], n[8]);
+        assert!(n[0] > 100 && n[1] > 20 && n[2] > 20 && n[3] > 100 && n[4] > 5000 && n[5] > 2000 && n[6] > 200 && n[7] > 50 && n[8] > 500, "{:?}", n);
     });
 }
 

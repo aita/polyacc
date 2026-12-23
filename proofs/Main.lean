@@ -111,8 +111,16 @@ def checks (S : Spec) : List String :=
   (bad.map fun n => s!"ill-typed: {n}") ++ [if P.structural then "structural" else "not structural"] ++
     [s!"{S.sites.size} matches"] ++ sites
 
+/-- Whether polyacc expanded the patterns of a `match` as the model does -/
+def expansion (j : Json) : Except String String := do
+  let want := (← list j "written" surface).flatMap SPat.expand
+  let got ← list j "arms" pat
+  let text (ps : List Pat) := (Repr.reprPrec ps 0).pretty (width := 1000000)
+  return if text want = text got then s!"{got.length} arms" else s!"expected {text want}"
+
 def answer (line : String) : Except String (List String) := do
   let j ← Json.parse line
+  if let .ok es := arr j "expand" then return ← es.toList.mapM expansion
   let S ← spec (← field j "ir")
   let O := S.program.graph.order
   let runs ← (← arr j "runs").toList.mapM (evaluate S O)
