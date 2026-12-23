@@ -89,7 +89,7 @@ impl<'f> Plan<'f> {
     }
 
     /// Whether the `Join` that defines the variable can be printed as a conditional expression: its
-    /// blocks have no statements left
+    /// blocks have no statements left, and it is not too deep
     pub fn is_expression(&self, v: VarId) -> bool {
         self.expressions[v.index()]
     }
@@ -396,12 +396,12 @@ impl<'f> Nest<'_, 'f> {
                         for b in [then, else_] {
                             self.inner(|s| s.block(b));
                         }
-                        let inside = self.expression(end);
+                        let inside = self.expression(end).map(|(c, d)| (c, d.max(deep) + 1)).filter(|(_, d)| *d <= self.policy.max_depth as u32);
                         self.plan.expressions[v.index()] = inside.is_some();
                         match inside {
                             Some((c, d)) => {
                                 class = class.max(c);
-                                (class, d.max(deep) + 1)
+                                (class, d)
                             }
                             None => (Class::Effect, 0),
                         }

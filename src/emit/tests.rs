@@ -44,6 +44,13 @@ fn effects_stay_in_order() {
 fn conditional_expressions() {
     let src = "fn g(x: int) -> int = (if x > 1 then x else 2) * 3";
     assert_eq!(in_place(src, BASE), "t t_2 t_3");
+    // A chain that is too deep is a statement
+    let chain = code("fn g(x: int) -> int = (if x > 1 then x else if x > 2 then 3 else if x > 4 then 5 else 6) * 3");
+    let expressions = |max_depth: u8| {
+        let plan = nest(&chain, &chain.funs[0], &NestPolicy { max_depth, ..BASE });
+        (0..chain.funs[0].vars.len()).filter(|v| plan.is_expression(VarId(*v as u32))).count()
+    };
+    assert_eq!([expressions(16), expressions(3)], [1, 0]);
     let code = code(src);
     let statement = nest(&code, &code.funs[0], &NestPolicy { conditional: false, ..BASE });
     assert!((0..code.funs[0].vars.len()).all(|v| !statement.is_expression(VarId(v as u32))));
