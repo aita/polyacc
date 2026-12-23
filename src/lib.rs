@@ -156,6 +156,11 @@ pub fn compile_python(name: &str, src: &str) -> Result<backend::OutputFile, Vec<
     compile(name, src, backend::python::unsupported, backend::python::generate)
 }
 
+/// Generate the Cython source of the extension module for [`compile_python`]'s output.
+pub fn compile_python_cython(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
+    compile(name, src, backend::python::unsupported, |c, g, _| backend::python::generate_cython(c, g))
+}
+
 /// Generate a Go parser from a spec. On error, return the diagnostics in one-line format.
 pub fn compile_go(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
     compile(name, src, backend::go::unsupported, backend::go::generate)

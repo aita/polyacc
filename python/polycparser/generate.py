@@ -1,5 +1,6 @@
-"""Generate the parsers of polycparser (src/polycparser/c.py and c_pp.py) with polyacc, and the
-source of their optional compiled speedups (_polyacc_speedups.pyx, built by setup.py with Cython).
+"""Generate the parsers of polycparser (src/polycparser/c.py and c_pp.py) with polyacc, and the source
+of their optional extension modules (_polyacc_c.pyx and _polyacc_c_pp.pyx, built by setup.py with
+Cython).
 
     python3 generate.py [OUTPUT_DIR]
 

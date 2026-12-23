@@ -242,6 +242,40 @@ _fl_off: _t.Any = getattr(FrozenList, "_off").__set__
 _fl_hash: _t.Any = getattr(FrozenList, "_hash").__set__
 
 
+# ---------------- The compiled extension ----------------
+
+# The extension module built from the source that `polyacc build --cython` writes beside this file, and
+# what identifies the version it must have been built from
+_SPEEDUPS_MODULE = "@EXTENSION@"
+_SPEEDUPS_ABI = "@ABI@"
+
+
+def _load_speedups() -> _t.Any:
+    """The Runtime of the extension module in the same package (or at top level), or None. It puts its own
+    classes in the place of FrozenList and the AST dataclasses below, and runs the lexer, the parsing loop
+    and the actions, with the same results. Setting POLYACC_NO_SPEEDUPS in the environment turns it off."""
+    if _os.environ.get("POLYACC_NO_SPEEDUPS"):
+        return None
+    pkg = __name__.rpartition(".")[0]
+    name = f"{pkg}.{_SPEEDUPS_MODULE}" if pkg else _SPEEDUPS_MODULE
+    try:
+        sp = _importlib.import_module(name)
+    except ImportError:
+        return None
+    if getattr(sp, "ABI", None) != _SPEEDUPS_ABI:
+        _warnings.warn(f"{name} was built from another version of its .pyx; rebuild it", RuntimeWarning, stacklevel=2)
+        return None
+    return sp.attach(globals())
+
+
+_SPEEDUPS = _load_speedups()
+
+
+def _setter(cls: type, field: str) -> _t.Any:
+    """The setter of a slot of a frozen class, for the actions, which fill in the objects they make."""
+    return getattr(cls, field).__set__ if _SPEEDUPS is None else _SPEEDUPS.setter(cls, field)
+
+
 @_dc.dataclass(frozen=True, slots=True)
 class SyntaxErrorInfo:
     """One lexical, syntax, or semantic-action error.
@@ -392,6 +426,8 @@ def _deep(f: _t.Any, *args: _t.Any) -> _t.Any:
 def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[Report]:
     """The reports of the check function f on v; an error raised in f (``fail``) is the last."""
     r = _Reporter(level_of)
+    if _SPEEDUPS is not None:
+        f = _SPEEDUPS.check(f)
     try:
         _deep(f, x, NO_LOC, r, v)
     except _ActionError as e:
@@ -644,6 +680,16 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             yield Token(last_acc, value, loc, lexeme)
         pos = end
     yield Token(0, None, Loc(pos, pos), "")
+
+
+def _conv_str(s: str, loc: Loc, x: object) -> object:
+    """The conversion of tokens whose value is their text."""
+    return s
+
+
+def _conv_int(s: str, loc: Loc, x: object) -> object:
+    """The conversion of tokens whose value is an integer."""
+    return _int_of_string(s, loc)
 
 
 # ---------------- Parsing (checkpoint style) ----------------
@@ -1751,12 +1797,7 @@ def _m_first(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
 
 
 def _m_pick(i: int) -> _ActionFn:
-    def f(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
-        return v[i]
-
-    # For the compiled parsing loop, which picks the value itself
-    setattr(f, "pick", i)
-    return f
+    return lambda v, l, loc, x: v[i]
 
 
 def _m_empty(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
@@ -1768,12 +1809,7 @@ def _m_single(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
 
 
 def _m_cons(li: int, ei: int) -> _ActionFn:
-    def f(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
-        return (v[ei], v[li])
-
-    # For the compiled parsing loop, which builds the pair itself
-    setattr(f, "cons", (li, ei))
-    return f
+    return lambda v, l, loc, x: (v[ei], v[li])
 
 
 def _m_freeze(v: list[_t.Any], l: list[Loc], loc: Loc, x: object) -> object:
@@ -1874,40 +1910,6 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
         assert isinstance(v, tuple)
         return "#(" + " ".join(_sexp(x, xd, info) for x, xd in zip(v, d[1])) + ")"
     raise _Unreachable()
-
-
-# ---------------- Compiled lexer and parsing loop ----------------
-
-
-def _conv_str(s: str, loc: Loc, x: object) -> object:
-    """The conversion of tokens whose value is their text."""
-    return s
-
-
-# Identifies the runtime the extension module must have been built for
-_SPEEDUPS_ABI = "@ABI@"
-
-
-def _load_speedups() -> _t.Any:
-    """The compiled lexer and parsing loop, or None: a Runtime of the extension module _polyacc_speedups
-    in the same package (or at top level), built with Cython from the .pyx that `polyacc build --cython`
-    writes beside this file. Results are identical without it. Setting POLYACC_NO_SPEEDUPS in the
-    environment turns it off."""
-    if _os.environ.get("POLYACC_NO_SPEEDUPS"):
-        return None
-    pkg = __name__.rpartition(".")[0]
-    name = f"{pkg}._polyacc_speedups" if pkg else "_polyacc_speedups"
-    try:
-        sp = _importlib.import_module(name)
-    except ImportError:
-        return None
-    if getattr(sp, "ABI", None) != _SPEEDUPS_ABI:
-        _warnings.warn(f"{name} was built for another version of polyacc; rebuild it from the new .pyx", RuntimeWarning, stacklevel=2)
-        return None
-    return sp.Runtime(globals())
-
-
-_SPEEDUPS = _load_speedups()
 
 
 # ---------------------------------------------------------------------------

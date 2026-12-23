@@ -1105,15 +1105,11 @@ fn run_spec(spec: &Spec) {
         t.spawn_scoped(s, || interp_check(spec, &name, &src, messages.as_deref(), &cases, &py_out)).unwrap().join().unwrap();
     });
 
-    // Python again, with the lexer and parsing loop compiled by Cython
-    if let Some(so) = common::speedups() {
-        std::fs::copy(&so, dir.join(so.file_name().unwrap())).unwrap();
-        let check = format!("import {} as m; assert m._SPEEDUPS is not None, 'speedups not loaded'", module);
-        let r = Command::new("python3").args(["-W", "error", "-c", &check]).current_dir(&dir).output().unwrap();
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    // Python again, with the extension built by Cython
+    if common::install_extension(&spec_path, module, &dir) {
         let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
-        assert!(r.status.success(), "python driver with speedups failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        compare(&name, "Python with speedups", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+        assert!(r.status.success(), "python driver with the extension failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        compare(&name, "Python with Cython", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
     }
 
     // Go
@@ -2516,6 +2512,9 @@ except m.ParseError as e:
     );
     std::fs::write(dir.join("api.py"), driver).unwrap();
     assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python");
+    if common::install_extension(Path::new(path), "funs", &dir) {
+        assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python with Cython");
+    }
 
     let go = polyacc::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::create_dir_all(dir.join("go/funs")).unwrap();

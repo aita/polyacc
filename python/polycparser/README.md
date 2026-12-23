@@ -120,15 +120,19 @@ the tokens, or that both reject a file:
 
 ## Speed
 
-The parsers have optional compiled speedups (a lexer and the parsing loop, built with Cython from
-the `_polyacc_speedups.pyx` polyacc writes): `pip install` builds them when Cython and a C compiler
-are available (`POLYCPARSER_NO_CYTHON=1` skips them), and the package runs as plain Python without
-them, with the same results. On Lua's `lvm.c` with glibc's headers (230 KiB preprocessed, Python 3.13):
+The parsers have optional extension modules (the lexer, the parsing loop, the actions and the AST
+classes in C, built with Cython from the `_polyacc_c.pyx` and `_polyacc_c_pp.pyx` polyacc writes):
+`pip install` builds them, in about 50 s of CPU time, when Cython and a C compiler are available
+(`POLYCPARSER_NO_CYTHON=1` skips them), and the package runs as plain Python without them, with the same
+results. On Lua's `lvm.c` with glibc's headers (230 KiB preprocessed, Python 3.13):
 
-| | preprocess | parse |
+| | preprocess | parse and check |
 |---|---|---|
-| plain Python | 0.53 s | 0.95 s |
-| with the speedups | 0.52 s | 0.61 s |
+| plain Python | 0.58 s | 0.88 s |
+| with the extensions | 0.55 s | 0.54 s |
+
+Most of the time left in the parse is the driver that tells typedef names from identifiers: it steps the
+parser through its checkpoint API, in Python.
 
 `POLYACC_NO_SPEEDUPS=1` turns them off at run time.
 
@@ -137,7 +141,7 @@ them, with the same results. On Lua's `lvm.c` with glibc's headers (230 KiB prep
 The parsers are generated at build time: `pip install python/polycparser` runs polyacc (from
 `$POLYACC`, `PATH`, or built with cargo from this repository). For development,
 `python3 python/polycparser/generate.py` writes them into `src/polycparser`, and
-`cythonize -i src/polycparser/_polyacc_speedups.pyx` builds the speedups there. The tests are scripts:
+`cythonize -i src/polycparser/_polyacc_c.pyx src/polycparser/_polyacc_c_pp.pyx` builds the extensions there. The tests are scripts:
 
 ```
 cd python/polycparser/tests && PYTHONPATH=../src python3 test_preprocessor.py

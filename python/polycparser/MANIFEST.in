@@ -1,4 +1,4 @@
 include README.md generate.py
-include src/polycparser/c.py src/polycparser/c_pp.py src/polycparser/_polyacc_speedups.pyx
-exclude src/polycparser/_polyacc_speedups.c
+include src/polycparser/c.py src/polycparser/c_pp.py src/polycparser/_polyacc_c.pyx src/polycparser/_polyacc_c_pp.pyx
+exclude src/polycparser/_polyacc_c.c src/polycparser/_polyacc_c_pp.c
 recursive-include tests *.py

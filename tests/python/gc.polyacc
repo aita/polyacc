@@ -1,0 +1,49 @@
+// Values the garbage collector may or may not be spared (tests/python/test_gc.py)
+
+grammar GcTest
+
+type Kind = Plain | Fancy
+
+// Made by an extern: everything that can hold one stays tracked
+type Box = { label: string }
+
+type Tree =
+  | Leaf(string)
+  | Named(string)
+  | Pair { l: Tree, r: Tree, kind: Kind }
+  | Many(List<(int, Tree)>)
+
+type Item =
+  | T(Tree)
+  | B(Box)
+  | Bs(List<Box>)
+
+extern box(string) -> Box
+extern name(string) -> string
+
+token ID(string)   = /[a-z]+/
+token NAME(string) = /[A-Z]+/ => name
+token BOX(Box)     = /#[a-z]+/ => box
+token "(" ")" "," "[" "]" ";"
+skip /[ \n]+/
+
+start items
+
+rule items =
+  | xs=list(item) { xs }
+
+rule item =
+  | t=tree ";"                        { T(t) }
+  | b=BOX ";"                         { B(b) }
+  | "[" bs=nonempty_list(BOX) "]" ";" { Bs(bs) }
+
+rule tree =
+  | x=ID                                          { Leaf(x) }
+  | x=NAME                                        { Named(x) }
+  | "(" a=tree "," b=tree ")"                     { Pair { l: a, r: b, kind: Plain } }
+  | "[" xs=separated_nonempty_list(",", tree) "]" { Many(number(xs, 0)) }
+
+fn number(xs: List<Tree>, i: int) -> List<(int, Tree)> =
+  match xs with
+  | [] -> []
+  | [x, ..rest] -> [(i, x), ..number(rest, i + 1)]
