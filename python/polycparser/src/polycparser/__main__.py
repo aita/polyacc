@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-preprocess", action="store_true", help="parse the files as they are (already preprocessed)")
     ap.add_argument("--typedef", action="append", default=[], help="a typedef name declared beforehand")
     ap.add_argument("--check", action="store_true", help="print only errors")
+    ap.add_argument("--no-semantics", action="store_true", help="only parse: skip the semantic checks")
     args = ap.parse_args(argv)
     options: dict[str, t.Any] = {
         "include_dirs": args.include_dirs, "defines": args.defines, "undefines": args.undefines,
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.buffer.write(pre.text.encode("utf-8", "surrogateescape"))
                 continue
             unit = parse_file(path, std=args.std, compiler=args.compiler, preprocess=not args.no_preprocess,
-                              typedefs=args.typedef, **options)
+                              typedefs=args.typedef, check=not args.no_semantics, **options)
         except PreprocessError as e:
             print(e, file=sys.stderr)
             status = 1

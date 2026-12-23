@@ -38,6 +38,32 @@ GCC spells with reserved names, such as `__attribute__`, in every mode). The pre
 GCC's `-std=` modes: trigraphs in the ISO modes before C23, no `//` comments or digraphs in
 strict C89, `#elifdef` and `::` from C23 or with GNU extensions, and so on.
 
+## Semantic checks
+
+The grammar is context-free, so it accepts some programs that the C standard's constraints and GCC
+reject. After parsing, `parse` and `parse_file` run the checks of `polycparser.semantics` and raise
+`CSemanticError` (a `CSyntaxError`, located at the first error; `.diagnostics` has them all, with
+file, line and column in the source files) for what GCC rejects:
+
+* storage classes: more than one, `auto` and `register` at file scope, storage classes on
+  parameters, `typedef`/`register`/`_Thread_local` function definitions, `_Thread_local` in a block
+  without `static` or `extern`, `static`/`extern`/`typedef` in a `for` declaration, ...;
+* function specifiers and `_Alignas` where they do not belong, `inline main`;
+* type specifier combinations: `long long long`, `long short`, `signed float`, `int char`, ...;
+* declarators: functions returning functions, arrays of functions, negative array sizes, `void`
+  parameters with others, duplicate parameters and members, bit-field widths, flexible array members;
+* `break`, `continue`, `case` and `default` outside loops and switches, duplicate `default` and
+  `case` values (folded where the value does not depend on types), duplicate and undefined labels,
+  jumps into statement expressions, failed static assertions;
+* redeclarations in one scope (enumerators, kinds of symbols, linkage, definitions, tags).
+
+GCC's pedantic errors (`-pedantic-errors`) are reported in the ISO dialects only, and not in system
+headers or after `__extension__`. `check=False` (or `--no-semantics` on the command line) turns the
+checks off. [`SEMANTICS.md`](SEMANTICS.md) lists every check with GCC's message and the dialects
+where it applies, and [`tests/test_semantics.py`](tests/test_semantics.py) holds the cases, checked
+against GCC 13 (`POLYCPARSER_GCC=gcc` compares them again).
+`tools/compare_gcc.py --syntax` compares whole files with `gcc -fsyntax-only`.
+
 ## The preprocessor
 
 Everything translation phases 1 to 4 do, as GCC's preprocessor does it:
