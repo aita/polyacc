@@ -32,17 +32,13 @@ impl fmt::Display for Loc {
 pub const START_POS: Pos = Pos { offset: 0, line: 1, col: 1 };
 pub const NO_LOC: Loc = Loc { start: START_POS, end: START_POS };
 
-/// Immutable list (cheap to clone).
-pub type List<T> = Rc<[T]>;
-
 /// One lexical, syntax, or semantic-action error.
-/// It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
 /// `found` is the display name of the offending token ("" for action errors).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SyntaxError {
     pub loc: Loc,
     pub message: String,
-    pub expected: List<String>,
+    pub expected: Vec<String>,
     pub found: String,
 }
 
@@ -103,40 +99,6 @@ pub struct Report<D = ()> {
     pub loc: Loc,
 }
 
-/// The collector of the reports of a `#[check]` function, passed to the functions that report.
-/// `level_of` gives the level a diagnostic is overridden to, if any.
-pub struct TyReporter<'a, D> {
-    level_of: &'a dyn Fn(usize) -> Option<Level>,
-    out: std::cell::RefCell<Vec<Report<D>>>,
-}
-
-impl<'a, D> TyReporter<'a, D> {
-    fn new(level_of: &'a dyn Fn(usize) -> Option<Level>) -> Self {
-        TyReporter { level_of, out: std::cell::RefCell::new(vec![]) }
-    }
-
-    /// The level of a report at `level` of the diagnostic with index `diagnostic` in
-    /// `DIAGNOSTICS`: the override, if any (`None`: dropped).
-    fn level(&self, level: Level, diagnostic: Option<usize>) -> Level {
-        diagnostic.and_then(|d| (self.level_of)(d)).unwrap_or(level)
-    }
-
-    /// Record a report at the level `level()` gave (the message is built only then).
-    fn add(&self, level: Level, diagnostic: Option<D>, message: String, loc: Loc) {
-        self.out.borrow_mut().push(Report { level, diagnostic, message, loc });
-    }
-
-    /// The reports, in the order they were made; an error raised in the check function (`r`)
-    /// is the last, at level `Error`.
-    fn finish(self, r: TyResult<()>) -> Vec<Report<D>> {
-        let mut out = self.out.into_inner();
-        if let Err(e) = r {
-            out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
-        }
-        out
-    }
-}
-
 /// Result of a recovering parse. `accepted` is false when recovery failed (`value` is then None).
 /// `errors` lists every reported error in input order. `diagnostics` holds what the start rule's
 /// `#[check]` function reported, in the order it reported them.
@@ -158,14 +120,14 @@ impl<T, D> ParseResult<T, D> {
 /// One token. `kind` is a `TOK_*` constant; kind 1 (ERROR) carries a `SyntaxError`. Its text
 /// and value live as long as the input and the arena (`'a`).
 #[derive(Clone)]
-pub struct TyToken<'a> {
+pub struct Token<'a> {
     pub kind: usize,
     pub value: TyV<'a>,
     pub loc: Loc,
     pub text: &'a str,
 }
 
-impl fmt::Debug for TyToken<'_> {
+impl fmt::Debug for Token<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Token({}, {:?}, {})", self.kind, self.text, self.loc)
     }
@@ -186,12 +148,12 @@ fn ty_err(message: &str, loc: Loc) -> ActionError {
 
 /// An action error as a syntax error (an error raised by a `#[check]` function).
 fn ty_action_error(e: ActionError) -> SyntaxError {
-    SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() }
+    SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() }
 }
 
 /// The error of a non-recovering parse at an error-level report.
 fn ty_report_error<D>(r: &Report<D>) -> SyntaxError {
-    SyntaxError { loc: r.loc, message: r.message.clone(), expected: Rc::from(vec![]), found: String::new() }
+    SyntaxError { loc: r.loc, message: r.message.clone(), expected: vec![], found: String::new() }
 }
 
 // The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
@@ -380,61 +342,82 @@ fn ty_advance(data: &[u8], pos: Pos, n: usize) -> Pos {
     Pos { offset: end, line, col }
 }
 
-fn ty_lex<'a>(t: &TyLexTables, text: &'a str, cx: TyCx<'a>) -> Vec<TyToken<'a>> {
-    let data = text.as_bytes();
-    let n = data.len();
-    let mut out = Vec::new();
-    let mut pos = START_POS;
-    while pos.offset < n {
-        let start = pos.offset;
-        let mut state = t.start;
-        let mut i = start;
-        let (mut last_len, mut last_acc) = (usize::MAX, 0);
-        loop {
-            let a = t.accept.at(state);
-            if a != 0 && i > start {
-                last_len = i - start;
-                last_acc = a;
+/// The tokens of a text, made one at a time as they are asked for. The last one is EOF.
+struct TyLexer<'a> {
+    t: &'static TyLexTables,
+    text: &'a str,
+    pos: Pos,
+    /// EOF was returned
+    done: bool,
+    cx: TyCx<'a>,
+}
+
+fn ty_lexer_new<'a>(t: &'static TyLexTables, text: &'a str, cx: TyCx<'a>) -> TyLexer<'a> {
+    TyLexer { t, text, pos: START_POS, done: false, cx }
+}
+
+impl<'a> Iterator for TyLexer<'a> {
+    type Item = Token<'a>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Token<'a>> {
+        let (t, text, data) = (self.t, self.text, self.text.as_bytes());
+        let n = data.len();
+        while self.pos.offset < n {
+            let pos = self.pos;
+            let start = pos.offset;
+            let mut state = t.start;
+            let mut i = start;
+            let (mut last_len, mut last_acc) = (usize::MAX, 0);
+            loop {
+                let a = t.accept.at(state);
+                if a != 0 && i > start {
+                    last_len = i - start;
+                    last_acc = a;
+                }
+                if i >= n {
+                    break;
+                }
+                let nxt = t.trans.at(state * t.num_classes + t.byte_class.at(data[i] as usize));
+                if nxt == 0 {
+                    break;
+                }
+                state = nxt;
+                i += 1;
             }
-            if i >= n {
-                break;
+            if last_len == usize::MAX {
+                // Lexical error: skip one character and hand an error token to the parser
+                let ch = text[start..].chars().next().unwrap();
+                let end = ty_advance(data, pos, ch.len_utf8());
+                let loc = Loc { start: pos, end };
+                let r = ty_py_repr(&ch.to_string());
+                let info = SyntaxError { loc, message: format!("unexpected character {}", r), expected: vec![], found: r };
+                self.pos = end;
+                return Some(Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text: &text[start..end.offset] });
             }
-            let nxt = t.trans.at(state * t.num_classes + t.byte_class.at(data[i] as usize));
-            if nxt == 0 {
-                break;
+            let end = ty_advance(data, pos, last_len);
+            self.pos = end;
+            if last_acc == 1 {
+                continue;
             }
-            state = nxt;
-            i += 1;
-        }
-        if last_len == usize::MAX {
-            // Lexical error: skip one character and hand an error token to the parser
-            let ch = text[start..].chars().next().unwrap();
-            let end = ty_advance(data, pos, ch.len_utf8());
-            let loc = Loc { start: pos, end };
-            let r = ty_py_repr(&ch.to_string());
-            let info = SyntaxError { loc, message: format!("unexpected character {}", r), expected: Rc::from(vec![]), found: r };
-            out.push(TyToken { kind: 1, value: ty_err_val(cx, &info), loc, text: &text[start..end.offset] });
-            pos = end;
-            continue;
-        }
-        let end = ty_advance(data, pos, last_len);
-        if last_acc != 1 {
             let lexeme = &text[start..end.offset];
             let loc = Loc { start: pos, end };
             let kind = last_acc;
-            match (t.convert)(kind, lexeme, loc, cx) {
-                None => out.push(TyToken { kind, value: ty_unit(), loc, text: lexeme }),
-                Some(Ok(v)) => out.push(TyToken { kind, value: v, loc, text: lexeme }),
+            return Some(match (t.convert)(kind, lexeme, loc, self.cx) {
+                None => Token { kind, value: ty_unit(), loc, text: lexeme },
+                Some(Ok(v)) => Token { kind, value: v, loc, text: lexeme },
                 Some(Err(e)) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: ty_py_repr(lexeme) };
-                    out.push(TyToken { kind: 1, value: ty_err_val(cx, &info), loc, text: lexeme });
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: ty_py_repr(lexeme) };
+                    Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text: lexeme }
                 }
-            }
+            });
         }
-        pos = end;
+        if self.done {
+            return None;
+        }
+        self.done = true;
+        Some(Token { kind: 0, value: ty_unit(), loc: Loc { start: self.pos, end: self.pos }, text: "" })
     }
-    out.push(TyToken { kind: 0, value: ty_unit(), loc: Loc { start: pos, end: pos }, text: "" });
-    out
 }
 
 // ---------------- Parsing (checkpoint style) ----------------
@@ -581,7 +564,7 @@ impl fmt::Display for Item {
 pub struct Env<'a> {
     tables: &'static TyParseTables,
     top: Rc<TyFrame<'a>>,
-    lookahead: Option<TyToken<'a>>,
+    lookahead: Option<Token<'a>>,
     cx: TyCx<'a>,
     err_shifts: usize,
     errors: Option<Rc<TyErrList>>,
@@ -592,7 +575,7 @@ impl<'a> Env<'a> {
         self.top.state
     }
 
-    pub fn lookahead(&self) -> Option<&TyToken<'a>> {
+    pub fn lookahead(&self) -> Option<&Token<'a>> {
         self.lookahead.as_ref()
     }
 
@@ -688,7 +671,7 @@ pub enum Checkpoint<'a> {
 
 impl<'a> Checkpoint<'a> {
     /// Feed the next token (only valid on InputNeeded).
-    pub fn offer(&self, tok: TyToken<'a>) -> Checkpoint<'a> {
+    pub fn offer(&self, tok: Token<'a>) -> Checkpoint<'a> {
         let Checkpoint::InputNeeded(env) = self else { panic!("offer: the parser does not need input") };
         ty_check_token(&tok);
         let mut e = env.clone();
@@ -707,7 +690,7 @@ impl<'a> Checkpoint<'a> {
             Checkpoint::AboutToReduce { env, production } => match ty_reduce(env, *production) {
                 Ok(e) => ty_decide(e),
                 Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                     let n = env.tables.prods[*production].1;
                     Checkpoint::HandlingError(HandlingError { env: env.clone(), error: Some(info.clone()), info, pop: n, consume: false })
                 }
@@ -729,10 +712,10 @@ fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>) -> Checkp
     })
 }
 
-fn ty_token_error(tok: &TyToken<'_>) -> SyntaxError {
+fn ty_token_error(tok: &Token<'_>) -> SyntaxError {
     match ty_val_err(&tok.value) {
         Some(e) => e,
-        None => SyntaxError { loc: tok.loc, message: "invalid token".into(), expected: Rc::from(vec![]), found: ty_py_repr(tok.text) },
+        None => SyntaxError { loc: tok.loc, message: "invalid token".into(), expected: vec![], found: ty_py_repr(tok.text) },
     }
 }
 
@@ -837,7 +820,7 @@ fn ty_recover<'a>(h: &HandlingError<'a>) -> Checkpoint<'a> {
             match ty_reduce(&env, red) {
                 Ok(next) => top = next.top,
                 Err(err) => {
-                    let info = SyntaxError { loc: err.loc, message: err.message, expected: Rc::from(vec![]), found: String::new() };
+                    let info = SyntaxError { loc: err.loc, message: err.message, expected: vec![], found: String::new() };
                     errors = Some(Rc::new(TyErrList { info, rest: errors }));
                     for _ in 0..t.prods[red].1 {
                         cover(top.loc);
@@ -911,7 +894,7 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     let expected = env.expected_tokens();
     let info = t.error(s);
     if !info.message.is_empty() {
-        return SyntaxError { loc: la.loc, message: info.message.to_string(), expected: Rc::from(expected), found };
+        return SyntaxError { loc: la.loc, message: info.message.to_string(), expected: expected, found };
     }
     // Tokens whose insertion would let the parser take the lookahead
     let fits: Vec<usize> = t
@@ -953,7 +936,7 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
         }
         fr = below;
     }
-    SyntaxError { loc: la.loc, message: msg, expected: Rc::from(expected), found }
+    SyntaxError { loc: la.loc, message: msg, expected: expected, found }
 }
 
 /// Where the fast loop stopped
@@ -961,11 +944,11 @@ enum TyFastEnd<'a> {
     Accepted(TyV<'a>),
     /// At the first error: the checkpoint the checkpoint API would have reached there, and a lexer
     /// error token still to be offered to it (then the checkpoint is InputNeeded)
-    Stopped(Checkpoint<'a>, Option<TyToken<'a>>),
+    Stopped(Checkpoint<'a>, Option<Token<'a>>),
 }
 
 /// The parsing loop without checkpoints: plain vectors for the stack, no intermediate states.
-fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut dyn Iterator<Item = TyToken<'a>>, last: &mut Option<TyToken<'a>>, x: TyCx<'a>) -> TyFastEnd<'a> {
+fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<Item = Token<'a>>, last: &mut Option<Token<'a>>, x: TyCx<'a>) -> TyFastEnd<'a> {
     let mut states: Vec<usize> = vec![state];
     let mut values: Vec<TyV<'a>> = vec![ty_unit()];
     let mut locs: Vec<Loc> = vec![NO_LOC];
@@ -1007,7 +990,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut dyn Iterator<It
                     locs.push(loc);
                 }
                 Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                     let env = ty_env_of(t, &states, &values, &locs, Some(tok), x);
                     return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, consume: false }), None);
                 }
@@ -1017,7 +1000,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut dyn Iterator<It
 }
 
 /// The persistent Env of a stack held in vectors
-fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>], locs: &[Loc], la: Option<TyToken<'a>>, x: TyCx<'a>) -> Env<'a> {
+fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>], locs: &[Loc], la: Option<Token<'a>>, x: TyCx<'a>) -> Env<'a> {
     let mut top: Option<Rc<TyFrame<'a>>> = None;
     for i in 0..states.len() {
         top = Some(Rc::new(TyFrame { state: states[i], value: values[i].clone(), loc: locs[i], below: top }));
@@ -1026,10 +1009,9 @@ fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>]
 }
 
 /// Parse without recovery: stop at the first error.
-fn ty_run<'a>(t: &'static TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
-    let mut it = tokens.into_iter();
-    let mut last: Option<TyToken<'a>> = None;
-    match ty_fast(t, state, &mut it, &mut last, x) {
+fn ty_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+    let mut last: Option<Token<'a>> = None;
+    match ty_fast(t, state, &mut tokens, &mut last, x) {
         TyFastEnd::Accepted(v) => Ok(v),
         TyFastEnd::Stopped(_, Some(tok)) => Err(ty_token_error(&tok)),
         TyFastEnd::Stopped(Checkpoint::HandlingError(h), None) => Err(h.error.clone().unwrap_or_else(|| h.info.clone())),
@@ -1038,22 +1020,25 @@ fn ty_run<'a>(t: &'static TyParseTables, state: usize, tokens: Vec<TyToken<'a>>,
 }
 
 /// Parse with error recovery.
-fn ty_run_recover<'a>(t: &'static TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
-    let mut it = tokens.into_iter();
-    let mut last: Option<TyToken<'a>> = None;
-    let mut cp = match ty_fast(t, state, &mut it, &mut last, x) {
-        TyFastEnd::Accepted(v) => return (Some(v), vec![], true),
-        TyFastEnd::Stopped(cp, Some(tok)) => cp.offer(tok),
-        TyFastEnd::Stopped(cp, None) => cp,
-    };
+fn ty_run_recover<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
+    let mut last: Option<Token<'a>> = None;
+    match ty_fast(t, state, &mut tokens, &mut last, x) {
+        TyFastEnd::Accepted(v) => (Some(v), vec![], true),
+        TyFastEnd::Stopped(cp, Some(tok)) => ty_go_on(t, cp.offer(tok), &mut tokens, last),
+        TyFastEnd::Stopped(cp, None) => ty_go_on(t, cp, &mut tokens, last),
+    }
+}
+
+/// The rest of a parse with error recovery, from the first error on
+fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut dyn Iterator<Item = Token<'a>>, mut last: Option<Token<'a>>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
     let mut next = move || {
-        let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        let tok = tokens.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
         last = Some(tok.clone());
         tok
     };
     // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
     let mut pending: std::collections::VecDeque<TyInsert<'a>> = Default::default();
-    let mut buf: std::collections::VecDeque<TyToken<'a>> = Default::default();
+    let mut buf: std::collections::VecDeque<Token<'a>> = Default::default();
     loop {
         cp = match &cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
@@ -1097,7 +1082,7 @@ const TY_REPAIR_BUDGET: i64 = 4000;
 /// A symbol a repair inserts: a terminal (nt = None) or a nonterminal with its value (in tok).
 struct TyInsert<'a> {
     nt: Option<usize>,
-    tok: TyToken<'a>,
+    tok: Token<'a>,
 }
 
 /// A stack of states only, for the search
@@ -1130,7 +1115,7 @@ fn ty_repair_step(t: &TyParseTables, mut top: Rc<TyRFrame>, kind: usize) -> (u8,
 
 struct TyRepairSearch<'t, 'a> {
     t: &'t TyParseTables,
-    toks: &'t [TyToken<'a>],
+    toks: &'t [Token<'a>],
     cands: Vec<i64>,
     budget: i64,
 }
@@ -1185,7 +1170,7 @@ impl TyRepairSearch<'_, '_> {
 }
 
 /// The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1).
-fn ty_repair_search(t: &TyParseTables, top: Rc<TyRFrame>, toks: &[TyToken<'_>]) -> Option<(usize, Vec<i64>)> {
+fn ty_repair_search(t: &TyParseTables, top: Rc<TyRFrame>, toks: &[Token<'_>]) -> Option<(usize, Vec<i64>)> {
     let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
     cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
     let mut s = TyRepairSearch { t, toks, cands, budget: TY_REPAIR_BUDGET };
@@ -1210,8 +1195,8 @@ fn ty_repair_search(t: &TyParseTables, top: Rc<TyRFrame>, toks: &[TyToken<'_>]) 
 fn ty_try_repair<'a>(
     h: &HandlingError<'a>,
     pending: &mut std::collections::VecDeque<TyInsert<'a>>,
-    buf: &mut std::collections::VecDeque<TyToken<'a>>,
-    next: &mut dyn FnMut() -> TyToken<'a>,
+    buf: &mut std::collections::VecDeque<Token<'a>>,
+    next: &mut dyn FnMut() -> Token<'a>,
 ) -> Option<Checkpoint<'a>> {
     let e = &h.env;
     let t = e.tables;
@@ -1246,12 +1231,12 @@ fn ty_try_repair<'a>(
         if c >= 0 {
             let code = t.repair_terms[c as usize];
             let value = if code == -2 { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.cx).ok()? };
-            inserted.push(TyInsert { nt: None, tok: TyToken { kind: c as usize, value, loc, text: "" } });
+            inserted.push(TyInsert { nt: None, tok: Token { kind: c as usize, value, loc, text: "" } });
         } else {
             let nt = (-c - 1) as usize;
             let p = t.repair_nts.iter().find(|x| x.0 == nt).unwrap().1;
             let value = (t.prods[p].2)(&[], &[], loc, e.cx).ok()?;
-            inserted.push(TyInsert { nt: Some(nt), tok: TyToken { kind: 0, value, loc, text: "" } });
+            inserted.push(TyInsert { nt: Some(nt), tok: Token { kind: 0, value, loc, text: "" } });
         }
     }
     let names: Vec<&str> = seq.iter().map(|&c| if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] }).collect();
@@ -1300,7 +1285,7 @@ struct TyGDeriv {
 
 struct TyGEdge<'a> {
     to: usize,
-    leaf: Option<TyToken<'a>>,
+    leaf: Option<Token<'a>>,
     derivs: Vec<TyGDeriv>,
     /// Number of #[prefer] productions in the best reading (-1: not computed yet)
     score: i64,
@@ -1342,13 +1327,12 @@ fn ty_glr_paths(g: &TyGss<'_>, n: usize, k: usize, via: Option<usize>) -> Vec<(u
     out
 }
 
-fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
     let mut g = TyGss { nodes: vec![TyGNode { state, end: NO_LOC.end, edges: vec![] }], edges: vec![] };
     let mut frontier: Vec<usize> = vec![0];
     let mut end = NO_LOC.end;
-    let mut it = tokens.into_iter();
     loop {
-        let tok = it.next().expect("polyacc: token sequence must end with EOF");
+        let tok = tokens.next().expect("polyacc: token sequence must end with EOF");
         let kind = tok.kind;
         if kind == 1 {
             return Err(ty_token_error(&tok));
@@ -1435,7 +1419,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x
     }
 }
 
-fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok: &TyToken<'_>) -> SyntaxError {
+fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok: &Token<'_>) -> SyntaxError {
     let kind = tok.kind;
     let mut dead: Vec<usize> = frontier.iter().copied().filter(|&n| ty_glr_actions(t, g.nodes[n].state, kind).is_empty()).collect();
     if dead.is_empty() {
@@ -1455,7 +1439,7 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok
     } else {
         format!("unexpected {}{}", found, info.ctx)
     };
-    SyntaxError { loc: tok.loc, message: msg, expected: Rc::from(expected), found }
+    SyntaxError { loc: tok.loc, message: msg, expected: expected, found }
 }
 
 fn ty_glr_span_end(g: &TyGss<'_>, mut e: usize, last: bool) -> Pos {
@@ -1513,7 +1497,7 @@ fn ty_glr_choose(t: &TyParseTables, g: &TyGss<'_>, e: usize) -> Result<usize, Sy
     }
     let name = t.nt_names[t.prods[ds[0].prod].0];
     let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
-    Err(SyntaxError { loc, message: format!("ambiguous input: {} ways to read this as {}", cands.len(), name), expected: Rc::from(vec![]), found: String::new() })
+    Err(SyntaxError { loc, message: format!("ambiguous input: {} ways to read this as {}", cands.len(), name), expected: vec![], found: String::new() })
 }
 
 fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
@@ -1542,7 +1526,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
         let fun = t.prods[d.prod].2;
         match fun(&vals, &locs, loc, x) {
             Ok(v) => g.edges[e].value = Some((v, loc)),
-            Err(err) => return Err(SyntaxError { loc: err.loc, message: err.message, expected: Rc::from(vec![]), found: String::new() }),
+            Err(err) => return Err(SyntaxError { loc: err.loc, message: err.message, expected: vec![], found: String::new() }),
         }
         stack.pop();
     }
@@ -1550,158 +1534,15 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
 }
 
 /// Parse with the GLR parser: stop at the first error or unresolved ambiguity.
-fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
-    ty_glr_parse(t, state, tokens, x)
+fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+    ty_glr_parse(t, state, &mut tokens, x)
 }
 
 /// The GLR parser does not recover from errors: the result holds the first error.
-fn ty_glr_run_recover<'a>(t: &'static TyParseTables, state: usize, tokens: Vec<TyToken<'a>>, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
-    match ty_glr_parse(t, state, tokens, x) {
+fn ty_glr_run_recover<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
+    match ty_glr_parse(t, state, &mut tokens, x) {
         Ok(v) => (Some(v), vec![], true),
         Err(e) => (None, vec![e], false),
-    }
-}
-
-// ---------------- Persistent maps ----------------
-
-/// A persistent map (`Map<K, V>` in the spec): `set` and `remove` return a new map and leave this
-/// one unchanged. The versions of a map share one `HashMap`: the newest holds it, and each older
-/// one holds the change that turns it back into that version. Using an older version moves the
-/// `HashMap` back to it ("rerooting"), so the usual use, where only the newest version is used,
-/// costs a `HashMap` operation.
-pub struct Map<K, V>(Rc<std::cell::RefCell<TyMapNode<K, V>>>);
-
-enum TyMapNode<K, V> {
-    Root(std::collections::HashMap<K, V>),
-    /// This version is the next one with the key bound to the value (or absent: `None`)
-    Diff(K, Option<V>, Map<K, V>),
-}
-
-impl<K, V> Clone for Map<K, V> {
-    fn clone(&self) -> Self {
-        Map(self.0.clone())
-    }
-}
-
-impl<K: Clone + Eq + std::hash::Hash, V: Clone> Default for Map<K, V> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<K: Clone + Eq + std::hash::Hash, V: Clone> Map<K, V> {
-    /// The empty map.
-    pub fn new() -> Self {
-        Map(Rc::new(std::cell::RefCell::new(TyMapNode::Root(std::collections::HashMap::new()))))
-    }
-
-    fn take(&self) -> TyMapNode<K, V> {
-        std::mem::replace(&mut *self.0.borrow_mut(), TyMapNode::Root(std::collections::HashMap::new()))
-    }
-
-    /// Make this version the one that holds the data.
-    fn reroot(&self) {
-        let mut path = Vec::new();
-        let mut n = self.clone();
-        loop {
-            let next = match &*n.0.borrow() {
-                TyMapNode::Root(_) => None,
-                TyMapNode::Diff(_, _, next) => Some(next.clone()),
-            };
-            match next {
-                None => break,
-                Some(next) => {
-                    path.push(n);
-                    n = next;
-                }
-            }
-        }
-        for v in path.into_iter().rev() {
-            let TyMapNode::Diff(k, old, next) = v.take() else { unreachable!() };
-            let TyMapNode::Root(mut d) = next.take() else { unreachable!() };
-            let cur = match old {
-                Some(o) => d.insert(k.clone(), o),
-                None => d.remove(&k),
-            };
-            *next.0.borrow_mut() = TyMapNode::Diff(k, cur, v.clone());
-            *v.0.borrow_mut() = TyMapNode::Root(d);
-        }
-    }
-
-    fn with_data<R>(&self, f: impl FnOnce(&std::collections::HashMap<K, V>) -> R) -> R {
-        self.reroot();
-        match &*self.0.borrow() {
-            TyMapNode::Root(d) => f(d),
-            TyMapNode::Diff(..) => unreachable!(),
-        }
-    }
-
-    /// The value of `k`.
-    pub fn get(&self, k: &K) -> Option<V> {
-        self.with_data(|d| d.get(k).cloned())
-    }
-
-    fn with(&self, k: K, v: Option<V>) -> Self {
-        self.reroot();
-        let TyMapNode::Root(mut d) = self.take() else { unreachable!() };
-        let old = match v {
-            Some(v) => d.insert(k.clone(), v),
-            None => d.remove(&k),
-        };
-        let n = Map(Rc::new(std::cell::RefCell::new(TyMapNode::Root(d))));
-        *self.0.borrow_mut() = TyMapNode::Diff(k, old, n.clone());
-        n
-    }
-
-    /// The map with `k` bound to `v`.
-    pub fn set(&self, k: K, v: V) -> Self {
-        self.with(k, Some(v))
-    }
-
-    /// The map without `k`.
-    pub fn remove(&self, k: &K) -> Self {
-        if self.with_data(|d| d.contains_key(k)) { self.with(k.clone(), None) } else { self.clone() }
-    }
-
-    pub fn len(&self) -> usize {
-        self.with_data(|d| d.len())
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// The entries, in key order.
-    pub fn entries(&self) -> Vec<(K, V)>
-    where
-        K: Ord,
-    {
-        let mut es: Vec<(K, V)> = self.with_data(|d| d.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-        es.sort_by(|a, b| a.0.cmp(&b.0));
-        es
-    }
-}
-
-impl<K: Clone + Eq + std::hash::Hash, V: Clone + PartialEq> PartialEq for Map<K, V> {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0) || self.with_data(|a| a.clone()) == other.with_data(|b| b.clone())
-    }
-}
-
-impl<K: Clone + Eq + std::hash::Hash + Ord + std::fmt::Debug, V: Clone + std::fmt::Debug> std::fmt::Debug for Map<K, V> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_map().entries(self.entries()).finish()
-    }
-}
-
-impl<K: Clone + Eq + std::hash::Hash + Ord + Sexp, V: Clone + Sexp> Sexp for Map<K, V> {
-    fn sexp(&self) -> String {
-        let mut s = String::from("(Map");
-        for (k, v) in self.entries() {
-            s.push_str(&format!(" ({} {})", k.sexp(), v.sexp()));
-        }
-        s.push(')');
-        s
     }
 }
 
@@ -1838,7 +1679,7 @@ impl<T: Sexp> Sexp for &[T] {
     }
 }
 
-impl<T: Sexp> Sexp for Rc<[T]> {
+impl<T: Sexp> Sexp for Vec<T> {
     fn sexp(&self) -> String {
         format!("[{}]", self.iter().map(|x| x.sexp()).collect::<Vec<_>>().join(" "))
     }

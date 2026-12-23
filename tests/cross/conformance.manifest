@@ -104,6 +104,14 @@ starts = ["main"]
 vocab = ["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "a", "b", "1", "2"]
 configs = []
 
+[checkmaps]
+path = tests/cross/checkmaps.polyacc
+inputs = tests/cross/checkmaps.inputs
+expected = tests/cross/checkmaps.expected
+starts = ["main"]
+vocab = ["a", "b", "c", "x", "1", "2", "0"]
+configs = []
+
 [locs]
 path = tests/cross/locs.polyacc
 inputs = tests/cross/locs.inputs

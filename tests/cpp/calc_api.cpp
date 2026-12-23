@@ -2,9 +2,15 @@
 // sanitizers).
 #include "calc.hpp"
 
+#include <csetjmp>
+#include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <type_traits>
+#include <vector>
 
 static int failures = 0;
 
@@ -71,7 +77,25 @@ static void test_errors() {
     // A lexical error
     auto lx = calc::tokenize(arena, "1 & 2");
     CHECK(lx.size() == 4 && lx[1].kind == calc::TOK_ERROR && lx[3].kind == calc::TOK_EOF);
-    CHECK(calc::value_as<calc::SyntaxError>(lx[1].value)->message == "unexpected character '&'");
+    CHECK(calc::value_as<calc::ErrorValue>(lx[1].value)->message == "unexpected character '&'");
+    // Errors own their strings: they outlive the arena, as those caught after it is gone
+    calc::SyntaxError kept;
+    {
+        calc::Arena inner;
+        kept = calc::try_parse_program(inner, "1 + & 2").errors[0];
+        CHECK(kept == calc::value_as<calc::ErrorValue>(calc::tokenize(inner, "1 + & 2")[2].value)->to_error());
+        r = calc::parse_program(inner, "1 + * 2");
+    }
+    CHECK(kept.message == "unexpected character '&'" && kept.found == "'&'");
+    CHECK(r.error().found == "\"*\"" && r.error().expected.size() > 1 && r.error().expected[0] == "NUM");
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
+    try {
+        calc::Arena inner;
+        calc::parse_program_or_throw(inner, "1 + * 2");
+    } catch (const calc::ParseError& e) {
+        CHECK(e.error().found == "\"*\"" && e.error().to_string() == e.what());
+    }
+#endif
 }
 
 static void test_constructors() {
@@ -206,6 +230,29 @@ static void test_prepend() {
     }
 }
 
+static std::jmp_buf aborted;
+
+static void on_abort(int) { std::longjmp(aborted, 1); }
+
+// A size that overflows aborts, as other allocations that fail
+static void test_huge_sizes() {
+    const size_t sizes[] = {SIZE_MAX, SIZE_MAX - 7, SIZE_MAX - 15, SIZE_MAX - 16, SIZE_MAX / 8 + 1};
+    static calc::Arena arena;
+    for (volatile size_t i = 0; i < 4 * (sizeof(sizes) / sizeof(sizes[0])); i = i + 1) {
+        size_t n = sizes[i / 4];
+        if (i % 2) arena.alloc(100, 1);
+        std::signal(SIGABRT, on_abort);
+        if (setjmp(aborted) == 0) {
+            if (i % 4 >= 2) arena.alloc_n<int64_t>(n);
+            else if (n > SIZE_MAX / 2) arena.alloc(n, 8);
+            else std::abort();
+            CHECK(!"allocated");
+        }
+        std::signal(SIGABRT, SIG_DFL);
+    }
+    arena.reset();
+}
+
 static void test_owned() {
     // to_owned: a copy with its own memory (reference-counted), valid after the arena is gone
     calc::Owned<calc::Program> keep;
@@ -226,13 +273,81 @@ static void test_owned() {
     calc::Owned<calc::Program> copy = keep;  // shares the memory
     keep = calc::Owned<calc::Program>();
     CHECK(copy->defs[0].name == "f" && sub->is<calc::Expr::Call>());
+    // Copies may be used and destroyed in other threads
+    std::vector<std::thread> ts;
+    for (int i = 0; i < 4; i++) {
+        ts.emplace_back([copy, sub, &expect] {
+            for (int k = 0; k < 200; k++) {
+                calc::Owned<calc::Program> c = copy;
+                calc::Owned<calc::List<calc::Def>> defs = c.sub(c->defs);
+                c = calc::Owned<calc::Program>();
+                if (defs->size() != 1 || (*defs)[0].name != "f" || !sub->is<calc::Expr::Call>()) std::abort();
+            }
+            if (calc::to_sexp(*copy) != expect) std::abort();
+        });
+    }
+    copy = calc::Owned<calc::Program>();
+    sub = calc::Owned<calc::Expr>();
+    for (std::thread& t : ts) t.join();
+}
+
+// References into an `Owned` cannot be taken from a temporary one
+template <class T, class = void>
+struct CanGet : std::false_type {};
+template <class T>
+struct CanGet<T, std::void_t<decltype(std::declval<T>().get())>> : std::true_type {};
+template <class T, class = void>
+struct CanStar : std::false_type {};
+template <class T>
+struct CanStar<T, std::void_t<decltype(*std::declval<T>())>> : std::true_type {};
+template <class T, class = void>
+struct CanArrow : std::false_type {};
+template <class T>
+struct CanArrow<T, std::void_t<decltype(std::declval<T>().operator->())>> : std::true_type {};
+using OwnedExpr = calc::Owned<calc::Expr>;
+static_assert(CanGet<OwnedExpr&>::value && CanStar<const OwnedExpr&>::value && CanArrow<OwnedExpr&>::value);
+static_assert(!CanGet<OwnedExpr>::value && !CanStar<OwnedExpr>::value && !CanArrow<OwnedExpr>::value);
+static_assert(!CanGet<const OwnedExpr>::value && !CanStar<const OwnedExpr>::value && !CanArrow<const OwnedExpr>::value);
+
+/// Whether f() aborts
+template <class F>
+static bool aborts(F f) {
+    std::signal(SIGABRT, on_abort);
+    bool r = setjmp(aborted) != 0;
+    if (!r) f();
+    std::signal(SIGABRT, SIG_DFL);
+    return r;
+}
+
+// `adopt` and `sub` assert that the value is in the arena
+static void test_owned_asserts() {
+    static calc::Arena arena, other;
+    static calc::Program p, q;
+    p = *calc::parse_program(arena, "def f(x) = x; f(1)");
+    q = *calc::parse_program(other, "2");
+    CHECK(arena.contains(p.defs.begin()) && !other.contains(p.defs.begin()) && !arena.contains(nullptr));
+    CHECK(aborts([] { calc::Owned<calc::Program>::adopt(std::move(other), p); }));
+    CHECK(aborts([] { OwnedExpr::adopt(std::move(other), p.main_); }));
+    static calc::Owned<calc::Program> o;
+    o = calc::Owned<calc::Program>::adopt(std::move(arena), p);
+    // Parts of every kind; what has no memory of its own, or may have static storage, is accepted
+    (void)o.sub(*o), (void)o.sub(o->main_), (void)o.sub(o->defs), (void)o.sub(o->defs.tail()), (void)o.sub(o->defs[0]);
+    (void)o.sub(std::optional<calc::Expr>(o->main_)), (void)o.sub(std::make_tuple(o->main_, 2.5));
+    (void)o.sub(calc::Expr()), (void)o.sub(calc::Binop::Add), (void)o.sub(o->defs[0].loc), (void)o.sub(true);
+    calc::Owned<std::string_view> name = o.sub(o->defs[0].name), fixed = o.sub(std::string_view("static"));
+    o = calc::Owned<calc::Program>();
+    CHECK(*name == "f" && *fixed == "static");
+    o = calc::to_owned(q);
+    CHECK(aborts([] { o.sub(q.main_); }) && aborts([] { o.sub(std::optional<calc::Expr>(q.main_)); }));
 }
 
 int main() {
     test_typed_result();
     test_arena();
     test_prepend();
+    test_huge_sizes();
     test_owned();
+    test_owned_asserts();
     test_errors();
     test_constructors();
     test_checkpoints_are_persistent();

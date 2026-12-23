@@ -1,0 +1,100 @@
+// A `#[check]` function that makes new versions of the maps in the result (it removes keys and binds
+// them again, by strings it made itself) and reports diagnostics with values of every kind. In C,
+// C++ and Rust it runs in a memory of its own: the result and the reports are printed after that
+// memory is gone.
+grammar CheckMaps
+
+type Color = Red | Green
+type Tree =
+  | Leaf(string)
+  | Node { l: Tree, r: Option<Tree>, tag: Option<int> }
+
+type Out = { all: Map<string, int>, old: Map<string, int>, cs: Map<Color, string>, tree: Tree }
+
+diagnostic(CM01) Bad {
+  name: string,
+  tree: Tree,
+  opt: Option<Tree>,
+  all: Map<string, int>,
+  cs: Map<Color, List<string>>,
+  pair: (int, string, Option<string>),
+  out: List<Out>,
+  none: Option<int>,
+  num: float,
+  flag: bool,
+}
+diagnostic Empty
+
+token WORD(string) = /[a-z]+/
+token NUM(int)     = /[0-9]+/
+skip /[ \t\n]+/
+
+start main
+
+#[check(lint)]
+rule main = | bs=list(bind) { result(bs) }
+
+rule bind = | b=WORD n=NUM { (b, n) }
+
+fn result(bs: List<(string, int)>) -> Out =
+  let (all, old) = build(bs, map_empty(), map_empty()) in
+  Out {
+    all: all,
+    old: old,
+    cs: map_set(map_set(map_empty(), Red, "r"), Green, "g"),
+    tree: Node { l: Leaf("a" ++ "b"), r: None, tag: Some(len(bs)) },
+  }
+
+fn build(
+  bs: List<(string, int)>,
+  m: Map<string, int>,
+  old: Map<string, int>
+) -> (Map<string, int>, Map<string, int>) =
+  match bs with
+  | [] -> (m, old)
+  | [(k, v), ..rest] -> build(rest, map_set(m, k, v), m)
+
+// Remove and bind again every key under a new string, with other keys in between
+fn churn(bs: List<string>, m: Map<string, int>, n: int) -> Map<string, int> =
+  match bs with
+  | [] -> m
+  | [k, ..rest] ->
+      let k2 = k ++ "" in
+      let m1 = map_remove(m, k2) in
+      let m2 = map_set(m1, "new-" ++ k, n) in churn(rest, map_set(m2, "" ++ k, n + 100), n + 1)
+
+fn lint(o: Out) -> () =
+  let _ = report(o) in
+  let last = churn(
+      // The table of the maps is left at a version of the check
+      ["a", "c"],
+      map_remove(o.all, "b"),
+      50
+    ) in
+  match map_get(last, "new-c") with
+  | Some(51) -> ()
+  | _ -> error("wrong")
+
+fn report(o: Out) -> () =
+  let names = ["a", "b", "c", "d"] in
+  let grown = churn(names, o.all, 0) in
+  let gone = map_remove(map_remove(o.old, "a" ++ ""), "b" ++ "") in
+  let n = match map_get(o.all, "a") with None -> 0 | Some(n) -> n in
+  if n == 0 then
+    warning(Empty, "no " ++ "a")
+  else
+    error(
+      Bad {
+        name: "x" ++ int_to_string(n),
+        tree: Node { l: o.tree, r: Some(Leaf("made " ++ "here")), tag: None },
+        opt: if n > 1 then Some(Leaf("o" ++ "pt")) else None,
+        all: grown,
+        cs: map_set(map_empty(), Green, ["g" ++ "1", "g2"]),
+        pair: (n, "p" ++ "q", Some("r" ++ "s")),
+        out: [Out { all: gone, old: o.all, cs: o.cs, tree: Leaf("" ++ "z") }],
+        none: None,
+        num: 1.5,
+        flag: true,
+      },
+      "a is " ++ int_to_string(n)
+    )

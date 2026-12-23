@@ -8,6 +8,7 @@
    which need no alignment, from its end. Chunks start at 64 KiB and double up to 4 MiB. */
 typedef struct TyChunk {
     struct TyChunk *next;
+    size_t size; /* of data */
     max_align_t data[];
 } TyChunk;
 
@@ -24,7 +25,50 @@ struct TyPArena {
     /* The buffers with free slots, an open-addressing hash table with key lo (malloc) */
     TyRoom *rooms;
     size_t rooms_len, rooms_cap;
+    /* Memory for the values of check functions (see ty_scratch_open), kept if reused */
+    struct TyPArena *scratch;
+    bool reused;       /* reset at least once, so that the arena serves several parses */
+    bool is_scratch;
+    struct TyLent *lent; /* in a scratch arena: maps of other arenas whose table it changed */
 };
+
+/* Under AddressSanitizer, the memory an arena keeps at a reset is poisoned until it is allocated
+   again, so that using a value of an earlier parse is reported */
+#if defined(__SANITIZE_ADDRESS__)
+#define TY_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TY_ASAN 1
+#endif
+#endif
+#ifdef TY_ASAN
+void __asan_poison_memory_region(void const volatile *addr, size_t size);
+void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
+#define TY_POISON(p, n) __asan_poison_memory_region(p, n)
+#define TY_UNPOISON(p, n) __asan_unpoison_memory_region(p, n)
+#else
+#define TY_POISON(p, n) ((void)0)
+#define TY_UNPOISON(p, n) ((void)0)
+#endif
+
+/* n + m, and the size of n items of the given size: aborts when it does not fit in size_t (on 64-bit
+   targets memory runs out long before) */
+static inline size_t ty_sum(size_t n, size_t m) {
+    if (n > SIZE_MAX - m) abort();
+    return n + m;
+}
+
+static inline size_t ty_size(size_t n, size_t size) {
+    if (n > SIZE_MAX / size) abort();
+    return n * size;
+}
+
+/* realloc (malloc if p is NULL) for n > 0 items */
+static void *ty_realloc(void *p, size_t n, size_t size) {
+    p = realloc(p, ty_size(n, size));
+    if (!p) abort();
+    return p;
+}
 
 TyPArena *tyP_arena_new(void) {
     TyPArena *a = calloc(1, sizeof *a);
@@ -42,22 +86,50 @@ void tyP_arena_free(TyPArena *a) {
         c = n;
     }
     free(a->rooms);
+    tyP_arena_free(a->scratch);
     free(a);
+}
+
+void tyP_arena_reset(TyPArena *a) {
+    a->reused = true;
+    TyChunk *keep = NULL;
+    for (TyChunk *c = a->chunks, *n; c; c = n) {
+        n = c->next;
+        if (!keep || c->size > keep->size) {
+            free(keep);
+            keep = c;
+        } else {
+            free(c);
+        }
+    }
+    a->chunks = keep;
+    a->cur = NULL;
+    a->left = 0;
+    if (keep) {
+        keep->next = NULL;
+        a->cur = (char *)keep->data;
+        /* (A chunk of its own has any size) */
+        a->left = keep->size / 8 * 8;
+        TY_POISON(a->cur, a->left);
+    }
+    a->rooms_len = 0;
+    if (a->rooms_cap) memset(a->rooms, 0, a->rooms_cap * sizeof *a->rooms);
+    a->lent = NULL;
 }
 
 /* A chunk of its own for something large, or a new one to allocate from (then n bytes fit in it) */
 static void *ty_grow(TyPArena *a, size_t n, bool top) {
     bool own = n > a->next_size / 4;
     size_t size = own ? n : a->next_size;
-    if (size > SIZE_MAX - sizeof(TyChunk)) abort();
-    TyChunk *c = malloc(sizeof(TyChunk) + size);
-    if (!c) abort();
+    TyChunk *c = ty_realloc(NULL, ty_sum(sizeof(TyChunk), size), 1);
     c->next = a->chunks;
+    c->size = size;
     a->chunks = c;
     if (own) return c->data;
     if (a->next_size < 4194304) a->next_size *= 2;
     a->left = size - n;
     a->cur = (char *)c->data + (top ? 0 : n);
+    TY_POISON(a->cur, a->left);
     return (char *)c->data + (top ? a->left : 0);
 }
 
@@ -66,18 +138,23 @@ static void *ty_grow(TyPArena *a, size_t n, bool top) {
 
 /* Uninitialized memory for a value */
 static inline void *ty_alloc(TyPArena *a, size_t n) {
-    n = (n + TY_ALIGN - 1) / TY_ALIGN * TY_ALIGN;
+    n = ty_sum(n, TY_ALIGN - 1) / TY_ALIGN * TY_ALIGN;
     if (a->left < n) return ty_grow(a, n, false);
     char *p = a->cur;
     a->cur += n;
     a->left -= n;
+    TY_UNPOISON(p, n);
     return p;
 }
+
+/* The same for n items */
+static inline void *ty_alloc_n(TyPArena *a, size_t n, size_t size) { return ty_alloc(a, ty_size(n, size)); }
 
 /* Uninitialized memory for n > 0 chars */
 static inline char *ty_alloc_str(TyPArena *a, size_t n) {
     if (a->left < n) return ty_grow(a, n, true);
     a->left -= n;
+    TY_UNPOISON(a->cur + a->left, n);
     return a->cur + a->left;
 }
 
@@ -90,7 +167,7 @@ void *tyP_arena_alloc(TyPArena *a, size_t n) {
 }
 
 static inline const char *ty_strndup(TyPArena *a, const char *s, size_t n) {
-    char *p = ty_alloc_str(a, n + 1);
+    char *p = ty_alloc_str(a, ty_sum(n, 1));
     memcpy(p, s, n);
     p[n] = 0;
     return p;
@@ -164,7 +241,7 @@ static void *ty_prepend(TyPArena *a, const void *items, size_t len, size_t size)
             if (a->rooms[ty_room_slot(a, (uintptr_t)items - size)].lo) room = len / 8 + 1;
         }
     }
-    char *base = ty_alloc(a, (room + 1 + len) * size), *p = base + room * size;
+    char *base = ty_alloc_n(a, ty_sum(ty_sum(room, 1), len), size), *p = base + room * size;
     if (len) memcpy(p + size, items, len * size);
     if (room) ty_room_add(a, p, base);
     return p;
@@ -178,9 +255,10 @@ typedef struct {
 } TyBuf;
 
 static void ty_buf_add(TyBuf *b, const char *s, size_t n) {
-    if (b->len + n + 1 > b->cap) {
-        size_t cap = (b->cap ? b->cap * 2 : 64);
-        while (cap < b->len + n + 1) cap *= 2;
+    size_t need = ty_sum(ty_sum(b->len, n), 1);
+    if (need > b->cap) {
+        size_t cap = b->cap ? ty_size(b->cap, 2) : 64;
+        while (cap < need) cap = ty_size(cap, 2);
         char *q = ty_alloc(b->a, cap);
         if (b->len) memcpy(q, b->p, b->len);
         b->p = q;
@@ -231,6 +309,8 @@ const char *tyP_level_name(TyPLevel level) {
 /* The collector of the reports of a check function. level_of(levels, d) gives the level a
  * diagnostic is overridden to (TYP_LEVEL_DEFAULT: none). */
 typedef struct {
+    TyPArena *arena; /* the parse's: the reports are copied into it (the check runs in a scratch) */
+    void *(*copy)(TyPArena *a, const void *d); /* copies a diagnostic (NULL: the spec has none) */
     TyPLevel (*level_of)(const void *levels, const void *d);
     const void *levels;
     TyPReport *items;
@@ -258,9 +338,11 @@ typedef union {
     const char *s;
 } TyMapKey;
 
-typedef struct {
+typedef struct TyMapTable {
     TyPArena *arena;
+    TyPArena *lent;        /* the scratch arena that has versions of the map, if any */
     bool str;              /* string keys */
+    uint64_t secret;       /* of the hash function */
     size_t cap, len, used; /* used: full and deleted slots */
     unsigned char *state;  /* 0 empty, 1 full, 2 deleted */
     TyMapKey *keys;
@@ -274,23 +356,80 @@ struct TyPMap {
     TyPMap *next;
 };
 
-static uint64_t ty_map_hash(bool str, TyMapKey k) {
-    if (str) {
-        uint64_t h = 1469598103934665603u;
-        for (const unsigned char *p = (const unsigned char *)k.s; *p; p++) h = (h ^ *p) * 1099511628211u;
-        return h;
+/* A number that whoever writes the input cannot know: from the system, or, without /dev/urandom, from
+ * addresses and clocks */
+static uint64_t ty_random(void) {
+    uint64_t r = 0;
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (f) {
+        setvbuf(f, NULL, _IONBF, 0);
+        if (fread(&r, sizeof r, 1, f) != 1) r = 0;
+        fclose(f);
     }
-    uint64_t x = (uint64_t)k.i + 0x9e3779b97f4a7c15u;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu;
-    return x ^ (x >> 31);
+    if (!r) {
+        struct timespec ts = {0, 0};
+        if (timespec_get(&ts, TIME_UTC) == 0) ts.tv_sec = time(NULL);
+        r = ((uint64_t)ts.tv_sec << 30) ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)clock() << 40);
+        r = (r ^ (uint64_t)(uintptr_t)stdin) * 0x9e3779b97f4a7c15u ^ (uint64_t)(uintptr_t)&r;
+    }
+    return r | 1;
+}
+
+/* The secret of the hash tables of this process (of each table if the compiler has no atomics) */
+static uint64_t ty_secret(void) {
+#ifdef __STDC_NO_ATOMICS__
+    return ty_random();
+#else
+    static _Atomic uint64_t secret;
+    uint64_t s = secret;
+    if (!s) {
+        uint64_t r = ty_random();
+        if (atomic_compare_exchange_strong(&secret, &s, r)) s = r;
+    }
+    return s;
+#endif
+}
+
+static inline uint64_t ty_rotl(uint64_t x, int n) { return x << n | x >> (64 - n); }
+
+static inline void ty_sip_round(uint64_t v[4]) {
+    v[0] += v[1], v[1] = ty_rotl(v[1], 13) ^ v[0], v[0] = ty_rotl(v[0], 32);
+    v[2] += v[3], v[3] = ty_rotl(v[3], 16) ^ v[2];
+    v[0] += v[3], v[3] = ty_rotl(v[3], 21) ^ v[0];
+    v[2] += v[1], v[1] = ty_rotl(v[1], 17) ^ v[2], v[2] = ty_rotl(v[2], 32);
+}
+
+/* SipHash-1-3 (without its final byte order, which does not matter here): without the secret, nobody
+ * can find keys that collide, which would make every access as slow as a list */
+static uint64_t ty_siphash(uint64_t secret, const void *data, size_t n) {
+    uint64_t k0 = secret, k1 = secret * 0x9e3779b97f4a7c15u;
+    uint64_t v[4] = {k0 ^ 0x736f6d6570736575u, k1 ^ 0x646f72616e646f6du, k0 ^ 0x6c7967656e657261u, k1 ^ 0x7465646279746573u};
+    const unsigned char *p = data;
+    uint64_t m, last = (uint64_t)n << 56;
+    for (; n >= 8; n -= 8, p += 8) {
+        memcpy(&m, p, 8);
+        v[3] ^= m;
+        ty_sip_round(v);
+        v[0] ^= m;
+    }
+    for (size_t i = 0; i < n; i++) last |= (uint64_t)p[i] << 8 * i;
+    v[3] ^= last;
+    ty_sip_round(v);
+    v[0] ^= last;
+    v[2] ^= 0xff;
+    for (int i = 0; i < 3; i++) ty_sip_round(v);
+    return v[0] ^ v[1] ^ v[2] ^ v[3];
+}
+
+static uint64_t ty_map_hash(const TyMapTable *t, TyMapKey k) {
+    return t->str ? ty_siphash(t->secret, k.s, strlen(k.s)) : ty_siphash(t->secret, &k.i, sizeof k.i);
 }
 
 static bool ty_map_key_eq(bool str, TyMapKey a, TyMapKey b) { return str ? strcmp(a.s, b.s) == 0 : a.i == b.i; }
 
 /* The slot of k, or of where it would go (the first deleted slot on the way, else the empty one) */
 static size_t ty_map_slot(const TyMapTable *t, TyMapKey k, bool *found) {
-    size_t mask = t->cap - 1, i = (size_t)ty_map_hash(t->str, k) & mask, del = SIZE_MAX;
+    size_t mask = t->cap - 1, i = (size_t)ty_map_hash(t, k) & mask, del = SIZE_MAX;
     for (;; i = (i + 1) & mask) {
         if (t->state[i] == 0) {
             *found = false;
@@ -309,8 +448,8 @@ static void ty_map_alloc(TyMapTable *t, size_t cap) {
     t->cap = cap;
     t->len = t->used = 0;
     t->state = tyP_arena_alloc(t->arena, cap);
-    t->keys = ty_alloc(t->arena, cap * sizeof *t->keys);
-    t->vals = ty_alloc(t->arena, cap * sizeof *t->vals);
+    t->keys = ty_alloc_n(t->arena, cap, sizeof *t->keys);
+    t->vals = ty_alloc_n(t->arena, cap, sizeof *t->vals);
 }
 
 /* Bind k to the boxed value v, or remove it (v NULL); returns the previous value (NULL: absent) */
@@ -391,6 +530,42 @@ static void *ty_map_get(TyPMap *m, TyMapKey k) {
     return found ? d->vals[i] : NULL;
 }
 
+/* A map of another arena that a check function made new versions of, in its scratch arena. The table
+   goes back to m before the scratch is gone (m and its other versions there refer to it no more). */
+typedef struct TyLent {
+    TyPMap *m;
+    TyPArena *before;
+    struct TyLent *next;
+} TyLent;
+
+static void ty_map_lend(TyPArena *a, TyPMap *m, TyMapTable *d) {
+    TyLent *l = ty_alloc(a, sizeof *l);
+    *l = (TyLent){m, d->lent, a->lent};
+    a->lent = l;
+    d->lent = a;
+}
+
+/* The arena for the values that a check function makes: they are not part of the result, so they go
+   after the check. An arena that is reused keeps it for the next one. */
+static TyPArena *ty_scratch_open(TyPArena *a) {
+    TyPArena *s = a->scratch;
+    a->scratch = NULL;
+    if (!s) s = tyP_arena_new();
+    s->is_scratch = true;
+    return s;
+}
+
+static void ty_scratch_close(TyPArena *a, TyPArena *s) {
+    for (TyLent *l = s->lent; l; l = l->next) ty_map_data(l->m)->lent = l->before;
+    if (a->reused) {
+        tyP_arena_reset(s);
+        tyP_arena_free(a->scratch);
+        a->scratch = s;
+    } else {
+        tyP_arena_free(s);
+    }
+}
+
 /* m with k bound to the boxed value v, or without k (v NULL) */
 static TyPMap *ty_map_with(TyPArena *a, TyPMap *m, bool str, TyMapKey k, void *v) {
     if (!m) {
@@ -398,13 +573,20 @@ static TyPMap *ty_map_with(TyPArena *a, TyPMap *m, bool str, TyMapKey k, void *v
         TyPMap *r = ty_alloc(a, sizeof *r);
         r->root = ty_alloc(a, sizeof *r->root);
         r->root->arena = a;
+        r->root->lent = NULL;
         r->root->str = str;
+        r->root->secret = ty_secret();
         ty_map_alloc(r->root, 8);
         ty_map_put(r->root, k, v);
         return r;
     }
-    if (!v && !ty_map_get(m, k)) return m;
     TyMapTable *d = ty_map_data(m);
+    bool found;
+    size_t i = ty_map_slot(d, k, &found);
+    if (!v && !found) return m;
+    if (a->is_scratch && d->arena != a && d->lent != a) ty_map_lend(a, m, d);
+    /* Undoing a removal puts the key back: the one of the table, which may live longer than k */
+    if (found) k = d->keys[i];
     void *old = ty_map_put(d, k, v);
     TyPMap *r = ty_alloc(a, sizeof *r);
     r->root = d;
@@ -429,7 +611,7 @@ static TyMapKey *ty_map_keys(TyPArena *a, TyPMap *m, size_t *n) {
     *n = 0;
     if (!m) return NULL;
     TyMapTable *d = ty_map_data(m);
-    TyMapKey *ks = ty_alloc(a, (d->len ? d->len : 1) * sizeof *ks);
+    TyMapKey *ks = ty_alloc_n(a, d->len ? d->len : 1, sizeof *ks);
     for (size_t i = 0; i < d->cap; i++) {
         if (d->state[i] == 1) ks[(*n)++] = d->keys[i];
     }
@@ -448,17 +630,18 @@ static TyPLevel ty_report_level(TyCtx *cx, TyPLevel level, const void *d) {
     return level;
 }
 
-/* Record a report at the level ty_report_level gave (the message is built only then). */
+/* Record a report at the level ty_report_level gave (the message is built only then), copied into the
+   arena of the parse. */
 static void ty_report_add(TyCtx *cx, TyPLevel level, void *d, const char *message, TyPLoc loc) {
     TyReporter *r = cx->rep;
     if (r->len == r->cap) {
         size_t cap = r->cap ? 2 * r->cap : 8;
-        TyPReport *items = ty_alloc(cx->arena, cap * sizeof *items);
+        TyPReport *items = ty_alloc_n(r->arena, cap, sizeof *items);
         if (r->len) memcpy(items, r->items, r->len * sizeof *items);
         r->items = items;
         r->cap = cap;
     }
-    r->items[r->len++] = (TyPReport){level, d, message, loc};
+    r->items[r->len++] = (TyPReport){level, d ? r->copy(r->arena, d) : NULL, tyP_arena_strdup(r->arena, message), loc};
 }
 
 /* The reports of a check function that returned ok; an error raised in it (`fail`) is the last. */
@@ -466,6 +649,7 @@ static TyPReports ty_reports_done(TyCtx *cx, bool ok) {
     if (!ok) {
         ty_report_add(cx, TYP_LEVEL_ERROR, NULL, cx->err_msg, cx->err_loc);
     }
+    ty_scratch_close(cx->rep->arena, cx->arena);
     return (TyPReports){cx->rep->len, cx->rep->items};
 }
 
@@ -611,8 +795,8 @@ static const char *ty_string_of_int(TyPArena *a, int64_t n) {
 
 static const char *ty_concat(TyPArena *a, TyPList_str l) {
     size_t n = 0;
-    for (size_t i = 0; i < l.len; i++) n += strlen(l.items[i]);
-    char *r = ty_alloc_str(a, n + 1), *p = r;
+    for (size_t i = 0; i < l.len; i++) n = ty_sum(n, strlen(l.items[i]));
+    char *r = ty_alloc_str(a, ty_sum(n, 1)), *p = r;
     for (size_t i = 0; i < l.len; i++) {
         size_t k = strlen(l.items[i]);
         memcpy(p, l.items[i], k);
@@ -710,7 +894,7 @@ static TyPList_str ty_chars(TyPArena *a, const char *s) {
         ty_utf8_next(&p);
         n++;
     }
-    const char **items = ty_alloc(a, (n ? n : 1) * sizeof *items);
+    const char **items = ty_alloc_n(a, n ? n : 1, sizeof *items);
     size_t i = 0;
     for (const unsigned char *p = (const unsigned char *)s; *p;) items[i++] = ty_char_of(a, ty_utf8_next(&p));
     return (TyPList_str){n, items};
@@ -757,7 +941,17 @@ typedef struct {
     size_t n;
     const TyPExterns *x;
     TyPPos pos;
+    size_t nul; /* where the next NUL character is (n: nowhere) */
 } TyLexer;
+
+static size_t ty_find_nul(const char *data, size_t from, size_t n) {
+    const char *p = from < n ? memchr(data + from, 0, n - from) : NULL;
+    return p ? (size_t)(p - data) : n;
+}
+
+static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
+    return (TyLexer){t, a, data, n, x, {0, 1, 1}, ty_find_nul(data, 0, n)};
+}
 
 static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end) {
     size_t line = pos.line, col = pos.col;
@@ -798,6 +992,18 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
                 last = i;
                 acc = ac;
             }
+        }
+        if (last > lx->nul || start == lx->nul) {
+            /* A token, or what is skipped, with a NUL character: strings end at the first one, so its
+               text would be cut off there. An error at the character instead; go on after it. */
+            TyPPos at = ty_advance(data, pos, lx->nul);
+            TyPLoc loc = {at, {at.offset + 1, at.line, at.col + 1}};
+            TyPSyntaxError *info = ty_alloc(a, sizeof *info);
+            *info = (TyPSyntaxError){loc, "NUL character in the input", {0, NULL}, "'\\x00'"};
+            *out = (TyPToken){1, info, loc, ""};
+            lx->pos = loc.end;
+            lx->nul = ty_find_nul(data, loc.end.offset, n);
+            return;
         }
         if (acc == 0) {
             /* Lexical error: skip one character and hand an error token to the parser */
@@ -846,8 +1052,7 @@ static TyPTokens ty_lex_all(TyLexer *lx, const TyPToken *first, bool text) {
     for (;;) {
         if (len == cap || !c) {
             if (c) cap *= 2;
-            c = realloc(c, sizeof(TyChunk) + cap * sizeof *out);
-            if (!c) abort();
+            c = ty_realloc(c, ty_sum(sizeof(TyChunk), ty_size(cap, sizeof *out)), 1);
             out = (TyPToken *)(void *)c->data;
             if (first && len == 0) out[len++] = *first;
             if (!more) break;
@@ -857,13 +1062,14 @@ static TyPTokens ty_lex_all(TyLexer *lx, const TyPToken *first, bool text) {
     }
     TyChunk *fit = realloc(c, sizeof(TyChunk) + len * sizeof *out);
     if (fit) c = fit;
+    c->size = len * sizeof *out;
     c->next = lx->a->chunks;
     lx->a->chunks = c;
     return (TyPTokens){len, (TyPToken *)(void *)c->data};
 }
 
 static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
-    TyLexer lx = {t, a, data, n, x, {0, 1, 1}};
+    TyLexer lx = ty_lexer_new(t, a, data, n, x);
     return ty_lex_all(&lx, NULL, true);
 }
 
@@ -881,7 +1087,7 @@ static TySource ty_from_text(const TyLexTables *t, TyPArena *a, const char *data
     TySource s;
     memset(&s, 0, sizeof s);
     s.lexing = true;
-    s.lexer = (TyLexer){t, a, data, n, x, {0, 1, 1}};
+    s.lexer = ty_lexer_new(t, a, data, n, x);
     return s;
 }
 
@@ -1056,7 +1262,7 @@ static const TyErrList *ty_errs_push(TyPArena *a, TyPSyntaxError *info, const Ty
 static TyPErrors ty_errs_list(TyPArena *a, const TyErrList *e) {
     size_t n = 0;
     for (const TyErrList *p = e; p; p = p->rest) n++;
-    TyPSyntaxError **items = ty_alloc(a, (n ? n : 1) * sizeof *items);
+    TyPSyntaxError **items = ty_alloc_n(a, n ? n : 1, sizeof *items);
     size_t i = n;
     for (const TyErrList *p = e; p; p = p->rest) items[--i] = p->info;
     return (TyPErrors){n, items};
@@ -1074,35 +1280,64 @@ TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     int32_t code;
     size_t n = 0;
     for (int k = 0; k < t->num_terms; k++) n += k != 1 && ty_action(t, s, k, &code);
-    const char **items = ty_alloc(env->arena, (n ? n : 1) * sizeof *items);
+    const char **items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
     size_t i = 0;
     for (int k = 0; k < t->num_terms; k++)
         if (k != 1 && ty_action(t, s, k, &code)) items[i++] = t->term_names[k];
     return (TyPList_str){n, items};
 }
 
-/* Run the reductions terminal kind causes and shift it, on states only (no values).
- * NULL if kind is an error there. Accepting returns the frame unchanged. */
-static const TyFrame *ty_feed(TyPArena *a, const TyParseTables *t, const TyFrame *top, int kind) {
+/* A stack to try terminals on, without values: the first ones of base, then the states of st. It uses no
+ * memory of the arena, which would keep it: an error may be found at any token. */
+typedef struct {
+    const TyFrame *base;
+    int *st; /* buf, or from malloc */
+    size_t n, cap;
+    int buf[32];
+} TyTrial;
+
+static void ty_trial_push(TyTrial *s, int state) {
+    if (s->n == s->cap) {
+        int *st = ty_realloc(s->st == s->buf ? NULL : s->st, 2 * s->cap, sizeof *st);
+        if (s->st == s->buf) memcpy(st, s->buf, sizeof s->buf);
+        s->st = st;
+        s->cap *= 2;
+    }
+    s->st[s->n++] = state;
+}
+
+/* Run the reductions terminal kind causes and shift it. False if kind is an error there. */
+static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
     for (;;) {
         int32_t code;
-        if (!ty_action(t, top->state, kind, &code)) return NULL;
-        if (code == -1) return top;
-        TyFrame *nf = ty_alloc(a, sizeof *nf);
+        if (!ty_action(t, s->n ? s->st[s->n - 1] : s->base->state, kind, &code)) return false;
+        if (code == -1) return true;
         if (code >= 0) {
-            *nf = (TyFrame){code, NULL, top->loc, top};
-            return nf;
+            ty_trial_push(s, code);
+            return true;
         }
         const TyProd *p = &t->prods[-code - 2];
-        const TyFrame *f = top;
-        for (int i = 0; i < p->n; i++) f = f->below;
-        *nf = (TyFrame){ty_goto(t, f->state, p->lhs), NULL, f->loc, f};
-        top = nf;
+        size_t n = (size_t)p->n;
+        for (; n && s->n; n--) s->n--;
+        for (; n; n--) s->base = s->base->below;
+        ty_trial_push(s, ty_goto(t, s->n ? s->st[s->n - 1] : s->base->state, p->lhs));
     }
 }
 
+/* Whether the stack top takes terminal kind, and then terminal then (unless it is negative) */
+static bool ty_acceptable(const TyParseTables *t, const TyFrame *top, int kind, int then) {
+    TyTrial s;
+    s.base = top;
+    s.st = s.buf;
+    s.n = 0;
+    s.cap = sizeof s.buf / sizeof *s.buf;
+    bool ok = ty_trial_feed(t, &s, kind) && (then < 0 || ty_trial_feed(t, &s, then));
+    if (s.st != s.buf) free(s.st);
+    return ok;
+}
+
 bool tyP_env_acceptable(const TyPEnv *env, int kind) {
-    return ty_feed(env->arena, env->tables, env->top, kind) != NULL;
+    return ty_acceptable(env->tables, env->top, kind, -1);
 }
 
 bool tyP_env_top(const TyPEnv *env, TyPElement *out) {
@@ -1122,7 +1357,7 @@ const TyPEnv *tyP_env_pop(const TyPEnv *env) {
 TyPElements tyP_env_stack(const TyPEnv *env) {
     size_t n = 0;
     for (const TyFrame *f = env->top; f->below; f = f->below) n++;
-    TyPElement *items = ty_alloc(env->arena, (n ? n : 1) * sizeof *items);
+    TyPElement *items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
     size_t i = n;
     for (const TyFrame *f = env->top; f->below; f = f->below)
         items[--i] = (TyPElement){f->state, ty_state_symbol(env->tables, f->state), f->value, f->loc};
@@ -1133,7 +1368,7 @@ TyPItems tyP_env_items(const TyPEnv *env, int state) {
     const TyParseTables *t = env->tables;
     if (state < 0) state = env->top->state;
     size_t first = t->kernel_off[t->state_kernel[state]], n = t->kernel_off[t->state_kernel[state] + 1] - first;
-    TyPItem *items = ty_alloc(env->arena, (n ? n : 1) * sizeof *items);
+    TyPItem *items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
     for (size_t k = 0; k < n; k++) {
         int p = (int)t->kernel_items[2 * (first + k)];
         int dot = (int)t->kernel_items[2 * (first + k) + 1];
@@ -1203,14 +1438,8 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
     int first_fit = -1;
-    int *fits = ty_alloc(env->arena, (expected.len + 1) * sizeof *fits);
-    for (int k = 2; k < t->num_terms; k++) {
-        const TyFrame *f = ty_feed(env->arena, t, env->top, k);
-        if (f && ty_feed(env->arena, t, f, la->kind)) {
-            if (nfits == 0) first_fit = k;
-            fits[nfits++] = k;
-        }
-    }
+    for (int k = 2; k < t->num_terms; k++)
+        if (ty_acceptable(t, env->top, k, la->kind) && nfits++ == 0) first_fit = k;
     TyBuf b = {env->arena, 0, 0, 0};
     if (!info->single && nfits == 1) {
         ty_buf_str(&b, "expected ");
@@ -1233,32 +1462,32 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
         ty_buf_str(&b, info->ctx);
     }
     /* The innermost unclosed bracket, if inserting its closing bracket would fix the error */
-    size_t depth = 0;
-    for (const TyFrame *fr = env->top; fr->below; fr = fr->below) depth++;
-    int *pending = ty_alloc(env->arena, (depth + 1) * sizeof *pending);
-    size_t np = 0;
+    TyTrial pending;
+    pending.base = NULL;
+    pending.st = pending.buf;
+    pending.n = 0;
+    pending.cap = sizeof pending.buf / sizeof *pending.buf;
     for (const TyFrame *fr = env->top; fr->below; fr = fr->below) {
         int br = t->errors[t->state_error[fr->state]].bracket;
         if (br < 0) {
-            pending[np++] = -br;
+            ty_trial_push(&pending, -br);
         } else if (br > 0) {
-            if (np > 0) {
-                if (pending[--np] != br) break;
+            if (pending.n > 0) {
+                if (pending.st[--pending.n] != br) break;
                 continue;
             }
-            for (size_t i = 0; i < nfits; i++) {
-                if (fits[i] == br) {
-                    char tmp[64];
-                    snprintf(tmp, sizeof tmp, " at %zu:%zu has no matching ", fr->loc.start.line, fr->loc.start.col);
-                    ty_buf_str(&b, "; ");
-                    ty_buf_str(&b, ty_state_symbol(t, fr->state));
-                    ty_buf_str(&b, tmp);
-                    ty_buf_str(&b, t->term_names[br]);
-                }
+            if (ty_acceptable(t, env->top, br, la->kind)) {
+                char tmp[64];
+                snprintf(tmp, sizeof tmp, " at %zu:%zu has no matching ", fr->loc.start.line, fr->loc.start.col);
+                ty_buf_str(&b, "; ");
+                ty_buf_str(&b, ty_state_symbol(t, fr->state));
+                ty_buf_str(&b, tmp);
+                ty_buf_str(&b, t->term_names[br]);
             }
             break;
         }
     }
+    if (pending.st != pending.buf) free(pending.st);
     TyPSyntaxError *e = ty_alloc(env->arena, sizeof *e);
     *e = (TyPSyntaxError){la->loc, ty_buf_done(&b), expected, found};
     return e;
@@ -1323,8 +1552,8 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
     const TyProd *p = &t->prods[prod];
     void *vals[64];
     TyPLoc locs[64];
-    void **v = p->n <= 64 ? vals : ty_alloc(env->arena, (size_t)p->n * sizeof *v);
-    TyPLoc *l = p->n <= 64 ? locs : ty_alloc(env->arena, (size_t)p->n * sizeof *l);
+    void **v = p->n <= 64 ? vals : ty_alloc_n(env->arena, (size_t)p->n, sizeof *v);
+    TyPLoc *l = p->n <= 64 ? locs : ty_alloc_n(env->arena, (size_t)p->n, sizeof *l);
     const TyFrame *f = env->top;
     for (int i = p->n - 1; i >= 0; i--) {
         v[i] = f->value;
@@ -1489,10 +1718,9 @@ typedef struct {
 
 static void ty_stack_grow(TyStack *s) {
     s->cap = s->cap ? 2 * s->cap : 256;
-    s->states = realloc(s->states, s->cap * sizeof *s->states);
-    s->vals = realloc(s->vals, s->cap * sizeof *s->vals);
-    s->locs = realloc(s->locs, s->cap * sizeof *s->locs);
-    if (!s->states || !s->vals || !s->locs) abort();
+    s->states = ty_realloc(s->states, s->cap, sizeof *s->states);
+    s->vals = ty_realloc(s->vals, s->cap, sizeof *s->vals);
+    s->locs = ty_realloc(s->locs, s->cap, sizeof *s->locs);
 }
 
 static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyStack *s, const TyPToken *tok) {
@@ -1634,13 +1862,13 @@ typedef struct {
 static void ty_rpush(TyRStack *s, int state) {
     if (s->n == s->cap) {
         s->cap = s->cap * 2 + 8;
-        s->st = realloc(s->st, s->cap * sizeof *s->st);
+        s->st = ty_realloc(s->st, s->cap, sizeof *s->st);
     }
     s->st[s->n++] = state;
 }
 
 static TyRStack ty_rcopy(const TyRStack *s) {
-    TyRStack c = {malloc((s->n + 8) * sizeof *c.st), s->n, s->n + 8};
+    TyRStack c = {ty_realloc(NULL, s->n + 8, sizeof *c.st), s->n, s->n + 8};
     memcpy(c.st, s->st, s->n * sizeof *c.st);
     return c;
 }
@@ -1724,14 +1952,14 @@ static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert
     r.toks = toks;
     r.ntoks = ntoks;
     r.ncands = 0;
-    r.cands = malloc((t->repair_nts_len + t->repair_terms_len + 1) * sizeof *r.cands);
+    r.cands = ty_realloc(NULL, t->repair_nts_len + t->repair_terms_len + 1, sizeof *r.cands);
     for (size_t k = 0; k < t->repair_nts_len; k++) r.cands[r.ncands++] = -t->repair_nts[2 * k] - 1;
     for (size_t k = 2; k < t->repair_terms_len; k++)
         if (t->repair_terms[k] != -1) r.cands[r.ncands++] = (int)k;
     r.budget = TY_REPAIR_BUDGET;
     size_t n = 0;
     for (const TyFrame *f = e->top; f; f = f->below) n++;
-    TyRStack st = {malloc(n * sizeof(int)), n, n};
+    TyRStack st = {ty_realloc(NULL, n, sizeof(int)), n, n};
     {
         size_t k = n;
         for (const TyFrame *f = e->top; f; f = f->below) st.st[--k] = f->state;
@@ -1905,8 +2133,7 @@ typedef struct {
 static void ty_vec_push(TyVec *v, void *x) {
     if (v->len == v->cap) {
         v->cap = v->cap ? v->cap * 2 : 16;
-        v->p = realloc(v->p, v->cap * sizeof *v->p);
-        if (!v->p) abort();
+        v->p = ty_realloc(v->p, v->cap, sizeof *v->p);
     }
     v->p[v->len++] = x;
 }
@@ -1947,10 +2174,9 @@ static void ty_glr_walk(TyGWalk *w, TyGNode *node, int k, bool used) {
         if (w->via && !used) return;
         if (w->len == w->cap) {
             w->cap = w->cap ? w->cap * 2 : 8;
-            w->out = realloc(w->out, w->cap * sizeof *w->out);
-            if (!w->out) abort();
+            w->out = ty_realloc(w->out, w->cap, sizeof *w->out);
         }
-        TyGEdge **kids = ty_alloc(w->a, (size_t)(w->size ? w->size : 1) * sizeof *kids);
+        TyGEdge **kids = ty_alloc_n(w->a, (size_t)(w->size ? w->size : 1), sizeof *kids);
         for (int i = 0; i < w->size; i++) kids[i] = w->stack[w->size - 1 - i];
         w->out[w->len++] = (TyGPath){node, kids};
         return;
@@ -2011,7 +2237,7 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
             }
         }
     }
-    const char **items = ty_alloc(a, (count ? count : 1) * sizeof *items);
+    const char **items = ty_alloc_n(a, count ? count : 1, sizeof *items);
     size_t c = 0;
     for (int k = 0; k < t->num_terms; k++)
         if (seen[k]) items[c++] = t->term_names[k];
@@ -2133,8 +2359,8 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
                 pushed = true;
             }
         if (pushed) continue;
-        void **v = d->nkids <= 64 ? vals : ty_alloc(a, (size_t)d->nkids * sizeof *v);
-        TyPLoc *l = d->nkids <= 64 ? locs : ty_alloc(a, (size_t)d->nkids * sizeof *l);
+        void **v = d->nkids <= 64 ? vals : ty_alloc_n(a, (size_t)d->nkids, sizeof *v);
+        TyPLoc *l = d->nkids <= 64 ? locs : ty_alloc_n(a, (size_t)d->nkids, sizeof *l);
         for (int k = 0; k < d->nkids; k++) {
             v[k] = d->kids[k]->value;
             l[k] = d->kids[k]->loc;
@@ -2183,8 +2409,7 @@ static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTok
     do {                                                          \
         if (qlen == qcap) {                                       \
             qcap = qcap ? qcap * 2 : 64;                          \
-            queue = realloc(queue, qcap * sizeof *queue);         \
-            if (!queue) abort();                                  \
+            queue = ty_realloc(queue, qcap, sizeof *queue);       \
         }                                                         \
         queue[qlen++] = (TyGItem){(N), (P), (V)};                 \
     } while (0)
@@ -2199,7 +2424,7 @@ static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTok
             const TyProd *p = &t->prods[it.prod];
             TyGEdge *stackbuf[64];
             w.via = it.via;
-            w.stack = p->n <= 64 ? stackbuf : ty_alloc(a, (size_t)p->n * sizeof *w.stack);
+            w.stack = p->n <= 64 ? stackbuf : ty_alloc_n(a, (size_t)p->n, sizeof *w.stack);
             w.size = p->n;
             w.len = 0;
             ty_glr_walk(&w, it.n, p->n, false);

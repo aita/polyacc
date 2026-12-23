@@ -88,12 +88,12 @@ impl<'f, 'a> Machine<'f, 'a> {
     }
 
     /// Feed the next token (at `InputNeeded`).
-    pub fn offer(&mut self, tok: TyToken<'a>) {
+    pub fn offer(&mut self, tok: Token<'a>) {
         self.offer_as(tok, false);
     }
 
     /// `plain`: whatever its guards say, as a token that a repair inserts
-    fn offer_as(&mut self, tok: TyToken<'a>, plain: bool) {
+    fn offer_as(&mut self, tok: Token<'a>, plain: bool) {
         self.tried.clear();
         if tok.kind == 1 {
             self.cp = self.cp.offer(tok);
@@ -134,7 +134,7 @@ impl<'f, 'a> Machine<'f, 'a> {
                             }
                             Ok(false) => self.tried.push((y.terminal, false)),
                             Err(e) => {
-                                let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                                let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                                 self.guard_failed = true;
                                 return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, consume: false });
                             }
@@ -167,7 +167,7 @@ impl<'f, 'a> Machine<'f, 'a> {
     }
 
     fn shifted(&mut self) {
-        let cp = std::mem::replace(&mut self.cp, Checkpoint::Rejected { error: SyntaxError { loc: NO_LOC, message: String::new(), expected: Rc::from(vec![]), found: String::new() }, errors: vec![] });
+        let cp = std::mem::replace(&mut self.cp, Checkpoint::Rejected { error: SyntaxError { loc: NO_LOC, message: String::new(), expected: vec![], found: String::new() }, errors: vec![] });
         self.cp = self.with_states(cp);
     }
 
@@ -184,7 +184,7 @@ impl<'f, 'a> Machine<'f, 'a> {
             Checkpoint::AboutToReduce { env, production } => match ty_reduce(&env, production) {
                 Ok(e) => self.cp = self.decide(e),
                 Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() };
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                     let pop = env.tables.prods[production].1;
                     self.cp = Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop, consume: false });
                 }
@@ -240,14 +240,14 @@ pub fn run<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> Result<Value, 
 /// Parse with error recovery: (value, errors, accepted), as `ty_run_recover`.
 pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
     let mut it = tokens.into_iter();
-    let mut last: Option<TyToken<'a>> = None;
+    let mut last: Option<Token<'a>> = None;
     let mut next = move || {
         let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
         last = Some(tok.clone());
         tok
     };
     let mut pending: VecDeque<TyInsert<'a>> = Default::default();
-    let mut buf: VecDeque<TyToken<'a>> = Default::default();
+    let mut buf: VecDeque<Token<'a>> = Default::default();
     // Where the first token after the last repair is. The search takes a token through any reading,
     // and a guard may then say otherwise: an error at that very token is not repaired again, but
     // recovered from, which makes progress
@@ -308,7 +308,7 @@ fn syntax_error(fx: &Fx, env: &Env<'_>) -> SyntaxError {
             names.push(name);
         }
     }
-    e.expected = Rc::from(names);
+    e.expected = names;
     e
 }
 
@@ -317,7 +317,7 @@ fn syntax_error(fx: &Fx, env: &Env<'_>) -> SyntaxError {
 struct Search<'t, 'a> {
     fx: &'t Fx,
     t: &'t TyParseTables,
-    toks: &'t [TyToken<'a>],
+    toks: &'t [Token<'a>],
     cands: Vec<i64>,
     budget: i64,
 }
@@ -371,7 +371,7 @@ impl Search<'_, '_> {
     }
 }
 
-fn repair_search(fx: &Fx, t: &TyParseTables, top: Rc<TyRFrame>, toks: &[TyToken<'_>]) -> Option<(usize, Vec<i64>)> {
+fn repair_search(fx: &Fx, t: &TyParseTables, top: Rc<TyRFrame>, toks: &[Token<'_>]) -> Option<(usize, Vec<i64>)> {
     let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
     cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
     let mut s = Search { fx, t, toks, cands, budget: TY_REPAIR_BUDGET };
@@ -394,7 +394,7 @@ fn repair_search(fx: &Fx, t: &TyParseTables, top: Rc<TyRFrame>, toks: &[TyToken<
 
 /// `ty_try_repair`, with this module's search: the parser to go on with, which needs input, and the offset
 /// of the first token after the repair
-fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<TyToken<'a>>, next: &mut dyn FnMut() -> TyToken<'a>) -> Option<(Env<'a>, usize)> {
+fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<Token<'a>>, next: &mut dyn FnMut() -> Token<'a>) -> Option<(Env<'a>, usize)> {
     let e = &h.env;
     let t = e.tables;
     let la = e.lookahead.clone().unwrap();
@@ -427,12 +427,12 @@ fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInser
         if c >= 0 {
             let code = t.repair_terms[c as usize];
             let value = if code == -2 { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.cx).ok()? };
-            inserted.push(TyInsert { nt: None, tok: TyToken { kind: c as usize, value, loc, text: "" } });
+            inserted.push(TyInsert { nt: None, tok: Token { kind: c as usize, value, loc, text: "" } });
         } else {
             let nt = (-c - 1) as usize;
             let p = t.repair_nts.iter().find(|x| x.0 == nt).unwrap().1;
             let value = (t.prods[p].2)(&[], &[], loc, e.cx).ok()?;
-            inserted.push(TyInsert { nt: Some(nt), tok: TyToken { kind: 0, value, loc, text: "" } });
+            inserted.push(TyInsert { nt: Some(nt), tok: Token { kind: 0, value, loc, text: "" } });
         }
     }
     let names: Vec<&str> = seq.iter().map(|&c| if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] }).collect();
