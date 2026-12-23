@@ -18,6 +18,11 @@ That is tested, not proved: `tests/lean.rs` runs both on the same programs ("The
 | A well-typed expression comes to a value of its type or an error, never stuck | `run_safe` (functions), `action_safe` (actions, guards, checks) | Assumes that extern functions return values of their declared types (`HostOk`) |
 | A `match` with or-patterns does what it does on the arms they are expanded into: the alternatives in order, the guard for each | `or_patterns` | The fields of a record pattern count as written in the order of their declaration |
 | Checking the body of such an arm once, with the variables of the first alternative, is enough | `or_typed` | |
+| A function depends on its arguments alone, and leaves the handlers' states as they are (§3.8) | `run_stateless` | Assumes that functions and clauses call no operations (`PureFuns`), which the link checks |
+| An operation sees and changes the state of its own handler only; if its clause fails, no state changes | `perform_eq`, `perform_fail` | That the parser goes on with the states from before a failed action is the definition of `after`, not a theorem about the parser |
+| The states after an action are those that its operations left, one after the other; operands take effect from left to right | `eval_ordered`, `evals_append` | |
+| `+ - *` wrap; `a == a / b * b + a % b`, `/` truncates and `%` has the sign of the dividend; `<<` multiplies and `>>` rounds down; when `/`, `%` and the shifts are errors | `wraps`, `div_ok`, `rem_ok`, `div_rem`, `shifts`, `div_error`, `rem_error`, `shift_error` | Not OCaml's 63-bit `int` |
+| `map_get` after `map_set` and `map_remove` | `get_set`, `get_remove` | The targets' maps, which are hash tables and trees |
 
 `run` is a total function without fuel. `run_eq` says that it is the evaluator, and `run_terminates` that the evaluator with fuel (`callN`)
 comes to the same with enough of it.
@@ -31,6 +36,7 @@ In `Pact/`:
 - `OrPat`: patterns with alternatives, and their expansion
 - `Infer`, `PrimSound`, `Sound`: the type checker of the model, and type soundness given that calls are safe
 - `Recursion`, `Total`, `RecursionSound`: the check of `src/elab/funs.rs`, the total evaluator, and the theorems on whole programs
+- `Effects`, `Ints`: operations and the handlers' states; integers and maps
 
 ## The model
 
