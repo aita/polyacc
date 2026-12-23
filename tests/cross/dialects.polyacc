@@ -28,33 +28,33 @@ precedence =
 start prog
 
 rule prog =
-  | es=separated_nonempty_list(";", expr)   { es }
+  | es=separated_nonempty_list(";", expr) { es }
 
 rule expr =
-  | a=expr o=addop b=expr                   { Bin { op: o, lhs: a, rhs: b } }
+  | a=expr o=addop b=expr        { Bin { op: o, lhs: a, rhs: b } }
   | #[when(level >= middle)]
-    a=expr "*" b=expr                       { Bin { op: "*", lhs: a, rhs: b } }
+    a=expr "*" b=expr            { Bin { op: "*", lhs: a, rhs: b } }
   | #[when(level = full)]
-    a=expr "**" b=expr                      { Bin { op: "**", lhs: a, rhs: b } }
+    a=expr "**" b=expr           { Bin { op: "**", lhs: a, rhs: b } }
   | #[prec("?")] #[when(ext)]
-    c=expr "?" t=expr ":" e=expr  { Cond { test: c, yes: t, no: e } }
-  | #[prec(NEG)] "-" e=expr                 { Neg(e) }
-  | a=atom                                  { a }
+    c=expr "?" t=expr ":" e=expr { Cond { test: c, yes: t, no: e } }
+  | #[prec(NEG)] "-" e=expr      { Neg(e) }
+  | a=atom                       { a }
 
 // An alternative of an #[inline] rule can depend on a feature too
 #[inline]
 rule addop =
-  | "+" { "+" }
-  | "-" { "-" }
+  | "+"              { "+" }
+  | "-"              { "-" }
   | #[when(ext)] "%" { "%" }
 
 rule atom =
-  | n=NUM                                   { Num(n) }
-  | x=IDENT                                 { Var(x) }
-  | "(" e=expr ")"                          { e }
-  | c=call                                  { c }
+  | n=NUM          { Num(n) }
+  | x=IDENT        { Var(x) }
+  | "(" e=expr ")" { e }
+  | c=call         { c }
 
 // A whole rule: without it, `f(x)` is a syntax error
 #[when(any(ext, level = full))]
 rule call =
-  | f=IDENT "(" xs=separated_list(",", expr) ")"  { Call { fn: f, args: xs } }
+  | f=IDENT "(" xs=separated_list(",", expr) ")" { Call { fn: f, args: xs } }

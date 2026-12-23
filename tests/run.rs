@@ -251,9 +251,9 @@ tests/run/tests.polyacc:19:1: test e \"1\" ... FAILED
      found: (N 1)
 tests/run/tests.polyacc:20:1: test e \"1 + 2\" ... ok
 tests/run/tests.polyacc:21:1: test e \"1 + 2\" ... ok
-tests/run/tests.polyacc:22:1: test e \"1 + 2\" ... FAILED
+tests/run/tests.polyacc:23:1: test e \"1 + 2\" ... FAILED
   expected an error, but the input was accepted: (P (N 1) (N 2))
-tests/run/tests.polyacc:23:1: test e \"1\" ... FAILED
+tests/run/tests.polyacc:25:1: test e \"1\" ... FAILED
   expected an error, but the input was accepted: (N 1)
 3 passed; 3 failed
 "

@@ -10,8 +10,8 @@ type V =
   | Pair((float, Option<float>))
   | S(string)
 
-token FLOAT(float)  = /[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?/ => parse_float
-token STR(string)   = /'[^']*'/
+token FLOAT(float) = /[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?/ => parse_float
+token STR(string)  = /'[^']*'/
 token "=" "lit" "(" ")" ","
 skip /[ \t\n]+/
 
@@ -20,9 +20,9 @@ start main
 rule main = | xs=list(item) { xs }
 
 rule item =
-  | f=FLOAT                     { F(f) }
-  | a=FLOAT "=" b=FLOAT         { Same(a, b, a == b) }
-  | "lit"                       { Lit([0.1, 100.0, 0.30000000000000004, 1000000000000000000000.0, 0.00001, 123456789.125]) }
-  | "(" a=FLOAT "," b=option(FLOAT) ")"
-                                { Pair((a, b)) }
-  | s=STR                       { S(s) }
+  | f=FLOAT                             { F(f) }
+  | a=FLOAT "=" b=FLOAT                 { Same(a, b, a == b) }
+  | "lit"
+      { Lit([0.1, 100.0, 0.30000000000000004, 1000000000000000000000.0, 0.00001, 123456789.125]) }
+  | "(" a=FLOAT "," b=option(FLOAT) ")" { Pair((a, b)) }
+  | s=STR                               { S(s) }

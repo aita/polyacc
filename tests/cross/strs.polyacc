@@ -19,6 +19,6 @@ start items
 rule items = | xs=list(item) { xs }
 
 rule item =
-  | s=STR ";"                 { Str(s) }
-  | k=IDENT ":" v=STR ";"     { Pair { key: k, value: v } }
-  | e=error ";"               { Bad(e.message) }
+  | s=STR ";"             { Str(s) }
+  | k=IDENT ":" v=STR ";" { Pair { key: k, value: v } }
+  | e=error ";"           { Bad(e.message) }

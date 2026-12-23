@@ -3,7 +3,7 @@ grammar T
 
 feature ext
 
-type E = | N(int) | P(E, E)
+type E = N(int) | P(E, E)
 
 token NUM(int) = /[0-9]+/ => parse_int
 token "+"
@@ -12,12 +12,14 @@ skip /[ ]+/
 start e
 
 rule e =
-  | n=NUM                       { N(n) }
-  | #[when(ext)] a=e "+" b=NUM  { P(a, N(b)) }
+  | n=NUM                      { N(n) }
+  | #[when(ext)] a=e "+" b=NUM { P(a, N(b)) }
 
 test e "1" = N(1)
 test e "1" = N(2)
 test e "1 + 2" fails "found \"+\""
-#[features(ext)] test e "1 + 2" = P(N(1), N(2))
-#[features(ext)] test e "1 + 2" fails
+#[features(ext)]
+test e "1 + 2" = P(N(1), N(2))
+#[features(ext)]
+test e "1 + 2" fails
 test e "1" fails "nothing"

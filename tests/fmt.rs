@@ -391,3 +391,12 @@ fn cli() {
     assert_eq!(run(&["-"], "grammar G\r\nstart s").1, "grammar G\nstart s\n");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The specs of the repository are formatted (except the UI tests')
+#[test]
+fn repository_is_formatted() {
+    let specs: Vec<PathBuf> = specs().into_iter().filter(|p| !is_ui(p)).collect();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["fmt", "--check"]).args(&specs).output().unwrap();
+    let files = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "run `polyacc fmt` on:\n{}{}", files, String::from_utf8_lossy(&out.stderr));
+}

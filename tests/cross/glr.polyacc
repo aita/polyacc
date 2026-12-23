@@ -35,41 +35,41 @@ skip /[ \t\r\n]+/
 start program
 
 rule program =
-  | ss=list(stmt)                          { ss }
+  | ss=list(stmt) { ss }
 
 rule stmt =
-  | #[prefer] d=decl ";" semis              { DeclS(d) }
-  | e=expr ";" semis                        { ExprS(e) }
-  | "{" ss=list(stmt) "}"                   { Block(ss) }
-  | ls=labels s=stmt                        { Labeled(ls, s) }
+  | #[prefer] d=decl ";" semis { DeclS(d) }
+  | e=expr ";" semis           { ExprS(e) }
+  | "{" ss=list(stmt) "}"      { Block(ss) }
+  | ls=labels s=stmt           { Labeled(ls, s) }
 
 // Extra semicolons: empty at the end of a statement
 rule semis =
-  | list(";")                               { () }
+  | list(";") { () }
 
 rule labels =
-  | l=IDENT ":"                             { [l] }
+  | l=IDENT ":" { [l] }
 
 // `T x`, `T(x)`, `T *x`, `T(*x)`
 rule decl =
-  | t=IDENT p=ptr x=IDENT                   { Decl { ty: t, ptr: p, name: x, loc: $loc } }
-  | t=IDENT "(" p=ptr x=IDENT ")"           { Decl { ty: t, ptr: p, name: x, loc: $loc } }
+  | t=IDENT p=ptr x=IDENT         { Decl { ty: t, ptr: p, name: x, loc: $loc } }
+  | t=IDENT "(" p=ptr x=IDENT ")" { Decl { ty: t, ptr: p, name: x, loc: $loc } }
 
 rule ptr =
-  |                                         { false }
-  | "*"                                     { true }
+  |     { false }
+  | "*" { true }
 
 #[name = "an expression"]
 rule expr =
-  | x=IDENT                                 { Var(x) }
-  | n=NUM                                   { Num(n) }
-  | f=expr "(" args=separated_list(",", expr) ")"
-                                            { Call(f, args) }
-  | "(" e=expr ")"                          { e }
-  | a=expr "+" b=expr                       { Add(a, b) }
-  | "-" e=expr                              { Neg(e) }
-  | "*" e=expr                              { Neg(Neg(e)) }
-  | #[prefer] f=IDENT "<" a=expr ">"         { Tmpl(f, a) }
-  | a=expr "<" b=expr                       { Lt(a, b) }
-  | a=expr ">" b=expr                       { Gt(a, b) }
-  | "check" n=NUM                           { if n == 0 then fail("check failed") else Num(n) }
+  | x=IDENT                                       { Var(x) }
+  | n=NUM                                         { Num(n) }
+  | f=expr "(" args=separated_list(",", expr) ")" { Call(f, args) }
+  | "(" e=expr ")"                                { e }
+  | a=expr "+" b=expr                             { Add(a, b) }
+  | "-" e=expr                                    { Neg(e) }
+  | "*" e=expr                                    { Neg(Neg(e)) }
+  | #[prefer] f=IDENT "<" a=expr ">"              { Tmpl(f, a) }
+  | a=expr "<" b=expr                             { Lt(a, b) }
+  | a=expr ">" b=expr                             { Gt(a, b) }
+  | "check" n=NUM
+      { if n == 0 then fail("check failed") else Num(n) }
