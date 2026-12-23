@@ -221,7 +221,7 @@ fn ty_range_loc(locs: &[Loc], lo: usize, hi: usize, loc: Loc) -> Loc {
 
 // ---------------- Lexing ----------------
 
-type TyConvertFn = fn(usize, &str, Loc, &dyn Externs) -> Option<TyResult<Value>>;
+// TyConvertFn (the lexer's conversion of a token's text to its value) is defined by the includer.
 
 struct TyLexTables {
     byte_class: &'static [u16],
@@ -305,7 +305,8 @@ fn ty_lex(t: &TyLexTables, text: &str, x: &dyn Externs) -> Vec<Token> {
 
 // ---------------- Parsing (checkpoint style) ----------------
 
-type TyActionFn = fn(&[Value], &[Loc], Loc, &dyn Externs) -> TyResult<Value>;
+// TyActionFn (a production's action) is defined by the includer: a fn pointer in generated
+// parsers, a closure in `polyacc run`.
 
 struct TyParseTables {
     // >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2); sorted by terminal

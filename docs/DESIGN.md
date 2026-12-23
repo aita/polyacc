@@ -662,6 +662,24 @@ rule stmt =
 - All four runtimes run exactly the same algorithm in the same order, so results, ambiguity reports and errors are identical across languages (`tests/cross/glr.polyacc`).
 - Cost: linear on deterministic input, but every token and reduction is kept until the end, and the number of stacks grows with the ambiguity of the grammar.
 
+### 6.9 Interpreter: `polyacc run`
+
+`polyacc run spec.polyacc input` parses input with a spec without generating code, and prints the value of the start rule as an S-expression (the canonical form of §10, broken over lines when it is wider than 100 columns; `--compact` keeps it on one line) and the errors as `input:line:col: error: message`. The exit code is 0 when the input was accepted without errors, 1 otherwise, 2 for a usage error.
+
+```
+polyacc run examples/calc.polyacc -e '1 + 2 * x'
+polyacc run examples/c.polyacc file.i -F std=c11 -F gnu --start translation_unit
+polyacc run spec.polyacc input --trace
+```
+
+- The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their first value, booleans off), `--messages` loads a `.messages` file.
+- `--strict` stops at the first error, like `parse_*`; otherwise the input is parsed with recovery (and repairs with `#[repair]`), like `try_parse_*`.
+- `--tokens` prints the tokens (location, terminal, text) instead of parsing.
+- `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. GLR parsers have no checkpoint API, so they cannot be traced.
+- **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that evaluates the checked action (`TExpr`) over dynamic values (`interp::Val`). Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
+- **Externs** cannot run, since they are written in the target languages: calling one is an action error. A host embedding the interpreter as a library (`polyacc::interp::Interp`) can implement them with `set_extern`, as the conformance tests do.
+- **Conformance.** The cross-language tests run every case with the interpreter as a fifth implementation and compare its output with the generated parsers' (§10).
+
 ## 7. Error recovery
 
 Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all four languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
@@ -876,12 +894,16 @@ polyacc/
       c/mod.rs            C emitter
       c/runtime.h, runtime_api.h, runtime.c
                           C runtime (prefixes substituted, embedded in the output)
-    main.rs               CLI: check / dump / lex / states / list-errors / build
+    interp/
+      mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
+      rt.rs               the Rust runtime included with closures as actions, tables built at run time
+    main.rs               CLI: check / dump / lex / states / list-errors / build / run
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
-  tests/cross.rs          cross-language conformance (Python vs Go, Rust and C) and per-language API tests
+  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C and `polyacc run`) and per-language API tests
+  tests/run.rs            the `polyacc run` command line
   tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
   tests/go/, tests/rust/, tests/c/
                           API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan)
@@ -897,7 +919,8 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
-  4. Not yet: generating random *valid* sentences from the grammar.
+  4. The interpreter (`polyacc run`, §6.9) runs every case too and must print the same output.
+  5. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
 

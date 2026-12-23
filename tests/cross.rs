@@ -348,6 +348,88 @@ fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, oth
     );
 }
 
+/// The settings (`name=value`) of a Rust `Features` value such as
+/// `m::Features { std: m::Std::C17, gnu: true }` or `m::Features { ext: true, ..Default::default() }`.
+fn rust_features(f: &str) -> Vec<String> {
+    let Some(body) = f.split_once('{').map(|(_, b)| b.trim_end_matches('}')) else { return vec![] };
+    body.split(',')
+        .filter_map(|part| {
+            if part.trim().starts_with("..") {
+                return None;
+            }
+            let (k, v) = part.split_once(':')?;
+            let v = v.trim();
+            let v = match v.rsplit_once("::") {
+                Some((_, variant)) => polyacc::backend::snake_case(variant),
+                None => v.to_string(),
+            };
+            Some(format!("{}={}", k.trim(), v))
+        })
+        .collect()
+}
+
+/// Run the cases with the interpreter and compare with the generated parsers.
+fn interp_check(spec: &Spec, name: &str, src: &str, messages: Option<&str>, cases: &[(String, String)], py_out: &str) {
+    use polyacc::interp::{Interp, Val};
+    use std::rc::Rc;
+    let out = polyacc::check(spec.path, src);
+    let (c, (g, mut v)) = (out.checked.unwrap(), out.grammar.unwrap());
+    if let Some(m) = messages {
+        let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, "messages", m);
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+    if c.lexers.is_empty() {
+        return;
+    }
+    let it = Interp::new(c, g, v);
+    // The externs of the specs that have some, as in the drivers' EXTERNS
+    let s = |v: &Val| match v {
+        Val::Str(s) => s.to_string(),
+        _ => panic!("expected a string"),
+    };
+    match name {
+        "strs" => it.set_extern(
+            "unescape",
+            Box::new(move |a: &[Val]| {
+                let a0 = s(&a[0]);
+                let mut out = String::new();
+                let mut chars = a0[1..a0.len() - 1].chars();
+                while let Some(c) = chars.next() {
+                    if c != '\\' {
+                        out.push(c);
+                        continue;
+                    }
+                    match chars.next() {
+                        Some('n') => out.push('\n'),
+                        Some('t') => out.push('\t'),
+                        Some('r') => out.push('\r'),
+                        Some(d @ ('"' | '\\')) => out.push(d),
+                        _ => return Err("invalid escape sequence".to_string()),
+                    }
+                }
+                Ok(Val::Str(Rc::from(out.as_str())))
+            }),
+        ),
+        "feat" => {
+            it.set_extern("hex", Box::new(move |a: &[Val]| i64::from_str_radix(&s(&a[0])[2..], 16).map(Val::Int).map_err(|e| e.to_string())));
+            let [vs, vi, vp] = ["S", "I", "P"].map(|n| it.ctor(n).unwrap());
+            let node = |(ty, ctor): (polyacc::elab::types::TypeId, usize), args: Vec<Val>| Val::Ctor { ty, ctor, args: Rc::from(args), loc: polyacc::interp::NO_LOC };
+            it.set_extern(
+                "mk",
+                Box::new(move |a: &[Val]| Ok(node(vp, vec![node(vs, vec![a[0].clone()]), node(vi, vec![a[1].clone()])]))),
+            );
+        }
+        _ => {}
+    }
+    let configs: Vec<usize> = spec.features.iter().map(|f| it.config(&rust_features(f[2])).unwrap()).collect();
+    let config_of = |st: &str| match st.split_once('@') {
+        Some((st, k)) => (st.to_string(), configs[k.parse::<usize>().unwrap()]),
+        None => (st.to_string(), 0),
+    };
+    let out = polyacc::interp::cross_output(&it, &config_of, cases);
+    compare(name, "polyacc run", cases, py_out, &out);
+}
+
 fn run_spec(spec: &Spec) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec_path = root.join(spec.path);
@@ -415,6 +497,9 @@ fn run_spec(spec: &Spec) {
         let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
         compare(&name, "the expected output", &cases, &py_out, &expected);
     }
+    // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions
+    interp_check(spec, &name, &src, messages.as_deref(), &cases, &py_out);
+
     // Python again, with the lexer and parsing loop compiled by Cython
     if let Some(so) = common::speedups() {
         std::fs::copy(&so, dir.join(so.file_name().unwrap())).unwrap();
