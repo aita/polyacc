@@ -200,6 +200,30 @@ class _ActionError(Exception):
         self.loc = loc
 
 
+def _check(f: _t.Any, x: _t.Any, v: _t.Any) -> _t.Any:
+    """`#[check(f)]` on a non-recovering parse: the first error fails it."""
+    try:
+        errs = f(x, NO_LOC, v)
+    except _ActionError as e:
+        raise ParseError(e.loc, e.message) from None
+    if errs:
+        raise ParseError.of(errs[0])
+    return v
+
+
+def _check_result(f: _t.Any, x: _t.Any, r: _t.Any) -> _t.Any:
+    """`#[check(f)]` on a recovering parse: its errors follow the parse's."""
+    if r.value is None:
+        return r
+    try:
+        errs = f(x, NO_LOC, r.value)
+    except _ActionError as e:
+        errs = (SyntaxErrorInfo(e.loc, e.message, FrozenList(), ""),)
+    if not errs:
+        return r
+    return ParseResult(r.value, FrozenList([*r.errors, *errs]), r.accepted)
+
+
 class _Unreachable(Exception):
     pass
 

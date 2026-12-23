@@ -914,32 +914,32 @@ impl<'a> Emitter<'a> {
             let ret = self.n.ann(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = snake_case(&r.name);
+            // `#[check(f)]`: run `f` on the value; `wrap` / `wrap_result` apply it
+            let check = r.check.map(|f| self.n.fun[f].clone());
+            let wrap = |e: String| match &check {
+                Some(f) => format!("_check({}, {}, {})", f, ext_arg, e),
+                None => e,
+            };
+            let wrap_result = |e: String| match &check {
+                Some(f) => format!("_check_result({}, {}, {})", f, ext_arg, e),
+                None => e,
+            };
             if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError on failure.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, {}({}, {}, _lex({}, text, {}), {}))",
+                    "    return _t.cast({}, {})",
                     py_str(&ret),
-                    run,
-                    tables,
-                    state,
-                    lex,
-                    ext_arg,
-                    ext_arg
+                    wrap(format!("{}({}, {}, _lex({}, text, {}), {})", run, tables, state, lex, ext_arg, ext_arg))
                 ));
                 self.line("");
                 self.line("");
                 self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
                 self.line(format!(
-                    "    return _t.cast({}, {}({}, {}, _lex({}, text, {}), {}))",
+                    "    return _t.cast({}, {})",
                     py_str(&format!("ParseResult[{}]", ret)),
-                    run_recover,
-                    tables,
-                    state,
-                    lex,
-                    ext_arg,
-                    ext_arg
+                    wrap_result(format!("{}({}, {}, _lex({}, text, {}), {})", run_recover, tables, state, lex, ext_arg, ext_arg))
                 ));
                 self.line("");
                 self.line("");
@@ -948,18 +948,15 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
-            self.line(format!("    return _t.cast({}, {}({}, {}, tokens, {}))", py_str(&ret), run, tables, state, ext_arg));
+            self.line(format!("    return _t.cast({}, {})", py_str(&ret), wrap(format!("{}({}, {}, tokens, {})", run, tables, state, ext_arg))));
             self.line("");
             self.line("");
             self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors.\"\"\"");
             self.line(format!(
-                "    return _t.cast({}, {}({}, {}, tokens, {}))",
+                "    return _t.cast({}, {})",
                 py_str(&format!("ParseResult[{}]", ret)),
-                run_recover,
-                tables,
-                state,
-                ext_arg
+                wrap_result(format!("{}({}, {}, tokens, {})", run_recover, tables, state, ext_arg))
             ));
             self.line("");
             self.line("");
@@ -1192,6 +1189,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
+                    Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
                     Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
                     Callee::Fun(i) => format!("{}(__x, {}{})", self.n.fun[*i], cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };

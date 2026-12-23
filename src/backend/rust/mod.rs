@@ -866,13 +866,32 @@ impl<'a> Emitter<'a> {
             }
             self.line("/// Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).");
             self.line(format!("pub fn parse_{}_tokens(tokens: Vec<Token>{}) -> Result<{}, SyntaxError> {{", base, ext_param, ret));
-            self.line(format!("    {}({}, {}, tokens, {}).map(|v| ty_get::<{}>(&v))", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg, ret));
+            self.line(format!("    let v = {}({}, {}, tokens, {}).map(|v| ty_get::<{}>(&v))?;", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg, ret));
+            if let Some(k) = r.check {
+                // `#[check(f)]`: the first error it finds fails the parse
+                self.line(format!("    match ty_fn_{}(NO_LOC, {}, v.clone()) {{", c.funs[k].name, ext_arg));
+                self.line("        Ok(errs) if errs.is_empty() => {}");
+                self.line("        Ok(errs) => return Err(errs[0].clone()),");
+                self.line("        Err(e) => return Err(ty_action_error(e)),");
+                self.line("    }");
+            }
+            self.line("    Ok(v)");
             self.line("}");
             self.line("");
             self.line("/// Parse a token sequence with error recovery. ERROR tokens are reported as errors.");
             self.line(format!("pub fn try_parse_{}_tokens(tokens: Vec<Token>{}) -> ParseResult<{}> {{", base, ext_param, ret));
-            self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens, {});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
-            self.line(format!("    ParseResult {{ value: v.map(|v| ty_get::<{}>(&v)), errors, accepted }}", ret));
+            self.line(format!("    let (v, mut errors, accepted) = {}({}, {}, tokens, {});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
+            self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
+            if let Some(k) = r.check {
+                // `#[check(f)]`: its errors follow the parse's
+                self.line("    if let Some(v) = &v {");
+                self.line(format!("        match ty_fn_{}(NO_LOC, {}, v.clone()) {{", c.funs[k].name, ext_arg));
+                self.line("            Ok(errs) => errors.extend(errs.iter().cloned()),");
+                self.line("            Err(e) => errors.push(ty_action_error(e)),");
+                self.line("        }");
+                self.line("    }");
+            }
+            self.line("    ParseResult { value: v, errors, accepted }");
             self.line("}");
             self.line("");
             if c.glr {
@@ -1044,6 +1063,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListRev) => format!("ty_rev(&{})", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("(({}).len() as i64)", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
+                    Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
                     Callee::Extern(i) => format!(
                         "x_.{}({}).map_err(|m| ty_err(&m, {}))?",
                         Names::field(&c.externs[*i].name),

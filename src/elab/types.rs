@@ -290,6 +290,8 @@ pub enum Builtin {
     ListLength,
     /// `trace(e)`: `e`; `polyacc run` also prints it (a debugging aid)
     Trace,
+    /// `loc_of(x)`: the location of the action that built `x`, a value of a variant type
+    LocOf,
 }
 
 impl Builtin {
@@ -301,6 +303,7 @@ impl Builtin {
         Builtin::ListRev,
         Builtin::ListLength,
         Builtin::Trace,
+        Builtin::LocOf,
     ];
 
     pub fn name(self) -> &'static str {
@@ -312,6 +315,7 @@ impl Builtin {
             Builtin::ListRev => "reverse",
             Builtin::ListLength => "len",
             Builtin::Trace => "trace",
+            Builtin::LocOf => "loc_of",
         }
     }
 
@@ -338,6 +342,7 @@ impl Builtin {
                 let a = u.fresh();
                 (vec![a.clone()], a)
             }
+            Builtin::LocOf => (vec![u.fresh()], Ty::Loc),
         }
     }
 }

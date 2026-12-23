@@ -1,0 +1,23 @@
+// #[check(f)] and loc_of: elaboration errors
+grammar Checks
+type E = | N(int) | Add(E, E)
+type Color = Red | Blue
+type P = { x: int }
+token NUM(int) = /[0-9]+/ => parse_int
+token "+"
+start e f g
+#[check(no_such_fn)]
+rule e = | n=NUM { N(n) } | a=e "+" b=NUM { Add(a, N(b)) }
+#[check(wrong_type)]
+rule f = | e=e "+" "+" { e }
+#[check(ok)]
+#[check(ok)]
+rule g = | n=NUM { N(n) }
+#[check(ok)]
+rule h = | n=NUM { N(n) }
+fn ok(_x: E) -> List<SyntaxError> = []
+fn wrong_type(_x: E) -> int = 0
+fn loc_int(x: int) -> loc = loc_of(x)
+fn loc_enum(x: Color) -> loc = loc_of(x)
+fn loc_rec(x: P) -> loc = loc_of(x)
+fn loc_var(x: E) -> loc = loc_of(x)

@@ -1,0 +1,11 @@
+check_attr.polyacc:9:9: error: unknown function `no_such_fn`
+check_attr.polyacc:11:9: error: `wrong_type` must take the value of `f` and return its errors: `fn wrong_type(x: E) -> List<SyntaxError>`
+check_attr.polyacc:14:1: error: rule `g` already has a `#[check]`
+check_attr.polyacc:16:1: error: `#[check]` applies to start rules, and `h` is not one
+  note: the check runs on the value of a whole parse
+check_attr.polyacc:20:36: error: `loc_of` takes a value of a variant type, not `int`
+  note: constructors of variant types remember where they were built; enums, records and other values do not
+check_attr.polyacc:21:39: error: `loc_of` takes a value of a variant type, not `Color`
+  note: constructors of variant types remember where they were built; enums, records and other values do not
+check_attr.polyacc:22:34: error: `loc_of` takes a value of a variant type, not `P`
+  note: constructors of variant types remember where they were built; enums, records and other values do not

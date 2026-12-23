@@ -126,6 +126,34 @@ typedef struct {
     TyPLoc err_loc;
 } TyCtx;
 
+/* A `SyntaxError { ... }` record built by an action. */
+static TyPSyntaxError *ty_new_syntax_error(TyPArena *a, TyPLoc loc, const char *message, TyPList_str expected, const char *found) {
+    TyPSyntaxError *e = tyP_arena_alloc(a, sizeof *e);
+    *e = (TyPSyntaxError){loc, message, expected, found};
+    return e;
+}
+
+/* The empty location at the start of the input (`#[check]` functions run at it). */
+#define ty_no_loc ((TyPLoc){{0, 1, 1}, {0, 1, 1}})
+
+/* An error raised in a `#[check]` function, as its only error. */
+static TyPErrors ty_check_failed(TyCtx *cx) {
+    TyPSyntaxError *e = tyP_arena_alloc(cx->arena, sizeof *e);
+    *e = (TyPSyntaxError){cx->err_loc, cx->err_msg, {0, NULL}, ""};
+    TyPSyntaxError **items = tyP_arena_alloc(cx->arena, sizeof *items);
+    items[0] = e;
+    return (TyPErrors){1, items};
+}
+
+/* a followed by b, in the arena. */
+static TyPErrors ty_errs_concat(TyPArena *a, TyPErrors x, TyPErrors y) {
+    if (y.len == 0) return x;
+    TyPSyntaxError **items = tyP_arena_alloc(a, (x.len + y.len) * sizeof *items);
+    for (size_t i = 0; i < x.len; i++) items[i] = x.items[i];
+    for (size_t i = 0; i < y.len; i++) items[x.len + i] = y.items[i];
+    return (TyPErrors){x.len + y.len, items};
+}
+
 static bool ty_fail(TyCtx *cx, const char *msg, TyPLoc loc) {
     cx->err_msg = msg;
     cx->err_loc = loc;

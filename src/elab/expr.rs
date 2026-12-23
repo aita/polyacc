@@ -126,6 +126,19 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
     for k in kids {
         zonk_expr(u, types, diags, k, reported);
     }
+    if let TExprKind::Call(Callee::Builtin(Builtin::LocOf), args) = &e.kind {
+        let t = &args[0].ty;
+        let ok = match t {
+            Ty::Named(id) => matches!(types.get(*id).kind, TypeKind::Variant(_)) && !types.get(*id).is_enum(),
+            Ty::Error => true,
+            _ => false,
+        };
+        if !ok && !*reported {
+            let d = Diagnostic::error(args[0].span, format!("`loc_of` takes a value of a variant type, not `{}`", types.show(t)))
+                .note("constructors of variant types remember where they were built; enums, records and other values do not");
+            diags.push(d);
+        }
+    }
 }
 
 /// A symbol on the rule's right-hand side: (binding name, type).

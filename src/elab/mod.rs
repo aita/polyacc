@@ -185,6 +185,9 @@ pub struct RuleInfo {
     pub inline: bool,
     pub ty: Ty,
     pub alts: Vec<AltInfo>,
+    /// `#[check(f)]` on a start rule: the function `f` (rule type -> `List<SyntaxError>`) whose
+    /// errors are added to those of a parse
+    pub check: Option<usize>,
     pub span: Span,
 }
 
@@ -282,6 +285,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         repair: None,
         missing: vec![],
         tests: vec![],
+        checks: vec![],
         expect: None,
         prefers: vec![],
         error_uses: vec![],
@@ -340,6 +344,8 @@ struct Elab<'d> {
     repair: Option<Span>,
     missing: Vec<MissingInfo>,
     tests: Vec<TestInfo>,
+    /// `#[check(f)]` attributes: (rule, function name, attribute)
+    checks: Vec<(usize, ast::Name, Span)>,
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
@@ -533,6 +539,7 @@ impl<'d> Elab<'d> {
             }
         }
         self.finish_inference();
+        self.resolve_checks();
         // Features no `#[when]` uses (each multiplies the number of tables for nothing)
         for d in &spec.decls {
             if let Decl::Feature(f) = d {
@@ -889,7 +896,13 @@ impl<'d> Elab<'d> {
         let id = self.rules.len();
         self.rule_by_name.insert(n.clone(), id);
         let (display, when) = self.rule_annotations(r);
-        self.rules.push(RuleInfo { name: n.clone(), display, when, inline: r.inline, ty, alts: vec![], span: r.name.span });
+        let id = self.rules.len();
+        for a in r.annotations.iter().filter(|a| a.name.node == "check") {
+            if let [f] = a.args.as_slice() {
+                self.checks.push((id, f.clone(), a.span));
+            }
+        }
+        self.rules.push(RuleInfo { name: n.clone(), display, when, inline: r.inline, ty, alts: vec![], check: None, span: r.name.span });
         Some(id)
     }
 
@@ -1017,7 +1030,7 @@ impl<'d> Elab<'d> {
         let note = if on_alt {
             "an alternative takes `#[when(...)]` and `#[prefer]`"
         } else {
-            "the attributes are `#[name = \"...\"]`, the rule's name in syntax error messages, and `#[when(...)]`"
+            "the attributes are `#[name = \"...\"]`, the rule's name in syntax error messages, `#[when(...)]` and, on a start rule, `#[check(f)]`"
         };
         self.diags.push(Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]`", a.name.node)).note(note));
     }
@@ -1056,6 +1069,7 @@ impl<'d> Elab<'d> {
                 "prefer" => self.diags.push(
                     Diagnostic::error(a.span, "`#[prefer]` marks an alternative, not a rule").note("write it right after the alternative's `|`"),
                 ),
+                "check" => {}
                 _ => self.unknown_attr(a, false),
             }
         }
@@ -1336,6 +1350,42 @@ impl<'d> Elab<'d> {
         }
         for d in std::mem::take(&mut self.deferred) {
             expr::run_deferred(&self.types, &self.u, self.diags, d);
+        }
+    }
+
+    /// `#[check(f)]`: `f` takes the start rule's value and returns the errors it finds.
+    fn resolve_checks(&mut self) {
+        for (rule, f, sp) in std::mem::take(&mut self.checks) {
+            let r = &self.rules[rule];
+            if !self.starts.contains(&rule) {
+                let d = Diagnostic::error(sp, format!("`#[check]` applies to start rules, and `{}` is not one", r.name))
+                    .note("the check runs on the value of a whole parse");
+                self.diags.push(d);
+                continue;
+            }
+            if r.check.is_some() {
+                self.diags.error(sp, format!("rule `{}` already has a `#[check]`", r.name));
+                continue;
+            }
+            let Some(k) = self.funs.iter().position(|x| x.name == f.node) else {
+                self.diags.error(f.span, format!("unknown function `{}`", f.node));
+                continue;
+            };
+            let fun = &self.funs[k];
+            let want_ret = Ty::list(Ty::Named(self.syntax_error_type));
+            let ok = fun.params.len() == 1 && fun.params[0].1 == r.ty && fun.ret == want_ret;
+            if !ok {
+                let msg = format!(
+                    "`{}` must take the value of `{}` and return its errors: `fn {}(x: {}) -> List<SyntaxError>`",
+                    f.node,
+                    r.name,
+                    f.node,
+                    self.types.show(&r.ty)
+                );
+                self.diags.error(f.span, msg);
+                continue;
+            }
+            self.rules[rule].check = Some(k);
         }
     }
 
