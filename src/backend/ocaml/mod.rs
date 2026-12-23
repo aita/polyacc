@@ -10,7 +10,7 @@
 //! or a tuple right to left, so operands that may fail or report are bound with `let` first, in
 //! source order (`Fx::args`); everything else is left as written.
 
-use super::layout::{self, Cells, ErrorRecord, LexLayout, Nums, ParseLayout};
+use super::layout::{self, Cells, ErrorRecord, LexLayout, Nums, ParseLayout, StateLayout};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
@@ -92,13 +92,13 @@ pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions
     names.int64 = opts.int64;
     let tables = layout::parse_layout(c, g, v);
     let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c));
-    let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_bits: 0 };
+    let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
     for r in e.tables.errors.clone() {
         for s in [&r.desc, &r.ctx, &r.message] {
             e.intern(s);
         }
     }
-    e.err_bits = Nums::of([e.pool.len()]).bits;
+    e.err_strings = e.pool.len();
     e.emit_all();
     OutputFile { path: format!("{}.ml", module_name(&c.name)), contents: e.out }
 }
@@ -408,36 +408,28 @@ fn pack(xs: impl IntoIterator<Item = i64>) -> String {
     out
 }
 
-/// What is added to the numbers of 8 and 16 bits in the tables, to make common bytes printable
-fn bias(bits: u32) -> u64 {
+/// What is added to the numbers up to `max` of a table, to make common bytes printable: the literals
+/// are shorter
+fn offset(bits: u32, max: u64) -> u64 {
     match bits {
-        8 => 0x20,
-        16 => 0x2020,
+        8 if max <= 0xFF - 0x20 => 0x20,
+        16 if max <= 0xFFFF - 0x2020 => 0x2020,
         _ => 0,
     }
 }
 
-/// The same for the codes of cells, whose own bias is 0x8000
-fn code_bias(bits: u32) -> u64 {
-    if bits == 16 { 0xC040 } else { 0 }
+/// The same for the codes of actions or gotos, which can be negative
+fn code_offset(bits: u32, codes: &[i64]) -> i64 {
+    if bits == 16 && codes.iter().all(|x| (-0x4040..=0xFFFF - 0x4040).contains(x)) { 0x4040 } else { 1 << (bits - 1) }
 }
 
-/// The expression that reads number `i` of `s`
-fn read(bits: u32, bias: u64, i: &str) -> String {
-    match bits {
-        32 => format!("ty_u32 s {}", i),
-        _ => format!("ty_u{} {:#x} s {}", bits, bias, i),
-    }
+/// The expression that reads number `i` of `s`. `ty_at*` does not check `i`.
+fn read(bits: u32, checked: bool, i: &str, offset: i64) -> String {
+    format!("ty_{}{} s {} - {:#x}", if checked { "get" } else { "at" }, bits, i, offset)
 }
 
-fn nums_literal(n: &Nums) -> String {
-    bytes_literal(&Nums { bits: n.bits, values: n.values.iter().map(|x| x + bias(n.bits)).collect() }.bytes())
-}
-
-fn cells_literal(c: &Cells) -> String {
-    let mask = (1u64 << c.bits) - 1;
-    let fields = c.cells.iter().flat_map(|x| [(x & mask) + bias(c.bits), (x >> c.bits) + code_bias(c.bits)]);
-    bytes_literal(&Nums { bits: c.bits, values: fields.collect() }.bytes())
+fn nums_literal(n: &Nums, offset: u64) -> String {
+    bytes_literal(&Nums { bits: n.bits, values: n.values.iter().map(|x| x + offset).collect() }.bytes())
 }
 
 /// Bytes as a string literal, broken into lines of about 100 characters
@@ -476,8 +468,46 @@ struct Emitter<'a> {
     pool_ix: HashMap<String, usize>,
     tables: ParseLayout,
     lex: Option<LexLayout>,
-    /// The width of indexes of `errors`' strings in the pool
-    err_bits: u32,
+    /// The strings of `errors` are among the first ones of the pool, this many. (It grows afterwards.)
+    err_strings: usize,
+}
+
+/// The cells of the action or the goto table: the codes have the most frequent reduction of the state as
+/// the production after the last
+struct CellTable {
+    name: &'static str,
+    bits: u32,
+    columns: Vec<u64>,
+    column_offset: u64,
+    codes: Vec<i64>,
+    code_offset: i64,
+}
+
+impl CellTable {
+    fn new(name: &'static str, c: &Cells, width: usize, default: i64) -> CellTable {
+        let mask = (1u64 << c.bits) - 1;
+        let codes = c.codes(default);
+        CellTable {
+            name,
+            bits: c.bits,
+            columns: c.cells.iter().map(|x| x & mask).collect(),
+            column_offset: offset(c.bits, width as u64),
+            code_offset: code_offset(c.bits, &codes),
+            codes,
+        }
+    }
+
+    /// (The column of a free cell, all bits set, wraps around; it is read as -1.)
+    fn literal(&self) -> String {
+        let fields = self.columns.iter().zip(&self.codes).flat_map(|(c, x)| [c + self.column_offset, (x + self.code_offset) as u64]);
+        bytes_literal(&Nums { bits: self.bits, values: fields.collect() }.bytes())
+    }
+
+    fn readers(&self) -> String {
+        let col = read(self.bits, false, "(2 * i)", self.column_offset as i64);
+        let code = read(self.bits, false, "((2 * i) + 1)", self.code_offset);
+        format!("let ty_{0}_col (s : string) (i : int) : int = {1}\nlet ty_{0}_code (s : string) (i : int) : int = {2}\n", self.name, col, code)
+    }
 }
 
 impl<'a> Emitter<'a> {
@@ -802,13 +832,14 @@ impl<'a> Emitter<'a> {
         self.line("");
         let l = &self.tables;
         let err_strings = |field: fn(&ErrorRecord) -> &str| {
-            nums_literal(&Nums { bits: self.err_bits, values: l.errors.iter().map(|e| self.pool_ix[field(e)] as u64).collect() })
+            nums_literal(&Nums { bits: self.err_bits(), values: l.errors.iter().map(|e| self.pool_ix[field(e)] as u64).collect() }, self.offset("TyErrString"))
         };
+        let [act, goto] = self.cells();
         let shared = [
-            ("act_cells", cells_literal(&l.act)),
-            ("goto_cells", cells_literal(&l.goto)),
-            ("kernel_off", nums_literal(&l.kernel_off)),
-            ("kernel_items", nums_literal(&l.kernel_items)),
+            ("act_cells", act.literal()),
+            ("goto_cells", goto.literal()),
+            ("kernel_off", nums_literal(&l.kernel_off, self.offset("TyKernelOff"))),
+            ("kernel_items", nums_literal(&l.kernel_items, self.offset("TyKernelItem"))),
             ("err_desc", err_strings(|e| &e.desc)),
             ("err_ctx", err_strings(|e| &e.ctx)),
             ("err_message", err_strings(|e| &e.message)),
@@ -816,11 +847,12 @@ impl<'a> Emitter<'a> {
             ("err_bracket", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.bracket)))),
         ];
         // The tables of each configuration
+        let fields = [("act_base", "TyActBase"), ("act_default", "TyActDefault"), ("goto_base", "TyGotoBase"), ("state_kernel", "TyStateKernel"), ("state_error", "TyStateError")];
         let mut configs = String::new();
         for (i, (s, (_, t))) in l.configs.iter().zip(&self.v.tables).enumerate() {
             let _ = writeln!(configs, "let ty_tables_{} : ty_tables = {{", i);
-            for (name, x) in [("act_base", &s.act_base), ("act_default", &s.act_default), ("goto_base", &s.goto_base), ("state_kernel", &s.kernel), ("state_error", &s.error)] {
-                let _ = writeln!(configs, "  {} = {};", name, nums_literal(x));
+            for ((name, ty), x) in fields.iter().zip([&s.act_base, &s.act_default, &s.goto_base, &s.kernel, &s.error]) {
+                let _ = writeln!(configs, "  {} = {};", name, nums_literal(x, self.offset(ty)));
             }
             let mut extra = Vec::new();
             for ((s, k), codes) in crate::backend::glr_extra(self.c, t) {
@@ -851,22 +883,57 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The width of the indexes of `errors`' strings in the pool
+    fn err_bits(&self) -> u32 {
+        Nums::of([self.err_strings]).bits
+    }
+
+    fn cells(&self) -> [CellTable; 2] {
+        let g = self.g;
+        [CellTable::new("act", &self.tables.act, g.terminals.len(), self.default_code()), CellTable::new("goto", &self.tables.goto, g.nonterms.len(), 0)]
+    }
+
+    /// Stands for `act_default` of the state
+    fn default_code(&self) -> i64 {
+        -(self.g.prods.len() as i64) - 2
+    }
+
+    /// The offset of the numbers of a table in the literals, by the name of its element type
+    fn offset(&self, name: &str) -> u64 {
+        let l = &self.tables;
+        let configs = |f: fn(&StateLayout) -> &Nums| l.configs.iter().map(f).collect::<Vec<_>>();
+        let lex = |f: fn(&LexLayout) -> &Nums| self.lex.iter().map(f).collect::<Vec<_>>();
+        let tables = match name {
+            "TyActBase" => configs(|s| &s.act_base),
+            "TyActDefault" => configs(|s| &s.act_default),
+            "TyGotoBase" => configs(|s| &s.goto_base),
+            "TyStateKernel" => configs(|s| &s.kernel),
+            "TyStateError" => configs(|s| &s.error),
+            "TyKernelOff" => vec![&l.kernel_off],
+            "TyKernelItem" => vec![&l.kernel_items],
+            "TyLexClass" => lex(|l| &l.class),
+            "TyLexTrans" => lex(|l| &l.trans),
+            "TyLexAccept" => lex(|l| &l.accept),
+            "TyErrString" => return offset(self.err_bits(), self.err_strings as u64),
+            _ => panic!("no such table: {}", name),
+        };
+        let max = tables.iter().flat_map(|t| &t.values).max().copied().unwrap_or(0);
+        offset(tables.first().map_or(8, |t| t.bits), max)
+    }
+
     /// The functions that read the tables in place, in the widths of this spec: `ty_act_base s i`, ...
     fn number_functions(&self) -> String {
         let mut o = String::from("\n(* The tables, each in the narrowest type that holds it *)\n");
-        let types = layout::number_types(&self.tables, self.lex.as_ref()).into_iter().chain([("TyErrString", self.err_bits)]);
+        let types = layout::number_types(&self.tables, self.lex.as_ref()).into_iter().chain([("TyErrString", self.err_bits())]);
         for (name, bits) in types.filter(|(name, _)| !name.ends_with("Cell")) {
-            let mut get = read(bits, bias(bits), "i");
-            if ["TyLexClass", "TyLexTrans"].contains(&name) {
-                get = get.replace("ty_u8 ", "ty_u8_unsafe ").replace("ty_u16 ", "ty_u16_unsafe ");
-            }
-            let _ = writeln!(o, "let {} (s : string) (i : int) : int = {}", super::snake_case(name), get);
+            // States and what the tables hold are valid indexes
+            let checked = !["TyActBase", "TyActDefault", "TyGotoBase", "TyLexClass", "TyLexTrans", "TyLexAccept"].contains(&name);
+            let _ = writeln!(o, "let {} (s : string) (i : int) : int = {}", super::snake_case(name), read(bits, checked, "i", self.offset(name) as i64));
         }
-        for (name, cells) in [("act", &self.tables.act), ("goto", &self.tables.goto)] {
-            let _ = writeln!(o, "let ty_{}_col (s : string) (i : int) : int = {}", name, read(cells.bits, bias(cells.bits), "(2 * i)"));
-            let _ = writeln!(o, "let ty_{}_code (s : string) (i : int) : int = {}", name, read(cells.bits, code_bias(cells.bits), "((2 * i) + 1)"));
-            let _ = writeln!(o, "let ty_{}_bias = {}", name, 1u64 << (cells.bits - 1));
+        for cells in self.cells() {
+            o.push_str(&cells.readers());
         }
+        let _ = writeln!(o, "let ty_act_default_code = {}", self.default_code());
         o
     }
 
@@ -906,8 +973,8 @@ impl<'a> Emitter<'a> {
         self.convert_fn();
         let l = self.lex.as_ref().unwrap();
         let mut o = String::new();
-        for (name, x) in [("class", &l.class), ("trans", &l.trans), ("accept", &l.accept)] {
-            let _ = writeln!(o, "let ty_shared_lex_{} = {}", name, nums_literal(x));
+        for (name, ty, x) in [("class", "TyLexClass", &l.class), ("trans", "TyLexTrans", &l.trans), ("accept", "TyLexAccept", &l.accept)] {
+            let _ = writeln!(o, "let ty_shared_lex_{} = {}", name, nums_literal(x, self.offset(ty)));
         }
         let start = |s: &usize| {
             format!("{{ byte_class = ty_shared_lex_class; num_classes = {}; trans = ty_shared_lex_trans; accept = ty_shared_lex_accept; start_state = {} }}", l.num_classes, s)

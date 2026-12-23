@@ -1024,6 +1024,23 @@ Generated code, gcc 13 / rustc 1.97 / Go 1.24, `-O2` / `-O`; CPU time, best of t
 
 What is left is the actions and types, not the tables. Parsing and tokenizing speed is the same within the noise in all four languages (under cachegrind the benchmark programs in C, C++ and Rust execute the same number of instructions within 1 %, with 12 to 22 % fewer L1 misses); a Go program no longer builds the tables' maps at start (18 ms → 1 ms).
 
+Java, TypeScript, OCaml and Python had compressed tables per configuration before. CPU time, best of 2 (compiling) and 15 runs (first parse) on a shared machine, OpenJDK, Node, OCaml 4.14 and Python 3.13. The output is the `.class` files, the `.js` file, the `.o` file, the `.pyc` file and the extension; the first parse is of a small file (`examples/c.input`, `examples/cpp17.input`) and includes starting the process:
+
+| | Source, KB | Output, KB | Compile time, s | First parse, ms |
+|---|---|---|---|---|
+| C grammar, Java | 1696 → 1263 | 1779 → 1172 | 8.9 → 8.7 | 158 → 150 |
+| C grammar, TypeScript | 1764 → 959 | 1614 → 808 | 3.8 → 3.9 | 128 → 78 |
+| C grammar, OCaml | 6778 → 1955 | 6439 → 2373 | 1.8 → 1.6 | 4.2 → 1.9 |
+| C grammar, Python | 1325 → 917 | 1306 → 949 | 0.2 → 0.2 | 217 → 195 |
+| C grammar, Python with `--cython` | 1325 → 917 | 3358 → 3354 | 60 → 64 | 172 → 180 |
+| C++17 grammar, Java | 657 → 681 | 734 → 687 | 6.9 → 6.9 | 257 → 228 |
+| C++17 grammar, TypeScript | 655 → 569 | 530 → 444 | 3.1 → 3.4 | 178 → 142 |
+| C++17 grammar, OCaml | 1129 → 849 | 1881 → 1513 | 1.3 → 1.2 | 11.9 → 8.0 |
+| C++17 grammar, Python | 552 → 527 | 557 → 535 | 0.1 → 0.1 | 171 → 168 |
+| C++17 grammar, Python with `--cython` | 552 → 527 | 959 → 955 | 19 → 18 | 158 → 152 |
+
+Differences below about 10 % in the times are noise; counted in instructions, a first parse with `--cython` takes 5 % fewer. `calc` stays within 7 % in size. Parsing speed is the same within the noise in Java and TypeScript, and in Python, which executes 2 to 3 % fewer instructions on `bench/bench.py`'s C. OCaml executes 2 to 6 % more on these inputs: about a third of that is the lookup in strings, the rest the garbage collector, whose major cycles come more often because the tables no longer count as heap (with a minor heap of 8 M words, C parses as fast as before).
+
 Python with and without the extension built by Cython (§6.3), on Python 3.13; milliseconds, best of two runs of 7 (CPU time, on a shared machine), parsing includes tokenizing (`tokenize` also builds the `Token`s, which the parser does without). calc: 206 KiB, 96k tokens; C: `bench/bench.py`'s generated C, 134 KiB, 58k tokens, `parse_translation_unit` with `std=C11`:
 
 | | calc tokenize | calc parse | C tokenize | C parse |
@@ -1177,7 +1194,7 @@ polyacc run spec.polyacc input --trace
 - **Actions** are OCaml expressions: `if`, `match` (OCaml's own pattern matching, guards as `when`), `let`, record and constructor expressions, all annotated with their types so that labels shared by several record types resolve. Errors (`fail`, `parse_int`, externs) raise an internal exception caught by the runtime, which turns it into a syntax error at the rule. **Evaluation order**: OCaml evaluates the operands of an application, constructor or tuple right to left, while Pact evaluates them left to right; operands that may fail or report (`Fx::args` in `src/backend/ocaml/mod.rs`) are therefore bound with `let` in source order when more than one of them could, and pure operands stay where they are.
 - **Built-ins and operators** are generated in `Fx::call` (one `match` arm per `Builtin`) and `Fx::expr` (`TExprKind::Binary` / `Unary`); an operator that can fail must also be listed in `effectful` so that its operands keep their evaluation order.
 - **Semantic values on the stack** are `Obj.t`, as in Menhir's table back end: the generated actions read them at their known types, and the API is typed (`t checkpoint` is a phantom type for the value of `Accepted`); `element.value` in the inspection API is untyped.
-- **Tables** use the layout of §6.7, as string literals that the parser reads in place (`String.get_uint16_le` and the like), so there is nothing to decode when a program starts and nothing for the garbage collector to scan. The C grammar (10 configurations, 9020 states) gives a 2.1 MB module that `ocamlopt` compiles in about 1.5 s.
+- **Tables** use the layout of §6.7, as string literals that the parser reads in place (`String.get_uint16_le` and the like), so there is nothing to decode when a program starts and nothing for the garbage collector to scan. The C grammar (10 configurations, 9020 states) gives a 2.0 MB module that `ocamlopt` compiles in about 1.5 s.
 - The runtime lives in `src/backend/ocaml/runtime.ml` and is embedded verbatim in two parts: the part before `(*@@ENGINE@@*)` (positions, locations, errors, reports, built-ins, S-expressions) goes before the spec's types, which use it; the lexer, the LR and GLR parsers, recovery, repairs and the checkpoint API go after the `externs` type, which they take. Internal names start with `ty_` / `Ty_`.
 
 Example:
