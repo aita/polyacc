@@ -83,16 +83,19 @@ type tyReporter struct {
 	out     []Report
 }
 
-func (r *tyReporter) report(level Level, d any, message string, loc Loc) struct{} {
+// level: the level of a report of d at level, overridden by the levels (LevelNone: dropped)
+func (r *tyReporter) level(level Level, d any) Level {
 	if d != nil && r.levelOf != nil {
 		if l := r.levelOf(d); l != LevelDefault {
-			level = l
+			return l
 		}
 	}
-	if level != LevelNone {
-		r.out = append(r.out, Report{level, d, message, loc})
-	}
-	return struct{}{}
+	return level
+}
+
+// add records a report at the level that level() gave (the message is built only then)
+func (r *tyReporter) add(level Level, d any, message string, loc Loc) {
+	r.out = append(r.out, Report{level, d, message, loc})
 }
 
 // tyRunCheck runs a check function with a collector of reports; an error raised in it (`fail`)

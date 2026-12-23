@@ -1319,6 +1319,28 @@ impl<'a> FnGen<'a> {
                     format!("tyPtr[{}]({})", self.n.go(&x.ty), v)
                 }
             }
+            TExprKind::Call(Callee::Report(l), args) => {
+                // The message and the location are evaluated only if the report is kept. An option
+                // of a diagnostic is the interface value itself (nil: none)
+                let d = if self.c.diagnostic_type.is_some() {
+                    let v = self.expr(&args[0], cx);
+                    self.declare("d", &args[0].ty, &v)
+                } else {
+                    "nil".to_string()
+                };
+                let lv = self.fresh("l");
+                self.emit(format!("{} := r_.level(Level{}, {})", lv, camel_case(l.name()), d));
+                self.emit(format!("if {} != LevelNone {{", lv));
+                let (body, _) = self.block(|s| {
+                    let m = s.expr(&args[1], cx);
+                    let at = s.expr(&args[2], cx);
+                    s.emit(format!("r_.add({}, {}, {}, {})", lv, d, m, at));
+                    String::new()
+                });
+                self.lines.extend(body);
+                self.emit("}");
+                "struct{}{}".into()
+            }
             TExprKind::Call(callee, args) => {
                 let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
                 let call = match callee {
@@ -1357,12 +1379,7 @@ impl<'a> FnGen<'a> {
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
                     Callee::Builtin(Builtin::At) => format!("({}).tyAt({})", a[1], a[0]),
-                    Callee::Report(l) => {
-                        let lv = format!("Level{}", camel_case(l.name()));
-                        // An option of a diagnostic is the interface value itself (nil: none)
-                        let d = if c.diagnostic_type.is_some() { a[0].clone() } else { "nil".into() };
-                        format!("r_.report({}, {}, {}, {})", lv, d, a[1], a[2])
-                    }
+                    Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist calls into statements so they are evaluated left to right in every language
                 self.declare("c", &e.ty, &call)

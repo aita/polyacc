@@ -1982,6 +1982,30 @@ impl<'a> FnGen<'a> {
                     format!("(({}){{true, {}}})", self.ct(&e.ty), v)
                 }
             }
+            TExprKind::Call(Callee::Report(l), args) => {
+                // The message and the location are evaluated only if the report is kept. An option
+                // of a diagnostic is a pointer (NULL: none)
+                let d = if self.c.diagnostic_type.is_some() {
+                    let v = self.expr(&args[0], cx);
+                    self.declare("d", &args[0].ty, &v)
+                } else {
+                    "NULL".to_string()
+                };
+                let lv = format!("{}LEVEL_{}", n.upper, l.name().to_ascii_uppercase());
+                let lvar = self.fresh("l");
+                self.emit(format!("{}Level {} = ty_report_level(cx, {}, {});", n.camel, lvar, lv, d));
+                let lv = lvar;
+                self.emit(format!("if ({} != {}LEVEL_NONE) {{", lv, n.upper));
+                let (body, _) = self.block(|s| {
+                    let m = s.expr(&args[1], cx);
+                    let at = s.expr(&args[2], cx);
+                    s.emit(format!("ty_report_add(cx, {}, {}, {}, {});", lv, d, m, at));
+                    String::new()
+                });
+                self.lines.extend(body);
+                self.emit("}");
+                "(char)0".into()
+            }
             TExprKind::Call(callee, args) => {
                 let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
                 // Calls are hoisted into statements so they are evaluated left to right in every language
@@ -2025,12 +2049,7 @@ impl<'a> FnGen<'a> {
                         self.emit(format!("{}->loc = {};", v, a[0]));
                         v
                     }
-                    Callee::Report(l) => {
-                        let lv = format!("{}LEVEL_{}", n.upper, l.name().to_ascii_uppercase());
-                        // An option of a diagnostic is a pointer (NULL: none)
-                        let d = if c.diagnostic_type.is_some() { a[0].clone() } else { "NULL".into() };
-                        self.declare("c", &e.ty, &format!("ty_report(cx, {}, {}, {}, {})", lv, d, a[1], a[2]))
-                    }
+                    Callee::Report(_) => unreachable!("reports are generated above"),
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);
                         let args: String = a.iter().map(|x| format!(", {}", x)).collect();

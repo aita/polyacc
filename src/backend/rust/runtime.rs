@@ -115,12 +115,14 @@ impl<'a, D> TyReporter<'a, D> {
         TyReporter { level_of, out: std::cell::RefCell::new(vec![]) }
     }
 
-    /// Record a report at `level`, unless the levels override it; `None` drops it.
-    fn report(&self, level: Level, diagnostic: Option<D>, message: String, loc: Loc) {
-        let level = diagnostic.as_ref().and_then(|d| (self.level_of)(d)).unwrap_or(level);
-        if level != Level::None {
-            self.out.borrow_mut().push(Report { level, diagnostic, message, loc });
-        }
+    /// The level of a report of `diagnostic` at `level`: the override, if any (`None`: dropped).
+    fn level(&self, level: Level, diagnostic: Option<&D>) -> Level {
+        diagnostic.and_then(|d| (self.level_of)(d)).unwrap_or(level)
+    }
+
+    /// Record a report at the level `level()` gave (the message is built only then).
+    fn add(&self, level: Level, diagnostic: Option<D>, message: String, loc: Loc) {
+        self.out.borrow_mut().push(Report { level, diagnostic, message, loc });
     }
 
     /// The reports, in the order they were made; an error raised in the check function (`r`)

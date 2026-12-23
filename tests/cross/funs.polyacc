@@ -116,12 +116,15 @@ fn classify(xs: List<Item>) -> string =
 // `#[check]`: after the parse, in a mirrored tree, a leaf 13 is an error at the leaf, a leaf 7 a
 // warning, a leaf 0 is reported at level none (dropped, unless the levels say otherwise), a leaf 5
 // is a warning without a diagnostic, and a leaf 99 raises an error. A tree at an odd position is
-// reported without a diagnostic or `loc:` (at the location the check runs at, the start).
+// reported without a diagnostic or `loc:` (at the location the check runs at, the start). The
+// message and location of a dropped report are not evaluated: `none("...", loc: boom(t))` never fails.
+fn boom(t: Tree) -> loc = fail("the location of a dropped report was evaluated")
+
 fn unlucky(t: Tree) -> () =
   match t with
   | Leaf(13) -> error(Unlucky(13), "unlucky leaf", loc: loc_of(t))
   | Leaf(7) -> warning(Lucky { leaf: 7 }, "lucky leaf " ++ int_to_string(7), loc: loc_of(t))
-  | Leaf(0) -> none(at(loc_of(t), Zero), "zero leaf", loc: loc_of(t))
+  | Leaf(0) -> none(at(loc_of(t), Zero), "zero leaf", loc: loc_of(t)); none("dropped", loc: boom(t))
   | Leaf(5) -> warning("five", loc: loc_of(t))
   | Leaf(99) -> fail("leaf 99")
   | Leaf(_) -> ()
