@@ -1,0 +1,45 @@
+grammar Calc
+
+type Stmt =
+  | Let(string, Expr)
+  | Print(Expr)
+
+type Op = Add | Sub | Mul | Div
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Neg(Expr)
+  | Bin { op: Op, lhs: Expr, rhs: Expr }
+
+token NUM(int)     = /[0-9]+/
+token NAME(string) = /[a-z][a-z0-9_]*/
+token "let" "print" "=" ";"
+token "+" "-" "*" "/" "(" ")"
+skip /[ \t\r\n]+/
+skip /#[^\n]*/
+
+precedence =
+  | left "+" "-"
+  | left "*" "/"
+  | right UMINUS
+
+start program
+
+#[name = "a statement"]
+rule program = | ss=stmt* { ss }
+
+rule stmt =
+  | "let" x=NAME "=" e=expr ";" { Let(x, e) }
+  | "print" e=expr ";"          { Print(e) }
+
+#[name = "an expression"]
+rule expr =
+  | n=NUM                      { Num(n) }
+  | x=NAME                     { Var(x) }
+  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
+  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
+  | "(" e=expr ")"             { e }
+
+#[inline]
+rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }

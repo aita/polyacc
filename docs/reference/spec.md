@@ -1,0 +1,604 @@
+# Declarations
+
+A spec is a file that describes a language: its tokens, its grammar, and the tree that parsing
+gives. This page is about the declarations a spec is made of. [Rules](rules.md) and [the action
+language](pact.md) have pages of their own.
+
+```pact file=list.polyacc
+// Lists of numbers and names, like [1, two, [3]]
+grammar Lists
+
+type Item =
+  | Num(int)
+  | Name(string)
+  | Sub(List<Item>)
+
+token NUM(int)     = /[0-9]+/
+token NAME(string) = /[a-z]+/
+token "[" "]" ","
+skip /[ \n]+/
+
+start items
+
+rule items = | "[" xs=separated_list(",", item) "]" { xs }
+
+rule item =
+  | n=NUM    { Num(n) }
+  | x=NAME   { Name(x) }
+  | xs=items { Sub(xs) }
+
+test items "[1, two]" = [Num(1), Name("two")]
+```
+
+```console
+$ polyacc run list.polyacc -e '[1, two, [3]]'
+[(Num 1) (Name "two") (Sub [(Num 3)])]
+$ polyacc test list.polyacc
+list.polyacc:23:1: test items "[1, two]" ... ok
+1 passed; 0 failed
+```
+
+- [Overview](#overview)
+- [Lexical structure](#lexical-structure)
+- [`grammar`](#grammar)
+- [`import`](#import)
+- [`type`](#type)
+- [`token` and `skip`](#token-and-skip)
+- [Regular expressions](#regular-expressions)
+- [`start`](#start)
+- [`extern`](#extern)
+- [`feature`](#feature)
+- [`test`](#test)
+- [Attributes](#attributes)
+
+## Overview
+
+| Declaration | Example | Declares |
+|---|---|---|
+| `grammar` | `grammar Calc` | The name of the parser. Comes first, exactly once |
+| `import` | `import "tokens.polyacc"` | [The declarations of another file](#import) |
+| `type` | `type Expr = Num(int) \| Neg(Expr)` | [A type](#type) of the tree |
+| `token` | `token NUM(int) = /[0-9]+/` | [A token](#token-and-skip) |
+| `skip` | `skip /[ \n]+/` | [Text between tokens](#token-and-skip) |
+| `precedence` | `precedence = \| left "+" \| left "*"` | [Precedences](rules.md#precedence) of operators |
+| `start` | `start program` | [Where parsing starts](#start) |
+| `rule` | `rule sum = \| a=NUM "+" b=NUM { a + b }` | [A rule](rules.md) of the grammar |
+| `extern` | `extern unquote(string) -> string` | [A function in the target language](#extern) |
+| `fn` | `fn double(n: int) -> int = 2 * n` | [A function](pact.md#functions) |
+| `diagnostic` | `diagnostic(E001) UnknownName(string)` | [A kind of report](pact.md#checks) of a check |
+| `effect`, `handler` | | [Effects](effects.md) |
+| `feature` | `feature gnu` | [A choice between dialects](#feature) |
+| `test` | `test program "1 + 2" = 3` | [A test](#test) |
+
+Except for `grammar`, declarations can come in any order, and may use what is declared after them.
+The order matters in two places: of tokens that match the same text, [the first one
+wins](#which-token-wins), and the first `start` rule is the default of `polyacc run`.
+
+## Lexical structure
+
+- Comments are `// ...`, up to the end of the line, and `/* ... */`, which nest.
+- Line breaks and indentation mean nothing. [`polyacc fmt`](cli.md#polyacc-fmt) lays a spec out.
+- Names consist of ASCII letters, digits and `_`. Names of grammars, types, constructors and tokens
+  start with a capital letter. Names of rules, fields, functions, variables, features, effect
+  operations and handler states start with a small letter or `_`.
+- These words cannot be names:
+  `grammar type token skip start rule extern feature let in if then else match with error true false`.
+  Others, such as `fn`, `import`, `test`, `precedence` and `effect`, are special only at the start
+  of a declaration.
+- Strings are written in double quotes, with the escapes `\n \t \r \0 \" \\`. They may contain any
+  Unicode character, but no line break.
+- Integers are decimal, up to 9223372036854775807. Floats have digits on both sides of the point,
+  `1.5`, and no exponent.
+
+## `grammar`
+
+```pact
+grammar Calc
+
+token "x"
+
+start x
+
+rule x = | "x" { () }
+```
+
+The name is the name of the generated module, in the way of each target: `calc.py`, `calc.go` in
+package `calc`, `Calc.java` and so on, whatever the spec's file is called. The attributes
+[`#[glr]`](rules.md#glr-parsers), [`#[expect(N)]`](rules.md#conflicts) and
+[`#[repair]`](rules.md#repair) go before `grammar`.
+
+## `import`
+
+`import "file"` stands for the declarations of another file. This is `names.polyacc`,
+
+```pact file=names.polyacc part
+token NAME(string) = /[a-z]+/
+token "," ";"
+skip /[ \n]+/
+
+rule names = | xs=separated_nonempty_list(",", NAME) { xs }
+```
+
+and this is a spec that uses it:
+
+```pact file=uses.polyacc
+grammar Uses
+
+import "names.polyacc"
+
+start uses
+
+rule uses = | xs=(ns=names ";" { ns })* { xs }
+```
+
+```console
+$ polyacc run uses.polyacc -e 'a, b; c;'
+[["a" "b"] ["c"]]
+```
+
+- It is as if the declarations of the file were there. The names of all files have to be different.
+- A file that is only imported needs no `grammar`. If it has one, that line, its `start` rules and
+  its tests are left out, so you can import a complete spec too.
+- The path is relative to the file with the `import`. The file has to be in the directory of the
+  main spec or below. To allow another directory, use [`--import-root`](cli.md#imports).
+- A file is read once, even if several files import it.
+- polyacc does not warn of unused declarations in imported files.
+
+## `type`
+
+<!-- context
+grammar T
+token "x"
+start s
+rule s = | "x" { () }
+type Expr = Num(int)
+-->
+```pact
+type Color = Red | Green | Blue                    // an enumeration
+
+type Shape =                                       // a variant type
+  | Point
+  | Circle(int)                                    // positional fields
+  | Rect { width: int, height: int }               // named fields
+  | Group(List<Shape>)
+
+type Def = { name: string, body: Expr, loc: loc }  // a record type
+```
+
+A **variant type** is a choice of *constructors*. A value of it is made by one of them, with its
+fields, by position or by name. A variant type all of whose constructors have no fields is an
+**enumeration**.
+
+A **record type** has one constructor, which has the name of the type: a `Def` is made by
+`Def { name: "f", body: b, loc: $loc }`. Its fields can be read as `d.name`. (The fields of a
+variant's constructor can only be read by [`match`](pact.md#match-and-patterns), since the value may
+be made by another one.)
+
+- Every value of a variant type remembers its [location](rules.md#locations). Values of enumerations
+  and records do not. Give a record a field of type `loc` for it.
+- Types may refer to each other, in any order.
+- The name of a constructor belongs to one type only. A record type and a constructor cannot have
+  the same name either, but a type and a constructor of another type can.
+- Types have no parameters of their own, and there are no abbreviations of types.
+
+These types are built in:
+
+| Type | Values |
+|---|---|
+| `int` | Integers of 64 bits |
+| `float` | Floating-point numbers of 64 bits |
+| `bool` | `true`, `false` |
+| `string` | Unicode text |
+| `loc` | A [location](rules.md#locations): a range of the input |
+| `()` | Only `()`, for "nothing" |
+| `(A, B)`, `(A, B, C)`, ... | Tuples |
+| `List<T>` | Lists |
+| `Option<T>` | `None` or `Some(x)` |
+| `Map<K, V>` | [Maps](pact.md#maps). `K` is `int`, `string`, `bool` or an enumeration |
+| `SyntaxError` | The value of [`error`](rules.md#recovery): a record `{ loc: loc, message: string, expected: List<string>, found: string }` |
+| `Diagnostic` | In a spec with [diagnostics](pact.md#checks), the variant type of all of them |
+
+The pages of the targets say what each becomes in [C](c.md#types), [C++](cpp.md#types),
+[Go](go.md#types), [Java](java.md#types), [OCaml](ocaml.md#types), [Python](python.md#types),
+[Rust](rust.md#types) and [TypeScript](typescript.md#types).
+
+## `token` and `skip`
+
+```pact file=tokens.polyacc
+grammar Tokens
+
+token NUM(int)     = /[0-9]+/              // a pattern, and a value made from the text
+token RATIO(float) = /[0-9]+\.[0-9]+/
+token NAME(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
+token HEX(int)     = /0x[0-9a-f]+/ => hex  // the value is made by the function `hex`
+token ELLIPSIS     = /\.\.+/               // no value
+token "let" "=" ";"                        // literals
+token ARROW "->"                           // a literal with a name
+token LBRACKET "[" = /\[|<:/               // a literal with a pattern
+token "]"
+
+skip /[ \t\n]+/
+skip /#[^\n]*/
+
+extern hex(string) -> int
+
+start text
+
+rule text = | word* { () }
+
+rule word =
+  | NUM   { () } | RATIO { () } | NAME { () } | HEX  { () } | ELLIPSIS { () }
+  | "let" { () } | "="   { () } | ";"  { () } | "->" { () } | "["      { () } | "]" { () }
+```
+
+```console
+$ polyacc run tokens.polyacc --tokens --table -e 'let letter = <: 1.5 -> ... ]'
+1:1-1:4	"let"	"let"
+1:5-1:11	NAME	"letter"
+1:12-1:13	"="	"="
+1:14-1:16	"["	"<:"
+1:17-1:20	RATIO	"1.5"
+1:21-1:23	"->"	"->"
+1:24-1:27	ELLIPSIS	"..."
+1:28-1:29	"]"	"]"
+1:29-1:29	end of input	""
+```
+
+- `token NAME(T) = /pattern/` declares a token by a [regular expression](#regular-expressions).
+  `(T)` is the type of its value, which is made from the text. Without `(T)` it has no value.
+- `token "text"` declares a token that is always spelled the same. One `token` can declare several
+  of these.
+- A literal can have a name too: `token ARROW "->"`. Rules may use the one or the other. Error
+  messages show the literal, and the generated code has a constant with the name (`TokenKind.ARROW`
+  in Python). Literals without a name get one made from their characters (`MINUS_GT`).
+- A literal can have a pattern: `token LBRACKET "[" = /\[|<:/` is written `"["` in rules and
+  messages, and matches `[` and `<:`.
+- `token NAME(T)` without a pattern declares a token that the generated lexer never makes. It is for
+  parsers that get their tokens [from another lexer](api.md#your-own-lexer).
+- `skip /pattern/` declares text that is thrown away, such as white space and comments.
+
+### Values of tokens
+
+`token X(string)` has the matched text as its value, `token X(int)` the text read by `parse_int`,
+and `token X(float)` by `parse_float`. A number that does not fit is a syntax error at the token:
+
+```console exit=1
+$ polyacc run tokens.polyacc -e '99999999999999999999'
+<-e>:1:1: error: parse_int: integer out of range '99999999999999999999'
+```
+
+For any other type, or another way to read the text, name a function after `=>`. It has to be an
+[`extern`](#extern) or [built-in](pact.md#built-in-functions) function from `string` to the type of
+the value. If it is simpler, give the token its text as the value and convert it in the action.
+
+### Which token wins
+
+At each place, the lexer takes the **longest match** of all the patterns. If several match the same
+text, a **literal** wins over a pattern, and otherwise the one that is **declared first**. So with
+the spec above, `let` is `"let"`, `letter` is a `NAME`, and `1.5` is a `RATIO` and not a `NUM`.
+
+polyacc warns of a token that can never win:
+
+```pact file=shadowed.polyacc warns
+grammar Shadowed
+
+token NAME(string) = /[a-z]+/
+token IF           = /if/
+
+start s
+
+rule s = | IF NAME { () }
+```
+
+```console
+$ polyacc check shadowed.polyacc
+warning: token `IF` can never be produced by the lexer
+  --> shadowed.polyacc:4:7
+  |
+4 | token IF           = /if/
+  |       ^^^^^^^^^^^^^^^^^^^
+  --> shadowed.polyacc:3:7
+  |
+3 | token NAME(string) = /[a-z]+/
+  |       ^^^^^^^^^^^^^^^^^^^^^^^ every input it matches is taken by token `NAME`, which has higher priority
+   = note: for the same match length, literal tokens win, then the token declared first
+
+shadowed.polyacc: ok (1 warning(s))
+```
+
+(As a literal, `token IF "if"`, it would win.)
+
+Text that no pattern matches is an error. The lexer skips one character and goes on.
+
+## Regular expressions
+
+Regular expressions are written between slashes: `/[0-9]+/`.
+
+| Syntax | Matches |
+|---|---|
+| `a`, `é`, `日` | The character itself, except for the special ones: `\ / . [ ] ( ) { } \| * + ? ^ $` |
+| `\n` `\t` `\r` `\0` | Line feed, tab, carriage return, NUL |
+| `\/`, `\.`, `\\`, ... | A special character |
+| `\u{3B1}` | The character with this code point |
+| `\xHH` | The character with this code point up to `\x7F`, above that the **byte** with this value (see below) |
+| `.` | Any character but a line feed |
+| `[abc]`, `[a-z]` | One of these characters |
+| `[^abc]` | Any other character |
+| `\d` `\w` `\s` | `[0-9]`, `[0-9a-zA-Z_]`, white space (space, `\t`, `\n`, `\r`, vertical tab, form feed): ASCII only |
+| `\D` `\W` `\S` | Any other character |
+| `\p{Lu}`, `\P{Lu}` | A character that has, or does not have, this Unicode property |
+| `(r)` | `r` |
+| `r s`, without the space | `r`, then `s` |
+| `r\|s` | `r` or `s` |
+| `r*` `r+` `r?` | Any number of `r`, at least one, at most one |
+| `r{3}` `r{2,}` `r{2,5}` | This many (at most 1000) |
+
+Spaces are matched like other characters. There are no anchors, no lookahead, no lazy repetitions
+and no flags.
+
+The properties are
+
+- the general categories, by their short or long names: `L` or `Letter`, `Nd` or `Decimal_Number`,
+- `XID_Start` and `XID_Continue`, the characters of identifiers:
+  `/[\p{XID_Start}_]\p{XID_Continue}*/` matches the identifiers of Python and Rust,
+- the scripts: `Script=Hiragana` or `sc=Hira`. With `Script_Extensions=Hiragana` or `scx=Hira`,
+  characters that several scripts share, such as `ー`, are there too,
+- `White_Space` and `Any`.
+
+```pact file=unicode.polyacc
+grammar Unicode
+
+token WORD(string)  = /\p{L}+/
+token QUOTE(string) = /«[^«»]*»/
+token STR(string)   = /"[^"\n]*"/
+
+skip / /
+
+start text
+
+rule text = | xs=word* { xs }
+
+rule word = | x=WORD { x } | x=QUOTE { x } | x=STR { x }
+```
+
+```console
+$ polyacc run unicode.polyacc -e 'λόγος «日本» "é"'
+["λόγος" "«日本»" "\"é\""]
+```
+
+**Bytes.** The input is UTF-8, and a token never starts or ends inside a character. `\xHH` above
+`\x7F` is for bytes that are not text, or for a byte order mark, `/\xEF\xBB\xBF/`. A pattern of
+bytes that could end inside a character is an error. If the input is not valid UTF-8, each wrong
+byte counts as the character U+FFFD.
+
+It is an error if a pattern matches the empty text, or if it is so large that the lexer would not
+fit in a reasonable amount of memory.
+
+## `start`
+
+```pact file=starts.polyacc
+grammar Starts
+
+token NUM(int) = /[0-9]+/
+token "+"
+skip / /
+
+start sum
+start number
+
+rule sum = | xs=separated_nonempty_list("+", number) { xs }
+
+rule number = | n=NUM { n }
+```
+
+Parsing starts at a start rule, and has to reach the end of the input. A spec has one or more, which
+get parse functions of their own (`parse_sum`, `parse_number`):
+
+```console
+$ polyacc run starts.polyacc -e '1 + 2'
+[1 2]
+$ polyacc run starts.polyacc --start number -e '1'
+1
+```
+
+`start sum number` declares both at once.
+
+## `extern`
+
+An `extern` is a function that you write in the target language. It is for what Pact cannot do, or
+for a function that you have already:
+
+```pact file=versions.polyacc
+grammar Versions
+
+type Version = { major: int, minor: int }
+
+extern read_version(string) -> Version
+
+token VERSION(Version) = /v[0-9]+\.[0-9]+/ => read_version
+
+start version
+
+rule version = | v=VERSION { v }
+```
+
+The generated parse functions then take an object with the implementations, in the way of the
+target. In Python:
+
+```python file=versions_main.py
+import versions
+
+
+class Externs:
+    def read_version(self, text: str) -> versions.Version:
+        major, minor = text[1:].split(".")
+        if int(major) > 9:
+            raise versions.ActionError("there is no such version")
+        return versions.Version(int(major), int(minor))
+
+
+print(versions.parse_version("v1.12", Externs()))
+print(versions.try_parse_version("v10.0", Externs()).errors[0])
+```
+
+```console
+$ polyacc build versions.polyacc --target python
+wrote ./versions.py (4 states, 2 productions)
+$ python3 versions_main.py
+Version(major=1, minor=12)
+1:1: there is no such version
+```
+
+- An extern reports an error of the input in the way of its target ([the pages of the
+  targets](README.md) say how). The error is located at the token, or at the rule whose action calls
+  it.
+- An extern must not have effects that anyone can see, and must give the same result for the same
+  arguments. The parser may call it more or less often than you expect, or not at all.
+- `polyacc run` cannot call externs. An action that does is an error:
+
+```console exit=1
+$ polyacc run versions.polyacc -e 'v1.2'
+<-e>:1:1: error: extern `read_version` is not available in `polyacc run`
+```
+
+## `feature`
+
+A feature is a choice that the user of the parser makes. A spec with features describes several
+languages at once:
+
+```pact file=dialects.polyacc
+grammar Dialects
+
+feature macros                // on or off
+feature std = | v1 | v2 | v3  // one of these
+
+token NAME(string) = /[a-z]+/
+token ";"
+
+#[when(std >= v2)]
+token "async"
+
+skip / /
+
+start program
+
+rule program = | xs=stmt* { xs }
+
+rule stmt =
+  | x=NAME ";"                                        { x }
+  | #[when(std >= v2)] "async" x=NAME ";"             { "async " ++ x }
+  | #[when(all(macros, std != v1))] a=NAME b=NAME ";" { a ++ " " ++ b }
+```
+
+```console
+$ polyacc run dialects.polyacc -e 'async;'
+["async"]
+$ polyacc run dialects.polyacc -e 'async f;' -F std=v2
+["async f"]
+$ polyacc run dialects.polyacc -e 'define f;' -F std=v3 -F macros
+["define f"]
+```
+
+`feature name` is off by default. `feature name = | a | b | ...` has the first value by default.
+
+`#[when(...)]` goes before a `rule`, a `token` or a `skip`, or after the `|` of an alternative. Its
+condition is one of:
+
+| Condition | True if |
+|---|---|
+| `macros` | the feature is on |
+| `std = v2`, `std != v2` | the feature has this value, or another one |
+| `std < v2`, `<=`, `>`, `>=` | its value comes earlier or later in the declaration |
+| `all(c, d, ...)`, `any(c, d, ...)`, `not(c)` | all of them are, one of them is, it is not |
+
+- Where the condition is false, it is as if the declaration or alternative were not there.
+  Alternatives that use a token or rule that is not there are left out too. In the first command
+  above, `async` is a `NAME`.
+- Every combination of features gets its own parse table (combinations with the same grammar share
+  one), and polyacc checks all of them. A problem that only some have is reported with the
+  combinations. A spec can have up to 64 combinations.
+- The parse functions take the features ([in every target](api.md#features-and-levels)). Actions
+  cannot see them. A spec that needs to know them can put them in the tree, by a rule that has one
+  alternative for each:
+
+<!-- context
+grammar T
+feature std = | v1 | v2
+token "x"
+start s
+rule s = | v=version "x" { v }
+type Version = V1 | V2
+-->
+```pact
+rule version =
+  | #[when(std = v1)] { V1 }
+  | #[when(std = v2)] { V2 }
+```
+
+## `test`
+
+```pact file=tested.polyacc
+grammar Tested
+
+feature minus
+
+type Expr = Num(int) | Add(Expr, Expr) | Sub(Expr, Expr)
+
+token NUM(int) = /[0-9]+/
+token "+" "-"
+skip / /
+
+precedence = | left "+" "-"
+
+start expr
+
+rule expr =
+  | n=NUM                            { Num(n) }
+  | a=expr "+" b=expr                { Add(a, b) }
+  | #[when(minus)] a=expr "-" b=expr { Sub(a, b) }
+
+test expr "1 + 2" = Add(Num(1), Num(2))
+
+test expr "1 +" fails
+
+test expr "1 + +" fails "expected"
+
+#[features(minus)]
+test expr "1 - 2" = Sub(Num(1), Num(2))
+```
+
+```console
+$ polyacc test tested.polyacc
+tested.polyacc:20:1: test expr "1 + 2" ... ok
+tested.polyacc:22:1: test expr "1 +" ... ok
+tested.polyacc:24:1: test expr "1 + +" ... ok
+tested.polyacc:26:1: test expr "1 - 2" ... ok
+4 passed; 0 failed
+```
+
+- `test rule "input" = value` parses the input from this rule, which has to be a start rule, and
+  compares the value. The locations of variants are not compared. Those in fields of records are.
+- `test rule "input" fails` expects an error, and `fails "text"` one whose message contains the
+  text.
+- `#[features(...)]` sets features for the test.
+
+[`polyacc test`](cli.md#polyacc-test) runs them. The generated parsers do not contain them.
+
+## Attributes
+
+An attribute stands before what it is about: on a line before a declaration, or after the `|` of an
+alternative.
+
+| Attribute | On | Meaning |
+|---|---|---|
+| `#[glr]` | `grammar` | Make a [GLR parser](rules.md#glr-parsers) |
+| `#[expect(N)]` | `grammar` | The grammar has N [conflicts](rules.md#conflicts) |
+| `#[repair]` | `grammar` | [Repair](rules.md#repair) syntax errors |
+| `#[name = "an expression"]` | a rule | Its name in [error messages](rules.md#error-messages) |
+| `#[inline]` | a rule | [Put its alternatives](rules.md#inline) where it is used |
+| `#[check(f)]` | a start rule | Run the [check](pact.md#checks) `f` on its value |
+| `#[missing = value]` | a rule or a token | [Repairs](rules.md#repair) may insert it, with this value |
+| `#[when(condition)]` | a rule, a token, a skip, an alternative | [Only with these features](#feature) |
+| `#[prec(X)]` | an alternative | Its [precedence](rules.md#precedence) is that of X |
+| `#[prefer]` | an alternative | In a GLR parser, [the reading to prefer](rules.md#glr-parsers) |
+| `#[features(gnu, std = v2)]` | a test | The features to [test](#test) with |

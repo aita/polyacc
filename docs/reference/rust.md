@@ -1,0 +1,229 @@
+# Rust
+
+`polyacc build notes.polyacc --target rust` writes one module, `notes.rs`. Use it with `mod notes;`.
+It is Rust 2021 and needs no crates.
+
+What the functions do, what an error consists of and what checkpoints are is on the page [The
+generated parsers](api.md). This page is about how it looks in Rust. The
+[tutorial](../tutorial/rust.md) has more programs.
+
+## An example
+
+With the spec [`notes.polyacc`](notes.polyacc):
+
+<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+
+```rust file=main.rs
+mod notes;
+
+use notes::{Arena, PartKind, Priority};
+
+struct Externs;
+
+impl notes::Externs for Externs {
+    fn unquote<'a>(&self, _arena: &'a Arena, text: &'a str) -> Result<&'a str, String> {
+        match &text[1..text.len() - 1] {
+            "" => Err("empty text".to_string()),
+            inner => Ok(inner),
+        }
+    }
+}
+
+const INPUT: &str = r#"note "milk" ! due 12/24 "whole" link "https://example.org" as "shop";
+note "rest" line;"#;
+
+fn main() -> Result<(), notes::SyntaxError> {
+    let arena = Arena::new();
+    for note in notes::parse_notes(&arena, INPUT, &Externs)? {
+        let high = if note.priority == Priority::High { "(high)" } else { "" };
+        println!("{} {} {}", note.loc.start, note.title, high);
+        if let Some((month, day)) = note.due {
+            println!("  due {month}/{day}");
+        }
+        for part in note.body {
+            match part.kind {
+                PartKind::Text(s) => println!("  text: {s}"),
+                PartKind::Link { url, label } => println!("  link: {url} {label:?}"),
+                PartKind::Line => println!("  line"),
+            }
+        }
+    }
+
+    if let Err(e) = notes::parse_notes(&arena, "note \"\";", &Externs) {
+        println!("{e}");
+    }
+    Ok(())
+}
+```
+
+```console
+$ polyacc build notes.polyacc --target rust
+wrote ./notes.rs (28 states, 20 productions)
+$ rustc --edition 2021 main.rs
+$ ./main
+1:1 milk (high)
+  due 12/24
+  text: whole
+  link: https://example.org Some("shop")
+2:1 rest
+  line
+1:6: empty text
+```
+
+## Functions
+
+For a start rule `notes`. The arguments in brackets are there only if the spec has
+[externs](#externs), or [features or diagnostics](api.md#features-and-levels), in this order.
+
+| Function | Result |
+|---|---|
+| `parse_notes(&arena, text[, &externs][, features][, &levels])` | A `Result<T, SyntaxError>` |
+| `try_parse_notes(&arena, text[, ...])` | A `ParseResult<T>` |
+| `parse_notes_tokens(&arena, tokens[, ...])`, `try_parse_notes_tokens(&arena, tokens[, ...])` | The same from a `Vec<Token>` |
+| `check_notes(&arena, value[, &externs][, &levels])` | A `Vec<Report>`. Only with `#[check]` |
+| `start_notes(&arena[, &externs][, features])` | A `Checkpoint` |
+| `tokenize(&arena, text[, &externs][, features])` | A `Vec<Token>` |
+| `to_sexp(&value)` | The [S-expression](cli.md#polyacc-run) |
+
+- `SyntaxError` has the fields `loc`, `message`, `expected` and `found`. It implements
+  `std::error::Error`, prints as `1:5: message`, and does not borrow from the arena.
+- `ParseResult` has the fields `value` (an `Option`), `errors`, `accepted` and `diagnostics`, and
+  the method `ok()`.
+- `Report` has the fields `level` (`Level::Warning` or `Level::Error`), `diagnostic` (an `Option`),
+  `message` and `loc`.
+- `Features` and `Levels` are structs with a field for each feature or diagnostic, and implement
+  `Default`. `levels.set("unknown-name", Level::None)` takes a name or code. `DIAGNOSTICS` lists the
+  diagnostics, and `d.info()` gives the code and name of one.
+- `Token` has the fields `kind`, `value`, `loc` and `text`. The kinds are `TOK_EOF`, `TOK_STRING`
+  and so on. `token.value.get::<i64>()` is an `Option`.
+
+## Types
+
+| Pact | Rust |
+|---|---|
+| `int`, `float`, `bool`, `string` | `i64`, `f64`, `bool`, `&'a str` |
+| `List<T>` | `&'a [T]` |
+| `Option<T>` | `Option<T>` |
+| `(A, B)`, `()` | `(A, B)`, `()` |
+| `Map<K, V>` | `Map<'a, K, V>`, with `get`, `set`, `remove`, `len` and `entries`. `set` and `remove` give a new map |
+| an enumeration | an `enum`: `Priority::High` |
+| a variant type | `Part<'a>`, with the fields `kind`, an enum `PartKind<'a>`, and `loc` |
+| a record | `Note<'a>`, whose fields are those of a struct `NoteData<'a>` |
+| `loc` | `Loc { start, end }`, of two `Pos { offset, line, col }` |
+
+- `Part` and `Note` are references into the [arena](#memory). They are `Copy`, so matching on
+  `part.kind` gives the fields by value.
+- `==` on variants leaves the location out.
+- To make a value yourself: `Part::new(&arena, PartKind::Text("a"), loc)`,
+  `Note::new(&arena, NoteData { .. })`.
+- A name that is a keyword or taken gets a `_` at the end.
+
+## Externs
+
+`Externs` is a trait with a method for each `extern`. A method returns `Err(message)` to report an
+error of the input. A string or list that it makes has to live in the arena: `arena.alloc_str(&s)`,
+`arena.alloc_slice(&xs)`.
+
+## Checkpoints
+
+`Checkpoint` is an enum: `InputNeeded(env)`, `Shifting { .. }`, `AboutToReduce { .. }`,
+`HandlingError(..)`, `Accepted { value, errors }` and `Rejected { error, errors }`. `offer` and
+`resume` are its methods, and panic if they do not fit. The methods of `Env` are `state`,
+`lookahead`, `errors`, `expected_tokens`, `acceptable`, `stack`, `top`, `pop`, `items` and
+`production`. Values have the type `Value`: `value.get::<&[Note]>()` gives an `Option`.
+
+```rust file=complete.rs
+mod notes;
+
+use notes::{Arena, Checkpoint};
+
+struct Externs;
+
+impl notes::Externs for Externs {
+    fn unquote<'a>(&self, _arena: &'a Arena, text: &'a str) -> Result<&'a str, String> {
+        Ok(&text[1..text.len() - 1])
+    }
+}
+
+fn expected(text: &str) -> Vec<String> {
+    let arena = Arena::new();
+    let mut cp = notes::start_notes(&arena, &Externs);
+    for token in notes::tokenize(&arena, text, &Externs) {
+        if token.kind == notes::TOK_EOF || !matches!(cp, Checkpoint::InputNeeded(_)) {
+            break;
+        }
+        cp = cp.offer(token);
+        while matches!(cp, Checkpoint::Shifting { .. } | Checkpoint::AboutToReduce { .. }) {
+            cp = cp.resume();
+        }
+    }
+    match cp {
+        Checkpoint::InputNeeded(env) => env.expected_tokens(),
+        _ => vec![],
+    }
+}
+
+fn main() {
+    println!("{:?}", expected("note \"milk\" due 12"));
+    println!("{:?}", expected("note \"milk\" link \"url\""));
+}
+```
+
+```console
+$ rustc --edition 2021 complete.rs
+$ ./complete
+["\"/\""]
+["STRING", "\"link\"", "\"as\"", "\"line\"", "\";\""]
+```
+
+## Memory
+
+Everything that a parse makes lives in an `Arena`, and is freed with it. The compiler makes sure
+that no value outlives it. An arena can hold several parses, and `arena.reset()` empties it for the
+next one. The text is copied, so it does not have to live as long.
+
+A value that shall outlive its arena goes in an `Owned`, which has an arena of its own:
+
+```rust file=owned.rs
+mod notes;
+
+use notes::{Arena, Note, Owned};
+
+struct Externs;
+
+impl notes::Externs for Externs {
+    fn unquote<'a>(&self, _arena: &'a Arena, text: &'a str) -> Result<&'a str, String> {
+        Ok(&text[1..text.len() - 1])
+    }
+}
+
+/// Parses into a new arena
+fn parse(text: &str) -> Result<Owned<&'static [Note<'static>]>, notes::SyntaxError> {
+    Owned::try_new(|arena| notes::parse_notes(arena, text, &Externs))
+}
+
+/// Copies a part of a tree
+fn first(text: &str) -> Result<Owned<Note<'static>>, notes::SyntaxError> {
+    let arena = Arena::new();
+    let all = notes::parse_notes(&arena, text, &Externs)?;
+    Ok(notes::to_owned(all[0]))
+}
+
+fn main() -> Result<(), notes::SyntaxError> {
+    let all = parse("note \"milk\"; note \"rest\";")?;
+    let last = all.map::<Note>(|notes| notes[1]);
+    println!("{} {}", all.get().len(), last.get().title);
+    println!("{}", first("note \"milk\";")?.get().title);
+    Ok(())
+}
+```
+
+```console
+$ rustc --edition 2021 owned.rs
+$ ./owned
+2 rest
+milk
+```
+
+- `get()` gives the value. `map` gives an `Owned` of a part, which shares the arena.
+- An `Owned` can be cloned, which copies nothing, and sent to other threads.

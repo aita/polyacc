@@ -1,0 +1,212 @@
+# Effects
+
+<!-- soon: effects in the generated parsers -->
+
+> **Status:** `polyacc run` and `polyacc test` support effects. The generated parsers do not yet:
+> `polyacc build` rejects a spec that has them.
+
+Some languages cannot be parsed without knowing what came before. In C, `a * b;` declares `b` if `a`
+is the name of a type, and multiplies otherwise. An action cannot just write names into a global
+table, since Pact is pure. Instead, a spec declares an *effect*, a set of operations that actions
+may call, and a *handler*, which says what they do.
+
+```pact file=typedefs.polyacc
+grammar Typedefs
+
+type Stmt =
+  | Typedef(string)
+  | Declare(string, string)
+  | Multiply(string, string)
+
+token NAME(string) = /[a-z]+/
+token "typedef" "*" ";"
+skip /[ \n]+/
+
+effect Types =
+  | declare_type(string) -> ()
+  | is_type(string) -> bool
+
+handler Known : Types
+  state known: Map<string, bool> = map_empty()
+  | declare_type(n) -> ((), map_set(known, n, true))
+  | is_type(n)      -> ((match map_get(known, n) with Some(_) -> true | None -> false), known)
+
+start program
+
+rule program = | ss=stmt* { ss }
+
+rule stmt =
+  | "typedef" n=NAME ";"       { declare_type(n); Typedef(n) }
+  | t=type_name "*" x=NAME ";" { Declare(t, x) }
+  | a=NAME "*" b=NAME ";"      { Multiply(a, b) }
+
+#[name = "a type"]
+rule type_name = | n=NAME if is_type(n) { n }
+```
+
+```console
+$ polyacc run typedefs.polyacc -e 'a * b; typedef a; a * b;'
+[(Multiply "a" "b") (Typedef "a") (Declare "a" "b")]
+```
+
+The same text `a * b;` is read in two ways.
+
+## Effects and handlers
+
+`effect E = | op(A, ...) -> B | ...` declares operations with their types. A spec can have several
+effects.
+
+`handler H : E` says what the operations of `E` do. It has a **state**, a value with a type and an
+initial value, and a clause for each operation. A clause gets the arguments and the state, and gives
+a pair: the result of the operation, and the new state. Clauses are pure expressions, which may call
+functions but no operations.
+
+- Operations are called like functions, in actions and [guards](#guards) only. Functions cannot call
+  them. Pass a function the result instead.
+- An operation without a result has the type `()`. `declare_type(n); Typedef(n)` calls it, and then
+  gives the value.
+- Each effect whose operations are called needs exactly one handler.
+- The state is a value like any other. Scopes, say, are a list of maps.
+
+Operations happen in the order in which the parser completes the rules, from left to right. If
+something has to happen in the middle of an alternative, put an empty rule there:
+
+```pact file=scopes.polyacc
+grammar Scopes
+
+type Item = Var(string) | Block(List<Item>) | Use(string, int)
+
+token NAME(string) = /[a-z]+/
+token "var" "{" "}" ";"
+skip /[ \n]+/
+
+effect Scope =
+  | enter() -> ()
+  | leave() -> ()
+  | declare(string) -> ()
+  | depth_of(string) -> int
+
+handler Stack : Scope
+  state scopes: List<Map<string, bool>> = [map_empty()]
+  | enter()     -> ((), [map_empty(), ..scopes])
+  | leave()     -> ((), (match scopes with [_, ..outer] -> outer | [] -> []))
+  | declare(x)  ->
+      ((), (match scopes with [s, ..outer] -> [map_set(s, x, true), ..outer] | [] -> []))
+  | depth_of(x) -> (find(scopes, x), scopes)
+
+fn find(scopes: List<Map<string, bool>>, x: string) -> int =
+  match scopes with
+  | [] -> 0
+  | [s, ..outer] -> (match map_get(s, x) with Some(_) -> 1 + len(outer) | None -> find(outer, x))
+
+start items
+
+rule items = | xs=item* { xs }
+
+rule item =
+  | "var" x=NAME ";"      { declare(x); Var(x) }
+  | x=NAME ";"            { Use(x, depth_of(x)) }
+  | "{" open xs=items "}" { leave(); Block(xs) }
+
+rule open = | { enter() }
+```
+
+`Use` gets the depth of the scope that declares the name, 0 if there is none:
+
+```console
+$ polyacc run scopes.polyacc -e 'var a; { var b; a; b; } b;'
+[(Var "a") (Block [(Var "b") (Use "a" 1) (Use "b" 2)]) (Use "b" 0)]
+```
+
+## Guards
+
+A **guard** is a condition after a token, `n=NAME if is_type(n)`. The alternative takes the token
+only if it holds.
+
+- The guard sees the name of its token and `$loc`, and may call functions and operations. It extends
+  to the next symbol or to the action.
+- Guards go on tokens only, not on rules, lists or `error`.
+- When the parser could take a token with a guard, it evaluates the guard. If there are several, it
+  tries them in the order in which they appear in the spec, and the first that holds decides. If
+  none holds, the token is taken as it is without a guard, if the grammar allows that, and is a
+  syntax error otherwise.
+- The parser evaluates a guard when it sees the token, after the rules that the token completes in
+  any case. So a guard sees the effects of what came before.
+- A guard cannot look at the token after its own. Let the grammar have both readings, and the parser
+  decides.
+
+## Errors and backtracking
+
+The states of the handlers belong to the state of the parser. When the parser
+[recovers](rules.md#recovery) from an error, the effects of what it drops are undone. A
+[repair](rules.md#repair) is chosen without looking at the guards.
+
+An error in a clause (`fail`) is an error of the action or guard that called the operation.
+
+[GLR parsers](rules.md#glr-parsers) cannot have effects or guards.
+
+## On the command line
+
+`--init` starts with another state, a Pact expression:
+
+```console
+$ polyacc run typedefs.polyacc -e 'a * b;' --init 'Known=map_set(map_empty(), "a", true)'
+[(Declare "a" "b")]
+```
+
+`--trace` shows each guard and each change of a state:
+
+```console
+$ polyacc run typedefs.polyacc -e 'typedef a; a * b;' --trace
+  state 0
+read    "typedef" "typedef" at 1:1-1:8
+reduce  list_rev(stmt) ->   => []
+  state 3
+shift   "typedef"
+  state 6
+read    NAME "a" at 1:9-1:10
+shift   NAME
+  state 11
+read    ";" ";" at 1:10-1:11
+shift   ";"
+  state 14
+read    NAME "a" at 1:12-1:13
+reduce  stmt -> "typedef" NAME ";"  => (Typedef "a")
+  state 8
+effect  Known = (Map ("a" true))
+reduce  list_rev(stmt) -> list_rev(stmt) stmt  => [(Typedef "a")]
+  state 3
+guard   NAME (type_name) => true
+shift   NAME (type_name)
+  state 7
+read    "*" "*" at 1:14-1:15
+reduce  type_name -> NAME (type_name)  => "a"
+  state 9
+shift   "*"
+  state 12
+read    NAME "b" at 1:16-1:17
+shift   NAME
+  state 15
+read    ";" ";" at 1:17-1:18
+shift   ";"
+  state 17
+read    end of input "" at 1:18-1:18
+reduce  stmt -> type_name "*" NAME ";"  => (Declare "a" "b")
+  state 8
+reduce  list_rev(stmt) -> list_rev(stmt) stmt  => [(Typedef "a") (Declare "a" "b")]
+  state 3
+reduce  list(stmt) -> list_rev(stmt)  => [(Typedef "a") (Declare "a" "b")]
+  state 2
+reduce  program -> list(stmt)
+accept  [(Typedef "a") (Declare "a" "b")]
+```
+
+The generated parsers have to wait:
+
+```console exit=1
+$ polyacc build typedefs.polyacc --target python
+error: effects and guarded terminals are not supported by the Python backend yet
+```
+
+[`examples/c_effects.polyacc`](../../examples/c_effects.polyacc) is a grammar of C that keeps track
+of `typedef` names in this way.

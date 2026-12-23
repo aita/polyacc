@@ -1,0 +1,8 @@
+grammar Calc
+
+token NUM(int) = /[0-9]+/
+skip /[ \t\r\n]+/
+
+start program
+
+rule program = | n=NUM { n }

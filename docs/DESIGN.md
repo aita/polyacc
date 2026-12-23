@@ -1538,6 +1538,7 @@ polyacc/
   tests/zz_tools.rs       the last test program: lists what was skipped for want of tools
   tests/run.rs            the `polyacc run` command line
   tests/bytes.rs          input that is not valid UTF-8, in C, C++, Go and OCaml
+  tests/docs.rs           runs every spec, program and command of README.md, docs/tutorial* and docs/reference
   tests/ielr.rs           the tables against canonical LR(1) tables, on random and textbook grammars and the specs
   tests/layout.rs         the shared table layout decodes to the LR(1) tables and lexers of every spec; a grammar that needs 32-bit cells
   tests/conformance.rs    `polyacc ir` dumps, `polyacc conformance`, and the reference backend in examples/backend-plugin

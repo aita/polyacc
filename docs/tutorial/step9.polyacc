@@ -1,0 +1,90 @@
+#[repair]
+grammar Calc
+
+feature power
+feature comments = | hash | slashes
+
+type Stmt =
+  | Let(string, Expr)
+  | Print(Expr)
+  | Bad(string)
+
+type Op = Add | Sub | Mul | Div | Pow
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Neg(Expr)
+  | Bin { op: Op, lhs: Expr, rhs: Expr }
+  | Missing
+
+token NUM(int)     = /[0-9]+/
+token NAME(string) = /[a-z][a-z0-9_]*/
+token "let" "print" "=" ";"
+token "+" "-" "*" "/" "(" ")"
+skip /[ \t\r\n]+/
+
+#[when(power)]
+token "**"
+
+#[when(comments = hash)]
+skip /#[^\n]*/
+
+#[when(comments = slashes)]
+skip /\/\/[^\n]*/
+
+precedence =
+  | left "+" "-"
+  | left "*" "/"
+  | right UMINUS
+  | right "**"
+
+start program
+
+#[name = "a statement"]
+#[check(check_program)]
+rule program = | ss=stmt* { ss }
+
+rule stmt =
+  | "let" x=NAME "=" e=expr ";" { Let(x, e) }
+  | "print" e=expr ";"          { Print(e) }
+  | e=error ";"                 { Bad(e.message) }
+
+#[name = "an expression"]
+#[missing = Missing]
+rule expr =
+  | n=NUM                      { Num(n) }
+  | x=NAME                     { Var(x) }
+  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
+  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
+  | "(" e=expr ")"             { e }
+
+#[inline]
+rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div } | #[when(power)] "**" { Pow }
+
+diagnostic(CALC001) UndefinedName(string)
+diagnostic(CALC002) DivisionByZero
+
+fn check_program(ss: List<Stmt>) -> () = check_stmts(ss, map_empty())
+
+fn check_stmts(ss: List<Stmt>, defined: Map<string, bool>) -> () =
+  match ss with
+  | [] -> ()
+  | [Let(x, e), ..rest] -> check_expr(e, defined); check_stmts(rest, map_set(defined, x, true))
+  | [Print(e), ..rest] -> check_expr(e, defined); check_stmts(rest, defined)
+  | [Bad(_), ..rest] -> check_stmts(rest, defined)
+
+fn check_expr(e: Expr, defined: Map<string, bool>) -> () =
+  match e with
+  | Var(x) ->
+      (match map_get(defined, x) with
+       | Some(_) -> ()
+       | None -> error(UndefinedName(x), "`" ++ x ++ "` is not defined", loc: loc_of(e)))
+  | Neg(a) -> check_expr(a, defined)
+  | Bin { op, lhs, rhs } ->
+      check_expr(lhs, defined);
+      check_expr(rhs, defined);
+      (match (op, rhs) with
+       | (Div, Num(0)) -> warning(DivisionByZero, "division by zero", loc: loc_of(e))
+       | _ -> ())
+  | Num(_) | Missing -> ()

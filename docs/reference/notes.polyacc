@@ -1,0 +1,42 @@
+grammar Notes
+
+type Priority = Low | High
+
+type Note = {
+  title: string,
+  priority: Priority,
+  due: Option<(int, int)>,
+  body: List<Part>,
+  loc: loc,
+}
+
+type Part =
+  | Text(string)
+  | Link { url: string, label: Option<string> }
+  | Line
+
+extern unquote(string) -> string
+
+token STRING(string) = /"[^"\n]*"/ => unquote
+token NUM(int)       = /[0-9]+/
+token "note" "!" "due" "/" "link" "as" "line" ";"
+skip /[ \n]+/
+
+start notes
+
+rule notes = | ns=note* { ns }
+
+rule note =
+  | "note" t=STRING p=priority d=due? b=part* ";"
+      { Note { title: t, priority: p, due: d, body: b, loc: $loc } }
+
+rule priority = | { Low } | "!" { High }
+
+rule due = | "due" m=NUM "/" d=NUM { (m, d) }
+
+rule part =
+  | s=STRING                 { Text(s) }
+  | "link" u=STRING l=label? { Link { url: u, label: l } }
+  | "line"                   { Line }
+
+rule label = | "as" s=STRING { s }
