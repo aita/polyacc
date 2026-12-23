@@ -195,7 +195,7 @@ impl Names {
                 n.ty.push(format!("{}SyntaxError", n.camel));
                 n.tag_ty.push(String::new());
                 n.sexp_fn.push(format!("{}sexp_syntax_error", n.lower));
-                n.new_fn.push(String::new());
+                n.new_fn.push("ty_new_syntax_error".into());
                 continue;
             }
             let kind = match &d.kind {
@@ -1606,6 +1606,18 @@ impl<'a> Emitter<'a> {
             self.line("        if (err) *err = e;");
             self.line("        return false;");
             self.line("    }");
+            if let Some(f) = r.check {
+                // `#[check(f)]`: the first error it finds fails the parse
+                self.line(format!("    {{
+        TyCtx cx = {{a, {}, NULL, ty_no_loc}};
+        {}Errors es;", ext_arg, cm));
+                self.line(format!("        if (!ty_fn_{}(&cx, ty_no_loc, *({})v, (void *)&es)) es = ty_check_failed(&cx);", c.funs[f].name, ptr(&rt)));
+                self.line("        if (es.len) {");
+                self.line("            if (err) *err = es.items[0];");
+                self.line("            return false;");
+                self.line("        }");
+                self.line("    }");
+            }
             self.line(format!("    if (out) *out = *({})v;", ptr(&rt)));
             self.line("    return true;");
             self.line("}");
@@ -1618,6 +1630,15 @@ impl<'a> Emitter<'a> {
             self.line("    memset(&r, 0, sizeof r);");
             self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    if (r.accepted) r.value = *({})v;", ptr(&rt)));
+            if let Some(f) = r.check {
+                // `#[check(f)]`: its errors follow the parse's
+                self.line("    if (r.accepted) {");
+                self.line(format!("        TyCtx cx = {{a, {}, NULL, ty_no_loc}};", ext_arg));
+                self.line(format!("        {}Errors es;", cm));
+                self.line(format!("        if (!ty_fn_{}(&cx, ty_no_loc, r.value, (void *)&es)) es = ty_check_failed(&cx);", c.funs[f].name));
+                self.line("        r.errors = ty_errs_concat(a, r.errors, es);");
+                self.line("    }");
+            }
             self.line("    return r;");
             self.line("}");
             self.line("");
@@ -1866,6 +1887,7 @@ impl<'a> FnGen<'a> {
                     }
                     Callee::Builtin(Builtin::ListLength) => self.declare("c", &e.ty, &format!("(int64_t){}.len", paren(&a[0]))),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
+                    Callee::Builtin(Builtin::LocOf) => format!("{}->loc", paren(&a[0])),
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);
                         let args: String = a.iter().map(|x| format!(", {}", x)).collect();

@@ -705,6 +705,13 @@ impl<'d> Parser<'d> {
                     self.expect(&Tok::RParen, "`)`")?;
                     Attr::Expect(n, lo.to(self.expect(&Tok::RBracket, "`]`")?))
                 }
+                "check" => {
+                    self.expect(&Tok::LParen, "`(` and a function, as in `#[check(check_program)]`")?;
+                    let f = self.lident("a function name")?;
+                    self.expect(&Tok::RParen, "`)`")?;
+                    let span = lo.to(self.expect(&Tok::RBracket, "`]`")?);
+                    Attr::Ann(Annotation { name, args: vec![f], cond: None, span })
+                }
                 "features" => {
                     self.expect(&Tok::LParen, "`(` and feature settings, as in `#[features(gnu, std = c11)]`")?;
                     let mut fs = Vec::new();

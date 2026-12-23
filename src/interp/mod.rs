@@ -122,6 +122,24 @@ impl Model {
         Val::Record { ty: self.c.syntax_error_type, fields: Rc::from(fields) }
     }
 
+    /// A `SyntaxError` record as the runtime's error.
+    fn syntax_error(&self, v: &Val) -> SyntaxError {
+        let Val::Record { fields, .. } = v else { unreachable!() };
+        let mut e = SyntaxError { loc: NO_LOC, message: String::new(), expected: Rc::from(vec![]), found: String::new() };
+        for (name, f) in self.error_fields.iter().zip(fields.iter()) {
+            match (name.as_str(), f) {
+                ("loc", Val::Loc(l)) => e.loc = *l,
+                ("message", Val::Str(m)) => e.message = m.to_string(),
+                ("expected", Val::List(xs)) => {
+                    e.expected = xs.iter().map(|x| if let Val::Str(s) = x { s.to_string() } else { String::new() }).collect()
+                }
+                ("found", Val::Str(m)) => e.found = m.to_string(),
+                _ => {}
+            }
+        }
+        e
+    }
+
     fn production(&self, p: usize, v: &[Value], l: &[Loc], loc: Loc) -> Res<Val> {
         Ok(match &self.g.prods[p].action {
             ProdAction::Accept => Val::Unit,
@@ -291,6 +309,10 @@ impl Model {
             Callee::Builtin(Builtin::StringConcat) => Val::str(&list(&a[0]).iter().map(s).collect::<Vec<_>>().concat()),
             Callee::Builtin(Builtin::ListRev) => Val::List(list(&a[0]).iter().rev().cloned().collect()),
             Callee::Builtin(Builtin::ListLength) => Val::Int(list(&a[0]).len() as i64),
+            Callee::Builtin(Builtin::LocOf) => match &a[0] {
+                Val::Ctor { loc, .. } => Val::Loc(*loc),
+                _ => unreachable!("loc_of of a non-variant value"),
+            },
             Callee::Builtin(Builtin::Trace) => {
                 let mut s = String::new();
                 self.sexp(&a[0], &mut s);
@@ -569,7 +591,27 @@ impl Interp {
     pub fn parse(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
-        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.m.val(&v)))
+        let v = match rt::run(t, self.m.c.glr, state, toks) {
+            Ok(v) => self.m.val(&v),
+            Err(e) => return Ok(Err(e)),
+        };
+        // `#[check(f)]`: the first error it finds fails the parse
+        Ok(match self.check(start, &v).into_iter().next() {
+            Some(e) => Err(e),
+            None => Ok(v),
+        })
+    }
+
+    /// The errors the start rule's `#[check]` function finds in its value.
+    fn check(&self, start: &str, v: &Val) -> Vec<SyntaxError> {
+        let Some(f) = self.m.c.rules.iter().find(|r| r.name == start).and_then(|r| r.check) else {
+            return vec![];
+        };
+        match self.m.call(Callee::Fun(f), std::slice::from_ref(v), NO_LOC) {
+            Ok(Val::List(es)) => es.iter().map(|e| self.m.syntax_error(e)).collect(),
+            Ok(_) => unreachable!(),
+            Err(e) => vec![SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() }],
+        }
     }
 
     /// Parse with error recovery (and repairs, with `#[repair]`).
@@ -577,7 +619,12 @@ impl Interp {
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
         let (v, errors, accepted) = rt::run_recover(t, self.m.c.glr, state, toks);
-        Ok(Outcome { value: v.map(|v| self.m.val(&v)), errors, accepted })
+        let value = v.map(|v| self.m.val(&v));
+        let mut errors = errors;
+        if let Some(v) = &value {
+            errors.extend(self.check(start, v));
+        }
+        Ok(Outcome { value, errors, accepted })
     }
 
     /// A value in the canonical S-expression form of the generated parsers' `to_sexp`

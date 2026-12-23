@@ -112,6 +112,11 @@ fn ty_get<T: Clone + 'static>(v: &Value) -> T {
     v.downcast_ref::<T>().expect("polyacc: unexpected value type on the stack").clone()
 }
 
+/// An action error as a syntax error (an error raised by a `#[check]` function).
+fn ty_action_error(e: ActionError) -> SyntaxError {
+    SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() }
+}
+
 fn ty_val<T: 'static>(v: T) -> Value {
     Rc::new(v)
 }

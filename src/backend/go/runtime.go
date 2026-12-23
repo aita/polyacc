@@ -70,6 +70,23 @@ func tyFail[T any](message string, loc Loc) T {
 	panic(&tyActionError{message, loc})
 }
 
+// tyCheck runs a `#[check]` function; an error raised in it becomes its only error.
+func tyCheck(f func() []*SyntaxError) (errs []*SyntaxError) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch e := r.(type) {
+			case *tyActionError:
+				errs = []*SyntaxError{{Loc: e.loc, Message: e.message}}
+			case *ActionError:
+				errs = []*SyntaxError{{Loc: NoLoc, Message: e.Message}}
+			default:
+				panic(r)
+			}
+		}
+	}()
+	return f()
+}
+
 // tyAs converts a stack value to its static type (nil becomes the zero value).
 func tyAs[T any](v any) T {
 	if v == nil {

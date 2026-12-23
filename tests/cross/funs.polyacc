@@ -108,6 +108,22 @@ fn classify(xs: List<Item>) -> string =
   | [Num(n), ..rest] -> "num " ++ int_to_string(n) ++ " then " ++ classify(rest)
   | [Word(w), ..rest] -> w ++ " then " ++ classify(rest)
 
+// `#[check]`: after the parse, a leaf 13 in a mirrored tree is an error at the leaf, and a leaf 99
+// raises one (reported at the start of the input)
+fn unlucky(t: Tree) -> List<SyntaxError> =
+  match t with
+  | Leaf(13) -> [SyntaxError { loc: loc_of(t), message: "unlucky leaf", expected: [], found: "13" }]
+  | Leaf(99) -> error("leaf 99")
+  | Leaf(_) -> []
+  | Node(l, r) -> unlucky(l) ++ unlucky(r)
+
+fn lint(ss: List<Out>) -> List<SyntaxError> =
+  match ss with
+  | [] -> []
+  | [Tr(t), ..rest] -> unlucky(t) ++ lint(rest)
+  | [_, ..rest] -> lint(rest)
+
+#[check(lint)]
 rule prog = | ss=separated_list(";", stmt) { ss }
 
 rule stmt =

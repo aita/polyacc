@@ -33,3 +33,6 @@ cls (skip, 3, 3)
 tree 1; mirror <1 2>; num 7; check ok
 pt 1 2
 tree <1 2; num 3
+mirror <13 <2 13>>; tree 13
+mirror <1 99>
+mirror 13; mirror <99 13>

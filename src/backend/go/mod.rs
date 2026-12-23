@@ -1014,12 +1014,25 @@ impl<'a> Emitter<'a> {
             self.line(format!("\t\tvar z {}", ret));
             self.line("\t\treturn z, err");
             self.line("\t}");
+            if let Some(f) = r.check {
+                // `#[check(f)]`: the first error it finds fails the parse
+                self.line(format!("\tif errs := tyCheck(func() []*SyntaxError {{ return tyFn_{}({}, NoLoc, tyAs[{}](v)) }}); len(errs) > 0 {{", c.funs[f].name, ext_arg, ret));
+                self.line(format!("\t\tvar z {}", ret));
+                self.line("\t\treturn z, errs[0]");
+                self.line("\t}");
+            }
             self.line(format!("\treturn tyAs[{}](v), nil", ret));
             self.line("}");
             self.line("");
             self.line(format!("// TryParse{}Tokens parses a token sequence with error recovery. ERROR tokens are reported as errors.", base));
             self.line(format!("func TryParse{}Tokens(tokens []Token{}) ParseResult[{}] {{", base, ext_param, ret));
             self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, ext_arg));
+            if let Some(f) = r.check {
+                // `#[check(f)]`: its errors follow the parse's
+                self.line("\tif v != nil {");
+                self.line(format!("\t\terrs = append(errs, tyCheck(func() []*SyntaxError {{ return tyFn_{}({}, NoLoc, tyAs[{}](v)) }})...)", c.funs[f].name, ext_arg, ret));
+                self.line("\t}");
+            }
             self.line(format!("\treturn ParseResult[{}]{{tyAs[{}](v), errs, ok}}", ret, ret));
             self.line("}");
             self.line("");
@@ -1224,6 +1237,7 @@ impl<'a> FnGen<'a> {
                     }
                     Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
+                    Callee::Builtin(Builtin::LocOf) => format!("({}).Location()", a[0]),
                     Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
                     Callee::Fun(i) => format!("tyFn_{}(x_, {}{})", c.funs[*i].name, cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };
