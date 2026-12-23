@@ -7,6 +7,13 @@
 # <expected> is the output every backend must print. Keep this file in sync with tests/cross.rs;
 # tests/conformance.rs checks that the interpreter reproduces every <expected> from it.
 
+#
+# The specs with effects and guarded terminals run only in the interpreter so far: other targets
+# skip them (`Backend::supports_effects`), and tests/cross.rs does not list them until the built-in
+# backends support them. Their <expected> is the interpreter's output, checked by hand:
+# `BLESS=1 polyacc conformance --target interp --spec effects` rewrites it. Cases whose start rule
+# is written with a `!` start with the states of <init> (settings as for `polyacc run --init`).
+
 root = ../..
 
 [glr]
@@ -169,6 +176,31 @@ expected = tests/cross/pact.expected
 starts = ["prog", "top", "opt", "optt"]
 vocab = ["n", "g", "u", "f", "l", "e", "i", "v", "8", "9", "(", ")", ",", ";", "1", "2", "0", "13", "99", "a", "b", "chk", "x"]
 configs = []
+
+[effects]
+path = tests/cross/effects.polyacc
+inputs = tests/cross/effects.inputs
+expected = tests/cross/effects.expected
+starts = ["prog", "expr"]
+vocab = ["T", "T", "x", "u", "let", "print", "async", "boom", "nameless", "typedef", "int", "for", "goto", "leave", "(", ")", "{", "}", ";", ";", ";", "=", "+", ":", "#", "1", "$"]
+configs = [[], ["ext=true"]]
+init = ["Counter=100", "Scopes=Names { scopes: [map_empty(), map_set(map_set(map_empty(), \"x\", true), \"T\", false)], asked: 7 }"]
+
+[effects_repair]
+path = tests/cross/effects_repair.polyacc
+inputs = tests/cross/effects_repair.inputs
+expected = tests/cross/effects_repair.expected
+starts = ["prog"]
+vocab = ["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "=", "1", "2"]
+configs = []
+
+[c_effects]
+path = examples/c_effects.polyacc
+inputs = tests/cross/c_effects.inputs
+expected = tests/cross/c_effects.expected
+starts = ["translation_unit"]
+vocab = ["int", "T", "T", "U", "x", "y", "f", "1", "*", "+", "=", ":", ",", ";", ";", "(", ")", "(", ")", "[", "]", "{", "}", "struct", "enum", "typedef", "typedef", "static", "sizeof", "if", "for", "return", "case"]
+configs = [["std=c89", "gnu=false"], ["std=c17", "gnu=false"], ["std=c17", "gnu=true"], ["std=c23", "gnu=true"]]
 
 [pact_glr]
 path = tests/cross/pact_glr.polyacc

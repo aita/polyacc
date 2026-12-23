@@ -15,7 +15,7 @@ use polyacc::ir::{Callee, Expr, ExprKind, Ir};
 use polyacc::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 /// The IR version this backend reads (`polyacc::ir::IR_VERSION` when it was written)
-const IR_VERSION: u32 = 2;
+const IR_VERSION: u32 = 3;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const DRIVER: &str = include_str!("driver.py");
@@ -97,6 +97,12 @@ impl Backend for PyRef {
             "module" => Err(format!("--opt module takes a Python identifier, not `{}`", value)),
             _ => Err(polyacc::plugin::unknown_option(key, self.name())),
         }
+    }
+
+    /// The runtime has no effects, handlers and guarded terminals yet: polyacc refuses specs that
+    /// use them (false is also the default)
+    fn supports_effects(&self) -> bool {
+        false
     }
 
     fn generate(&self, ir: &Ir, opts: &Options) -> Result<Generated, Vec<Problem>> {

@@ -31,6 +31,9 @@ pub struct SpecEntry {
     pub vocab: Vec<String>,
     /// Configurations to run every case in, as `-F` settings (empty: only the default one)
     pub configs: Vec<Vec<String>>,
+    /// Initial states of handlers, `Handler=<Pact expression>` as for `polyacc run --init`. The
+    /// hand-written cases whose start rule is written with a `!` (`prog!`) start with these
+    pub init: Vec<String>,
 }
 
 /// One case: the start rule, the configuration number and the input
@@ -41,6 +44,8 @@ pub struct Case {
     /// The case as the cross tests name it (`prog` or `prog@1`)
     pub label: String,
     pub input: String,
+    /// Start with the manifest's initial states of handlers instead of the declared ones
+    pub init: bool,
 }
 
 /// Read a manifest. Paths are relative to `dir` (the manifest's directory), or to the directory
@@ -73,6 +78,7 @@ pub fn read_manifest(text: &str, dir: &Path) -> Result<Vec<SpecEntry>, String> {
             "expected" => e.expected = Some(root.join(v)),
             "starts" => e.starts = strings(&json_value(v).map_err(|m| err(&m))?).ok_or_else(|| err("`starts` takes an array of strings"))?,
             "vocab" => e.vocab = strings(&json_value(v).map_err(|m| err(&m))?).ok_or_else(|| err("`vocab` takes an array of strings"))?,
+            "init" => e.init = strings(&json_value(v).map_err(|m| err(&m))?).ok_or_else(|| err("`init` takes an array of strings"))?,
             "configs" => {
                 let J::Arr(xs) = json_value(v).map_err(|m| err(&m))? else { return Err(err("`configs` takes an array of arrays")) };
                 e.configs = xs.iter().map(strings).collect::<Option<Vec<_>>>().ok_or_else(|| err("`configs` takes an array of arrays of strings"))?;
@@ -116,13 +122,20 @@ pub fn cases(e: &SpecEntry, c: &crate::elab::Checked) -> Result<Vec<Case>, Strin
             raw.push((start.clone(), words.join(" ")));
         }
     }
+    let case = |s: &str, k: Option<usize>, config: usize, input: &str| Case {
+        start: s.trim_end_matches('!').to_string(),
+        config,
+        label: k.map_or(s.to_string(), |k| format!("{}@{}", s, k)),
+        input: input.to_string(),
+        init: s.ends_with('!'),
+    };
     if e.configs.is_empty() {
-        return Ok(raw.into_iter().map(|(start, input)| Case { label: start.clone(), start, config: 0, input }).collect());
+        return Ok(raw.iter().map(|(s, t)| case(s, None, 0, t)).collect());
     }
     let nums = e.configs.iter().map(|f| crate::interp::config(c, f)).collect::<Result<Vec<_>, _>>()?;
     Ok(raw
         .iter()
-        .flat_map(|(s, t)| nums.iter().enumerate().map(move |(k, &n)| Case { start: s.clone(), config: n, label: format!("{}@{}", s, k), input: t.clone() }))
+        .flat_map(|(s, t)| nums.iter().enumerate().map(move |(k, &n)| case(s, Some(k), n, t)))
         .collect())
 }
 
@@ -130,7 +143,8 @@ pub fn cases(e: &SpecEntry, c: &crate::elab::Checked) -> Result<Vec<Case>, Strin
 pub fn cases_jsonl(cases: &[Case]) -> String {
     let mut out = String::new();
     for c in cases {
-        let _ = writeln!(out, "{{\"start\": {}, \"config\": {}, \"input\": {}}}", json_str(&c.start), c.config, json_str(&c.input));
+        let init = if c.init { ", \"init\": true" } else { "" };
+        let _ = writeln!(out, "{{\"start\": {}, \"config\": {}, \"input\": {}{}}}", json_str(&c.start), c.config, json_str(&c.input), init);
     }
     out
 }
@@ -182,13 +196,16 @@ pub fn set_conformance_externs(it: &Interp) {
 }
 
 /// What the interpreter prints for the cases (the reference output of the driver protocol)
-pub fn interp_output(it: &Interp, cases: &[Case]) -> String {
-    let pairs: Vec<(String, String)> = cases.iter().map(|c| (c.label.clone(), c.input.clone())).collect();
-    let config_of = |label: &str| {
-        let c = cases.iter().find(|c| c.label == label).unwrap();
-        (c.start.clone(), c.config)
-    };
-    crate::interp::cross_output(it, &config_of, &pairs)
+pub fn interp_output(it: &Interp, cases: &[Case], init: &[String]) -> Result<String, String> {
+    let mut out = String::new();
+    for (i, c) in cases.iter().enumerate() {
+        it.reset_states();
+        for s in init.iter().filter(|_| c.init) {
+            it.init(s)?;
+        }
+        crate::interp::cross_case(it, i, &c.start, c.config, &c.input, &mut out);
+    }
+    Ok(out)
 }
 
 /// The result of one spec
@@ -262,22 +279,37 @@ pub fn run_spec(e: &SpecEntry, target: &Target, keep: Option<&Path>) -> Outcome 
         let (c, g, v) = load().unwrap();
         let it = Interp::new(c, g, v);
         set_conformance_externs(&it);
-        interp_output(&it, &cases)
+        interp_output(&it, &cases, &e.init)
     };
+    // The expected output of a spec that the generated parsers do not run yet is the interpreter's
+    let bless = matches!(target, Target::Interp) && std::env::var_os("BLESS").is_some() && c.has_effects();
     let want = match &e.expected {
         Some(p) => match std::fs::read_to_string(p) {
             Ok(s) => s,
+            Err(_) if bless => String::new(),
             Err(err) => return Outcome::Fail(format!("cannot read {}: {}", p.display(), err)),
         },
-        None => interp(),
+        None => match interp() {
+            Ok(s) => s,
+            Err(err) => return Outcome::Fail(err),
+        },
     };
     let got = match target {
-        Target::Interp => interp(),
+        Target::Interp => match interp() {
+            Ok(s) => s,
+            Err(err) => return Outcome::Fail(err),
+        },
         Target::Backend(b) => match run_backend(*b, e, &c, &g, &v, &cases, keep) {
             Ok(s) => s,
             Err(o) => return o,
         },
     };
+    if let (true, Some(p)) = (bless && got != want, &e.expected) {
+        return match std::fs::write(p, &got) {
+            Ok(()) => Outcome::Pass { cases: cases.len() },
+            Err(err) => Outcome::Fail(format!("cannot write {}: {}", p.display(), err)),
+        };
+    }
     match first_difference(&cases, &want, &got) {
         None => Outcome::Pass { cases: cases.len() },
         Some(d) => Outcome::Fail(d),
@@ -293,6 +325,9 @@ fn run_backend(
     cases: &[Case],
     keep: Option<&Path>,
 ) -> Result<String, Outcome> {
+    if let Some(why) = crate::plugin::effects_problem(b, c) {
+        return Err(Outcome::Skip(why));
+    }
     let ir = crate::ir::build(c, g, v);
     let opts = Options { module: ir.module.clone(), options: vec![] };
     let gen = b.generate(&ir, &opts).map_err(|ps| Outcome::Fail(format!("generate failed: {}", ps.iter().map(|p| p.message.as_str()).collect::<Vec<_>>().join("; "))))?;

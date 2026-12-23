@@ -3,7 +3,7 @@
 use super::exhaust;
 use super::texpr::*;
 use super::types::*;
-use super::{ExternInfo, FunInfo, Level};
+use super::{EffectInfo, ExternInfo, FunInfo, Level};
 use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind, UnOp};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
@@ -20,6 +20,13 @@ pub struct ExprChecker<'a> {
     slot_names: Vec<(String, usize)>,
     /// Checking the body of a `fn` rather than a rule's action
     in_fun: bool,
+    /// Checking the guard of a terminal, which sees only the terminal's value
+    pub in_guard: bool,
+    pub effects: &'a [EffectInfo],
+    /// Set where operations cannot be called: the error and its note
+    pub no_ops: Option<(&'static str, &'static str)>,
+    /// Where the `match`es around the expression being checked end
+    matches: Vec<u32>,
 }
 
 /// A check that needs the final types, run once every action has been checked
@@ -47,7 +54,8 @@ pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: 
     match d {
         Deferred::Match { span, scrut, pats, arms, origin, guarded } => {
             let st = u.zonk(&scrut);
-            if st.has_var() || st.is_error() {
+            // Patterns of other types than the scrutinee's were reported already
+            if st.has_var() || st.is_error() || !pats.iter().all(|p| exhaust::fits(types, &st, p)) {
                 return;
             }
             let res = exhaust::analyze(types, &st, &pats, &guarded);
@@ -169,7 +177,7 @@ impl<'a> ExprChecker<'a> {
         u: &'a mut Unifier,
         deferred: &'a mut Vec<Deferred>,
     ) -> Self {
-        ExprChecker { types, externs, funs, diags, u, deferred, scopes: vec![], slot_names: vec![], in_fun: false }
+        ExprChecker { types, externs, funs, diags, u, deferred, scopes: vec![], slot_names: vec![], in_fun: false, in_guard: false, effects: &[], no_ops: None, matches: vec![] }
     }
 
     /// Check the body of a `fn` against its result type, with its parameters in scope.
@@ -250,7 +258,9 @@ impl<'a> ExprChecker<'a> {
                     }
                     None => {
                         let mut d = Diagnostic::error(span, format!("unbound variable `{}`", name));
-                        if self.slot_names.is_empty() && !self.in_fun {
+                        if self.in_guard {
+                            d = d.note("a guard sees only the value of its own terminal, if it is named, e.g. `n=IDENT if f(n)`");
+                        } else if self.slot_names.is_empty() && !self.in_fun {
                             d = d.note("values of right-hand side symbols must be named, e.g. `x=expr`");
                         }
                         self.diags.push(d);
@@ -432,13 +442,26 @@ impl<'a> ExprChecker<'a> {
                 // For each expanded arm: (index of the written arm, span of its pattern)
                 let mut origin: Vec<(usize, Span)> = Vec::new();
                 let mut guarded = Vec::new();
+                // A `match` in the last arm of another one, without parentheses, ends where the
+                // other does, and may have taken arms meant for it
+                let takes_arms = self.matches.last() == Some(&span.hi);
+                self.matches.push(span.hi);
                 for (ai, Arm { pat: p, guard, body }) in arms.iter().enumerate() {
                     let alts = expand_or(p);
                     let mut first: Option<Vec<(String, Ty, Span)>> = None;
                     let mut tps = Vec::new();
                     for alt in &alts {
                         let mut binds = Vec::new();
+                        let before = self.diags.items.len();
                         let tp = self.check_pat(alt, &t, &mut binds);
+                        if takes_arms && ai > 0 {
+                            for mut d in self.diags.items.split_off(before) {
+                                if d.message.starts_with("type mismatch") {
+                                    d = d.note("this arm belongs to the inner `match`, which takes every arm after it; put the inner `match` in parentheses to end it before");
+                                }
+                                self.diags.push(d);
+                            }
+                        }
                         match &first {
                             None => first = Some(binds),
                             Some(fb) => self.same_binds(p.span, fb, &binds),
@@ -458,6 +481,7 @@ impl<'a> ExprChecker<'a> {
                         guarded.push(tg.is_some());
                     }
                 }
+                self.matches.pop();
                 let pats: Vec<TPat> = tarms.iter().map(|a| a.pat.clone()).collect();
                 let arm_spans = arms.iter().map(|a| a.pat.span).collect();
                 self.deferred.push(Deferred::Match { span, scrut: t.clone(), pats, arms: arm_spans, origin, guarded });
@@ -824,6 +848,12 @@ impl<'a> ExprChecker<'a> {
         } else if let Some(i) = self.funs.iter().position(|f| f.name == name) {
             let f = &self.funs[i];
             (Callee::Fun(i), f.params.iter().map(|(_, t)| t.clone()).collect(), f.ret.clone())
+        } else if let Some((effect, op)) = self.effects.iter().enumerate().find_map(|(i, e)| e.ops.iter().position(|o| o.name == name).map(|k| (i, k))) {
+            if let Some((msg, note)) = self.no_ops {
+                self.diags.push(Diagnostic::error(name_span, msg).label(self.effects[effect].ops[op].span, format!("`{}` is an operation of effect `{}`", name, self.effects[effect].name)).note(note));
+            }
+            let o = &self.effects[effect].ops[op];
+            (Callee::Op { effect, op }, o.params.clone(), o.ret.clone())
         } else {
             let is_var = self.scopes.iter().any(|(n, _, _)| n == name);
             let mut d = Diagnostic::error(name_span, format!("unknown function `{}`", name));
@@ -857,7 +887,8 @@ impl<'a> ExprChecker<'a> {
             return self.err_expr(span);
         };
         if params.len() != args.len() {
-            self.diags.error(span, format!("function `{}` expects {} argument(s), but {} were given", name, params.len(), args.len()));
+            let what = if matches!(callee, Callee::Op { .. }) { "operation" } else { "function" };
+            self.diags.error(span, format!("{} `{}` expects {} argument(s), but {} were given", what, name, params.len(), args.len()));
             return self.err_expr(span);
         }
         let targs = args.iter().zip(&params).map(|(a, p)| self.check(a, p)).collect();

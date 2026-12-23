@@ -27,6 +27,8 @@ pub enum Callee {
     Extern(usize),
     /// A `fn` declared in the spec (index into `Checked::funs`)
     Fun(usize),
+    /// An operation of an effect (`Checked::effects[effect].ops[op]`), in actions and guards
+    Op { effect: usize, op: usize },
     /// `error(d, msg, loc: l)`, `warning(...)`, `none(...)`: record a report at this default
     /// level. The arguments are always (diagnostic: `Option<Diagnostic>`, message, location).
     Report(Level),

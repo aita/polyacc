@@ -77,8 +77,8 @@ const STDLIB_MODULES: &[&str] = &[
 ];
 
 /// Constructs that cannot be represented by the OCaml backend (none so far).
-pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
-    vec![]
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "OCaml")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -1438,6 +1438,7 @@ impl<'a> Fx<'a> {
                 if c.funs[*i].reports { " r_" } else { "" },
                 a.iter().map(|x| format!(" {}", x)).collect::<String>()
             ),
+            Callee::Op { .. } => unreachable!("refused by `unsupported`"),
             Callee::Report(_) => unreachable!(),
         };
         format!("({}{})", pre, call)

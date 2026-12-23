@@ -13,8 +13,11 @@
 //!
 //! Tokens are written as in the spec (`IDENT`, `"lambda"`), and `EOF` is the end of input. Each
 //! sentence is run on the parse tables; the state where its last token is found to be an error gets
-//! the message. Sentences are stored rather than state numbers, which change with the grammar.
+//! the message. A guarded terminal is written as `polyacc states` shows it, `IDENT (type_name)`: an
+//! `IDENT` whose guard is true. Plain `IDENT` is one that no guard takes; the last token of a
+//! sentence, being an error, is always plain. Sentences are stored rather than state numbers, which change with the grammar.
 
+use super::classify::Step;
 use super::lalr::{Action, Tables};
 use super::{Grammar, Variants};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -66,6 +69,21 @@ fn split_tokens(s: &str) -> Result<Vec<String>, String> {
                 }
             }
             out.push(format!("{:?}", lit));
+        } else if c == '(' && !out.is_empty() {
+            // The name of a guarded terminal: `IDENT (type_name)`
+            let mut w = String::from(" ");
+            loop {
+                match it.next() {
+                    None => return Err("unclosed `(`".into()),
+                    Some(ch) => {
+                        w.push(ch);
+                        if ch == ')' {
+                            break;
+                        }
+                    }
+                }
+            }
+            out.last_mut().unwrap().push_str(&w);
         } else {
             let mut w = String::new();
             while let Some(&ch) = it.peek() {
@@ -185,7 +203,12 @@ enum Fed {
 fn feed(g: &Grammar, t: &Tables, stack: &mut Vec<usize>, k: usize) -> Fed {
     loop {
         let s = *stack.last().unwrap();
-        match t.action[s].get(&k) {
+        // As the runtimes do, a token that could be a guarded one is reduced on before it is known not to be
+        let first = match t.steps[s].get(&k) {
+            Some(Step::Reduce(p)) => Some(Action::Reduce(*p)),
+            _ => None,
+        };
+        match t.action[s].get(&k).or(first.as_ref()) {
             None => return Fed::Error(s),
             Some(Action::Accept) => return Fed::Accepted,
             Some(Action::Shift(to)) => {
@@ -233,6 +256,11 @@ pub fn apply(g: &Grammar, v: &mut Variants, rule_names: &[String], entries: &[En
                 }
             }
             if ks.len() != s.tokens.len() {
+                continue;
+            }
+            if g.terminals[ks[ks.len() - 1]].guarded.is_some() {
+                let base = g.terminals[ks[ks.len() - 1]].guarded.unwrap().0;
+                problems.push((true, s.line, format!("the last token is an error, so it is not a guarded one: write `{}`", g.terminals[base].name)));
                 continue;
             }
             if let Some(i) = ks[..ks.len() - 1].iter().position(|&k| k == 0) {
@@ -287,6 +315,7 @@ fn error_sentences(g: &Grammar, t: &Tables) -> BTreeMap<usize, (usize, Vec<usize
         for &tm in &terms {
             let mut st = stack.clone();
             match feed(g, t, &mut st, tm) {
+                Fed::Error(_) if g.terminals[tm].guarded.is_some() => {}
                 Fed::Error(s) => {
                     found.entry(s).or_insert_with(|| {
                         let mut w = sentence.clone();

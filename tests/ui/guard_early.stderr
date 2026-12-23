@@ -1,0 +1,3 @@
+guard_early.polyacc:21:14: warning: this guard may be evaluated before a reduction that changes the state of `Seen`
+  20:15: reduced after the guard
+  note: the token causes the reduction in one reading but not in another, so the guard, which picks the reading, comes first

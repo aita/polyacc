@@ -1,0 +1,135 @@
+// Effects, handlers and guarded terminals (DESIGN §3.6, §3.8): a small C-like language whose
+// typedef names, contextual keywords and labels are told apart by guards.
+//
+// Every guard that asks `is_type` counts itself in the state of `Scopes`, so the states printed
+// after a parse tell how many guards ran, and in which order.
+grammar Effects
+
+feature ext
+
+type Item =
+  | Typedef { name: string, id: int }
+  | Var { ty: string, name: string, id: int }
+  | Expr(Expr)
+  | Block { ids: (int, int), items: List<Item> }  // ids: at the end, after what is inside
+  | For(Item, Item)
+  | Print(Expr)
+  | Let(string, Expr)
+  | Label(string)
+  | Goto(string)
+  | Async(int, Item)
+  | Leave
+  | Bad(string, int)
+
+type Expr = Name(string) | Num(int) | Add(Expr, Expr) | Cast(string, Expr) | Fresh(int)
+
+// The operations are not in the order of the clauses, nor the effects in that of the handlers
+effect Scope =
+  | enter() -> ()
+  | leave() -> ()
+  | declare(string, bool) -> int  // the number of names in the scope, before
+  | is_type(string) -> bool
+
+effect Count = | fresh() -> int | peek() -> int
+
+effect Labels = | label(string) -> () | is_label(string) -> bool
+
+handler Counter : Count
+  state n: int = 1
+  | peek()  -> (n, n)
+  | fresh() -> (n, n + 1)
+
+type Names = { scopes: List<Map<string, bool>>, asked: int }
+
+handler Scopes : Scope
+  state s: Names = Names { scopes: [map_set(map_empty(), "T", true)], asked: 0 }
+  | is_type(n)    -> let known = lookup(s.scopes, n) in (known, { s with asked: s.asked + 1 })
+  | enter()       -> ((), { s with scopes: [map_empty(), ..s.scopes] })
+  | leave()       ->
+      (match s.scopes with
+       | [_, up, ..rest] -> ((), { s with scopes: [up, ..rest] })
+       | _ -> fail("no scope to leave"))
+  | declare(n, t) ->
+      if n == "nameless" then
+        fail("cannot declare " ++ n)
+      else
+        match s.scopes with
+        | [top, ..up] -> (size(up), { s with scopes: [map_set(top, n, t), ..up] })
+        | [] -> (0, s)
+
+handler Marks : Labels
+  state labels: List<string> = []
+  | label(x)    -> ((), [x, ..labels])
+  | is_label(x) -> (has(labels, x), labels)
+
+fn size(xs: List<Map<string, bool>>) -> int = match xs with [] -> 0 | [_, ..r] -> 1 + size(r)
+
+fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
+  match scopes with
+  | [s, ..up] -> (match map_get(s, n) with Some(t) -> t | None -> lookup(up, n))
+  | [] -> false
+
+fn has(xs: List<string>, x: string) -> bool =
+  match xs with [] -> false | [y, ..r] -> x == y || has(r, x)
+
+// A guard may raise an error, which is a syntax error at its token
+fn checked(n: string) -> bool = if n == "boom" then fail("no label can be named boom") else true
+
+token IDENT(string) = /[A-Za-z]+/
+token NUM(int)      = /[0-9]+/
+token ";" "{" "}" "(" ")" "+" "=" ":" "#" "typedef" "for" "int" "goto" "leave"
+skip /[ \n]+/
+
+start prog
+start expr
+
+rule prog = | xs=list(item) { xs }
+
+// The guards are tried in the order they are written. So `print` is a keyword at the start of an
+// item even if it names a type, and `let` and `async` are unless they do.
+rule print = | n=IDENT if n == "print" { n }
+
+#[name = "a type"]
+rule ty =
+  | n=IDENT if is_type(n) { n }
+  | "int"                 { "int" }
+
+rule item =
+  | "typedef" ty n=IDENT ";"                     { let id = declare(n, true) in
+                                                   Typedef { name: n, id: id } }
+  | t=ty n=IDENT ";"                             { let id = declare(n, false) in
+                                                   Var { ty: t, name: n, id: id } }
+  | print e=expr ";"                             { Print(e) }
+  | n=IDENT if n == "let" x=IDENT "=" e=expr ";" { Let(n ++ " " ++ x, e) }
+  | #[when(ext)]
+    n=IDENT if n == "async" && peek() > 2 i=item { Async(fresh(), i) }
+  | l=IDENT ":"                                  { label(l); Label(l) }
+  | e=expr ";"                                   { Expr(e) }
+  | "{" open xs=list(item) "}"                   { leave();
+                                                   Block { ids: (fresh(), fresh()), items: xs } }
+  | "for" "(" open v=for_var ";" ")" b=item      { leave(); For(v, b) }
+  | "goto" l=label ";"                           { Goto(l) }
+  | "leave" ";"                                  { leave(); Leave }  // fails in the outermost scope
+  | e=error ";"                                  { Bad(e.message, fresh()) }
+
+rule open = | { enter() }
+
+rule for_var = | t=ty n=IDENT { let id = declare(n, false) in Var { ty: t, name: n, id: id } }
+
+// Only a guarded occurrence can stand here: any other identifier is an error
+#[name = "a label"]
+rule label = | l=IDENT if checked(l) && is_label(l) { l }
+
+rule expr =
+  | e=operand            { e }
+  | a=expr "+" b=operand { Add(a, b) }
+
+rule operand =
+  | n=IDENT                { Name(n) }
+  | n=NUM                  { Num(n) }
+  | "(" e=expr ")"         { e }
+  | "(" t=ty ")" e=operand { Cast(t, e) }
+  | n=number               { Fresh(n) }
+
+#[inline]
+rule number = | "#" { fresh() }

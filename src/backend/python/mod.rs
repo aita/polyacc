@@ -40,6 +40,10 @@ const RESERVED: &[&str] = &[
 
 /// Find types Python cannot represent. `T option option` cannot be distinguished with `T | None`.
 pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
+    let effects = super::effects_unsupported(c, "Python");
+    if !effects.is_empty() {
+        return effects;
+    }
     fn nested_option(t: &Ty) -> bool {
         match t {
             Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
@@ -1546,6 +1550,7 @@ impl<'a> FnGen<'a> {
                         }
                     }
                     Callee::Builtin(Builtin::At) => format!("{}({}, {})", self.rt("_at"), a[1], a[0]),
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist fallible calls into statements so they are evaluated left to right

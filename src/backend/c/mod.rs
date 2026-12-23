@@ -35,8 +35,8 @@ const KEYWORDS: &[&str] = &[
 const LOCALS: &[&str] = &["cx", "v_", "l_", "loc_", "out"];
 
 /// Constructs that cannot be represented in C. Everything is supported.
-pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
-    vec![]
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "C")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
@@ -2119,6 +2119,7 @@ impl<'a> FnGen<'a> {
                         }
                         v
                     }
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);

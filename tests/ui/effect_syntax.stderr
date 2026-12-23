@@ -1,0 +1,11 @@
+effect_syntax.polyacc:4:10: error: expected `=` and the operations, e.g. `effect Scope = | declare(string) -> ()`, found `:`
+effect_syntax.polyacc:6:18: error: the parameters of an operation have types only, not names
+  note: e.g. `declare(string, bool) -> ()`; the handler's clause names them
+effect_syntax.polyacc:9:3: error: expected `state` and the handler's state, e.g. `state x: int = 0`, found `|`
+effect_syntax.polyacc:13:3: error: a handler has one state
+  note: use a tuple or a record to keep several values
+effect_syntax.polyacc:19:1: error: expected `|` and a clause for each operation, e.g. `| op(a) -> (result, new_state)`, found identifier `handler`
+effect_syntax.polyacc:22:5: error: this is not a pattern (constructors are capitalized)
+  note: if it is the next clause of a handler, put the `match` before it in parentheses: a `match` takes all the `|` that follow
+effect_syntax.polyacc:27:38: error: a guard cannot be written inside the arguments of a rule
+  note: give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) { n }`

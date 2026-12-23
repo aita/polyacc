@@ -139,6 +139,44 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                             None => diags.push(d),
                         }
                     }
+                    let always: Vec<bool> = c.guards.iter().map(|x| matches!(x.expr.kind, elab::texpr::TExprKind::Bool(true))).collect();
+                    for h in grammar::classify::untried(&g, v.tables.iter().map(|(_, t)| t), &always) {
+                        let k = g.terminals[h].guarded.unwrap().1;
+                        diags.push(
+                            diag::Diagnostic::warning(c.guards[k].span, "this guarded terminal is unreachable: its guard is never evaluated")
+                                .note("wherever it could be read, a guard before it is always true, or a precedence prefers another reading"),
+                        );
+                    }
+                    // The effects whose states each production may change
+                    fn changes(c: &elab::Checked, u: &grammar::UserAction, out: &mut Vec<usize>) {
+                        out.extend(elab::effects::changed(&c.effects, &c.handlers, &c.rules[u.rule].alts[u.alt].action));
+                        for s in &u.slots {
+                            if let grammar::SlotSrc::Inline(u) = s {
+                                changes(c, u, out);
+                            }
+                        }
+                    }
+                    let changed: Vec<Vec<usize>> = g
+                        .prods
+                        .iter()
+                        .map(|p| {
+                            let mut out = vec![];
+                            if let (grammar::ProdAction::User(u), false) = (&p.action, c.guards.is_empty()) {
+                                changes(&c, u, &mut out);
+                            }
+                            out
+                        })
+                        .collect();
+                    let clash = |h: usize, p: usize| c.guards[g.terminals[h].guarded.unwrap().1].effects.iter().any(|e| changed[p].contains(e));
+                    for (h, p) in grammar::classify::early(&g, v.tables.iter().map(|(_, t)| t), clash) {
+                        let guard = &c.guards[g.terminals[h].guarded.unwrap().1];
+                        let e = guard.effects.iter().find(|e| changed[p].contains(e)).unwrap();
+                        diags.push(
+                            diag::Diagnostic::warning(guard.span, format!("this guard may be evaluated before a reduction that changes the state of `{}`", c.effects[*e].name))
+                                .label(g.prods[p].span, "reduced after the guard")
+                                .note("the token causes the reduction in one reading but not in another, so the guard, which picks the reading, comes first"),
+                        );
+                    }
                     if !diags.has_errors() {
                         checked = Some(c);
                         gram = Some((g, v));

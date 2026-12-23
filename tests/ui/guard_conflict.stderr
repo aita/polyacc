@@ -1,0 +1,10 @@
+guard_conflict.polyacc:11:12: error: reduce/reduce conflict on `";"`
+  10:12: conflicts with this alternative (chosen)
+  note: reduce: a -> IDENT (a) .
+  note: reduce: b -> IDENT (a) .
+  note: ambiguous: `IDENT (a) ";"` is both `[IDENT (a)] ";"` (reduce to a) and `[IDENT (a)] ";"` (reduce to b)
+guard_conflict.polyacc:13:40: error: reduce/reduce conflict on `";"`
+  13:12: conflicts with this alternative (chosen)
+  note: reduce: c -> IDENT (c) .
+  note: reduce: c -> IDENT (c) .
+  note: ambiguous: `IDENT (c) ";"` is both `[IDENT (c)] ";"` (reduce to c) and `[IDENT (c)] ";"` (reduce to c)

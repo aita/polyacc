@@ -1,0 +1,23 @@
+// Operations are called in actions and guards only
+grammar EffectPlaces
+
+effect A = | get() -> int
+
+handler H : A
+  state n: int = get()
+  | get() -> (n, n + rec(1))
+
+fn rec(x: int) -> int = rec(x + 1)
+extern size(string) -> int
+fn f(x: int) -> int = x + get()
+
+token NUM(int) = /[0-9]+/
+#[missing = get()]
+token ID(int) = /[a-z]/ => size
+skip / +/
+start s
+rule s =
+  | n=NUM     { match n with | 0 if get() == 1 -> f(n) | _ -> 1 }
+  | n=ID      { get() + n }
+
+test s "1" = get()

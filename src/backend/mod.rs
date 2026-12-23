@@ -259,7 +259,8 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>
     if !c.repair {
         return (vec![], vec![]);
     }
-    let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.has_value { -1 } else { -2 }).collect();
+    // Hidden terminals stand for tokens that pass a guard, which a repair cannot promise
+    let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.has_value || t.guarded.is_some() { -1 } else { -2 }).collect();
     // Never end of input or error
     terms[0] = -1;
     terms[1] = -1;
@@ -274,12 +275,25 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>
     (terms, nts)
 }
 
+/// Why a built-in backend refuses a spec with effects or guarded terminals: none generates code for
+/// them yet (`polyacc run` runs them).
+pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
+    let what = match (c.effects.is_empty(), c.guards.is_empty()) {
+        (false, true) => "effects are",
+        (true, false) => "guarded terminals are",
+        (false, false) => "effects and guarded terminals are",
+        (true, true) => return vec![],
+    };
+    vec![format!("{} not supported by the {} backend yet", what, backend)]
+}
+
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.
 pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> crate::grammar::errors::ErrorInfo {
     // Terminals 0 and 1 are end of input and error; tokens follow in declaration order
     let mut literals: Vec<Option<String>> = vec![None, None];
     literals.extend(c.tokens.iter().map(|tk| tk.literal.clone()));
-    crate::grammar::errors::compute(g, t, &|r| c.rules[r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[r].name)), &literals)
+    let performs = |r: usize| c.rules[r].alts.iter().any(|a| !a.effects.is_empty());
+    crate::grammar::errors::compute(g, t, &performs, &|r| c.rules[r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[r].name)), &literals)
 }
 
 #[cfg(test)]

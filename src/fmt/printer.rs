@@ -74,6 +74,8 @@ pub struct Printer<'a> {
     rule_cols: HashMap<usize, usize>,
     /// Break every `match` (see [`Printer::alt`])
     break_matches: bool,
+    /// Lay out on one line, leaving the comments where they are (see [`Printer::guard`])
+    flat: bool,
 }
 
 pub fn print(src: &str, toks: &[Token], spec: &Spec, width: usize) -> String {
@@ -164,6 +166,7 @@ impl<'a> Printer<'a> {
             next_block: 0,
             rule_cols: HashMap::new(),
             break_matches: false,
+            flat: false,
         }
     }
 
@@ -282,6 +285,9 @@ impl<'a> Printer<'a> {
 
     /// Comments before `pos`, inside an expression or a declaration: no blank lines
     fn leading_inner(&mut self, pos: usize) -> Vec<Doc> {
+        if self.flat {
+            return vec![];
+        }
         let mut first = true;
         let out = self.leading(pos, &mut first);
         // Drop the blank lines `leading` adds
@@ -313,6 +319,9 @@ impl<'a> Printer<'a> {
 
     /// The comment right after `end` on the same line (after spaces and maybe a comma)
     fn trailing(&mut self, end: usize, block: usize) -> Doc {
+        if self.flat {
+            return Doc::Nil;
+        }
         let Some(k) = (0..self.comments.len()).find(|&k| !self.taken[k] && self.comments[k].lo >= end) else {
             return Doc::Nil;
         };
@@ -424,6 +433,8 @@ impl<'a> Printer<'a> {
             Decl::Fun(f) => self.tok_idx(f.span.lo as usize),
             Decl::Diagnostic(d) => self.tok_idx(d.span.lo as usize),
             Decl::Rule(r) => self.tok_idx(r.span.lo as usize),
+            Decl::Effect(e) => self.tok_idx(e.span.lo as usize),
+            Decl::Handler(h) => self.tok_idx(h.span.lo as usize),
             Decl::Feature(f) => self.tok_idx(f.span.lo as usize),
             Decl::Test(t) => self.tok_idx(t.rule.span.lo as usize) - 1,
             Decl::Prec(_, _, sp) => {
@@ -448,6 +459,8 @@ impl<'a> Printer<'a> {
             Decl::Fun(f) => f.span.hi,
             Decl::Diagnostic(d) => d.span.hi,
             Decl::Rule(r) => r.span.hi,
+            Decl::Effect(e) => e.span.hi,
+            Decl::Handler(h) => h.span.hi,
             Decl::Feature(f) => f.span.hi,
             Decl::Test(t) => t.span.hi,
             Decl::Prec(_, _, sp) | Decl::Glr(sp) | Decl::Expect(_, sp) | Decl::Repair(sp) | Decl::Missing(_, _, sp) => sp.hi,
@@ -634,6 +647,8 @@ impl<'a> Printer<'a> {
                 line(self, concat(v))
             }
             Decl::Rule(r) => self.rule(r),
+            Decl::Effect(e) => self.effect(e, run_block),
+            Decl::Handler(h) => self.handler(h),
             Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) | Decl::Prec(..) => Doc::Nil,
         }
     }
@@ -965,11 +980,91 @@ impl<'a> Printer<'a> {
         }
     }
 
-    fn item(&self, it: &Item) -> String {
-        match &it.binder {
+    fn item(&mut self, it: &'a Item) -> String {
+        let sym = match &it.binder {
             Some(b) => format!("{}={}", b.node, self.symbol(&it.sym)),
             None => self.symbol(&it.sym),
+        };
+        match &it.guard {
+            Some(g) => format!("{} if {}", sym, self.guard(g)),
+            None => sym,
         }
+    }
+
+    /// A terminal's guard, on one line; the comments in it go before the alternative, as others
+    /// in the right-hand side
+    fn guard(&mut self, g: &'a Expr) -> String {
+        self.flat = true;
+        let d = self.expr(g);
+        self.flat = false;
+        d.flat_text().expect("a flat layout has no line breaks")
+    }
+
+    // ---------- Effects and handlers ----------
+
+    /// The rows of an effect or handler: `  | text`, each with the comments before it
+    fn bar_row(&mut self, pos: usize, first: &mut bool, out: &mut Vec<Doc>) {
+        let k = self.tok_idx(pos);
+        let start = if self.toks[k - 1].tok == Tok::Bar { self.toks[k - 1].span.lo as usize } else { pos };
+        let lead = self.leading(start, first);
+        out.push(Doc::HardLine);
+        out.extend(indent_comments(lead, 2));
+    }
+
+    fn effect(&mut self, e: &'a EffectDecl, run_block: usize) -> Doc {
+        let (lo, hi) = (e.span.lo as usize, e.span.hi as usize);
+        let ops: Vec<String> = e
+            .ops
+            .iter()
+            .map(|o| format!("{}({}) -> {}", o.name.node, o.params.iter().map(|t| self.ty(t)).collect::<Vec<_>>().join(", "), self.ty(&o.ret)))
+            .collect();
+        let flat = format!("effect {} = | {}", e.name.node, ops.join(" | "));
+        if !self.has_newline(lo, hi) && !self.has_comment_in(lo, hi) && width(&flat) <= self.width {
+            let tr = self.trailing(hi, run_block);
+            return concat(vec![text(flat), tr]);
+        }
+        let block = self.new_block();
+        let eq = self.toks[self.tok_idx(e.name.span.hi as usize)].span.hi as usize;
+        let mut out = vec![text(format!("effect {} =", e.name.node)), self.trailing(eq, block)];
+        let mut first = true;
+        for (o, s) in e.ops.iter().zip(ops) {
+            self.bar_row(o.span.lo as usize, &mut first, &mut out);
+            out.push(text(format!("  | {}", s)));
+            out.push(self.trailing(o.span.hi as usize, block));
+        }
+        concat(out)
+    }
+
+    /// The state and each clause on lines of their own, the clauses' arrows aligned
+    fn handler(&mut self, h: &'a HandlerDecl) -> Doc {
+        let block = self.new_block();
+        let lead = concat(self.leading_inner(h.effect.span.hi as usize));
+        let mut out = vec![lead, text(format!("handler {} : {}", h.name.node, h.effect.node)), self.trailing(h.effect.span.hi as usize, block)];
+        let (name, ty, init) = &h.state;
+        let lead = self.leading_inner(self.toks[self.tok_idx(name.span.lo as usize) - 1].span.lo as usize);
+        out.push(Doc::HardLine);
+        out.extend(indent_comments(lead, 2));
+        let inner = self.leading_inner(init.span.lo as usize);
+        out.extend(indent_comments(inner, 2));
+        let e = self.expr(init);
+        out.push(text(format!("  state {}: {} =", name.node, self.ty(ty))));
+        out.push(group(nest(4, concat(vec![Doc::Line, e]))));
+        out.push(self.trailing(init.span.hi as usize, block));
+        let heads: Vec<String> =
+            h.clauses.iter().map(|c| format!("  | {}({})", c.op.node, c.params.iter().map(|p| p.node.clone()).collect::<Vec<_>>().join(", "))).collect();
+        let col = heads.iter().map(|s| width(s)).filter(|w| *w < self.cap).max().unwrap_or(0);
+        let mut first = false;
+        for (c, head) in h.clauses.iter().zip(heads) {
+            self.bar_row(c.span.lo as usize, &mut first, &mut out);
+            let inner = self.leading_inner(c.body.span.lo as usize);
+            out.extend(indent_comments(inner, 2));
+            let pad = " ".repeat(col.saturating_sub(width(&head)));
+            let b = self.expr(&c.body);
+            out.push(text(format!("{}{} ->", head, pad)));
+            out.push(group(nest(6, concat(vec![Doc::Line, b]))));
+            out.push(self.trailing(c.body.span.hi as usize, block));
+        }
+        concat(out)
     }
 
     /// The head of a rule (`rule name(params) =`), its trailing comment, and its alternatives
@@ -1578,7 +1673,7 @@ impl<'a> Printer<'a> {
             }
             ExprKind::Match(scrut, arms) => {
                 // A `match` written over several lines stays so
-                let force = self.break_matches || self.has_newline(core.lo as usize, core.hi as usize);
+                let force = !self.flat && (self.break_matches || self.has_newline(core.lo as usize, core.hi as usize));
                 let s = self.expr(scrut);
                 let mut parts = vec![text("match "), s, text(" with")];
                 let block = self.new_block();

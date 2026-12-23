@@ -3,6 +3,7 @@
 //! Builds a flat grammar from a checked spec, expanding EBNF sugar and `#[inline]`.
 //! The LALR(1) table is built in `lalr`.
 
+pub mod classify;
 pub mod counterexample;
 pub mod messages;
 pub mod errors;
@@ -123,6 +124,17 @@ pub struct Terminal {
     pub prec: Option<(usize, Assoc)>,
     /// `#[when(...)]` of the token: elsewhere the lexer never produces it
     pub when: Option<When>,
+    /// How syntax errors name it, if not `name`: a hidden terminal's rule may have a `#[name]`
+    pub display: Option<String>,
+    /// A hidden terminal, which stands for a guarded occurrence of a token: the terminal of that
+    /// token, and the guard (index into `Checked::guards`). The lexer never produces it.
+    pub guarded: Option<(usize, usize)>,
+}
+
+impl Terminal {
+    pub fn shown(&self) -> &str {
+        self.display.as_ref().unwrap_or(&self.name)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -397,10 +409,20 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        self.g.terminals.push(Terminal { name: "EOF".into(), ty: Ty::Unit, has_value: false, prec: None, when: None });
-        self.g.terminals.push(Terminal { name: "error".into(), ty: Ty::Named(c.syntax_error_type), has_value: true, prec: None, when: None });
+        self.g.terminals.push(Terminal { name: "EOF".into(), ty: Ty::Unit, has_value: false, prec: None, when: None, display: None, guarded: None });
+        self.g.terminals.push(Terminal { name: "error".into(), ty: Ty::Named(c.syntax_error_type), has_value: true, prec: None, when: None, display: None, guarded: None });
         for (i, t) in c.tokens.iter().enumerate() {
-            self.g.terminals.push(Terminal { name: t.display(), ty: t.ty.clone(), has_value: t.has_value, prec: tprec.get(&i).copied(), when: t.when.clone() });
+            // A hidden terminal has the precedence of its token
+            let guard = t.guarded.as_ref().map(|&(k, _)| (&c.guards[k], k));
+            self.g.terminals.push(Terminal {
+                name: t.display(),
+                ty: t.ty.clone(),
+                has_value: t.has_value,
+                prec: tprec.get(&guard.map_or(i, |(g, _)| g.token)).copied(),
+                when: t.when.clone(),
+                display: guard.map(|(g, _)| g.display.clone()),
+                guarded: guard.map(|(g, k)| (g.token + FIRST_TOKEN, k)),
+            });
         }
     }
 

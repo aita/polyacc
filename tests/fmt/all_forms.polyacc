@@ -114,3 +114,24 @@ test top "1, 2" = L([I(1), I(2)])
 test item "? abc 3 !" = R { k: KInt, items: [], tag: Some("abc"), at: $loc }
 test item "(" fails
 test item "(" fails "expected"
+
+effect Scope = | declare(string, bool) -> () | is_type(string) -> bool
+effect Count =
+  | tick(List<Map<string, int>>, (int, string)) -> int
+  | reset() -> ()
+
+handler Scopes : Scope
+  state names: Map<string, bool> = map_empty()
+  | declare(n, t) -> ((), map_set(names, n, t))
+  | is_type(n)    -> (match map_get(names, n) with Some(t) -> t | None -> false, names)
+
+handler Counter : Count
+  state n: int = 0
+  | tick(_, p) -> let (a, _) = p in (a, n + a)
+  | reset()    -> ((), 0)
+
+rule guarded =
+  | n=W if is_type(n)                                      { S(n) }
+  | #[when(gnu)] #[prec("!")] n=N if n > 1 && (n | 1) == 3 { I(n) }
+  | W if (match kind(1) with KInt -> true | _ -> false) "?" x=Q if x != "a"
+                                                           { declare(x, true); S(x) }

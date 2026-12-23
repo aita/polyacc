@@ -11,7 +11,8 @@
 //!
 //! Numbering, used throughout:
 //! - terminals: 0 is the end of input, 1 is `error` (and the lexer's error token), then the
-//!   tokens in declaration order (`Terminal::token`);
+//!   tokens in declaration order (`Terminal::token`), then the hidden terminals of guarded
+//!   occurrences (`Terminal::guard`);
 //! - nonterminals and productions: as in the grammar; production numbers are the same in every
 //!   configuration, a configuration's table just leaves some out;
 //! - types: `TypeId`s are indexes into `Ir::types`; constructors and fields are numbered in
@@ -27,7 +28,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 2;
+pub const IR_VERSION: u32 = 3;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -74,6 +75,20 @@ pub struct Ir {
     pub externs: Vec<Extern>,
     /// `fn` declarations
     pub functions: Vec<Function>,
+    /// `effect` declarations. (This and the next two were added in IR version 3.)
+    pub effects: Vec<Effect>,
+    /// `handler` declarations: the states of a parser, in this order
+    pub handlers: Vec<Handler>,
+    /// The distinct guarded occurrences of tokens, `IDENT if e`, in the order of the spec
+    pub guards: Vec<Guard>,
+}
+
+impl Ir {
+    /// Whether the spec has effects or guarded terminals, which a backend must support to
+    /// generate a correct parser (`plugin::Backend::supports_effects`)
+    pub fn has_effects(&self) -> bool {
+        !self.effects.is_empty() || !self.guards.is_empty()
+    }
 }
 
 /// An index into `Ir::types`
@@ -159,7 +174,7 @@ pub struct Terminal {
     /// Value type (`Unit` for tokens without a value; `SyntaxError` for `error`)
     pub ty: Type,
     pub has_value: bool,
-    /// The token's index in declaration order (None for end of input and error)
+    /// The token's index in declaration order (None for end of input, error and hidden terminals)
     pub token: Option<usize>,
     /// The token's name, if declared with one (`token NUM`)
     pub token_name: Option<String>,
@@ -169,6 +184,10 @@ pub struct Terminal {
     pub convert: Option<Convert>,
     /// The token has no pattern: an external lexer must supply it
     pub external: bool,
+    /// A hidden terminal, which no lexer produces: the parser reads the token `Guard::token` as this
+    /// terminal when the guard (an index into `Ir::guards`) holds. Its name is for messages.
+    /// (Added in IR version 3.)
+    pub guard: Option<usize>,
 }
 
 /// The conversion of a token's text into its value
@@ -279,6 +298,8 @@ pub struct Rule {
 #[derive(Clone, Debug)]
 pub struct Alt {
     pub action: Expr,
+    /// The effects whose operations the action calls (sorted). (Added in IR version 3.)
+    pub effects: Vec<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -367,6 +388,85 @@ pub struct Table {
     pub state_items: Vec<Vec<(usize, usize)>>,
     /// Syntax error message data of each state (`grammar::errors`)
     pub errors: ErrorTable,
+    /// Per state, sorted by terminal: what to do with a token that may be a guarded occurrence
+    /// there, before looking at `action`. The terminals are declared tokens, as the lexer
+    /// produces them. All rows are empty without guards. (Added in IR version 3.)
+    pub classify: Vec<Vec<(usize, Classify)>>,
+}
+
+/// The first step of reading a token in a state (`grammar::classify`; docs/IR.md, "Guarded
+/// terminals")
+#[derive(Clone, Debug, PartialEq)]
+pub enum Classify {
+    /// Reduce this production, then look again in the state it leads to
+    Reduce(usize),
+    /// Try these guards in order; the first that holds decides, and the token is plain if none does
+    Guards(Vec<Try>),
+}
+
+/// A guard to try
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Try {
+    /// The hidden terminal
+    pub terminal: usize,
+    /// Skip it unless the terminal can be shifted after the reductions it causes, simulated on the
+    /// states of the stack (its action here is a reduction, whose LALR(1) lookahead may be wrong)
+    pub probe: bool,
+}
+
+/// `effect E = | op(T, ...) -> R | ...`
+#[derive(Clone, Debug)]
+pub struct Effect {
+    pub name: String,
+    pub operations: Vec<Operation>,
+    /// Index into `Ir::handlers`; None only if no operation of the effect is called
+    pub handler: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Operation {
+    pub name: String,
+    pub params: Vec<Type>,
+    pub ret: Type,
+}
+
+/// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+#[derive(Clone, Debug)]
+pub struct Handler {
+    pub name: String,
+    pub effect: usize,
+    /// The variable that holds the state in the clauses (`ExprKind::Local`)
+    pub state: String,
+    /// The state's type
+    pub ty: Type,
+    /// The declared initial state
+    pub init: Expr,
+    /// One per operation of the effect, in the same order
+    pub clauses: Vec<Clause>,
+}
+
+/// The meaning of an operation. Clauses call functions, built-ins and externs, but no operations.
+#[derive(Clone, Debug)]
+pub struct Clause {
+    /// The variables that hold the arguments (`_`: not used)
+    pub params: Vec<String>,
+    /// A pair: the operation's result and the new state
+    pub body: Expr,
+    /// The new state is always the old one: the operation only asks
+    pub keeps_state: bool,
+}
+
+/// A guarded occurrence of a token: `n=IDENT if is_typedef(n)`
+#[derive(Clone, Debug)]
+pub struct Guard {
+    /// The hidden terminal that stands for it in the grammar
+    pub terminal: usize,
+    /// The terminal of the token it is an occurrence of
+    pub token: usize,
+    /// A `Bool`. `Slot(0)` is the token's value; `$loc` and `$loc(0)` are its location
+    pub expr: Expr,
+    /// The effects whose operations it calls (sorted)
+    pub effects: Vec<usize>,
 }
 
 /// A sparse table packed by row displacement: row r, column c is `value[base[r] + c]` if
@@ -481,6 +581,10 @@ pub enum Callee {
     Builtin(String),
     Extern(usize),
     Function(usize),
+    /// Operation `op` of effect `effect`: run clause `op` of the effect's handler on the arguments
+    /// and the handler's current state; its value is the operation's result, and the new state
+    /// becomes the current one. Only in actions and guards. (Added in IR version 3.)
+    Operation { effect: usize, op: usize },
     /// `error(...)`, `warning(...)`, `none(...)`: a report at this default level (`none`,
     /// `warning`, `error`); arguments: (`Option<Diagnostic>`, message, location), the message and
     /// location evaluated only if the report is kept
@@ -602,6 +706,7 @@ pub fn expr(e: &TExpr) -> Expr {
                 TCallee::Builtin(bi) => Callee::Builtin(bi.name().to_string()),
                 TCallee::Extern(i) => Callee::Extern(*i),
                 TCallee::Fun(f) => Callee::Function(*f),
+                TCallee::Op { effect, op } => Callee::Operation { effect: *effect, op: *op },
                 TCallee::Report(l) => Callee::Report(level_name(*l)),
             };
             ExprKind::Call(c, many(args))
@@ -702,9 +807,10 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let tok = i.checked_sub(crate::grammar::FIRST_TOKEN).map(|k| (k, &c.tokens[k]));
+            // A hidden terminal has a token of the elaborated spec, but not one of the user's
+            let tok = i.checked_sub(crate::grammar::FIRST_TOKEN).filter(|_| t.guarded.is_none()).map(|k| (k, &c.tokens[k]));
             Terminal {
-                name: if i == 0 { "end of input".to_string() } else { t.name.clone() },
+                name: if i == 0 { "end of input".to_string() } else { t.shown().to_string() },
                 ident: idents[i].clone(),
                 ty: ty(&t.ty),
                 has_value: t.has_value,
@@ -719,6 +825,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
                     })
                 }),
                 external: tok.is_some_and(|(_, tk)| tk.pattern.is_none()),
+                guard: t.guarded.map(|(_, k)| k),
             }
         })
         .collect();
@@ -768,7 +875,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             display: r.display.clone(),
             ty: ty(&r.ty),
             inline: r.inline,
-            alts: r.alts.iter().map(|a| Alt { action: expr(&a.action) }).collect(),
+            alts: r.alts.iter().map(|a| Alt { action: expr(&a.action), effects: a.effects.clone() }).collect(),
             check: r.check,
         })
         .collect();
@@ -817,6 +924,32 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             .funs
             .iter()
             .map(|f| Function { name: f.name.clone(), params: f.params.iter().map(|(n, t)| (n.clone(), ty(t))).collect(), ret: ty(&f.ret), reports: f.reports, body: expr(&f.body) })
+            .collect(),
+        effects: c
+            .effects
+            .iter()
+            .map(|e| Effect {
+                name: e.name.clone(),
+                operations: e.ops.iter().map(|o| Operation { name: o.name.clone(), params: o.params.iter().map(ty).collect(), ret: ty(&o.ret) }).collect(),
+                handler: e.handler,
+            })
+            .collect(),
+        handlers: c
+            .handlers
+            .iter()
+            .map(|h| Handler {
+                name: h.name.clone(),
+                effect: h.effect,
+                state: h.state.clone(),
+                ty: ty(&h.ty),
+                init: expr(&h.init),
+                clauses: h.clauses.iter().enumerate().map(|(k, cl)| Clause { params: cl.params.clone(), body: expr(&cl.body), keeps_state: h.keeps_state(k) }).collect(),
+            })
+            .collect(),
+        guards: c
+            .guards
+            .iter()
+            .map(|x| Guard { terminal: x.hidden + crate::grammar::FIRST_TOKEN, token: x.token + crate::grammar::FIRST_TOKEN, expr: expr(&x.expr), effects: x.effects.clone() })
             .collect(),
     }
 }
@@ -880,6 +1013,21 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
         state_symbol: t.states.iter().map(|st| st.kernel.iter().find(|&&(_, d)| d > 0).map(|&(p, d)| sym(g.prods[p].rhs[d - 1]))).collect(),
         state_items: t.states.iter().map(|st| st.kernel.clone()).collect(),
         errors: ErrorTable { desc: ei.desc, single: ei.single, ctx: ei.ctx, bracket: ei.bracket, message: ei.message },
+        classify: t
+            .steps
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|(&k, s)| {
+                        let step = match s {
+                            crate::grammar::classify::Step::Reduce(p) => Classify::Reduce(*p),
+                            crate::grammar::classify::Step::Guards(ys) => Classify::Guards(ys.iter().map(|y| Try { terminal: y.terminal, probe: y.probe }).collect()),
+                        };
+                        (k, step)
+                    })
+                    .collect()
+            })
+            .collect(),
     }
 }
 

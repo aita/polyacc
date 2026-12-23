@@ -23,11 +23,22 @@ pub struct Parser<'d> {
     /// In a `match` arm (outside brackets), where `|` starts the next arm instead of being the
     /// bitwise or: `| A -> (a | b) | B -> c`
     in_arm: bool,
+    /// In a guard (outside brackets), where `{` after a constructor starts the action instead of
+    /// its fields: `n=IDENT if kind(n) == Type { n }`
+    no_brace: bool,
 }
 
 pub fn parse(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false };
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false };
     p.spec().ok()
+}
+
+/// Parse one expression (`polyacc run --init`).
+pub fn parse_expr(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Expr> {
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false };
+    let e = p.expr().ok()?;
+    p.expect(&Tok::Eof, "the end of the expression").ok()?;
+    Some(e)
 }
 
 /// An attribute, `#[...]`. Those that change how the grammar is built become declarations or
@@ -169,7 +180,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic(),
+            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic() || self.at_effect() || self.at_handler(),
             Tok::Eof => true,
             _ => false,
         }
@@ -184,6 +195,17 @@ impl<'d> Parser<'d> {
     /// declaration
     fn at_diagnostic(&self) -> bool {
         matches!(self.peek(), Tok::LIdent(s) if s == "diagnostic") && matches!(self.peek_at(1), Tok::LParen | Tok::UIdent(_))
+    }
+
+    /// `effect Name =`: `effect` is a keyword only at the start of a declaration (a rule may have
+    /// that name, and a token follow it)
+    fn at_effect(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "effect") && matches!(self.peek_at(1), Tok::UIdent(_)) && self.peek_at(2) == &Tok::Eq
+    }
+
+    /// `handler Name :`, likewise
+    fn at_handler(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "handler") && matches!(self.peek_at(1), Tok::UIdent(_)) && self.peek_at(2) == &Tok::Colon
     }
 
     fn recover(&mut self, decl_start: usize) {
@@ -319,6 +341,13 @@ impl<'d> Parser<'d> {
         if self.at_diagnostic() {
             return self.diagnostic_decl();
         }
+        // Nothing else can start with these names here, so mistakes after them are explained
+        if matches!(self.peek(), Tok::LIdent(s) if s == "effect") {
+            return self.effect_decl();
+        }
+        if matches!(self.peek(), Tok::LIdent(s) if s == "handler") {
+            return self.handler_decl();
+        }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
             Tok::Kw(Kw::Token) => self.token_decl(),
@@ -334,7 +363,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Start) => {
                 self.bump();
                 let mut names = vec![self.lident("a rule name")?];
-                while matches!(self.peek(), Tok::LIdent(_)) && !self.at_fn() && !self.at_diagnostic() {
+                while matches!(self.peek(), Tok::LIdent(_)) && !self.at_decl_start() {
                     names.push(self.lident("a rule name")?);
                 }
                 Ok(Decl::Start(names))
@@ -366,7 +395,7 @@ impl<'d> Parser<'d> {
                 self.diags.push(diag);
                 Err(Reported)
             }
-            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `fn`, `precedence`, ...)"),
+            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `fn`, `effect`, `handler`, `precedence`, ...)"),
         }
     }
 
@@ -659,6 +688,98 @@ impl<'d> Parser<'d> {
         let ctor = self.ctor_def()?;
         let span = kw.to(self.prev_span());
         Ok(Decl::Diagnostic(DiagnosticDecl { code, ctor, span }))
+    }
+
+    /// `effect E = | op(T, ...) -> R | ...`
+    fn effect_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // effect
+        let name = self.uident("an effect name (capitalized identifier)")?;
+        self.expect(&Tok::Eq, "`=` and the operations, e.g. `effect Scope = | declare(string) -> ()`")?;
+        self.eat(&Tok::Bar);
+        let mut ops = Vec::new();
+        loop {
+            let op = self.lident("an operation name (lowercase identifier)")?;
+            self.expect(&Tok::LParen, "`(` and the parameter types, e.g. `declare(string) -> ()`")?;
+            let mut params = Vec::new();
+            while !self.at(&Tok::RParen) {
+                if matches!((self.peek(), self.peek_at(1)), (Tok::LIdent(_), Tok::Colon)) {
+                    let sp = self.span();
+                    self.diags.push(
+                        crate::diag::Diagnostic::error(sp, "the parameters of an operation have types only, not names")
+                            .note("e.g. `declare(string, bool) -> ()`; the handler's clause names them"),
+                    );
+                    return Err(Reported);
+                }
+                params.push(self.type_expr()?);
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Tok::RParen, "`,` or `)`")?;
+            self.expect(&Tok::Arrow, "`->` and the operation's result type (`()` if it has none)")?;
+            let ret = self.type_expr()?;
+            let span = op.span.to(self.prev_span());
+            ops.push(OpDecl { name: op, params, ret, span });
+            if !self.eat(&Tok::Bar) {
+                break;
+            }
+        }
+        Ok(Decl::Effect(EffectDecl { name, ops, span: kw.to(self.prev_span()) }))
+    }
+
+    /// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+    fn handler_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // handler
+        let name = self.uident("a handler name (capitalized identifier)")?;
+        self.expect(&Tok::Colon, "`:` and the effect it handles, e.g. `handler Scopes : Scope`")?;
+        let effect = self.uident("the name of an effect")?;
+        if self.at(&Tok::Eq) {
+            let sp = self.span();
+            self.diags.push(
+                crate::diag::Diagnostic::error(sp, "a handler has no `=`").note("its state and clauses follow: `handler H : E state x: T = initial | op(a) -> (result, x)`"),
+            );
+            return Err(Reported);
+        }
+        if !matches!(self.peek(), Tok::LIdent(s) if s == "state") {
+            return self.err("`state` and the handler's state, e.g. `state x: int = 0`");
+        }
+        self.bump();
+        let sname = self.lident("the name of the state")?;
+        self.expect(&Tok::Colon, "`:` and the type of the state")?;
+        let ty = self.type_expr()?;
+        self.expect(&Tok::Eq, "`=` and the initial state")?;
+        // `|` starts the first clause
+        let init = self.arm_body()?;
+        if matches!(self.peek(), Tok::LIdent(s) if s == "state") {
+            let sp = self.span();
+            self.diags.push(crate::diag::Diagnostic::error(sp, "a handler has one state").note("use a tuple or a record to keep several values"));
+            return Err(Reported);
+        }
+        let mut clauses = Vec::new();
+        if !self.at(&Tok::Bar) {
+            return self.err("`|` and a clause for each operation, e.g. `| op(a) -> (result, new_state)`");
+        }
+        while self.eat(&Tok::Bar) {
+            let op = self.lident("the operation a clause is for")?;
+            self.expect(&Tok::LParen, "`(` and the names of the operation's arguments")?;
+            let mut params = Vec::new();
+            while !self.at(&Tok::RParen) {
+                if self.at(&Tok::Underscore) {
+                    params.push(Spanned::new("_".to_string(), self.bump().span));
+                } else {
+                    params.push(self.lident("the name of an argument, or `_`")?);
+                }
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Tok::RParen, "`,` or `)`")?;
+            self.expect(&Tok::Arrow, "`->` and the pair of the operation's result and the new state")?;
+            let body = self.arm_body()?;
+            let span = op.span.to(self.prev_span());
+            clauses.push(ClauseDecl { op, params, body, span });
+        }
+        Ok(Decl::Handler(HandlerDecl { name, effect, state: (sname, ty, init), clauses, span: kw.to(self.prev_span()) }))
     }
 
     /// `precedence = | left "+" "-" | left "*" "/" | right UMINUS`: loosest first
@@ -977,7 +1098,23 @@ impl<'d> Parser<'d> {
             _ => None,
         };
         let sym = self.symbol()?;
-        Ok(Item { binder, sym, span: lo.to(self.prev_span()) })
+        let guard = if self.eat(&Tok::Kw(Kw::If)) {
+            if self.at(&Tok::LBrace) {
+                return self.err("a condition after `if`, as in `n=IDENT if is_typedef(n)`");
+            }
+            Some(self.guard_expr()?)
+        } else {
+            None
+        };
+        Ok(Item { binder, sym, guard, span: lo.to(self.prev_span()) })
+    }
+
+    /// The guard of a terminal, which ends at the next symbol or at the action's `{`
+    fn guard_expr(&mut self) -> PResult<Expr> {
+        let saved = (std::mem::replace(&mut self.in_arm, false), std::mem::replace(&mut self.no_brace, true));
+        let r = self.expr();
+        (self.in_arm, self.no_brace) = saved;
+        r
     }
 
     fn symbol(&mut self) -> PResult<Symbol> {
@@ -1000,6 +1137,14 @@ impl<'d> Parser<'d> {
                     let mut args = vec![self.symbol()?];
                     while self.eat(&Tok::Comma) {
                         args.push(self.symbol()?);
+                    }
+                    if self.at(&Tok::Kw(Kw::If)) {
+                        let sp = self.span();
+                        self.diags.push(
+                            crate::diag::Diagnostic::error(sp, "a guard cannot be written inside the arguments of a rule")
+                                .note("give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) { n }`"),
+                        );
+                        return Err(Reported);
                     }
                     let hi = self.expect(&Tok::RParen, "`)`")?;
                     Ok(Symbol { kind: SymbolKind::Apply(Spanned::new(s, sp), args), span: sp.to(hi) })
@@ -1042,13 +1187,13 @@ impl<'d> Parser<'d> {
 
     /// An expression up to a closing bracket or keyword, where `|` is the bitwise or again.
     fn delimited_expr(&mut self) -> PResult<Expr> {
-        let saved = std::mem::replace(&mut self.in_arm, false);
+        let saved = (std::mem::replace(&mut self.in_arm, false), std::mem::replace(&mut self.no_brace, false));
         let r = self.expr();
-        self.in_arm = saved;
+        (self.in_arm, self.no_brace) = saved;
         r
     }
 
-    /// The body of a `match` arm, which ends at a `|` (the next arm).
+    /// The body of a `match` arm or a handler's clause, which ends at a `|` (the next arm).
     fn arm_body(&mut self) -> PResult<Expr> {
         let saved = std::mem::replace(&mut self.in_arm, true);
         let r = self.expr();
@@ -1214,7 +1359,7 @@ impl<'d> Parser<'d> {
                     }
                     return mk(ExprKind::Ctor(name, args), lo.to(hi));
                 }
-                if self.eat(&Tok::LBrace) {
+                if !self.no_brace && self.eat(&Tok::LBrace) {
                     let mut fields = Vec::new();
                     while !self.at(&Tok::RBrace) {
                         let f = self.lident("a field name")?;
@@ -1348,6 +1493,13 @@ impl<'d> Parser<'d> {
                 let mut arms = Vec::new();
                 loop {
                     let pat = self.pattern()?;
+                    if matches!(pat.kind, PatKind::Var(_)) && self.at(&Tok::LParen) {
+                        self.diags.push(
+                            crate::diag::Diagnostic::error(pat.span.to(self.span()), "this is not a pattern (constructors are capitalized)")
+                                .note("if it is the next clause of a handler, put the `match` before it in parentheses: a `match` takes all the `|` that follow"),
+                        );
+                        return Err(Reported);
+                    }
                     let guard = if self.eat(&Tok::Kw(Kw::If)) { Some(self.delimited_expr()?) } else { None };
                     self.expect(&Tok::Arrow, if guard.is_some() { "`->`" } else { "`->` or `if` and a guard" })?;
                     let body = self.arm_body()?;

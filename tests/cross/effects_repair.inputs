@@ -1,0 +1,19 @@
+// The token after a repair is classified by its guard, with the states of the parse
+var T x; type U = T; var U y; { }
+var T x type U = T; var U y;
+var T x; { var T T; T; } var T y;
+{ var T T; T(1, ; } var T y;
+{ type U = T; var U x } var U y;
+{ type U = T var U x; }
+// The guard fails: no repair makes an identifier a type name
+var x y;
+var u u; var T u;
+var T T; var T y; T
+type U T; var U x;
+type = T; var T x;
+var T ; x;
+// `T` is a type name when the error is found, and hidden by the time it is classified
+{ var T T  var T y; }
+f(T, x; { f(1 2); }
+{ { var T x;
+} } var T x;

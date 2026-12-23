@@ -105,6 +105,13 @@ pub trait Backend: Send + Sync {
         Err(unknown_option(key, self.name()))
     }
 
+    /// Whether the backend generates parsers with effects, handlers and guarded terminals
+    /// (`Ir::effects`, `handlers`, `guards`, `Table::classify`). If not, which is the default,
+    /// polyacc refuses such specs before calling `generate`.
+    fn supports_effects(&self) -> bool {
+        false
+    }
+
     /// Generate the parser of a spec. An error fails `polyacc build` without writing anything.
     fn generate(&self, ir: &Ir, opts: &Options) -> Result<Generated, Vec<Problem>>;
 
@@ -158,6 +165,14 @@ pub fn unknown_option(key: &str, target: &str) -> String {
     format!("unknown option `{}` for --target {}", key, target)
 }
 
+/// Why a backend cannot generate the parser of a spec with effects, if it cannot
+pub fn effects_problem(b: &dyn Backend, c: &crate::elab::Checked) -> Option<String> {
+    if b.supports_effects() {
+        return None;
+    }
+    crate::backend::effects_unsupported(c, b.name()).pop()
+}
+
 /// `polyacc build -t <backend>`: generate with an added backend and write the files.
 pub fn build(
     b: &dyn Backend,
@@ -175,6 +190,10 @@ pub fn build(
             return ExitCode::from(2);
         }
     };
+    if let Some(e) = effects_problem(b, c) {
+        eprintln!("error: {}", e);
+        return ExitCode::from(1);
+    }
     if let Some(mp) = messages {
         let msrc = match std::fs::read_to_string(mp) {
             Ok(s) => s,

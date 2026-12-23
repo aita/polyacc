@@ -150,6 +150,10 @@ fn rs_bytes(b: &[u8]) -> String {
 
 /// Constructs that cannot be represented by the Rust backend.
 pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
+    let effects = super::effects_unsupported(c, "Rust");
+    if !effects.is_empty() {
+        return effects;
+    }
     fn too_wide(t: &Ty) -> bool {
         match t {
             Ty::Tuple(ts) => ts.len() > 8 || ts.iter().any(too_wide),
@@ -1821,6 +1825,7 @@ impl<'a> FnGen<'a> {
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
                     // The message and the location are evaluated only if the report is kept
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(l) => {
                         let index = if c.diagnostic_type.is_some() { "d_.map(|d| d.index())" } else { "None" };
                         format!(

@@ -46,8 +46,8 @@ const RESERVED: &[&str] = &[
 ];
 
 /// Constructs the TypeScript backend cannot represent: none.
-pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
-    vec![]
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "TypeScript")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -1419,6 +1419,7 @@ impl<'a> FnGen<'a> {
                         if c.funs[*i].reports { ", $r" } else { "" },
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist calls into statements so they are evaluated left to right

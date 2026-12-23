@@ -1,0 +1,5 @@
+effect_unhandled.polyacc:4:8: error: effect `A` has no handler
+  16:20: used here
+  note: declare one with `handler Name : A state x: T = initial | op(...) -> (result, new_state)`
+effect_unhandled.polyacc:5:30: warning: operation `tock` is never called
+effect_unhandled.polyacc:6:8: warning: effect `C` is never used

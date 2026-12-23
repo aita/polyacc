@@ -24,13 +24,14 @@ static NO_EXTERNS: NoExterns = NoExterns;
 pub type Value = Rc<dyn Any>;
 
 /// A value as the runtime holds it: the runtime's values have the lifetime of the input and
-/// the arena they live in, which the interpreter's `Rc`s do not need.
+/// the arena they live in, which the interpreter's `Rc`s do not need. On a frame of a spec with
+/// effects, also the handlers' states after the frame's shift or reduction (see `fx`).
 #[derive(Clone)]
-pub struct TyV<'a>(pub Value, std::marker::PhantomData<&'a ()>);
+pub struct TyV<'a>(pub Value, pub Option<Value>, std::marker::PhantomData<&'a ()>);
 
 impl<'a> TyV<'a> {
     pub fn new(v: Value) -> Self {
-        TyV(v, std::marker::PhantomData)
+        TyV(v, None, std::marker::PhantomData)
     }
 }
 
@@ -78,6 +79,8 @@ type TyLexTrans = TyNums<4>;
 type TyLexAccept = TyNums<4>;
 
 include!("../backend/rust/runtime.rs");
+
+pub mod fx;
 
 /// A production's action
 pub type ActionImpl = Box<dyn Fn(&[Value], &[Loc], Loc) -> Result<Value, ActionError>>;
@@ -127,20 +130,22 @@ pub struct Shared {
     repair_nts: &'static [(usize, usize)],
 }
 
-pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>) -> Shared {
+/// `states`: the current states of the handlers, if the spec has some
+pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, states: Option<Rc<std::cell::RefCell<Value>>>) -> Shared {
     let prods = g
         .prods
         .iter()
         .zip(actions)
         .map(|(p, a)| {
+            let states = states.clone();
             let f: TyActionFn = Box::leak(Box::new(hr_action(move |v, l, loc, _x| {
                 let v: Vec<Value> = v.iter().map(|x| x.0.clone()).collect();
-                a(&v, l, loc).map(TyV::new)
+                a(&v, l, loc).map(|v| TyV(v, states.as_ref().map(|s| s.borrow().clone()), std::marker::PhantomData))
             })));
             (p.lhs, p.rhs.len(), f)
         })
         .collect();
-    let term_names = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { lstr(&g.terminals[i].name) }).collect();
+    let term_names = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { lstr(g.terminals[i].shown()) }).collect();
     let (terms, nts) = crate::backend::repair_tables(c, g);
     let mut layout = crate::backend::layout::parse_layout(c, g, v);
     layout.widen();
@@ -218,11 +223,6 @@ pub fn run(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> R
 pub fn run_recover(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
     let (v, errors, accepted) = if glr { ty_glr_run_recover(t.0, state, tokens, TY_CX) } else { ty_run_recover(t.0, state, tokens, TY_CX) };
     (v.map(|v| v.0), errors, accepted)
-}
-
-/// The checkpoint API, for tracing.
-pub fn start(t: ParseTables, state: usize) -> Checkpoint<'static> {
-    ty_start(t.0, state, TY_CX)
 }
 
 pub fn value<T: 'static>(v: T) -> Value {

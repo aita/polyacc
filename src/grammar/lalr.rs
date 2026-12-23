@@ -1,5 +1,6 @@
 //! LALR(1) table construction (LR(0) automaton + DeRemer–Pennello lookahead computation) and conflict resolution.
 
+use super::classify::Step;
 use super::{GSym, Grammar, ProdAction, T_EOF, T_ERROR};
 use crate::ast::Assoc;
 use crate::diag::Diagnostic;
@@ -76,6 +77,8 @@ pub struct Tables {
     /// Actions that lost an unresolved conflict, by (state, terminal), in the order found.
     /// A GLR parser performs them as well as the one in `action`.
     pub extra: BTreeMap<(usize, usize), Vec<Action>>,
+    /// What to do first with a token that has guarded occurrences, by state and token
+    pub steps: Vec<BTreeMap<usize, super::classify::Step>>,
     /// Hand-written syntax error message of each state (from a `.messages` file; empty: none)
     pub messages: Vec<String>,
 }
@@ -154,7 +157,8 @@ pub fn build(g: &Grammar) -> Tables {
     }
     let start_states = (0..g.starts.len()).collect();
     let messages = vec![String::new(); states.len()];
-    Tables { states, action, goto, start_states, conflicts, extra, messages }
+    let steps = super::classify::steps(g, &action);
+    Tables { states, action, goto, start_states, conflicts, extra, steps, messages }
 }
 
 /// LR(0) automaton. State i (< number of start symbols) is the start state of the i-th start symbol.
@@ -531,6 +535,13 @@ pub fn describe(g: &Grammar, t: &Tables) -> String {
                 Action::Accept => "accept".into(),
             };
             let _ = writeln!(s, "    on {:<12} {}", g.terminals[*term].name, a);
+        }
+        for (term, step) in &t.steps[i] {
+            let step = match step {
+                Step::Reduce(p) => format!("reduce first {}", g.show_prod(*p, None)),
+                Step::Guards(ts) => format!("guards {}", ts.iter().map(|y| g.terminals[y.terminal].name.clone()).collect::<Vec<_>>().join(", ")),
+            };
+            let _ = writeln!(s, "    take {:<10} {}", g.terminals[*term].name, step);
         }
         for (n, to) in &t.goto[i] {
             let _ = writeln!(s, "    goto {:<10} {}", g.nonterms[*n].name, to);

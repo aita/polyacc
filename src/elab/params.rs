@@ -107,7 +107,7 @@ pub fn show(s: &Symbol) -> String {
 impl Expander<'_, '_> {
     fn alt(&mut self, a: &crate::ast::Alt, subst: &HashMap<String, Symbol>) -> crate::ast::Alt {
         let mut a = a.clone();
-        a.items = a.items.iter().map(|it| Item { binder: it.binder.clone(), sym: self.sym(&it.sym, subst), span: it.span }).collect();
+        a.items = a.items.iter().map(|it| Item { binder: it.binder.clone(), sym: self.sym(&it.sym, subst), guard: it.guard.clone(), span: it.span }).collect();
         a
     }
 

@@ -58,12 +58,21 @@ fn main() -> std::process::ExitCode {
   wrong parser:
   - check `ir.version` against the `IR_VERSION` it was written for;
   - walk the expressions for built-ins and operators it does not know. pyref's `unknown()` does this.
+  - specs with effects or guarded terminals need nothing: polyacc refuses them with the error
+    "effects and guarded terminals are not supported by the X backend yet", before calling
+    `generate`, unless `Backend::supports_effects` returns true (the default is false).
+    `polyacc conformance` reports such specs as skipped. A backend that supports them overrides
+    the method and implements "Effects and guarded terminals" below. `Ir::has_effects()` says
+    whether a spec uses them.
 
   Operators and built-ins are named by strings (`ExprKind::Binary("add", ..)`,
   `Callee::Builtin("map_get")`), so new ones can be added without changing the shape of the IR.
 - **Versioning.** The types follow the crate's semver. `IR_VERSION` changes when a field or
   variant is added or removed, or changes meaning. A new operator or built-in name does not
-  change it. Version 2 added `CtorDef::own_loc`.
+  change it. Version 2 added `CtorDef::own_loc`. Version 3 added effects and guarded terminals:
+  `Ir::effects`, `Ir::handlers`, `Ir::guards`, `Terminal::guard`, `Alt::effects`,
+  `Table::classify` and `Callee::Operation`. A spec without them gives the IR of version 2 with
+  these fields empty.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -89,6 +98,9 @@ fn main() -> std::process::ExitCode {
   - `name` is the display name used in messages (`"+"`, `NUM`).
   - `convert` says how the lexer computes a token's value: the text itself, a built-in
     (`parse_int`, `parse_float`) or an extern.
+  - After the tokens come the *hidden terminals* of guarded occurrences (`Terminal::guard`), in
+    the order of `guards`. The tables and productions use them like any terminal, but no lexer
+    produces them: they are not token kinds of the public API.
 - **Nonterminals and productions.** These are shared by all configurations.
   - `display` is the name used in GLR ambiguity messages.
   - `ProdAction` says what a reduction computes. The list and option expansions are built in:
@@ -123,6 +135,16 @@ fn main() -> std::process::ExitCode {
     - The host can override the level of a diagnostic.
     - The message and the location are evaluated **only if** the report is kept, i.e. its
       level is not `none`.
+  - `Operation { effect, op }`: operation `op` of the effect `effect`. Only `User` actions and guards call
+    operations. `Alt::effects` lists the effects an action uses.
+- **Effects and handlers.** `effects` holds the operations with their types and the index of the
+  effect's handler (`None` only if none of its operations is called). A handler has the name and
+  type of its state, its initial value, and one clause per operation, in the operations' order.
+  A clause's body is an `Expr` over its parameters and the state (both `Local`) whose value is a
+  pair: the result and the new state. `keeps_state` marks clauses that always return the state
+  as it was, which need not store it.
+- **Guards.** `guards` has the condition of each hidden terminal, a `Bool` expression in which
+  `Slot(0)` is the token's value, and `Loc(None)` and `Loc(Some(0))` its location.
 - **Features and configurations.** A configuration number is the sum of
   `value × strides[feature]`. Each configuration has its own `table` and `lexer` (indexes;
   configurations with the same productions share a table).
@@ -141,8 +163,11 @@ fn main() -> std::process::ExitCode {
   - `glr_extra`: the further actions of GLR conflicts.
   - `state_symbol` and `state_items`: the inspection API and error messages.
   - `errors`: the per-state data of the automatic syntax error messages.
+  - `classify`: per state, the tokens whose reading matters there (see "Effects and guarded
+    terminals"). A token without an entry is plain.
 - **`repair_tables`.** What a repair may insert: terminals (with the `#[missing]` production
   that computes their value, or −2 for "no value") and nonterminals with their production.
+  Hidden terminals are never inserted (−1).
 
 ## Runtime semantics
 
@@ -198,6 +223,7 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - It runs on every accepted value, including `None` from a start rule of an option type.
   - An action error inside it becomes a last `error` report at its location.
   - The strict entry point fails with the first `error`-level report.
+- **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
   - integers: decimal;
   - floats: Python `repr` (`1e+16`, `inf`, `nan`);
@@ -208,6 +234,55 @@ to get wrong; the two Python runtimes named at the top are the precise reference
 
   At the top level `Some(x)` prints as `x`. `SyntaxError` records print their fields in the
   order loc, message, expected, found.
+
+### Effects and guarded terminals
+
+DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/interp/rt/fx.rs`
+(about 450 lines: classification, states, recovery and repair).
+
+- **States.** The parser has one *current state* per handler, in the order of `handlers`: the
+  initial one given by the caller, or the value of `init`. An operation evaluates its arguments
+  from left to right, then the clause with the current state; the second part of the pair
+  becomes the current state and the first part is the result. An error raised in a clause is an
+  action error at the location of the calling action (`$loc`), and leaves the state unchanged.
+- **Frames.** Every stack frame holds the states as they were right after the shift or reduction
+  that made it. States are immutable, so this costs a pointer per handler, or one pointer to a
+  tuple of them. The bottom frame holds the initial states.
+- **Reading a token.** `offer(tok)` makes the token the lookahead with the reading *undecided*.
+  Before each step with an undecided lookahead of terminal `t` in state `s`, look up
+  `classify[s][t]`:
+  - `Reduce(p)`: reduce by production `p` (an ordinary reduction, with its action, effects and
+    checkpoint) and look up again, still undecided.
+  - `Guards(tries)`: for each `Try` in order, skip it if `probe` is set and the hidden terminal
+    cannot be shifted: simulate its reductions on the states of the stack (as `acceptable`
+    does), running no actions. Otherwise evaluate the guard with the current states, which it
+    may change. The first one that is true makes the lookahead that hidden terminal. If none is,
+    the token is plain. Either way the reading is now decided: it stays through the reductions
+    that follow, until the token is shifted.
+  - No entry: the token is plain, and decided.
+
+  Then continue as without guards, with the terminal of the reading. The token's `kind` in the
+  public API stays the declared one.
+- **A guard that raises an error** makes a syntax error at the location of the error, with its
+  message and nothing expected. It enters recovery at once: such an error is not repaired.
+- **Syntax errors.** A plain token without an action is an error as usual, and is named as the
+  declared token. `expected` leaves out a hidden terminal in a state that also has an action for
+  its token (`IDENT` covers `IDENT (type_name)`), and lists a name once. If the parser has done
+  `Reduce` steps for a token that turned out to be plain, and the token had no plain action in
+  the state before the first such step without one, the message is about that state, not
+  about the one the reductions led to. Recovery starts from the current one all the same.
+- **Recovery** makes the states of the frame it leaves on top the current ones, before it shifts
+  `error`; the `error` frame gets the same states. The effects of what was discarded, and of an
+  action that failed, are thereby undone. If the lookahead is kept, its reading becomes undecided
+  again, starting from the declared token.
+- **Repair** simulates on states alone. In the check of the following tokens, a token can be taken
+  as itself or as any of its hidden terminals (tried in that order, depth first; each try
+  costs one step of the budget). No guard is evaluated. Inserted terminals are taken plainly.
+  The kept lookahead is then classified by its guards, like any token. If it is an error again,
+  at the same offset, it is recovered from, not repaired a second time.
+- **`acceptable(kind)`** is true if the token can be shifted in any reading, by the same
+  simulation and without evaluating guards; `expected_tokens` is as in syntax errors.
+- **Accepted** and `ParseResult` give the current states at the end.
 
 ### Self tail calls
 
@@ -249,7 +324,10 @@ interpreter itself.
   per spec, with:
   - `path`, `inputs`, `expected`;
   - `starts` and `vocab`, as JSON arrays;
-  - `configs`: a JSON array of feature settings, as for `polyacc run -F`.
+  - `configs`: a JSON array of feature settings, as for `polyacc run -F`;
+  - `init`: a JSON array of initial states, `"Handler=<Pact expression>"`, as for
+    `polyacc run --init`. They apply to the cases whose start rule is written with a `!` in the
+    inputs file (`prog!<TAB>text`); the others start with the declared states.
 
   Paths are relative to the top-level `root` setting, which is itself relative to the
   manifest's directory. The cases are generated as tests/cross.rs generates them:
@@ -268,13 +346,16 @@ interpreter itself.
   `NoDriver::Skip` reports the spec as skipped, for example when a spec uses an extern the
   driver cannot provide.
 - **The driver protocol.** `cases.jsonl` has one case per line:
-  `{"start": "<start rule>", "config": <configuration number>, "input": "<text>"}`. For case
-  `i`, the driver prints:
+  `{"start": "<start rule>", "config": <configuration number>, "input": "<text>"}`, with
+  `"init": true` in the cases that start with the manifest's `init` states. A driver for such a
+  spec sets these itself (they are Pact expressions, given in the manifest). For case `i`, the
+  driver prints:
 
   ```
   # i
   accepted | rejected                  the recovering parse
   value <sexp>                         if accepted: the value (canonical S-expression)
+  state <handler> <sexp>               if accepted: the last state of each handler, in order
   error <SyntaxError sexp>             each error of the recovering parse, in order
   report <level> <l:c> <diag|-> <msg>  each report of #[check] (after an accepted parse)
   strict ok <sexp> | strict error <l:c>: <message>
@@ -299,7 +380,8 @@ interpreter itself.
   runtime of about 1600 lines, which implements everything above by interpreting the IR. It
   exposes `parse`, `try_parse`, `tokenize` and `to_sexp`.
 - **Its driver** is a Python script that follows the driver protocol.
-- **It passes conformance on every spec of the manifest.**
+- **It passes conformance on every spec of the manifest** except those with effects and guarded
+  terminals, which it does not support yet and which are skipped.
 
 ```
 cd examples/backend-plugin
