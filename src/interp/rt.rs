@@ -9,10 +9,10 @@ use std::any::Any;
 use std::fmt;
 use std::rc::Rc;
 
-use crate::elab::{Checked, LexTarget, LexerInfo};
-use crate::grammar::lalr::{Action, Tables};
-use crate::grammar::Grammar;
-use crate::grammar::FIRST_TOKEN;
+use crate::backend::layout::ParseLayout;
+use crate::elab::Checked;
+use crate::grammar::lalr::Tables;
+use crate::grammar::{Grammar, Variants};
 
 pub trait Externs {}
 pub struct NoExterns;
@@ -65,6 +65,18 @@ fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
 
 fn ty_check_token(_t: &TyToken<'_>) {}
 
+// The widest table formats, which generated parsers use only for tables that need them
+type TyActCells = TyCells<8>;
+type TyGotoCells = TyCells<8>;
+type TyActBase = TyNums<4>;
+type TyActDefault = TyNums<4>;
+type TyGotoBase = TyNums<4>;
+type TyStateKernel = TyNums<4>;
+type TyStateError = TyNums<4>;
+type TyLexClass = TyNums<4>;
+type TyLexTrans = TyNums<4>;
+type TyLexAccept = TyNums<4>;
+
 include!("../backend/rust/runtime.rs");
 
 /// A production's action
@@ -100,6 +112,11 @@ fn lstr(s: &str) -> &'static str {
 
 /// The parts of the tables that all configurations share
 pub struct Shared {
+    layout: ParseLayout,
+    act_cells: &'static [u8],
+    goto_cells: &'static [u8],
+    kernels: &'static [&'static [(usize, usize)]],
+    errors: &'static [TyErrInfo],
     prods: &'static [(usize, usize, TyActionFn)],
     term_names: &'static [&'static str],
     prod_lhs: &'static [&'static str],
@@ -110,7 +127,7 @@ pub struct Shared {
     repair_nts: &'static [(usize, usize)],
 }
 
-pub fn shared(c: &Checked, g: &Grammar, actions: Vec<ActionImpl>) -> Shared {
+pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>) -> Shared {
     let prods = g
         .prods
         .iter()
@@ -125,7 +142,17 @@ pub fn shared(c: &Checked, g: &Grammar, actions: Vec<ActionImpl>) -> Shared {
         .collect();
     let term_names = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { lstr(&g.terminals[i].name) }).collect();
     let (terms, nts) = crate::backend::repair_tables(c, g);
+    let mut layout = crate::backend::layout::parse_layout(c, g, v);
+    layout.widen();
+    let kernels = leak(layout.kernels().into_iter().map(leak).collect());
+    let errors = layout.errors.iter();
+    let errors = errors.map(|e| TyErrInfo { desc: lstr(&e.desc), ctx: lstr(&e.ctx), message: lstr(&e.message), single: e.single, bracket: e.bracket as i32 }).collect();
     Shared {
+        act_cells: leak(layout.act.bytes()),
+        goto_cells: leak(layout.goto.bytes()),
+        kernels,
+        errors: leak(errors),
+        layout,
         prods: leak(prods),
         term_names: leak(term_names),
         prod_lhs: leak(g.prods.iter().map(|p| lstr(&g.nonterms[p.lhs].name)).collect()),
@@ -137,45 +164,24 @@ pub fn shared(c: &Checked, g: &Grammar, actions: Vec<ActionImpl>) -> Shared {
     }
 }
 
-/// The tables of one configuration, as `backend::rust` writes them (`parse_tables`).
-pub fn parse_tables(c: &Checked, g: &Grammar, t: &Tables, sh: &Shared) -> ParseTables {
-    let code = |a: &Action| match a {
-        Action::Shift(s) => *s as i32,
-        Action::Accept => -1,
-        Action::Reduce(p) => -(*p as i32) - 2,
-    };
-    let ei = crate::backend::error_info(c, g, t);
-    let act = crate::backend::action_comb(g, t);
-    let got = crate::backend::goto_comb(g, t);
+/// The tables of configuration `i`, as `backend::rust` writes them (`parse_tables`).
+pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTables {
     let extra = crate::backend::glr_extra(c, t).into_iter().map(|(k, codes)| (k, leak(codes.iter().map(|&x| x as i32).collect()))).collect();
+    let st = &sh.layout.configs[i];
     let tables = TyParseTables {
-        action: leak(t.action.iter().map(|row| leak(row.iter().map(|(k, a)| (*k, code(a))).collect())).collect()),
-        goto: leak(t.goto.iter().map(|row| leak(row.iter().map(|(n, s)| (*n, *s)).collect())).collect()),
+        act_cells: TyCells::new(sh.act_cells),
+        goto_cells: TyCells::new(sh.goto_cells),
+        act_base: TyNums::new(leak(st.act_base.bytes())),
+        act_default: TyNums::new(leak(st.act_default.bytes())),
+        goto_base: TyNums::new(leak(st.goto_base.bytes())),
         prods: sh.prods,
         term_names: sh.term_names,
-        state_symbols: leak(
-            t.states
-                .iter()
-                .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                    Some(&(p, d)) => lstr(g.sym_name(g.prods[p].rhs[d - 1])),
-                    None => "",
-                })
-                .collect(),
-        ),
-        state_items: leak(t.states.iter().map(|st| leak(st.kernel.clone())).collect()),
+        state_kernel: TyNums::new(leak(st.kernel.bytes())),
+        kernels: sh.kernels,
         prod_lhs: sh.prod_lhs,
         prod_rhs: sh.prod_rhs,
-        err_desc: leak(ei.desc.iter().map(|x| lstr(x)).collect()),
-        err_single: leak(ei.single),
-        err_ctx: leak(ei.ctx.iter().map(|x| lstr(x)).collect()),
-        err_bracket: leak(ei.bracket.iter().map(|&x| x as i32).collect()),
-        err_message: leak(ei.message.iter().enumerate().filter(|(_, m)| !m.is_empty()).map(|(s, m)| (s, lstr(m))).collect()),
-        act_base: leak(act.base.iter().map(|&x| x as u32).collect()),
-        act_check: leak(act.check.iter().map(|&x| x as i32).collect()),
-        act_value: leak(act.value.iter().map(|&x| x as i32).collect()),
-        goto_base: leak(got.base.iter().map(|&x| x as u32).collect()),
-        goto_check: leak(got.check.iter().map(|&x| x as i32).collect()),
-        goto_value: leak(got.value.iter().map(|&x| x as i32).collect()),
+        state_error: TyNums::new(leak(st.error.bytes())),
+        errors: sh.errors,
         extra: leak(extra),
         prefer: sh.prefer,
         nt_names: sh.nt_names,
@@ -185,21 +191,14 @@ pub fn parse_tables(c: &Checked, g: &Grammar, t: &Tables, sh: &Shared) -> ParseT
     ParseTables(Box::leak(Box::new(tables)))
 }
 
-/// A lexer, as `backend::rust` writes it (`lexer_tables`).
-pub fn lex_tables(l: &LexerInfo, convert: &'static ConvertImpl) -> LexTables {
-    let d = &l.dfa;
-    let trans = d.trans.iter().flat_map(|row| row.iter().map(|t| t.map(|t| t as i32).unwrap_or(-1))).collect();
-    let accept = d
-        .accept
-        .iter()
-        .map(|a| match a.map(|p| l.targets[p]) {
-            None => -1,
-            Some(LexTarget::Skip(_)) => -2,
-            Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i32,
-        })
-        .collect();
+/// The lexers, as `backend::rust` writes them (`lexer`).
+pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> {
+    let mut l = crate::backend::layout::lex_layout(c);
+    l.widen();
+    let (class, trans, accept) = (leak(l.class.bytes()), leak(l.trans.bytes()), leak(l.accept.bytes()));
     let convert: TyConvertFn = Box::leak(Box::new(hr_convert(move |k, s, loc, _x| convert(k, s, loc).map(|r| r.map(TyV::new)))));
-    LexTables(Box::leak(Box::new(TyLexTables { byte_class: leak(d.byte_class.clone()), num_classes: d.num_classes, trans: leak(trans), accept: leak(accept), convert })))
+    let table = |&start: &usize| TyLexTables { byte_class: TyNums::new(class), num_classes: l.num_classes, trans: TyNums::new(trans), accept: TyNums::new(accept), start, convert };
+    l.starts.iter().map(|s| LexTables(Box::leak(Box::new(table(s))))).collect()
 }
 
 pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {

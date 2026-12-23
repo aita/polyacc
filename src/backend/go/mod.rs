@@ -1,12 +1,13 @@
 //! Go backend: generates a single Go file (one package) with the types, lexer, parser tables,
 //! runtime and the public API (`Parse<Start>`, `TryParse<Start>`, `Start<Start>`, `Tokenize`, `ToSexp`).
 
+use super::layout::{self, LexLayout, Nums, ParseLayout};
 use super::{camel_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::{Action, Tables};
+use crate::elab::{Checked, Convert};
+use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -70,7 +71,7 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, v, n: &names, out: String::new(), tuples: BTreeSet::new() };
+    let mut e = Emitter { c, g, v, n: &names, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new(), tuples: BTreeSet::new() };
     e.emit_all();
     OutputFile { path: format!("{}.go", package_name(&c.name)), contents: e.out }
 }
@@ -327,6 +328,9 @@ struct Emitter<'a> {
     g: &'a Grammar,
     v: &'a Variants,
     n: &'a Names,
+    tables: ParseLayout,
+    /// None if the spec has no lexer
+    lex: Option<LexLayout>,
     out: String,
     tuples: BTreeSet<usize>,
 }
@@ -335,6 +339,23 @@ impl<'a> Emitter<'a> {
     fn line(&mut self, s: impl AsRef<str>) {
         self.out.push_str(s.as_ref());
         self.out.push('\n');
+    }
+
+    /// The number types of the tables, which the runtime uses
+    fn table_types(&mut self) {
+        let mut out = String::from("// Number types of the tables\ntype (\n");
+        for (name, bits) in layout::number_types(&self.tables, self.lex.as_ref()) {
+            if !name.starts_with("TyKernel") {
+                let _ = writeln!(out, "\tty{} = uint{}", &name[2..], bits);
+            }
+        }
+        let _ = writeln!(out, ")\n\nconst (\n\ttyActBits  = {}\n\ttyGotoBits = {}\n)\n", self.tables.act.bits, self.tables.goto.bits);
+        self.out.push_str(&out);
+    }
+
+    /// `ty{name}{...}`: a slice of numbers
+    fn nums(name: &str, t: &Nums) -> String {
+        format!("[]ty{}{{{}}}", name, t.literals().join(", "))
     }
 
     fn emit_all(&mut self) {
@@ -348,6 +369,7 @@ impl<'a> Emitter<'a> {
         }
         self.line(")");
         self.line("");
+        self.table_types();
         self.out.push_str(RUNTIME);
         self.line("");
         self.collect_tuples();
@@ -704,10 +726,25 @@ impl<'a> Emitter<'a> {
         }
         self.line("}");
         self.line("");
+        let t = &self.tables;
+        let mut out = String::new();
+        let _ = writeln!(out, "var tyActCells = []tyActCell{{{}}}\n", t.act.literals().join(", "));
+        let _ = writeln!(out, "var tyGotoCells = []tyGotoCell{{{}}}\n", t.goto.literals().join(", "));
+        out.push_str("var tyKernels = [][][2]int{\n");
+        for k in t.kernels() {
+            let items: Vec<String> = k.iter().map(|(p, d)| format!("{{{}, {}}}", p, d)).collect();
+            let _ = writeln!(out, "\t{{{}}},", items.join(", "));
+        }
+        out.push_str("}\n\nvar tyErrors = []tyErrInfo{\n");
+        for e in &t.errors {
+            let _ = writeln!(out, "\t{{{}, {}, {}, {}, {}}},", go_str(&e.desc), go_str(&e.ctx), go_str(&e.message), e.single, e.bracket);
+        }
+        out.push_str("}\n");
+        self.line(out);
         let multi = !self.c.features.is_empty();
-        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
+        for (i, (_, t)) in self.v.tables.iter().enumerate() {
             let name = if multi { format!("tyTables{}", i) } else { "tyTables".to_string() };
-            self.parse_tables(&name, rg, t);
+            self.parse_tables(i, &name, t);
         }
         if multi {
             let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("tyTables{}", i)).collect();
@@ -719,69 +756,26 @@ impl<'a> Emitter<'a> {
     }
 
     /// The table of one configuration
-    fn parse_tables(&mut self, name: &str, g: &Grammar, t: &Tables) {
+    fn parse_tables(&mut self, i: usize, name: &str, t: &Tables) {
         self.line(format!("var {} = &tyParseTables{{", name));
-        self.line("\taction: []map[int]int{");
-        for row in &t.action {
-            let cells: Vec<String> = row
-                .iter()
-                .map(|(term, a)| {
-                    let code = match a {
-                        Action::Shift(s) => *s as i64,
-                        Action::Accept => -1,
-                        Action::Reduce(p) => -(*p as i64) - 2,
-                    };
-                    format!("{}: {}", term, code)
-                })
-                .collect();
-            self.line(format!("\t\t{{{}}},", cells.join(", ")));
-        }
-        self.line("\t},");
-        self.line("\tgotoTab: []map[int]int{");
-        for row in &t.goto {
-            let cells: Vec<String> = row.iter().map(|(n, s)| format!("{}: {}", n, s)).collect();
-            self.line(format!("\t\t{{{}}},", cells.join(", ")));
-        }
-        self.line("\t},");
-        self.line("\tprods: tyProds,");
-        self.line("\ttermNames: tyTermNames,");
-        let state_syms: Vec<String> = t
-            .states
-            .iter()
-            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => go_str(g.sym_name(g.prods[p].rhs[d - 1])),
-                None => go_str(""),
-            })
-            .collect();
-        self.line(format!("\tstateSymbols: []string{{{}}},", state_syms.join(", ")));
-        self.line("\tstateItems: [][][2]int{");
-        for st in &t.states {
-            let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("{{{}, {}}}", p, d)).collect();
-            self.line(format!("\t\t{{{}}},", its.join(", ")));
-        }
-        self.line("\t},");
-        self.line("\tprodLhs: tyProdLhs,");
-        self.line("\tprodRhs: tyProdRhs,");
-        let ei = crate::backend::error_info(self.c, g, t);
-        let desc: Vec<String> = ei.desc.iter().map(|x| go_str(x)).collect();
-        self.line(format!("\terrDesc: []string{{{}}},", desc.join(", ")));
-        let single: Vec<String> = ei.single.iter().map(|x| x.to_string()).collect();
-        self.line(format!("\terrSingle: []bool{{{}}},", single.join(", ")));
-        let ctx: Vec<String> = ei.ctx.iter().map(|x| go_str(x)).collect();
-        self.line(format!("\terrCtx: []string{{{}}},", ctx.join(", ")));
-        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
-        self.line(format!("\terrBracket: []int{{{}}},", br.join(", ")));
-        let msgs: Vec<String> = ei.message.iter().enumerate().filter(|(_, m)| !m.is_empty()).map(|(s, m)| format!("{}: {}", s, go_str(m))).collect();
-        if !msgs.is_empty() {
-            self.line(format!("\terrMessage: map[int]string{{{}}},", msgs.join(", ")));
-        }
-        for (name, cb) in [("act", crate::backend::action_comb(g, t)), ("goto", crate::backend::goto_comb(g, t))] {
-            let base: Vec<String> = cb.base.iter().map(|x| x.to_string()).collect();
-            let check: Vec<String> = cb.check.iter().map(|x| x.to_string()).collect();
-            let value: Vec<String> = cb.value.iter().map(|x| x.to_string()).collect();
-            self.line(format!("\t{}Base: []int32{{{}}},", name, base.join(", ")));
-            self.line(format!("\t{}Check: []int32{{{}}},", name, check.join(", ")));
-            self.line(format!("\t{}Value: []int32{{{}}},", name, value.join(", ")));
+        let st = &self.tables.configs[i];
+        let fields = [
+            ("actCells", "tyActCells".to_string()),
+            ("gotoCells", "tyGotoCells".into()),
+            ("actBase", Self::nums("ActBase", &st.act_base)),
+            ("actDefault", Self::nums("ActDefault", &st.act_default)),
+            ("gotoBase", Self::nums("GotoBase", &st.goto_base)),
+            ("prods", "tyProds".into()),
+            ("termNames", "tyTermNames".into()),
+            ("stateKernel", Self::nums("StateKernel", &st.kernel)),
+            ("kernels", "tyKernels".into()),
+            ("prodLhs", "tyProdLhs".into()),
+            ("prodRhs", "tyProdRhs".into()),
+            ("stateError", Self::nums("StateError", &st.error)),
+            ("errors", "tyErrors".into()),
+        ];
+        for (field, value) in fields {
+            self.line(format!("\t{}: {},", field, value));
         }
         let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
             .iter()
@@ -830,7 +824,11 @@ impl<'a> Emitter<'a> {
             ProdAction::User(ua) => {
                 let name = format!("tyA{}", p);
                 let mut f = FnGen::new(self.c, self.n);
-                let r = f.user_action(ua, "loc_".into());
+                let mut r = f.user_action(ua, "loc_".into());
+                // An untyped constant would become an `int` in the result, an `any`
+                if *lhs_ty == Ty::Int && r.trim_matches(['(', ')']).parse::<i64>().is_ok() {
+                    r = format!("int64({})", r);
+                }
                 let _ = writeln!(self.out, "// {}", self.g.show_prod(p, None));
                 let _ = writeln!(self.out, "func {}(v_ []any, l_ []Loc, loc_ Loc, x_ Externs) any {{", name);
                 for l in &f.lines {
@@ -850,13 +848,20 @@ impl<'a> Emitter<'a> {
         if c.lexers.is_empty() {
             return;
         }
+        let l = self.lex.as_ref().unwrap();
+        let tables = [("tyLexClasses", Self::nums("LexClass", &l.class)), ("tyLexTransitions", Self::nums("LexTrans", &l.trans)), ("tyLexAccepts", Self::nums("LexAccept", &l.accept))];
+        for (name, t) in tables {
+            self.line(format!("var {} = {}", name, t));
+            self.line("");
+        }
+        self.converters();
         if !c.tokens_vary {
-            self.lexer_tables("tyLexer", &c.lexers[0]);
+            self.lexer_tables("tyLexer", 0);
             return;
         }
-        // One lexer per distinct set of tokens, chosen by the features like the parse tables
-        for (i, l) in c.lexers.iter().enumerate() {
-            self.lexer_tables(&format!("tyLexer{}", i), l);
+        // One start state per distinct set of tokens, chosen by the features like the parse tables
+        for i in 0..c.lexers.len() {
+            self.lexer_tables(&format!("tyLexer{}", i), i);
         }
         let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("tyLexer{}", i)).collect();
         self.line(format!("var tyLexersAll = []*tyLexTables{{{}}}", all.join(", ")));
@@ -867,30 +872,16 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
-    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
-        let d = &l.dfa;
-        let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
-        let mut trans = Vec::new();
-        for row in &d.trans {
-            for t in row {
-                trans.push(t.map(|t| t as i64).unwrap_or(-1).to_string());
-            }
-        }
-        let accept: Vec<String> = d
-            .accept
-            .iter()
-            .map(|a| match a.map(|p| l.targets[p]) {
-                None => "-1".to_string(),
-                Some(LexTarget::Skip(_)) => "-2".to_string(),
-                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
-            })
-            .collect();
-        self.line(format!("var {} = &tyLexTables{{", name));
-        self.line(format!("\tbyteClass: []uint16{{{}}},", classes.join(", ")));
-        self.line(format!("\tnumClasses: {},", d.num_classes));
-        self.line(format!("\ttrans: []int32{{{}}},", trans.join(", ")));
-        self.line(format!("\taccept: []int32{{{}}},", accept.join(", ")));
-        self.line("\tconvert: map[int]tyConverter{");
+    /// Lexer `i`
+    fn lexer_tables(&mut self, name: &str, i: usize) {
+        let l = self.lex.as_ref().unwrap();
+        self.line(format!("var {} = &tyLexTables{{tyLexClasses, {}, tyLexTransitions, tyLexAccepts, {}, tyConverters}}", name, l.num_classes, l.starts[i]));
+        self.line("");
+    }
+
+    /// The conversions of tokens' texts to their values
+    fn converters(&mut self) {
+        self.line("var tyConverters = map[int]tyConverter{");
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let body = match tok.convert {
                 None => continue,
@@ -900,9 +891,8 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!("return x.{}(s)", Names::field(&self.c.externs[i].name)),
             };
-            self.line(format!("\t\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));
+            self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));
         }
-        self.line("\t},");
         self.line("}");
         self.line("");
     }

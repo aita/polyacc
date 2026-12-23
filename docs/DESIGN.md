@@ -326,7 +326,7 @@ rule stmt =
 
 - Conditions: a boolean feature (`gnu`), a comparison of an enumerated feature with one of its values (`std = c17`, `!=`, `<`, `<=`, `>`, `>=`), and `all(...)`, `any(...)`, `not(...)`. A boolean feature cannot be compared and an enumerated one cannot stand alone; unknown features and values are errors, and a feature no `#[when]` uses is warned about.
 - An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `#[inline]` rules and their alternatives may carry conditions too; they apply where they are expanded.
-- **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once. At most 64 combinations are allowed.
+- **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once; C, C++, Rust and Go also share equal rows and one lexer between the tables (§6.7). At most 64 combinations are allowed.
 - **Every combination is checked** when the spec is compiled: a start rule that matches nothing in some configuration is an error, and conflicts are checked per table. A problem that appears only in some configurations is reported once, with a note saying where (`only when `gnu` is on and `std = c23``).
 - **Tokens and skips can depend on features** too, with `#[when(...)]` before their declaration (it applies to every token of a `token` line):
   ```rust
@@ -703,6 +703,7 @@ cythonize -i pkg/_polyacc_c.pyx      # or cythonize() in setup.py; needs a C com
 - `match` compiles to tag tests (`v.tyTag() == k`) and type assertions. `if`, `match` and calls become statements that assign temporaries, since Go has no conditional expressions.
 - Action errors and failing conversions panic with an internal error value that the runtime recovers. User code never sees the panic: it becomes a `SyntaxError` and enters recovery exactly as in Python.
 - Lists are slices and are treated as immutable: `:` and `++` copy.
+- The tables are slices of the narrowest unsigned types that fit, in the layout shared with C, C++ and Rust (§6.7).
 - The runtime lives in `src/backend/go/runtime.go` and is embedded verbatim. All internal names start with `ty`, so they cannot clash with generated names.
 - Messages are byte-identical to Python's, including the shared Python-`repr`-style quoting in lexer and `parse_int` messages (only ASCII control characters are escaped, in every language) and Python's float formatting in `ToSexp`.
 - A start rule whose function names would clash with the runtime (`pos` → `StartPos`) gets `_` (`ParsePos_`, `StartPos_`).
@@ -779,6 +780,7 @@ Conversions between the tiers are traits implemented for every type of either ti
 - **The stack.** `arena::Value<'a>` is two words of data plus a type tag (a `fn() -> TypeId` of the value's `'static` twin): a value of up to 16 bytes (an `i64`, a handle, a slice, a `&str`) is kept inline, a larger one is put in the arena. The generated actions read it unchecked (`ty_get::<T>`, checked under `debug_assertions`; the cross tests build with them); the public `get` checks the tag, and tokens from outside (`*_tokens_in`, `offer`) are checked against their terminal's type.
 - **Lists of EBNF expansions** (`list(x)`, `separated_list`) are built as a linked list in the arena (one cell per element) and frozen into an `&'a [T]` with one allocation.
 - **The checkpoint API** (§8) works on the arena tier: `start_<start>(&arena)` returns `Checkpoint<'a>`, `offer` takes an `arena::Token<'a>` (from `tokenize_in`), and `Accepted { value }` / `Element::value` are `arena::Value<'a>`. The persistent stack is still an `Rc` linked list of frames whose values live in the arena, so a saved checkpoint stays usable (as long as the arena) and resuming it twice builds two values side by side in the arena.
+- The tables use the layout of §6.7, as byte strings, which compile much faster than arrays of numbers. Their types (`TyActBase`, `TyLexTrans`, ...) are aliases of `TyNums<W>` and `TyCells<W>` before the runtime.
 - Variants are a wrapper struct plus a `…Kind` enum whose variants are named after the constructors, so they need no renaming.
 - Actions are expressions that use `?` to propagate errors.
 - **Mirroring this design** (the C++ backend): the arena is owned by the caller and passed by reference (`Arena&`), may hold several parses and can be reset; the parser and the actions work on arena values only (trivially destructible: handles, spans, string views into the input or the arena); the owned API is the arena parse followed by a generated deep copy; checks run on arena values; the checkpoint API is on the arena tier.
@@ -809,6 +811,7 @@ Conversions between the tiers are traits implemented for every type of either ti
 - `match` compiles to tag tests (`v->tag == CALC_EXPR_NUM`) and field accesses (`v->u.binop.lhs`); strings are compared with `strcmp`.
 - A variant's `loc` is the automatic location, or the constructor's own `loc: loc` field when it has one.
 - Nested options are supported (`Option<Option<T>>` is a `has`/`val` struct around a nullable pointer or another struct).
+- The tables use the layout of §6.7. Their number types (`TyActBase`, `TyLexTrans`, ...) are `typedef`s at the top of the `.c` file, before the runtime.
 - The runtime lives in `src/backend/c/runtime.h`, `runtime_api.h` and `runtime.c`. The emitter replaces the placeholder prefixes `TyP` / `tyP_` / `TYP_` with the grammar's prefix.
 
 ### 6.7 Parser runtime (all languages)
@@ -819,8 +822,44 @@ Each target embeds a **dependency-free runtime** in the generated output.
 - Lexer DFA driver (longest match)
 - Reduce: dispatch on the production number and run the expanded ANF action
 - The runtime is built on the checkpoint API of §8. The ordinary `parse()` and `try_parse()` do not step through checkpoints: they run a fast loop with the stack in plain arrays and no intermediate states, and at the first error build the checkpoint the API would have reached there and continue from it (recovery, messages and results are unchanged).
-- Go, Rust, C and Java look actions and gotos up in tables packed by row displacement (`base[s] + c`, checked by `check[]`); the per-state rows are kept for inspection and error messages (Java reads them back from the packed tables). Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
+- C, C++, Rust and Go share one table layout (below). Java, TypeScript and OCaml look actions and gotos up in tables packed by row displacement per configuration (`base[s] + c`, checked by `check[]`). Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
 - Python: an action that only returns one of its symbols (`e=x { e }`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
+
+**Table layout of C, C++, Rust and Go** (`backend/layout.rs`; `polyacc run` reads it too, through the Rust runtime). The tables of all configurations are packed together and decode to exactly the LALR(1) tables, so nothing about errors, recovery or the checkpoint API depends on the packing:
+
+- An action or goto row is packed by row displacement into one array of *cells* for all configurations. A cell holds its column and its code, and different rows never have the same base, so the entry is there iff the cell at `base[state] + column` holds `column`. States with equal rows have the same base: sharing a row costs no load, and a lookup reads one cell where it used to read `check[]` and `value[]`.
+- The reduction a state has most often is kept per state (`act_default`) and its cells hold the code 0 instead. States that differ only in the production they reduce on the same lookaheads then share a row. This is not a default reduction: a terminal without an action has no cell, and the error is found in the same state as before.
+- There are no other copies of the rows: expected tokens and messages read the cells of a state in terminal order. The symbol of a state comes from its kernel items; kernels and error messages are shared records, by number.
+- The lexers of all configurations are merged into one minimal DFA with a start state for each. State 0 is dead.
+- Each table has the narrowest type that holds it, chosen when it is generated: numbers of 8, 16 or 32 bits, and cells of 2 × 16 bits, or 2 × 32 if a state or production needs it (`tests/layout.rs` builds such a grammar, with 35,000 states; `polyacc run` always uses the wide format).
+- Rust gets the tables as byte strings, read as `[u8; W]` items (little-endian, no alignment needed). C, C++ and Go have plain initializers: for C and C++ these cost about 0.4 s of the C grammar's compile time, so string literals (at most 4095 characters each in pedantic C11) would gain little.
+
+What this saves, for `examples/c.polyacc` (10 configurations, 9020 states, 709 productions):
+
+| | Before | Now |
+|---|---|---|
+| Action entries | 410,867, stored twice (sorted rows, and 603,431 slots) | 39,459 in 62,606 cells |
+| Action rows | 9020 (7679 distinct within their configuration, 3613 in all) | 1673 |
+| Goto entries | 26,422, stored twice (45,676 slots) | 15,740 in 27,488 cells (1395 rows) |
+| Lexer states | 6358 in 6 DFAs, 1.17 M transitions | 1142 in one, 210 k transitions |
+| Kernels, error records | one per state | 1151 and 773 |
+
+Merging states of different configurations by their kernels would add little (3 % fewer action entries, counted before the default reductions are taken out), so state numbers stay per configuration.
+
+Generated code, gcc 13 / rustc 1.97 / Go 1.24, `-O2` / `-O`; CPU time, best of two runs on a shared machine (the C++ times vary by up to 20 %), and peak memory; for Go the object file is the package archive:
+
+| | Source, MB | Object file, MB | Compile time, s | Peak memory, MB |
+|---|---|---|---|---|
+| C grammar, C | 17.0 → 2.4 | 15.1 → 1.5 | 7.5 → 3.2 | 281 → 146 |
+| C grammar, C++ | 16.9 → 2.3 | 17.2 → 3.6 | 19.9 → 16.5 | 1548 → 928 |
+| C grammar, Rust | 17.6 → 2.9 | 17.1 → 3.6 | 24.2 → 9.7 | 2170 → 342 |
+| C grammar, Go | 16.2 → 2.1 | 33.2 → 7.7 | 26.1 → 2.4 | 2003 → 204 |
+| C++17 grammar, C | 2.4 → 1.3 | 1.8 → 0.8 | 3.6 → 3.4 | 157 → 144 |
+| C++17 grammar, C++ | 2.2 → 1.2 | 3.1 → 2.1 | 11.5 → 10.5 | 664 → 653 |
+| C++17 grammar, Rust | 2.5 → 1.5 | 5.1 → 3.5 | 11.0 → 11.5 | 500 → 371 |
+| C++17 grammar, Go | 2.1 → 1.1 | 10.9 → 8.1 | 4.8 → 2.7 | 391 → 193 |
+
+What is left is the actions and types, not the tables. Parsing and tokenizing speed is the same within the noise in all four languages (under cachegrind the benchmark programs in C, C++ and Rust execute the same number of instructions within 1 %, with 12 to 22 % fewer L1 misses); a Go program no longer builds the tables' maps at start (18 ms → 1 ms).
 
 Python with and without the extension built by Cython (§6.3), on Python 3.13; milliseconds, best of two runs of 7 (CPU time, on a shared machine), parsing includes tokenizing (`tokenize` also builds the `Token`s, which the parser does without). calc: 206 KiB, 96k tokens; C: `bench/bench.py`'s generated C, 134 KiB, 58k tokens, `parse_translation_unit` with `std=C11`:
 
@@ -995,7 +1034,7 @@ let () =
 - Options are `T | null`; only an option of an option wraps the inner value (`{ some: x }`) so that `Some(None)` differs from `None`.
 - Actions are functions `(v, l, loc, x)` over the stack's values (cast to their types) and locations, in the same ANF as the other backends: calls are hoisted into typed `const`s, `if` / `match` become statements, a guarded `match` is a labeled block left with `break`. `fail` and action errors throw an internal value (not an `Error`) that the runtime turns into a syntax error, as in Python. Reports are lazy (§3.5): the message and location are evaluated only if the collector's `level` isn't `"none"`.
 - Built-in functions are emitted by `FnGen::builtin` in `src/backend/ts/mod.rs` (with helpers such as `$charOf` in the runtime's "Built-in functions" section), binary operators by `FnGen::binary` and unary ones in `FnGen::expr` (`TExprKind::Unary`); a new built-in or operator needs one case there.
-- Tables are the comb (row-displacement) arrays of Go / Rust / C, stored as base64 of fixed-Huffman zlib streams of little-endian int32 (the Python backend's encoder, `python/deflate.rs`), decoded by a small inflater in the runtime into `Int32Array`s when a configuration or lexer is first used. `examples/c.polyacc` (10 tables, 6 lexers) is 1.3 MiB of TypeScript (Python 0.9 MiB, Go 16 MiB).
+- Tables are comb (row-displacement) arrays per configuration, stored as base64 of fixed-Huffman zlib streams of little-endian int32 (the Python backend's encoder, `python/deflate.rs`), decoded by a small inflater in the runtime into `Int32Array`s when a configuration or lexer is first used. `examples/c.polyacc` (10 tables, 6 lexers) is 1.3 MiB of TypeScript (Python 0.9 MiB, Go 16 MiB).
 - The lexer works on the UTF-8 bytes of the input (encoded by the runtime, as `TextEncoder` isn't in ES2022), so locations, errors and Unicode classes match the other languages; an ASCII input slices the JS string directly.
 - Internal names start with `$`, which Pact identifiers cannot contain.
 
@@ -1075,6 +1114,7 @@ arena.reset();                                     // drops everything; keeps th
 - Types with only nullary constructors are `enum class`es. **Records** are plain structs held by value, defined after the records they contain; a record cannot contain itself through options or tuples (`unsupported` reports it; through a list or a variant is fine). **Lists** are `List<T>`: an immutable slice (pointer, length) of an array in the arena, so copying and taking the tail of `[x, ..rest]` are O(1); `List<T>::of(arena, {a, b})`, iteration, `size()`, `operator[]`, `tail(k)`, `to_vector()`. Strings are `std::string_view`s.
 - **Actions** are generated like the C backend's (§6.6): functions returning `bool` that store their value in a `Value&` and leave the error in the context; calls are lifted into statements in source order, `match` compiles to `is<>()` tests and `as<>()` accesses bound by `const&` (no copies of matched subtrees; scalars and parts of list tails are copied), and guarded matches to `do { ... break; } while (false)`. Pact functions are `static bool ty_fn_<name>(TyCtx&, Loc, [TyReporter<D>&,] params..., T& out)`. Integer operators (§3.5) wrap through unsigned arithmetic (no undefined behavior); `/`, `%`, `<<` and `>>` call `ty_int_op`, which reports division by zero, overflow and shift counts out of range like the other languages.
 - **Where to add an operator or a built-in**: a binary or unary operator is one arm of `FnGen::expr`'s `TExprKind::Binary` / `TExprKind::Unary` case in `src/backend/cpp/mod.rs`; a built-in function is one arm of `FnGen::call`, usually a call to a `ty_*` helper added to `runtime.cpp`. A new built-in type needs a case in `Names::ct_q` (its C++ type), `Names::scalar`, and a `ty_sexp` overload in `runtime.hpp`, as `Map` has (§3.5).
+- **Tables** use the layout of §6.7; their number types are `typedef`s at the top of the `.cpp` file, before the runtime.
 - **Runtime.** `runtime.hpp` (public types: `Pos`, `Loc`, `List`, `SyntaxError`, `Result`, `Level`, `Report`, `ParseResult`, the `ty_sexp` templates), `runtime_api.hpp` (included after the generated `Value`: `Token`, `Env`, the checkpoints) and `runtime.cpp` (lexer, LR driver with the fast loop of §6.7, recovery, repairs, GLR, EBNF actions, S-expressions). It is a port of the C runtime's algorithms with the same flat tables (row-displacement lookups), so messages, expected sets, recovery and S-expressions (floats included: shortest round-trip digits, Python's repr) are identical. The fast loop keeps states, values and locations in three parallel arrays and passes the action pointers into them, so no value is moved or copied per reduction; values are a few words (large ones are boxed in the arena), so the stack is cheap. The persistent `Env` of the checkpoint API is a `shared_ptr` linked list whose values point into the arena. No exceptions are thrown on any path.
 - **Tests.** Every conformance case of every spec runs through a C++ driver built with `-fsanitize=address,undefined -fno-sanitize-recover=all` when the compiler can link them (`CXX=clang++` selects clang), plus `tests/cpp/calc_api.cpp` (typed results, `std::visit`, errors, constructors, checkpoints, several parses in one arena, `reset`, moving an arena, `to_owned` outliving its arena), `tests/cpp/calc_misuse.cpp` (the lifetime rule under ASan) and the `check_api` test. The conformance driver also checks the owned tier: for each accepted value, `to_owned` is taken, the arena is destroyed, and the copy must print the same S-expression.
 
@@ -1286,6 +1326,7 @@ polyacc/
       dot.rs              Graphviz drawings of the LR automaton and lexer DFAs
     backend/
       mod.rs              naming shared by all languages (TokenKind names, ...)
+      layout.rs           the table layout of C, C++, Rust, Go and `polyacc run` (§6.7)
       python/mod.rs       Python emitter
       python/runtime.py   Python runtime (embedded in the output)
       go/mod.rs           Go emitter
@@ -1324,6 +1365,7 @@ polyacc/
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
   tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript, Java, C++ and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
+  tests/layout.rs         the shared table layout decodes to the LALR(1) tables and lexers of every spec; a grammar that needs 32-bit cells
   tests/conformance.rs    `polyacc ir` dumps, `polyacc conformance`, and the reference backend in examples/backend-plugin
   tests/cross/conformance.manifest
                           the cross specs and how their cases are made, for `polyacc conformance`
@@ -1351,6 +1393,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   8. `polyacc conformance --target <name>` runs the same cases through an external backend's driver (docs/IR.md); `tests/conformance.rs` runs it for the interpreter and the reference backend `pyref`.
   9. Not yet: generating random *valid* sentences from the grammar.
 - Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.
+- Table layout (`tests/layout.rs`, §6.7): for every spec, each action, goto, kernel, error record and lexer transition read through the shared layout equals the original table, in the 16-bit and the 32-bit format; a grammar with 35,000 states, whose cells need 32 bits, runs in C, C++, Rust and Go.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.

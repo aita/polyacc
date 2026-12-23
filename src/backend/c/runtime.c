@@ -622,12 +622,17 @@ static TyPLoc ty_range_loc(const TyPLoc *locs, int lo, int hi, TyPLoc loc) {
 /* Returns false with cx->err_msg set on failure */
 typedef bool (*TyConvertFn)(TyCtx *cx, int kind, const char *s, TyPLoc loc, void **out);
 
+/* The number types of the tables (TyLexClass, TyActBase, ...) are the narrowest that fit; they are
+ * defined at the top of this file. */
+
+/* One DFA for the lexers of all configurations, which differ in the start state. State 0 is dead. */
 typedef struct {
-    const uint16_t *byte_class;
-    int num_classes;
-    const int32_t *trans;
-    /* -1: not accepting, -2: skip, >= 0: terminal */
-    const int32_t *accept;
+    const TyLexClass *byte_class;
+    size_t num_classes;
+    const TyLexTrans *trans;
+    /* 0: not accepting, 1: skip, >= 2: terminal */
+    const TyLexAccept *accept;
+    size_t start;
     TyConvertFn convert;
 } TyLexTables;
 
@@ -661,18 +666,18 @@ static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, siz
     TyPPos pos = {0, 1, 1};
     while (pos.offset < n) {
         size_t start = pos.offset, i = start;
-        int state = 0;
+        size_t state = t->start;
         size_t last_len = (size_t)-1;
-        int32_t last_acc = -1;
+        int last_acc = 0;
         for (;;) {
-            int32_t ac = t->accept[state];
-            if (ac != -1 && i > start) {
+            int ac = (int)t->accept[state];
+            if (ac != 0 && i > start) {
                 last_len = i - start;
                 last_acc = ac;
             }
             if (i >= n) break;
-            int32_t nxt = t->trans[state * t->num_classes + t->byte_class[(unsigned char)data[i]]];
-            if (nxt < 0) break;
+            size_t nxt = t->trans[state * t->num_classes + t->byte_class[(unsigned char)data[i]]];
+            if (nxt == 0) break;
             state = nxt;
             i++;
         }
@@ -695,7 +700,7 @@ static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, siz
             continue;
         }
         TyPPos end = ty_advance(data, pos, last_len);
-        if (last_acc >= 0) {
+        if (last_acc != 1) {
             const char *lexeme = ty_strndup(a, data + start, last_len);
             TyPLoc loc = {pos, end};
             TyCtx cx = {a, x, NULL, loc, NULL};
@@ -725,37 +730,43 @@ typedef struct {
     TyActionFn fn;
 } TyProd;
 
+/* What a syntax error message needs to know about a state (see ty_syntax_error) */
 typedef struct {
-    /* row s: pairs (terminal, code) in action_data[action_off[s] .. action_off[s+1]], sorted by terminal.
-     * code >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2) */
-    const int32_t *action_data;
-    const uint32_t *action_off;
-    const int32_t *goto_data;
-    const uint32_t *goto_off;
+    /* what it expects ("": nothing to say) and what was just read */
+    const char *desc;
+    const char *ctx;
+    /* hand-written message from a .messages file ("": none) */
+    const char *message;
+    /* desc is a single category */
+    bool single;
+    /* +close / -close for bracket states */
+    int bracket;
+} TyErrInfo;
+
+typedef struct {
+    /* Actions and gotos, rows packed by row displacement: the entry of row b, column c is in cell
+     * b + c if the low half of that cell is c. Rows of all configurations are in one array, equal ones
+     * once. The high half is the code plus a bias of half its range. Actions: >= 0 shift target, -1
+     * accept, <= -2 reduce (production = -code - 2); a biased code of 0 is the state's most frequent
+     * reduction, act_default[state] (a production), kept out of the row so that more rows are equal. */
+    const TyActCell *act_cells;
+    const TyGotoCell *goto_cells;
+    const TyActBase *act_base;
+    const TyActDefault *act_default;
+    const TyGotoBase *goto_base;
     const TyProd *prods;
+    int num_terms;
     const char *const *term_names;
-    const char *const *state_symbols;
-    /* kernel items of state s: pairs (production, dot) in items_data[items_off[s] .. items_off[s+1]] */
-    const int32_t *items_data;
-    const uint32_t *items_off;
+    /* kernel items of state s, k = state_kernel[s]: pairs (production, dot) in
+     * kernel_items[2 * kernel_off[k] .. 2 * kernel_off[k + 1]] */
+    const TyStateKernel *state_kernel;
+    const TyKernelOff *kernel_off;
+    const TyKernelItem *kernel_items;
     const char *const *prod_lhs;
     const char *const *const *prod_rhs;
-    /* Syntax error messages of each state (see ty_syntax_error): what it expects, whether that is
-     * a single category, what was just read, and +close / -close for bracket states */
-    const char *const *err_desc;
-    const bool *err_single;
-    const char *const *err_ctx;
-    const int32_t *err_bracket;
-    /* Hand-written message of each state from a .messages file ("": none); NULL if there are none */
-    const char *const *err_message;
-    /* The same action and goto tables packed by row displacement, for fast lookup: row s, column c
-     * is at base[s] + c if check[base[s] + c] == s */
-    const uint32_t *act_base;
-    const int32_t *act_check;
-    const int32_t *act_value;
-    const uint32_t *goto_base;
-    const int32_t *goto_check;
-    const int32_t *goto_value;
+    /* Syntax error messages of state s: errors[state_error[s]] */
+    const TyStateError *state_error;
+    const TyErrInfo *errors;
     /* GLR (empty unless #[glr]): actions besides the one in the action table, as triples
      * (state, terminal, code) sorted by (state, terminal), extra_len of them; #[prefer] of each
      * production; display name of each nonterminal */
@@ -772,17 +783,34 @@ typedef struct {
     size_t repair_nts_len;
 } TyParseTables;
 
+#define TY_COLUMN(cell, bits) ((cell) & (((uint64_t)1 << (bits)) - 1))
+#define TY_BIAS(bits) ((int64_t)1 << ((bits)-1))
+
 static inline bool ty_action(const TyParseTables *t, int state, int term, int32_t *code) {
-    uint32_t i = t->act_base[state] + (uint32_t)term;
-    if (t->act_check[i] != state) return false;
-    *code = t->act_value[i];
+    TyActCell c = t->act_cells[(size_t)t->act_base[state] + (size_t)term];
+    if (TY_COLUMN(c, TY_ACT_BITS) != (uint64_t)term) return false;
+    c >>= TY_ACT_BITS;
+    *code = c ? (int32_t)((int64_t)c - TY_BIAS(TY_ACT_BITS)) : -(int32_t)t->act_default[state] - 2;
     return true;
 }
 
+/* -1 if there is none */
+static inline int ty_goto_opt(const TyParseTables *t, int state, int nt) {
+    TyGotoCell c = t->goto_cells[(size_t)t->goto_base[state] + (size_t)nt];
+    if (TY_COLUMN(c, TY_GOTO_BITS) != (uint64_t)nt) return -1;
+    return (int)((int64_t)(c >> TY_GOTO_BITS) - TY_BIAS(TY_GOTO_BITS));
+}
+
 static inline int ty_goto(const TyParseTables *t, int state, int nt) {
-    uint32_t i = t->goto_base[state] + (uint32_t)nt;
-    if (t->goto_check[i] != state) abort();
-    return t->goto_value[i];
+    int to = ty_goto_opt(t, state, nt);
+    if (to < 0) abort();
+    return to;
+}
+
+/* The symbol a state is entered on ("" for a start state) */
+static const char *ty_state_symbol(const TyParseTables *t, int state) {
+    const TyKernelItem *it = t->kernel_items + 2 * (size_t)t->kernel_off[t->state_kernel[state]];
+    return it[1] > 0 ? t->prod_rhs[it[0]][it[1] - 1] : "";
 }
 
 typedef struct TyFrame {
@@ -841,12 +869,14 @@ TyPErrors tyP_env_errors(const TyPEnv *env) { return ty_errs_list(env->arena, en
 TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     const TyParseTables *t = env->tables;
     int s = env->top->state;
-    size_t n = t->action_off[s + 1] - t->action_off[s];
+    int32_t code;
+    size_t n = 0;
+    for (int k = 0; k < t->num_terms; k++) n += k != 1 && ty_action(t, s, k, &code);
     const char **items = tyP_arena_alloc(env->arena, (n ? n : 1) * sizeof *items);
-    size_t k = 0;
-    for (uint32_t i = t->action_off[s]; i < t->action_off[s + 1]; i++)
-        if (t->action_data[2 * i] != 1) items[k++] = t->term_names[t->action_data[2 * i]];
-    return (TyPList_str){k, items};
+    size_t i = 0;
+    for (int k = 0; k < t->num_terms; k++)
+        if (k != 1 && ty_action(t, s, k, &code)) items[i++] = t->term_names[k];
+    return (TyPList_str){n, items};
 }
 
 /* Run the reductions terminal kind causes and shift it, on states only (no values).
@@ -876,7 +906,7 @@ bool tyP_env_acceptable(const TyPEnv *env, int kind) {
 bool tyP_env_top(const TyPEnv *env, TyPElement *out) {
     const TyFrame *f = env->top;
     if (!f->below) return false;
-    *out = (TyPElement){f->state, env->tables->state_symbols[f->state], f->value, f->loc};
+    *out = (TyPElement){f->state, ty_state_symbol(env->tables, f->state), f->value, f->loc};
     return true;
 }
 
@@ -893,18 +923,18 @@ TyPElements tyP_env_stack(const TyPEnv *env) {
     TyPElement *items = tyP_arena_alloc(env->arena, (n ? n : 1) * sizeof *items);
     size_t i = n;
     for (const TyFrame *f = env->top; f->below; f = f->below)
-        items[--i] = (TyPElement){f->state, env->tables->state_symbols[f->state], f->value, f->loc};
+        items[--i] = (TyPElement){f->state, ty_state_symbol(env->tables, f->state), f->value, f->loc};
     return (TyPElements){n, items};
 }
 
 TyPItems tyP_env_items(const TyPEnv *env, int state) {
     const TyParseTables *t = env->tables;
     if (state < 0) state = env->top->state;
-    size_t n = t->items_off[state + 1] - t->items_off[state];
+    size_t first = t->kernel_off[t->state_kernel[state]], n = t->kernel_off[t->state_kernel[state] + 1] - first;
     TyPItem *items = tyP_arena_alloc(env->arena, (n ? n : 1) * sizeof *items);
     for (size_t k = 0; k < n; k++) {
-        int p = t->items_data[2 * (t->items_off[state] + k)];
-        int dot = t->items_data[2 * (t->items_off[state] + k) + 1];
+        int p = (int)t->kernel_items[2 * (first + k)];
+        int dot = (int)t->kernel_items[2 * (first + k) + 1];
         size_t rl = 0;
         while (t->prod_rhs[p][rl]) rl++;
         items[k] = (TyPItem){p, dot, t->prod_lhs[p], rl, t->prod_rhs[p]};
@@ -962,19 +992,17 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     int s = env->top->state;
     const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
     TyPList_str expected = tyP_env_expected_tokens(env);
-    if (t->err_message && t->err_message[s][0]) {
+    const TyErrInfo *info = &t->errors[t->state_error[s]];
+    if (info->message[0]) {
         TyPSyntaxError *e = tyP_arena_alloc(env->arena, sizeof *e);
-        *e = (TyPSyntaxError){la->loc, t->err_message[s], expected, found};
+        *e = (TyPSyntaxError){la->loc, info->message, expected, found};
         return e;
     }
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
     int first_fit = -1;
-    uint32_t lo = t->action_off[s], hi = t->action_off[s + 1];
-    int *fits = tyP_arena_alloc(env->arena, (hi - lo + 1) * sizeof *fits);
-    for (uint32_t i = lo; i < hi; i++) {
-        int k = t->action_data[2 * i];
-        if (k <= 1) continue;
+    int *fits = tyP_arena_alloc(env->arena, (expected.len + 1) * sizeof *fits);
+    for (int k = 2; k < t->num_terms; k++) {
         const TyFrame *f = ty_feed(env->arena, t, env->top, k);
         if (f && ty_feed(env->arena, t, f, la->kind)) {
             if (nfits == 0) first_fit = k;
@@ -982,7 +1010,7 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
         }
     }
     TyBuf b = {env->arena, 0, 0, 0};
-    if (!t->err_single[s] && nfits == 1) {
+    if (!info->single && nfits == 1) {
         ty_buf_str(&b, "expected ");
         ty_buf_str(&b, t->term_names[first_fit]);
         if (la->kind == 0) {
@@ -991,16 +1019,16 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
             ty_buf_str(&b, " before ");
             ty_buf_str(&b, found);
         }
-    } else if (t->err_desc[s][0]) {
+    } else if (info->desc[0]) {
         ty_buf_str(&b, "expected ");
-        ty_buf_str(&b, t->err_desc[s]);
-        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, info->desc);
+        ty_buf_str(&b, info->ctx);
         ty_buf_str(&b, ", found ");
         ty_buf_str(&b, found);
     } else {
         ty_buf_str(&b, "unexpected ");
         ty_buf_str(&b, found);
-        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, info->ctx);
     }
     /* The innermost unclosed bracket, if inserting its closing bracket would fix the error */
     size_t depth = 0;
@@ -1008,7 +1036,7 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     int *pending = tyP_arena_alloc(env->arena, (depth + 1) * sizeof *pending);
     size_t np = 0;
     for (const TyFrame *fr = env->top; fr->below; fr = fr->below) {
-        int br = t->err_bracket[fr->state];
+        int br = t->errors[t->state_error[fr->state]].bracket;
         if (br < 0) {
             pending[np++] = -br;
         } else if (br > 0) {
@@ -1021,7 +1049,7 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
                     char tmp[64];
                     snprintf(tmp, sizeof tmp, " at %zu:%zu has no matching ", fr->loc.start.line, fr->loc.start.col);
                     ty_buf_str(&b, "; ");
-                    ty_buf_str(&b, t->state_symbols[fr->state]);
+                    ty_buf_str(&b, ty_state_symbol(t, fr->state));
                     ty_buf_str(&b, tmp);
                     ty_buf_str(&b, t->term_names[br]);
                 }
@@ -1119,8 +1147,9 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
 
 static int ty_only_reduction(const TyParseTables *t, int state) {
     int prod = -1;
-    for (uint32_t i = t->action_off[state]; i < t->action_off[state + 1]; i++) {
-        int32_t code = t->action_data[2 * i + 1];
+    for (int k = 0; k < t->num_terms; k++) {
+        int32_t code;
+        if (!ty_action(t, state, k, &code)) continue;
         if (code > -2 || (prod >= 0 && -code - 2 != prod)) return -1;
         prod = -code - 2;
     }
@@ -1447,10 +1476,9 @@ static bool ty_repair_dfs(TyRepair *r, const TyRStack *st, int left, int at, siz
         if (c >= 0) {
             ok = ty_repair_step(r->t, &s, c) == 0;
         } else {
-            int top = s.st[s.n - 1];
-            uint32_t k = r->t->goto_base[top] + (uint32_t)(-c - 1);
-            if (r->t->goto_check[k] != top) ok = false;
-            else ty_rpush(&s, r->t->goto_value[k]);
+            int to = ty_goto_opt(r->t, s.st[s.n - 1], -c - 1);
+            if (to < 0) ok = false;
+            else ty_rpush(&s, to);
         }
         if (ok) {
             r->seq[at] = c;
@@ -1757,19 +1785,13 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
     int s = ((TyGNode *)d->p[0])->state;
     const char *found = kind == 0 ? "end of input" : t->term_names[kind];
     /* Union of the terminals the dead states accept, in terminal order */
-    int max = 0;
-    for (size_t i = 0; i < d->len; i++) {
-        int st = ((TyGNode *)d->p[i])->state;
-        for (uint32_t j = t->action_off[st]; j < t->action_off[st + 1]; j++)
-            if (t->action_data[2 * j] > max) max = t->action_data[2 * j];
-    }
-    bool *seen = tyP_arena_alloc(a, (size_t)max + 1);
+    bool *seen = tyP_arena_alloc(a, (size_t)t->num_terms);
     size_t count = 0;
     for (size_t i = 0; i < d->len; i++) {
         int st = ((TyGNode *)d->p[i])->state;
-        for (uint32_t j = t->action_off[st]; j < t->action_off[st + 1]; j++) {
-            int k = t->action_data[2 * j];
-            if (k != 1 && !seen[k]) {
+        for (int k = 0; k < t->num_terms; k++) {
+            int32_t code;
+            if (k != 1 && !seen[k] && ty_action(t, st, k, &code)) {
                 seen[k] = true;
                 count++;
             }
@@ -1777,21 +1799,22 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
     }
     const char **items = tyP_arena_alloc(a, (count ? count : 1) * sizeof *items);
     size_t c = 0;
-    for (int k = 0; k <= max; k++)
+    for (int k = 0; k < t->num_terms; k++)
         if (seen[k]) items[c++] = t->term_names[k];
+    const TyErrInfo *info = &t->errors[t->state_error[s]];
     TyBuf b = {a, NULL, 0, 0};
-    if (t->err_message && t->err_message[s][0]) {
-        ty_buf_str(&b, t->err_message[s]);
-    } else if (t->err_desc[s][0]) {
+    if (info->message[0]) {
+        ty_buf_str(&b, info->message);
+    } else if (info->desc[0]) {
         ty_buf_str(&b, "expected ");
-        ty_buf_str(&b, t->err_desc[s]);
-        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, info->desc);
+        ty_buf_str(&b, info->ctx);
         ty_buf_str(&b, ", found ");
         ty_buf_str(&b, found);
     } else {
         ty_buf_str(&b, "unexpected ");
         ty_buf_str(&b, found);
-        ty_buf_str(&b, t->err_ctx[s]);
+        ty_buf_str(&b, info->ctx);
     }
     free(dead.p);
     TyPSyntaxError *e = tyP_arena_alloc(a, sizeof *e);

@@ -406,12 +406,18 @@ func tyRangeLoc(locs []Loc, lo, hi int, loc Loc) Loc {
 
 type tyConverter func(s string, loc Loc, x Externs) any
 
+// The number types of the tables (tyLexClass, tyActBase, ...) are the narrowest that fit; they are
+// defined before the runtime.
+
+// tyLexTables is one DFA for the lexers of all configurations, which differ in the start state.
+// State 0 is dead.
 type tyLexTables struct {
-	byteClass  []uint16
+	byteClass  []tyLexClass
 	numClasses int
-	trans      []int32
-	// -1: not accepting, -2: skip, >= 0: terminal
-	accept  []int32
+	trans      []tyLexTrans
+	// 0: not accepting, 1: skip, >= 2: terminal
+	accept  []tyLexAccept
+	start   int
 	convert map[int]tyConverter
 }
 
@@ -452,12 +458,12 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 	pos := StartPos
 	for pos.Offset < n {
 		start := pos.Offset
-		state := 0
+		state := t.start
 		i := start
-		lastLen, lastAcc := -1, int32(-1)
+		lastLen, lastAcc := -1, tyLexAccept(0)
 		for {
 			a := t.accept[state]
-			if a != -1 && i > start {
+			if a != 0 && i > start {
 				lastLen = i - start
 				lastAcc = a
 			}
@@ -465,7 +471,7 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 				break
 			}
 			nxt := t.trans[state*t.numClasses+int(t.byteClass[data[i]])]
-			if nxt < 0 {
+			if nxt == 0 {
 				break
 			}
 			state = int(nxt)
@@ -486,7 +492,7 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 			continue
 		}
 		end := tyAdvance(data, pos, lastLen)
-		if lastAcc >= 0 {
+		if lastAcc != 1 {
 			lexeme := strings.ToValidUTF8(data[start:end.Offset], "�")
 			loc := Loc{pos, end}
 			var value any
@@ -516,33 +522,38 @@ type tyProd struct {
 	fn  tyActionFn
 }
 
+// tyErrInfo is what a syntax error message needs to know about a state (see tySyntaxError).
+type tyErrInfo struct {
+	desc    string // what it expects ("": nothing to say)
+	ctx     string // what was just read
+	message string // hand-written message from a .messages file ("": none)
+	single  bool   // desc is a single category
+	bracket int    // +close / -close for bracket states
+}
+
 type tyParseTables struct {
-	// >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2)
-	action       []map[int]int
-	gotoTab      []map[int]int
-	prods        []tyProd
-	termNames    []string
-	stateSymbols []string
-	stateItems   [][][2]int
-	prodLhs      []string
-	prodRhs      [][]string
-	// Syntax error messages of each state (see tySyntaxError): what it expects, whether that is
-	// a single category, what was just read, and +close / -close for bracket states
-	errDesc    []string
-	errSingle  []bool
-	errCtx     []string
-	errBracket []int
-	// Hand-written messages of the states that have one, from a .messages file
-	errMessage map[int]string
-	// The same action and goto tables packed by row displacement, for fast lookup: row s, column c
-	// is at base[s] + c if check[base[s] + c] == s
-	actBase    []int32
-	actCheck   []int32
-	actValue   []int32
-	gotoBase   []int32
-	gotoCheck  []int32
-	gotoValue  []int32
-	// GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal);
+	// Actions and gotos, rows packed by row displacement: the entry of row b, column c is in cell
+	// b + c if the low half of that cell is c. Rows of all configurations are in one array, equal
+	// ones once. The high half is the code plus a bias of half its range. Actions: >= 0 shift
+	// target, -1 accept, <= -2 reduce (production = -code - 2); a biased code of 0 is the state's
+	// most frequent reduction, actDefault[state] (a production), kept out of the row so that more
+	// rows are equal.
+	actCells   []tyActCell
+	gotoCells  []tyGotoCell
+	actBase    []tyActBase
+	actDefault []tyActDefault
+	gotoBase   []tyGotoBase
+	prods      []tyProd
+	termNames  []string
+	// Kernel items of state s, (production, dot): kernels[stateKernel[s]]
+	stateKernel []tyStateKernel
+	kernels     [][][2]int
+	prodLhs     []string
+	prodRhs     [][]string
+	// Syntax error messages of state s: errors[stateError[s]]
+	stateError []tyStateError
+	errors     []tyErrInfo
+	// GLR (empty unless #[glr]): actions besides the one in the table, by (state, terminal);
 	// #[prefer] of each production; display name of each nonterminal
 	extra   map[[2]int][]int
 	prefer  []bool
@@ -555,19 +566,43 @@ type tyParseTables struct {
 }
 
 func (t *tyParseTables) act(state, term int) (int, bool) {
-	i := int(t.actBase[state]) + term
-	if int(t.actCheck[i]) != state {
+	i := uint(int(t.actBase[state]) + term)
+	if i >= uint(len(t.actCells)) {
 		return 0, false
 	}
-	return int(t.actValue[i]), true
+	c := t.actCells[i]
+	if int(c&(1<<tyActBits-1)) != term {
+		return 0, false
+	}
+	if c >>= tyActBits; c == 0 {
+		return -int(t.actDefault[state]) - 2, true
+	}
+	return int(c) - 1<<(tyActBits-1), true
+}
+
+func (t *tyParseTables) gotoOk(state, nt int) (int, bool) {
+	c := t.gotoCells[int(t.gotoBase[state])+nt]
+	return int(c>>tyGotoBits) - 1<<(tyGotoBits-1), int(c&(1<<tyGotoBits-1)) == nt
 }
 
 func (t *tyParseTables) gotoOf(state, nt int) int {
-	i := int(t.gotoBase[state]) + nt
-	if int(t.gotoCheck[i]) != state {
+	to, ok := t.gotoOk(state, nt)
+	if !ok {
 		panic("polyacc: missing goto")
 	}
-	return int(t.gotoValue[i])
+	return to
+}
+
+func (t *tyParseTables) items(state int) [][2]int { return t.kernels[t.stateKernel[state]] }
+
+func (t *tyParseTables) errInfo(state int) *tyErrInfo { return &t.errors[t.stateError[state]] }
+
+// symbol is the symbol a state is entered on ("" for a start state).
+func (t *tyParseTables) symbol(state int) string {
+	if it := t.items(state); len(it) > 0 && it[0][1] > 0 {
+		return t.prodRhs[it[0][0]][it[0][1]-1]
+	}
+	return ""
 }
 
 type tyFrame struct {
@@ -642,17 +677,11 @@ func (e *Env) Errors() []*SyntaxError { return e.errors.list() }
 
 // ExpectedTokens are the names of the terminals acceptable in this state (excluding error).
 func (e *Env) ExpectedTokens() []string {
-	row := e.tables.action[e.top.state]
-	keys := make([]int, 0, len(row))
-	for k := range row {
-		if k != 1 {
-			keys = append(keys, k)
+	out := []string{}
+	for k, name := range e.tables.termNames {
+		if _, ok := e.tables.act(e.top.state, k); ok && k != 1 {
+			out = append(out, name)
 		}
-	}
-	sort.Ints(keys)
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = e.tables.termNames[k]
 	}
 	return out
 }
@@ -666,7 +695,7 @@ func (e *Env) Acceptable(kind int) bool {
 // It returns nil if kind is an error there. Accepting returns the frame unchanged.
 func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 	for {
-		code, ok := t.action[top.state][kind]
+		code, ok := t.act(top.state, kind)
 		if !ok {
 			return nil
 		}
@@ -681,7 +710,7 @@ func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 		for i := 0; i < p.n; i++ {
 			f = f.below
 		}
-		top = &tyFrame{t.gotoTab[f.state][p.lhs], nil, f.loc, f}
+		top = &tyFrame{t.gotoOf(f.state, p.lhs), nil, f.loc, f}
 	}
 }
 
@@ -691,7 +720,7 @@ func (e *Env) Top() *Element {
 	if f.below == nil {
 		return nil
 	}
-	return &Element{f.state, e.tables.stateSymbols[f.state], f.value, f.loc}
+	return &Element{f.state, e.tables.symbol(f.state), f.value, f.loc}
 }
 
 // Pop is this state with the top stack entry removed, or nil if the stack holds only the start state.
@@ -708,7 +737,7 @@ func (e *Env) Pop() *Env {
 func (e *Env) Stack() []Element {
 	var out []Element
 	for f := e.top; f.below != nil; f = f.below {
-		out = append(out, Element{f.state, e.tables.stateSymbols[f.state], f.value, f.loc})
+		out = append(out, Element{f.state, e.tables.symbol(f.state), f.value, f.loc})
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
@@ -723,7 +752,7 @@ func (e *Env) Items(state int) []Item {
 	}
 	t := e.tables
 	var out []Item
-	for _, pd := range t.stateItems[state] {
+	for _, pd := range t.items(state) {
 		out = append(out, Item{pd[0], pd[1], t.prodLhs[pd[0]], t.prodRhs[pd[0]]})
 	}
 	return out
@@ -836,7 +865,7 @@ func tyDecide(env *Env) Checkpoint {
 		return &InputNeeded{env}
 	}
 	t := env.tables
-	code, ok := t.action[env.top.state][la.Kind]
+	code, ok := t.act(env.top.state, la.Kind)
 	if !ok {
 		if la.Kind == 1 {
 			return &HandlingError{env, nil, tyTokenError(la), 0, true}
@@ -873,9 +902,13 @@ func tyDecide(env *Env) Checkpoint {
 	return &AboutToReduce{env, -code - 2}
 }
 
-func tyOnlyReduction(row map[int]int) int {
+func (t *tyParseTables) onlyReduction(state int) int {
 	prod := -1
-	for _, code := range row {
+	for k := range t.termNames {
+		code, ok := t.act(state, k)
+		if !ok {
+			continue
+		}
 		if code > -2 || (prod >= 0 && -code-2 != prod) {
 			return -1
 		}
@@ -933,14 +966,13 @@ func tyRecover(h *HandlingError) Checkpoint {
 	popped := false
 	var code int
 	for {
-		row := t.action[top.state]
-		if c, ok := row[1]; ok && c >= 0 {
+		if c, ok := t.act(top.state, 1); ok && c >= 0 {
 			code = c
 			break
 		}
 		red := -1
 		if !popped {
-			red = tyOnlyReduction(row)
+			red = t.onlyReduction(top.state)
 		}
 		if red >= 0 {
 			// Default reduction: the state can only reduce, so finish that phrase instead of discarding it
@@ -1021,7 +1053,7 @@ func tyReduce(env *Env, prod int) *Env {
 	}
 	value := p.fn(vals, locs, loc, env.externs)
 	c := env.with()
-	c.top = &tyFrame{t.gotoTab[f.state][p.lhs], value, loc, f}
+	c.top = &tyFrame{t.gotoOf(f.state, p.lhs), value, loc, f}
 	return c
 }
 
@@ -1034,25 +1066,21 @@ func tySyntaxError(env *Env) *SyntaxError {
 		found = t.termNames[la.Kind]
 	}
 	expected := env.ExpectedTokens()
-	if m, ok := t.errMessage[s]; ok {
-		return &SyntaxError{la.Loc, m, expected, found}
+	info := t.errInfo(s)
+	if info.message != "" {
+		return &SyntaxError{la.Loc, info.message, expected, found}
 	}
 	// Tokens whose insertion would let the parser take the lookahead
-	keys := make([]int, 0, len(t.action[s]))
-	for k := range t.action[s] {
-		keys = append(keys, k)
-	}
-	sort.Ints(keys)
 	var fits []int
-	for _, k := range keys {
-		if k > 1 {
+	for k := 2; k < len(t.termNames); k++ {
+		if _, ok := t.act(s, k); ok {
 			if f := tyFeed(t, env.top, k); f != nil && tyFeed(t, f, la.Kind) != nil {
 				fits = append(fits, k)
 			}
 		}
 	}
 	msg := ""
-	if !t.errSingle[s] && len(fits) == 1 {
+	if !info.single && len(fits) == 1 {
 		place := "before " + found
 		if la.Kind == 0 {
 			place = "at end of input"
@@ -1060,16 +1088,16 @@ func tySyntaxError(env *Env) *SyntaxError {
 		msg = "expected " + t.termNames[fits[0]] + " " + place
 	}
 	if msg == "" {
-		if t.errDesc[s] != "" {
-			msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found
+		if info.desc != "" {
+			msg = "expected " + info.desc + info.ctx + ", found " + found
 		} else {
-			msg = "unexpected " + found + t.errCtx[s]
+			msg = "unexpected " + found + info.ctx
 		}
 	}
 	// The innermost unclosed bracket, if inserting its closing bracket would fix the error
 	var pending []int
 	for fr := env.top; fr.below != nil; fr = fr.below {
-		b := t.errBracket[fr.state]
+		b := t.errInfo(fr.state).bracket
 		if b < 0 {
 			pending = append(pending, -b)
 		} else if b > 0 {
@@ -1083,7 +1111,7 @@ func tySyntaxError(env *Env) *SyntaxError {
 			}
 			for _, k := range fits {
 				if k == b {
-					msg += "; " + t.stateSymbols[fr.state] + " at " + fr.loc.Start.String() + " has no matching " + t.termNames[b]
+					msg += "; " + t.symbol(fr.state) + " at " + fr.loc.Start.String() + " has no matching " + t.termNames[b]
 				}
 			}
 			break
@@ -1223,7 +1251,7 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 				pending = pending[1:]
 				if ins.nt >= 0 {
 					e := c.Env.with()
-					e.top = &tyFrame{t.gotoTab[e.top.state][ins.nt], ins.tok.Value, ins.tok.Loc, e.top}
+					e.top = &tyFrame{t.gotoOf(e.top.state, ins.nt), ins.tok.Value, ins.tok.Loc, e.top}
 					cp = &InputNeeded{e}
 				} else {
 					cp = c.Offer(ins.tok)
@@ -1278,7 +1306,7 @@ type tyInsert struct {
 // tyRepairStep feeds a terminal on states only: 0 after a shift, 1 on accept, 2 on an error.
 func tyRepairStep(t *tyParseTables, top *tyFrame, kind int) (int, *tyFrame) {
 	for {
-		code, ok := t.action[top.state][kind]
+		code, ok := t.act(top.state, kind)
 		if !ok {
 			return 2, top
 		}
@@ -1293,7 +1321,7 @@ func tyRepairStep(t *tyParseTables, top *tyFrame, kind int) (int, *tyFrame) {
 		for i := 0; i < p.n; i++ {
 			f = f.below
 		}
-		top = &tyFrame{t.gotoTab[f.state][p.lhs], nil, f.loc, f}
+		top = &tyFrame{t.gotoOf(f.state, p.lhs), nil, f.loc, f}
 	}
 }
 
@@ -1349,7 +1377,7 @@ func tyRepairSearch(t *tyParseTables, top *tyFrame, toks []Token) (int, []int, b
 					continue
 				}
 			} else {
-				to, ok := t.gotoTab[fr.state][-c-1]
+				to, ok := t.gotoOk(fr.state, -c-1)
 				if !ok {
 					continue
 				}
@@ -1495,7 +1523,7 @@ type tyGEdge struct {
 }
 
 func tyGlrActions(t *tyParseTables, state, kind int) []int {
-	code, ok := t.action[state][kind]
+	code, ok := t.act(state, kind)
 	if !ok {
 		return nil
 	}
@@ -1572,7 +1600,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, x Externs) (any, *S
 			p := t.prods[it.p]
 			for _, path := range tyGlrPaths(it.n, p.n, it.via) {
 				pred := path.pred
-				s2 := t.gotoTab[pred.state][p.lhs]
+				s2 := t.gotoOf(pred.state, p.lhs)
 				d := &tyGDeriv{it.p, path.kids, pred.end}
 				var m *tyGNode
 				for _, xn := range frontier {
@@ -1678,8 +1706,8 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *Syntax
 	}
 	seen := map[int]bool{}
 	for _, n := range dead {
-		for k := range t.action[n.state] {
-			if k != 1 {
+		for k := range t.termNames {
+			if _, ok := t.act(n.state, k); ok && k != 1 {
 				seen[k] = true
 			}
 		}
@@ -1691,12 +1719,13 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *Syntax
 		}
 	}
 	var msg string
-	if m, ok := t.errMessage[s]; ok {
-		msg = m
-	} else if t.errDesc[s] != "" {
-		msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found
+	info := t.errInfo(s)
+	if info.message != "" {
+		msg = info.message
+	} else if info.desc != "" {
+		msg = "expected " + info.desc + info.ctx + ", found " + found
 	} else {
-		msg = "unexpected " + found + t.errCtx[s]
+		msg = "unexpected " + found + info.ctx
 	}
 	return &SyntaxError{tok.Loc, msg, expected, found}
 }
