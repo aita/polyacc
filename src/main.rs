@@ -36,6 +36,11 @@ usage:
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
   polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
                                            in which a syntax error can be found
+  polyacc fmt    <spec.polyacc>...         Format specs in place (`-` formats standard input to
+                                           standard output); unchanged files are not written
+                 [--check]                 Write nothing; list the files that would change and
+                                           exit with 1 if there are any
+                 [--width <n>]             Line width (default 100)
   polyacc build  <spec.polyacc> --target python|go|rust|c [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
@@ -47,6 +52,9 @@ options:
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "fmt") {
+        return fmt(&args[1..]);
+    }
     let mut flag = |name: &str| {
         if let Some(i) = args.iter().position(|a| a == name) {
             args.remove(i);
@@ -365,6 +373,103 @@ fn main() -> ExitCode {
             }
         }
         _ => unreachable!(),
+    }
+}
+
+/// `polyacc fmt [--check] [--width N] [--short] <files...>`; `-` is standard input. Exit code: 0,
+/// 1 if `--check` finds files to change, 2 on syntax errors or unreadable files.
+fn fmt(args: &[String]) -> ExitCode {
+    let mut check = false;
+    let mut short = false;
+    let mut width = polyacc::fmt::DEFAULT_WIDTH;
+    let mut files = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--check" => check = true,
+            "--short" => short = true,
+            "--width" => match it.next().and_then(|w| w.parse().ok()) {
+                Some(w) if w > 0 => width = w,
+                _ => {
+                    eprintln!("error: --width needs a positive number");
+                    return ExitCode::from(2);
+                }
+            },
+            "-" => files.push(a.clone()),
+            f if f.starts_with('-') => {
+                eprintln!("unknown option `{}` of `polyacc fmt`\n{}", f, USAGE);
+                return ExitCode::from(2);
+            }
+            f => files.push(f.to_string()),
+        }
+    }
+    if files.is_empty() {
+        eprintln!("{}", USAGE);
+        return ExitCode::from(2);
+    }
+    let mut failed = false;
+    let mut changed = false;
+    for path in &files {
+        let stdin = path == "-";
+        let src = if stdin {
+            let mut s = String::new();
+            match std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
+                Ok(_) => s,
+                Err(e) => {
+                    eprintln!("error: cannot read standard input: {}", e);
+                    failed = true;
+                    continue;
+                }
+            }
+        } else {
+            match std::fs::read_to_string(path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: cannot read {}: {}", path, e);
+                    failed = true;
+                    continue;
+                }
+            }
+        };
+        let name = if stdin { "<stdin>" } else { path.as_str() };
+        let out = match polyacc::fmt::format(&src, width) {
+            Ok(out) => out,
+            Err(diags) => {
+                let file = SourceFile::new(name, src.as_str());
+                for d in &diags.items {
+                    if short {
+                        eprintln!("{}", diag::render_short(&file, d));
+                    } else {
+                        eprintln!("{}", diag::render(&file, d));
+                    }
+                }
+                eprintln!("{}: not formatted: {} error(s)", name, diags.error_count());
+                failed = true;
+                continue;
+            }
+        };
+        if out == src {
+            if stdin && !check {
+                print!("{}", out);
+            }
+            continue;
+        }
+        changed = true;
+        if check {
+            println!("{}", name);
+        } else if stdin {
+            print!("{}", out);
+        } else if let Err(e) = std::fs::write(path, &out) {
+            eprintln!("error: cannot write {}: {}", path, e);
+            failed = true;
+        }
+    }
+    if failed {
+        ExitCode::from(2)
+    } else if check && changed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

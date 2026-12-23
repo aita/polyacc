@@ -6,6 +6,7 @@ pub mod ast;
 pub mod backend;
 pub mod diag;
 pub mod elab;
+pub mod fmt;
 pub mod grammar;
 pub mod interp;
 pub mod lexer;
