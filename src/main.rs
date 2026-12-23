@@ -97,6 +97,8 @@ usage:
                  [--width <n>] [--indent <n>] [--compact]
                                            Layout, as for `run` (tables fill their lines)
                  [--messages <file>]       With the syntax error messages of a .messages file
+                 [--code]                  Write the actions as the interpreter runs them, as text
+                                           (for reading; the form may change)
   polyacc conformance --target <name> [--spec <spec.polyacc>]... [--keep <dir>]
                                            Check that an added backend's parsers behave like the
                                            built-in ones on the cross-language test specs (all of
@@ -195,6 +197,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         table: flag("--table"),
         lex: false,
     };
+    let code = flag("--code");
     let cython = flag("--cython");
     // The last occurrence of an option wins; -F, -W and --opt add up, in order
     let all_of = |names: &[&str]| -> Vec<String> { values.iter().filter(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v.clone()).collect() };
@@ -281,6 +284,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             dump(&checked);
             ExitCode::SUCCESS
         }
+        "ir" if code => polyacc::ir::code_command(&checked, &g, out_path.as_deref()),
         "ir" => {
             let indent = if run_flags.compact { 0 } else { indent };
             polyacc::ir::command(&checked, &g, tables, messages_path.as_deref(), run_flags.json, &polyacc::interp::Layout { width, indent, fill: true }, out_path.as_deref())

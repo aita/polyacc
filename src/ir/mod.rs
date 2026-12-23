@@ -20,7 +20,10 @@
 //!
 //! See docs/IR.md for the runtime semantics a backend implements on top of these tables.
 
+pub mod code;
+pub mod text;
 pub mod tree;
+pub mod verify;
 
 use crate::elab::texpr::{Callee as TCallee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Payload, Ty, TypeKind};
@@ -1054,6 +1057,17 @@ pub fn command(c: &Checked, g: &Grammar, mut v: Variants, messages: Option<&str>
     let t = tree::to_tree(&ir);
     let mut text = if json { t.json(layout) } else { t.sexp(layout) };
     text.push('\n');
+    write_out(&text, out)
+}
+
+/// `polyacc ir --code`: the lowered actions as text
+pub fn code_command(c: &Checked, g: &Grammar, out: Option<&str>) -> std::process::ExitCode {
+    write_out(&text::code(&crate::lower::lower(c, g, false)), out)
+}
+
+/// Write the text to a file, or standard output
+fn write_out(text: &str, out: Option<&str>) -> std::process::ExitCode {
+    use std::process::ExitCode;
     match out {
         None | Some("-") => {
             print!("{}", text);

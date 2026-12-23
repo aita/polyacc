@@ -20,6 +20,7 @@ pub mod interp;
 pub mod ir;
 pub mod lexer;
 pub mod lexgen;
+pub mod lower;
 pub mod parser;
 pub mod plugin;
 pub mod span;
