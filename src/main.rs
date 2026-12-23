@@ -45,7 +45,7 @@ usage:
                  [--check]                 Write nothing; list the files that would change and
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
-  polyacc build  <spec.polyacc> --target python|go|rust|c [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go|rust|c|ocaml [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
                  [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
@@ -332,12 +332,13 @@ fn main() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c")) => {
+                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "ocaml" | "ml")) => {
                     type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::Variants) -> Vec<polyacc::backend::OutputFile>;
                     let (problems, f): (Vec<String>, Gen) = match tgt {
                         "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
                         "rust" | "rs" => (polyacc::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::rust::generate(c, g, t)]),
                         "c" => (polyacc::backend::c::unsupported(&checked, &g), polyacc::backend::c::generate),
+                        "ocaml" | "ml" => (polyacc::backend::ocaml::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ocaml::generate(c, g, t)]),
                         _ => (polyacc::backend::python::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::python::generate(c, g, t)]),
                     };
                     if !problems.is_empty() {
@@ -388,7 +389,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go, rust, c)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, ocaml)", other);
                     ExitCode::from(2)
                 }
                 None => {

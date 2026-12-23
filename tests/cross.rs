@@ -54,6 +54,11 @@ struct Spec {
     go_externs: &'static str,
     rs_externs: &'static str,
     c_externs: &'static str,
+    /// OCaml: definitions before the driver's code, ending with `let x : externs = ...` if the
+    /// spec has externs
+    ml_externs: &'static str,
+    /// OCaml: each configuration of `features` as a value of the generated `features` type
+    ml_features: &'static [&'static str],
     /// For a spec with features: each configuration to test, as a value of the generated `Features`
     /// type in (Python, Go, Rust, C). Every case runs in every configuration.
     features: &'static [[&'static str; 4]],
@@ -339,6 +344,67 @@ int main(int argc, char **argv) {
     free(data);
     return 0;
 }
+"##;
+
+const ML_DRIVER: &str = r##"open MODULE
+
+EXTERNS
+
+FEATS
+
+(* Parse one JSON line of the form ["start", "input"] *)
+let json_pair (line : string) : string * string =
+  let out = ref [] and i = ref 0 and n = String.length line in
+  while !i < n do
+    if line.[!i] <> '"' then incr i
+    else begin
+      incr i;
+      let b = Buffer.create 64 in
+      while line.[!i] <> '"' do
+        (if line.[!i] <> '\\' then Buffer.add_char b line.[!i]
+         else begin
+           incr i;
+           match line.[!i] with
+           | 'n' -> Buffer.add_char b '\n'
+           | 't' -> Buffer.add_char b '\t'
+           | 'r' -> Buffer.add_char b '\r'
+           | 'u' ->
+               Buffer.add_utf_8_uchar b (Uchar.of_int (int_of_string ("0x" ^ String.sub line (!i + 1) 4)));
+               i := !i + 4
+           | c -> Buffer.add_char b c
+         end);
+        incr i
+      done;
+      incr i;
+      out := Buffer.contents b :: !out
+    end
+  done;
+  match List.rev !out with [ a; b ] -> (a, b) | _ -> failwith "bad input line"
+
+let emit (start : string) (src : string) =
+FEATSETUP
+  let out = Buffer.create 256 in
+  let add s = Buffer.add_string out s; Buffer.add_char out '\n' in
+  (match start with
+CASES
+  | _ -> failwith ("unknown start " ^ start));
+  let toks = List.map (fun (t : token) -> string_of_int t.kind ^ ":" ^ string_of_loc t.loc) (tokenize TXARG src) in
+  add ("tokens " ^ String.concat " " toks);
+  print_string (Buffer.contents out)
+
+let () =
+  let ic = open_in_bin Sys.argv.(1) in
+  let i = ref 0 in
+  (try
+     while true do
+       let line = input_line ic in
+       let start, src = json_pair line in
+       Printf.printf "# %d\n" !i;
+       emit start src;
+       incr i
+     done
+   with End_of_file -> ());
+  close_in ic
 "##;
 
 /// Compare another language's output with Python's.
@@ -697,6 +763,64 @@ fn run_spec(spec: &Spec) {
         eprintln!("gcc not found; skipping C");
     }
 
+    // OCaml
+    if has("ocamlopt", "-version") {
+        let ml = gen("ocaml").pop().unwrap();
+        let module = ml.path.trim_end_matches(".ml").to_string();
+        let mdir = dir.join("ocaml");
+        std::fs::create_dir_all(&mdir).unwrap();
+        std::fs::write(mdir.join(&ml.path), &ml.contents).unwrap();
+        let has_ext = !spec.ml_externs.is_empty();
+        let xarg = if has_ext { " ~externs:x" } else { "" };
+        let fxarg = format!("{}{}", xarg, if multi { " ~features:f" } else { "" });
+        let ds = if diags { "(match d.diagnostic with None -> \"-\" | Some x -> sexp_diagnostic x)" } else { "\"-\"" };
+        let mut cases_ml = String::new();
+        for (rule, _) in spec.starts {
+            let _ = writeln!(cases_ml, "  | {:?} ->", rule);
+            let _ = writeln!(cases_ml, "      let r = try_parse_{}{} src in", rule, fxarg);
+            let _ = writeln!(cases_ml, "      (match r.value with Some v when r.accepted -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | _ -> add \"rejected\");", rule);
+            let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) r.errors;");
+            let _ = writeln!(
+                cases_ml,
+                "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) r.diagnostics;",
+                ds
+            );
+            let _ = writeln!(
+                cases_ml,
+                "      (match parse_{}{} src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_syntax_error e))",
+                rule, fxarg, rule
+            );
+        }
+        let module_cap = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
+        let (fdecl, fsetup) = if multi {
+            (
+                format!("let feats : features array = [|\n  {};\n|]", spec.ml_features.join(";\n  ")),
+                "  let start, f = match String.index_opt start '@' with\n    | Some k -> (String.sub start 0 k, feats.(int_of_string (String.sub start (k + 1) (String.length start - k - 1))))\n    | None -> (start, default_features) in".to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+        let driver = ML_DRIVER
+            .replace("FEATSETUP", &fsetup)
+            .replace("FEATS", &fdecl)
+            .replace("MODULE", &module_cap)
+            .replace("EXTERNS", spec.ml_externs)
+            .replace("CASES\n", &cases_ml)
+            .replace(" TXARG", &format!("{}{}", xarg, if vary { " ~features:f" } else { "" }));
+        std::fs::write(mdir.join("main.ml"), driver).unwrap();
+        let r = Command::new("ocamlopt")
+            .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "-O3", &ml.path, "main.ml", "-o", "driver"])
+            .current_dir(&mdir)
+            .output()
+            .unwrap();
+        assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        let r = Command::new(mdir.join("driver")).arg("../inputs.jsonl").current_dir(&mdir).output().unwrap();
+        assert!(r.status.success(), "OCaml driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        compare(&name, "OCaml", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+    } else {
+        eprintln!("ocamlopt not found; skipping OCaml");
+    }
+
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
     eprintln!("{}: {} cases agree", name, n);
@@ -715,6 +839,8 @@ fn cross_glr() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -732,6 +858,14 @@ fn cross_dialects() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[
+            "default_features",
+            "{ default_features with level = `Middle }",
+            "{ default_features with level = `Full }",
+            "{ default_features with ext = true }",
+            "{ ext = true; level = `Full }",
+        ],
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
             ["m.Features(level=m.Level_.MIDDLE)", "m.Features{Level: m.Level_Middle}", "m::Features { ext: false, level: m::Level_::Middle }", "{.level = DIALECTS_LEVEL_MIDDLE}"],
@@ -763,6 +897,8 @@ fn cross_calc() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -833,6 +969,13 @@ static const char *ext_mk(void *ctx, FeatArena *arena, const char *a0, int64_t a
 
 static const FeatExterns X = {NULL, ext_hex, ext_mk};
 "#,
+        ml_externs: r#"
+let x : externs = {
+  hex = (fun a0 -> Int64.of_string a0);
+  mk = (fun a0 a1 -> ({ kind = P (({ kind = S a0; loc = no_loc } : v), ({ kind = I a1; loc = no_loc } : v)); loc = no_loc } : v));
+}
+"#,
+        ml_features: &[],
         features: &[],
     });
 }
@@ -850,6 +993,8 @@ fn cross_recover() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -867,6 +1012,8 @@ fn cross_shapes() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -889,6 +1036,12 @@ fn cross_c() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[
+            "default_features",
+            "{ default_features with std = `C17 }",
+            "{ std = `C23; gnu = true }",
+        ],
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
             ["m.Features(std=m.Std.C17)", "m.Features{Std: m.StdC17}", "m::Features { std: m::Std::C17, gnu: false }", "{.std = C_STD_C17}"],
@@ -918,6 +1071,8 @@ fn cross_c_pp() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -940,6 +1095,8 @@ fn cross_cpp17() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -957,6 +1114,8 @@ fn cross_unicode() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -974,6 +1133,13 @@ fn cross_lexdialects() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[
+            "default_features",
+            "{ default_features with ext = true }",
+            "{ default_features with level = `Full }",
+            "{ ext = true; level = `Full }",
+        ],
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
             ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
@@ -996,6 +1162,8 @@ fn cross_params() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -1013,6 +1181,8 @@ fn cross_repair() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -1033,6 +1203,8 @@ fn cross_funs() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
@@ -1154,6 +1326,29 @@ static const char *ext_unescape(void *ctx, StrsArena *arena, const char *a0, con
 
 static const StrsExterns X = {NULL, ext_unescape};
 "#,
+        ml_externs: r#"
+let x : externs = {
+  unescape = (fun a0 ->
+    let b = Buffer.create (String.length a0) in
+    let i = ref 1 in
+    while !i < String.length a0 - 1 do
+      let c = a0.[!i] in
+      if c <> '\\' then Buffer.add_char b c
+      else begin
+        incr i;
+        match a0.[!i] with
+        | 'n' -> Buffer.add_char b '\n'
+        | 't' -> Buffer.add_char b '\t'
+        | 'r' -> Buffer.add_char b '\r'
+        | ('"' | '\\') as d -> Buffer.add_char b d
+        | _ -> raise (Action_error "invalid escape sequence")
+      end;
+      incr i
+    done;
+    Buffer.contents b);
+}
+"#,
+        ml_features: &[],
         features: &[],
     });
 }
@@ -1193,6 +1388,32 @@ fn rust_calc_api() {
     assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "rust API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// OCaml-specific API tests against the generated calc module (tests/ocaml/calc_api.ml).
+#[test]
+fn ocaml_calc_api() {
+    if !has("ocamlopt", "-version") {
+        eprintln!("ocamlopt not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-ml-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let ml = polyacc::compile_ocaml("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
+    std::fs::copy(root.join("tests/ocaml/calc_api.ml"), dir.join("main.ml")).unwrap();
+    let r = Command::new("ocamlopt")
+        .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "calc.ml", "main.ml", "-o", "t"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "OCaml API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// C-specific API tests against the generated calc parser, built with sanitizers when available.
@@ -1409,6 +1630,40 @@ int main(void) {{
         std::fs::write(dir.join("main.c"), driver).unwrap();
         run(Command::new("gcc").args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", "funs.c", "-o", "c_api"]).current_dir(&dir), "gcc");
         assert_eq!(run(&mut Command::new(dir.join("c_api")), "c"), expected, "C");
+    }
+    if has("ocamlopt", "-version") {
+        let ml = polyacc::compile_ocaml(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::create_dir_all(dir.join("ocaml")).unwrap();
+        std::fs::write(dir.join("ocaml").join(&ml.path), &ml.contents).unwrap();
+        let driver = format!(
+            r#"open Funs
+let show rs =
+  List.iter
+    (fun (r : diagnostic report) ->
+      let code, name =
+        match r.diagnostic with
+        | Some d -> let i = diagnostic_info d in ((if i.code = "" then "-" else i.code), i.name)
+        | None -> ("-", "-")
+      in
+      Printf.printf "%s %s %s %s %s\n" (Level.name r.level) (string_of_pos r.loc.start) code name r.message)
+    rs
+let () =
+  let input = {:?} in
+  let v = Option.get (try_parse_prog input).value in
+  show (check_prog v);
+  let set n l lv = match levels_set n l lv with Some lv -> lv | None -> failwith "levels_set" in
+  let lv = default_levels |> set "FN01" Level.Warning |> set "lucky" Level.None |> set "zero" Level.Error in
+  assert (levels_set "FN09" Level.None lv = None && Array.length diagnostics = 3);
+  show (check_prog ~levels:lv v);
+  match parse_prog ~levels:lv input with
+  | _ -> ()
+  | exception Parse_error e -> print_endline ("strict " ^ string_of_syntax_error e)
+"#,
+            input
+        );
+        std::fs::write(dir.join("ocaml/main.ml"), driver).unwrap();
+        run(Command::new("ocamlopt").args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "funs.ml", "main.ml", "-o", "ml_api"]).current_dir(dir.join("ocaml")), "ocamlopt");
+        assert_eq!(run(&mut Command::new(dir.join("ocaml/ml_api")), "ocaml"), expected, "OCaml");
     }
     // The interpreter, as `polyacc run` uses it
     {

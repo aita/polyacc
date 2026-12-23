@@ -1,7 +1,7 @@
 # polyacc design document (v0.4)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust and C** code generation with cross-language conformance tests). See §11.
+> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C and OCaml** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
@@ -461,7 +461,7 @@ ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
 
 ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
 
-**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust and C emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
+**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust, C and OCaml emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
@@ -473,21 +473,21 @@ Grammar IR essentials:
 
 ### 6.1 Types
 
-| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) |
-|---|---|---|---|---|
-| `int` | `int` | `int64` | `int64_t` | `i64` |
-| `float` | `float` | `float64` | `double` | `f64` |
-| `bool` | `bool` | `bool` | `bool` | `bool` |
-| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` |
-| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` |
-| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` |
-| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) |
-| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` |
-| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` |
-| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) |
-| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` |
-| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) |
+| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) | OCaml (4.14+) |
+|---|---|---|---|---|---|
+| `int` | `int` | `int64` | `int64_t` | `i64` | `int64` |
+| `float` | `float` | `float64` | `double` | `f64` | `float` |
+| `bool` | `bool` | `bool` | `bool` | `bool` | `bool` |
+| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` | `string` (UTF-8 bytes) |
+| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` | `t list` |
+| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` |
+| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` |
+| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` |
+| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) | record type |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` | `syntax_error` |
+| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
 
@@ -770,9 +770,52 @@ polyacc run spec.polyacc input --trace
 - **Externs** cannot run, since they are written in the target languages: calling one is an action error. A host embedding the interpreter as a library (`polyacc::interp::Interp`) can implement them with `set_extern`, as the conformance tests do.
 - **Conformance.** The cross-language tests run every case with the interpreter as a fifth implementation and compare its output with the generated parsers' (§10).
 
+### 6.10 OCaml output
+
+`polyacc build calc.polyacc --target ocaml -o out/` writes a single module `out/calc.ml` (module `Calc`; a grammar whose name is a standard library module's, such as `List`, gets `p_list.ml`). OCaml 4.14 or later, standard library only (no ocamlfind, dune or other packages): `ocamlopt calc.ml main.ml -o main` builds it. It compiles without warnings with `-w +a-4-9-40-41-42-44-45-70` (the module itself turns off the warnings generated code cannot avoid: unused variables, fragile matches, type-directed disambiguation).
+
+| Public name | Purpose |
+|---|---|
+| `parse_<start> [?features] [?levels] [~externs] text` | Parse the whole input; raises `Parse_error e` at the first error |
+| `parse_<start>_tokens ... (tokens : token list)` | Parse a token sequence produced by an external lexer (it ends with EOF, kind 0) |
+| `try_parse_<start> ... text` / `try_parse_<start>_tokens ... tokens` | Parse with error recovery (§7.2); returns `(t, diagnostic) parse_result` |
+| `parse_result` | `{ value : 'a option; errors : syntax_error list; accepted : bool; diagnostics : 'd report list }`; `ok r` |
+| `check_<start> [?levels] [~externs] value` | Only with `#[check]` (§3.5): `diagnostic report list` |
+| `Level.t`, `report`, `diagnostic_info` | `Level.None` / `Warning` / `Error` (`Level.name`, `level_of_name`); `{ level; diagnostic : 'd option; message; loc }` (`'d` is `unit` in a spec without diagnostics) |
+| `levels`, `default_levels`, `levels_set`, `diagnostics`, `diagnostic_info d`, `diagnostic_index d` | With `diagnostic` declarations: a record of `Level.t option` per diagnostic; `levels_set "duplicate-case" Level.Error l` returns `Some l'` (`None` for an unknown name or code); the table; a value's entry |
+| `features`, `default_features` | With features: a record with a `bool` per boolean feature and a polymorphic variant per enumerated one (`` { default_features with std = `C17 } ``), passed as `?features` |
+| `tokenize [?features] [~externs] text : token list` | Run the generated lexer; the last token is EOF; `?features` only when tokens depend on features |
+| `start_<start> [?features] [~externs] () : t checkpoint` | Checkpoint API (§8): `InputNeeded env`, `Shifting (before, after)`, `AboutToReduce (env, p)`, `HandlingError h`, `Accepted (value, errors)`, `Rejected (error, errors)`, with `offer` and `resume`, as Menhir names them; `env_expected_tokens`, `env_acceptable`, `env_top`, `env_pop`, `env_stack`, `env_items`, `env_production`, `env_errors`, `env_lookahead`, `string_of_item` |
+| `sexp_<type> v`, `to_sexp_<start> v`, `sexp_syntax_error e` | Canonical S-expressions (§10); `to_sexp_<start>` shows an option as its value |
+| `tok_eof`, `tok_error`, `tok_num`, ... | Terminal numbers (`token.kind`) |
+| `externs` | A record of functions, one per `extern` (`{ hex : string -> int64; ... }`), passed as `~externs`; `unit` and no parameter without externs. An implementation raises `Action_error message` to report an error at the current rule (or token) |
+| `token`, `make_token kind value loc text`, `pos`, `loc`, `string_of_pos`, `string_of_loc`, `string_of_syntax_error`, `env`, `element`, `item` | Runtime |
+
+- **Types.** A variant type is `type expr = expr_kind node`, where `'k node = { kind : 'k; loc : loc }` carries the location of the action that built it, and `expr_kind` is an ordinary variant (`Num of int64 | Binop of { op : binop; lhs : expr; rhs : expr } | ...`; named fields are inline records): `match e.kind with Num n -> ...`, `loc_of(e)` is `e.loc`, `at(l, e)` is `{ e with loc = l }`. An enum is a plain variant; a record type an OCaml record. `List` is an immutable `list` (Pact's lists are built by prepending and matched as `[x, ..rest]`, which is what OCaml lists do in O(1)); `Option` is `option`, nested ones included; tuples are tuples. OCaml's structural `=` on these values compares locations too, unlike the other targets' equality; Pact's `==` only compares scalars, so the generated code is not affected.
+- **Integers.** Pact's `int` is `int64`, not OCaml's 63-bit `int`: `parse_int` must reject exactly what the other targets reject (`9223372036854775807` is in range, `…808` is not) and the `int_*` built-ins wrap at 64 bits (`Int64.add`, ...; `Int64.div min_int (-1)` is `min_int` in OCaml as in the other targets). Literals are `42L`.
+- **Names.** Types are the snake_case of their names (`expr`, `binop`; a clash with a predefined or runtime type, or an OCaml keyword, appends `_`); constructors keep their names unless they clash with predefined or runtime constructors (`Ok`, `Error`, `Accepted`, ...: `_` appended); fields are snake_case (`end` → `end_`). Locals of actions are renamed freely.
+- **Actions** are OCaml expressions: `if`, `match` (OCaml's own pattern matching, guards as `when`), `let`, record and constructor expressions, all annotated with their types so that labels shared by several record types resolve. Errors (`fail`, `parse_int`, externs) raise an internal exception caught by the runtime, which turns it into a syntax error at the rule. **Evaluation order**: OCaml evaluates the operands of an application, constructor or tuple right to left, while Pact evaluates them left to right; operands that may fail or report (`Fx::args` in `src/backend/ocaml/mod.rs`) are therefore bound with `let` in source order when more than one of them could, and pure operands stay where they are.
+- **Built-ins and operators** are generated in `Fx::call` (one `match` arm per `Builtin`) and `Fx::expr` (`TExprKind::Binary`), so a new built-in or binary operator is one arm in each.
+- **Semantic values on the stack** are `Obj.t`, as in Menhir's table back end: the generated actions read them at their known types, and the API is typed (`t checkpoint` is a phantom type for the value of `Accepted`); `element.value` in the inspection API is untyped.
+- **Tables** are packed into string literals (5 bits per character, zigzag for the sign) and decoded the first time a configuration is used (each configuration's tables and lexer are `lazy`); strings are indexes into one pool. This keeps big grammars fast to compile: the C grammar (10 tables, 9020 states) gives a 6.5 MB module that `ocamlopt` compiles in about 2 s.
+- The runtime lives in `src/backend/ocaml/runtime.ml` and is embedded verbatim in two parts: the part before `(*@@ENGINE@@*)` (positions, locations, errors, reports, built-ins, S-expressions) goes before the spec's types, which use it; the lexer, the LR and GLR parsers, recovery, repairs and the checkpoint API go after the `externs` type, which they take. Internal names start with `ty_` / `Ty_`.
+
+Example:
+
+```ocaml
+let () =
+  match Calc.parse_program "def f(x) = x * 2; f(21)" with
+  | p -> print_endline (Calc.to_sexp_program p)
+  | exception Calc.Parse_error e -> prerr_endline (Calc.string_of_syntax_error e)
+
+let () =
+  let r = C.try_parse_translation_unit ~features:{ C.default_features with std = `C17; gnu = true } src in
+  List.iter (fun e -> prerr_endline (C.string_of_syntax_error e)) r.errors
+```
+
 ## 7. Error recovery
 
-Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all four languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
+Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all the languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
 
 ### 7.1 Levels
 
@@ -986,6 +1029,8 @@ polyacc/
       c/mod.rs            C emitter
       c/runtime.h, runtime_api.h, runtime.c
                           C runtime (prefixes substituted, embedded in the output)
+      ocaml/mod.rs        OCaml emitter
+      ocaml/runtime.ml    OCaml runtime (embedded in two parts in the output)
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
@@ -998,12 +1043,12 @@ polyacc/
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
-  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C and `polyacc run`) and per-language API tests
+  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
   tests/fmt.rs            `polyacc fmt` keeps comments and meaning, is idempotent, and the specs are formatted
   tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
-  tests/go/, tests/rust/, tests/c/
-                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan)
+  tests/go/, tests/rust/, tests/c/, tests/ocaml/
+                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan, ocamlopt)
 ```
 
 Still a single crate with no external crates. Splitting it into `polyacc-core` and `polyacc-backend-*` is deferred until the crate gets hard to navigate.
@@ -1012,14 +1057,14 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 
 - Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
 - UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
-- Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
+- Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4, OCaml since then; a language whose compiler is missing is skipped):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. The interpreter (`polyacc run`, §6.9) runs every case too and must print the same output.
   5. Not yet: generating random *valid* sentences from the grammar.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
-- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
+- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test)
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
 
 ## 11. Milestones
