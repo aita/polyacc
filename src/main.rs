@@ -10,6 +10,18 @@ usage:
   polyacc check  <spec.polyacc>            Check a spec
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
   polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
+  polyacc run    <spec.polyacc> [<input>]  Parse input (a file, `-e <text>`, or standard input)
+                                           without generating code, and print the value of the
+                                           start rule as an S-expression and the errors
+                 [--start <rule>]          Start rule (default: the first)
+                 [-F <feature>[=<value>]]  Set a feature (repeatable); others take their first value
+                 [--strict]                Stop at the first error instead of recovering
+                 [--tokens]                Print the tokens instead of parsing
+                 [--trace]                 Print each step: tokens read, shifts, reductions with
+                                           the values they compute, errors and recovery
+                 [--trace-items]           Also print the LR(0) items of each state entered
+                 [--compact]               Print the value on one line
+                 [--messages <file>]       Use the syntax error messages of a .messages file
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
   polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
                                            in which a syntax error can be found
@@ -33,6 +45,13 @@ fn main() -> ExitCode {
         }
     };
     let short = flag("--short");
+    let run_flags = RunFlags {
+        strict: flag("--strict"),
+        tokens: flag("--tokens"),
+        trace: flag("--trace"),
+        trace_items: flag("--trace-items"),
+        compact: flag("--compact"),
+    };
     let cython = flag("--cython");
     let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
         let i = args.iter().position(|a| a == name)?;
@@ -46,6 +65,12 @@ fn main() -> ExitCode {
     let target = opt("--target", &mut args).or_else(|| opt("-t", &mut args));
     let out_dir = opt("-o", &mut args).unwrap_or_else(|| ".".into());
     let messages_path = opt("--messages", &mut args);
+    let start = opt("--start", &mut args);
+    let text = opt("-e", &mut args);
+    let mut features = Vec::new();
+    while let Some(f) = opt("-F", &mut args) {
+        features.push(f);
+    }
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
@@ -56,6 +81,7 @@ fn main() -> ExitCode {
     let need = match cmd {
         "check" | "dump" | "states" | "build" | "list-errors" => 1,
         "lex" => 2,
+        "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
             println!("{}", USAGE);
             return ExitCode::SUCCESS;
@@ -79,6 +105,9 @@ fn main() -> ExitCode {
     };
     let out = polyacc::check(path, &src);
     for d in &out.diags.items {
+        if cmd == "run" && d.severity != diag::Severity::Error {
+            continue;
+        }
         if short {
             eprintln!("{}", diag::render_short(&out.file, d));
         } else {
@@ -100,6 +129,45 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "lex" => lex(&checked, &rest[1]),
+        "run" => {
+            let mut tables = tables;
+            if let Some(mp) = &messages_path {
+                let msrc = match std::fs::read_to_string(mp) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("error: cannot read {}: {}", mp, e);
+                        return ExitCode::from(2);
+                    }
+                };
+                let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
+                for w in warnings.iter().chain(&errors) {
+                    eprintln!("{}", w);
+                }
+                if !errors.is_empty() {
+                    return ExitCode::from(1);
+                }
+            }
+            let input = match (&text, rest.get(1).map(|s| s.as_str())) {
+                (Some(t), _) => ("<-e>".to_string(), t.clone()),
+                (None, Some(p)) if p != "-" => match std::fs::read_to_string(p) {
+                    Ok(s) => (p.to_string(), s),
+                    Err(e) => {
+                        eprintln!("error: cannot read {}: {}", p, e);
+                        return ExitCode::from(2);
+                    }
+                },
+                _ => {
+                    let mut s = String::new();
+                    if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
+                        eprintln!("error: cannot read standard input: {}", e);
+                        return ExitCode::from(2);
+                    }
+                    ("<stdin>".to_string(), s)
+                }
+            };
+            let it = polyacc::interp::Interp::new(checked, g, tables);
+            run(&it, &input, start.as_deref(), &features, &run_flags)
+        }
         "list-errors" => {
             let names: Vec<String> = checked.rules.iter().map(|r| r.name.clone()).collect();
             let infos: Vec<_> = tables.tables.iter().map(|(rg, t)| polyacc::backend::error_info(&checked, rg, t)).collect();
@@ -260,6 +328,88 @@ fn dump(c: &Checked) {
     for (i, l) in c.lexers.iter().enumerate() {
         let used = if c.lexers.len() > 1 { format!("  (configurations {:?})", (0..c.lexer_by_config.len()).filter(|&k| c.lexer_by_config[k] == i).collect::<Vec<_>>()) } else { String::new() };
         println!("  {} DFA states, {} byte classes, {} patterns{}", l.dfa.num_states(), l.dfa.num_classes, l.targets.len(), used);
+    }
+}
+
+struct RunFlags {
+    strict: bool,
+    tokens: bool,
+    trace: bool,
+    trace_items: bool,
+    compact: bool,
+}
+
+/// `polyacc run`
+fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags) -> ExitCode {
+    let config = match it.config(features) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {}", e);
+            return ExitCode::from(2);
+        }
+    };
+    let start = start.map(|s| s.to_string()).unwrap_or_else(|| it.starts()[0].to_string());
+    let show = |v: &polyacc::interp::Val| {
+        let s = it.to_sexp(v);
+        if f.compact {
+            s
+        } else {
+            polyacc::interp::pretty(&s, 100)
+        }
+    };
+    let report = |e: &polyacc::interp::SyntaxError| eprintln!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
+    let fail = |e: String| {
+        eprintln!("error: {}", e);
+        ExitCode::from(2)
+    };
+    if f.tokens {
+        let toks = match it.tokenize(config, text) {
+            Ok(t) => t,
+            Err(e) => return fail(e),
+        };
+        for t in toks {
+            println!("{}\t{}\t{:?}", t.loc, it.token_name(t.kind), t.text);
+        }
+        return ExitCode::SUCCESS;
+    }
+    if f.trace || f.trace_items {
+        let mut out = String::new();
+        let r = it.trace(config, &start, text, f.trace_items, &mut out);
+        print!("{}", out);
+        return match r {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::from(1),
+            Err(e) => fail(e),
+        };
+    }
+    if f.strict {
+        return match it.parse(config, &start, text) {
+            Ok(Ok(v)) => {
+                println!("{}", show(&v));
+                ExitCode::SUCCESS
+            }
+            Ok(Err(e)) => {
+                report(&e);
+                ExitCode::from(1)
+            }
+            Err(e) => fail(e),
+        };
+    }
+    match it.try_parse(config, &start, text) {
+        Ok(r) => {
+            for e in &r.errors {
+                report(e);
+            }
+            if let Some(v) = &r.value {
+                println!("{}", show(v));
+            }
+            if r.accepted && r.errors.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        Err(e) => fail(e),
     }
 }
 

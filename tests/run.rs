@@ -1,0 +1,94 @@
+//! `polyacc run`: the interpreter from the command line. Its output for every cross-language
+//! test case is checked against the generated parsers in `tests/cross.rs`.
+
+use std::process::Command;
+
+/// Run polyacc with `args`: (exit code, stdout, stderr)
+fn polyacc(args: &[&str], stdin: Option<&str>) -> (i32, String, String) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polyacc"));
+    cmd.args(args).current_dir(env!("CARGO_MANIFEST_DIR"));
+    cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    {
+        use std::io::Write;
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(stdin.unwrap_or("").as_bytes()).unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+}
+
+#[test]
+fn prints_the_value() {
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1 + 2 * x", "--compact"], None);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Binop :op Mul :lhs (Num 2) :rhs (Var \"x\")))}\n");
+}
+
+#[test]
+fn breaks_long_values() {
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "-e", "1 + 2 * (3 - x)"], None);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "{Program\n  :defs []\n  :main (Binop\n          :op Add\n          :lhs (Num 1)\n          :rhs (Binop :op Mul :lhs (Num 2) :rhs (Binop :op Sub :lhs (Num 3) :rhs (Var \"x\"))))}\n"
+    );
+}
+
+#[test]
+fn reports_errors_and_recovers() {
+    let (code, out, err) = polyacc(&["run", "tests/python/recover.polyacc", "-e", "print 1 +; x = 2;", "--compact"], None);
+    assert_eq!(code, 1);
+    assert_eq!(err, "<-e>:1:10: error: expected an expr after `+`, found \";\"\n");
+    assert!(out.starts_with("[(Bad :msg "), "{}", out);
+    assert!(out.ends_with(" (Assign \"x\" (Num 2))]\n"), "{}", out);
+}
+
+#[test]
+fn strict_mode_and_stdin() {
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "--strict"], Some("1 +\n"));
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "<stdin>:2:1: error: expected an expression after `+`, found end of input\n");
+}
+
+#[test]
+fn tokens() {
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--tokens", "-e", "1 + x"], None);
+    assert_eq!(code, 0);
+    assert_eq!(out, "1:1-1:2\tNUM\t\"1\"\n1:3-1:4\t\"+\"\t\"+\"\n1:5-1:6\tIDENT\t\"x\"\n1:6-1:6\tend of input\t\"\"\n");
+}
+
+#[test]
+fn trace() {
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--trace", "-e", "1+2"], None);
+    assert_eq!(code, 0);
+    for line in [
+        "read    NUM \"1\" at 1:1-1:2",
+        "shift   NUM",
+        "reduce  expr -> NUM  => (Num 1)",
+        "reduce  expr -> expr \"+\" expr  => (Binop :op Add :lhs (Num 1) :rhs (Num 2))",
+        "accept  {Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}",
+    ] {
+        assert!(out.lines().any(|l| l == line), "missing {:?} in\n{}", line, out);
+    }
+    let (_, out, _) = polyacc(&["run", "examples/calc.polyacc", "--trace-items", "-e", "1"], None);
+    assert!(out.contains("\n    expr -> NUM .\n"), "{}", out);
+}
+
+#[test]
+fn features_and_start_rules() {
+    let (code, _, err) = polyacc(&["run", "tests/cross/dialects.polyacc", "-e", "x", "-F", "nope"], None);
+    assert_eq!((code, err.as_str()), (2, "error: unknown feature `nope` (features: ext, level)\n"));
+    let (code, _, err) = polyacc(&["run", "tests/cross/dialects.polyacc", "-e", "x", "-F", "level=huge"], None);
+    assert_eq!((code, err.as_str()), (2, "error: feature `level` has no value `huge` (values: basic | middle | full)\n"));
+    let (code, _, err) = polyacc(&["run", "examples/c_pp.polyacc", "-e", "1", "--start", "nope"], None);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: `nope` is not a start rule (start rules: "), "{}", err);
+}
+
+#[test]
+fn externs_are_unavailable() {
+    let (code, _, err) = polyacc(&["run", "tests/cross/strs.polyacc", "-e", "\"a\";", "--strict"], None);
+    assert_eq!(code, 1);
+    assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polyacc run`\n");
+}

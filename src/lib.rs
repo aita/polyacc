@@ -7,6 +7,7 @@ pub mod backend;
 pub mod diag;
 pub mod elab;
 pub mod grammar;
+pub mod interp;
 pub mod lexer;
 pub mod lexgen;
 pub mod parser;

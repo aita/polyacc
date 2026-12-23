@@ -1,0 +1,810 @@
+//! `polyacc run`: parse input with a spec without generating code.
+//!
+//! The parsing machinery is the Rust backend's runtime itself (`rt`), so lexing, LR parsing,
+//! error recovery, repairs, GLR and error messages behave exactly like the generated parsers.
+//! Only the actions differ: instead of compiled code, they evaluate the checked actions
+//! (`TExpr`) over dynamic values (`Val`). `to_sexp` prints values in the canonical form of
+//! the generated parsers' `to_sexp`, so the outputs can be compared with theirs.
+
+mod rt;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::rc::Rc;
+
+use crate::ast::BinOp;
+use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::types::{Builtin, Payload, TypeId, TypeKind};
+use crate::elab::{Checked, Convert};
+use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants};
+
+pub use rt::{ActionError, Checkpoint, Loc, Pos, SyntaxError, Token, Value, NO_LOC};
+
+/// A value computed by an action.
+#[derive(Clone, Debug)]
+pub enum Val {
+    Unit,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(Rc<str>),
+    Loc(Loc),
+    List(Rc<[Val]>),
+    Option(Option<Rc<Val>>),
+    Tuple(Rc<[Val]>),
+    /// A constructor of a variant type, with the location of the action that built it
+    Ctor { ty: TypeId, ctor: usize, args: Rc<[Val]>, loc: Loc },
+    /// A record, `SyntaxError` included; fields in declaration order
+    Record { ty: TypeId, fields: Rc<[Val]> },
+    /// A list under construction by `list(...)` and the like: a reversed linked list
+    Builder(Option<Rc<(Val, Val)>>),
+}
+
+impl Val {
+    fn str(s: &str) -> Val {
+        Val::Str(Rc::from(s))
+    }
+
+    /// Structural equality, as `==` in actions: locations of constructors are not compared.
+    pub fn equals(&self, other: &Val) -> bool {
+        let all = |a: &[Val], b: &[Val]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.equals(y));
+        match (self, other) {
+            (Val::Unit, Val::Unit) => true,
+            (Val::Bool(a), Val::Bool(b)) => a == b,
+            (Val::Int(a), Val::Int(b)) => a == b,
+            (Val::Float(a), Val::Float(b)) => a == b,
+            (Val::Str(a), Val::Str(b)) => a == b,
+            (Val::Loc(a), Val::Loc(b)) => a == b,
+            (Val::List(a), Val::List(b)) | (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
+            (Val::Option(a), Val::Option(b)) => match (a, b) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.equals(b),
+                _ => false,
+            },
+            (Val::Ctor { ty: t1, ctor: c1, args: a1, .. }, Val::Ctor { ty: t2, ctor: c2, args: a2, .. }) => t1 == t2 && c1 == c2 && all(a1, a2),
+            (Val::Record { ty: t1, fields: f1 }, Val::Record { ty: t2, fields: f2 }) => t1 == t2 && all(f1, f2),
+            _ => false,
+        }
+    }
+}
+
+/// An extern function implemented by the host: the interpreter cannot run the target languages' code.
+pub type ExternFn = Box<dyn Fn(&[Val]) -> Result<Val, String>>;
+
+/// The checked spec, shared by the action closures.
+struct Model {
+    c: Checked,
+    g: Grammar,
+    externs: RefCell<HashMap<String, ExternFn>>,
+    /// Field names of `SyntaxError`, in declaration order
+    error_fields: Vec<String>,
+}
+
+/// What an action sees: its slots, their locations and `$loc`.
+struct Cx {
+    slots: Vec<Val>,
+    locs: Vec<Loc>,
+    loc: Loc,
+}
+
+type Res<T> = Result<T, ActionError>;
+
+impl Model {
+    /// A value on the runtime's stack: one built here, a token's (`()` or converted here) or `error`'s.
+    fn val(&self, v: &Value) -> Val {
+        if let Some(x) = v.downcast_ref::<Val>() {
+            return x.clone();
+        }
+        if v.downcast_ref::<()>().is_some() {
+            return Val::Unit;
+        }
+        if let Some(e) = v.downcast_ref::<SyntaxError>() {
+            return self.error_val(e);
+        }
+        panic!("polyacc run: unexpected value on the stack")
+    }
+
+    fn error_val(&self, e: &SyntaxError) -> Val {
+        let fields: Vec<Val> = self
+            .error_fields
+            .iter()
+            .map(|f| match f.as_str() {
+                "loc" => Val::Loc(e.loc),
+                "message" => Val::str(&e.message),
+                "expected" => Val::List(e.expected.iter().map(|x| Val::str(x)).collect()),
+                "found" => Val::str(&e.found),
+                _ => Val::Unit,
+            })
+            .collect();
+        Val::Record { ty: self.c.syntax_error_type, fields: Rc::from(fields) }
+    }
+
+    fn production(&self, p: usize, v: &[Value], l: &[Loc], loc: Loc) -> Res<Val> {
+        Ok(match &self.g.prods[p].action {
+            ProdAction::Accept => Val::Unit,
+            ProdAction::Identity => self.val(&v[0]),
+            ProdAction::OptNone => Val::Option(None),
+            ProdAction::OptSome => Val::Option(Some(Rc::new(self.val(&v[0])))),
+            ProdAction::ListEmpty => Val::List(Rc::from(Vec::new())),
+            ProdAction::BuilderNil => Val::Builder(None),
+            ProdAction::BuilderSingle => Val::Builder(Some(Rc::new((self.val(&v[0]), Val::Builder(None))))),
+            ProdAction::BuilderCons { list, elem } => Val::Builder(Some(Rc::new((self.val(&v[*elem]), self.val(&v[*list]))))),
+            ProdAction::ListFreeze => {
+                let mut items = Vec::new();
+                let mut b = self.val(&v[0]);
+                while let Val::Builder(Some(node)) = b {
+                    items.push(node.0.clone());
+                    b = node.1.clone();
+                }
+                items.reverse();
+                Val::List(Rc::from(items))
+            }
+            ProdAction::User(ua) => self.user_action(ua, v, l, loc)?,
+        })
+    }
+
+    fn user_action(&self, ua: &UserAction, v: &[Value], l: &[Loc], loc: Loc) -> Res<Val> {
+        let alt = &self.c.rules[ua.rule].alts[ua.alt];
+        let mut cx = Cx { slots: Vec::new(), locs: Vec::new(), loc };
+        for src in &ua.slots {
+            match src {
+                SlotSrc::Rhs(j) => {
+                    cx.slots.push(self.val(&v[*j]));
+                    cx.locs.push(l[*j]);
+                }
+                SlotSrc::Inline(inner) => {
+                    let il = rt::range_loc(l, inner.range.0, inner.range.1, loc);
+                    cx.slots.push(self.user_action(inner, v, l, il)?);
+                    cx.locs.push(il);
+                }
+            }
+        }
+        self.eval(&alt.action, &cx, &mut Vec::new())
+    }
+
+    fn eval(&self, e: &TExpr, cx: &Cx, env: &mut Vec<(String, Val)>) -> Res<Val> {
+        let many = |es: &[TExpr], env: &mut Vec<(String, Val)>| -> Res<Rc<[Val]>> {
+            let mut out = Vec::with_capacity(es.len());
+            for x in es {
+                out.push(self.eval(x, cx, env)?);
+            }
+            Ok(Rc::from(out))
+        };
+        Ok(match &e.kind {
+            TExprKind::Var(VarRef::Slot(i)) => cx.slots[*i].clone(),
+            TExprKind::Var(VarRef::Local(x)) => env.iter().rev().find(|(n, _)| n == x).expect("unbound local after type checking").1.clone(),
+            TExprKind::Int(n) => Val::Int(*n),
+            TExprKind::Float(f) => Val::Float(*f),
+            TExprKind::Str(s) => Val::str(s),
+            TExprKind::Bool(b) => Val::Bool(*b),
+            TExprKind::Unit => Val::Unit,
+            TExprKind::Ctor { ty, ctor, args } => Val::Ctor { ty: *ty, ctor: *ctor, args: many(args, env)?, loc: cx.loc },
+            TExprKind::Record { ty, fields } => Val::Record { ty: *ty, fields: many(fields, env)? },
+            TExprKind::Field { expr, field, .. } => match self.eval(expr, cx, env)? {
+                Val::Record { fields, .. } => fields[*field].clone(),
+                _ => unreachable!("field of a non-record"),
+            },
+            TExprKind::Tuple(es) => Val::Tuple(many(es, env)?),
+            TExprKind::List(es) => Val::List(many(es, env)?),
+            TExprKind::Cons(h, t) => {
+                let h = self.eval(h, cx, env)?;
+                let Val::List(t) = self.eval(t, cx, env)? else { unreachable!() };
+                Val::List(std::iter::once(h).chain(t.iter().cloned()).collect())
+            }
+            TExprKind::Append(a, b) => {
+                let Val::List(a) = self.eval(a, cx, env)? else { unreachable!() };
+                let Val::List(b) = self.eval(b, cx, env)? else { unreachable!() };
+                Val::List(a.iter().chain(b.iter()).cloned().collect())
+            }
+            TExprKind::None => Val::Option(None),
+            TExprKind::Some(x) => Val::Option(Some(Rc::new(self.eval(x, cx, env)?))),
+            TExprKind::Call(callee, args) => {
+                let a = many(args, env)?;
+                self.call(*callee, &a, cx.loc)?
+            }
+            TExprKind::Let(p, e1, e2) => {
+                let v = self.eval(e1, cx, env)?;
+                let depth = env.len();
+                let ok = matches(p, &v, env);
+                debug_assert!(ok, "refutable `let` after type checking");
+                let r = self.eval(e2, cx, env);
+                env.truncate(depth);
+                r?
+            }
+            TExprKind::If(c, t, f) => match self.eval(c, cx, env)? {
+                Val::Bool(true) => self.eval(t, cx, env)?,
+                _ => self.eval(f, cx, env)?,
+            },
+            TExprKind::Match(scrut, arms) => {
+                let v = self.eval(scrut, cx, env)?;
+                let depth = env.len();
+                for (p, body) in arms {
+                    if matches(p, &v, env) {
+                        let r = self.eval(body, cx, env);
+                        env.truncate(depth);
+                        return r;
+                    }
+                    env.truncate(depth);
+                }
+                unreachable!("non-exhaustive match after type checking")
+            }
+            TExprKind::Binary(op, a, b) => {
+                let a = self.eval(a, cx, env)?;
+                match op {
+                    BinOp::And => match a {
+                        Val::Bool(false) => a,
+                        _ => self.eval(b, cx, env)?,
+                    },
+                    BinOp::Or => match a {
+                        Val::Bool(true) => a,
+                        _ => self.eval(b, cx, env)?,
+                    },
+                    BinOp::Eq => Val::Bool(a.equals(&self.eval(b, cx, env)?)),
+                    BinOp::Ne => Val::Bool(!a.equals(&self.eval(b, cx, env)?)),
+                }
+            }
+            TExprKind::Not(a) => match self.eval(a, cx, env)? {
+                Val::Bool(b) => Val::Bool(!b),
+                _ => unreachable!(),
+            },
+            TExprKind::Error(msg) => {
+                let Val::Str(m) = self.eval(msg, cx, env)? else { unreachable!() };
+                return Err(rt::error(&m, cx.loc));
+            }
+            TExprKind::Loc(None) => Val::Loc(cx.loc),
+            TExprKind::Loc(Some(i)) => Val::Loc(cx.locs[*i]),
+        })
+    }
+
+    fn call(&self, callee: Callee, a: &[Val], loc: Loc) -> Res<Val> {
+        let s = |v: &Val| match v {
+            Val::Str(s) => s.clone(),
+            _ => unreachable!(),
+        };
+        let list = |v: &Val| match v {
+            Val::List(l) => l.clone(),
+            _ => unreachable!(),
+        };
+        Ok(match callee {
+            Callee::Builtin(Builtin::IntOfString) => Val::Int(rt::int_of_string(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::FloatOfString) => Val::Float(rt::float_of_string(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::StringOfInt) => match a[0] {
+                Val::Int(n) => Val::str(&n.to_string()),
+                _ => unreachable!(),
+            },
+            Callee::Builtin(Builtin::StringConcat) => Val::str(&list(&a[0]).iter().map(s).collect::<Vec<_>>().concat()),
+            Callee::Builtin(Builtin::ListRev) => Val::List(list(&a[0]).iter().rev().cloned().collect()),
+            Callee::Builtin(Builtin::ListLength) => Val::Int(list(&a[0]).len() as i64),
+            Callee::Extern(i) => self.call_extern(i, a, loc)?,
+        })
+    }
+
+    fn call_extern(&self, i: usize, a: &[Val], loc: Loc) -> Res<Val> {
+        let name = &self.c.externs[i].name;
+        match self.externs.borrow().get(name) {
+            Some(f) => f(a).map_err(|m| rt::error(&m, loc)),
+            None => Err(rt::error(&format!("extern `{}` is not available in `polyacc run`", name), loc)),
+        }
+    }
+
+    /// A token's value, from its text
+    fn convert(&self, kind: usize, text: &str, loc: Loc) -> Option<Res<Value>> {
+        let tok = self.c.tokens.get(kind.checked_sub(crate::grammar::FIRST_TOKEN)?)?;
+        let v = match tok.convert.as_ref()? {
+            Convert::Identity => Ok(Val::str(text)),
+            Convert::Builtin(Builtin::IntOfString) => rt::int_of_string(text, loc).map(Val::Int),
+            Convert::Builtin(Builtin::FloatOfString) => rt::float_of_string(text, loc).map(Val::Float),
+            Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
+            Convert::Extern(i) => self.call_extern(*i, &[Val::str(text)], loc),
+        };
+        Some(v.map(rt::value))
+    }
+
+    fn sexp(&self, v: &Val, out: &mut String) {
+        let seq = |vs: &[Val], out: &mut String| {
+            for (i, x) in vs.iter().enumerate() {
+                if i > 0 {
+                    out.push(' ');
+                }
+                self.sexp(x, out);
+            }
+        };
+        match v {
+            Val::Unit => out.push_str("()"),
+            Val::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            Val::Int(n) => {
+                let _ = write!(out, "{}", n);
+            }
+            Val::Float(f) => out.push_str(&rt::sexp_float(*f)),
+            Val::Str(s) => out.push_str(&rt::sexp_str(s)),
+            Val::Loc(l) => {
+                let _ = write!(out, "@{}:{}-{}:{}", l.start.line, l.start.col, l.end.line, l.end.col);
+            }
+            Val::List(vs) => {
+                out.push('[');
+                seq(vs, out);
+                out.push(']');
+            }
+            Val::Option(None) => out.push_str("None"),
+            Val::Option(Some(x)) => {
+                out.push_str("(Some ");
+                self.sexp(x, out);
+                out.push(')');
+            }
+            Val::Tuple(vs) => {
+                out.push_str("#(");
+                seq(vs, out);
+                out.push(')');
+            }
+            Val::Ctor { ty, ctor, args, .. } => {
+                let ct = self.c.types.ctor(*ty, *ctor);
+                if args.is_empty() {
+                    out.push_str(&ct.name);
+                    return;
+                }
+                let _ = write!(out, "({}", ct.name);
+                for (i, a) in args.iter().enumerate() {
+                    out.push(' ');
+                    if let Payload::Record(fs) = &ct.payload {
+                        let _ = write!(out, ":{} ", fs[i].name);
+                    }
+                    self.sexp(a, out);
+                }
+                out.push(')');
+            }
+            Val::Record { ty, fields } => {
+                let d = self.c.types.get(*ty);
+                let TypeKind::Record(fs) = &d.kind else { unreachable!() };
+                let mut parts: Vec<(&str, &Val)> = fs.iter().map(|f| f.name.as_str()).zip(fields.iter()).collect();
+                if *ty == self.c.syntax_error_type {
+                    // The runtimes print the fields of `SyntaxError` in this order
+                    let order = ["loc", "message", "expected", "found"];
+                    parts.sort_by_key(|(n, _)| order.iter().position(|o| o == n).unwrap_or(order.len()));
+                }
+                let _ = write!(out, "{{{}", d.name);
+                for (n, x) in parts {
+                    let _ = write!(out, " :{} ", n);
+                    self.sexp(x, out);
+                }
+                out.push('}');
+            }
+            Val::Builder(_) => {
+                // A list under construction: its items so far
+                let mut items = Vec::new();
+                let mut b = v.clone();
+                while let Val::Builder(Some(node)) = b {
+                    items.push(node.0.clone());
+                    b = node.1.clone();
+                }
+                items.reverse();
+                self.sexp(&Val::List(Rc::from(items)), out);
+            }
+        }
+    }
+}
+
+/// Match `v` against `p`, pushing the bindings onto `env`.
+fn matches(p: &TPat, v: &Val, env: &mut Vec<(String, Val)>) -> bool {
+    match (p, v) {
+        (TPat::Wild | TPat::Unit, _) => true,
+        (TPat::Var(x), _) => {
+            env.push((x.clone(), v.clone()));
+            true
+        }
+        (TPat::As(x, inner), _) => {
+            env.push((x.clone(), v.clone()));
+            matches(inner, v, env)
+        }
+        (TPat::Int(n), Val::Int(m)) => n == m,
+        (TPat::Str(s), Val::Str(t)) => **s == **t,
+        (TPat::Bool(b), Val::Bool(c)) => b == c,
+        (TPat::Tuple(ps), Val::Tuple(vs)) => ps.iter().zip(vs.iter()).all(|(p, v)| matches(p, v, env)),
+        (TPat::Ctor { ctor, args, .. }, Val::Ctor { ctor: c, args: vs, .. }) => ctor == c && args.iter().zip(vs.iter()).all(|(p, v)| matches(p, v, env)),
+        (TPat::Record { fields, .. }, Val::Record { fields: vs, .. }) => fields.iter().zip(vs.iter()).all(|(p, v)| matches(p, v, env)),
+        (TPat::Nil, Val::List(vs)) => vs.is_empty(),
+        (TPat::Cons(h, t), Val::List(vs)) => {
+            !vs.is_empty() && matches(h, &vs[0], env) && matches(t, &Val::List(Rc::from(&vs[1..])), env)
+        }
+        (TPat::None, Val::Option(o)) => o.is_none(),
+        (TPat::Some(inner), Val::Option(Some(x))) => matches(inner, x, env),
+        _ => false,
+    }
+}
+
+/// The result of a parse with error recovery
+pub struct Outcome {
+    pub value: Option<Val>,
+    pub errors: Vec<SyntaxError>,
+    pub accepted: bool,
+}
+
+/// A spec ready to parse input.
+pub struct Interp {
+    m: Rc<Model>,
+    tables: Vec<rt::ParseTables>,
+    by_config: Vec<usize>,
+    lexers: Vec<rt::LexTables>,
+    lex_by_config: Vec<usize>,
+    /// Start rules: (name, start state)
+    starts: Vec<(String, usize)>,
+}
+
+impl Interp {
+    /// Build the interpreter from a checked spec. The tables live as long as the process.
+    pub fn new(c: Checked, g: Grammar, v: Variants) -> Interp {
+        let error_fields = c.types.record_fields(c.syntax_error_type).unwrap_or(&[]).iter().map(|f| f.name.clone()).collect();
+        let starts = g.starts.iter().enumerate().map(|(k, &(rule, _))| (c.rules[rule].name.clone(), v.tables[0].1.start_states[k])).collect();
+        let m = Rc::new(Model { c, g, externs: RefCell::new(HashMap::new()), error_fields });
+        let actions = (0..m.g.prods.len())
+            .map(|p| {
+                let m = m.clone();
+                Box::new(move |v: &[Value], l: &[Loc], loc: Loc| m.production(p, v, l, loc).map(rt::value)) as rt::ActionImpl
+            })
+            .collect();
+        let sh = rt::shared(&m.c, &m.g, actions);
+        let tables = v.tables.iter().map(|(rg, t)| rt::parse_tables(&m.c, rg, t, &sh)).collect();
+        let mc = m.clone();
+        let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
+        let lexers = m.c.lexers.iter().map(|l| rt::lex_tables(l, convert)).collect();
+        let lex_by_config = m.c.lexer_by_config.clone();
+        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts }
+    }
+
+    /// Implement the spec's `extern` function `name` (without one, calling it is an action error).
+    pub fn set_extern(&self, name: &str, f: ExternFn) {
+        self.m.externs.borrow_mut().insert(name.to_string(), f);
+    }
+
+    /// The type and number of a constructor, to build values (`Val::Ctor`) in externs.
+    pub fn ctor(&self, name: &str) -> Option<(TypeId, usize)> {
+        self.m.c.types.decls.iter().enumerate().find_map(|(i, d)| match &d.kind {
+            TypeKind::Variant(cs) => cs.iter().position(|c| c.name == name).map(|k| (TypeId(i as u32), k)),
+            _ => None,
+        })
+    }
+
+    pub fn checked(&self) -> &Checked {
+        &self.m.c
+    }
+
+    pub fn grammar(&self) -> &Grammar {
+        &self.m.g
+    }
+
+    /// The configuration number of feature settings `name` / `name=value`; unset features take
+    /// their first value (booleans: off).
+    pub fn config(&self, settings: &[String]) -> Result<usize, String> {
+        let fs = &self.m.c.features;
+        let mut vals = vec![0; fs.len()];
+        for s in settings {
+            let (name, value) = s.split_once('=').map(|(a, b)| (a.trim(), Some(b.trim()))).unwrap_or((s.trim(), None));
+            let Some(i) = fs.iter().position(|f| f.name == name) else {
+                let known: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
+                return Err(if known.is_empty() {
+                    "the spec declares no features".to_string()
+                } else {
+                    format!("unknown feature `{}` (features: {})", name, known.join(", "))
+                });
+            };
+            let f = &fs[i];
+            vals[i] = if f.is_bool() {
+                match value {
+                    None | Some("true") | Some("on") => 1,
+                    Some("false") | Some("off") => 0,
+                    Some(v) => return Err(format!("`{}` is a boolean feature, not `{}`", name, v)),
+                }
+            } else {
+                let Some(v) = value else { return Err(format!("give feature `{}` a value: {}", name, f.values.join(" | "))) };
+                match f.values.iter().position(|x| x == v) {
+                    Some(k) => k,
+                    None => return Err(format!("feature `{}` has no value `{}` (values: {})", name, v, f.values.join(" | "))),
+                }
+            };
+        }
+        let strides = crate::backend::feature_strides(&self.m.c);
+        Ok(vals.iter().zip(&strides).map(|(v, s)| v * s).sum())
+    }
+
+    /// Names of the start rules
+    pub fn starts(&self) -> Vec<&str> {
+        self.starts.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    fn start(&self, config: usize, start: &str) -> Result<(rt::ParseTables, usize), String> {
+        let Some(&(_, state)) = self.starts.iter().find(|(n, _)| n == start) else {
+            return Err(format!("`{}` is not a start rule (start rules: {})", start, self.starts().join(", ")));
+        };
+        let t = self.tables[self.by_config.get(config).copied().unwrap_or(0)];
+        Ok((t, state))
+    }
+
+    /// Split the input into tokens; the last is the end of input.
+    pub fn tokenize(&self, config: usize, text: &str) -> Result<Vec<Token>, String> {
+        if self.lexers.is_empty() {
+            return Err("the spec has no lexer: its tokens come from an external lexer".into());
+        }
+        Ok(rt::tokenize(self.lexers[self.lex_by_config.get(config).copied().unwrap_or(0)], text))
+    }
+
+    /// Parse, stopping at the first error.
+    pub fn parse(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
+        let (t, state) = self.start(config, start)?;
+        let toks = self.tokenize(config, text)?;
+        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.m.val(&v)))
+    }
+
+    /// Parse with error recovery (and repairs, with `#[repair]`).
+    pub fn try_parse(&self, config: usize, start: &str, text: &str) -> Result<Outcome, String> {
+        let (t, state) = self.start(config, start)?;
+        let toks = self.tokenize(config, text)?;
+        let (v, errors, accepted) = rt::run_recover(t, self.m.c.glr, state, toks);
+        Ok(Outcome { value: v.map(|v| self.m.val(&v)), errors, accepted })
+    }
+
+    /// A value in the canonical S-expression form of the generated parsers' `to_sexp`
+    /// (at the top level, an option is shown as its value).
+    pub fn to_sexp(&self, v: &Val) -> String {
+        let mut out = String::new();
+        match v {
+            Val::Option(Some(x)) => self.m.sexp(x, &mut out),
+            _ => self.m.sexp(v, &mut out),
+        }
+        out
+    }
+
+    pub fn error_sexp(&self, e: &SyntaxError) -> String {
+        self.to_sexp(&self.m.error_val(e))
+    }
+
+    /// The display name of a terminal
+    pub fn token_name(&self, kind: usize) -> &str {
+        if kind == 0 {
+            "end of input"
+        } else {
+            &self.m.g.terminals[kind].name
+        }
+    }
+
+    /// A value on the stack, in S-expression form
+    fn stack_sexp(&self, v: &Value) -> String {
+        let mut out = String::new();
+        self.m.sexp(&self.m.val(v), &mut out);
+        out
+    }
+
+    /// Parse step by step with the checkpoint API, writing one line per step: tokens read,
+    /// shifts, reductions with the value they compute, errors and recovery. With `items`, the
+    /// LR(0) kernel items of each state entered are written too. Returns whether the input was
+    /// accepted without errors. Not available for GLR parsers.
+    pub fn trace(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
+        if self.m.c.glr {
+            return Err("tracing is not available for GLR parsers".into());
+        }
+        let (t, state) = self.start(config, start)?;
+        let mut toks = self.tokenize(config, text)?.into_iter();
+        let mut cp = rt::start(t, state);
+        let show_state = |env: &rt::Env<'_>, out: &mut String| {
+            let _ = writeln!(out, "  state {}", env.state());
+            if items {
+                for it in env.items(None) {
+                    let _ = writeln!(out, "    {}", it);
+                }
+            }
+        };
+        if let Checkpoint::InputNeeded(env) = &cp {
+            show_state(env, out);
+        }
+        loop {
+            let next = match &cp {
+                Checkpoint::InputNeeded(_) => {
+                    let Some(tok) = toks.next() else { return Err("the input ended before the parser finished".into()) };
+                    let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(&tok.text), tok.loc);
+                    cp.offer(tok)
+                }
+                Checkpoint::Shifting { after, .. } => {
+                    let sym = after.top().map(|e| e.symbol).unwrap_or("");
+                    let _ = writeln!(out, "shift   {}", sym);
+                    show_state(after, out);
+                    cp.resume()
+                }
+                Checkpoint::AboutToReduce { env, production } => {
+                    let item = env.production(*production);
+                    let next = cp.resume();
+                    let after = match &next {
+                        Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
+                        _ => None,
+                    };
+                    let rhs = item.rhs.join(" ");
+                    match after.and_then(|e| e.top()) {
+                        Some(top) if !matches!(next, Checkpoint::HandlingError(_)) => {
+                            let _ = writeln!(out, "reduce  {} -> {}  => {}", item.lhs, rhs, self.stack_sexp(&top.value));
+                            show_state(after.unwrap(), out);
+                        }
+                        _ => {
+                            let _ = writeln!(out, "reduce  {} -> {}", item.lhs, rhs);
+                        }
+                    }
+                    next
+                }
+                Checkpoint::HandlingError(h) => {
+                    match &h.error {
+                        Some(e) => {
+                            let _ = writeln!(out, "error   {}", e);
+                        }
+                        None => {
+                            let _ = writeln!(out, "error   (not reported: too close to the previous error)");
+                        }
+                    }
+                    let _ = writeln!(out, "recover");
+                    cp.resume()
+                }
+                Checkpoint::Accepted { value, errors } => {
+                    let _ = writeln!(out, "accept  {}", self.to_sexp(&self.m.val(value)));
+                    return Ok(errors.is_empty());
+                }
+                Checkpoint::Rejected { error, .. } => {
+                    let _ = writeln!(out, "reject  {}", error);
+                    return Ok(false);
+                }
+            };
+            cp = next;
+        }
+    }
+}
+
+/// Run every case of a cross-language test (`tests/cross`) and print what the generated
+/// parsers' test drivers print: for each (start, input), the recovering parse, its errors,
+/// the strict parse and the tokens.
+pub fn cross_output(it: &Interp, config_of: &dyn Fn(&str) -> (String, usize), cases: &[(String, String)]) -> String {
+    let mut out = String::new();
+    for (i, (start, text)) in cases.iter().enumerate() {
+        let (start, config) = config_of(start);
+        let _ = writeln!(out, "# {}", i);
+        let r = it.try_parse(config, &start, text).expect("cross case");
+        if r.accepted {
+            let _ = writeln!(out, "accepted\nvalue {}", it.to_sexp(r.value.as_ref().unwrap()));
+        } else {
+            out.push_str("rejected\n");
+        }
+        for e in &r.errors {
+            let _ = writeln!(out, "error {}", it.error_sexp(e));
+        }
+        match it.parse(config, &start, text).expect("cross case") {
+            Ok(v) => {
+                let _ = writeln!(out, "strict ok {}", it.to_sexp(&v));
+            }
+            Err(e) => {
+                let _ = writeln!(out, "strict error {}", e);
+            }
+        }
+        let toks: Vec<String> = it.tokenize(config, text).expect("cross case").iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+        let _ = writeln!(out, "tokens {}", toks.join(" "));
+    }
+    out
+}
+
+/// An S-expression as printed by `to_sexp`, for `pretty`
+enum Sx {
+    Atom(String),
+    Group { open: String, close: char, items: Vec<Sx> },
+}
+
+fn sx_parse(cs: &[char], i: &mut usize) -> Vec<Sx> {
+    let mut items = Vec::new();
+    while *i < cs.len() {
+        let c = cs[*i];
+        match c {
+            ' ' | '\n' => *i += 1,
+            ')' | ']' | '}' => return items,
+            '(' | '[' | '{' | '#' if c != '#' || cs.get(*i + 1) == Some(&'(') => {
+                let open: String = if c == '#' { "#(".into() } else { c.to_string() };
+                *i += open.len();
+                let close = match c {
+                    '[' => ']',
+                    '{' => '}',
+                    _ => ')',
+                };
+                let inner = sx_parse(cs, i);
+                *i += 1;
+                items.push(Sx::Group { open, close, items: inner });
+            }
+            '"' => {
+                let start = *i;
+                *i += 1;
+                while *i < cs.len() && cs[*i] != '"' {
+                    if cs[*i] == '\\' {
+                        *i += 1;
+                    }
+                    *i += 1;
+                }
+                *i += 1;
+                items.push(Sx::Atom(cs[start..(*i).min(cs.len())].iter().collect()));
+            }
+            _ => {
+                let start = *i;
+                while *i < cs.len() && !matches!(cs[*i], ' ' | '\n' | '(' | ')' | '[' | ']' | '{' | '}') {
+                    *i += 1;
+                }
+                items.push(Sx::Atom(cs[start..*i].iter().collect()));
+            }
+        }
+    }
+    items
+}
+
+fn sx_flat(s: &Sx, out: &mut String) {
+    match s {
+        Sx::Atom(a) => out.push_str(a),
+        Sx::Group { open, close, items } => {
+            out.push_str(open);
+            for (k, x) in items.iter().enumerate() {
+                if k > 0 {
+                    out.push(' ');
+                }
+                sx_flat(x, out);
+            }
+            out.push(*close);
+        }
+    }
+}
+
+fn sx_layout(s: &Sx, indent: usize, width: usize, out: &mut String) {
+    let mut flat = String::new();
+    sx_flat(s, &mut flat);
+    let Sx::Group { open, close, items } = s else {
+        out.push_str(&flat);
+        return;
+    };
+    if indent + flat.chars().count() <= width || items.is_empty() {
+        out.push_str(&flat);
+        return;
+    }
+    out.push_str(open);
+    let inner = indent + 2;
+    let mut k = 0;
+    // A constructor or record name stays on the first line
+    if open != "[" {
+        if let Some(Sx::Atom(a)) = items.first() {
+            if !a.starts_with(':') {
+                out.push_str(a);
+                k = 1;
+            }
+        }
+    }
+    let mut first = k == 0;
+    while k < items.len() {
+        if first {
+            first = false;
+        } else {
+            out.push('\n');
+            out.push_str(&" ".repeat(inner));
+        }
+        // `:field value` on one line
+        if let Sx::Atom(a) = &items[k] {
+            if a.starts_with(':') && k + 1 < items.len() {
+                out.push_str(a);
+                out.push(' ');
+                sx_layout(&items[k + 1], inner + a.chars().count() + 1, width, out);
+                k += 2;
+                continue;
+            }
+        }
+        sx_layout(&items[k], inner, width, out);
+        k += 1;
+    }
+    out.push(*close);
+}
+
+/// Break an S-expression from `to_sexp` over several lines when it is wider than `width`.
+pub fn pretty(sexp: &str, width: usize) -> String {
+    let cs: Vec<char> = sexp.chars().collect();
+    let mut out = String::new();
+    for (k, s) in sx_parse(&cs, &mut 0).iter().enumerate() {
+        if k > 0 {
+            out.push(' ');
+        }
+        sx_layout(s, 0, width, &mut out);
+    }
+    out
+}

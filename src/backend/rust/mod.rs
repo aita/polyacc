@@ -274,6 +274,8 @@ impl<'a> Emitter<'a> {
         self.line("use std::fmt;");
         self.line("use std::rc::Rc;");
         self.line("");
+        self.line("type TyActionFn = fn(&[Value], &[Loc], Loc, &dyn Externs) -> TyResult<Value>;");
+        self.line("type TyConvertFn = fn(usize, &str, Loc, &dyn Externs) -> Option<TyResult<Value>>;");
         self.out.push_str(RUNTIME);
         self.line("");
         self.token_kinds();
