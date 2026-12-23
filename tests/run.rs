@@ -131,6 +131,11 @@ fn graphviz() {
     assert_eq!(code, 0);
     assert!(out.contains("shape=doublecircle, label=\""), "{}", out);
     assert!(out.contains("[label=\"0-9\"]"), "{}", out);
+    // The chosen state is filled; a start state stays bold (one `style` attribute)
+    let (code, out, _) = polyacc(&["graph", "examples/calc.polyacc", "--state", "0", "--depth", "0"], None);
+    assert_eq!(code, 0);
+    assert!(out.contains("\\l\", style=\"bold,filled\", fillcolor=lightyellow];\n"), "{}", out);
+    assert_eq!(out.matches("style=").count(), 1, "{}", out);
     let (code, _, err) = polyacc(&["graph", "examples/calc.polyacc", "--state", "9999"], None);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: the automaton has "), "{}", err);
@@ -204,4 +209,48 @@ fn reports_and_levels() {
     let (code, _, err) = polyacc(&[&args[..], &["-W", "zero=loud"]].concat(), None);
     assert_eq!(code, 2);
     assert!(err.contains("unknown level `loud`"), "{}", err);
+}
+
+#[test]
+fn trace_runs_check() {
+    // `#[check]` runs after a traced parse as after `polyacc run`: its errors are shown and fail it
+    let (code, out, err) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <13 2>", "--trace"], None);
+    assert_eq!((code, err.as_str()), (1, ""));
+    assert!(out.ends_with("accept  [(Tr (Node (Leaf 2) (Leaf 13)))]\nerror[FN01] 1:9: unlucky leaf\n"), "{}", out);
+    let (code, _, _) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <13 2>"], None);
+    assert_eq!(code, 1);
+    let (code, _, _) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <12 2>", "--trace"], None);
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn deeply_nested_values() {
+    // 200000 nested `Neg`: printing, JSON and dropping the value recurse, which overflowed the
+    // main thread's stack
+    let n = 200_000;
+    let input = format!("{}1", "-".repeat(n));
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "--compact"], Some(&input));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out.len(), "{Program :defs [] :main }\n".len() + n * "(Neg )".len() + "(Num 1)".len());
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--compact", "--json", "--no-locs"], Some(&input));
+    assert_eq!(code, 0);
+    assert!(out.ends_with(&format!("{{\"ctor\":\"Num\",\"args\":[1]}}{}}}\n", "]}".repeat(n))), "{}", &out[out.len() - 100..]);
+}
+
+#[test]
+fn trace_shows_every_error() {
+    // A lexer error is reported when its token is read (it was "not reported: too close to the
+    // previous error", and missing from the trace)
+    let (code, out, _) = polyacc(&["run", "tests/python/recover.polyacc", "-e", "print 1 $ 2;", "--trace"], None);
+    assert_eq!(code, 1);
+    assert!(out.contains("read    error \"$\" at 1:9-1:10\nerror   1:9: unexpected character '$'\nrecover\n"), "{}", out);
+    assert!(!out.contains("error   1:9: unexpected character '$'\nerror"), "{}", out);
+    let (_, out, _) = polyacc(&["run", "examples/calc.polyacc", "-e", "x ↑", "--trace"], None);
+    assert!(out.contains("read    error \"↑\" at 1:3-1:4\nerror   1:3: unexpected character '↑'\nrecover\nreject"), "{}", out);
+    // An action error raised by a default reduction during recovery, as `polyacc run` reports it
+    let input = "check 0 ; ( ;";
+    let (_, _, err) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input], None);
+    assert_eq!(err, "<-e>:1:11: error: expected \"print\" before \"(\"\n<-e>:1:1: error: check failed\n");
+    let (_, out, _) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input, "--trace"], None);
+    assert!(out.contains("error   1:11: expected \"print\" before \"(\"\nrecover\nerror   1:1: check failed\nshift   error\n"), "{}", out);
 }

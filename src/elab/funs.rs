@@ -192,7 +192,7 @@ fn collect_calls(e: &TExpr, env: &mut Vec<(String, Option<Size>)>, out: &mut Vec
         TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } | TExprKind::Tuple(es) | TExprKind::List(es) => {
             es.iter().for_each(|a| collect_calls(a, env, out))
         }
-        TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Fail(a) => collect_calls(a, env, out),
+        TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) | TExprKind::Fail(a) => collect_calls(a, env, out),
         TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) => {
             collect_calls(a, env, out);
             collect_calls(b, env, out);

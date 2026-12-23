@@ -4,7 +4,7 @@ use super::exhaust;
 use super::texpr::*;
 use super::types::*;
 use super::{ExternInfo, FunInfo, Level};
-use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind};
+use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind, UnOp};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
 
@@ -108,7 +108,7 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
             kids.push(a);
             kids.push(b);
         }
-        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Fail(a) => kids.push(a),
+        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) | TExprKind::Fail(a) => kids.push(a),
         TExprKind::If(a, b, c) => {
             kids.push(a);
             kids.push(b);
@@ -197,6 +197,24 @@ impl<'a> ExprChecker<'a> {
             let msg = format!("type mismatch: expected `{}`, found `{}`", self.show(expected), self.show(found));
             self.diags.error(span, msg);
         }
+    }
+
+    /// An operand of an integer operator (`+`, `<`, `-e`, ...)
+    fn int_operand(&mut self, e: &Expr, op: &str) -> TExpr {
+        let t = self.u.fresh();
+        let te = self.check(e, &t);
+        if self.u.unify(&t, &Ty::Int).is_err() {
+            let mut d = Diagnostic::error(e.span, format!("`{}` takes `int` operands, found `{}`", op, self.show(&t)));
+            if matches!(op, "<" | "<=" | ">" | ">=") {
+                d = d.note("only integers are ordered; other values are compared with `==` and `!=`");
+            } else if op == "+" {
+                d = d.note("strings and lists are joined with `++`");
+            } else if matches!(op, "&" | "|" | "^") && self.u.resolve(&t) == Ty::Bool {
+                d = d.note(format!("`{}` binds more loosely than comparisons, as in C: write `(a {} b) == c`", op, op));
+            }
+            self.diags.push(d);
+        }
+        te
     }
 
     fn mk(&self, kind: TExprKind, ty: Ty, span: Span) -> TExpr {
@@ -449,7 +467,19 @@ impl<'a> ExprChecker<'a> {
                     self.expect(span, &Ty::Bool, exp);
                     self.mk(TExprKind::Binary(*op, Box::new(tl), Box::new(tr)), Ty::Bool, span)
                 }
+                _ => {
+                    let tl = self.int_operand(l, op.spelling());
+                    let tr = self.int_operand(r, op.spelling());
+                    let ty = if op.is_order() { Ty::Bool } else { Ty::Int };
+                    self.expect(span, &ty, exp);
+                    self.mk(TExprKind::Binary(*op, Box::new(tl), Box::new(tr)), ty, span)
+                }
             },
+            ExprKind::Unary(op, inner) => {
+                let ti = self.int_operand(inner, if *op == UnOp::Neg { "-" } else { "~" });
+                self.expect(span, &Ty::Int, exp);
+                self.mk(TExprKind::Unary(*op, Box::new(ti)), Ty::Int, span)
+            }
             ExprKind::Not(inner) => {
                 let ti = self.check(inner, &Ty::Bool);
                 self.expect(span, &Ty::Bool, exp);
@@ -783,8 +813,25 @@ impl<'a> ExprChecker<'a> {
         } else {
             let is_var = self.scopes.iter().any(|(n, _, _)| n == name);
             let mut d = Diagnostic::error(name_span, format!("unknown function `{}`", name));
+            let op = match name {
+                "int_add" => Some("+"),
+                "int_sub" => Some("-"),
+                "int_mul" => Some("*"),
+                "int_div" => Some("/"),
+                "int_rem" => Some("%"),
+                "int_and" => Some("&"),
+                "int_or" => Some("|"),
+                "int_xor" => Some("^"),
+                "int_shl" => Some("<<"),
+                "int_shr" => Some(">>"),
+                "int_lt" => Some("<"),
+                "int_le" => Some("<="),
+                _ => None,
+            };
             if is_var {
                 d = d.note(format!("`{}` is a variable, not a function; constructors must be capitalized", name));
+            } else if let Some(op) = op {
+                d = d.note(format!("integers have operators: write `a {} b`", op));
             } else {
                 d = d.note("declare it with `fn name(x: T) -> R = ...` or `extern name(T) -> R`");
             }
@@ -1032,7 +1079,7 @@ pub fn uses_var(e: &Expr, x: &str) -> bool {
         K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
         K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
         K::Update(r, fs) => uses_var(r, x) || fs.iter().any(|(_, e)| uses_var(e, x)),
-        K::Field(e, _) | K::Not(e) | K::Fail(e) => uses_var(e, x),
+        K::Field(e, _) | K::Not(e) | K::Unary(_, e) | K::Fail(e) => uses_var(e, x),
         K::Seq(a, b) => uses_var(a, x) || uses_var(b, x),
         K::Call(_, es, kw) => es.iter().any(|e| uses_var(e, x)) || kw.iter().any(|(_, e)| uses_var(e, x)),
         K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().any(|e| uses_var(e, x)),

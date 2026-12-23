@@ -1,0 +1,21 @@
+// Integer operators: precedence as in C, comparisons on `int` only and not chained, `|` in a
+// `match` arm (the next arm unless parenthesized), `/` and `%` after an operand
+grammar IntOps
+token "x"
+start s
+rule s = | "x" { 0 }
+// Accepted
+fn prec(a: int, b: int) -> bool = a + b * 2 << 1 < a || (a & b | a ^ b) == 0 || -a * ~b >= a % b / 2
+fn arm(a: int) -> int =
+  match a with
+  | 0 -> (a | 1)
+  | 1 | 2 -> a & 1
+  | _ -> a
+fn shifts(xs: List<List<int>>) -> List<List<int>> = xs
+fn neg(a: int) -> int = - -a - -1
+// Errors
+fn strings(a: string, b: string) -> bool = a < b
+fn plus(a: string) -> string = a + "x"
+fn mask(a: int) -> bool = a & 1 == 0
+fn neg_bool(b: bool) -> bool = -b
+fn old(a: int) -> int = int_add(a, 1)

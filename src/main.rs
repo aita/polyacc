@@ -55,6 +55,15 @@ options:
   --short                                  Print diagnostics in one-line format";
 
 fn main() -> ExitCode {
+    // Values nest as deeply as the input (`- - - 1`), and printing, comparing and dropping them
+    // recurses: run on a large stack (only the part used is committed)
+    match std::thread::Builder::new().stack_size(1 << 30).spawn(cli) {
+        Ok(t) => t.join().unwrap_or(ExitCode::from(101)),
+        Err(_) => cli(),
+    }
+}
+
+fn cli() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "fmt") {
         return fmt(&args[1..]);

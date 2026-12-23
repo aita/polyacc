@@ -5,7 +5,7 @@ syntax_error.polyacc:10:12: error: expected a declaration (`type`, `token`, `ski
 syntax_error.polyacc:11:14: error: unknown special variable `$pos` (only `$loc` is available)
 syntax_error.polyacc:12:22: error: expected `with`, found `->`
 syntax_error.polyacc:13:12: error: constructor arguments are written in parentheses, e.g. `V(int, string)`
-syntax_error.polyacc:14:24: error: `==` cannot be chained; add parentheses
+syntax_error.polyacc:14:24: error: `==` cannot follow `==` without parentheses: comparisons do not chain
 syntax_error.polyacc:15:7: error: rules have no type annotation
   note: the result type is inferred from the actions; write `rule name = | ...`
 syntax_error.polyacc:16:8: error: expected `=`: a record type is declared as `type W = { field: T, ... }`

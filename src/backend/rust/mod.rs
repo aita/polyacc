@@ -5,7 +5,7 @@
 //! Values are immutable and cheap to clone: variant and record types are `Rc` wrappers and lists are `Rc<[T]>`.
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
@@ -1187,18 +1187,6 @@ impl<'a> FnGen<'a> {
                         Ty::Named(id) => format!("{}::new(({}).kind.clone(), {})", n.ty[id.0 as usize], a[1], a[0]),
                         _ => unreachable!("`at` takes a variant"),
                     },
-                    Callee::Builtin(Builtin::IntAdd) => format!("({}).wrapping_add({})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntSub) => format!("({}).wrapping_sub({})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntMul) => format!("({}).wrapping_mul({})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntDiv) => format!("ty_int_div({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntRem) => format!("ty_int_rem({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLt) => format!("(({}) < ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLe) => format!("(({}) <= ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntAnd) => format!("(({}) & ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntOr) => format!("(({}) | ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntXor) => format!("(({}) ^ ({}))", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShl) => format!("ty_int_shl({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShr) => format!("ty_int_shr({}, {})", a[0], a[1]),
                     Callee::Builtin(Builtin::Chars) => format!("ty_chars(&{})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("ty_char_code(&{})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("ty_char_of({})", a[0]),
@@ -1284,15 +1272,20 @@ impl<'a> FnGen<'a> {
             TExprKind::Binary(op, a, b) => {
                 let av = self.expr(a, cx);
                 let bv = self.expr(b, cx);
-                let o = match op {
-                    BinOp::Eq => "==",
-                    BinOp::Ne => "!=",
-                    BinOp::And => "&&",
-                    BinOp::Or => "||",
-                };
-                format!("({} {} {})", av, o, bv)
+                match op {
+                    BinOp::Add => format!("i64::wrapping_add({}, {})", av, bv),
+                    BinOp::Sub => format!("i64::wrapping_sub({}, {})", av, bv),
+                    BinOp::Mul => format!("i64::wrapping_mul({}, {})", av, bv),
+                    BinOp::Div => format!("ty_int_div({}, {}, {})?", av, bv, cx.loc),
+                    BinOp::Rem => format!("ty_int_rem({}, {}, {})?", av, bv, cx.loc),
+                    BinOp::Shl => format!("ty_int_shl({}, {}, {})?", av, bv, cx.loc),
+                    BinOp::Shr => format!("ty_int_shr({}, {}, {})?", av, bv, cx.loc),
+                    _ => format!("({} {} {})", av, op.spelling(), bv),
+                }
             }
             TExprKind::Not(a) => format!("(!{})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::Neg, a) => format!("i64::wrapping_neg({})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::BitNot, a) => format!("(!{})", self.expr(a, cx)),
             TExprKind::Fail(msg) => match &msg.kind {
                 TExprKind::Str(m) => format!("(return Err(ty_err({}, {})))", rs_str(m), cx.loc),
                 _ => {

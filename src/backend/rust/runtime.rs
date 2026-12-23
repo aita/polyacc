@@ -228,22 +228,27 @@ fn ty_rev<T: Clone>(a: &List<T>) -> List<T> {
     a.iter().rev().cloned().collect()
 }
 
-// The integer built-ins: division truncates toward zero and gives 0 for a zero divisor; shifts by
-// a count outside 0..=63 give 0
-fn ty_int_div(a: i64, b: i64) -> i64 {
-    if b == 0 { 0 } else { a.wrapping_div(b) }
+// The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
+// of a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
+// outside 0..63 are errors.
+fn ty_int_div(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
+    match b {
+        0 => Err(ty_err("division by zero", loc)),
+        -1 if a == i64::MIN => Err(ty_err("integer overflow in division", loc)),
+        _ => Ok(a / b),
+    }
 }
 
-fn ty_int_rem(a: i64, b: i64) -> i64 {
-    if b == 0 { 0 } else { a.wrapping_rem(b) }
+fn ty_int_rem(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
+    if b == 0 { Err(ty_err("division by zero", loc)) } else { Ok(a.wrapping_rem(b)) }
 }
 
-fn ty_int_shl(a: i64, b: i64) -> i64 {
-    if (0..64).contains(&b) { a.wrapping_shl(b as u32) } else { 0 }
+fn ty_int_shl(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
+    if (0..64).contains(&b) { Ok(a.wrapping_shl(b as u32)) } else { Err(ty_err(&format!("shift count out of range: {}", b), loc)) }
 }
 
-fn ty_int_shr(a: i64, b: i64) -> i64 {
-    if (0..64).contains(&b) { a >> b } else { 0 }
+fn ty_int_shr(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
+    if (0..64).contains(&b) { Ok(a >> b) } else { Err(ty_err(&format!("shift count out of range: {}", b), loc)) }
 }
 
 fn ty_chars(s: &str) -> List<String> {

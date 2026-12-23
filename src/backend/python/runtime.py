@@ -289,28 +289,35 @@ def _i64(x: int) -> int:
     return x if -0x8000000000000000 <= x <= 0x7FFFFFFFFFFFFFFF else ((x + 0x8000000000000000) & 0xFFFFFFFFFFFFFFFF) - 0x8000000000000000
 
 
-def _int_div(a: int, b: int) -> int:
-    """`int_div`: truncated toward zero; 0 for a zero divisor."""
+# The integer operators that can fail (§3.5): `/` truncates toward zero, `%` has the sign of a,
+# `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count outside
+# 0..63 are errors.
+def _int_div(a: int, b: int, loc: Loc) -> int:
     if b == 0:
-        return 0
+        raise _ActionError("division by zero", loc)
+    if b == -1 and a == -0x8000000000000000:
+        raise _ActionError("integer overflow in division", loc)
     q = abs(a) // abs(b)
-    return _i64(-q if (a < 0) != (b < 0) else q)
+    return -q if (a < 0) != (b < 0) else q
 
 
-def _int_rem(a: int, b: int) -> int:
-    """`int_rem`: the remainder of `int_div` (the sign of a); 0 for a zero divisor."""
+def _int_rem(a: int, b: int, loc: Loc) -> int:
     if b == 0:
-        return 0
+        raise _ActionError("division by zero", loc)
     r = abs(a) % abs(b)
     return -r if a < 0 else r
 
 
-def _int_shl(a: int, b: int) -> int:
-    return _i64(a << b) if 0 <= b < 64 else 0
+def _int_shl(a: int, b: int, loc: Loc) -> int:
+    if not 0 <= b < 64:
+        raise _ActionError(f"shift count out of range: {b}", loc)
+    return _i64(a << b)
 
 
-def _int_shr(a: int, b: int) -> int:
-    return a >> b if 0 <= b < 64 else 0
+def _int_shr(a: int, b: int, loc: Loc) -> int:
+    if not 0 <= b < 64:
+        raise _ActionError(f"shift count out of range: {b}", loc)
+    return a >> b
 
 
 def _char_code(s: str) -> int:

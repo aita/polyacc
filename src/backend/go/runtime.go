@@ -210,32 +210,47 @@ func tyConcat(a []string) string { return strings.Join(a, "") }
 
 func tyStringOfInt(n int64) string { return strconv.FormatInt(n, 10) }
 
-// The integer built-ins: division truncates toward zero and gives 0 for a zero divisor; shifts by
-// a count outside 0..63 give 0
-func tyIntDiv(a, b int64) int64 {
+// +, - and * wrap (they are functions so that constant operands are not evaluated at compile
+// time, where an overflow is an error)
+func tyIntAdd(a, b int64) int64 { return a + b }
+
+func tyIntSub(a, b int64) int64 { return a - b }
+
+func tyIntMul(a, b int64) int64 { return a * b }
+
+// The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
+// of a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
+// outside 0..63 are errors.
+func tyIntDiv(a, b int64, loc Loc) int64 {
 	if b == 0 {
-		return 0
+		panic(&tyActionError{"division by zero", loc})
+	}
+	if b == -1 && a == math.MinInt64 {
+		panic(&tyActionError{"integer overflow in division", loc})
 	}
 	return a / b
 }
 
-func tyIntRem(a, b int64) int64 {
+func tyIntRem(a, b int64, loc Loc) int64 {
 	if b == 0 {
+		panic(&tyActionError{"division by zero", loc})
+	}
+	if b == -1 {
 		return 0
 	}
 	return a % b
 }
 
-func tyIntShl(a, b int64) int64 {
+func tyIntShl(a, b int64, loc Loc) int64 {
 	if b < 0 || b > 63 {
-		return 0
+		panic(&tyActionError{"shift count out of range: " + strconv.FormatInt(b, 10), loc})
 	}
 	return a << uint(b)
 }
 
-func tyIntShr(a, b int64) int64 {
+func tyIntShr(a, b int64, loc Loc) int64 {
 	if b < 0 || b > 63 {
-		return 0
+		panic(&tyActionError{"shift count out of range: " + strconv.FormatInt(b, 10), loc})
 	}
 	return a >> uint(b)
 }

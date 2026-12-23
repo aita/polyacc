@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, TestExpectInfo};
@@ -300,8 +300,22 @@ impl Model {
                     },
                     BinOp::Eq => Val::Bool(a.equals(&self.eval(b, cx, env)?)),
                     BinOp::Ne => Val::Bool(!a.equals(&self.eval(b, cx, env)?)),
+                    _ => match (a, self.eval(b, cx, env)?) {
+                        (Val::Int(x), Val::Int(y)) => match op {
+                            BinOp::Lt => Val::Bool(x < y),
+                            BinOp::Le => Val::Bool(x <= y),
+                            BinOp::Gt => Val::Bool(x > y),
+                            BinOp::Ge => Val::Bool(x >= y),
+                            _ => Val::Int(rt::int_op(*op, x, y, cx.loc)?),
+                        },
+                        _ => unreachable!("integer operator on other values"),
+                    },
                 }
             }
+            TExprKind::Unary(op, a) => match self.eval(a, cx, env)? {
+                Val::Int(x) => Val::Int(if *op == UnOp::Neg { x.wrapping_neg() } else { !x }),
+                _ => unreachable!(),
+            },
             TExprKind::Not(a) => match self.eval(a, cx, env)? {
                 Val::Bool(b) => Val::Bool(!b),
                 _ => unreachable!(),
@@ -342,25 +356,6 @@ impl Model {
             Callee::Builtin(Builtin::At) => match (&a[0], &a[1]) {
                 (Val::Loc(l), Val::Ctor { ty, ctor, args, .. }) => Val::Ctor { ty: *ty, ctor: *ctor, args: args.clone(), loc: *l },
                 _ => unreachable!("at of a non-variant value"),
-            },
-            Callee::Builtin(b @ (Builtin::IntLt | Builtin::IntLe)) => match (&a[0], &a[1]) {
-                (Val::Int(x), Val::Int(y)) => Val::Bool(if b == Builtin::IntLt { x < y } else { x <= y }),
-                _ => unreachable!(),
-            },
-            Callee::Builtin(
-                b @ (Builtin::IntAdd
-                | Builtin::IntSub
-                | Builtin::IntMul
-                | Builtin::IntDiv
-                | Builtin::IntRem
-                | Builtin::IntAnd
-                | Builtin::IntOr
-                | Builtin::IntXor
-                | Builtin::IntShl
-                | Builtin::IntShr),
-            ) => match (&a[0], &a[1]) {
-                (Val::Int(x), Val::Int(y)) => Val::Int(int_op(b, *x, *y)),
-                _ => unreachable!(),
             },
             Callee::Builtin(Builtin::Chars) => Val::List(s(&a[0]).chars().map(|c| Val::str(c.encode_utf8(&mut [0; 4]))).collect()),
             Callee::Builtin(Builtin::CharCode) => Val::Int(s(&a[0]).chars().next().map_or(-1, |c| c as i64)),
@@ -583,24 +578,6 @@ fn matches(p: &TPat, v: &Val, env: &mut Vec<(String, Val)>) -> bool {
     }
 }
 
-/// The integer built-ins (`int_add`, ...) on 64-bit two's complement values: they wrap around,
-/// division truncates toward zero and gives 0 for a zero divisor, and shifts by a count outside
-/// 0..=63 give 0. The generated parsers do the same.
-pub fn int_op(b: Builtin, x: i64, y: i64) -> i64 {
-    match b {
-        Builtin::IntAdd => x.wrapping_add(y),
-        Builtin::IntSub => x.wrapping_sub(y),
-        Builtin::IntMul => x.wrapping_mul(y),
-        Builtin::IntDiv => if y == 0 { 0 } else { x.wrapping_div(y) },
-        Builtin::IntRem => if y == 0 { 0 } else { x.wrapping_rem(y) },
-        Builtin::IntAnd => x & y,
-        Builtin::IntOr => x | y,
-        Builtin::IntXor => x ^ y,
-        Builtin::IntShl => if (0..64).contains(&y) { x.wrapping_shl(y as u32) } else { 0 },
-        Builtin::IntShr => if (0..64).contains(&y) { x >> y } else { 0 },
-        _ => unreachable!(),
-    }
-}
 
 /// The result of a parse with error recovery
 pub struct Outcome {
@@ -899,6 +876,10 @@ impl Interp {
                 Checkpoint::InputNeeded(_) => {
                     let Some(tok) = toks.next() else { return Err("the input ended before the parser finished".into()) };
                     let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(&tok.text), tok.loc);
+                    // A lexer error token: `offer` records its error, which no `HandlingError` reports
+                    if let Some(e) = tok.value.downcast_ref::<SyntaxError>() {
+                        let _ = writeln!(out, "error   {}", e);
+                    }
                     cp.offer(tok)
                 }
                 Checkpoint::Shifting { after, .. } => {
@@ -935,16 +916,44 @@ impl Interp {
                         Some(e) => {
                             let _ = writeln!(out, "error   {}", e);
                         }
+                        // A lexer error token, reported when it was read
+                        None if h.env.lookahead().is_some_and(|t| t.kind == 1) => {}
                         None => {
                             let _ = writeln!(out, "error   (not reported: too close to the previous error)");
                         }
                     }
                     let _ = writeln!(out, "recover");
-                    cp.resume()
+                    // Recovery first finishes a phrase the state can only reduce (default
+                    // reductions), running its action: show what it logs and the errors it raises
+                    let known = h.env.errors().len() + usize::from(h.error.is_some());
+                    let next = cp.resume();
+                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
+                        let _ = writeln!(out, "trace   {}", line);
+                    }
+                    let errors = match &next {
+                        Checkpoint::Shifting { after, .. } => after.errors(),
+                        Checkpoint::Rejected { errors, .. } => errors.clone(),
+                        _ => vec![],
+                    };
+                    for e in errors.iter().skip(known) {
+                        let _ = writeln!(out, "error   {}", e);
+                    }
+                    next
                 }
                 Checkpoint::Accepted { value, errors } => {
-                    let _ = writeln!(out, "accept  {}", self.to_sexp(&self.m.val(value)));
-                    return Ok(errors.is_empty());
+                    let v = self.m.val(value);
+                    let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
+                    // `#[check(f)]` runs on the value, as after `try_parse`
+                    let checked = self.check(start, &v);
+                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
+                        let _ = writeln!(out, "trace   {}", line);
+                    }
+                    // The check's reports, as `polyacc run` shows them: `error[FN01] 1:9: message`
+                    for r in &checked {
+                        let head = format!("{}{}", r.level, self.code(r).map(|c| format!("[{}]", c)).unwrap_or_default());
+                        let _ = writeln!(out, "{:<7} {}:{}: {}", head, r.loc.start.line, r.loc.start.col, r.message);
+                    }
+                    return Ok(errors.is_empty() && !checked.iter().any(|r| r.level == Level::Error));
                 }
                 Checkpoint::Rejected { error, .. } => {
                     let _ = writeln!(out, "reject  {}", error);

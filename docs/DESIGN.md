@@ -179,7 +179,10 @@ e ::= x | 123 | 1.5 | "s" | true | false | ()
     | fail(e)                       -- e: string; stops with an error (a syntax error in an action)
     | error(d, e, loc: e)           -- report a diagnostic (also warning(...), none(...)); in checks only
     | e; e                          -- sequencing: the first is `()`
-    | !e
+    | !e | -e | ~e                  -- not (bool); negation and bitwise not (int)
+    | e + e | e - e | e * e | e / e | e % e      -- int
+    | e << e | e >> e | e & e | e ^ e | e | e   -- int
+    | e < e | e <= e | e > e | e >= e           -- int only
     | e ++ e                        -- concatenates lists or strings
     | e == e | e != e               -- int / float / bool / string / enum types only
     | e && e | e || e
@@ -193,7 +196,30 @@ p ::= x | _ | 123 | "s" | true | false | ()
     | p | p                         -- or-pattern (in `match` only); every alternative binds the same variables
 ```
 
-- Precedence, loosest first: `;`, `||`, `&&`, `==` `!=` (non-associative), `++` (right-associative), then prefix `!`, then `.field`.
+- Precedence, loosest first, as in C (with `++` between the comparisons and the shifts):
+
+  | Level | Operators | Associativity |
+  |---|---|---|
+  | 1 | `;` | right |
+  | 2 | `\|\|` | left |
+  | 3 | `&&` | left |
+  | 4 | `\|` | left |
+  | 5 | `^` | left |
+  | 6 | `&` | left |
+  | 7 | `==` `!=` | none |
+  | 8 | `<` `<=` `>` `>=` | none |
+  | 9 | `++` | right |
+  | 10 | `<<` `>>` | left |
+  | 11 | `+` `-` | left |
+  | 12 | `*` `/` `%` | left |
+  | 13 | prefix `!` `-` `~` | |
+  | 14 | `.field` | |
+
+  So `a & 1 == 0` is `a & (1 == 0)`, as in C, which the types reject (with a note): write `(a & 1) == 0`. Comparisons do not chain: `a < b < c` and `a == b != c` are syntax errors.
+- **Integers.** The operators work on 64-bit two's complement values in every target. `+`, `-`, `*` and prefix `-` wrap around; `&`, `|`, `^`, `~` are bitwise; `/` truncates toward zero and `%` has the sign of the dividend (`a == a / b * b + a % b`); `<<` is a logical and `>>` an arithmetic shift. Errors (like `fail`, a syntax error in an action, the last report in a check), with the same message in every target: a zero divisor of `/` or `%` (`division by zero`), the smallest integer divided by -1 (`integer overflow in division`; the smallest integer `% -1` is 0), and a shift count outside 0..63 (`shift count out of range: 64`): shift counts are checked rather than masked, so that a bad count is found where it happens. `<`, `<=`, `>`, `>=` compare integers only (other types: `==` and `!=`). There are no negative literals: `-1` is `-` applied to `1`, and the smallest integer is `-9223372036854775807 - 1`.
+- **`|` in `match` arms.** In an arm, a `|` that is not inside brackets starts the next arm, so the bitwise or is parenthesized there: `| A -> (a | b) | B -> ...`. Inside `( )`, `[ ]`, `{ }`, call arguments and the parts of `let`, `if` and `match` that end with a keyword, `|` is the operator again.
+- **Lexing.** `/` after an operand (a name, a literal, `)`, `]`, `}`) is division, elsewhere it starts a regex (`skip /.../`, `token X = /.../`); `%` after an operand is the remainder, and `%name` at the start of a line or `%prec` is a yacc directive (reported with a hint). `<<`, `>>`, `<=` and `>=` are two adjacent tokens (so that `List<List<int>>` still closes two type arguments).
+- **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, C `ty_int_op(cx, op, a, b, loc, &out)` (op `'/'`, `'%'`, `'<'`, `'>'`), hoisted like a failing call. The interpreter shares the Rust runtime's helpers.
 - `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. As in OCaml, a `match` inside an arm takes all the arms that follow, so parenthesize a nested `match`: `| A -> (match y with ...) | B -> ...`.
 - **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`, whose value it has. It binds loosest of all and associates to the right, so a `let` body, a `match` arm and the `then` branch of an `if` take a whole sequence (`| N(a, b) -> visit(a); visit(b)`). The `else` branch does not, as in OCaml: `if c then a else b; d` is `(if c then a else b); d`, so `d` runs either way; parenthesize to put a sequence there (`else (b; d)`). A sequence is a `let _ = e1 in e2`, so the targets need nothing new. It is how a check function reports several things; M7's effect operations will use it in actions too (`{ declare(n, t); d }`).
 - **Keyword arguments.** A call may end with `name: e` arguments, after the positional ones. Only the report operations take one (`loc:`); any other function given one is an error.
@@ -210,7 +236,7 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **Check entry points.** For a start rule with `#[check(f)]`, every target also exports a function that runs `f` on a value and returns its reports: Python `check_<start>(value[, externs][, *, levels])` returning `FrozenList[Report]`, Go `Check<Start>([x, ]value[, levels]) []Report`, Rust `check_<start>(&value[, x][, &levels]) -> Vec<Report<Diagnostic>>`, C `<P>Reports <prefix>check_<start>(a, value[, x][, levels])` (allocated in the arena). A driver that builds the tree through the checkpoint API, which runs no checks (python/polycparser's typedef-aware driver), calls these afterwards.
 - **`at(l, e)`** is `e`, a value of a variant type, with its location replaced by `l`. Check functions run at the empty location, so a constructor built there (a diagnostic, say) has that location; `at(loc_of(s), BreakOutside)` puts it where it belongs.
 - **Features as values.** Functions cannot read the features. A spec that needs them in its checks records them in the tree with an empty rule that has one alternative per configuration, as `examples/c.polyacc` does: `rule dialect = | #[when(all(std = c89, not(gnu)))] { Dialect { std: C89, gnu: false } } | ...`, used first in the start rule (`d=dialect ds=list(external_declaration)`). Exactly one alternative is left in each configuration, so the parser reduces it before reading anything, with no conflicts and no change to the runtimes.
-- Built-in functions: `at(loc, x) -> x` (above), `parse_int(string) -> int`, `parse_float(string) -> float`, `int_to_string(int) -> string`, `concat(List<string>) -> string`, `reverse(List<T>) -> List<T>`, `len(List<T>) -> int`, `loc_of(x) -> loc` (the location of the action that built `x`, which must be a value of a variant type with arguments; enums and records carry no location). Integers: `int_add`, `int_sub`, `int_mul`, `int_div`, `int_rem`, `int_and`, `int_or`, `int_xor`, `int_shl`, `int_shr` (all `(int, int) -> int`) and `int_lt`, `int_le` (`(int, int) -> bool`), on 64-bit two's complement values in every target: they wrap around, `int_div` truncates toward zero and `int_rem` has the sign of the dividend, both give 0 for a zero divisor, shifts by a count outside 0..=63 give 0, and `int_shr` is arithmetic; they never fail. Characters: `chars(string) -> List<string>` (each character, a code point, as a string; an invalid UTF-8 byte gives U+FFFD, in Python its surrogate escape), `char_code(string) -> int` (the code point of the first character, -1 for `""`) and `char_of(int) -> string` (U+FFFD for a value that is not a code point). `trace(e)` is `e`; `polyacc run` also prints its value and location (to standard error, or between the steps of `--trace`), a debugging aid that costs nothing in generated parsers. `s1 ++ s2` on strings is `concat([s1, s2])`.
+- Built-in functions: `at(loc, x) -> x` (above), `parse_int(string) -> int`, `parse_float(string) -> float`, `int_to_string(int) -> string`, `concat(List<string>) -> string`, `reverse(List<T>) -> List<T>`, `len(List<T>) -> int`, `loc_of(x) -> loc` (the location of the action that built `x`, which must be a value of a variant type with arguments; enums and records carry no location). (Integers have operators, above; the former `int_add` and similar built-ins are gone, and a call of one says which operator to use.) Characters: `chars(string) -> List<string>` (each character, a code point, as a string; an invalid UTF-8 byte gives U+FFFD, in Python its surrogate escape), `char_code(string) -> int` (the code point of the first character, -1 for `""`) and `char_of(int) -> string` (U+FFFD for a value that is not a code point). `trace(e)` is `e`; `polyacc run` also prints its value and location (to standard error, or between the steps of `--trace`), a debugging aid that costs nothing in generated parsers. `s1 ++ s2` on strings is `concat([s1, s2])`.
 
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
@@ -764,7 +790,7 @@ polyacc run spec.polyacc input --trace
 - The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their first value, booleans off), `--messages` loads a `.messages` file.
 - `--strict` stops at the first error, like `parse_*`; otherwise the input is parsed with recovery (and repairs with `#[repair]`), like `try_parse_*`.
 - `--tokens` prints the tokens (location, terminal, text) instead of parsing.
-- `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. GLR parsers have no checkpoint API, so they cannot be traced.
+- `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. After the parse, the start rule's `#[check]` runs as without `--trace`, and its errors are printed. The checkpoint API recovers with the `error` symbol only, so a traced parse makes no repairs (`#[repair]`, §7.3) and its recovery can differ from the untraced one. GLR parsers have no checkpoint API, so they cannot be traced.
 - **JSON.** `--json` prints the value — the AST — as JSON in place of the S-expression, for tools that consume the tree; errors are still reported on standard error, and the exit code is as without it. `()` and `None` are `null` and `Some(x)` is `x` (`{"some": null}` for `Some(None)`); lists and tuples are arrays and records objects of their fields; an enum value is its constructor's name as a string, any other constructor `{"ctor": "Add", "args": [...], "loc": ...}`, or with named fields `{"ctor": "Binop", "fields": {...}, "loc": ...}`; a location is `{"start": {"line", "col", "offset"}, "end": {...}}`, with 1-based lines and columns and 0-based byte offsets. `--no-locs` leaves out the constructors' locations, `--compact` the indentation. Infinite and NaN floats, which JSON lacks, are the strings `"inf"`, `"-inf"` and `"nan"`. With `--tokens`, `--json` prints the tokens as an array of `{"kind", "text", "value", "loc"}`: `kind` is the token's display name (`NUM`, `"+"`, `end of input`), `value` is present for tokens that carry one, and an ERROR token's value is its error, `{"loc", "message", "expected", "found"}`. `--json` cannot be combined with `--trace`.
 - **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that evaluates the checked action (`TExpr`) over dynamic values (`interp::Val`). Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
 - **Externs** cannot run, since they are written in the target languages: calling one is an action error. A host embedding the interpreter as a library (`polyacc::interp::Interp`) can implement them with `set_extern`, as the conformance tests do.
@@ -1082,7 +1108,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 
 ## 12. Open questions
 
-1. **Arithmetic in the action language**: not included yet (`+` etc. would be confusing next to grammar literals). If needed, add built-ins such as `int_add` or real operators.
+1. ~~**Arithmetic in the action language**~~: decided: integer operators with C's precedence (§3.5); grammar literals such as `"+"` are strings, so there is no confusion in practice.
 2. **LALR(1) vs. IELR / canonical LR(1)**: start with LALR(1) and invest in conflict reporting.
 3. **Node identity**: should AST nodes get unique IDs (to use as dictionary keys in later analyses)?
 4. ~~**Go options**: pointers, or an `Option[T]` in the runtime?~~ Decided in M3: nil for variants and records, `*T` otherwise.

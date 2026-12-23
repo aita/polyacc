@@ -4,7 +4,7 @@
 //! and the public API (`parse_<start>`, `tokenize`, `start_<start>`, `to_sexp`).
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
-use crate::ast::BinOp;
+use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
@@ -1314,18 +1314,6 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
-                    Callee::Builtin(Builtin::IntAdd) => format!("_i64({} + {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntSub) => format!("_i64({} - {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntMul) => format!("_i64({} * {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntDiv) => format!("_int_div({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntRem) => format!("_int_rem({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLt) => format!("({} < {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntLe) => format!("({} <= {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntAnd) => format!("({} & {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntOr) => format!("({} | {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntXor) => format!("({} ^ {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShl) => format!("_int_shl({}, {})", a[0], a[1]),
-                    Callee::Builtin(Builtin::IntShr) => format!("_int_shr({}, {})", a[0], a[1]),
                     Callee::Builtin(Builtin::Chars) => format!("FrozenList({})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("_char_code({})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("_char_of({})", a[0]),
@@ -1442,6 +1430,24 @@ impl<'a> FnGen<'a> {
                         let bv = self.expr(b, cx);
                         format!("({} {} {})", av, if *op == BinOp::Eq { "==" } else { "!=" }, bv)
                     }
+                    BinOp::Add | BinOp::Sub | BinOp::Mul => {
+                        let bv = self.expr(b, cx);
+                        format!("_i64({} {} {})", av, op.spelling(), bv)
+                    }
+                    BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr => {
+                        let bv = self.expr(b, cx);
+                        let f = match op {
+                            BinOp::Div => "_int_div",
+                            BinOp::Rem => "_int_rem",
+                            BinOp::Shl => "_int_shl",
+                            _ => "_int_shr",
+                        };
+                        format!("{}({}, {}, {})", f, av, bv, cx.loc)
+                    }
+                    BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                        let bv = self.expr(b, cx);
+                        format!("({} {} {})", av, op.spelling(), bv)
+                    }
                     BinOp::And | BinOp::Or => {
                         let (bb, bv) = self.block(|s| s.expr(b, cx));
                         let pyop = if *op == BinOp::And { "and" } else { "or" };
@@ -1459,6 +1465,10 @@ impl<'a> FnGen<'a> {
                         r
                     }
                 }
+            }
+            TExprKind::Unary(op, a) => {
+                let v = self.expr(a, cx);
+                if *op == UnOp::Neg { format!("_i64(-{})", v) } else { format!("(~{})", v) }
             }
             TExprKind::Not(a) => {
                 let v = self.expr(a, cx);

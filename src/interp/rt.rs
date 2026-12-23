@@ -185,6 +185,25 @@ pub fn error(message: &str, loc: Loc) -> ActionError {
     ty_err(message, loc)
 }
 
+/// An integer operator (`+`, `/`, `<<`, ...; not the comparisons) on 64-bit two's complement
+/// values, as in the generated parsers: wrapping, with the errors of `/`, `%` and the shifts.
+pub fn int_op(op: crate::ast::BinOp, x: i64, y: i64, loc: Loc) -> Result<i64, ActionError> {
+    use crate::ast::BinOp::*;
+    Ok(match op {
+        Add => x.wrapping_add(y),
+        Sub => x.wrapping_sub(y),
+        Mul => x.wrapping_mul(y),
+        Div => ty_int_div(x, y, loc)?,
+        Rem => ty_int_rem(x, y, loc)?,
+        BitAnd => x & y,
+        BitOr => x | y,
+        BitXor => x ^ y,
+        Shl => ty_int_shl(x, y, loc)?,
+        Shr => ty_int_shr(x, y, loc)?,
+        _ => unreachable!("not an integer operator: {:?}", op),
+    })
+}
+
 pub fn int_of_string(s: &str, loc: Loc) -> Result<i64, ActionError> {
     ty_int_of_string(s, loc)
 }
