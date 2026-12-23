@@ -302,12 +302,67 @@ fn ty_range_loc(locs: &[Loc], lo: usize, hi: usize, loc: Loc) -> Loc {
 
 // TyConvertFn (the lexer's conversion of a token's text to its value) is defined by the includer.
 
+/// The byte string `b` as items of `W` bytes. The tables are byte strings because these compile much
+/// faster than arrays of numbers; all their numbers are little-endian.
+const fn ty_items<const W: usize>(b: &'static [u8]) -> &'static [[u8; W]] {
+    // SAFETY: a [u8; W] has the size of W bytes and the alignment of a byte, and b holds len / W of them
+    unsafe { std::slice::from_raw_parts(b.as_ptr() as *const [u8; W], b.len() / W) }
+}
+
+/// A table of unsigned numbers of `W` bytes: 1, 2 or 4.
+struct TyNums<const W: usize>(&'static [[u8; W]]);
+
+impl<const W: usize> TyNums<W> {
+    const fn new(b: &'static [u8]) -> Self {
+        TyNums(ty_items(b))
+    }
+    #[inline(always)]
+    fn at(&self, i: usize) -> usize {
+        let b = &self.0[i];
+        match W {
+            1 => b[0] as usize,
+            2 => u16::from_le_bytes([b[0], b[1]]) as usize,
+            _ => u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize,
+        }
+    }
+}
+
+/// Rows packed by row displacement: the entry of the row at `base`, column `col` is in cell
+/// `base + col` if the first field of that cell is `col`. The second is the code plus a bias of half
+/// its range. A cell has `W` bytes, 4 or 8: two fields of the same size.
+struct TyCells<const W: usize>(&'static [[u8; W]]);
+
+impl<const W: usize> TyCells<W> {
+    const BIAS: i64 = 1 << (4 * W - 1);
+    const fn new(b: &'static [u8]) -> Self {
+        TyCells(ty_items(b))
+    }
+    /// The biased code, if there is an entry
+    #[inline(always)]
+    fn at(&self, base: usize, col: usize) -> Option<i64> {
+        let b = &self.0[base + col];
+        let (c, code) = match W {
+            4 => (u16::from_le_bytes([b[0], b[1]]) as usize, u16::from_le_bytes([b[2], b[3]]) as i64),
+            _ => (u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize, u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as i64),
+        };
+        if c == col {
+            Some(code)
+        } else {
+            None
+        }
+    }
+}
+
+// The types of the tables (TyLexClass, TyActBase, ...), the narrowest that fit, are defined by the includer.
+
+/// One DFA for the lexers of all configurations, which differ in the start state. State 0 is dead.
 struct TyLexTables {
-    byte_class: &'static [u16],
+    byte_class: TyLexClass,
     num_classes: usize,
-    trans: &'static [i32],
-    // -1: not accepting, -2: skip, >= 0: terminal
-    accept: &'static [i32],
+    trans: TyLexTrans,
+    // 0: not accepting, 1: skip, >= 2: terminal
+    accept: TyLexAccept,
+    start: usize,
     convert: TyConvertFn,
 }
 
@@ -332,23 +387,23 @@ fn ty_lex<'a>(t: &TyLexTables, text: &'a str, cx: TyCx<'a>) -> Vec<TyToken<'a>> 
     let mut pos = START_POS;
     while pos.offset < n {
         let start = pos.offset;
-        let mut state = 0usize;
+        let mut state = t.start;
         let mut i = start;
-        let (mut last_len, mut last_acc) = (usize::MAX, -1i32);
+        let (mut last_len, mut last_acc) = (usize::MAX, 0);
         loop {
-            let a = t.accept[state];
-            if a != -1 && i > start {
+            let a = t.accept.at(state);
+            if a != 0 && i > start {
                 last_len = i - start;
                 last_acc = a;
             }
             if i >= n {
                 break;
             }
-            let nxt = t.trans[state * t.num_classes + t.byte_class[data[i] as usize] as usize];
-            if nxt < 0 {
+            let nxt = t.trans.at(state * t.num_classes + t.byte_class.at(data[i] as usize));
+            if nxt == 0 {
                 break;
             }
-            state = nxt as usize;
+            state = nxt;
             i += 1;
         }
         if last_len == usize::MAX {
@@ -363,10 +418,10 @@ fn ty_lex<'a>(t: &TyLexTables, text: &'a str, cx: TyCx<'a>) -> Vec<TyToken<'a>> 
             continue;
         }
         let end = ty_advance(data, pos, last_len);
-        if last_acc >= 0 {
+        if last_acc != 1 {
             let lexeme = &text[start..end.offset];
             let loc = Loc { start: pos, end };
-            let kind = last_acc as usize;
+            let kind = last_acc;
             match (t.convert)(kind, lexeme, loc, cx) {
                 None => out.push(TyToken { kind, value: ty_unit(), loc, text: lexeme }),
                 Some(Ok(v)) => out.push(TyToken { kind, value: v, loc, text: lexeme }),
@@ -387,34 +442,41 @@ fn ty_lex<'a>(t: &TyLexTables, text: &'a str, cx: TyCx<'a>) -> Vec<TyToken<'a>> 
 // TyActionFn (a production's action) is defined by the includer: a fn pointer in generated
 // parsers, a closure in `polyacc run`.
 
+/// What a syntax error message needs to know about a state (see ty_syntax_error)
+struct TyErrInfo {
+    // what it expects ("": nothing to say) and what was just read
+    desc: &'static str,
+    ctx: &'static str,
+    // hand-written message from a .messages file ("": none)
+    message: &'static str,
+    // desc is a single category
+    single: bool,
+    // +close / -close for bracket states
+    bracket: i32,
+}
+
 struct TyParseTables {
-    // >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2); sorted by terminal
-    action: &'static [&'static [(usize, i32)]],
-    goto: &'static [&'static [(usize, usize)]],
+    // Actions and gotos: the rows of all configurations are in the same cells, equal ones once.
+    // Actions: >= 0 shift target, -1 accept, <= -2 reduce (production = -code - 2); a biased code of 0
+    // is the state's most frequent reduction, act_default[state] (a production), kept out of the row
+    // so that more rows are equal.
+    act_cells: TyActCells,
+    goto_cells: TyGotoCells,
+    act_base: TyActBase,
+    act_default: TyActDefault,
+    goto_base: TyGotoBase,
     // (lhs, rhs length, action)
     prods: &'static [(usize, usize, TyActionFn)],
     term_names: &'static [&'static str],
-    state_symbols: &'static [&'static str],
-    state_items: &'static [&'static [(usize, usize)]],
+    // Kernel items of state s, (production, dot): kernels[state_kernel[s]]
+    state_kernel: TyStateKernel,
+    kernels: &'static [&'static [(usize, usize)]],
     prod_lhs: &'static [&'static str],
     prod_rhs: &'static [&'static [&'static str]],
-    // Syntax error messages of each state (see ty_syntax_error): what it expects, whether that is
-    // a single category, what was just read, and +close / -close for bracket states
-    err_desc: &'static [&'static str],
-    err_single: &'static [bool],
-    err_ctx: &'static [&'static str],
-    err_bracket: &'static [i32],
-    // Hand-written messages from a .messages file: (state, message), sorted by state
-    err_message: &'static [(usize, &'static str)],
-    // The same action and goto tables packed by row displacement, for fast lookup: row s, column c
-    // is at base[s] + c if check[base[s] + c] == s
-    act_base: &'static [u32],
-    act_check: &'static [i32],
-    act_value: &'static [i32],
-    goto_base: &'static [u32],
-    goto_check: &'static [i32],
-    goto_value: &'static [i32],
-    // GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal), sorted;
+    // Syntax error messages of state s: errors[state_error[s]]
+    state_error: TyStateError,
+    errors: &'static [TyErrInfo],
+    // GLR (empty unless #[glr]): actions besides the one in the table, by (state, terminal), sorted;
     // #[prefer] of each production; display name of each nonterminal
     extra: &'static [((usize, usize), &'static [i32])],
     prefer: &'static [bool],
@@ -429,18 +491,36 @@ struct TyParseTables {
 impl TyParseTables {
     #[inline]
     fn action(&self, state: usize, term: usize) -> Option<i32> {
-        let i = self.act_base[state] as usize + term;
-        if self.act_check[i] == state as i32 {
-            Some(self.act_value[i])
-        } else {
-            None
+        match self.act_cells.at(self.act_base.at(state), term) {
+            None => None,
+            Some(0) => Some(-(self.act_default.at(state) as i32) - 2),
+            Some(code) => Some((code - TyActCells::BIAS) as i32),
         }
     }
     #[inline]
+    fn goto_opt(&self, state: usize, nt: usize) -> Option<usize> {
+        self.goto_cells.at(self.goto_base.at(state), nt).map(|code| (code - TyGotoCells::BIAS) as usize)
+    }
+    #[inline]
     fn goto(&self, state: usize, nt: usize) -> usize {
-        let i = self.goto_base[state] as usize + nt;
-        assert!(self.goto_check[i] == state as i32, "polyacc: missing goto");
-        self.goto_value[i] as usize
+        self.goto_opt(state, nt).expect("polyacc: missing goto")
+    }
+    /// The terminals with an action and their actions, in order
+    fn actions(&self, state: usize) -> impl Iterator<Item = (usize, i32)> + '_ {
+        (0..self.term_names.len()).filter_map(move |k| self.action(state, k).map(|c| (k, c)))
+    }
+    fn items(&self, state: usize) -> &'static [(usize, usize)] {
+        self.kernels[self.state_kernel.at(state)]
+    }
+    /// The symbol a state is entered on ("" for a start state)
+    fn symbol(&self, state: usize) -> &'static str {
+        match self.items(state) {
+            [(p, dot), ..] if *dot > 0 => self.prod_rhs[*p][*dot - 1],
+            _ => "",
+        }
+    }
+    fn error(&self, state: usize) -> &'static TyErrInfo {
+        &self.errors[self.state_error.at(state)]
     }
 }
 
@@ -523,7 +603,7 @@ impl<'a> Env<'a> {
 
     /// Names of the terminals acceptable in this state (excluding error).
     pub fn expected_tokens(&self) -> Vec<String> {
-        self.tables.action[self.top.state].iter().filter(|&&(k, _)| k != 1).map(|&(k, _)| self.tables.term_names[k].to_string()).collect()
+        self.tables.actions(self.top.state).filter(|&(k, _)| k != 1).map(|(k, _)| self.tables.term_names[k].to_string()).collect()
     }
 
     /// Whether feeding terminal `kind` next leads to at least one shift (or accept).
@@ -535,7 +615,7 @@ impl<'a> Env<'a> {
     pub fn top(&self) -> Option<Element<'a>> {
         let f = &self.top;
         f.below.as_ref()?;
-        Some(Element { state: f.state, symbol: self.tables.state_symbols[f.state], value: f.value.clone(), loc: f.loc })
+        Some(Element { state: f.state, symbol: self.tables.symbol(f.state), value: f.value.clone(), loc: f.loc })
     }
 
     /// This state with the top stack entry removed, or None if the stack holds only the start state.
@@ -551,7 +631,7 @@ impl<'a> Env<'a> {
         let mut out = Vec::new();
         let mut f = self.top.clone();
         while let Some(b) = f.below.clone() {
-            out.push(Element { state: f.state, symbol: self.tables.state_symbols[f.state], value: f.value.clone(), loc: f.loc });
+            out.push(Element { state: f.state, symbol: self.tables.symbol(f.state), value: f.value.clone(), loc: f.loc });
             f = b;
         }
         out.reverse();
@@ -561,7 +641,7 @@ impl<'a> Env<'a> {
     /// Kernel LR(0) items of a state (the current state by default).
     pub fn items(&self, state: Option<usize>) -> Vec<Item> {
         let t = self.tables;
-        t.state_items[state.unwrap_or(self.top.state)]
+        t.items(state.unwrap_or(self.top.state))
             .iter()
             .map(|&(p, dot)| Item { production: p, dot, lhs: t.prod_lhs[p], rhs: t.prod_rhs[p] })
             .collect()
@@ -686,9 +766,9 @@ fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
     Checkpoint::AboutToReduce { env, production: (-code - 2) as usize }
 }
 
-fn ty_only_reduction(row: &[(usize, i32)]) -> Option<usize> {
+fn ty_only_reduction(t: &TyParseTables, state: usize) -> Option<usize> {
     let mut prod: Option<usize> = None;
-    for &(_, code) in row {
+    for (_, code) in t.actions(state) {
         if code > -2 {
             return None;
         }
@@ -744,13 +824,12 @@ fn ty_recover<'a>(h: &HandlingError<'a>) -> Checkpoint<'a> {
     }
     let mut popped = false;
     let code = loop {
-        let row = t.action[top.state];
         if let Some(c) = t.action(top.state, 1) {
             if c >= 0 {
                 break c as usize;
             }
         }
-        let red = if popped { None } else { ty_only_reduction(row) };
+        let red = if popped { None } else { ty_only_reduction(t, top.state) };
         if let Some(red) = red {
             // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             let mut env = e.clone();
@@ -824,42 +903,39 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize) -> Opti
     }
 }
 
-fn ty_err_message(t: &TyParseTables, s: usize) -> Option<&'static str> {
-    t.err_message.binary_search_by_key(&s, |&(k, _)| k).ok().map(|i| t.err_message[i].1)
-}
-
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     let la = env.lookahead.as_ref().unwrap();
     let t = env.tables;
     let s = env.top.state;
     let found = if la.kind == 0 { "end of input".to_string() } else { t.term_names[la.kind].to_string() };
     let expected = env.expected_tokens();
-    if let Some(m) = ty_err_message(t, s) {
-        return SyntaxError { loc: la.loc, message: m.to_string(), expected: Rc::from(expected), found };
+    let info = t.error(s);
+    if !info.message.is_empty() {
+        return SyntaxError { loc: la.loc, message: info.message.to_string(), expected: Rc::from(expected), found };
     }
     // Tokens whose insertion would let the parser take the lookahead
-    let fits: Vec<usize> = t.action[s]
-        .iter()
-        .map(|&(k, _)| k)
+    let fits: Vec<usize> = t
+        .actions(s)
+        .map(|(k, _)| k)
         .filter(|&k| k > 1 && ty_feed(t, env.top.clone(), k).and_then(|f| ty_feed(t, f, la.kind)).is_some())
         .collect();
     let mut msg = String::new();
-    if !t.err_single[s] && fits.len() == 1 {
+    if !info.single && fits.len() == 1 {
         let place = if la.kind == 0 { "at end of input".to_string() } else { format!("before {}", found) };
         msg = format!("expected {} {}", t.term_names[fits[0]], place);
     }
     if msg.is_empty() {
-        msg = if !t.err_desc[s].is_empty() {
-            format!("expected {}{}, found {}", t.err_desc[s], t.err_ctx[s], found)
+        msg = if !info.desc.is_empty() {
+            format!("expected {}{}, found {}", info.desc, info.ctx, found)
         } else {
-            format!("unexpected {}{}", found, t.err_ctx[s])
+            format!("unexpected {}{}", found, info.ctx)
         };
     }
     // The innermost unclosed bracket, if inserting its closing bracket would fix the error
     let mut pending: Vec<i32> = Vec::new();
     let mut fr = env.top.clone();
     while let Some(below) = fr.below.clone() {
-        let b = t.err_bracket[fr.state];
+        let b = t.error(fr.state).bracket;
         if b < 0 {
             pending.push(-b);
         } else if b > 0 {
@@ -870,7 +946,7 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
             } else {
                 if fits.contains(&(b as usize)) {
                     let p = fr.loc.start;
-                    msg.push_str(&format!("; {} at {}:{} has no matching {}", t.state_symbols[fr.state], p.line, p.col, t.term_names[b as usize]));
+                    msg.push_str(&format!("; {} at {}:{} has no matching {}", t.symbol(fr.state), p.line, p.col, t.term_names[b as usize]));
                 }
                 break;
             }
@@ -1052,11 +1128,6 @@ fn ty_repair_step(t: &TyParseTables, mut top: Rc<TyRFrame>, kind: usize) -> (u8,
     }
 }
 
-fn ty_goto_opt(t: &TyParseTables, state: usize, nt: usize) -> Option<usize> {
-    let row = t.goto[state];
-    row.binary_search_by_key(&nt, |&(k, _)| k).ok().map(|i| row[i].1)
-}
-
 struct TyRepairSearch<'t, 'a> {
     t: &'t TyParseTables,
     toks: &'t [TyToken<'a>],
@@ -1098,7 +1169,7 @@ impl TyRepairSearch<'_, '_> {
                 }
                 nf
             } else {
-                match ty_goto_opt(self.t, fr.state, (-c - 1) as usize) {
+                match self.t.goto_opt(fr.state, (-c - 1) as usize) {
                     None => continue,
                     Some(to) => Rc::new(TyRFrame { state: to, below: Some(fr.clone()) }),
                 }
@@ -1372,16 +1443,17 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok
     }
     let s = g.nodes[dead[0]].state;
     let found = if kind == 0 { "end of input".to_string() } else { t.term_names[kind].to_string() };
-    let mut kinds: Vec<usize> = dead.iter().flat_map(|&n| t.action[g.nodes[n].state].iter().map(|&(k, _)| k)).filter(|&k| k != 1).collect();
+    let mut kinds: Vec<usize> = dead.iter().flat_map(|&n| t.actions(g.nodes[n].state).map(|(k, _)| k)).filter(|&k| k != 1).collect();
     kinds.sort();
     kinds.dedup();
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
-    let msg = if let Some(m) = ty_err_message(t, s) {
-        m.to_string()
-    } else if !t.err_desc[s].is_empty() {
-        format!("expected {}{}, found {}", t.err_desc[s], t.err_ctx[s], found)
+    let info = t.error(s);
+    let msg = if !info.message.is_empty() {
+        info.message.to_string()
+    } else if !info.desc.is_empty() {
+        format!("expected {}{}, found {}", info.desc, info.ctx, found)
     } else {
-        format!("unexpected {}{}", found, t.err_ctx[s])
+        format!("unexpected {}{}", found, info.ctx)
     };
     SyntaxError { loc: tok.loc, message: msg, expected: Rc::from(expected), found }
 }

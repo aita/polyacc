@@ -51,3 +51,4 @@ op divmin 0 1
 op rem 7 2; op shl 1 63; op divmin 0 2; op or 1 4; op or 3 6; op or 5 1
 chs abc
 chs
+num (x); num (name)

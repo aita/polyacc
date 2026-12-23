@@ -6,12 +6,13 @@
 //! passes in (module `arena`: handles, `&'a [T]`, `&'a str`), and the owned API copies them into
 //! immutable, cheaply cloned owned values (`Rc` wrappers, `Rc<[T]>`, `String`).
 
+use super::layout::{self, LexLayout, Nums, ParseLayout};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::{Action, Tables};
+use crate::elab::{Checked, Convert};
+use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -112,11 +113,39 @@ const RESERVED_TYPES: &[&str] = &[
     "RefCell", "Arena", "ArenaValue", "ToOwnedValue", "ToArena", "PhantomData", "TypeId", "Cell", "MaybeUninit",
     // Internal names of the runtime
     "TyActionFn", "TyBuilder", "TyConvertFn", "TyErrList", "TyFrame", "TyLexTables", "TyParseTables", "TyResult", "TyCx", "TyV",
-    "TyToken", "TyMapNode", "TyMapLink", "TyReporter", "TyInsert",
+    "TyToken", "TyMapNode", "TyMapLink", "TyReporter", "TyInsert", "TyNums", "TyCells", "TyErrInfo", "TyActCells", "TyGotoCells",
+    "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyLexClass", "TyLexTrans", "TyLexAccept",
 ];
 
 /// Value-level names locals must avoid.
 const RESERVED_VALUES: &[&str] = &["v_", "l_", "loc_", "x_", "r_", "cx_", "d_", "to_sexp", "tokenize", "fmt"];
+
+/// A byte string literal, on lines of about 120 columns
+fn rs_bytes(b: &[u8]) -> String {
+    let mut out = String::with_capacity(3 * b.len());
+    out.push_str("b\"");
+    let mut start = 0;
+    for &x in b {
+        if out.len() - start > 120 {
+            // A backslash at the end of a line skips the white space that follows
+            out.push_str("\\\n");
+            start = out.len();
+        }
+        match x {
+            0 => out.push_str("\\0"),
+            b'"' | b'\\' => {
+                out.push('\\');
+                out.push(x as char);
+            }
+            b'!'..=b'~' => out.push(x as char),
+            _ => {
+                let _ = write!(out, "\\x{:02x}", x);
+            }
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// Constructs that cannot be represented by the Rust backend.
 pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
@@ -154,7 +183,7 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, v, n: &names, out: String::new(), ar: String::new() };
+    let mut e = Emitter { c, g, v, n: &names, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new(), ar: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.rs", module_name(&c.name)), contents: e.out }
 }
@@ -409,6 +438,9 @@ struct Emitter<'a> {
     g: &'a Grammar,
     v: &'a Variants,
     n: &'a Names,
+    tables: ParseLayout,
+    /// None if the spec has no lexer
+    lex: Option<LexLayout>,
     out: String,
     /// The `arena` module: the arena tier's types, the actions and functions
     ar: String,
@@ -437,6 +469,7 @@ impl<'a> Emitter<'a> {
         self.line("use std::rc::Rc;");
         self.line("");
         self.out.push_str(GLUE);
+        self.table_types();
         self.out.push_str(RUNTIME);
         self.line("");
         self.out.push_str(OWNED_RUNTIME);
@@ -462,6 +495,19 @@ impl<'a> Emitter<'a> {
         self.aline("}");
         let ar = std::mem::take(&mut self.ar);
         self.out.push_str(&ar);
+    }
+
+    /// The number types of the tables, which the runtime uses
+    fn table_types(&mut self) {
+        let mut out = String::from("// Types of the tables\n");
+        for (name, bits) in layout::number_types(&self.tables, self.lex.as_ref()) {
+            let _ = match name {
+                "TyKernelOff" | "TyKernelItem" => continue,
+                "TyActCell" | "TyGotoCell" => writeln!(out, "type {}s = TyCells<{}>;", name, bits / 8),
+                _ => writeln!(out, "type {} = TyNums<{}>;", name, bits / 8),
+            };
+        }
+        self.line(out);
     }
 
     fn token_kinds(&mut self) {
@@ -1017,11 +1063,33 @@ impl<'a> Emitter<'a> {
             self.line(format!("    &[{}],", rhs.join(", ")));
         }
         self.line("];");
-        self.line("");
+        let t = &self.tables;
+        let mut out = String::new();
+        let _ = writeln!(out, "static TY_ACT_CELLS: &[u8] = {};", rs_bytes(&t.act.bytes()));
+        let _ = writeln!(out, "static TY_GOTO_CELLS: &[u8] = {};", rs_bytes(&t.goto.bytes()));
+        out.push_str("static TY_KERNELS: &[&[(usize, usize)]] = &[\n");
+        for k in t.kernels() {
+            let items: Vec<String> = k.iter().map(|(p, d)| format!("({}, {})", p, d)).collect();
+            let _ = writeln!(out, "    &[{}],", items.join(", "));
+        }
+        out.push_str("];\nstatic TY_ERRORS: &[TyErrInfo] = &[\n");
+        for e in &t.errors {
+            let _ = writeln!(
+                out,
+                "    TyErrInfo {{ desc: {}, ctx: {}, message: {}, single: {}, bracket: {} }},",
+                rs_str(&e.desc),
+                rs_str(&e.ctx),
+                rs_str(&e.message),
+                e.single,
+                e.bracket
+            );
+        }
+        out.push_str("];\n");
+        self.line(out);
         let multi = !self.c.features.is_empty();
-        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
+        for (i, (_, t)) in self.v.tables.iter().enumerate() {
             let name = if multi { format!("TY_TABLES_{}", i) } else { "TY_TABLES".to_string() };
-            self.parse_tables(&name, rg, t);
+            self.parse_tables(i, &name, t);
         }
         if multi {
             let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("&TY_TABLES_{}", i)).collect();
@@ -1033,67 +1101,27 @@ impl<'a> Emitter<'a> {
     }
 
     /// The table of one configuration
-    fn parse_tables(&mut self, name: &str, g: &Grammar, t: &Tables) {
+    fn parse_tables(&mut self, i: usize, name: &str, t: &Tables) {
         self.line(format!("static {}: TyParseTables = TyParseTables {{", name));
-        self.line("    action: &[");
-        for row in &t.action {
-            let cells: Vec<String> = row
-                .iter()
-                .map(|(term, a)| {
-                    let code = match a {
-                        Action::Shift(s) => *s as i64,
-                        Action::Accept => -1,
-                        Action::Reduce(p) => -(*p as i64) - 2,
-                    };
-                    format!("({}, {})", term, code)
-                })
-                .collect();
-            self.line(format!("        &[{}],", cells.join(", ")));
-        }
-        self.line("    ],");
-        self.line("    goto: &[");
-        for row in &t.goto {
-            let cells: Vec<String> = row.iter().map(|(n, s)| format!("({}, {})", n, s)).collect();
-            self.line(format!("        &[{}],", cells.join(", ")));
-        }
-        self.line("    ],");
-        self.line("    prods: TY_PRODS,");
-        self.line("    term_names: TY_TERM_NAMES,");
-        let state_syms: Vec<String> = t
-            .states
-            .iter()
-            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => rs_str(g.sym_name(g.prods[p].rhs[d - 1])),
-                None => rs_str(""),
-            })
-            .collect();
-        self.line(format!("    state_symbols: &[{}],", state_syms.join(", ")));
-        self.line("    state_items: &[");
-        for st in &t.states {
-            let its: Vec<String> = st.kernel.iter().map(|&(p, d)| format!("({}, {})", p, d)).collect();
-            self.line(format!("        &[{}],", its.join(", ")));
-        }
-        self.line("    ],");
-        self.line("    prod_lhs: TY_PROD_LHS,");
-        self.line("    prod_rhs: TY_PROD_RHS,");
-        let ei = crate::backend::error_info(self.c, g, t);
-        let desc: Vec<String> = ei.desc.iter().map(|x| rs_str(x)).collect();
-        self.line(format!("    err_desc: &[{}],", desc.join(", ")));
-        let single: Vec<String> = ei.single.iter().map(|x| x.to_string()).collect();
-        self.line(format!("    err_single: &[{}],", single.join(", ")));
-        let ctx: Vec<String> = ei.ctx.iter().map(|x| rs_str(x)).collect();
-        self.line(format!("    err_ctx: &[{}],", ctx.join(", ")));
-        let br: Vec<String> = ei.bracket.iter().map(|x| x.to_string()).collect();
-        self.line(format!("    err_bracket: &[{}],", br.join(", ")));
-        let msgs: Vec<String> = ei.message.iter().enumerate().filter(|(_, m)| !m.is_empty()).map(|(s, m)| format!("({}, {})", s, rs_str(m))).collect();
-        self.line(format!("    err_message: &[{}],", msgs.join(", ")));
-        for (name, cb) in [("act", crate::backend::action_comb(g, t)), ("goto", crate::backend::goto_comb(g, t))] {
-            let base: Vec<String> = cb.base.iter().map(|x| x.to_string()).collect();
-            let check: Vec<String> = cb.check.iter().map(|x| x.to_string()).collect();
-            let value: Vec<String> = cb.value.iter().map(|x| x.to_string()).collect();
-            self.line(format!("    {}_base: &[{}],", name, base.join(", ")));
-            self.line(format!("    {}_check: &[{}],", name, check.join(", ")));
-            self.line(format!("    {}_value: &[{}],", name, value.join(", ")));
+        let st = &self.tables.configs[i];
+        let nums = |t: &Nums| format!("TyNums::new({})", rs_bytes(&t.bytes()));
+        let fields = [
+            ("act_cells", "TyCells::new(TY_ACT_CELLS)".to_string()),
+            ("goto_cells", "TyCells::new(TY_GOTO_CELLS)".into()),
+            ("act_base", nums(&st.act_base)),
+            ("act_default", nums(&st.act_default)),
+            ("goto_base", nums(&st.goto_base)),
+            ("prods", "TY_PRODS".into()),
+            ("term_names", "TY_TERM_NAMES".into()),
+            ("state_kernel", nums(&st.kernel)),
+            ("kernels", "TY_KERNELS".into()),
+            ("prod_lhs", "TY_PROD_LHS".into()),
+            ("prod_rhs", "TY_PROD_RHS".into()),
+            ("state_error", nums(&st.error)),
+            ("errors", "TY_ERRORS".into()),
+        ];
+        for (field, value) in fields {
+            self.line(format!("    {}: {},", field, value));
         }
         let extra: Vec<String> = crate::backend::glr_extra(self.c, t)
             .iter()
@@ -1181,13 +1209,19 @@ impl<'a> Emitter<'a> {
             return;
         }
         self.convert_fn();
+        let l = self.lex.as_ref().unwrap();
+        let mut out = String::new();
+        for (name, t) in [("CLASS", &l.class), ("TRANS", &l.trans), ("ACCEPT", &l.accept)] {
+            let _ = writeln!(out, "static TY_LEX_{}: &[u8] = {};", name, rs_bytes(&t.bytes()));
+        }
+        self.line(out);
         if !c.tokens_vary {
-            self.lexer_tables("TY_LEXER", &c.lexers[0]);
+            self.lexer_tables("TY_LEXER", 0);
             return;
         }
-        // One lexer per distinct set of tokens, chosen by the features like the parse tables
-        for (i, l) in c.lexers.iter().enumerate() {
-            self.lexer_tables(&format!("TY_LEXER_{}", i), l);
+        // One start state per distinct set of tokens, chosen by the features like the parse tables
+        for i in 0..c.lexers.len() {
+            self.lexer_tables(&format!("TY_LEXER_{}", i), i);
         }
         let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("&TY_LEXER_{}", i)).collect();
         self.line(format!("static TY_LEXERS: &[&TyLexTables] = &[{}];", all.join(", ")));
@@ -1200,29 +1234,16 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
-    fn lexer_tables(&mut self, name: &str, l: &crate::elab::LexerInfo) {
-        let d = &l.dfa;
-        let classes: Vec<String> = d.byte_class.iter().map(|c| c.to_string()).collect();
-        let mut trans = Vec::new();
-        for row in &d.trans {
-            for t in row {
-                trans.push(t.map(|t| t as i64).unwrap_or(-1).to_string());
-            }
-        }
-        let accept: Vec<String> = d
-            .accept
-            .iter()
-            .map(|a| match a.map(|p| l.targets[p]) {
-                None => "-1".to_string(),
-                Some(LexTarget::Skip(_)) => "-2".to_string(),
-                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN).to_string(),
-            })
-            .collect();
+    /// Lexer `i`
+    fn lexer_tables(&mut self, name: &str, i: usize) {
+        let l = self.lex.as_ref().unwrap();
+        let (num_classes, start) = (l.num_classes, l.starts[i]);
         self.line(format!("static {}: TyLexTables = TyLexTables {{", name));
-        self.line(format!("    byte_class: &[{}],", classes.join(", ")));
-        self.line(format!("    num_classes: {},", d.num_classes));
-        self.line(format!("    trans: &[{}],", trans.join(", ")));
-        self.line(format!("    accept: &[{}],", accept.join(", ")));
+        self.line("    byte_class: TyNums::new(TY_LEX_CLASS),");
+        self.line(format!("    num_classes: {},", num_classes));
+        self.line("    trans: TyNums::new(TY_LEX_TRANS),");
+        self.line("    accept: TyNums::new(TY_LEX_ACCEPT),");
+        self.line(format!("    start: {},", start));
         self.line("    convert: arena::ty_convert,");
         self.line("};");
         self.line("");

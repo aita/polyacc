@@ -783,11 +783,11 @@ impl Interp {
                 Box::new(move |v: &[Value], l: &[Loc], loc: Loc| m.production(p, v, l, loc).map(rt::value)) as rt::ActionImpl
             })
             .collect();
-        let sh = rt::shared(&m.c, &m.g, actions);
-        let tables = v.tables.iter().map(|(rg, t)| rt::parse_tables(&m.c, rg, t, &sh)).collect();
+        let sh = rt::shared(&m.c, &m.g, &v, actions);
+        let tables = v.tables.iter().enumerate().map(|(i, (_, t))| rt::parse_tables(&m.c, i, t, &sh)).collect();
         let mc = m.clone();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
-        let lexers = m.c.lexers.iter().map(|l| rt::lex_tables(l, convert)).collect();
+        let lexers = if m.c.lexers.is_empty() { vec![] } else { rt::lex_tables(&m.c, convert) };
         let lex_by_config = m.c.lexer_by_config.clone();
         Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts }
     }

@@ -252,12 +252,39 @@ pub fn build(patterns: &[PatternSpec]) -> LexerBuild {
         .filter_map(|i| loses_to[i].map(|w| (i, w)))
         .collect();
 
-    let dfa = minimize(Dfa { byte_class, num_classes, trans, accept });
+    let dfa = minimize(&Dfa { byte_class, num_classes, trans, accept }).0;
     LexerBuild { dfa, shadowed }
 }
 
-/// Minimization by Moore's partition refinement.
-fn minimize(dfa: Dfa) -> Dfa {
+/// One minimal DFA for several: its start state for each of them.
+/// The accepted patterns must mean the same in all of them.
+pub fn merge(dfas: &[Dfa]) -> (Dfa, Vec<usize>) {
+    // Bytes are in one class if they are in every DFA
+    let mut classes: HashMap<Vec<u16>, u16> = HashMap::new();
+    let mut byte_class = Vec::with_capacity(256);
+    // Representative byte of each class
+    let mut rep = Vec::new();
+    for b in 0..256 {
+        let n = classes.len() as u16;
+        let c = *classes.entry(dfas.iter().map(|d| d.byte_class[b]).collect()).or_insert(n);
+        if c == n {
+            rep.push(b);
+        }
+        byte_class.push(c);
+    }
+    let (mut trans, mut accept, mut starts) = (Vec::new(), Vec::new(), Vec::new());
+    for d in dfas {
+        let first = trans.len() as u32;
+        starts.push(first as usize);
+        trans.extend(d.trans.iter().map(|row| rep.iter().map(|&b| row[d.byte_class[b] as usize].map(|t| t + first)).collect::<Vec<_>>()));
+        accept.extend_from_slice(&d.accept);
+    }
+    let (dfa, state_of) = minimize(&Dfa { byte_class, num_classes: rep.len(), trans, accept });
+    (dfa, starts.iter().map(|&s| state_of[s]).collect())
+}
+
+/// Minimization by Moore's partition refinement. Also returns the new number of each state.
+fn minimize(dfa: &Dfa) -> (Dfa, Vec<usize>) {
     let n = dfa.trans.len();
     // Initial partition: states with the same accepting pattern
     let mut block: Vec<u32> = {
@@ -299,7 +326,8 @@ fn minimize(dfa: Dfa) -> Dfa {
         .map(|&s| dfa.trans[s].iter().map(|t| t.map(|t| renum[&block[t as usize]])).collect())
         .collect();
     let accept = order.iter().map(|&s| dfa.accept[s]).collect();
-    Dfa { byte_class: dfa.byte_class, num_classes: dfa.num_classes, trans, accept }
+    let state_of = block.iter().map(|b| renum[b] as usize).collect();
+    (Dfa { byte_class: dfa.byte_class.clone(), num_classes: dfa.num_classes, trans, accept }, state_of)
 }
 
 impl Dfa {

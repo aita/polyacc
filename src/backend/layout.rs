@@ -1,0 +1,421 @@
+//! The layout of the parse and lexer tables that the C, C++, Rust and Go backends (and `polyacc run`,
+//! which includes the Rust runtime) emit. It shares what the configurations of a spec have in
+//! common and decodes to exactly the tables of `Variants`:
+//!
+//! - **Actions and gotos** are rows of cells packed by row displacement, all configurations in one
+//!   array. A cell holds its *column* (and its code), and no two different rows have the same
+//!   base, so `base[state] + column` finds the entry of the row iff the cell there holds the
+//!   column. States with equal rows share the row by having the same base: sharing costs no load.
+//! - The reduction a state has most often is replaced by `DEFAULT` in its row and kept per state
+//!   (`act_default`), so the many states that differ only in the production they reduce share
+//!   rows too. This is not a default reduction: a terminal without an action has no cell.
+//! - What a state has besides its actions (kernel items, error messages) is a number in shared tables.
+//! - The lexers of all configurations are merged into one minimal DFA with a start state for each.
+//!
+//! Numbers are stored in the narrowest of 8, 16 and 32 bits that holds the whole table (`Nums`);
+//! cells have two fields of 16 bits, or of 32 when a column or code does not fit (`Cells`).
+
+use super::{action_code, error_info};
+use crate::elab::{Checked, LexTarget};
+use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::lexgen::{merge, Dfa};
+use std::collections::{BTreeMap, HashMap};
+
+/// A table of unsigned numbers, `bits` (8, 16 or 32) wide.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nums {
+    pub bits: u32,
+    pub values: Vec<u64>,
+}
+
+impl Nums {
+    /// The width that `max` needs
+    fn width(max: u64) -> u32 {
+        match max {
+            0..=0xFF => 8,
+            0x100..=0xFFFF => 16,
+            _ => 32,
+        }
+    }
+
+    /// One type for the tables of all configurations: the width the largest number needs
+    fn all(tables: Vec<Vec<usize>>) -> Vec<Nums> {
+        let bits = Self::width(tables.iter().flatten().max().copied().unwrap_or(0) as u64);
+        tables.into_iter().map(|t| Nums { bits, values: t.into_iter().map(|x| x as u64).collect() }).collect()
+    }
+
+    fn new(values: Vec<usize>) -> Nums {
+        Self::all(vec![values]).pop().unwrap()
+    }
+
+    /// The numbers as source text
+    pub fn literals(&self) -> Vec<String> {
+        self.values.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// Little-endian bytes
+    pub fn bytes(&self) -> Vec<u8> {
+        self.values.iter().flat_map(|x| x.to_le_bytes().into_iter().take(self.bits as usize / 8)).collect()
+    }
+}
+
+/// The code of a cell that stands for the state's most frequent reduction
+const DEFAULT: i64 = i64::MIN;
+
+/// Rows of cells packed by row displacement. A cell is `column | (code + bias) << bits`, where
+/// `bias` is `1 << (bits - 1)`; the biased code 0 is `DEFAULT`; a free cell has all bits of the
+/// column set.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cells {
+    /// Width of each of the two fields: 16 or 32
+    pub bits: u32,
+    pub cells: Vec<u64>,
+}
+
+type Row = Vec<(usize, i64)>;
+
+impl Cells {
+    /// Pack the rows (columns below `width`, ascending) by first fit, longest first. Returns the
+    /// cells and the base of each row; every column of a row is within the cells.
+    fn pack(rows: &[&Row], width: usize) -> (Cells, Vec<usize>) {
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by_key(|&r| std::cmp::Reverse(rows[r].len()));
+        let mut base = vec![0; rows.len()];
+        // Bases taken, by base
+        let mut taken: Vec<bool> = Vec::new();
+        let mut cells: Vec<Option<(usize, i64)>> = Vec::new();
+        let mut first_free = 0usize;
+        for r in order {
+            let row = rows[r];
+            let mut b = first_free.saturating_sub(row.first().map_or(0, |&(c, _)| c));
+            // Also an empty row needs a base of its own: any cell might hold its column
+            while taken.get(b) == Some(&true) || row.iter().any(|&(c, _)| matches!(cells.get(b + c), Some(Some(_)))) {
+                b += 1;
+            }
+            if taken.len() <= b {
+                taken.resize(b + 1, false);
+            }
+            taken[b] = true;
+            base[r] = b;
+            if cells.len() < b + width {
+                cells.resize(b + width, None);
+            }
+            for &cell in row {
+                cells[b + cell.0] = Some(cell);
+            }
+            while first_free < cells.len() && cells[first_free].is_some() {
+                first_free += 1;
+            }
+        }
+        let fits = |bits: u32| {
+            let top = 1i64 << (bits - 1);
+            width < (1 << bits) && cells.iter().flatten().all(|&(_, v)| v == DEFAULT || (-top < v && v < top))
+        };
+        let bits = if fits(16) { 16 } else { 32 };
+        (Self::encode(&cells, bits), base)
+    }
+
+    fn encode(cells: &[Option<(usize, i64)>], bits: u32) -> Cells {
+        let cells = cells
+            .iter()
+            .map(|c| match *c {
+                None => (1 << bits) - 1,
+                Some((c, DEFAULT)) => c as u64,
+                Some((c, v)) => c as u64 | ((v + (1 << (bits - 1))) as u64) << bits,
+            })
+            .collect();
+        Cells { bits, cells }
+    }
+
+    /// The column and code of cell `i`, if it is not free
+    fn decode(&self, i: usize) -> Option<(usize, i64)> {
+        let (col, code) = (self.cells[i] & ((1 << self.bits) - 1), (self.cells[i] >> self.bits) as i64);
+        (col != (1 << self.bits) - 1).then(|| (col as usize, if code == 0 { DEFAULT } else { code - (1 << (self.bits - 1)) }))
+    }
+
+    /// The cells as source text (hexadecimal: a C literal that needs 64 bits is unsigned)
+    pub fn literals(&self) -> Vec<String> {
+        self.cells.iter().map(|x| format!("{:#x}", x)).collect()
+    }
+
+    /// Little-endian bytes
+    pub fn bytes(&self) -> Vec<u8> {
+        self.cells.iter().flat_map(|x| x.to_le_bytes().into_iter().take(self.bits as usize / 4)).collect()
+    }
+}
+
+/// What a syntax error message needs to know about a state (see `grammar::errors::ErrorInfo`)
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ErrorRecord {
+    pub desc: String,
+    pub ctx: String,
+    pub message: String,
+    pub single: bool,
+    pub bracket: i64,
+}
+
+/// The parse tables of all configurations.
+#[derive(Clone, Debug)]
+pub struct ParseLayout {
+    /// Codes: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2), or the default
+    pub act: Cells,
+    /// Codes: the state
+    pub goto: Cells,
+    /// Kernel items of the states: kernel `k` is (production, dot) pairs `kernel_off[k] .. kernel_off[k + 1]`
+    pub kernel_off: Nums,
+    /// The pairs, flat: production, dot, production, dot, ...
+    pub kernel_items: Nums,
+    pub errors: Vec<ErrorRecord>,
+    /// In the order of `Variants::tables`
+    pub configs: Vec<StateLayout>,
+}
+
+/// The tables of one configuration, indexed by state. Each has the same width in all configurations.
+#[derive(Clone, Debug)]
+pub struct StateLayout {
+    pub act_base: Nums,
+    /// The production that a `DEFAULT` cell of the state's row reduces
+    pub act_default: Nums,
+    pub goto_base: Nums,
+    /// Index of the state's kernel
+    pub kernel: Nums,
+    /// Index into `ParseLayout::errors`
+    pub error: Nums,
+}
+
+/// Numbers for distinct values, in the order they are first seen
+struct Interner<T>(HashMap<T, usize>);
+
+impl<T: std::hash::Hash + Eq> Interner<T> {
+    fn new() -> Self {
+        Interner(HashMap::new())
+    }
+
+    fn get(&mut self, x: T) -> usize {
+        let n = self.0.len();
+        *self.0.entry(x).or_insert(n)
+    }
+
+    fn values(&self) -> Vec<&T> {
+        let mut v: Vec<(&T, usize)> = self.0.iter().map(|(x, &i)| (x, i)).collect();
+        v.sort_by_key(|&(_, i)| i);
+        v.into_iter().map(|(x, _)| x).collect()
+    }
+}
+
+/// Take the most frequent reduction out of an action row: the row with `DEFAULT` in its place,
+/// and its production (0 if the row has no reduction)
+fn split_default(mut row: Row) -> (Row, usize) {
+    let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
+    for &(_, code) in row.iter().filter(|&&(_, code)| code <= -2) {
+        *counts.entry(code).or_default() += 1;
+    }
+    let Some((&most, _)) = counts.iter().max_by_key(|&(_, n)| n) else { return (row, 0) };
+    for (_, code) in row.iter_mut().filter(|(_, code)| *code == most) {
+        *code = DEFAULT;
+    }
+    (row, (-most - 2) as usize)
+}
+
+pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
+    let (mut act_rows, mut goto_rows) = (Interner::<Row>::new(), Interner::<Row>::new());
+    let (mut kernels, mut errors) = (Interner::<&[(usize, usize)]>::new(), Interner::<ErrorRecord>::new());
+    let (mut act, mut default, mut goto, mut kernel, mut error) = (vec![], vec![], vec![], vec![], vec![]);
+    for (rg, t) in &v.tables {
+        let (a, d): (Vec<usize>, Vec<usize>) = t
+            .action
+            .iter()
+            .map(|row| {
+                let (row, d) = split_default(row.iter().map(|(&k, a)| (k, action_code(a))).collect());
+                (act_rows.get(row), d)
+            })
+            .unzip();
+        act.push(a);
+        default.push(d);
+        goto.push(t.goto.iter().map(|row| goto_rows.get(row.iter().map(|(&n, &s)| (n, s as i64)).collect())).collect::<Vec<_>>());
+        kernel.push(t.states.iter().map(|st| kernels.get(&st.kernel)).collect());
+        let ei = error_info(c, rg, t);
+        let records = (0..t.states.len()).map(|s| ErrorRecord {
+            desc: ei.desc[s].clone(),
+            ctx: ei.ctx[s].clone(),
+            message: ei.message[s].clone(),
+            single: ei.single[s],
+            bracket: ei.bracket[s],
+        });
+        error.push(records.map(|r| errors.get(r)).collect());
+    }
+    let (act_cells, act_bases) = Cells::pack(&act_rows.values(), g.terminals.len());
+    let (goto_cells, goto_bases) = Cells::pack(&goto_rows.values(), g.nonterms.len());
+    let based = |rows: Vec<Vec<usize>>, bases: &[usize]| Nums::all(rows.iter().map(|t| t.iter().map(|&r| bases[r]).collect()).collect());
+    let kernels = kernels.values();
+    let mut off = vec![0];
+    for k in &kernels {
+        off.push(off[off.len() - 1] + k.len());
+    }
+    let mut states: Vec<StateLayout> = Vec::new();
+    let (act, goto) = (based(act, &act_bases), based(goto, &goto_bases));
+    for ((((act_base, act_default), goto_base), kernel), error) in act.into_iter().zip(Nums::all(default)).zip(goto).zip(Nums::all(kernel)).zip(Nums::all(error)) {
+        states.push(StateLayout { act_base, act_default, goto_base, kernel, error });
+    }
+    ParseLayout {
+        act: act_cells,
+        goto: goto_cells,
+        kernel_off: Nums::new(off),
+        kernel_items: Nums::new(kernels.iter().flat_map(|k| k.iter().flat_map(|&(p, d)| [p, d])).collect()),
+        errors: errors.values().into_iter().cloned().collect(),
+        configs: states,
+    }
+}
+
+impl ParseLayout {
+    /// Each kernel's (production, dot) pairs
+    pub fn kernels(&self) -> Vec<Vec<(usize, usize)>> {
+        let items: Vec<(usize, usize)> = self.kernel_items.values.chunks(2).map(|x| (x[0] as usize, x[1] as usize)).collect();
+        self.kernel_off.values.windows(2).map(|k| items[k[0] as usize..k[1] as usize].to_vec()).collect()
+    }
+
+    /// Every number in 32 bits, every cell in 2 x 32: the format of tables that do not fit in less
+    pub fn widen(&mut self) {
+        for x in [&mut self.act, &mut self.goto] {
+            let cells: Vec<_> = (0..x.cells.len()).map(|i| x.decode(i)).collect();
+            *x = Cells::encode(&cells, 32);
+        }
+        self.kernel_off.bits = 32;
+        self.kernel_items.bits = 32;
+        for s in &mut self.configs {
+            for x in [&mut s.act_base, &mut s.act_default, &mut s.goto_base, &mut s.kernel, &mut s.error] {
+                x.bits = 32;
+            }
+        }
+    }
+}
+
+/// The lexers of all configurations, as one DFA. State 0 is the dead state.
+#[derive(Clone, Debug)]
+pub struct LexLayout {
+    /// Byte -> class
+    pub class: Nums,
+    pub num_classes: usize,
+    /// `trans[state * num_classes + class]`: the next state
+    pub trans: Nums,
+    /// State -> 0: not accepting, 1: skip, else the terminal (`FIRST_TOKEN` is 2)
+    pub accept: Nums,
+    /// The start state of each lexer, in the order of `Checked::lexers`
+    pub starts: Vec<usize>,
+}
+
+pub fn lex_layout(c: &Checked) -> LexLayout {
+    const { assert!(FIRST_TOKEN == 2) };
+    // Accept terminals instead of patterns, so that the lexers can share states
+    let dfas: Vec<Dfa> = c
+        .lexers
+        .iter()
+        .map(|l| {
+            let accept = l.dfa.accept.iter().map(|a| {
+                a.map(|p| match l.targets[p] {
+                    LexTarget::Skip(_) => 1,
+                    LexTarget::Token(k) => k + FIRST_TOKEN,
+                })
+            });
+            Dfa { accept: accept.collect(), ..l.dfa.clone() }
+        })
+        .collect();
+    let (d, starts) = merge(&dfas);
+    let mut trans = vec![0; d.num_classes];
+    trans.extend(d.trans.iter().flatten().map(|t| t.map_or(0, |t| t as usize + 1)));
+    LexLayout {
+        class: Nums::new(d.byte_class.iter().map(|&x| x as usize).collect()),
+        num_classes: d.num_classes,
+        trans: Nums::new(trans),
+        accept: Nums::new(std::iter::once(0).chain(d.accept.iter().map(|a| a.unwrap_or(0))).collect()),
+        starts: starts.iter().map(|s| s + 1).collect(),
+    }
+}
+
+impl LexLayout {
+    pub fn widen(&mut self) {
+        for x in [&mut self.class, &mut self.trans, &mut self.accept] {
+            x.bits = 32;
+        }
+    }
+}
+
+/// The names the runtimes use for the number types of the tables, and their widths in bits
+pub fn number_types(p: &ParseLayout, l: Option<&LexLayout>) -> Vec<(&'static str, u32)> {
+    let s = &p.configs[0];
+    // The runtimes contain the lexer even if the spec has none
+    let lex = |f: fn(&LexLayout) -> &Nums| l.map_or(8, |l| f(l).bits);
+    vec![
+        ("TyActCell", 2 * p.act.bits),
+        ("TyGotoCell", 2 * p.goto.bits),
+        ("TyActBase", s.act_base.bits),
+        ("TyActDefault", s.act_default.bits),
+        ("TyGotoBase", s.goto_base.bits),
+        ("TyStateKernel", s.kernel.bits),
+        ("TyStateError", s.error.bits),
+        ("TyKernelOff", p.kernel_off.bits),
+        ("TyKernelItem", p.kernel_items.bits),
+        ("TyLexClass", lex(|l| &l.class)),
+        ("TyLexTrans", lex(|l| &l.trans)),
+        ("TyLexAccept", lex(|l| &l.accept)),
+    ]
+}
+
+/// The tables as C and C++ source, which are the same but for string literals.
+pub struct CTables {
+    pub parse: ParseLayout,
+    pub lex: Option<LexLayout>,
+}
+
+/// A C array: (element type, name, elements)
+pub type CArray = (String, String, Vec<String>);
+
+impl CTables {
+    pub fn new(c: &Checked, g: &Grammar, v: &Variants) -> CTables {
+        CTables { parse: parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| lex_layout(c)) }
+    }
+
+    /// The number types of the tables, which the runtime uses
+    pub fn types(&self) -> Vec<String> {
+        let mut out: Vec<String> = number_types(&self.parse, self.lex.as_ref()).iter().map(|(name, bits)| format!("typedef uint{}_t {};", bits, name)).collect();
+        out.push(format!("enum {{ TY_ACT_BITS = {}, TY_GOTO_BITS = {} }};", self.parse.act.bits, self.parse.goto.bits));
+        out
+    }
+
+    /// The arrays all configurations share
+    pub fn shared_arrays(&self, str_lit: &dyn Fn(&str) -> String) -> Vec<CArray> {
+        let p = &self.parse;
+        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}, {}, {}}}", str_lit(&e.desc), str_lit(&e.ctx), str_lit(&e.message), e.single, e.bracket));
+        vec![
+            ("TyActCell".into(), "ty_act_cells".into(), p.act.literals()),
+            ("TyGotoCell".into(), "ty_goto_cells".into(), p.goto.literals()),
+            ("TyKernelOff".into(), "ty_kernel_off".into(), p.kernel_off.literals()),
+            ("TyKernelItem".into(), "ty_kernel_items".into(), p.kernel_items.literals()),
+            ("TyErrInfo".into(), "ty_errors".into(), errors.collect()),
+        ]
+    }
+
+    /// The arrays of configuration `i`, in the order of the fields of `TyParseTables`
+    pub fn state_arrays(&self, i: usize, suffix: &str) -> Vec<CArray> {
+        let s = &self.parse.configs[i];
+        [
+            ("TyActBase", "ty_act_base", &s.act_base),
+            ("TyActDefault", "ty_act_default", &s.act_default),
+            ("TyGotoBase", "ty_goto_base", &s.goto_base),
+            ("TyStateKernel", "ty_state_kernel", &s.kernel),
+            ("TyStateError", "ty_state_error", &s.error),
+        ]
+        .into_iter()
+        .map(|(ty, name, t)| (ty.to_string(), format!("{}{}", name, suffix), t.literals()))
+        .collect()
+    }
+
+    /// The arrays of the lexer, in the order of the fields of `TyLexTables`
+    pub fn lex_arrays(&self) -> Vec<CArray> {
+        let Some(l) = &self.lex else { return vec![] };
+        [("TyLexClass", "ty_byte_class", &l.class), ("TyLexTrans", "ty_trans", &l.trans), ("TyLexAccept", "ty_accept", &l.accept)]
+            .into_iter()
+            .map(|(ty, name, t)| (ty.to_string(), name.to_string(), t.literals()))
+            .collect()
+    }
+}

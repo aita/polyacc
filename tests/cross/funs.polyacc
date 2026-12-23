@@ -31,10 +31,11 @@ diagnostic(FN01) Unlucky(int)
 diagnostic Lucky { leaf: int }
 diagnostic(FN02) Zero
 
-token NUM(int) = /[0-9]+/
+token NUM(int)     = /[0-9]+/
 #[missing = fill("w")]
 token WORD(string) = /[a-z]+/
-token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name" "tag" "swap" "ar" "chs" "op"
+token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name"
+      "tag" "swap" "ar" "chs" "op"
 skip /\s+/
 
 start prog
@@ -150,12 +151,47 @@ fn arith(a: int, b: int) -> List<int> =
   let n = -b in
   let big = 1 << 62 in
   let min = -9223372036854775807 - 1 in
-  [a + b, a - b, a * n, a / n, a % n, n / 3, n % 3, a & n, a | b, a ^ n, a << b, n >> 1, a >> b, ~a, -a,
-   if a < b then 1 else 0, if a <= b then 1 else 0, if n < a then 1 else 0, if a > b then 1 else 0,
-   if a >= b then 1 else 0, if a >= a - b then 1 else 0,
-   big + big, big * 4, -min, min - 1, min % -1, min >> 63, -1 >> 63, min / 2,
-   1 + 2 * 3, 7 - 2 - 1, 100 / 10 / 5, 1 << 2 + 1, 6 & 3 ^ 5 | 8, 6 & (3 ^ 5 | 8), -2 * -3, ~0 + 1,
-   - -5, a - -b]
+  [
+    a + b,
+    a - b,
+    a * n,
+    a / n,
+    a % n,
+    n / 3,
+    n % 3,
+    a & n,
+    a | b,
+    a ^ n,
+    a << b,
+    n >> 1,
+    a >> b,
+    ~a,
+    -a,
+    if a < b then 1 else 0,
+    if a <= b then 1 else 0,
+    if n < a then 1 else 0,
+    if a > b then 1 else 0,
+    if a >= b then 1 else 0,
+    if a >= a - b then 1 else 0,
+    big + big,
+    big * 4,
+    -min,
+    min - 1,
+    min % -1,
+    min >> 63,
+    -1 >> 63,
+    min / 2,
+    1 + 2 * 3,
+    7 - 2 - 1,
+    100 / 10 / 5,
+    1 << 2 + 1,
+    6 & 3 ^ 5 | 8,
+    6 & (3 ^ 5 | 8),
+    -2 * -3,
+    ~0 + 1,
+    --5,
+    a - -b
+  ]
 
 fn op(w: string, a: int, b: int) -> int =
   match w with
@@ -164,7 +200,7 @@ fn op(w: string, a: int, b: int) -> int =
   | "shl" -> a << b
   | "shr" -> a >> -b
   | "divmin" -> (-9223372036854775807 - 1) / -b
-  | _ -> (match a with | 0 -> a | 1 | 2 -> (a | b) | _ -> a ^ b)
+  | _ -> (match a with 0 -> a | 1 | 2 -> (a | b) | _ -> a ^ b)
 
 fn codes(cs: List<string>) -> List<string> =
   match cs with
@@ -175,34 +211,44 @@ fn codes(cs: List<string>) -> List<string> =
 rule prog = | ss=separated_list(";", stmt) { ss }
 
 rule stmt =
-  | "tree" t=tree                 { Text(join(show_ints(leaves(trace(t))), ",")) }
-  | "mirror" t=tree               { Tr(mirror(t)) }
-  | "evens" "(" xs=separated_list(",", NUM) ")"
-                                  { Ints(evens(xs)) }
-  | "rev" ws=list(WORD)           { Text(join(rev_onto([], ws), " ")) }
+  | "tree" t=tree                               { Text(join(show_ints(leaves(trace(t))), ",")) }
+  | "mirror" t=tree                             { Tr(mirror(t)) }
+  | "evens" "(" xs=separated_list(",", NUM) ")" { Ints(evens(xs)) }
+  | "rev" ws=list(WORD)                         { Text(join(rev_onto([], ws), " ")) }
   | "pt" a=NUM b=NUM w=WORD ms=list(modifier)
-                                  { Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] })) }
-  | "num" w=WORD                  { Num_(num_of(w)) }
-  | "check" w=WORD                { Text(check(w)) }
-  | "ar" a=NUM b=NUM                { Ints(arith(a, b)) }
-  | "op" w=WORD a=NUM b=NUM         { Num_(op(w, a, b)) }
-  | "chs" w=WORD                    { Text(join(codes(chars(w)), " ") ++ " " ++ int_to_string(char_code("")) ++ char_of(-1) ++ char_of(960)) }
-  | "cls" "(" xs=separated_list(",", item) ")"
-                                  { Text(classify(xs)) }
+      { Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] })) }
+  | "num" w=WORD                                { Num_(num_of(w)) }
+  | "num" "(" c=constant ")"                    { Num_(c) }
+  | "check" w=WORD                              { Text(check(w)) }
+  | "ar" a=NUM b=NUM                            { Ints(arith(a, b)) }
+  | "op" w=WORD a=NUM b=NUM                     { Num_(op(w, a, b)) }
+  | "chs" w=WORD                                { Text(
+                                                    join(codes(chars(w)), " ")
+                                                      ++ " "
+                                                      ++ int_to_string(char_code(""))
+                                                      ++ char_of(-1)
+                                                      ++ char_of(960)
+                                                  ) }
+  | "cls" "(" xs=separated_list(",", item) ")"  { Text(classify(xs)) }
 
 rule tree =
-  | n=NUM                         { Leaf(n) }
-  | "<" l=tree r=tree ">"         { Node(l, r) }
+  | n=NUM                 { Leaf(n) }
+  | "<" l=tree r=tree ">" { Node(l, r) }
+
+// Actions that are nothing but an integer constant
+rule constant =
+  | "x"    { 1 }
+  | "name" { let k = 2 in 3 }
 
 rule modifier =
-  | "x" n=NUM                     { SetX(n) }
-  | "name" w=WORD                 { SetName(w) }
-  | "tag" w=WORD                  { Tag(w) }
-  | "swap"                        { Swap }
+  | "x" n=NUM     { SetX(n) }
+  | "name" w=WORD { SetName(w) }
+  | "tag" w=WORD  { Tag(w) }
+  | "swap"        { Swap }
 
 rule item =
-  | n=NUM                         { Num(n) }
-  | w=WORD                        { match w with
-                                    | "zero" -> Num(0)
-                                    | s if s == "one" || s == "uno" -> Num(1)
-                                    | _ -> Word(w) }
+  | n=NUM  { Num(n) }
+  | w=WORD { match w with
+             | "zero" -> Num(0)
+             | s if s == "one" || s == "uno" -> Num(1)
+             | _ -> Word(w) }
