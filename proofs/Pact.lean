@@ -7,3 +7,5 @@ import Pact.ExhaustComplete
 import Pact.Infer
 import Pact.PrimSound
 import Pact.Sound
+import Pact.Recursion
+import Pact.Total
