@@ -141,7 +141,7 @@ pub fn spec(seed: u64) -> String {
 
 impl Gen {
     fn spec(&mut self) -> String {
-        let mut out = HEAD.to_string();
+        let mut out = HEAD.to_string() + &self.swap();
         for k in 0..2 + self.r.below(4) {
             out.push_str(&self.fun(k));
         }
@@ -258,7 +258,7 @@ impl Gen {
     }
 
     fn handler(&mut self) -> String {
-        self.state = self.ty(1);
+        self.state = if self.r.one_in(2) { T::Int } else { self.ty(1) };
         let st = self.state.clone();
         self.env.clear();
         self.calls = 1;
@@ -268,7 +268,8 @@ impl Gen {
             self.env = vec![("st".into(), st.clone()), ("x".into(), param)];
             self.calls = 2;
             // Also clauses that only read the state
-            let body = match self.r.below(4) {
+            let body = match self.r.below(5) {
+                4 if ret == st => format!("(st, {})", self.expr(&st, 2)),
                 0 => format!("({}, st)", self.expr(&ret, 2)),
                 1 => format!("({}, {})", self.expr(&ret, 2), self.expr(&st, 2)),
                 _ => self.expr(&T::Tup(vec![ret, st.clone()]), 3),
@@ -286,7 +287,8 @@ impl Gen {
             return self.leaf(t);
         }
         let d = depth - 1;
-        match self.r.below(20) {
+        match self.r.below(21) {
+            20 => self.shuffle(t, d),
             0..=2 => self.let_(t, d),
             3 | 4 => format!("(if {} then {} else {})", self.expr(&T::Bool, d), self.expr(t, d), self.expr(t, d)),
             5..=8 => self.match_(t, d),
@@ -326,6 +328,59 @@ impl Gen {
             T::Tup(ts) => format!("({})", ts.iter().map(|t| self.leaf(t)).collect::<Vec<_>>().join(", ")),
             T::Map(..) => "map_empty()".into(),
         }
+    }
+
+    /// Values that take effects to compute, in variables that are used in another order than they are
+    /// computed in, or in one branch only, or after more effects
+    fn shuffle(&mut self, t: &T, d: usize) -> String {
+        let operations = self.place == Place::Action;
+        let mut out = String::from("(");
+        let mut vars = vec![];
+        for k in 0..2 + self.r.below(2) {
+            let arg = if k > 0 && self.r.one_in(4) { format!("u{}", k - 1) } else { self.expr(&T::Int, 0) };
+            let value = match self.r.below(if operations { 7 } else { 5 }) {
+                0..=2 => format!("note_int({})", arg),
+                3 => format!("{} * 3", arg),
+                4 => format!("swap([1, 2], {}, {})", arg, k),
+                5 => format!("ask({})", arg),
+                _ => "(if look(Z) then 5 else 6)".into(),
+            };
+            out.push_str(&format!("let u{}: int = {} in ", k, value));
+            vars.push(format!("u{}", k));
+        }
+        for k in (1..vars.len()).rev() {
+            vars.swap(k, self.r.below(k + 1));
+        }
+        match self.r.below(5) {
+            0 => out.push_str("note(8); "),
+            1 if operations => out.push_str("tell(\"s\"); "),
+            _ => {}
+        }
+        let (a, b, last) = (&vars[0], &vars[1], vars.last().unwrap());
+        let n = match self.r.below(10) {
+            8 => format!("(let w: int = note_int(3) * 2 in {} + w * w)", a),
+            9 => format!("(match (note_int(5), {}) with (x, y) -> {} + x * y + x)", b, a),
+            0 => format!("{} - {}", a, b),
+            1 => format!("(if note_bool({} > 1) then {} else 4)", a, b),
+            2 => format!("(if {} > 1 then {} else note_int(4))", a, b),
+            3 => format!("(match ({}, {}) with | (1, x) -> x | (x, 2) -> x | (x, _) if x > 3 -> {} | _ -> 9)", a, b, last),
+            4 => format!("(match note_int({}) with | 1 -> {} | _ -> 9)", a, b),
+            5 => format!("swap([{}], {}, 1)", a, b),
+            6 => format!("(if {} > 1 && note_bool({} > 2) then 1 else 2)", a, b),
+            _ => format!("note_int({}) + {}", a, b),
+        };
+        if *t == T::Int {
+            return out + &n + ")";
+        }
+        format!("{}let v: int = {} in {})", out, n, self.expr(t, d))
+    }
+
+    /// A function whose parameters change their places in each round
+    fn swap(&mut self) -> String {
+        let args = ["x", "y", "z", "note_int(x)", "note_int(y + z)", "note_int(z)", "note_int(x * 2)", "x + y", "z - x"];
+        let mut arg = || *self.r.pick(&args);
+        let (a, b, c, d) = (arg(), arg(), arg(), arg());
+        format!("\nfn swap(p: List<int>, x: int, y: int) -> int =\n  match p with\n  | [] -> x * 3 + y\n  | [z, ..part] if z > 1 -> swap(part, {}, {})\n  | [z, ..part] -> swap(part, {}, {})\n", a, b, c, d)
     }
 
     /// The variables that are not shadowed

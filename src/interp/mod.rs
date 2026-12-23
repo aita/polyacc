@@ -215,6 +215,12 @@ struct Model {
     /// Evaluate the checked actions instead
     #[cfg(test)]
     oracle: Cell<bool>,
+    /// Run the code as this policy of `crate::emit::nest` prints it
+    #[cfg(test)]
+    nested: Cell<Option<&'static crate::emit::NestPolicy>>,
+    /// An int has 63 bits, as in OCaml
+    #[cfg(test)]
+    int63: Cell<bool>,
     externs: RefCell<HashMap<String, ExternFn>>,
     /// Field names of `SyntaxError`, in declaration order
     error_fields: Vec<String>,
@@ -667,6 +673,10 @@ impl Interp {
             code,
             #[cfg(test)]
             oracle: Cell::new(false),
+            #[cfg(test)]
+            nested: Cell::new(None),
+            #[cfg(test)]
+            int63: Cell::new(false),
             externs: RefCell::new(HashMap::new()),
             error_fields,
             log: RefCell::new(None),

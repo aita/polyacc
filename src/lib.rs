@@ -11,6 +11,7 @@ pub mod cli;
 pub mod conformance;
 pub mod diag;
 pub mod elab;
+pub mod emit;
 pub mod files;
 pub mod fmt;
 pub mod generate;

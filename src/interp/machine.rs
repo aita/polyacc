@@ -10,6 +10,10 @@ use crate::elab::types::TypeId;
 use crate::ir::code::*;
 use std::rc::Rc;
 
+#[cfg(test)]
+#[path = "nested.rs"]
+pub mod nested;
+
 /// Variables from this number on are constants
 const CONST: u32 = 1 << 31;
 
@@ -308,6 +312,10 @@ impl Model {
     /// The value of a function on these arguments, at a location, with the locations of the
     /// right-hand side for an action
     pub(super) fn run<'p>(&'p self, proc: &'p Proc, args: impl IntoIterator<Item = Val>, here: Loc, rhs: Rhs) -> Res<Val> {
+        #[cfg(test)]
+        if let (Some(policy), Some(k)) = (self.nested.get(), self.procs.iter().position(|p| std::ptr::eq(p, proc))) {
+            return nested::run(self, k, policy, args.into_iter().collect(), here, rhs);
+        }
         let mut regs: Vec<Val> = Vec::with_capacity(proc.registers);
         regs.extend(args);
         regs.resize(proc.registers, Val::Unit);
@@ -421,6 +429,8 @@ impl Model {
         let get = |a: &Atom| val(a, f, rhs, regs);
         let loc = |a: &Atom| loc_of(a, f, rhs, regs);
         let many = |xs: &[Atom]| -> Rc<[Val]> { xs.iter().map(get).collect() };
+        #[cfg(test)]
+        self.fits(op, f, rhs, regs)?;
         Ok(match op {
             Op::Prim(p, xs) => self.prim(*p, xs, f, rhs, regs),
             Op::Arith(a, xs, at) => {
@@ -484,6 +494,27 @@ impl Model {
             }
             Op::Call { .. } => unreachable!("`run` does the calls"),
         })
+    }
+
+    /// For tests with 63-bit integers: the error of an operation whose result does not fit
+    #[cfg(test)]
+    fn fits(&self, op: &Op, f: &Frame, rhs: Rhs, regs: &[Val]) -> Res<()> {
+        let (n, at) = match op {
+            Op::Arith(a, xs, at) => {
+                let x = |i: usize| int(f.get(&xs[i], regs)) as i128;
+                let n = match a {
+                    Arith::Add => x(0) + x(1),
+                    Arith::Sub => x(0) - x(1),
+                    Arith::Mul => x(0) * x(1),
+                    Arith::Neg => -x(0),
+                };
+                (n, at)
+            }
+            Op::Wide(n, at) => (*n as i128, at),
+            _ => return Ok(()),
+        };
+        let fits = i64::try_from(n).is_ok_and(fits63) || !self.int63.get();
+        if fits { Ok(()) } else { Err(rt::error("integer overflow", loc_of(at, f, rhs, regs))) }
     }
 
     fn prim(&self, p: Prim, xs: &[Atom], f: &Frame, rhs: Rhs, regs: &[Val]) -> Val {
