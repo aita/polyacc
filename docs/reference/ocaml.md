@@ -1,0 +1,178 @@
+# OCaml
+
+`polyacc build notes.polyacc --target ocaml` writes one module, `notes.ml`. It needs OCaml 4.14 or
+later and only the standard library.
+
+What the functions do, what an error consists of and what checkpoints are is on the page [The
+generated parsers](api.md). This page is about how it looks in OCaml. The
+[tutorial](../tutorial/ocaml.md) has more programs.
+
+## An example
+
+With the spec [`notes.polyacc`](notes.polyacc):
+
+<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+
+```ocaml file=main.ml
+open Notes
+
+let unquote text =
+  match String.sub text 1 (String.length text - 2) with
+  | "" -> raise (Action_error "empty text")
+  | inner -> inner
+
+let externs = { unquote }
+
+let input =
+  {|note "milk" ! due 12/24 "whole" link "https://example.org" as "shop";
+note "rest" line;|}
+
+let print_part (p : part) =
+  match p.kind with
+  | Text s -> Printf.printf "  text: %s\n" s
+  | Link { url; label } -> Printf.printf "  link: %s %s\n" url (Option.value label ~default:"")
+  | Line -> print_endline "  line"
+
+let print_note (n : note) =
+  Printf.printf "%s %s%s\n" (string_of_pos n.loc.start) n.title (if n.priority = High then " (high)" else "");
+  Option.iter (fun (month, day) -> Printf.printf "  due %d/%d\n" month day) n.due;
+  List.iter print_part n.body
+
+let () =
+  List.iter print_note (parse_notes ~externs input);
+  match parse_notes ~externs {|note "";|} with
+  | _ -> ()
+  | exception Parse_error e -> print_endline (string_of_syntax_error e)
+```
+
+```console
+$ polyacc build notes.polyacc --target ocaml
+wrote ./notes.ml (28 states, 20 productions)
+$ ocamlopt notes.ml main.ml -o main
+$ ./main
+1:1 milk (high)
+  due 12/24
+  text: whole
+  link: https://example.org shop
+2:1 rest
+  line
+1:6: empty text
+```
+
+## Functions
+
+For a start rule `notes`. `~externs` is there only if the spec has [externs](#externs), `?features`
+and `?levels` only if it has [features or diagnostics](api.md#features-and-levels).
+
+| Function | Result |
+|---|---|
+| `parse_notes ?features ?levels ~externs text` | The value. Raises `Parse_error e` |
+| `try_parse_notes ?features ?levels ~externs text` | A `parse_result` |
+| `parse_notes_tokens ... tokens`, `try_parse_notes_tokens ... tokens` | The same from a `token list` |
+| `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
+| `start_notes ?features ~externs ()` | A `checkpoint` |
+| `tokenize ?features ~externs text` | A `token list` |
+| `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polyacc-run), for each start rule and each type |
+
+- An error is a record with the fields `loc`, `message`, `expected` and `found`.
+  `string_of_syntax_error e` gives `1:5: message`.
+- `parse_result` has the fields `value` (an `option`), `errors`, `accepted` and `diagnostics`.
+  `ok r` says whether there are no errors.
+- `report` has the fields `level` (`Level.Warning` or `Level.Error`), `diagnostic` (an `option`),
+  `message` and `loc`.
+- `features` is a record with a `bool` or a polymorphic variant for each feature:
+  `` { default_features with std = `C17 } ``. `levels` has a `Level.t option` for each diagnostic:
+  `{ default_levels with unknown_name = Some Level.None }`.
+  `levels_set "unknown-name" Level.None levels` takes a name or code, and gives an `option`.
+  `diagnostics` lists the diagnostics, and `diagnostic_info d` gives the code and name of one.
+- `token` has the fields `kind`, `value`, `loc` and `text`. `make_token kind value loc text` makes
+  one. The kinds are `tok_eof`, `tok_string` and so on.
+
+## Types
+
+| Pact | OCaml |
+|---|---|
+| `int` | `int`, or `int64` ([see below](#integers)) |
+| `float`, `bool`, `string` | `float`, `bool`, `string` (UTF-8) |
+| `List<T>`, `Option<T>` | `t list`, `t option` |
+| `(A, B)`, `()` | `a * b`, `unit` |
+| `Map<K, V>` | `(k, v) Pmap.t`, with `Pmap.find_opt k m`, `Pmap.add k v m`, `Pmap.remove k m` and `Pmap.bindings m` |
+| an enumeration | a variant: `High` |
+| a variant type | a record `part` with the fields `kind`, a variant `part_kind`, and `loc` |
+| a record | a record |
+| `loc` | `{ start; end_ }`, of two `{ offset; line; col }` |
+
+- Names of types are in small letters. Constructors keep theirs, and named fields become inline
+  records: `Link { url; label }`.
+- To make a value yourself: `{ kind = Text "a"; loc = no_loc }`.
+- OCaml's `=` compares the locations too.
+- A name that is a keyword or taken gets a `_` at the end.
+
+## Externs
+
+`externs` is a record with a function for each `extern`. A function raises `Action_error message` to
+report an error of the input.
+
+## Checkpoints
+
+`checkpoint` is a variant: `InputNeeded env`, `Shifting (before, after)`,
+`AboutToReduce (env, production)`, `HandlingError h`, `Accepted (value, errors)` and
+`Rejected (error, errors)`. `offer cp token` and `resume cp` give the next one. The functions for
+`env` are `env_state`, `env_lookahead`, `env_errors`, `env_expected_tokens`, `env_acceptable`,
+`env_stack`, `env_top`, `env_pop`, `env_items` and `env_production`.
+
+```ocaml file=complete.ml
+open Notes
+
+let externs = { unquote = (fun text -> String.sub text 1 (String.length text - 2)) }
+
+let rec settle = function (Shifting _ | AboutToReduce _) as cp -> settle (resume cp) | cp -> cp
+
+let expected text =
+  let step cp (t : token) =
+    match cp with InputNeeded _ when t.kind <> tok_eof -> settle (offer cp t) | _ -> cp
+  in
+  match List.fold_left step (start_notes ~externs ()) (tokenize ~externs text) with
+  | InputNeeded env -> env_expected_tokens env
+  | _ -> []
+
+let () =
+  print_endline (String.concat " " (expected {|note "milk" due 12|}));
+  print_endline (String.concat " " (expected {|note "milk" link "url"|}))
+```
+
+```console
+$ ocamlopt notes.ml complete.ml -o complete
+$ ./complete
+"/"
+STRING "link" "as" "line" ";"
+```
+
+## Integers
+
+OCaml's `int` has 63 bits, one less than Pact's. The parser never gives a wrong number for that
+reason: where a result does not fit, there is an error (`integer overflow`, or
+`parse_int: integer out of range`). If you need all 64 bits, `--opt int=int64` makes `int64` of
+Pact's `int`:
+
+```pact file=numbers.polyacc
+grammar Numbers
+
+token NUM(int) = /[0-9]+/
+
+start number
+
+rule number = | n=NUM { n }
+```
+
+```ocaml file=big.ml
+let () = Printf.printf "%Ld\n" (Numbers.parse_number "9223372036854775807")
+```
+
+```console
+$ polyacc build numbers.polyacc --target ocaml --opt int=int64
+wrote ./numbers.ml (4 states, 2 productions)
+$ ocamlopt numbers.ml big.ml -o big
+$ ./big
+9223372036854775807
+```

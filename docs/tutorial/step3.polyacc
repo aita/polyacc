@@ -1,0 +1,31 @@
+grammar Calc
+
+type Op = Add | Sub | Mul | Div
+
+type Expr =
+  | Num(int)
+  | Neg(Expr)
+  | Bin { op: Op, lhs: Expr, rhs: Expr }
+
+token NUM(int) = /[0-9]+/
+token "+" "-" "*" "/" "(" ")"
+skip /[ \t\r\n]+/
+
+start program
+
+rule program = | e=sum { e }
+
+rule sum =
+  | a=sum "+" b=product { Bin { op: Add, lhs: a, rhs: b } }
+  | a=sum "-" b=product { Bin { op: Sub, lhs: a, rhs: b } }
+  | e=product           { e }
+
+rule product =
+  | a=product "*" b=operand { Bin { op: Mul, lhs: a, rhs: b } }
+  | a=product "/" b=operand { Bin { op: Div, lhs: a, rhs: b } }
+  | e=operand               { e }
+
+rule operand =
+  | n=NUM         { Num(n) }
+  | "-" e=operand { Neg(e) }
+  | "(" e=sum ")" { e }

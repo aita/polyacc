@@ -1,0 +1,24 @@
+grammar Calc
+
+token NUM(int) = /[0-9]+/
+token "+" "-" "*" "/" "(" ")"
+skip /[ \t\r\n]+/
+
+start program
+
+rule program = | e=sum { e }
+
+rule sum =
+  | a=sum "+" b=product { a + b }
+  | a=sum "-" b=product { a - b }
+  | e=product           { e }
+
+rule product =
+  | a=product "*" b=operand { a * b }
+  | a=product "/" b=operand { a / b }
+  | e=operand               { e }
+
+rule operand =
+  | n=NUM         { n }
+  | "-" e=operand { -e }
+  | "(" e=sum ")" { e }
