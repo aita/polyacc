@@ -137,10 +137,12 @@ fn sev_str(s: Severity) -> &'static str {
 /// One-line format: `file:line:col: error: message`. Used for test expectations.
 pub fn render_short(file: &SourceFile, d: &Diagnostic) -> String {
     let (l, c) = file.line_col(d.span.lo);
-    let mut s = format!("{}:{}:{}: {}: {}", file.name, l, c, sev_str(d.severity), d.message);
+    let name = &file.at(d.span.lo).name;
+    let mut s = format!("{}:{}:{}: {}: {}", name, l, c, sev_str(d.severity), d.message);
     for (sp, m) in &d.labels {
         let (l, c) = file.line_col(sp.lo);
-        let _ = write!(s, "\n  {}:{}: {}", l, c, m);
+        let other = &file.at(sp.lo).name;
+        let _ = if other == name { write!(s, "\n  {}:{}: {}", l, c, m) } else { write!(s, "\n  {}:{}:{}: {}", other, l, c, m) };
     }
     for n in &d.notes {
         let _ = write!(s, "\n  note: {}", n);
@@ -163,6 +165,7 @@ pub fn render(file: &SourceFile, d: &Diagnostic) -> String {
 }
 
 fn snippet(out: &mut String, file: &SourceFile, span: Span, label: Option<&String>) {
+    let file = file.at(span.lo);
     let (line, col) = file.line_col(span.lo);
     let (eline, ecol) = file.line_col(span.hi);
     let _ = writeln!(out, "  --> {}:{}:{}", file.name, line, col);

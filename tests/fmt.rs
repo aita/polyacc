@@ -1,6 +1,7 @@
 //! `polyacc fmt`: on every spec of the repository, formatting keeps the comments and the meaning,
 //! and is idempotent.
 
+use polyacc::lexer::Tok;
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -52,7 +53,7 @@ fn strip_spans(s: &str) -> String {
 fn ast(src: &str) -> Option<String> {
     let mut diags = polyacc::diag::Diagnostics::new();
     let toks = polyacc::lexer::lex(src, &mut diags);
-    let spec = polyacc::parser::parse(toks, &mut diags)?;
+    let spec = polyacc::parser::parse_part(toks, &mut diags)?;
     if diags.has_errors() {
         return None;
     }
@@ -60,13 +61,14 @@ fn ast(src: &str) -> Option<String> {
 }
 
 /// The diagnostics' messages (without locations) and `polyacc dump` of the spec
-fn elaborated(src: &str, tag: &str) -> String {
-    let out = polyacc::check("spec.polyacc", src);
+fn elaborated(path: &Path, src: &str, tag: &str) -> String {
+    let out = polyacc::check(&path.display().to_string(), src);
     let mut s = String::new();
     for d in &out.diags.items {
         s.push_str(&format!("{:?}: {} {:?}\n", d.severity, d.message, d.notes));
     }
-    if out.checked.is_some() {
+    // The copy could not find what the spec imports
+    if out.checked.is_some() && !src.contains("\nimport \"") {
         let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-{}-{}.polyacc", std::process::id(), tag));
         std::fs::write(&path, src).unwrap();
         let dump = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc")).arg("dump").arg(&path).output().unwrap();
@@ -173,14 +175,14 @@ fn formatting_keeps_comments_and_meaning_and_is_idempotent() {
             continue;
         };
         checked += 1;
-        let (src_ast, src_elab) = (ast(&src).unwrap(), elaborated(&src, "a"));
+        let (src_ast, src_elab) = (ast(&src).unwrap(), elaborated(&p, &src, "a"));
         // At every width: the same comments and meaning, idempotent, clean lines
         for w in [polyacc::fmt::DEFAULT_WIDTH, 60, 40] {
             let out = if w == polyacc::fmt::DEFAULT_WIDTH { once.clone() } else { polyacc::fmt::format(&src, w).unwrap() };
             let name = format!("{} (width {})", name, w);
             assert_eq!(comments(&src), comments(&out), "{}: the comments changed", name);
             same(&src_ast, &ast(&out).unwrap(), format!("{}: the AST changed", name));
-            same(&src_elab, &elaborated(&out, "b"), format!("{}: the elaborated spec changed", name));
+            same(&src_elab, &elaborated(&p, &out, "b"), format!("{}: the elaborated spec changed", name));
             same(&out, &polyacc::fmt::format(&out, w).unwrap(), format!("{}: formatting twice changes the output", name));
             for (i, l) in out.lines().enumerate() {
                 assert!(!l.ends_with(' ') && !l.ends_with('\t'), "{}:{}: trailing whitespace", name, i + 1);
@@ -227,6 +229,12 @@ fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) ->
     for t in &toks {
         let hi = t.span.lo as usize;
         let gap = &src[lo..hi];
+        // A suffix stays with its symbol
+        if gap.is_empty() && matches!(t.tok, Tok::Question | Tok::Star | Tok::Plus) {
+            out.push_str(&src[hi..t.span.hi as usize]);
+            lo = t.span.hi as usize;
+            continue;
+        }
         let has_comment = gap.contains("//") || gap.contains("/*");
         if !has_comment && !gap.is_empty() && rng.chance(space) {
             out.push_str(if flat { " " } else { ["\n", " ", "\n\n", "   ", "\n    ", " \n  "][rng.below(6)] });
@@ -255,7 +263,8 @@ fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) ->
 
 /// The diagnostics' messages of the checked spec, without locations
 fn messages(src: &str) -> Vec<String> {
-    let out = polyacc::check("spec.polyacc", src);
+    // Where the imports of tests/cross are found
+    let out = polyacc::check(&root().join("tests/cross/spec.polyacc").display().to_string(), src);
     let mut v: Vec<String> = out.diags.items.iter().map(|d| format!("{:?}: {} {:?}", d.severity, d.message, d.notes)).collect();
     v.sort();
     v

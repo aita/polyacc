@@ -74,7 +74,7 @@ pub struct Printer<'a> {
     rule_cols: HashMap<usize, usize>,
     /// Break every `match` (see [`Printer::alt`])
     break_matches: bool,
-    /// Lay out on one line, leaving the comments where they are (see [`Printer::guard`])
+    /// Lay out on one line, leaving the comments where they are (see [`Printer::flat`])
     flat: bool,
 }
 
@@ -427,7 +427,7 @@ impl<'a> Printer<'a> {
         Some(match d {
             Decl::Data(t) => self.tok_idx(t.span.lo as usize),
             Decl::Tokens(ts) => self.tok_idx(ts[0].span.lo as usize) - 1,
-            Decl::Skip(r, _) => self.tok_idx(r.span.lo as usize) - 1,
+            Decl::Skip(r, _) | Decl::Import(r) => self.tok_idx(r.span.lo as usize) - 1,
             Decl::Start(ns) => self.tok_idx(ns[0].span.lo as usize) - 1,
             Decl::Extern(x) => self.tok_idx(x.span.lo as usize),
             Decl::Fun(f) => self.tok_idx(f.span.lo as usize),
@@ -453,7 +453,7 @@ impl<'a> Printer<'a> {
         (match d {
             Decl::Data(t) => t.span.hi,
             Decl::Tokens(ts) => ts.last().unwrap().span.hi,
-            Decl::Skip(r, _) => r.span.hi,
+            Decl::Skip(r, _) | Decl::Import(r) => r.span.hi,
             Decl::Start(ns) => ns.last().unwrap().span.hi,
             Decl::Extern(x) => x.span.hi,
             Decl::Fun(f) => f.span.hi,
@@ -497,13 +497,11 @@ impl<'a> Printer<'a> {
         out
     }
 
-    fn spec(&mut self, spec: &'a Spec) -> Doc {
-        let mut out = Vec::new();
-        let mut first = true;
+    fn grammar_line(&mut self, spec: &'a Spec, first: &mut bool, out: &mut Vec<Doc>) {
         let gram_kw = self.tok_idx(spec.name.span.lo as usize) - 1;
         let attrs = self.attrs_before(gram_kw);
         let start = attrs.first().map_or(self.toks[gram_kw].span.lo as usize, |&g| self.groups[g].lo);
-        out.extend(self.leading(start, &mut first));
+        out.extend(self.leading(start, first));
         let block = self.new_block();
         for g in attrs {
             out.extend(self.attr_line(g, block));
@@ -513,6 +511,15 @@ impl<'a> Printer<'a> {
         out.push(self.trailing(spec.name.span.hi as usize, block));
         out.push(Doc::HardLine);
         out.extend(self.leading_inner(spec.name.span.hi as usize));
+    }
+
+    fn spec(&mut self, spec: &'a Spec) -> Doc {
+        let mut out = Vec::new();
+        let mut first = true;
+        // A part of a spec has no such line
+        if !spec.name.node.is_empty() {
+            self.grammar_line(spec, &mut first, &mut out);
+        }
 
         let tops = self.tops(spec);
         // Runs of `token` and `skip` declarations without blank lines between them align their `=`
@@ -580,7 +587,7 @@ impl<'a> Printer<'a> {
             TopKind::Decl(d) => *d,
         };
         // Declarations that print no comments of their own: the comments inside go before them
-        if matches!(d, Decl::Tokens(_) | Decl::Skip(..) | Decl::Start(_) | Decl::Extern(_) | Decl::Feature(_)) {
+        if matches!(d, Decl::Import(_) | Decl::Tokens(_) | Decl::Skip(..) | Decl::Start(_) | Decl::Extern(_) | Decl::Feature(_)) {
             let lead = self.leading_inner(t.end);
             let d = self.top_item_doc(d, t, run_block, eq_col);
             return concat(vec![concat(lead), d]);
@@ -595,6 +602,10 @@ impl<'a> Printer<'a> {
         };
         match d {
             Decl::Data(td) => self.type_decl(td, run_block),
+            Decl::Import(p) => {
+                let d = text(format!("import {}", self.slice(p.span)));
+                line(self, d)
+            }
             Decl::Tokens(ts) => {
                 let d = self.tokens(ts, eq_col.unwrap_or(0));
                 line(self, d)
@@ -969,34 +980,73 @@ impl<'a> Printer<'a> {
 
     // ---------- Rules ----------
 
-    fn symbol(&self, s: &Symbol) -> String {
+    /// A symbol, as the words between which a line may break: a group's symbols and actions
+    fn symbol(&mut self, s: &'a Symbol) -> Vec<String> {
         match &s.kind {
-            SymbolKind::Terminal(n) | SymbolKind::Nonterminal(n) => n.clone(),
-            SymbolKind::Literal(_) => self.slice(s.span).to_string(),
+            SymbolKind::Terminal(n) | SymbolKind::Nonterminal(n) => vec![n.clone()],
+            SymbolKind::Literal(_) => vec![self.slice(s.span).to_string()],
             SymbolKind::Apply(n, args) => {
-                format!("{}({})", n.node, args.iter().map(|a| self.symbol(a)).collect::<Vec<_>>().join(", "))
+                // `x*`: the name's place is the suffix
+                let name = self.slice(n.span);
+                if let ("?" | "*" | "+", [x]) = (name, &args[..]) {
+                    let mut words = self.symbol(x);
+                    words.last_mut().unwrap().push_str(name);
+                    return words;
+                }
+                let args: Vec<String> = args.iter().map(|a| self.symbol(a).join(" ")).collect();
+                vec![format!("{}({})", n.node, args.join(", "))]
             }
-            SymbolKind::Error => "error".into(),
+            SymbolKind::Group(alts) => {
+                let mut words: Vec<String> = Vec::new();
+                for (i, a) in alts.iter().enumerate() {
+                    let n = words.len();
+                    for g in self.attrs_from(self.tok_idx(a.span.lo as usize)) {
+                        words.push(self.attr_text(g));
+                    }
+                    for it in &a.items {
+                        words.extend(self.item(it));
+                    }
+                    if !a.implied {
+                        let action = format!("{{ {} }}", self.flat(&a.action));
+                        // On the line of the last symbol, unless they are too long for that
+                        match words.last_mut() {
+                            Some(w) if !a.items.is_empty() && width(w) + width(&action) < self.width / 2 => *w = format!("{} {}", w, action),
+                            _ => words.push(action),
+                        }
+                    }
+                    words[n].insert_str(0, if i == 0 { "(" } else { "| " });
+                    // A short alternative does not break
+                    let whole = words[n..].join(" ");
+                    if width(&whole) < self.width / 2 {
+                        words.truncate(n);
+                        words.push(whole);
+                    }
+                }
+                words.last_mut().unwrap().push(')');
+                words
+            }
+            SymbolKind::Error => vec!["error".into()],
         }
     }
 
-    fn item(&mut self, it: &'a Item) -> String {
-        let sym = match &it.binder {
-            Some(b) => format!("{}={}", b.node, self.symbol(&it.sym)),
-            None => self.symbol(&it.sym),
-        };
-        match &it.guard {
-            Some(g) => format!("{} if {}", sym, self.guard(g)),
-            None => sym,
+    fn item(&mut self, it: &'a Item) -> Vec<String> {
+        let mut words = self.symbol(&it.sym);
+        if let Some(b) = &it.binder {
+            words[0].insert_str(0, &format!("{}=", b.node));
         }
+        if let Some(g) = &it.guard {
+            let g = self.flat(g);
+            words.last_mut().unwrap().push_str(&format!(" if {}", g));
+        }
+        words
     }
 
-    /// A terminal's guard, on one line; the comments in it go before the alternative, as others
-    /// in the right-hand side
-    fn guard(&mut self, g: &'a Expr) -> String {
-        self.flat = true;
-        let d = self.expr(g);
-        self.flat = false;
+    /// A terminal's guard or a group's action, on one line; the comments in it go before the
+    /// alternative, as others in the right-hand side
+    fn flat(&mut self, e: &'a Expr) -> String {
+        let outer = std::mem::replace(&mut self.flat, true);
+        let d = self.expr(e);
+        self.flat = outer;
         d.flat_text().expect("a flat layout has no line breaks")
     }
 
@@ -1353,7 +1403,7 @@ impl<'a> Printer<'a> {
         let blank = !was_first && self.blank_before(start);
         let gs = self.attrs_from(k);
         let attrs: Vec<String> = gs.iter().map(|&g| self.attr_text(g)).collect();
-        let items: Vec<String> = a.items.iter().map(|it| self.item(it)).collect();
+        let items: Vec<String> = a.items.iter().flat_map(|it| self.item(it)).collect();
         let after_attrs = gs.last().map(|&g| self.groups[g].t1 + 1);
         // The attributes go on a line of their own after `|` if they are written so, or if the
         // line would be too long; not when there are no symbols

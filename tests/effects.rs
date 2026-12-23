@@ -258,3 +258,9 @@ rule decl =
     assert!(errors[0].starts_with("1:15: ") && errors[0].ends_with("found ID"), "{:?}", errors);
     assert_eq!(states, ["[\"T\"]"]);
 }
+
+#[test]
+fn groups_run_in_order() {
+    let (code, out, _) = polyacc(&["test", "tests/run/group_effects.polyacc"]);
+    assert_eq!(code, 0, "{}", out);
+}

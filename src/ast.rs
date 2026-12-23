@@ -6,12 +6,29 @@ pub type Name = Spanned<String>;
 
 #[derive(Debug, Clone)]
 pub struct Spec {
+    /// Empty for a file without `grammar` (a part, see `parser::parse_part`)
     pub name: Name,
     pub decls: Vec<Decl>,
+    /// With imports, the offsets in the order of the declarations (else empty)
+    pub order: Vec<Span>,
+}
+
+impl Spec {
+    /// Where an offset comes in the spec as if the imported files were written in it
+    pub fn position(&self, at: u32) -> (usize, u32) {
+        (self.order.iter().position(|s| (s.lo..s.hi).contains(&at)).unwrap_or(self.order.len()), at)
+    }
+
+    /// Whether something is from an imported file
+    pub fn imported(&self, sp: Span) -> bool {
+        self.order.last().is_some_and(|main| sp.lo >= main.hi)
+    }
 }
 
 #[derive(Debug, Clone)]
 pub enum Decl {
+    /// `import "file.polyacc"`; replaced by the file's declarations before elaboration
+    Import(Spanned<String>),
     Data(TypeDef),
     Tokens(Vec<TokenDecl>),
     /// `skip /re/`, with its attributes
@@ -240,6 +257,8 @@ pub struct RuleDecl {
     /// Parameters of a parameterized rule, `rule pair(X, Y) = ...`
     pub params: Vec<Name>,
     pub inline: bool,
+    /// A group `( ... )` of an alternative, or a standard rule: messages show what is in it
+    pub anonymous: bool,
     pub alts: Vec<Alt>,
     pub span: Span,
 }
@@ -305,6 +324,9 @@ pub struct Alt {
     pub items: Vec<Item>,
     pub prec: Option<SymRef>,
     pub action: Expr,
+    /// The action is left out, in a group's alternative that is only a symbol (`("a" | "b")`): it
+    /// is the symbol's value. `params` fills `action` in.
+    pub implied: bool,
     pub span: Span,
 }
 
@@ -331,8 +353,10 @@ pub enum SymbolKind {
     Literal(String),
     /// Lowercase name (rule)
     Nonterminal(String),
-    /// `list(X)` etc.
+    /// `list(X)` etc. `x*` is `Apply("list", [x])`, with the span of the name at the `*`.
     Apply(Name, Vec<Symbol>),
+    /// `( ... | ... )`: alternatives inside an alternative; a rule of its own after `params`
+    Group(Vec<Alt>),
     /// yacc-compatible error-recovery symbol `error`
     Error,
 }

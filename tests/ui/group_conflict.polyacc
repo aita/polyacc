@@ -1,0 +1,9 @@
+// Conflicts name groups and standard rules as they are written
+grammar GroupConflict
+
+token "a" "b" ","
+start main
+rule main =
+  | x=a_ ys=("," b=b_ { b })* zs=preceded(",", b_)? { 1 }
+rule a_ = | "a" { 1 }
+rule b_ = | "b" { 2 }

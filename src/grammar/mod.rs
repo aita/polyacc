@@ -357,7 +357,8 @@ pub fn build(c: &Checked) -> Grammar {
     let mut order = b.queue.clone();
     order.sort();
     for r in order {
-        if !c.rules[r].inline {
+        // An `#[inline]` rule is a nonterminal only as the argument of `list` and the like
+        if b.rule_nt.contains_key(&r) {
             b.expand_rule(r);
         }
     }
@@ -448,7 +449,13 @@ impl<'a> Builder<'a> {
             }
             Sym::Apply(_, args) => {
                 for a in args {
-                    self.discover(a);
+                    match a {
+                        // Not expanded there: a rule like the others
+                        Sym::Rule(r) => {
+                            self.rule_nonterm(*r);
+                        }
+                        a => self.discover(a),
+                    }
                 }
             }
             _ => {}
@@ -462,7 +469,9 @@ impl<'a> Builder<'a> {
         let rule = &self.c.rules[r];
         let n = self.add_nonterm(rule.name.clone(), rule.ty.clone(), NontermKind::Rule(r));
         self.rule_nt.insert(r, n);
-        self.queue.push(r);
+        if !self.queue.contains(&r) {
+            self.queue.push(r);
+        }
         n
     }
 

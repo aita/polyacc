@@ -18,7 +18,7 @@ pub const DEFAULT_WIDTH: usize = 100;
 pub fn format(src: &str, width: usize) -> Result<String, Diagnostics> {
     let mut diags = Diagnostics::new();
     let toks = crate::lexer::lex(src, &mut diags);
-    let spec = crate::parser::parse(toks.clone(), &mut diags);
+    let spec = crate::parser::parse_part(toks.clone(), &mut diags);
     match spec {
         Some(spec) if !diags.has_errors() => Ok(printer::print(src, &toks, &spec, width)),
         _ => {
@@ -106,6 +106,30 @@ mod tests {
             fmt_w(src, 60),
             "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | #[when(f)]\n    \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\"\n    ds=separated_list(\",\", def)\n          { Let(x, v, b, ds) }\n"
         );
+    }
+
+    #[test]
+    fn suffixes_and_groups() {
+        let src = "grammar G\nimport   \"a.polyacc\"\nrule e =\n  | xs=( \",\"   x=NUM? { x } |\"-\"{1})*  ys = list( IDENT ) { f(xs,ys) }\n  | (( \"a\" ) |  )+ { 1 }\n";
+        let src = src.replace(" |  )+", " | \"b\" )+");
+        assert_eq!(
+            fmt(&src),
+            "grammar G\nimport \"a.polyacc\"\nrule e =\n  | xs=(\",\" x=NUM? { x } | \"-\" { 1 })* ys=list(IDENT) { f(xs, ys) }\n  | ((\"a\") | \"b\")+                                    { 1 }\n"
+        );
+        // Between the symbols of a group too, a line may end
+        let src = "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT { x } | \"other\" y=IDENT { y })* { xs }\n";
+        assert_eq!(
+            fmt_w(src, 40),
+            "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT { x }\n    | \"other\" y=IDENT { y })*\n      { xs }\n"
+        );
+        // A comment in a group goes where others in the right-hand side do
+        let src = "grammar G\nrule e =\n  | xs=(\"a\"  // one\n    | \"b\" /* two */)* { xs }\n";
+        assert_eq!(fmt(src), "grammar G\nrule e =\n  // one\n  /* two */\n  | xs=(\"a\" | \"b\")* { xs }\n");
+    }
+
+    #[test]
+    fn a_file_without_a_grammar_line() {
+        assert_eq!(fmt("// A part\nimport \"b.polyacc\"\n\ntoken  \"a\"\n"), "// A part\nimport \"b.polyacc\"\n\ntoken \"a\"\n");
     }
 
     #[test]

@@ -1,0 +1,7 @@
+// Groups and #[inline] rules are written out, which must not take forever
+grammar Expansion
+
+token "a" "b" "c" "d"
+start main
+rule main =
+  | ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") ("a" | "b" | "c" | "d") { 1 }

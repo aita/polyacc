@@ -7,6 +7,8 @@ use std::path::Path;
 #[test]
 fn ui() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ui");
+    // Imports are relative to the spec, which messages call by its file name
+    std::env::set_current_dir(&dir).unwrap();
     let bless = std::env::var("BLESS").is_ok();
     let mut failures = Vec::new();
     let mut entries: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();

@@ -26,6 +26,8 @@ pub struct Parser<'d> {
     /// In a guard (outside brackets), where `{` after a constructor starts the action instead of
     /// its fields: `n=IDENT if kind(n) == Type { n }`
     no_brace: bool,
+    /// Inside a group `( ... | ... )` of an alternative
+    in_group: bool,
     /// Expressions, patterns, types, ... open at the cursor
     depth: usize,
     /// The height of the tree of what was read last inside the innermost of them
@@ -38,13 +40,17 @@ pub struct Parser<'d> {
 pub const MAX_NESTING: usize = 500;
 
 pub fn parse(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, depth: 0, height: 0 };
-    p.spec().ok()
+    Parser::new(toks, diags).spec(false).ok()
+}
+
+/// Parse a file that may be only a part, to be imported: without the line `grammar <Name>`.
+pub fn parse_part(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
+    Parser::new(toks, diags).spec(true).ok()
 }
 
 /// Parse one expression (`polyacc run --init`).
 pub fn parse_expr(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Expr> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, depth: 0, height: 0 };
+    let mut p = Parser::new(toks, diags);
     let e = p.expr().ok()?;
     p.expect(&Tok::Eof, "the end of the expression").ok()?;
     Some(e)
@@ -107,6 +113,10 @@ impl Attr {
 }
 
 impl<'d> Parser<'d> {
+    fn new(toks: Vec<Token>, diags: &'d mut Diagnostics) -> Parser<'d> {
+        Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, in_group: false, depth: 0, height: 0 }
+    }
+
     // ---------- Primitives ----------
 
     fn peek(&self) -> &Tok {
@@ -214,10 +224,15 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic() || self.at_effect() || self.at_handler(),
+            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic() || self.at_effect() || self.at_handler() || self.at_import(),
             Tok::Eof => true,
             _ => false,
         }
+    }
+
+    /// `import "file"`: `import` is a keyword only at the start of a declaration
+    fn at_import(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "import") && matches!(self.peek_at(1), Tok::Str(_))
     }
 
     /// `fn name(`: `fn` is a keyword only at the start of a declaration (it is a common field name)
@@ -255,9 +270,34 @@ impl<'d> Parser<'d> {
 
     // ---------- Declarations ----------
 
-    fn spec(&mut self) -> PResult<Spec> {
-        // Attributes of the whole grammar: `#[glr]`, `#[expect(2)]`, `#[repair]`
+    /// Whether `grammar` comes next, after attributes
+    fn at_grammar(&self) -> bool {
+        let mut k = self.pos;
+        while self.toks[k].tok == Tok::Hash {
+            let mut depth = 0;
+            loop {
+                k += 1;
+                match self.toks.get(k).map(|t| &t.tok) {
+                    Some(Tok::LBracket) => depth += 1,
+                    Some(Tok::RBracket) if depth > 1 => depth -= 1,
+                    Some(Tok::RBracket) => break,
+                    Some(_) if depth > 0 => {}
+                    _ => return false,
+                }
+            }
+            k += 1;
+        }
+        self.toks.get(k).is_some_and(|t| t.tok == Tok::Kw(Kw::Grammar))
+    }
+
+    /// A spec, or if `part` is set perhaps only a part of one
+    fn spec(&mut self, part: bool) -> PResult<Spec> {
         let mut decls = Vec::new();
+        if part && !self.at_grammar() {
+            self.decls(&mut decls);
+            return Ok(Spec { name: Spanned::new(String::new(), Span::default()), decls, order: vec![] });
+        }
+        // Attributes of the whole grammar: `#[glr]`, `#[expect(2)]`, `#[repair]`
         for a in self.attrs()? {
             match a {
                 Attr::Glr(sp) => decls.push(Decl::Glr(sp)),
@@ -271,15 +311,21 @@ impl<'d> Parser<'d> {
         }
         self.bump();
         let name = self.uident("a grammar name (capitalized identifier)")?;
+        self.decls(&mut decls);
+        Ok(Spec { name, decls, order: vec![] })
+    }
+
+    fn decls(&mut self, decls: &mut Vec<Decl>) {
         while !self.at(&Tok::Eof) {
             let start = self.pos;
+            // After an error in one
+            self.in_group = false;
             match self.decl() {
                 Ok(d) => decls.push(d),
                 Err(Reported) => self.recover(start),
             }
             decls.append(&mut self.extra);
         }
-        Ok(Spec { name, decls })
     }
 
     fn misplaced(&mut self, a: &Attr) {
@@ -376,6 +422,13 @@ impl<'d> Parser<'d> {
             return self.diagnostic_decl();
         }
         // Nothing else can start with these names here, so mistakes after them are explained
+        if matches!(self.peek(), Tok::LIdent(s) if s == "import") {
+            self.bump();
+            let Tok::Str(path) = self.peek().clone() else {
+                return self.err("the name of a file, as in `import \"tokens.polyacc\"`");
+            };
+            return Ok(Decl::Import(Spanned::new(path, self.bump().span)));
+        }
         if matches!(self.peek(), Tok::LIdent(s) if s == "effect") {
             return self.effect_decl();
         }
@@ -1087,7 +1140,7 @@ impl<'d> Parser<'d> {
         while self.eat(&Tok::Bar) {
             alts.push(self.alt()?);
         }
-        Ok(Decl::Rule(RuleDecl { annotations: vec![], name, params, inline, alts, span: kw.to(self.prev_span()) }))
+        Ok(Decl::Rule(RuleDecl { annotations: vec![], name, params, inline, anonymous: false, alts, span: kw.to(self.prev_span()) }))
     }
 
     fn alt(&mut self) -> PResult<Alt> {
@@ -1107,7 +1160,7 @@ impl<'d> Parser<'d> {
             }
         }
         let mut items = Vec::new();
-        while let Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::Kw(Kw::Error) = self.peek() {
+        while let Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::LParen | Tok::Kw(Kw::Error) = self.peek() {
             items.push(self.item()?);
         }
         if let Tok::Directive(d) = self.peek() {
@@ -1120,13 +1173,23 @@ impl<'d> Parser<'d> {
                 return Err(Reported);
             }
         }
+        if self.in_group && !items.is_empty() && matches!(self.peek(), Tok::Bar | Tok::RParen) {
+            let span = lo.to(self.prev_span());
+            if items.len() > 1 {
+                self.diags.push(
+                    crate::diag::Diagnostic::error(span, "an alternative of several symbols needs an action `{ ... }`")
+                        .note("only a single symbol in parentheses has a value without one: `(\"a\" | \"b\")`, but `(\",\" x=item { x })`"),
+                );
+            }
+            return Ok(Alt { annotations, items, prec, action: Expr { kind: ExprKind::Unit, span: Span { lo: span.hi, hi: span.hi } }, implied: true, span });
+        }
         if !self.at(&Tok::LBrace) {
             return self.err("a grammar symbol or an action `{ ... }`");
         }
         self.bump();
         let action = self.expr()?;
         self.expect(&Tok::RBrace, "`}` to close the action")?;
-        Ok(Alt { annotations, items, prec, action, span: lo.to(self.prev_span()) })
+        Ok(Alt { annotations, items, prec, action, implied: false, span: lo.to(self.prev_span()) })
     }
 
     fn item(&mut self) -> PResult<Item> {
@@ -1153,18 +1216,61 @@ impl<'d> Parser<'d> {
 
     /// The guard of a terminal, which ends at the next symbol or at the action's `{`
     fn guard_expr(&mut self) -> PResult<Expr> {
-        let saved = (std::mem::replace(&mut self.in_arm, false), std::mem::replace(&mut self.no_brace, true));
+        // In a group, a `|` starts the next alternative
+        let saved = (std::mem::replace(&mut self.in_arm, self.in_group), std::mem::replace(&mut self.no_brace, true));
         let r = self.expr();
         (self.in_arm, self.no_brace) = saved;
         r
     }
 
     fn symbol(&mut self) -> PResult<Symbol> {
-        self.nested(Self::symbol_inner)
+        self.nested(|p| {
+            let s = p.symbol_inner()?;
+            p.suffix(s)
+        })
+    }
+
+    /// `x?`, `x*`, `x+`: `option(x)`, `list(x)`, `nonempty_list(x)`
+    fn suffix(&mut self, s: Symbol) -> PResult<Symbol> {
+        let name = |t: &Tok| match t {
+            Tok::Question => Some("option"),
+            Tok::Star => Some("list"),
+            Tok::Plus | Tok::PlusPlus => Some("nonempty_list"),
+            _ => None,
+        };
+        let Some(m) = name(self.peek()) else { return Ok(s) };
+        let sp = self.span();
+        if sp.lo != s.span.hi {
+            let d = crate::diag::Diagnostic::error(sp, format!("a suffix must follow its symbol without a space, as in `item{}`", self.peek().describe().trim_matches('`')));
+            self.diags.push(d.note("a token is written in quotes: `\"+\"`"));
+            return Err(Reported);
+        }
+        if name(self.peek_at(1)).is_some() || self.at(&Tok::PlusPlus) {
+            self.diags.push(crate::diag::Diagnostic::error(sp, "a symbol takes one suffix").note("use parentheses for more: `(item+)?`"));
+            return Err(Reported);
+        }
+        self.bump();
+        let span = s.span.to(sp);
+        Ok(Symbol { kind: SymbolKind::Apply(Spanned::new(m.into(), sp), vec![s]), span })
+    }
+
+    /// `( ... | ... )`: alternatives as in a rule
+    fn group(&mut self) -> PResult<Symbol> {
+        let lo = self.bump().span;
+        let outer = std::mem::replace(&mut self.in_group, true);
+        self.eat(&Tok::Bar);
+        let mut alts = vec![self.alt()?];
+        while self.eat(&Tok::Bar) {
+            alts.push(self.alt()?);
+        }
+        self.in_group = outer;
+        let hi = self.expect(&Tok::RParen, "`|` or `)`")?;
+        Ok(Symbol { kind: SymbolKind::Group(alts), span: lo.to(hi) })
     }
 
     fn symbol_inner(&mut self) -> PResult<Symbol> {
         match self.peek().clone() {
+            Tok::LParen => self.group(),
             Tok::Kw(Kw::Error) => {
                 let sp = self.bump().span;
                 Ok(Symbol { kind: SymbolKind::Error, span: sp })

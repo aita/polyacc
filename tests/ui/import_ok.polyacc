@@ -1,0 +1,9 @@
+// What an imported file does not use, or uses of its own, is no warning; its `start`, `test` and
+// attributes are left out
+#[expect(0)]
+grammar ImportOk
+
+import "parts/grammar.polyacc"
+
+start main
+rule main = | xs=item+ { xs }

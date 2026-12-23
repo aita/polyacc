@@ -1121,21 +1121,27 @@ impl<'a> ExprChecker<'a> {
 }
 
 /// Whether variable `x` is mentioned in the expression (an approximation that ignores shadowing).
-pub fn uses_var(e: &Expr, x: &str) -> bool {
+/// The expressions directly in `e`
+pub fn children(e: &Expr) -> Vec<&Expr> {
     use ExprKind as K;
     match &e.kind {
-        K::Var(v) => v == x,
-        K::Loc(Some(n)) => n.node == x,
-        K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
-        K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
-        K::Update(r, fs) => uses_var(r, x) || fs.iter().any(|(_, e)| uses_var(e, x)),
-        K::Field(e, _) | K::Not(e) | K::Unary(_, e) | K::Fail(e) => uses_var(e, x),
-        K::Seq(a, b) => uses_var(a, x) || uses_var(b, x),
-        K::Call(_, es, kw) => es.iter().any(|e| uses_var(e, x)) || kw.iter().any(|(_, e)| uses_var(e, x)),
-        K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().any(|e| uses_var(e, x)),
-        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => uses_var(a, x) || uses_var(b, x),
-        K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
-        K::Match(s, arms) => uses_var(s, x) || arms.iter().any(|a| a.guard.as_ref().is_some_and(|g| uses_var(g, x)) || uses_var(&a.body, x)),
+        K::Var(_) | K::Loc(_) | K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit => vec![],
+        K::CtorRecord(_, fs) => fs.iter().map(|(_, e)| e).collect(),
+        K::Update(r, fs) => std::iter::once(&**r).chain(fs.iter().map(|(_, e)| e)).collect(),
+        K::Field(e, _) | K::Not(e) | K::Unary(_, e) | K::Fail(e) => vec![e],
+        K::Call(_, es, kw) => es.iter().chain(kw.iter().map(|(_, e)| e)).collect(),
+        K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().collect(),
+        K::Seq(a, b) | K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => vec![a, b],
+        K::If(a, b, c) => vec![a, b, c],
+        K::Match(s, arms) => std::iter::once(&**s).chain(arms.iter().flat_map(|a| a.guard.iter().chain([&a.body]))).collect(),
+    }
+}
+
+pub fn uses_var(e: &Expr, x: &str) -> bool {
+    match &e.kind {
+        ExprKind::Var(v) => v == x,
+        ExprKind::Loc(Some(n)) => n.node == x,
+        _ => children(e).into_iter().any(|e| uses_var(e, x)),
     }
 }
 

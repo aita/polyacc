@@ -98,6 +98,7 @@ pub enum Tok {
     Amp,
     Caret,
     Tilde,
+    Question,
     At,
     Hash,
     Arrow,
@@ -156,9 +157,10 @@ fn punct_str(t: &Tok) -> &'static str {
         Tok::Amp => "&",
         Tok::Caret => "^",
         Tok::Tilde => "~",
+        Tok::Question => "?",
         Tok::Arrow => "->",
         Tok::FatArrow => "=>",
-        _ => "?",
+        _ => unreachable!("described above"),
     }
 }
 
@@ -428,6 +430,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                 b'&' => Tok::Amp,
                 b'^' => Tok::Caret,
                 b'~' => Tok::Tilde,
+                b'?' => Tok::Question,
                 _ => {
                     let ch = src[i..].chars().next().unwrap();
                     diags.error(Span::new(i, i + ch.len_utf8()), format!("unexpected character `{}`", ch));
@@ -516,6 +519,6 @@ mod tests {
         assert_eq!(toks("= /a/"), vec![Eq, Regex("a".into()), Eof]);
         // `%name` at the start of a line, and `%prec`, are directives
         assert_eq!(toks("x\n  %left y %prec"), vec![LIdent("x".into()), Directive("left".into()), LIdent("y".into()), Directive("prec".into()), Eof]);
-        assert_eq!(toks("+-*&^~<<>>->"), vec![Plus, Minus, Star, Amp, Caret, Tilde, Lt, Lt, Gt, Gt, Arrow, Eof]);
+        assert_eq!(toks("+-*&^~?<<>>->"), vec![Plus, Minus, Star, Amp, Caret, Tilde, Question, Lt, Lt, Gt, Gt, Arrow, Eof]);
     }
 }

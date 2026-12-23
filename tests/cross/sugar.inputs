@@ -1,0 +1,21 @@
+// One case per line. "\n" in the input stands for a newline.
+let x; let x: int; let x = 1; let x: int = 1 + 2 * 3 - 4;
+use a; use * ::b c * *; use ::;
+set {}; set {1}; set {1,}; set {1, 2, 3}; set {1, 2, 3, }; set {,}; set {1,,}; set {1 2};
+set [1]; set [1,]; set [1, 2]; set [1, 2,]; set []; set [,];
+map {}; map {a: 1, b: 2 * x,\n c: f(1, 2,)}; map {a: 1,}; map {a 1}; map {,};
+map (1 = a; 2 = b); map (); map (1 = a;); map (1: a);
+opt; opt 1; opt : a; opt 1 : a; opt 1 a;
+{}; {;}; {1; 2 [x]; [f(3)];}; {1 2}; {x;}; {1; 2
+@; @ ! @ ! ; @ < ! > !; @ ! < !; @ <; @ < ! @;
+if 2; if 2 4 6; if 1; if 2 3 4; if; if 2 x;
+go; go ,; go 1, , 2, ,; go 1;
+1 + 2 * 3; 1 * 2 + 3; 1 - 2 - 3; (1 + 2) * 3; a\n + \n b;
+-1; - ! 1; - [1 + 2]; - ! [- 3]; -x;
+f(); f(1); f(1,); f(,); f(1, g(2, x,), 3); f(1 2);
+fn(a, b: int, c) { a + b }; fn() = 1; fn(a:) = [2]; fn() { ; fn = 1;
+let let; ; ; x y; let x = ; let x: = 1;
+
+x
+let x
+$ ; é; 1;

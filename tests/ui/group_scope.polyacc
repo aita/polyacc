@@ -1,0 +1,8 @@
+// An action in a group sees the names of its own alternative
+grammar GroupScope
+
+token NUM(int) = /[0-9]+/
+token ","
+
+start main
+rule main = | y=NUM z=("," n=NUM { n + y }) { y + z }

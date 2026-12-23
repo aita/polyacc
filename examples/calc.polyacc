@@ -43,11 +43,11 @@ precedence =
 start program
 
 rule program =
-  | ds=list(def) e=expr { Program { defs: ds, main: e } }
+  | ds=def* e=expr { Program { defs: ds, main: e } }
 
 rule def =
   | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";"
-                        { Def { name: f, params: ps, body: b, loc: $loc } }
+                   { Def { name: f, params: ps, body: b, loc: $loc } }
 
 #[name = "an expression"]
 rule expr =

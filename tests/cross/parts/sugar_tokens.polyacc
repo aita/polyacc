@@ -1,0 +1,18 @@
+// The tokens of sugar.polyacc, and what a list of names is
+
+token NUM(int)      = /[0-9]+/
+token IDENT(string) = /[a-z_][a-z0-9_]*/
+
+import "sugar_literals.polyacc"
+
+skip /[ \t\n]+/
+
+type Name = Name { name: string, loc: loc }
+
+rule name = | x=IDENT { Name { name: x, loc: $loc } }
+
+fn keep(xs: List<Option<int>>) -> List<int> =
+  match xs with
+  | [] -> []
+  | [Some(x), ..rest] -> [x, ..keep(rest)]
+  | [None, ..rest] -> keep(rest)

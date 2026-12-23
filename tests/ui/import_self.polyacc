@@ -1,0 +1,7 @@
+// A file that imports itself changes nothing
+grammar ImportSelf
+import "import_self.polyacc"
+
+token "a"
+start main
+rule main = | "a" { 1 }

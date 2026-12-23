@@ -1,0 +1,14 @@
+// A symbol takes one suffix
+grammar SuffixTwice
+
+type E = Num(int) | Neg(E)
+
+token NUM(int) = /[0-9]+/
+token "-" "," "(" ")" "a" "b"
+skip /[ ]+/
+
+start main
+rule main =
+  | "b" x=NUM*?          { x }   // one at a time: `(NUM*)?`
+  | "(" x=missing? ")"   { x }
+  | "," x=NUM? { x + 1 }

@@ -1,0 +1,3 @@
+token NUM(int) = /[0-9]+/
+rule worse = | x=NUM { x $ 1 }
+rule worst = | x=NUM { x

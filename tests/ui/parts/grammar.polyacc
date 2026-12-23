@@ -1,0 +1,10 @@
+// A grammar of its own, too
+#[glr]
+#[expect(3)]
+grammar Part
+
+import "tokens.polyacc"
+import "../import_ok.polyacc"
+
+start item
+test item "12" = 13

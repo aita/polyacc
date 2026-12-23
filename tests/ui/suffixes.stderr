@@ -1,0 +1,2 @@
+suffixes.polyacc:12:12: error: a suffix must follow its symbol without a space, as in `item*`
+  note: a token is written in quotes: `"+"`

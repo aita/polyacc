@@ -1,0 +1,6 @@
+// Repeating what may be empty is ambiguous, in a group too
+grammar GroupEmpty
+
+token "a" "b"
+start main
+rule main = | xs=("a"? { 1 })* "b" { xs }
