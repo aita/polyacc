@@ -1306,6 +1306,11 @@ static void ty_trial_push(TyTrial *s, int state) {
     s->st[s->n++] = state;
 }
 
+static void ty_trial_pop(TyTrial *s, size_t n) {
+    for (; n && s->n; n--) s->n--;
+    for (; n; n--) s->base = s->base->below;
+}
+
 /* Run the reductions terminal kind causes and shift it. False if kind is an error there. */
 static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
     for (;;) {
@@ -1317,9 +1322,7 @@ static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
             return true;
         }
         const TyProd *p = &t->prods[-code - 2];
-        size_t n = (size_t)p->n;
-        for (; n && s->n; n--) s->n--;
-        for (; n; n--) s->base = s->base->below;
+        ty_trial_pop(s, (size_t)p->n);
         ty_trial_push(s, ty_goto(t, s->n ? s->st[s->n - 1] : s->base->state, p->lhs));
     }
 }
@@ -1842,7 +1845,8 @@ typedef struct {
 /* Token p; past the end, the final EOF repeats */
 static TyPToken ty_token_at(TyPTokens tokens, size_t p) { return tokens.items[p < tokens.len ? p : tokens.len - 1]; }
 
-/* The search: stacks of states are arrays, copied at each step */
+/* The search. Its stacks are TyTrials: a step copies the states above the parser's stack, not the stack,
+ * whose depth the input decides. */
 typedef struct {
     const TyParseTables *t;
     const TyPToken *toks;
@@ -1853,44 +1857,40 @@ typedef struct {
     int seq[TY_REPAIR_COST];
 } TyRepair;
 
-/* A stack of states, grown as needed */
-typedef struct {
-    int *st;
-    size_t n, cap;
-} TyRStack;
-
-static void ty_rpush(TyRStack *s, int state) {
-    if (s->n == s->cap) {
-        s->cap = s->cap * 2 + 8;
-        s->st = ty_realloc(s->st, s->cap, sizeof *s->st);
-    }
-    s->st[s->n++] = state;
+static void ty_rcopy(TyTrial *c, const TyTrial *s) {
+    c->base = s->base;
+    c->n = s->n;
+    c->st = c->buf;
+    c->cap = sizeof c->buf / sizeof *c->buf;
+    if (s->n > c->cap) c->st = ty_realloc(NULL, c->cap = 2 * s->n, sizeof *c->st);
+    if (s->n) memcpy(c->st, s->st, s->n * sizeof *c->st);
 }
 
-static TyRStack ty_rcopy(const TyRStack *s) {
-    TyRStack c = {ty_realloc(NULL, s->n + 8, sizeof *c.st), s->n, s->n + 8};
-    memcpy(c.st, s->st, s->n * sizeof *c.st);
-    return c;
+static void ty_rfree(TyTrial *s) {
+    if (s->st != s->buf) free(s->st);
 }
+
+static int ty_rtop(const TyTrial *s) { return s->n ? s->st[s->n - 1] : s->base->state; }
 
 /* Feed a terminal on states, changing s in place: 0 after a shift, 1 on accept, 2 on an error. */
-static int ty_repair_step(const TyParseTables *t, TyRStack *s, int kind) {
+static int ty_repair_step(const TyParseTables *t, TyTrial *s, int kind) {
     for (;;) {
         int32_t code;
-        if (!ty_action(t, s->st[s->n - 1], kind, &code)) return 2;
+        if (!ty_action(t, ty_rtop(s), kind, &code)) return 2;
         if (code == -1) return 1;
         if (code >= 0) {
-            ty_rpush(s, code);
+            ty_trial_push(s, code);
             return 0;
         }
         const TyProd *p = &t->prods[-code - 2];
-        s->n -= (size_t)p->n;
-        ty_rpush(s, ty_goto(t, s->st[s->n - 1], p->lhs));
+        ty_trial_pop(s, (size_t)p->n);
+        ty_trial_push(s, ty_goto(t, ty_rtop(s), p->lhs));
     }
 }
 
-static bool ty_repair_check(TyRepair *r, const TyRStack *st, size_t d) {
-    TyRStack s = ty_rcopy(st);
+static bool ty_repair_check(TyRepair *r, const TyTrial *st, size_t d) {
+    TyTrial s;
+    ty_rcopy(&s, st);
     bool ok = true;
     for (size_t i = d; i < d + TY_REPAIR_CHECK && i < r->ntoks; i++) {
         r->budget--;
@@ -1901,31 +1901,32 @@ static bool ty_repair_check(TyRepair *r, const TyRStack *st, size_t d) {
         }
         if (res == 1) break;
     }
-    free(s.st);
+    ty_rfree(&s);
     return ok;
 }
 
-static bool ty_repair_dfs(TyRepair *r, const TyRStack *st, int left, int at, size_t d) {
+static bool ty_repair_dfs(TyRepair *r, const TyTrial *st, int left, int at, size_t d) {
     if (left == 0) return ty_repair_check(r, st, d);
     bool found = false;
     for (int ci = 0; ci < r->ncands && !found; ci++) {
         if (r->budget <= 0) break;
         r->budget--;
         int c = r->cands[ci];
-        TyRStack s = ty_rcopy(st);
+        TyTrial s;
+    ty_rcopy(&s, st);
         bool ok = true;
         if (c >= 0) {
             ok = ty_repair_step(r->t, &s, c) == 0;
         } else {
-            int to = ty_goto_opt(r->t, s.st[s.n - 1], -c - 1);
+            int to = ty_goto_opt(r->t, ty_rtop(&s), -c - 1);
             if (to < 0) ok = false;
-            else ty_rpush(&s, to);
+            else ty_trial_push(&s, to);
         }
         if (ok) {
             r->seq[at] = c;
             found = ty_repair_dfs(r, &s, left - 1, at + 1, d);
         }
-        free(s.st);
+        ty_rfree(&s);
     }
     return found;
 }
@@ -1957,13 +1958,11 @@ static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert
     for (size_t k = 2; k < t->repair_terms_len; k++)
         if (t->repair_terms[k] != -1) r.cands[r.ncands++] = (int)k;
     r.budget = TY_REPAIR_BUDGET;
-    size_t n = 0;
-    for (const TyFrame *f = e->top; f; f = f->below) n++;
-    TyRStack st = {ty_realloc(NULL, n, sizeof(int)), n, n};
-    {
-        size_t k = n;
-        for (const TyFrame *f = e->top; f; f = f->below) st.st[--k] = f->state;
-    }
+    TyTrial st;
+    st.base = e->top;
+    st.st = st.buf;
+    st.n = 0;
+    st.cap = sizeof st.buf / sizeof *st.buf;
     int found_d = -1, found_len = 0;
     for (int cost = 1; cost <= TY_REPAIR_COST && found_d < 0; cost++) {
         for (int d = 0; d <= cost; d++) {
@@ -1977,7 +1976,6 @@ static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert
         }
         if (r.budget <= 0) break;
     }
-    free(st.st);
     free(r.cands);
     if (found_d < 0) return false;
     size_t d = (size_t)found_d;

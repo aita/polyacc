@@ -514,12 +514,32 @@ struct TyFrame<'a> {
     below: Option<Rc<TyFrame<'a>>>,
 }
 
+/// Without this, freeing a stack would recurse to its bottom, and the input decides how deep it is.
+impl Drop for TyFrame<'_> {
+    fn drop(&mut self) {
+        let mut below = self.below.take();
+        while let Some(mut f) = below.and_then(Rc::into_inner) {
+            below = f.below.take();
+        }
+    }
+}
+
 /// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
 const TY_ERR_SHIFTS: usize = 3;
 
 struct TyErrList {
     info: SyntaxError,
     rest: Option<Rc<TyErrList>>,
+}
+
+/// As for TyFrame
+impl Drop for TyErrList {
+    fn drop(&mut self) {
+        let mut rest = self.rest.take();
+        while let Some(mut e) = rest.and_then(Rc::into_inner) {
+            rest = e.rest.take();
+        }
+    }
 }
 
 fn ty_errs(mut e: &Option<Rc<TyErrList>>) -> Vec<SyntaxError> {
@@ -1085,14 +1105,13 @@ struct TyInsert<'a> {
     tok: Token<'a>,
 }
 
-/// A stack of states only, for the search
-struct TyRFrame {
-    state: usize,
-    below: Option<Rc<TyRFrame>>,
+/// A frame of the search, which looks at nothing but its state
+fn ty_repair_frame<'a>(state: usize, below: Rc<TyFrame<'a>>) -> Rc<TyFrame<'a>> {
+    Rc::new(TyFrame { state, value: ty_unit(), loc: NO_LOC, below: Some(below) })
 }
 
 /// Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error.
-fn ty_repair_step(t: &TyParseTables, mut top: Rc<TyRFrame>, kind: usize) -> (u8, Rc<TyRFrame>) {
+fn ty_repair_step<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize) -> (u8, Rc<TyFrame<'a>>) {
     loop {
         let code = match t.action(top.state, kind) {
             None => return (2, top),
@@ -1102,14 +1121,14 @@ fn ty_repair_step(t: &TyParseTables, mut top: Rc<TyRFrame>, kind: usize) -> (u8,
             return (1, top);
         }
         if code >= 0 {
-            return (0, Rc::new(TyRFrame { state: code as usize, below: Some(top) }));
+            return (0, ty_repair_frame(code as usize, top));
         }
         let (lhs, n, _) = t.prods[(-code - 2) as usize];
         let mut f = top.clone();
         for _ in 0..n {
             f = f.below.clone().unwrap();
         }
-        top = Rc::new(TyRFrame { state: t.goto(f.state, lhs), below: Some(f) });
+        top = ty_repair_frame(t.goto(f.state, lhs), f);
     }
 }
 
@@ -1120,8 +1139,8 @@ struct TyRepairSearch<'t, 'a> {
     budget: i64,
 }
 
-impl TyRepairSearch<'_, '_> {
-    fn check(&mut self, mut fr: Rc<TyRFrame>, d: usize) -> bool {
+impl<'a> TyRepairSearch<'_, 'a> {
+    fn check(&mut self, mut fr: Rc<TyFrame<'a>>, d: usize) -> bool {
         let end = (d + TY_REPAIR_CHECK).min(self.toks.len());
         for i in d..end {
             self.budget -= 1;
@@ -1137,7 +1156,7 @@ impl TyRepairSearch<'_, '_> {
         true
     }
 
-    fn dfs(&mut self, fr: Rc<TyRFrame>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
+    fn dfs(&mut self, fr: Rc<TyFrame<'a>>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
         if n == 0 {
             return self.check(fr, d);
         }
@@ -1156,7 +1175,7 @@ impl TyRepairSearch<'_, '_> {
             } else {
                 match self.t.goto_opt(fr.state, (-c - 1) as usize) {
                     None => continue,
-                    Some(to) => Rc::new(TyRFrame { state: to, below: Some(fr.clone()) }),
+                    Some(to) => ty_repair_frame(to, fr.clone()),
                 }
             };
             seq.push(c);
@@ -1170,7 +1189,7 @@ impl TyRepairSearch<'_, '_> {
 }
 
 /// The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1).
-fn ty_repair_search(t: &TyParseTables, top: Rc<TyRFrame>, toks: &[Token<'_>]) -> Option<(usize, Vec<i64>)> {
+fn ty_repair_search<'a>(t: &TyParseTables, top: &Rc<TyFrame<'a>>, toks: &[Token<'a>]) -> Option<(usize, Vec<i64>)> {
     let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
     cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
     let mut s = TyRepairSearch { t, toks, cands, budget: TY_REPAIR_BUDGET };
@@ -1212,18 +1231,7 @@ fn ty_try_repair<'a>(
         }
         toks.push(buf[k].clone());
     }
-    // The stack's states
-    let mut states = Vec::new();
-    let mut f = Some(e.top.clone());
-    while let Some(fr) = f {
-        states.push(fr.state);
-        f = fr.below.clone();
-    }
-    let mut top: Option<Rc<TyRFrame>> = None;
-    for &s in states.iter().rev() {
-        top = Some(Rc::new(TyRFrame { state: s, below: top }));
-    }
-    let (d, seq) = ty_repair_search(t, top.unwrap(), &toks)?;
+    let (d, seq) = ty_repair_search(t, &e.top, &toks)?;
     let at = toks[d].loc.start;
     let loc = Loc { start: at, end: at };
     let mut inserted = Vec::new();

@@ -1,0 +1,66 @@
+// For tests/growth.rs: how the time of a parse grows with the input. With #[repair] too.
+grammar Growth
+
+type Item =
+  | Name(string)
+  | Text(string)
+  | Num(int)
+  | Group(List<Item>)
+  | Bad(string)
+
+token NAME(string) = /[a-z_][a-z_0-9]*/
+token NUM(int)     = /-?[0-9]+/
+token TEXT(string) = /"[^"]*"/
+token ";" "(" ")" "fail" "/" "*"
+skip /[ \n]+/
+skip /#[^\n]*\n/
+skip /\/\*([^*]|\*+[^*\/])*\*+\//
+
+start items
+start names
+start ints
+start turned
+start letters
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | x=NAME ";"            { Name(x) }
+  | x=TEXT ";"            { Text(x) }
+  | n=NUM ";"             { Num(n) }
+  | "fail" ";"            { fail("no") }
+  | "/"                   { Name("/") }
+  | "*"                   { Name("*") }
+  | "(" xs=list(item) ")" { Group(xs) }
+  | e=error ";"           { Bad(e.message) }
+
+// Maps by string and by integer, only the newest of whose versions is used
+rule names = | xs=list(NAME) { count(xs, map_empty()) }
+
+fn count(xs: List<string>, m: Map<string, int>) -> Map<string, int> =
+  match xs with
+  | [] -> m
+  | [x, ..r] -> count(r, map_set(m, x, next(map_get(m, x))))
+
+fn next(n: Option<int>) -> int =
+  match n with
+  | None -> 1
+  | Some(n) -> n + 1
+
+rule ints = | xs=list(NUM) { count_ints(xs, map_empty()) }
+
+fn count_ints(xs: List<int>, m: Map<int, int>) -> Map<int, int> =
+  match xs with
+  | [] -> m
+  | [x, ..r] -> count_ints(r, map_set(m, x, next(map_get(m, x))))
+
+// A list prepended to
+rule turned = | xs=list(NAME) { turn(xs, []) }
+
+fn turn(xs: List<string>, done: List<string>) -> List<string> =
+  match xs with
+  | [] -> done
+  | [x, ..r] -> turn(r, [x, ..done])
+
+// A string as a list of its characters
+rule letters = | x=TEXT { concat(reverse(chars(x))) }
