@@ -1283,7 +1283,7 @@ impl<'a> Fx<'a> {
             TExprKind::Match(scrut, arms) => {
                 let sv = self.expr(scrut, cx);
                 let mut out = format!("(match ({} : {}) with", sv, n.ml(&scrut.ty));
-                for TArm { pat: p, guard, body } in arms {
+                for TArm { pat: p, guard, body, .. } in arms {
                     if !n.int64 && has_wide_int(p) {
                         // No OCaml int equals the literal: the arm never matches
                         continue;

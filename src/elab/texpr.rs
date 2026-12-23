@@ -71,6 +71,9 @@ pub enum TExprKind {
 /// An arm of a `match`. Or-patterns are already expanded into one arm per alternative.
 #[derive(Clone, Debug)]
 pub struct TArm {
+    /// The number of the arm as written: the alternatives of an or-pattern share it, and their
+    /// guards and bodies are copies
+    pub written: usize,
     pub pat: TPat,
     /// `| p if guard -> body`: the arm is taken only if the guard is true
     pub guard: Option<TExpr>,
@@ -111,9 +114,14 @@ impl TPat {
 
     /// Whether it binds the variable `x`
     pub fn binds(&self, x: &str) -> bool {
+        self.names().iter().any(|v| v == x)
+    }
+
+    /// The variables it binds
+    pub fn names(&self) -> Vec<String> {
         let mut vars = Vec::new();
         self.vars(&mut vars);
-        vars.iter().any(|v| v == x)
+        vars
     }
 
     /// The variables it binds, added to `out`
