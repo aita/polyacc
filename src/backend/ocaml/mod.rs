@@ -207,6 +207,7 @@ impl Names {
             Ty::Named(id) => self.ty[id.0 as usize].clone(),
             Ty::List(x) => format!("{} list", self.ml_atom(x)),
             Ty::Option(x) => format!("{} option", self.ml_atom(x)),
+            Ty::Map(k, v) => format!("({}, {}) Pmap.t", self.ml(k), self.ml(v)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| self.ml_atom(t)).collect::<Vec<_>>().join(" * ")),
             Ty::Var(_) | Ty::Error => "unit".into(),
         }
@@ -232,6 +233,7 @@ impl Names {
             Ty::Named(id) => format!("sexp_{}", self.ty[id.0 as usize]),
             Ty::List(x) => format!("(ty_sexp_list {})", self.sexp_fn(x)),
             Ty::Option(x) => format!("(ty_sexp_option {})", self.sexp_fn(x)),
+            Ty::Map(k, v) => format!("(ty_sexp_map {} {})", self.sexp_fn(k), self.sexp_fn(v)),
             Ty::Tuple(ts) => {
                 let vs: Vec<String> = (0..ts.len()).map(|i| format!("t{}", i)).collect();
                 let parts: Vec<String> = ts.iter().zip(&vs).map(|(t, v)| format!("{} {}", self.sexp_fn(t), v)).collect();
@@ -1260,6 +1262,10 @@ impl<'a> Fx<'a> {
             Callee::Builtin(b) => match b {
                 Builtin::IntOfString => format!("ty_int_of_string {} {}", a[0], cx.loc),
                 Builtin::FloatOfString => format!("ty_float_of_string {} {}", a[0], cx.loc),
+                Builtin::MapEmpty => "Pmap.empty".to_string(),
+                Builtin::MapGet => format!("Pmap.find_opt {} {}", a[1], a[0]),
+                Builtin::MapSet => format!("Pmap.add {} {} {}", a[1], a[2], a[0]),
+                Builtin::MapRemove => format!("Pmap.remove {} {}", a[1], a[0]),
                 Builtin::StringOfInt => format!("Int64.to_string {}", a[0]),
                 Builtin::StringConcat => format!("String.concat \"\" {}", a[0]),
                 Builtin::ListRev => format!("List.rev {}", a[0]),
