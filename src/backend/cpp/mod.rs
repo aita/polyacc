@@ -1445,6 +1445,10 @@ impl<'a> Emitter<'a> {
             let pres = format!("ParseResult<{}, {}>", rt, d);
             self.line("template <class Src>");
             self.line(format!("static {} {}(Arena& arena, Src&& tokens{}) {{", res, t_parse, tail(&def_ps)));
+            let unused_levels = r.check.is_none() && diags;
+            if unused_levels {
+                self.line("    (void)levels;");
+            }
             self.line(format!("    auto r = {}(arena, {}, {}, std::move(tokens), {});", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
             self.line("    if (!r) return Err<SyntaxError>{r.error()};");
             self.line(format!("    {} v = ty_get<{}>(*r);", rt, rt));
@@ -1462,6 +1466,9 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line("template <class Src>");
             self.line(format!("static {} {}(Arena& arena, Src&& tokens{}) {{", pres, t_try, tail(&def_ps)));
+            if unused_levels {
+                self.line("    (void)levels;");
+            }
             self.line(format!("    TyRecovered rec = {}(arena, {}, {}, std::move(tokens), {});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    {} r;", pres));
             self.line(format!("    if (rec.value) r.value.emplace(ty_get<{}>(*rec.value));", rt));

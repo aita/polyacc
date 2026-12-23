@@ -250,7 +250,8 @@ $ polyacc run tokens.polyacc --tokens --table -e 'let letter = <: 1.5 -> ... ]'
   of these.
 - A literal can have a name too: `token ARROW "->"`. Rules may use the one or the other. Error
   messages show the literal, and the generated code has a constant with the name (`TokenKind.ARROW`
-  in Python). Literals without a name get one made from their characters (`MINUS_GT`).
+  in Python). Literals without a name get one made from their characters (`MINUS_GT` for `"->"`,
+  `T_123` for `"123"`).
 - A literal can have a pattern: `token LBRACKET "[" = /\[|<:/` is written `"["` in rules and
   messages, and matches `[` and `<:`.
 - `token NAME(T)` without a pattern declares a token that the generated lexer never makes. It is for

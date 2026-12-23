@@ -260,7 +260,18 @@ impl Names {
             }
         }
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
-        let term = terminal_idents(g, c).into_iter().map(|t| format!("TOK_{}", t.to_ascii_uppercase())).collect();
+        // (`Num` and `NUM` are two tokens)
+        let mut tused = HashSet::new();
+        let term = terminal_idents(g, c)
+            .into_iter()
+            .map(|t| {
+                let mut n = format!("TOK_{}", t.to_ascii_uppercase());
+                while !tused.insert(n.clone()) {
+                    n.push('_');
+                }
+                n
+            })
+            .collect();
         let mut n = Names { ty, inner, node, inner_lt: vec![], ctor, term, kinds, features, feature_enum, levels };
         n.inner_lt = c
             .types

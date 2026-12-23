@@ -113,6 +113,9 @@ fn literal_ident(lit: &str) -> String {
         out.push_str(&p);
         prev_word = is_char;
     }
+    if out.starts_with(|c: char| c.is_ascii_digit()) {
+        out.insert_str(0, "T_");
+    }
     out
 }
 
@@ -327,6 +330,8 @@ mod tests {
         assert_eq!(literal_ident("->"), "MINUS_GT");
         assert_eq!(literal_ident("let"), "LET");
         assert_eq!(literal_ident("é"), "UE9");
+        assert_eq!(literal_ident("123"), "T_123");
+        assert_eq!(literal_ident("1a"), "T_1A");
     }
 
     #[test]

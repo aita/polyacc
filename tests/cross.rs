@@ -2021,6 +2021,23 @@ fn cross_sugar() {
     });
 }
 
+/// Tokens whose texts are no names in some target, and a start rule without the check of the other
+#[test]
+fn cross_names() {
+    run_spec(&Spec {
+        path: "tests/cross/names.polyacc",
+        starts: &[("checked", "Checked"), ("unchecked", "Unchecked")],
+        vocab: &["123", "1a", "é", "日本", "class", "Class", "CLASS", "error", "eof", "None", "a b", "A_U20_B", "_x", "_x_", "__y__", "__z", "__", "/*", "*/", "*)", "\\", "\"", "yes", "no", "num", "NUM!", "add", "+"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// A grammar whose tables need split states (LR(1), not LALR(1))
 #[test]
 fn cross_lr1() {
