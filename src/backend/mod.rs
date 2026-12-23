@@ -334,6 +334,21 @@ mod tests {
         assert_eq!(literal_ident("1a"), "T_1A");
     }
 
+    /// Names that begin like generated ones: adding `_` at the end until they do not went on forever
+    #[test]
+    fn names_like_generated_ones() {
+        let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/\ntoken \"x\"\nstart main\nrule main =\n\
+                   | n=NUM { Tokenish(n) }\n| #[when(with_mode)] \"x\" { TokNUM }\n| #[when(mode)] \"x\" \"x\" { TokNUM }\n";
+        let (c, (g, v)) = {
+            let out = crate::check("a.polyacc", src);
+            (out.checked.unwrap(), out.grammar.unwrap())
+        };
+        let go = go::generate(&c, &g, &v).contents;
+        assert!(go.contains("type Tokens interface") && go.contains("type Tokenish struct") && go.contains("type TokNUM_ struct"));
+        let cpp = &cpp::generate(&c, &g, &v)[0].contents;
+        assert!(cpp.contains("bool mode = false;") && cpp.contains("bool with_mode_ = false;"));
+    }
+
     #[test]
     fn cases() {
         assert_eq!(snake_case("MyLang"), "my_lang");

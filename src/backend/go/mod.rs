@@ -13,6 +13,7 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
+
 const RUNTIME: &str = include_str!("runtime.go");
 
 const KEYWORDS: &[&str] = &[
@@ -118,10 +119,12 @@ enum Kind {
 
 impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
-        let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+        // Nothing here starts with `ty`, as the runtime's names do
+        let term: Vec<String> = terminal_idents(g, c).into_iter().map(|t| format!("Tok{}", t)).collect();
+        let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).chain(term.iter().cloned()).collect();
         let mut claim = |base: String| {
             let mut cand = base.clone();
-            while taken.contains(&cand) || cand.starts_with("ty") || cand.starts_with("Tok") {
+            while taken.contains(&cand) {
                 cand.push('_');
             }
             taken.insert(cand.clone());
@@ -165,7 +168,6 @@ impl Names {
             }
         }
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
-        let term = terminal_idents(g, c).into_iter().map(|t| format!("Tok{}", t)).collect();
         Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_enum, levels }
     }
 

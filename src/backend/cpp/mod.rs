@@ -28,6 +28,7 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+
 const RUNTIME_HPP: &str = include_str!("runtime.hpp");
 const RUNTIME_API_HPP: &str = include_str!("runtime_api.hpp");
 const RUNTIME_CPP: &str = include_str!("runtime.cpp");
@@ -200,6 +201,11 @@ fn field(name: &str) -> String {
     }
 }
 
+/// The methods of `Features` that set one: no field can have such a name
+fn feature_setters(c: &Checked) -> HashSet<String> {
+    c.features.iter().map(|f| format!("with_{}", field(&f.name))).collect()
+}
+
 impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
         let mut taken = runtime_names();
@@ -266,10 +272,10 @@ impl Names {
             }
             n.externs.push(f);
         }
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen = feature_setters(c);
         for f in &c.features {
             let mut fl = field(&f.name);
-            while fl.starts_with("with_") || !seen.insert(fl.clone()) {
+            while !seen.insert(fl.clone()) {
                 fl.push('_');
             }
             n.feature_field.push(fl);
