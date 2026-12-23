@@ -1,5 +1,5 @@
-glr_cycle.polyacc:5:1: error: the grammar has 3 conflicts
-  note: a GLR parser keeps them; declare their number with `%expect 3`
+glr_cycle.polyacc:2:1: error: the grammar has 3 conflicts
+  note: a GLR parser keeps them; declare their number with `#[expect(3)]` before `grammar`
 glr_cycle.polyacc:7:6: error: `s` can derive itself
   note: through `s -> t` and symbols that can be empty
   note: a GLR parser would find infinitely many readings; change the grammar so that every step reads input
@@ -16,7 +16,7 @@ glr_cycle.polyacc:10:5: warning: shift/reduce conflict on `";"` (the GLR parser 
   note: shift:  option(";") -> . ";"
   note: example (reduce): `"x" ";" [.]`
   note: example (shift): `"x" ";" [. ";"]`
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
 glr_cycle.polyacc:10:13: warning: `xs` is bound but never used
 glr_cycle.polyacc:11:6: error: `t` can derive itself
   note: through `t -> s` and symbols that can be empty
@@ -25,4 +25,4 @@ glr_cycle.polyacc:12:5: warning: shift/reduce conflict on end of input (the GLR 
   note: reduce: t -> s .
   note: shift:  s' -> s . EOF
   note: ambiguous: `s` is both `s` (reduce) and `s` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it

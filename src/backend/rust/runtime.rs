@@ -334,13 +334,13 @@ struct TyParseTables {
     goto_base: &'static [u32],
     goto_check: &'static [i32],
     goto_value: &'static [i32],
-    // GLR (empty unless %glr): actions besides the one in `action`, by (state, terminal), sorted;
+    // GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal), sorted;
     // #[prefer] of each production; display name of each nonterminal
     extra: &'static [((usize, usize), &'static [i32])],
     prefer: &'static [bool],
     nt_names: &'static [&'static str],
-    // %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
-    // is inserted without a value, else the production computing its value (%missing); and the
+    // #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+    // is inserted without a value, else the production computing its value (#[missing]); and the
     // nonterminals a repair may insert, with the production computing their value
     repair_terms: &'static [i32],
     repair_nts: &'static [(usize, usize)],
@@ -927,10 +927,10 @@ fn ty_run_recover(t: &'static TyParseTables, state: usize, tokens: Vec<Token>, x
     }
 }
 
-// ---------------- Repairs (%repair) ----------------
+// ---------------- Repairs (#[repair]) ----------------
 //
 // The same search as the Python runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
-// depth-first (nonterminals with %missing first, then terminals), checked on the next
+// depth-first (nonterminals with #[missing] first, then terminals), checked on the next
 // TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps.
 
 const TY_REPAIR_COST: usize = 3;

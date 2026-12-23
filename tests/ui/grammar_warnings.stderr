@@ -1,14 +1,14 @@
 grammar_warnings.polyacc:4:7: warning: token `Y` is never used in the grammar
-grammar_warnings.polyacc:7:8: warning: `UMINUS` is neither a token nor used by any `%prec`
+grammar_warnings.polyacc:8:11: warning: `UMINUS` is neither a token nor used by any `#[prec]`
   note: is it a misspelled token name?
-grammar_warnings.polyacc:7:15: warning: `UNUSEDPREC` is neither a token nor used by any `%prec`
+grammar_warnings.polyacc:8:18: warning: `UNUSEDPREC` is neither a token nor used by any `#[prec]`
   note: is it a misspelled token name?
-grammar_warnings.polyacc:9:7: warning: `s` is already a start rule
-grammar_warnings.polyacc:10:58: warning: `v` is bound but never used
-grammar_warnings.polyacc:11:6: error: rule `loop` can never derive a finite input
+grammar_warnings.polyacc:10:7: warning: `s` is already a start rule
+grammar_warnings.polyacc:11:58: warning: `v` is bound but never used
+grammar_warnings.polyacc:12:6: error: rule `loop` can never derive a finite input
   note: every alternative refers to itself (directly or indirectly) without a base case
-grammar_warnings.polyacc:12:6: warning: rule `orphan` is not reachable from any start rule
-grammar_warnings.polyacc:12:19: warning: token `X` carries no value; `v` is always `()`
+grammar_warnings.polyacc:13:6: warning: rule `orphan` is not reachable from any start rule
+grammar_warnings.polyacc:13:19: warning: token `X` carries no value; `v` is always `()`
   note: give the token a type, e.g. `token NAME(string) = /.../`
-grammar_warnings.polyacc:12:19: warning: `v` is bound but never used
-grammar_warnings.polyacc:13:14: error: `%inline` rule `rec_inline` is recursive and cannot be expanded
+grammar_warnings.polyacc:13:19: warning: `v` is bound but never used
+grammar_warnings.polyacc:15:6: error: `#[inline]` rule `rec_inline` is recursive and cannot be expanded

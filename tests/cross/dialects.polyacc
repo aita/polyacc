@@ -18,11 +18,12 @@ token IDENT(string) = /[a-z]+/
 token "+" "-" "%" "*" "**" "(" ")" "," "?" ":" ";"
 skip /[ \t\n]+/
 
-%right "?"
-%left "+" "-" "%"
-%left "*"
-%right "**"
-%nonassoc NEG
+precedence =
+  | right "?"
+  | left "+" "-" "%"
+  | left "*"
+  | right "**"
+  | nonassoc NEG
 
 start prog
 
@@ -35,13 +36,14 @@ rule expr =
     a=expr "*" b=expr                       { Bin { op: "*", lhs: a, rhs: b } }
   | #[when(level = full)]
     a=expr "**" b=expr                      { Bin { op: "**", lhs: a, rhs: b } }
-  | #[when(ext)]
-    c=expr "?" t=expr ":" e=expr %prec "?"  { Cond { test: c, yes: t, no: e } }
-  | "-" e=expr %prec NEG                    { Neg(e) }
+  | #[prec("?")] #[when(ext)]
+    c=expr "?" t=expr ":" e=expr  { Cond { test: c, yes: t, no: e } }
+  | #[prec(NEG)] "-" e=expr                 { Neg(e) }
   | a=atom                                  { a }
 
-// An alternative of an %inline rule can depend on a feature too
-%inline rule addop =
+// An alternative of an #[inline] rule can depend on a feature too
+#[inline]
+rule addop =
   | "+" { "+" }
   | "-" { "-" }
   | #[when(ext)] "%" { "%" }

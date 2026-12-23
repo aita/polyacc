@@ -220,7 +220,7 @@ pub fn action_code(a: &crate::grammar::lalr::Action) -> i64 {
     }
 }
 
-/// GLR only: the actions besides the one in the action table, by (state, terminal). Empty without `%glr`.
+/// GLR only: the actions besides the one in the action table, by (state, terminal). Empty without `#[glr]`.
 pub fn glr_extra(c: &Checked, t: &crate::grammar::lalr::Tables) -> Vec<((usize, usize), Vec<i64>)> {
     if !c.glr {
         return vec![];
@@ -247,9 +247,9 @@ pub fn feature_strides(c: &Checked) -> Vec<usize> {
     out
 }
 
-/// `%repair` tables, shared by all configurations: for each terminal, -1 if a repair never inserts it,
+/// `#[repair]` tables, shared by all configurations: for each terminal, -1 if a repair never inserts it,
 /// -2 if it is inserted without a value, else the production computing its value; and the
-/// nonterminals a repair may insert, with their value's production. Both empty without `%repair`.
+/// nonterminals a repair may insert, with their value's production. Both empty without `#[repair]`.
 pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>) {
     if !c.repair {
         return (vec![], vec![]);

@@ -1,7 +1,7 @@
 /* mini.polyacc — a larger reference spec: a small dynamically typed scripting language.
 
    It exercises most of polyacc:
-   - a full yacc-style precedence table, unary operators with %prec, and %inline operator rules
+   - a full yacc-style precedence table, unary operators with #[prec], and #[inline] operator rules
    - postfix chains (calls, indexing, field access) as a separate precedence level
    - statements with blocks, else-if chains, loops, functions with default parameters, lambdas
    - converting an expression into an assignment target with `match`, or-patterns and `error`
@@ -98,14 +98,15 @@ extern unescape(string) -> string
 
 // ---------- Precedence (later lines bind tighter) ----------
 
-%right "=>"                  // a lambda body extends as far right as possible
-%left  "||"
-%left  "&&"
-%nonassoc "==" "!="
-%nonassoc "<" "<=" ">" ">="
-%left  "+" "-" "++"
-%left  "*" "/" "%"
-%right UNARY
+precedence =
+  | right "=>"                  // a lambda body extends as far right as possible
+  | left  "||"
+  | left  "&&"
+  | nonassoc "==" "!="
+  | nonassoc "<" "<=" ">" ">="
+  | left  "+" "-" "++"
+  | left  "*" "/" "%"
+  | right UNARY
 
 // ---------- Rules ----------
 
@@ -159,7 +160,8 @@ rule func =
 rule param =
   | x=IDENT d=option(init)                   { Param { pname: x, default: d } }
 
-%inline rule assign_op =
+#[inline]
+rule assign_op =
   | "="   { None }
   | "+="  { Some(Add) }
   | "-="  { Some(Sub) }
@@ -170,15 +172,16 @@ rule param =
 #[name = "an expression"]
 rule expr =
   | a=expr o=binop b=expr                    { Binary { op: o, lhs: a, rhs: b } }
-  | "-" e=expr %prec UNARY                   { Unary(Neg, e) }
-  | "!" e=expr %prec UNARY                   { Unary(Not, e) }
+  | #[prec(UNARY)] "-" e=expr                { Unary(Neg, e) }
+  | #[prec(UNARY)] "!" e=expr                { Unary(Not, e) }
   | "fn" "(" ps=separated_list(",", param) ")" "=>" e=expr
                                              { Lambda { params: ps, body: ExprBody(e) } }
   | "fn" "(" ps=separated_list(",", param) ")" b=block
                                              { Lambda { params: ps, body: BlockBody(b) } }
   | p=postfix                                { p }
 
-%inline rule binop =
+#[inline]
+rule binop =
   | "||" { Or }  | "&&" { And }
   | "==" { Eq }  | "!=" { Ne }
   | "<"  { Lt }  | "<=" { Le } | ">" { Gt } | ">=" { Ge }

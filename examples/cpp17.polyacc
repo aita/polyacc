@@ -32,10 +32,9 @@
    initializers, `<=>`).
 */
 
+#[glr]
+#[expect(81)]
 grammar Cpp17
-
-%glr
-%expect 81
 
 // ---------- AST: names ----------
 
@@ -331,8 +330,9 @@ skip /#([^\n\\]|\\[^\n]|\\\n)*/                            // preprocessor lines
 
 // ---------- Precedence: the dangling else only ----------
 
-%nonassoc LOWER_THAN_ELSE
-%nonassoc "else"
+precedence =
+  | nonassoc LOWER_THAN_ELSE
+  | nonassoc "else"
 
 start translation_unit
 
@@ -415,7 +415,8 @@ rule arg =
 
 rule operator_function_id = | "operator" o=overloadable_operator { OperatorName(o) }
 
-%inline rule overloadable_operator =
+#[inline]
+rule overloadable_operator =
   | "new" { "new" } | "delete" { "delete" } | "new" "[" "]" { "new[]" } | "delete" "[" "]" { "delete[]" }
   | "+" { "+" } | "-" { "-" } | "*" { "*" } | "/" { "/" } | "%" { "%" } | "^" { "^" } | "&" { "&" }
   | "|" { "|" } | "~" { "~" } | "!" { "!" } | "=" { "=" } | "<" { "<" } | ">" { ">" }
@@ -503,7 +504,8 @@ rule postfix_expression =
   | #[prefer] "typeid" "(" t=type_id ")"     { TypeidType(t) }
   | "typeid" "(" e=expression ")"            { TypeidExpr(e) }
 
-%inline rule cast_kind =
+#[inline]
+rule cast_kind =
   | "dynamic_cast" { DynamicCast } | "static_cast" { StaticCast }
   | "reinterpret_cast" { ReinterpretCast } | "const_cast" { ConstCast }
 
@@ -539,10 +541,12 @@ rule unary_expression =
   | e=new_expression                         { e }
   | e=delete_expression                      { e }
 
-%inline rule unary_operator =
+#[inline]
+rule unary_operator =
   | "&" { Addr } | "*" { Deref } | "+" { Plus } | "-" { Minus } | "~" { BitNot } | "!" { Not }
 
-%inline rule rooted = | { false } | "::" { true }
+#[inline]
+rule rooted = | { false } | "::" { true }
 
 rule new_expression =
   | g=rooted "new" t=new_type_id i=new_init_opt
@@ -567,7 +571,8 @@ rule noptr_new_declarator =
   | "[" e=expression "]"                     { DArray(DAbstract, Some(e)) }
   | d=noptr_new_declarator "[" e=constant_expression "]" { DArray(d, Some(e)) }
 
-%inline rule new_init_opt =
+#[inline]
+rule new_init_opt =
   | { None }
   | "(" ")"                                  { Some(InitParens([])) }
   | "(" es=expression_list ")"               { Some(InitParens(es)) }
@@ -592,31 +597,36 @@ rule pm_expression =
 rule multiplicative_expression =
   | e=pm_expression                          { e }
   | a=multiplicative_expression o=mul_op b=pm_expression { Binary(o, a, b) }
-%inline rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
+#[inline]
+rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
 
 #[name = "an expression"]
 rule additive_expression =
   | e=multiplicative_expression              { e }
   | a=additive_expression o=add_op b=multiplicative_expression { Binary(o, a, b) }
-%inline rule add_op = | "+" { Add } | "-" { Sub }
+#[inline]
+rule add_op = | "+" { Add } | "-" { Sub }
 
 #[name = "an expression"]
 rule shift_expression =
   | e=additive_expression                    { e }
   | a=shift_expression o=shift_op b=additive_expression { Binary(o, a, b) }
-%inline rule shift_op = | "<<" { Shl } | ">" ">" { Shr }
+#[inline]
+rule shift_op = | "<<" { Shl } | ">" ">" { Shr }
 
 #[name = "an expression"]
 rule relational_expression =
   | e=shift_expression                       { e }
   | a=relational_expression o=rel_op b=shift_expression { Binary(o, a, b) }
-%inline rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
+#[inline]
+rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
 
 #[name = "an expression"]
 rule equality_expression =
   | e=relational_expression                  { e }
   | a=equality_expression o=eq_op b=relational_expression { Binary(o, a, b) }
-%inline rule eq_op = | "==" { Eq } | "!=" { Ne }
+#[inline]
+rule eq_op = | "==" { Eq } | "!=" { Ne }
 
 #[name = "an expression"]
 rule and_expression =
@@ -655,7 +665,8 @@ rule assignment_expression =
   | "throw"                                  { Throw(None) }
   | "throw" e=assignment_expression          { Throw(Some(e)) }
 
-%inline rule assignment_operator =
+#[inline]
+rule assignment_operator =
   | "="   { Assign }    | "*="  { MulAssign } | "/="  { DivAssign } | "%=" { ModAssign }
   | "+="  { AddAssign } | "-="  { SubAssign } | "<<=" { ShlAssign } | ">" ">=" { ShrAssign }
   | "&="  { AndAssign } | "^="  { XorAssign } | "|="  { OrAssign }
@@ -693,7 +704,7 @@ rule statement_body =
   | "default" ":" s=statement                { DefaultLabel(s) }
   | ss=compound_statement                    { Compound(ss) }
   | s=simple_statement                       { s }
-  | "if" c=constexpr_opt "(" i=init_opt k=condition ")" s=statement %prec LOWER_THAN_ELSE
+  | #[prec(LOWER_THAN_ELSE)] "if" c=constexpr_opt "(" i=init_opt k=condition ")" s=statement
       { If { is_constexpr: c, init: i, cond: k, then_branch: s, else_branch: None } }
   | "if" c=constexpr_opt "(" i=init_opt k=condition ")" s=statement "else" e=statement
       { If { is_constexpr: c, init: i, cond: k, then_branch: s, else_branch: Some(e) } }
@@ -726,8 +737,10 @@ rule preferred_declaration =
 
 rule more_block_declarators = | "," d=block_init_declarator { d }
 
-%inline rule constexpr_opt = | { false } | "constexpr" { true }
-%inline rule init_opt = | { None } | s=simple_statement { Some(s) }
+#[inline]
+rule constexpr_opt = | { false } | "constexpr" { true }
+#[inline]
+rule init_opt = | { None } | s=simple_statement { Some(s) }
 
 #[name = "a condition"]
 rule condition =
@@ -786,7 +799,8 @@ rule declaration_body =
   | "namespace" x=IDENT "=" n=type_name ";"  { NamespaceAlias(x, n) }
   | d=common_declaration                     { d }
 
-%inline rule inline_opt = | { false } | "inline" { true }
+#[inline]
+rule inline_opt = | { false } | "inline" { true }
 
 // Declarations allowed in blocks, at namespace scope and (except the using-directive) in classes
 rule common_declaration =
@@ -821,7 +835,8 @@ rule binding_initializer =
   | "(" e=assignment_expression ")"          { InitParens([e]) }
   | b=braced_init_list                       { InitBraces([Braced(b)]) }
 
-%inline rule ref_opt = | { None } | "&" { Some(LRefQual) } | "&&" { Some(RRefQual) }
+#[inline]
+rule ref_opt = | { None } | "&" { Some(LRefQual) } | "&&" { Some(RRefQual) }
 
 // Declaration specifiers hold at most one type that is not a keyword, so `A B;` declares B
 #[name = "declaration specifiers"]
@@ -830,7 +845,8 @@ rule decl_specifiers =
   | xs=others_opt t=prim_type ys=list(prim_or_other) { xs ++ [SType(PrimType(t))] ++ ys }
 
 // Inlined, so that a declaration's location starts at its first token
-%inline rule others_opt = | { [] } | xs=nonempty_list(other_specifier) { xs }
+#[inline]
+rule others_opt = | { [] } | xs=nonempty_list(other_specifier) { xs }
 
 // Declaration specifiers of a declaration that may have no declarator
 rule class_decl_specifiers =
@@ -886,7 +902,8 @@ rule type_specifiers =
   | xs=cvs_opt t=named_type ys=list(cv_spec) { xs ++ [SType(t)] ++ ys }
   | xs=cvs_opt t=prim_type ys=list(prim_or_cv) { xs ++ [SType(PrimType(t))] ++ ys }
 
-%inline rule cvs_opt = | { [] } | xs=nonempty_list(cv_spec) { xs }
+#[inline]
+rule cvs_opt = | { [] } | xs=nonempty_list(cv_spec) { xs }
 rule cv_spec = | c=cv { SCv(c) }
 
 rule prim_or_cv =
@@ -994,13 +1011,15 @@ rule ptr_operator =
 rule func_quals =
   | cs=list(cv) r=ref_opt x=except_opt t=trailing_opt { FuncQuals { cv: cs, ref: r, except: x, ret: t } }
 
-%inline rule except_opt =
+#[inline]
+rule except_opt =
   | { None }
   | "noexcept"                               { Some(Noexcept) }
   | "noexcept" "(" e=constant_expression ")" { Some(NoexceptIf(e)) }
   | "throw" "(" ")"                          { Some(ThrowNothing) }
 
-%inline rule trailing_opt = | { None } | "->" t=type_id { Some(t) }
+#[inline]
+rule trailing_opt = | { None } | "->" t=type_id { Some(t) }
 
 #[name = "a type"]
 rule abstract_declarator =
@@ -1035,7 +1054,8 @@ rule parameter_body =
   | s=decl_specifiers d=declarator i=param_default { Param { attrs: [], specs: s, decl: d, init: i } }
   | s=decl_specifiers d=abstract_declarator i=param_default { Param { attrs: [], specs: s, decl: d, init: i } }
 
-%inline rule param_default = | { None } | "=" c=initializer_clause { Some(c) }
+#[inline]
+rule param_default = | { None } | "=" c=initializer_clause { Some(c) }
 
 // ---------- Function definitions ----------
 
@@ -1065,7 +1085,8 @@ rule mem_initializer_id =
   | n=type_name                              { n }
   | "decltype" "(" e=expression ")"          { DecltypeName(e) }
 
-%inline rule pack_opt = | { false } | "..." { true }
+#[inline]
+rule pack_opt = | { false } | "..." { true }
 
 // `override` and `final` are identifiers with a special meaning here
 rule virt_specifier =
@@ -1084,16 +1105,20 @@ rule class_specifier =
 
 rule class_key = | "class" { Class } | "struct" { Struct } | "union" { Union }
 
-%inline rule attrs_opt = | { [] } | as=attribute_specifiers { as }
-%inline rule name_opt = | { None } | n=type_name { Some(n) }
+#[inline]
+rule attrs_opt = | { [] } | as=attribute_specifiers { as }
+#[inline]
+rule name_opt = | { None } | n=type_name { Some(n) }
 
 // Preferred: `struct A final {};` defines A rather than declaring a variable `final`
-%inline rule final_opt =
+#[inline]
+rule final_opt =
   | { false }
   | #[prefer] x=IDENT
       { if x == "final" then true else error("expected `final`, `:` or `{` after the class name, found `" ++ x ++ "`") }
 
-%inline rule base_clause_opt =
+#[inline]
+rule base_clause_opt =
   | { [] }
   | ":" bs=separated_nonempty_list(",", base_specifier) { bs }
 
@@ -1165,12 +1190,14 @@ rule enum_specifier =
   | "enum" as=attrs_opt n=type_name b=enum_base
       { EnumSpec { scoped: false, attrs: as, name: Some(n), base: Some(b), items: None } }
 
-%inline rule enum_key = | "enum" { false } | "enum" c=class_or_struct { let _ = c in true }
+#[inline]
+rule enum_key = | "enum" { false } | "enum" c=class_or_struct { let _ = c in true }
 #[name = "`class` or `struct`"]
 rule class_or_struct = | "class" { Class } | "struct" { Struct }
 
 rule enum_base = | ":" ts=type_specifiers { TypeId { specs: ts, decl: DAbstract } }
-%inline rule enum_base_opt = | { None } | b=enum_base { Some(b) }
+#[inline]
+rule enum_base_opt = | { None } | b=enum_base { Some(b) }
 
 rule enumerator_rev =
   | e=enumerator                             { [e] }
@@ -1223,4 +1250,5 @@ rule attribute =
   | s=IDENT "::" x=IDENT                     { Attr { scope: Some(s), name: x, args: None } }
   | s=IDENT "::" x=IDENT "(" es=attribute_args ")" { Attr { scope: Some(s), name: x, args: Some(es) } }
 
-%inline rule attribute_args = | { [] } | es=expression_list { es }
+#[inline]
+rule attribute_args = | { [] } | es=expression_list { es }

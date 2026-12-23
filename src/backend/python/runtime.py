@@ -408,13 +408,13 @@ class _ParseTables(_t.NamedTuple):
     err_bracket: tuple[int, ...]
     # Hand-written message of each state, from a .messages file ("": none)
     err_message: tuple[str, ...]
-    # GLR (empty unless %glr): actions besides the one in `action`, by (state, terminal);
+    # GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal);
     # #[prefer] of each production; display name of each nonterminal
     extra: dict[tuple[int, int], tuple[int, ...]]
     prefer: tuple[bool, ...]
     nt_names: tuple[str, ...]
-    # %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
-    # is inserted without a value, else the production computing its value (%missing); and the
+    # #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+    # is inserted without a value, else the production computing its value (#[missing]); and the
     # nonterminals a repair may insert, with the production computing their value
     repair_terms: tuple[int, ...]
     repair_nts: tuple[tuple[int, int], ...]
@@ -1062,12 +1062,12 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
             raise _Unreachable()
 
 
-# ---------------- Repairs (%repair) ----------------
+# ---------------- Repairs (#[repair]) ----------------
 #
 # At a syntax error, before yacc-style recovery, look for the cheapest edit at the error point: delete
 # some of the next tokens, then insert symbols, so that the next _REPAIR_CHECK tokens are shifted (or the
 # input is accepted). Costs 1 to _REPAIR_COST are tried in turn, and for each the number of deletions
-# from 0 up; insertions are enumerated depth-first in symbol order (nonterminals with %missing first, as
+# from 0 up; insertions are enumerated depth-first in symbol order (nonterminals with #[missing] first, as
 # they stand for whole phrases, then terminals, each by number). Each simulated step costs one unit of _REPAIR_BUDGET, so every language stops at the
 # same point and finds the same repair.
 
@@ -1077,7 +1077,7 @@ _REPAIR_BUDGET = 4000
 
 
 class _Insert(_t.NamedTuple):
-    """A nonterminal a repair inserts: pushed onto the stack with its %missing value."""
+    """A nonterminal a repair inserts: pushed onto the stack with its #[missing] value."""
 
     nt: int
     value: object

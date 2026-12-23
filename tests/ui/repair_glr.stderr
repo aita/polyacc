@@ -1,3 +1,3 @@
-repair_glr.polyacc:12:13: warning: `b` is bound but never used
-repair_glr.polyacc:17:1: error: a GLR parser does not repair errors
-  note: remove `%repair`, or `%glr`
+repair_glr.polyacc:4:1: error: a GLR parser does not repair errors
+  note: remove `#[repair]`, or `#[glr]`
+repair_glr.polyacc:14:13: warning: `b` is bound but never used

@@ -87,7 +87,7 @@ pub fn build(g: &Grammar) -> Tables {
     let mut goto: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); states.len()];
     let mut conflicts = Vec::new();
     let mut extra: BTreeMap<(usize, usize), Vec<Action>> = BTreeMap::new();
-    // (state, terminal) pairs removed by %nonassoc
+    // (state, terminal) pairs removed by `nonassoc`
     let mut removed: std::collections::HashSet<(usize, usize)> = Default::default();
 
     for (s, st) in states.iter().enumerate() {
@@ -462,7 +462,7 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
                 // Tells conflicts in different states apart when they are counted
                 d.note(format!("example: {}", path.join(" ")))
             };
-            d.note("declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it")
+            d.note("declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it")
         } else {
             let msg = format!("reduce/reduce conflict on {}", toks.join(", "));
             let d = if glr { Diagnostic::warning(prod_span(g, p2, fallback), msg + " (the GLR parser tries both)") } else { Diagnostic::error(prod_span(g, p2, fallback), msg) };

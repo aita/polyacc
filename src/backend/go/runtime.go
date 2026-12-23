@@ -361,13 +361,13 @@ type tyParseTables struct {
 	gotoBase   []int32
 	gotoCheck  []int32
 	gotoValue  []int32
-	// GLR (empty unless %glr): actions besides the one in `action`, by (state, terminal);
+	// GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal);
 	// #[prefer] of each production; display name of each nonterminal
 	extra   map[[2]int][]int
 	prefer  []bool
 	ntNames []string
-	// %repair (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
-	// is inserted without a value, else the production computing its value (%missing); and the
+	// #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
+	// is inserted without a value, else the production computing its value (#[missing]); and the
 	// nonterminals a repair may insert, with the production computing their value
 	repairTerms []int
 	repairNts   [][2]int
@@ -1076,10 +1076,10 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 	}
 }
 
-// ---------------- Repairs (%repair) ----------------
+// ---------------- Repairs (#[repair]) ----------------
 //
 // The same search as the Python runtime: costs 1 to tyRepairCost, deletions from 0 up, insertions
-// depth-first (nonterminals with %missing first, then terminals), checked on the next
+// depth-first (nonterminals with #[missing] first, then terminals), checked on the next
 // tyRepairCheck tokens, within a budget of tyRepairBudget simulated steps.
 
 const (

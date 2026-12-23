@@ -1,0 +1,11 @@
+attribute_places.polyacc:6:1: error: unknown directive `%left`
+  note: precedences are declared as `precedence = | left "+" "-" | right UMINUS`
+attribute_places.polyacc:7:1: error: `#[missing = ...]` applies to a `token` line that declares one token
+attribute_places.polyacc:9:1: error: `#[missing = ...]` applies only to rules and tokens
+attribute_places.polyacc:14:1: error: `#[glr]` applies only to the grammar: write it before `grammar`
+attribute_places.polyacc:16:5: error: `#[inline]` applies only to rules
+attribute_places.polyacc:17:17: error: unknown directive `%prec`
+  note: write `#[prec(...)]` after the `|` of the alternative
+attribute_places.polyacc:19:1: error: `#[prec(...)]` applies only to alternatives, after `|`
+attribute_places.polyacc:22:1: error: unknown directive `%inline`
+  note: write `#[inline]` before `rule`

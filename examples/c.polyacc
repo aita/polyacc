@@ -320,12 +320,13 @@ skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
 
 // ---------- Precedence: only for the conflicts C's grammar has ----------
 
-%nonassoc LOWER_THAN_ELSE
-%nonassoc "else"           // dangling else binds to the innermost if
-%nonassoc ATOMIC_QUAL
-%nonassoc "("              // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
-%nonassoc ENUM_NO_TYPE
-%nonassoc ":"              // c23: `enum E :` starts an underlying type (not a bit-field width)
+precedence =
+  | nonassoc LOWER_THAN_ELSE
+  | nonassoc "else"           // dangling else binds to the innermost if
+  | nonassoc ATOMIC_QUAL
+  | nonassoc "("              // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
+  | nonassoc ENUM_NO_TYPE
+  | nonassoc ":"              // c23: `enum E :` starts an underlying type (not a bit-field width)
 
 start translation_unit
 
@@ -411,12 +412,15 @@ rule unary_expression =
   | #[when(not(gnu))]                        // strict modes: a statement expression needs __extension__
     "__extension__" "(" b=compound_statement ")" { StmtExpr(b) }
 
-%inline rule unary_operator =
+#[inline]
+rule unary_operator =
   | "&" { Addr } | "*" { Deref } | "+" { Pos } | "-" { Neg } | "~" { BitNot } | "!" { LogNot }
   | "__real" { Real } | "__real__" { Real } | "__imag" { Imag } | "__imag__" { Imag }
 
-%inline rule alignof_keyword = | "_Alignof" { () } | "alignof" { () } | "__alignof" { () } | "__alignof__" { () }
-%inline rule gnu_alignof = | "__alignof" { () } | "__alignof__" { () }
+#[inline]
+rule alignof_keyword = | "_Alignof" { () } | "alignof" { () } | "__alignof" { () } | "__alignof__" { () }
+#[inline]
+rule gnu_alignof = | "__alignof" { () } | "__alignof__" { () }
 
 #[name = "an expression"]
 rule cast_expression =
@@ -427,31 +431,36 @@ rule cast_expression =
 rule multiplicative_expression =
   | e=cast_expression                        { e }
   | a=multiplicative_expression o=mul_op b=cast_expression { Binary(o, a, b) }
-%inline rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
+#[inline]
+rule mul_op = | "*" { Mul } | "/" { Div } | "%" { Mod }
 
 #[name = "an expression"]
 rule additive_expression =
   | e=multiplicative_expression              { e }
   | a=additive_expression o=add_op b=multiplicative_expression { Binary(o, a, b) }
-%inline rule add_op = | "+" { Add } | "-" { Sub }
+#[inline]
+rule add_op = | "+" { Add } | "-" { Sub }
 
 #[name = "an expression"]
 rule shift_expression =
   | e=additive_expression                    { e }
   | a=shift_expression o=shift_op b=additive_expression { Binary(o, a, b) }
-%inline rule shift_op = | "<<" { Shl } | ">>" { Shr }
+#[inline]
+rule shift_op = | "<<" { Shl } | ">>" { Shr }
 
 #[name = "an expression"]
 rule relational_expression =
   | e=shift_expression                       { e }
   | a=relational_expression o=rel_op b=shift_expression { Binary(o, a, b) }
-%inline rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
+#[inline]
+rule rel_op = | "<" { Lt } | ">" { Gt } | "<=" { Le } | ">=" { Ge }
 
 #[name = "an expression"]
 rule equality_expression =
   | e=relational_expression                  { e }
   | a=equality_expression o=eq_op b=relational_expression { Binary(o, a, b) }
-%inline rule eq_op = | "==" { Eq } | "!=" { Ne }
+#[inline]
+rule eq_op = | "==" { Eq } | "!=" { Ne }
 
 #[name = "an expression"]
 rule and_expression =
@@ -490,7 +499,8 @@ rule assignment_expression =
   | e=conditional_expression                 { e }
   | l=unary_expression o=assignment_operator r=assignment_expression { AssignExpr(o, l, r) }
 
-%inline rule assignment_operator =
+#[inline]
+rule assignment_operator =
   | "="   { Assign }    | "*="  { MulAssign } | "/="  { DivAssign } | "%=" { ModAssign }
   | "+="  { AddAssign } | "-="  { SubAssign } | "<<=" { ShlAssign } | ">>=" { ShrAssign }
   | "&="  { AndAssign } | "^="  { XorAssign } | "|="  { OrAssign }
@@ -512,7 +522,8 @@ rule attribute_specifier =
 rule gnu_attribute_specifier =
   | gnu_attribute_keyword "(" "(" xs=gnu_attribute_items ")" ")" { GnuAttribute(reverse(xs)) }
 
-%inline rule gnu_attribute_keyword = | "__attribute" { () } | "__attribute__" { () }
+#[inline]
+rule gnu_attribute_keyword = | "__attribute" { () } | "__attribute__" { () }
 
 // Comma-separated items, each possibly empty (`__attribute__((,))`); empty ones are dropped
 #[name = "an attribute"]
@@ -764,8 +775,10 @@ rule basic_type_specifier =
   | typeof_unqual_keyword "(" e=expression ")" { Typeof { unqual: true, arg: TypeofExpr(e) } }
   | typeof_unqual_keyword "(" t=type_name ")"  { Typeof { unqual: true, arg: TypeofType(t) } }
 
-%inline rule typeof_keyword = | "typeof" { () } | "__typeof" { () } | "__typeof__" { () }
-%inline rule typeof_unqual_keyword = | "typeof_unqual" { () } | "__typeof_unqual" { () } | "__typeof_unqual__" { () }
+#[inline]
+rule typeof_keyword = | "typeof" { () } | "__typeof" { () } | "__typeof__" { () }
+#[inline]
+rule typeof_unqual_keyword = | "typeof_unqual" { () } | "__typeof_unqual" { () } | "__typeof_unqual__" { () }
 
 #[name = "a type"]
 rule struct_or_union_specifier =
@@ -828,7 +841,7 @@ rule enum_specifier =
                                              { EnumSpec { attrs: as, tag: None, underlying: u, items: Some(es) } }
   | "enum" as=list(attribute_specifier) x=member_name u=option(enum_type) "{" es=enumerators "}"
                                              { EnumSpec { attrs: as, tag: Some(x), underlying: u, items: Some(es) } }
-  | "enum" as=list(attribute_specifier) x=member_name %prec ENUM_NO_TYPE
+  | #[prec(ENUM_NO_TYPE)] "enum" as=list(attribute_specifier) x=member_name
                                              { EnumSpec { attrs: as, tag: Some(x), underlying: None, items: None } }
 
 // C23: a fixed underlying type (an integer type: no struct or enum with a body, which would be
@@ -867,7 +880,7 @@ rule type_qualifier =
   | "const" { Const } | "__const" { Const } | "__const__" { Const }
   | "restrict" { Restrict } | "__restrict" { Restrict } | "__restrict__" { Restrict }
   | "volatile" { Volatile } | "__volatile" { Volatile } | "__volatile__" { Volatile }
-  | "_Atomic" %prec ATOMIC_QUAL              { Atomic }
+  | #[prec(ATOMIC_QUAL)] "_Atomic"           { Atomic }
 
 #[name = "a function specifier"]
 rule function_specifier =
@@ -878,7 +891,8 @@ rule alignment_specifier =
   | alignas_keyword "(" t=type_name ")"      { SAlignType(t) }
   | alignas_keyword "(" e=constant_expression ")" { SAlignExpr(e) }
 
-%inline rule alignas_keyword = | "_Alignas" { () } | "alignas" { () }
+#[inline]
+rule alignas_keyword = | "_Alignas" { () } | "alignas" { () }
 
 // Reduced before the `=`, `,` or `;` after a declarator: the driver declares the name then (its
 // scope starts right after the declarator).
@@ -1051,7 +1065,8 @@ rule static_assert_declaration =
     static_assert_keyword "(" e=constant_expression ")" ";"
                                              { StaticAssert { cond: e, message: None } }
 
-%inline rule static_assert_keyword = | "_Static_assert" { () } | "static_assert" { () }
+#[inline]
+rule static_assert_keyword = | "_Static_assert" { () } | "static_assert" { () }
 
 // ---------- A.2.3 Statements ----------
 
@@ -1076,7 +1091,7 @@ rule label =
 rule unlabeled_statement =
   | b=compound_statement                     { Compound(b) }
   | e=expression_statement                   { ExprStmt(e) }
-  | "if" "(" c=expression ")" t=statement %prec LOWER_THAN_ELSE { If(c, t, None) }
+  | #[prec(LOWER_THAN_ELSE)] "if" "(" c=expression ")" t=statement { If(c, t, None) }
   | "if" "(" c=expression ")" t=statement "else" f=statement     { If(c, t, Some(f)) }
   | "switch" "(" e=expression ")" s=statement { Switch(e, s) }
   | "while" "(" c=expression ")" s=statement { While(c, s) }
@@ -1152,7 +1167,8 @@ rule asm_statement =
   | asm_keyword qs=list(asm_qualifier) "(" t=strings ss=asm_sections ")" ";"
                                              { Asm { quals: qs, template: t, sections: ss } }
 
-%inline rule asm_keyword = | "asm" { () } | "__asm" { () } | "__asm__" { () }
+#[inline]
+rule asm_keyword = | "asm" { () } | "__asm" { () } | "__asm__" { () }
 
 #[name = "an asm qualifier"]
 rule asm_qualifier =

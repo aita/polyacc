@@ -1,5 +1,5 @@
 // User-defined parameterized rules: arguments of every kind (tokens, literals, rules,
-// applications), recursion, nesting, `%inline` and `#[name]`.
+// applications), recursion, nesting, `#[inline]` and `#[name]`.
 grammar Params
 
 type E =
@@ -27,7 +27,8 @@ rule stmt =
 
 // Parameters stand for any symbol
 rule pair(X, S) = | a=X S b=X { (a, b) }
-%inline rule delimited(L, X, R) = | L x=X R { x }
+#[inline]
+rule delimited(L, X, R) = | L x=X R { x }
 
 #[name = "a sequence"]
 rule seq(X, Sep) =
@@ -35,7 +36,6 @@ rule seq(X, Sep) =
   | x=X Sep xs=seq(X, Sep)    { [x, ..xs] }
 
 rule tagged(X) = | w=WORD ":" x=X { Tagged(w, x) }
-
 
 rule expr =
   | n=NUM                     { Num(n) }

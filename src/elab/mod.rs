@@ -148,14 +148,14 @@ pub struct AltInfo {
     pub prec: Option<PrecSym>,
     /// `#[when(...)]`: the alternative exists only in configurations where this holds
     pub when: Option<When>,
-    /// `#[prefer]`: with `%glr`, this alternative wins when the input can be read in several ways
+    /// `#[prefer]`: with `#[glr]`, this alternative wins when the input can be read in several ways
     pub prefer: bool,
     pub action: TExpr,
     pub span: Span,
 }
 
-/// `%missing SYM = { e }`: the value of `target` when a repair inserts it, computed by the action
-/// of the hidden rule `rule` (named `%missing SYM`, with one empty alternative)
+/// `#[missing = e]`: the value of `target` when a repair inserts it, computed by the action
+/// of the hidden rule `rule` (named `#[missing] SYM`, with one empty alternative)
 #[derive(Debug, Clone)]
 pub struct MissingInfo {
     pub target: Sym,
@@ -202,15 +202,15 @@ pub struct Checked {
     pub rules: Vec<RuleInfo>,
     /// `feature` declarations, in order
     pub features: Vec<FeatureInfo>,
-    /// `%glr`: generate a GLR parser
+    /// `#[glr]`: generate a GLR parser
     pub glr: bool,
-    /// `%expect N`: the number of conflicts the grammar is declared to have
+    /// `#[expect(N)]`: the number of conflicts the grammar is declared to have
     pub expect: Option<(usize, Span)>,
-    /// Where `%glr` is, if anywhere
+    /// Where `#[glr]` is, if anywhere
     pub glr_span: Option<Span>,
-    /// `%repair`: the recovering parsers try repairs by inserting and deleting tokens first
+    /// `#[repair]`: the recovering parsers try repairs by inserting and deleting tokens first
     pub repair: bool,
-    /// `%missing` declarations: the values of symbols a repair may insert
+    /// `#[missing]` declarations: the values of symbols a repair may insert
     pub missing: Vec<MissingInfo>,
     /// One lexer per distinct set of tokens and skips that exist in some configuration; empty if
     /// there are no lexical patterns (an external lexer is used)
@@ -298,7 +298,7 @@ struct Elab<'d> {
     repair: Option<Span>,
     missing: Vec<MissingInfo>,
     expect: Option<(usize, Span)>,
-    /// `#[prefer]` attributes, checked once `%glr` is known
+    /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
     /// Where `error` is used
     error_uses: Vec<Span>,
@@ -408,19 +408,19 @@ impl<'d> Elab<'d> {
             match d {
                 Decl::Glr(sp) => {
                     if self.glr.is_some() {
-                        self.diags.error(*sp, "`%glr` is declared twice");
+                        self.diags.error(*sp, "`#[glr]` is declared twice");
                     }
                     self.glr = Some(*sp);
                 }
                 Decl::Repair(sp) => {
                     if self.repair.is_some() {
-                        self.diags.error(*sp, "`%repair` is declared twice");
+                        self.diags.error(*sp, "`#[repair]` is declared twice");
                     }
                     self.repair = Some(*sp);
                 }
                 Decl::Expect(n, sp) => {
                     if self.expect.is_some() {
-                        self.diags.error(*sp, "`%expect` is declared twice");
+                        self.diags.error(*sp, "`#[expect]` is declared twice");
                     } else if *n < 0 {
                         self.diags.error(*sp, "the number of conflicts must not be negative");
                     } else {
@@ -434,7 +434,7 @@ impl<'d> Elab<'d> {
         let all_rules: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
         let expanded = params::expand(&all_rules, self.diags);
         self.param_rules = expanded.params;
-        // `%missing` values are checked as hidden rules with one empty alternative
+        // `#[missing]` values are checked as hidden rules with one empty alternative
         let mut owned = expanded.rules;
         let mut missing_syms: Vec<(usize, &ast::Symbol, Span)> = Vec::new();
         let mut seen: HashMap<String, Span> = HashMap::new();
@@ -442,7 +442,8 @@ impl<'d> Elab<'d> {
             if let Decl::Missing(sym, e, sp) = d {
                 let name = format!("%missing {}", params::show(sym));
                 if let Some(&first) = seen.get(&name) {
-                    self.diags.push(Diagnostic::error(*sp, format!("`{}` is declared twice", name)).label(first, "first declared here"));
+                    let msg = format!("`#[missing]` is given twice for `{}`", params::show(sym));
+                    self.diags.push(Diagnostic::error(*sp, msg).label(first, "first given here"));
                     continue;
                 }
                 seen.insert(name.clone(), *sp);
@@ -490,12 +491,12 @@ impl<'d> Elab<'d> {
         }
         match (self.repair, self.glr) {
             (Some(sp), Some(_)) => self.diags.push(
-                Diagnostic::error(sp, "a GLR parser does not repair errors").note("remove `%repair`, or `%glr`"),
+                Diagnostic::error(sp, "a GLR parser does not repair errors").note("remove `#[repair]`, or `#[glr]`"),
             ),
             (None, _) => {
                 for d in &spec.decls {
                     if let Decl::Missing(_, _, sp) = d {
-                        self.diags.warning(*sp, "`%missing` has no effect without `%repair`");
+                        self.diags.warning(*sp, "`#[missing]` has no effect without `#[repair]`");
                     }
                 }
             }
@@ -503,11 +504,11 @@ impl<'d> Elab<'d> {
         }
         if self.glr.is_none() {
             for sp in std::mem::take(&mut self.prefers) {
-                self.diags.warning(sp, "`#[prefer]` has no effect without `%glr`");
+                self.diags.warning(sp, "`#[prefer]` has no effect without `#[glr]`");
             }
         } else if let Some(&sp) = self.error_uses.first() {
             self.diags.push(
-                Diagnostic::error(sp, "a GLR parser does not recover from errors").note("remove `error` from the grammar, or `%glr`"),
+                Diagnostic::error(sp, "a GLR parser does not recover from errors").note("remove `error` from the grammar, or `#[glr]`"),
             );
         }
         // 9. Whole-grammar checks
@@ -994,8 +995,8 @@ impl<'d> Elab<'d> {
                     }
                     if r.inline {
                         self.diags.push(
-                            crate::diag::Diagnostic::warning(a.span, "`#[name]` has no effect on an `%inline` rule")
-                                .note("an `%inline` rule is expanded into the rules that use it, so error messages never name it"),
+                            crate::diag::Diagnostic::warning(a.span, "`#[name]` has no effect on an `#[inline]` rule")
+                                .note("an `#[inline]` rule is expanded into the rules that use it, so error messages never name it"),
                         );
                     }
                     display = Some(arg.node.clone());
@@ -1009,14 +1010,14 @@ impl<'d> Elab<'d> {
         (display, when)
     }
 
-    /// `%missing SYM = { e }`: the hidden rule `id` gives the value of SYM
+    /// `#[missing = e]`: the hidden rule `id` gives the value of SYM
     fn declare_missing(&mut self, sym: &ast::Symbol, span: Span, id: usize) {
         let target = match &sym.kind {
             SymbolKind::Terminal(_) | SymbolKind::Literal(_) => match self.resolve_symbol(sym) {
                 Some((Sym::Token(k), ty)) => {
                     if !self.tokens[k].has_value {
                         self.diags.push(
-                            Diagnostic::warning(sym.span, format!("token `{}` carries no value, so it needs no `%missing`", self.tokens[k].display()))
+                            Diagnostic::warning(sym.span, format!("token `{}` carries no value, so it needs no `#[missing]`", self.tokens[k].display()))
                                 .note("a repair inserts tokens without a value as they are"),
                         );
                         return;
@@ -1027,7 +1028,7 @@ impl<'d> Elab<'d> {
             },
             SymbolKind::Nonterminal(n) => match self.rule_by_name.get(n) {
                 Some(&r) if self.rules[r].inline => {
-                    self.diags.error(sym.span, format!("`%inline` rule `{}` cannot be inserted by a repair", n));
+                    self.diags.error(sym.span, format!("`#[inline]` rule `{}` cannot be inserted by a repair", n));
                     return;
                 }
                 Some(&r) => (Sym::Rule(r), self.rules[r].ty.clone()),
@@ -1037,12 +1038,12 @@ impl<'d> Elab<'d> {
                 }
             },
             _ => {
-                self.diags.error(sym.span, "`%missing` takes a token or a rule, e.g. `%missing IDENT = { \"_\" }`");
+                self.diags.error(sym.span, "`#[missing]` goes on a token or a rule, e.g. `#[missing = \"_\"]`");
                 return;
             }
         };
         if let Some(prev) = self.missing.iter().find(|m| m.target == target.0) {
-            let d = Diagnostic::error(span, format!("`%missing {}` is declared twice", params::show(sym)))
+            let d = Diagnostic::error(span, format!("`#[missing]` is declared twice for `{}`", params::show(sym)))
                 .label(self.rules[prev.rule].alts[0].span, "first declared here");
             self.diags.push(d);
             return;
@@ -1064,7 +1065,7 @@ impl<'d> Elab<'d> {
             }
             Some(&id) => {
                 if self.rules[id].inline {
-                    self.diags.error(n.span, format!("`%inline` rule `{}` cannot be a start rule", n.node));
+                    self.diags.error(n.span, format!("`#[inline]` rule `{}` cannot be a start rule", n.node));
                 } else if self.starts.contains(&id) {
                     self.diags.warning(n.span, format!("`{}` is already a start rule", n.node));
                 } else {
@@ -1210,7 +1211,7 @@ impl<'d> Elab<'d> {
                 };
                 if !self.prec_of.contains_key(&key) {
                     self.diags.push(
-                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it with `%left`, `%right` or `%nonassoc`"),
+                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it in `precedence = | left ... | right ...`"),
                     );
                     return None;
                 }
@@ -1285,7 +1286,7 @@ impl<'d> Elab<'d> {
             }
         }
 
-        // %inline recursion
+        // #[inline] recursion
         let mut cyclic_inline = vec![false; n];
         for (r, cyc) in cyclic_inline.iter_mut().enumerate() {
             if !self.rules[r].inline {
@@ -1313,7 +1314,7 @@ impl<'d> Elab<'d> {
             if cyclic {
                 *cyc = true;
                 let sp = self.rules[r].span;
-                self.diags.error(sp, format!("`%inline` rule `{}` is recursive and cannot be expanded", self.rules[r].name));
+                self.diags.error(sp, format!("`#[inline]` rule `{}` is recursive and cannot be expanded", self.rules[r].name));
             }
         }
 
@@ -1396,7 +1397,7 @@ impl<'d> Elab<'d> {
             if let PrecKey::Pseudo(p) = key {
                 if !used_pseudo.contains(p) {
                     self.diags.push(
-                        Diagnostic::warning(*sp, format!("`{}` is neither a token nor used by any `%prec`", p)).note("is it a misspelled token name?"),
+                        Diagnostic::warning(*sp, format!("`{}` is neither a token nor used by any `#[prec]`", p)).note("is it a misspelled token name?"),
                     );
                 }
             }
