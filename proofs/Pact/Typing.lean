@@ -1,8 +1,6 @@
 import Pact.Eval
 /-!
-# Types of values, patterns and expressions
-
-Everything here is executable: `Pact/Check.lean` runs it on what polyacc exports.
+# Types of values and patterns
 -/
 namespace Pact
 

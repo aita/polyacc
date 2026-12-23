@@ -152,7 +152,7 @@ def mapGet (k : Con) : Val → Option Val
 def mapRemove (k : Con) : Val → Val
   | .mapCons k' v r => if k = k' then r.mapRemove k else .mapCons k' v (r.mapRemove k)
   | m => m
-def mapSet (k : Con) (v : Val) (m : Val) : Val := .mapCons k v (m.mapRemove k)
+def mapSet (m : Val) (k : Con) (v : Val) : Val := .mapCons k v (m.mapRemove k)
 end Val
 
 /-! ### Built-in functions -/
@@ -236,10 +236,11 @@ structure Cx where
   /-- `$loc`, also in the functions that the action calls -/
   here : Loc
 
+def Res.ofInt (at_ : Loc) : Except Err Int64 → Res Val
+  | .ok n => .ok (.ofInt n)
+  | .error e => .fail e at_
+
 def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
-  let lift : Except Err Val → Res Val := fun
-    | .ok v => .ok v
-    | .error e => .fail e cx.here
   match o, vs with
   | .neg, [.con (.int a) _ _] => .ok (.ofInt (-a))
   | .bnot, [.con (.int a) _ _] => .ok (.ofInt (~~~a))
@@ -260,7 +261,7 @@ def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
       | some ss => .ok (.ofStr (String.join ss))
       | none => .stuck
     | none => .stuck
-  | .parseInt, [.con (.str s) _ _] => lift ((parseInt s).map .ofInt)
+  | .parseInt, [.con (.str s) _ _] => .ofInt cx.here (parseInt s)
   | .parseFloat, [.con (.str s) _ _] => match cx.host.parseFloat s with
     | some f => .ok (.float f)
     | none => .fail (.invalidFloat s) cx.here
@@ -283,7 +284,7 @@ def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
   | o, [.con (.int a) _ _, .con (.int b) _ _] => match intPure a b o with
     | some c => .ok (.con c default [])
     | none => match intChecked a b o with
-      | some r => lift (r.map .ofInt)
+      | some r => .ofInt cx.here r
       | none => .stuck
   | _, _ => .stuck
 
@@ -331,19 +332,20 @@ def perform (K : Calls) (h f : Nat) (vs : List Val) : M Val := do
     return x
   | _ => M.stuck
 
-/-- The end of a report whose diagnostic is `d`: the message and the location, evaluated by `rest`, only if it is kept -/
+/-- A report of this diagnostic: the message and the location, evaluated by `rest`, only if it is kept -/
+def reportOf (cx : Cx) (lv : Level) (d : Option Val) (rest : M (Val × Val)) : M Val :=
+  if cx.host.level d lv = .none then pure .ofUnit else do
+    match ← rest with
+    | (.con (.str s) _ _, .loc l) => do
+      M.emit ⟨cx.host.level d lv, d, s, l⟩
+      return .ofUnit
+    | _ => M.stuck
+
+/-- The end of a report, after its diagnostic: `d` is an option -/
 def report (cx : Cx) (lv : Level) (d : Val) (rest : M (Val × Val)) : M Val :=
-  let go (d : Option Val) : M Val :=
-    let lv := cx.host.level d lv
-    if lv = .none then pure .ofUnit else do
-      match ← rest with
-      | (.con (.str s) _ _, .loc l) => do
-        M.emit ⟨lv, d, s, l⟩
-        return .ofUnit
-      | _ => M.stuck
   match d with
-  | .con .none _ _ => go none
-  | .con .some _ [d] => go (some d)
+  | .con .none _ _ => reportOf cx lv none rest
+  | .con .some _ [d] => reportOf cx lv (some d) rest
   | _ => M.stuck
 
 mutual

@@ -4,3 +4,6 @@ import Pact.Typing
 import Pact.Exhaust
 import Pact.ExhaustSound
 import Pact.ExhaustComplete
+import Pact.Infer
+import Pact.PrimSound
+import Pact.Sound
