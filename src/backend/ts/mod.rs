@@ -780,10 +780,12 @@ impl<'a> Emitter<'a> {
         }
         // One table for all, loaded when first used
         let l = layout::lex_layout(c);
+        let mut data = Sections::default();
+        l.sections(&mut data);
         let starts: Vec<String> = l.starts.iter().map(|s| s.to_string()).collect();
         self.line("let $lexers: readonly $LexTables[] | null = null;");
         self.line("function $lexer(i: number): $LexTables {");
-        self.line(format!("  return ($lexers ??= $loadLexers({}, [{}], {{ {} }}))[i]!;", Self::reader(&l.sections()), starts.join(", "), convs.join(", ")));
+        self.line(format!("  return ($lexers ??= $loadLexers({}, [{}], {{ {} }}))[i]!;", Self::reader(&data), starts.join(", "), convs.join(", ")));
         self.line("}");
         if c.tokens_vary {
             let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
