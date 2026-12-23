@@ -286,8 +286,8 @@ as a parameter.
 
 | Function | Result |
 |---|---|
-| `parse_int(s: string) -> int` | The number that `s` is in decimal, perhaps with a sign. An [error](#errors) if it is none, or too large |
-| `parse_float(s: string) -> float` | The same for floats, also `1e3` |
+| `parse_int(s: string) -> int` | The number that `s` is in decimal, perhaps after a `-`. An [error](#errors) if it is none, or too large |
+| `parse_float(s: string) -> float` | The same for floats, also `1e3`, and after a `+` |
 | `int_to_string(n: int) -> string` | `n` in decimal |
 | `concat(xs: List<string>) -> string` | The strings joined |
 | `chars(s: string) -> List<string>` | The characters of `s` (code points), each as a string |
