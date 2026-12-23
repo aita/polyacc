@@ -14,28 +14,35 @@ preprocessor. parse_directives parses directives without running them (polycpars
 
 Dialects (`std`): c89 (also c90, ansi), c99, c11, c17 (c18), c23 (c2x), and gnu89 ... gnu23 for
 the same with GNU extensions. The default is gnu17, as in GCC.
+
+Source that is not trusted: functions that take source text read only files in the include
+directories they are given, a preprocessor run has limits (Limits), and messages for a terminal go
+through printable. See "Security" in the README.
 """
 
 from __future__ import annotations
 
 import collections.abc as abc
 import datetime
+import re
 import threading
 import typing as t
 
 from . import c, c_pp, driver, preprocessor, semantics
+from ._safety import UNRESTRICTED, Limits, printable, read_regular
 from .c import Std, TranslationUnit
 from .preprocessor import Diagnostic, Preprocessed, PreprocessError, Preprocessor, parse_std
 
 __all__ = [
-    "CSemanticError", "CSyntaxError", "Diagnostic", "Preprocessed", "PreprocessError", "Preprocessor", "Std",
-    "TranslationUnit", "c", "c_pp", "driver", "features", "parse", "parse_directives",
-    "parse_file", "parse_std", "preprocess", "preprocess_file", "preprocessor", "read_source", "semantics",
+    "UNRESTRICTED", "CSemanticError", "CSyntaxError", "Diagnostic", "Limits", "Preprocessed", "PreprocessError",
+    "Preprocessor", "Std", "TranslationUnit", "c", "c_pp", "driver", "features", "parse", "parse_directives",
+    "parse_file", "parse_std", "preprocess", "preprocess_file", "preprocessor", "printable", "read_source", "semantics",
 ]
 
 
 class CSyntaxError(Exception):
-    """A syntax error, located in the source file (through the preprocessor's line map)."""
+    """A syntax error, located in the source file (through the preprocessor's line map). Its text is
+    raw, as that of PreprocessError: see printable for a terminal."""
 
     def __init__(self, message: str, file: str, line: int, col: int, expected: tuple[str, ...] = ()) -> None:
         super().__init__(f"{file}:{line}:{col}: {message}")
@@ -70,15 +77,16 @@ def features(std: str) -> c.Features:
 
 def read_source(path: str) -> str:
     """The text of a source file, as UTF-8 (other bytes become lone surrogates, as with the
-    surrogateescape error handler)."""
-    with open(path, "rb") as f:
-        return f.read().decode("utf-8", "surrogateescape")
+    surrogateescape error handler). OSError if there is none, or it is not a regular file."""
+    return read_regular(path).decode("utf-8", "surrogateescape")
 
 
 # Preprocessors of the functions below, by configuration (one set per thread), so that a header is
 # lexed only once for all the files parsed with the same options
 _local = threading.local()
 _MAX_PREPROCESSORS = 8
+# Tokens of lexed files that they may keep together (a token takes about 200 bytes)
+_MAX_CACHED_TOKENS = 2_000_000
 
 
 def _freeze(v: object) -> abc.Hashable:
@@ -86,7 +94,7 @@ def _freeze(v: object) -> abc.Hashable:
         return tuple(sorted((k, _freeze(x)) for k, x in v.items()))
     if isinstance(v, (list, tuple)):
         return tuple(_freeze(x) for x in v)
-    if isinstance(v, (str, bytes, int, float, bool, type(None), datetime.datetime)):
+    if isinstance(v, (str, bytes, int, float, bool, type(None), datetime.datetime, Limits)):
         return v
     raise TypeError
 
@@ -102,6 +110,9 @@ def _preprocessor(std: str, compiler: str | None, options: dict[str, t.Any]) -> 
     if key is not None and key in memo:
         pre = memo.pop(key)
         memo[key] = pre  # most recently used last
+        # Those used before go when the caches are too large together
+        while len(memo) > 1 and sum(p.cached_tokens for p in memo.values()) > _MAX_CACHED_TOKENS:
+            del memo[next(iter(memo))]
         return pre
     if compiler is not None:
         pre = Preprocessor.from_compiler(std, compiler, **options)
@@ -109,7 +120,8 @@ def _preprocessor(std: str, compiler: str | None, options: dict[str, t.Any]) -> 
         pre = Preprocessor(std, **options)
     if key is not None:
         memo[key] = pre
-        while len(memo) > _MAX_PREPROCESSORS:
+        while len(memo) > 1 and (len(memo) > _MAX_PREPROCESSORS
+                                 or sum(p.cached_tokens for p in memo.values()) > _MAX_CACHED_TOKENS):
             del memo[next(iter(memo))]
     return pre
 
@@ -119,12 +131,16 @@ def preprocess(source: str, *, std: str = "gnu17", filename: str = "<stdin>", co
     """Preprocess C source text. options are those of Preprocessor (include_dirs, defines,
     undefines, system_include_dirs, quote_include_dirs, files, ...). With compiler ("cc",
     "gcc", "clang"), that compiler's predefined macros and system include directories are used.
-    Raises PreprocessError on errors."""
+
+    The source reads only files in the include directories given here and those of the compiler, and
+    those of files: with none of them, no file. include_roots=[...] sets the directories, and
+    include_roots="unrestricted" lets it read any file. Raises PreprocessError on errors, whatever the
+    source (and ValueError for options that are wrong)."""
     return _preprocessor(std, compiler, options).preprocess(source, filename)
 
 
 def preprocess_file(path: str, *, std: str = "gnu17", compiler: str | None = None, **options: t.Any) -> Preprocessed:
-    """Preprocess a file (see preprocess)."""
+    """Preprocess a file (see preprocess). It may include any file, unless include_roots is given: give it for a file that is not trusted."""
     return _preprocessor(std, compiler, options).preprocess_file(path)
 
 
@@ -173,7 +189,8 @@ def parse(source: str, *, std: str = "gnu17", filename: str = "<stdin>", preproc
     are appended to warnings (if given). werror: True, or names or codes of diagnostics
     (`duplicate-case`, `PC0901`), to report (those) warnings as errors; disable: names or codes of
     warnings and pedantic errors not to report (see SEMANTICS.md; ValueError for others). Raises
-    CSyntaxError (CSemanticError for the semantic checks) or PreprocessError."""
+    CSyntaxError (CSemanticError for the semantic checks) or PreprocessError. The files that the
+    source may read are those of preprocess."""
     checks = _Checks(check, werror, disable, warnings)
     if not preprocess:
         return _parse_preprocessed(None, source, filename, std, typedefs, checks)
@@ -186,7 +203,8 @@ def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compil
                typedefs: abc.Iterable[str] = (), check: bool = True, werror: bool | abc.Iterable[str] = False,
                disable: abc.Iterable[str] = (), warnings: list[Diagnostic] | None = None,
                **options: t.Any) -> TranslationUnit:
-    """Parse a C file (see parse)."""
+    """Parse a C file (see parse). It may include any file, unless include_roots is given: give it for a file that is not trusted. Without
+    preprocess, a file that cannot be read raises OSError."""
     checks = _Checks(check, werror, disable, warnings)
     if not preprocess:
         return _parse_preprocessed(None, read_source(path), path, std, typedefs, checks)
@@ -196,5 +214,26 @@ def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compil
 
 
 def parse_directives(source: str) -> c_pp.File:
-    """The directives and text lines of a source file as an AST, without running them."""
-    return c_pp.parse_source(source)
+    """The directives and text lines of a source file as an AST, without running them (it reads no
+    file). Raises c_pp.ParseError, also for a character outside ASCII that is not in an identifier, a
+    literal or a comment."""
+    try:
+        return c_pp.parse_source(source)
+    except UnicodeDecodeError:
+        # The grammar's OTHER token is one byte, so its lexer cannot read a character outside ASCII
+        # that is not in an identifier, a literal or a comment
+        pass
+    end = c_pp.Pos(0, 1, 1)
+    try:
+        for tok in c_pp.tokenize(source):
+            end = tok.loc.end
+    except UnicodeDecodeError:
+        pass
+    lines = source.split("\n")
+    i = sum(len(ln) + 1 for ln in lines[:end.line - 1]) + end.col - 1
+    skipped = re.compile(r"(?:[ \t\r\n\v\f]|\\\r?\n|/\*.*?\*/|//[^\n]*)*", re.S).match(source, i)
+    assert skipped is not None
+    i = skipped.end()
+    before = source[:i]
+    pos = c_pp.Pos(len(before.encode("utf-8", "surrogatepass")), before.count("\n") + 1, i - before.rfind("\n"))
+    raise c_pp.ParseError(c_pp.Loc(pos, pos), f"unexpected character {ascii(source[i:i + 1])}")

@@ -302,7 +302,14 @@ try:
     INC.preprocess("#include <none.h>\nint x;\n", "main.c")
     raise AssertionError("expected an error")
 except PreprocessError as e:
-    assert str(e) == "main.c:1:10: error: none.h: No such file or directory", str(e)
+    # (Source given as text reads only files in the directories given)
+    assert str(e) == ("main.c:1:10: error: none.h: No such file or directory "
+                      "(only files in the allowed directories are read: see include_roots)"), str(e)
+try:
+    Preprocessor(files={"m.c": "#include <none.h>\n"}).preprocess_file("m.c")
+    raise AssertionError("expected an error")
+except PreprocessError as e:
+    assert str(e) == "m.c:1:10: error: none.h: No such file or directory", str(e)
 assert errors("#include\n") == ['1: #include expects "FILENAME" or <FILENAME>']
 assert errors('#include ""\n') == ["1: empty filename in #include"]
 

@@ -18,10 +18,10 @@ constant evaluation), unless levels (polycparser.c.Levels) sets another.
 from __future__ import annotations
 
 import re
-import sys
 import typing as t
 
 from . import c
+from ._safety import AST_DEPTH, recursion_limit
 from .c import Level, Levels, TranslationUnit
 from .preprocessor import Diagnostic
 
@@ -38,15 +38,9 @@ def check(unit: TranslationUnit, *, text: str = "", filename: str = "<stdin>",
     linemarkers in text, or filename and the line). levels sets the level of diagnostics; with
     werror, warnings are reported as errors. The diagnostics are in the order of the source."""
     # The check function recurses as deep as the AST, and along lists (GCC's limits tests nest
-    # declarators by the thousand, and have 100000 declarations). From Python 3.11 on, calls
-    # between Python functions take no C stack, so the limit only bounds memory (about 1 KB per
-    # frame), as the AST does.
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, 10_000_000 if sys.version_info >= (3, 11) else 200000))
-    try:
+    # declarators by the thousand, and have 100000 declarations)
+    with recursion_limit(AST_DEPTH):
         reports = c.check_translation_unit(unit, levels=levels)
-    finally:
-        sys.setrecursionlimit(limit)
     lines = _Lines(text, filename)
     found: list[tuple[int, int, Diagnostic]] = []
     seen: set[tuple[int, int, str, str]] = set()
@@ -104,7 +98,7 @@ def _info(name: str) -> c.DiagnosticInfo | None:
 
 # ---------------------------------------------------------------- Lines and system headers
 
-_LINEMARKER = re.compile(r'#\s*(?:line\s+)?(\d+)\s+"((?:[^"\\]|\\.)*)"([\s\d]*)$')
+_LINEMARKER = re.compile(r'#\s*(?:line\s+)?([0-9]{1,18})\s+"((?:[^"\\]|\\.)*)"([\s0-9]*)$')
 
 
 class _Lines:

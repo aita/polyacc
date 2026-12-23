@@ -17,6 +17,8 @@ pre = polycparser.preprocess_file("hello.c", std="c11", compiler="gcc")
 print(pre.text)               # with linemarkers, like gcc -E
 print(pre.origin(42))         # (file, line) where output line 42 comes from
 
+# Source given as text reads files only from the include directories given (see Security)
+unit = polycparser.parse('#include "a.h"\nT x;', include_dirs=["include"])
 unit = polycparser.parse("typedef int T; T x;", preprocess=False)
 directives = polycparser.parse_directives(open("hello.c").read())  # unexpanded, as an AST
 ```
@@ -37,6 +39,82 @@ GNU extensions, the parser accepts ISO C as GCC does with `-std=cXX -pedantic-er
 GCC spells with reserved names, such as `__attribute__`, in every mode). The preprocessor follows
 GCC's `-std=` modes: trigraphs in the ISO modes before C23, no `//` comments or digraphs in
 strict C89, `#elifdef` and `::` from C23 or with GNU extensions, and so on.
+
+## Security
+
+polycparser can read C source that is not trusted, with these promises and conditions.
+
+**Files.** A source can name files with `#include`, `#include_next`, `#import`, `#embed` and the
+`__has_...` operators. Which ones it may read depends on the function and on `include_roots`:
+
+| | by default | `include_roots=[dir, ...]` | `include_roots="unrestricted"` |
+|---|---|---|---|
+| `parse`, `preprocess`, `Preprocessor.preprocess` (source as text) | the include directories given in the call (`include_dirs`, `quote_include_dirs`, `system_include_dirs`, `embed_dirs`), and those of `compiler`; with none, no file | those directories | any file |
+| `parse_file`, `preprocess_file`, `Preprocessor.preprocess_file` (source as a path) | any file | those directories | any file |
+| the command line | any file | `--restrict-includes DIR` (repeatable) | |
+
+So **for a file that is not trusted, give `include_roots`** (or `--restrict-includes`). The directories
+given are the only ones, so include directories and the compiler's (`/usr/include`, ...) must be among
+them to be used. A file is judged by its real path, after `..` and symbolic links; one outside is not
+found, with the same message and the same results whether it exists or not. The `files=` mapping can
+always be read, and so can the main file itself. Files are looked up and then opened, so nobody
+untrusted should be able to change the directories during the run. Only regular files are read, also as the
+main file: a FIFO or a device is an error (`-` on the command line is standard input).
+
+*Changed:* source given as text used to be able to read any file, relative to the working directory or
+the directory of `filename` too. Code that relied on it must pass the directory in `include_dirs`, or
+`include_roots="unrestricted"`.
+
+**Limits.** A few lines of macros can expand to more than any memory holds, so each preprocessor run
+has limits, `limits=Limits(...)`; exceeding one is a `PreprocessError` that names it. `None` (or
+`limits=None` for all; `--limit NAME=N`, `--limit NAME=none`, `--limit none`) turns them off. The
+largest use found in Lua, Redis and all the system headers of an Ubuntu machine is far below:
+
+| `Limits` | default | largest use |
+|---|---|---|
+| `expansion_tokens`: tokens macro expansion makes, and arguments it reads | 10,000,000 | 818,302 (all of Lua in one file) |
+| `output_bytes`: characters of the output, and of tokens put together by `##`, `#` and `#if` | 64 MiB | 2.8 MB |
+| `included_files`: files entered, each time | 50,000 | 384 |
+| `source_bytes`: characters of the main file and of the files entered, each time | 64 MiB | 4.6 MB |
+| `embed_bytes`: bytes `#embed` takes (`limit(...)` counts: no more is read) | 4 MiB | |
+| `diagnostics`: errors before giving up (warnings after it are dropped) | 10,000 | |
+
+Of the 12,716 files compared from the GCC sources and tests, one, a stress test of the types of constants
+(`gcc.dg/c99-intconst-1.c`, 10,950,987 tokens), needs a higher limit.
+
+`#include` nests at most 200 deep, as in GCC, and macro arguments 400 deep. Within the limits, the time
+and memory grow in proportion to the source and to what it expands to, also in the parser. The caches of
+lexed headers are bounded (`cache_tokens` for a `Preprocessor`; about 400 MB for those that the module
+functions keep, per thread).
+
+**Exceptions.** Whatever the source, the functions raise only `PreprocessError`, `CSyntaxError`
+(`CSemanticError` for the semantic checks), and `parse_directives` only `c_pp.ParseError`. Wrong options
+raise `ValueError`, a file that cannot be read with `preprocess=False` raises `OSError`, and running out of
+memory `MemoryError`. [`tests/test_fuzz.py`](tests/test_fuzz.py) checks this with random changes of sources. The AST can be as deep as the source
+is long, and what recurses over it (`c.to_sexp`, `repr`, `==`, `pickle`, your own code) raises `RecursionError` beyond
+Python's recursion limit.
+
+**Messages.** The strings of the API (`str(error)`, `Diagnostic.message`, `.file`, identifiers in the AST)
+hold the source's characters as they are, control characters too. Before writing them to a terminal or a
+log, pass them through `polycparser.printable`, which writes control, bidirectional and invisible
+characters as escapes (`\x1b`, `\u202e`). The command line does so for messages and the AST; the output of
+`-E` is the text as it is, as with `gcc -E`.
+
+**File names in messages.** `#line 1 "other.c"` (and the linemarker `# 1 "other.c"`) changes the file name
+and line in later messages, as the C standard says, so a source can blame another file.
+`line_directives=False` (`--ignore-line-directives`) ignores them. Linemarkers in a source that polycparser
+preprocesses do not have their other effect, flag `3`, which makes a system header (pedantic errors are not
+reported in those); neither does `#pragma GCC system_header` in the main file, as in GCC (in an included
+file it works). Text that is parsed with `preprocess=False` is taken as the output of a preprocessor, and
+its linemarkers are trusted.
+
+**A limit on the process is still wise.** Python objects are large: 1 byte of preprocessed source can take
+up to about 350 bytes in the parser (`1,1,1,...`; 700 for each byte of an `#embed`), so source and output within the
+limits can still need gigabytes, and the default limits allow about half a minute of macro expansion. The limits do not
+cover the parser and the semantic checks, whose cost follows from the length of the output. For a service, lower
+the limits to what its sources need, and run polycparser in a process with a limit on memory
+(`ulimit -v`, `RLIMIT_AS`, a container) and on time. On Python 3.10, very deeply nested source can
+overflow the C stack and end the process; from 3.11 on it cannot.
 
 ## Semantic checks
 
@@ -98,7 +176,7 @@ Everything translation phases 1 to 4 do, as GCC's preprocessor does it:
   `false` in C23. Division by zero and the like are errors only where evaluated.
 * Include guards are detected, so a guarded header is not read twice.
 * A Preprocessor keeps the files it has lexed (translation phases 1 to 3) for its later runs,
-  while they are unchanged; the module functions (`parse_file`, ...) keep a few preprocessors per
+  while they are unchanged and up to `cache_tokens`; the module functions (`parse_file`, ...) keep a few preprocessors per
   configuration, and ask a compiler (`compiler=`) only once. Preprocessing all of Lua's files with
   glibc's headers takes about half the time it took without.
 * Errors and warnings come with file, line and column (`PreprocessError.diagnostics`,
@@ -114,9 +192,9 @@ It is checked against `gcc -E` (GCC 13) with
 the tokens, or that both reject a file:
 
 * GCC's own preprocessor tests (`gcc.dg/cpp`, `c-c++-common/cpp`, with their options, leaving
-  out those that need options this preprocessor does not have or `-pedantic-errors`): of the 339
-  that GCC accepts, 338 give the same tokens; of the 151 it rejects, 120 are rejected too. The
-  other 31 are tests of newer GCC versions that GCC 13 fails (`#embed`, `__has_embed`, the C23
+  out those that need options this preprocessor does not have or `-pedantic-errors`): of the 344
+  that GCC accepts, 340 give the same tokens and 3 use `__has_embed`, which GCC 13 does not know; of
+  the 148 it rejects, 125 are rejected too. The other 23 are tests of newer GCC versions that GCC 13 fails (`#embed`, `__has_embed`, the C23
   rules for UCNs, and bugs fixed since), where this preprocessor does what the tests expect.
   The one difference in tokens is GCC's spacing when it stringizes the expansion of a macro that
   expands to nothing between macros with white space.

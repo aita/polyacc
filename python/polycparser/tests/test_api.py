@@ -56,7 +56,7 @@ try:
     polycparser.parse('#include "missing.h"\n', filename="m.c")
     raise AssertionError("expected an error")
 except PreprocessError as e:
-    assert e.diagnostics[0].message == "missing.h: No such file or directory"
+    assert e.diagnostics[0].message.startswith("missing.h: No such file or directory (only files in the allowed")
 
 # Already preprocessed input
 unit = polycparser.parse('# 1 "x.c"\ntypedef int T;\nT v;\n', preprocess=False)
