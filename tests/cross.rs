@@ -906,17 +906,14 @@ fn cross_repair() {
 }
 
 #[test]
-fn cross_mini() {
+fn cross_strs() {
     if !available() {
         return;
     }
     run_spec(&Spec {
-        path: "examples/mini.polyacc",
-        starts: &[("program", "Program"), ("repl", "Repl")],
-        vocab: &[
-            "let", "x", "=", "+=", "1", "2.5", "\"s\"", "\"\\q\"", "fn", "(", ")", "{", "}", "[", "]", ",", ";", ";", ":", ".",
-            "=>", "+", "*", "==", "<", "&&", "!", "-", "++", "if", "else", "while", "for", "in", "return", "break", "nil", "$",
-        ],
+        path: "tests/cross/strs.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"],
         py_externs: r#"
 class Ext:
     def unescape(self, a0: str) -> str:
@@ -999,9 +996,9 @@ impl m::Externs for Ext {
 }
 "#,
         c_externs: r#"
-static const char *ext_unescape(void *ctx, MiniArena *arena, const char *a0, const char **out) {
+static const char *ext_unescape(void *ctx, StrsArena *arena, const char *a0, const char **out) {
     size_t n = strlen(a0);
-    char *b = mini_arena_alloc(arena, n);
+    char *b = strs_arena_alloc(arena, n);
     size_t k = 0;
     (void)ctx;
     for (size_t i = 1; i + 1 < n; i++) {
@@ -1023,7 +1020,7 @@ static const char *ext_unescape(void *ctx, MiniArena *arena, const char *a0, con
     return NULL;
 }
 
-static const MiniExterns X = {NULL, ext_unescape};
+static const StrsExterns X = {NULL, ext_unescape};
 "#,
         features: &[],
     });
