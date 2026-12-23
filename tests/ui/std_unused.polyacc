@@ -1,0 +1,7 @@
+// Standard rules that are not used give no warnings; the spec's own do
+grammar StdUnused
+
+token NUM(int) = /[0-9]+/
+start main
+rule main = | x=NUM { x }
+rule twice(X) = | x=X X { x }

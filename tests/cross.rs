@@ -1179,7 +1179,7 @@ fn run_spec(spec: &Spec) {
 
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
     let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
-    let diags = src.lines().any(|l| l.starts_with("diagnostic"));
+    let diags = polyacc::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
     let cx = Cx { spec, name: &name, src: &src, messages, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary };
     type Check = fn(&Cx);
     let checks: [(&str, Check); 9] = [
@@ -1994,6 +1994,23 @@ fn cross_params() {
         path: "tests/cross/params.polyacc",
         starts: &[("main", "Main")],
         vocab: &["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "tag"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// Suffixes, groups, standard rules and imports
+#[test]
+fn cross_sugar() {
+    run_spec(&Spec {
+        path: "tests/cross/sugar.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["let", "use", "set", "map", "opt", "if", "go", "fn", "x", "1", "2", "+", "-", "*", "=", "(", ")", "[", "]", "{", "}", "<", ",", ";", ";", ":", "::", "!", "@"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",

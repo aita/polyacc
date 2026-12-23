@@ -278,6 +278,33 @@ fn graphviz() {
     assert_eq!(code, 0);
     assert!(out.contains("\\l\", style=\"bold,filled\", fillcolor=lightyellow];\n"), "{}", out);
     assert_eq!(out.matches("style=").count(), 1, "{}", out);
+    // The rules: groups and standard rules are not in the drawing, what they refer to is
+    let (code, out, _) = polyacc(&["graph", "tests/cross/sugar.polyacc", "--rules"], None);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "digraph rules {
+  rankdir=LR;
+  node [shape=box, fontname=\"monospace\", fontsize=10];
+  r0 [label=\"name\"];
+  r1 [label=\"main\", style=bold];
+  r2 [label=\"item\"];
+  r3 [label=\"expr\"];
+  r4 [label=\"atom\"];
+  r5 [label=\"param\"];
+  r17 [label=\"pair(NUM, IDENT)\"];
+  r1 -> r2;
+  r2 -> r3;
+  r2 -> r4;
+  r2 -> r17;
+  r3 -> r0;
+  r3 -> r3;
+  r3 -> r4;
+  r3 -> r5;
+  r4 -> r3;
+}
+"
+    );
     let (code, _, err) = polyacc(&["graph", "examples/calc.polyacc", "--state", "9999"], None);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: the automaton has "), "{}", err);
@@ -507,6 +534,92 @@ fn output_does_not_follow_links() {
     // Nothing else is left there
     assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `--cst`: the alternatives and tokens the input was read as
+#[test]
+fn concrete_syntax_tree() {
+    let run = |spec: &str, args: &[&str], text: &str| polyacc(&[&["run", spec, "--cst", "--compact", "-e", text][..], args].concat(), None);
+    let calc = "examples/calc.polyacc";
+    let (code, out, err) = run(calc, &[], "def f(x, y) = -x; f(1, 2 * 3)");
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "(program 1 [(def 1 \"def\" (IDENT \"f\") \"(\" [(IDENT \"x\") \",\" (IDENT \"y\")] \")\" \"=\" (expr 5 \"-\" (expr 2 (IDENT \"x\"))) \";\")] \
+         (expr 3 (IDENT \"f\") \"(\" [(expr 1 (NUM \"1\")) \",\" (expr 4 (expr 1 (NUM \"2\")) (binop 3 \"*\") (expr 1 (NUM \"3\")))] \")\"))\n"
+    );
+    assert_eq!(
+        run(calc, &["--json", "--no-locs"], "-1").1,
+        "{\"rule\":\"program\",\"alternative\":1,\"children\":[[],{\"rule\":\"expr\",\"alternative\":5,\"children\":[{\"kind\":\"\\\"-\\\"\",\"text\":\"-\"},\
+         {\"rule\":\"expr\",\"alternative\":1,\"children\":[{\"kind\":\"NUM\",\"text\":\"1\"}]}]}]}\n"
+    );
+    let loc = "\"loc\":{\"start\":{\"line\":1,\"col\":2,\"offset\":1},\"end\":{\"line\":1,\"col\":3,\"offset\":2}}";
+    assert!(run(calc, &["--json"], "-1").1.contains(&format!("{{\"kind\":\"NUM\",\"text\":\"1\",{}}}", loc)));
+    // Groups and standard rules: what they read; a skipped part is an `error` token
+    let (code, out, _) = run("tests/cross/sugar.polyacc", &[], "use a *; use +; map {a: 1,}; opt; -!1;");
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "(main 1 [(item 2 \"use\" [(IDENT \"a\") \"*\"]) \";\" (error \"use +\") \";\" \
+         (item 5 \"map\" \"{\" [(IDENT \"a\") \":\" (expr 1 (NUM \"1\")) \",\"] \"}\") \";\" (item 7 \"opt\" [] []) \";\" \
+         (item 12 (expr 5 \"-\" \"!\" (atom 1 (NUM \"1\")))) \";\"])\n"
+    );
+    // GLR: the reading that wins; repairs: what they put in; effects
+    assert_eq!(run("tests/cross/glr.polyacc", &[], "T(x);").1, "(program 1 [(stmt 1 (decl 2 (IDENT \"T\") \"(\" (ptr 1) (IDENT \"x\") \")\") \";\" (semis 1 []))])\n");
+    assert_eq!(run("tests/cross/repair.polyacc", &[], "let = 3; let x = 1").1, "(prog 1 [(stmt 1 \"let\" (missing IDENT) \"=\" (expr 3 (NUM \"3\")) \";\") (stmt 1 \"let\" (IDENT \"x\") \"=\" (expr 3 (NUM \"1\")) (\";\" \"\"))])\n");
+    let (code, out, _) = run("examples/c_effects.polyacc", &[], "typedef int T; T x;");
+    assert_eq!(code, 0);
+    assert!(out.contains("(typedef_name 1 (IDENT \"T\"))"), "{}", out);
+    // No tree without a value
+    let (code, out, _) = run(calc, &[], "1 +");
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(run(calc, &["--tokens"], "1").0, 2);
+}
+
+/// Imports are found next to the file they are in, and only under the main file's directory or
+/// `--import-root`
+#[test]
+fn imports_and_their_root() {
+    let dir = polyacc::files::temp_dir("polyacc-import-cli-test").unwrap();
+    std::fs::create_dir_all(dir.join("a/b")).unwrap();
+    let main = dir.join("a/b/main.polyacc");
+    std::fs::write(&main, "grammar G\nimport \"../lex.polyacc\"\nstart s\nrule s = | n=N+ { n }\n").unwrap();
+    std::fs::write(dir.join("a/lex.polyacc"), "import \"b/skip.polyacc\"\ntoken N(int) = /[0-9]+/\n").unwrap();
+    std::fs::write(dir.join("a/b/skip.polyacc"), "skip / /\n").unwrap();
+    let (main, a) = (main.to_str().unwrap(), dir.join("a"));
+    let (code, _, err) = polyacc(&["run", main, "-e", "1 2"], None);
+    assert_eq!(code, 1);
+    assert!(err.contains("cannot import \"../lex.polyacc\"") && err.contains("--import-root"), "{}", err);
+    let (code, out, err) = polyacc(&["run", main, "-e", "1 2", "--import-root", a.to_str().unwrap()], None);
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "[1 2]\n", ""));
+    // An error in an imported file is shown in it, and says which
+    std::fs::write(dir.join("a/lex.polyacc"), "import \"b/skip.polyacc\"\n\ntoken N(oops) = /[0-9]+/\n").unwrap();
+    let (code, _, err) = polyacc(&["check", main, "--import-root", a.to_str().unwrap()], None);
+    assert_eq!(code, 1);
+    assert!(err.contains("lex.polyacc:3:9\n") && err.contains("3 | token N(oops) = /[0-9]+/\n"), "{}", err);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The library reads files as the program does, from another source, or not at all.
+#[test]
+fn library_imports() {
+    use polyacc::imports::{File, Files, NoFiles};
+    struct Map;
+    impl Files for Map {
+        fn read(&self, from: &str, path: &str) -> Result<File, String> {
+            assert_eq!(from, "main");
+            match path {
+                "lex" => Ok(File { name: "lex".into(), id: "lex".into(), src: "token N(int) = /[0-9]+/".into() }),
+                _ => Err("no such file".into()),
+            }
+        }
+    }
+    let src = "grammar G\nimport \"lex\"\nstart s\nrule s = | n=N { n }\n";
+    let out = polyacc::check_with("main", src, &Map);
+    assert!(out.checked.is_some() && out.diags.items.is_empty());
+    let messages = |src: &str, files: &dyn Files| polyacc::check_with("main", src, files).diags.items.iter().map(|d| d.message.clone()).collect::<Vec<_>>();
+    assert_eq!(messages(&src.replace("lex", "x"), &Map)[0], "cannot import \"x\": no such file");
+    assert_eq!(messages(src, &NoFiles)[0], "cannot import \"lex\": imports are not available here");
 }
 
 /// The code for a list pattern grows with its length, not twofold with each element.

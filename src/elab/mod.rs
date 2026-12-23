@@ -204,6 +204,8 @@ pub struct RuleInfo {
     /// `#[when(...)]`: the rule exists only in configurations where this holds
     pub when: Option<When>,
     pub inline: bool,
+    /// A group of an alternative or a standard rule: messages show what is in it instead
+    pub anonymous: bool,
     pub ty: Ty,
     pub alts: Vec<AltInfo>,
     /// `#[check(f)]` on a start rule: the function `f` (rule type -> `()`) run after a parse, whose
@@ -354,6 +356,7 @@ impl DiagnosticInfo {
 
 pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
     let mut e = Elab {
+        spec,
         diags,
         types: TypeTable::default(),
         syntax_error_type: TypeId(0),
@@ -427,7 +430,11 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
     }
 }
 
+/// More productions than this by expanding `#[inline]` rules and groups are an error
+const MAX_EXPANSION: usize = 50_000;
+
 struct Elab<'d> {
+    spec: &'d ast::Spec,
     diags: &'d mut Diagnostics,
     types: TypeTable,
     syntax_error_type: TypeId,
@@ -482,6 +489,11 @@ enum PrecKey {
 }
 
 impl<'d> Elab<'d> {
+    /// Whether something is from an imported file, where not everything needs to be used
+    fn imported(&self, sp: Span) -> bool {
+        self.spec.imported(sp)
+    }
+
     fn run(&mut self, spec: &ast::Spec) {
         self.add_builtin_types();
         let diag_decls: Vec<&ast::DiagnosticDecl> = spec.decls.iter().filter_map(|d| if let Decl::Diagnostic(x) = d { Some(x) } else { None }).collect();
@@ -613,7 +625,7 @@ impl<'d> Elab<'d> {
         }
         // 6. Rule names and types
         let all_rules: Vec<&ast::RuleDecl> = spec.decls.iter().filter_map(|d| if let Decl::Rule(r) = d { Some(r) } else { None }).collect();
-        let expanded = params::expand(&all_rules, self.diags);
+        let expanded = params::expand(spec, &all_rules, params::impure(spec), self.diags);
         self.param_rules = expanded.params;
         // `#[missing]` values are checked as hidden rules with one empty alternative
         let mut owned = expanded.rules;
@@ -629,8 +641,8 @@ impl<'d> Elab<'d> {
                 }
                 seen.insert(name.clone(), *sp);
                 missing_syms.push((owned.len(), sym, *sp));
-                let alt = ast::Alt { annotations: vec![], items: vec![], prec: None, action: e.clone(), span: *sp };
-                owned.push(ast::RuleDecl { annotations: vec![], name: crate::span::Spanned::new(name, sym.span), params: vec![], inline: false, alts: vec![alt], span: *sp });
+                let alt = ast::Alt { annotations: vec![], items: vec![], prec: None, action: e.clone(), implied: false, span: *sp };
+                owned.push(ast::RuleDecl { annotations: vec![], name: crate::span::Spanned::new(name, sym.span), params: vec![], inline: false, anonymous: false, alts: vec![alt], span: *sp });
             }
         }
         let rule_decls: Vec<&ast::RuleDecl> = owned.iter().collect();
@@ -674,7 +686,7 @@ impl<'d> Elab<'d> {
         // Features no `#[when]` uses (each multiplies the number of tables for nothing)
         for d in &spec.decls {
             if let Decl::Feature(f) = d {
-                if self.features.iter().position(|x| x.name == f.name.node).is_some_and(|i| !self.used_features.contains(&i)) {
+                if self.features.iter().position(|x| x.name == f.name.node).is_some_and(|i| !self.used_features.contains(&i)) && !spec.imported(f.name.span) {
                     self.diags.warning(f.name.span, format!("feature `{}` is never used in a `#[when]`", f.name.node));
                 }
             }
@@ -686,6 +698,9 @@ impl<'d> Elab<'d> {
             (None, _) => {
                 for d in &spec.decls {
                     if let Decl::Missing(_, _, sp) = d {
+                        if spec.imported(*sp) {
+                            continue;
+                        }
                         self.diags.warning(*sp, "`#[missing]` has no effect without `#[repair]`");
                     }
                 }
@@ -1033,6 +1048,10 @@ impl<'d> Elab<'d> {
             self.diags.error(r.name.span, format!("`{}` is a built-in parameterized rule and cannot be redefined", n));
             return None;
         }
+        if n == params::STD_HELPER {
+            self.diags.error(r.name.span, format!("`{}` is part of the standard rules and cannot be redefined", n));
+            return None;
+        }
         if let Some(&prev) = self.rule_by_name.get(n) {
             let d = Diagnostic::error(r.name.span, format!("rule `{}` is defined more than once", n)).label(self.rules[prev].span, "first defined here");
             self.diags.push(d);
@@ -1048,7 +1067,7 @@ impl<'d> Elab<'d> {
                 self.checks.push((id, f.clone(), a.span));
             }
         }
-        self.rules.push(RuleInfo { name: n.clone(), display, when, inline: r.inline, ty, alts: vec![], check: None, span: r.name.span });
+        self.rules.push(RuleInfo { name: n.clone(), display, when, inline: r.inline, anonymous: r.anonymous, ty, alts: vec![], check: None, span: r.name.span });
         Some(id)
     }
 
@@ -1314,13 +1333,15 @@ impl<'d> Elab<'d> {
                 Some(&r) => Some((Sym::Rule(r), self.rules[r].ty.clone())),
                 None => {
                     let mut d = Diagnostic::error(s.span, format!("unknown rule `{}`", n));
-                    if Macro::from_name(n).is_some() || self.param_rules.contains_key(n) {
+                    if Macro::from_name(n).is_some() || self.param_rules.contains_key(n) || params::is_standard(n) {
                         d = d.note(format!("`{}` is a parameterized rule; apply it like `{}(x)`", n, n));
                     }
                     self.diags.push(d);
                     None
                 }
             },
+            // Expanded, unless an error was reported there
+            SymbolKind::Group(_) => None,
             SymbolKind::Error => {
                 self.error_uses.push(s.span);
                 Some((Sym::Error, Ty::Named(self.syntax_error_type)))
@@ -1379,7 +1400,7 @@ impl<'d> Elab<'d> {
                 match self.resolve_symbol(&it.sym) {
                     Some((sym, ty)) => {
                         if let (Some(b), Sym::Token(t)) = (&it.binder, &sym) {
-                            if !self.tokens[*t].has_value {
+                            if !self.tokens[*t].has_value && !alt.implied && !params::in_standard(b.span) {
                                 let d = Diagnostic::warning(b.span, format!("token `{}` carries no value; `{}` is always `()`", self.tokens[*t].display(), b.node))
                                     .note("give the token a type, e.g. `token NAME(string) = /.../`");
                                 self.diags.push(d);
@@ -1636,6 +1657,41 @@ impl<'d> Elab<'d> {
             }
         }
 
+        // How many productions expanding the `#[inline]` rules and groups makes
+        fn count(rules: &[RuleInfo], r: usize, seen: &mut HashMap<usize, usize>) -> usize {
+            if let Some(&n) = seen.get(&r) {
+                return n;
+            }
+            let n = rules[r].alts.iter().map(|a| alternative(rules, a, seen)).fold(0, usize::saturating_add);
+            seen.insert(r, n);
+            n
+        }
+        fn alternative(rules: &[RuleInfo], a: &AltInfo, seen: &mut HashMap<usize, usize>) -> usize {
+            let factor = |it: &ItemInfo, seen: &mut HashMap<usize, usize>| match it.sym {
+                Sym::Rule(r) if rules[r].inline => count(rules, r, seen),
+                _ => 1,
+            };
+            a.items.iter().map(|it| factor(it, seen)).fold(1, usize::saturating_mul)
+        }
+        if !cyclic_inline.contains(&true) {
+            let mut seen = HashMap::new();
+            let mut total: usize = 0;
+            for a in self.rules.iter().filter(|r| !r.inline).flat_map(|r| &r.alts) {
+                match alternative(&self.rules, a, &mut seen) {
+                    1 => {}
+                    n => total = total.saturating_add(n),
+                }
+                if total > MAX_EXPANSION {
+                    self.diags.push(
+                        Diagnostic::error(a.span, format!("expanding `#[inline]` rules and groups gives more than {} productions", MAX_EXPANSION))
+                            .note(format!("each combination of their alternatives is one; this alternative has {}", alternative(&self.rules, a, &mut seen)))
+                            .note("make some of them ordinary rules"),
+                    );
+                    break;
+                }
+            }
+        }
+
         // Productivity (whether a finite terminal string can be derived)
         let mut productive = vec![false; n];
         fn sym_productive(s: &Sym, p: &[bool]) -> bool {
@@ -1689,7 +1745,7 @@ impl<'d> Elab<'d> {
             }
         }
         for (r, &reached) in reachable.iter().enumerate() {
-            if !reached {
+            if !reached && !self.rules[r].anonymous && !self.imported(self.rules[r].span) {
                 let sp = self.rules[r].span;
                 if !self.rules[r].name.starts_with('%') {
                     self.diags.warning(sp, format!("rule `{}` is not reachable from any start rule", self.rules[r].name));
@@ -1699,7 +1755,7 @@ impl<'d> Elab<'d> {
         for (i, t) in self.tokens.iter().enumerate() {
             // A guarded occurrence uses its token
             let guarded = self.guards.iter().any(|g| g.token == i && used_tokens[g.hidden]);
-            if !used_tokens[i] && !guarded && t.guarded.is_none() {
+            if !used_tokens[i] && !guarded && t.guarded.is_none() && !self.imported(t.span) {
                 self.diags.warning(t.span, format!("token `{}` is never used in the grammar", t.display()));
             }
         }
@@ -1715,7 +1771,7 @@ impl<'d> Elab<'d> {
         }
         for (key, (_, sp)) in &self.prec_of {
             if let PrecKey::Pseudo(p) = key {
-                if !used_pseudo.contains(p) {
+                if !used_pseudo.contains(p) && !self.imported(*sp) {
                     self.diags.push(
                         Diagnostic::warning(*sp, format!("`{}` is neither a token nor used by any `#[prec]`", p)).note("is it a misspelled token name?"),
                     );

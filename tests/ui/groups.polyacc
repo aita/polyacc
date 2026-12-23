@@ -1,0 +1,12 @@
+// Groups: errors
+grammar Groups
+
+token NUM(int) = /[0-9]+/
+token "-" "," "(" ")" "a" "b" "c"
+skip /[ ]+/
+
+start main
+rule main =
+  | x=("a" NUM) "c"              { 1 }   // several symbols need an action
+  | "b" ()*                      { 2 }
+  | "-" ("a" | )                 { 3 }

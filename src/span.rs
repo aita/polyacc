@@ -17,6 +17,11 @@ impl Span {
         Span { lo: self.lo.min(other.lo), hi: self.hi.max(other.hi) }
     }
 
+    /// The span `by` bytes further on.
+    pub fn shift(self, by: usize) -> Span {
+        Span { lo: self.lo + by as u32, hi: self.hi + by as u32 }
+    }
+
     /// Convert a relative range `[a, b)` within this span to an absolute one.
     pub fn sub(self, a: usize, b: usize) -> Span {
         Span { lo: self.lo + a as u32, hi: self.lo + b as u32 }
@@ -35,11 +40,15 @@ impl<T> Spanned<T> {
     }
 }
 
-/// A source file with an index of line-start offsets.
+/// A source file with an index of line-start offsets, and the files it imports.
 pub struct SourceFile {
     pub name: String,
     pub src: String,
     line_starts: Vec<usize>,
+    /// The offset of its first byte: 0 for the main file
+    base: usize,
+    /// The imported files, directly or not, by their offsets, which follow the main file's
+    parts: Vec<SourceFile>,
 }
 
 impl SourceFile {
@@ -51,12 +60,29 @@ impl SourceFile {
                 line_starts.push(i + 1);
             }
         }
-        SourceFile { name: name.into(), src, line_starts }
+        SourceFile { name: name.into(), src, line_starts, base: 0, parts: vec![] }
     }
 
-    /// 1-based (line, column). Columns count characters.
+    pub(crate) fn set_base(&mut self, base: usize) {
+        self.base = base;
+    }
+
+    pub(crate) fn add_parts(&mut self, parts: Vec<SourceFile>) {
+        self.parts = parts;
+    }
+
+    /// The file an offset is in: this one, or one it imports.
+    pub fn at(&self, offset: u32) -> &SourceFile {
+        self.parts.iter().rev().find(|p| p.base <= offset as usize).unwrap_or(self)
+    }
+
+    /// 1-based (line, column) in the file the offset is in (`at`). Columns count characters.
     pub fn line_col(&self, offset: u32) -> (usize, usize) {
-        let offset = (offset as usize).min(self.src.len());
+        let file = self.at(offset);
+        if !std::ptr::eq(file, self) {
+            return file.line_col(offset);
+        }
+        let offset = (offset as usize - self.base).min(self.src.len());
         let line = match self.line_starts.binary_search(&offset) {
             Ok(i) => i,
             Err(i) => i - 1,

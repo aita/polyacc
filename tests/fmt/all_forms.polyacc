@@ -135,3 +135,12 @@ rule guarded =
   | #[when(gnu)] #[prec("!")] n=N if n > 1 && (n | 1) == 3 { I(n) }
   | W if (match kind(1) with KInt -> true | _ -> false) "?" x=Q if x != "a"
                                                            { declare(x, true); S(x) }
+
+// Suffixes and groups
+rule sugar =
+  | xs=("," x=N? { x } | "*" { Some(1) })* "?" { L([I(len(xs))]) }
+  | #[when(gnu)] y=(n=N if n > 1 "!" { n } | ("*" | "#") { 2 })+ Q?
+                                               { let _ = y in Nil }
+  | #[when(not(gnu))]
+    xs=delimited("(", trailing_list(",", separated_pair(item, ("#" | "//"), pair(sign, W))), ")")+
+                                               { L([I(len(xs))]) }

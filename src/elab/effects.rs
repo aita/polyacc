@@ -323,6 +323,7 @@ impl<'d> Elab<'d> {
                         .label(sp, "used here")
                         .note(format!("declare one with `handler Name : {} state x: T = initial | op(...) -> (result, new_state)`", e.name)),
                 ),
+                None if self.spec.imported(e.span) => {}
                 None => self.diags.warning(e.span, format!("effect `{}` is never used", e.name)),
                 _ => {
                     for (k, o) in e.ops.iter().enumerate() {
@@ -338,7 +339,7 @@ impl<'d> Elab<'d> {
     /// Replace guarded occurrences with hidden tokens, one for each token and guard.
     pub(super) fn hide_guarded(&mut self) {
         let mut raw = std::mem::take(&mut self.raw_guards);
-        raw.sort_by_key(|g| (g.span.lo, g.rule));
+        raw.sort_by_key(|g| (self.spec.position(g.span.lo), g.rule));
         let mut known: HashMap<(usize, String), usize> = HashMap::new();
         // Names given: (token's name, rule) -> how many
         let mut named: HashMap<String, usize> = HashMap::new();
@@ -352,6 +353,7 @@ impl<'d> Elab<'d> {
                     let rule = &self.rules[g.rule];
                     // A copy of a parameterized rule is named after it
                     let (short, own) = match rule.name.split_once('(') {
+                        _ if rule.anonymous => ("group", None),
                         Some((t, _)) => (t, rule.display.clone().filter(|d| *d != crate::grammar::errors::humanize(t))),
                         None => (rule.name.as_str(), rule.display.clone()),
                     };

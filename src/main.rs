@@ -39,6 +39,12 @@ usage:
                                            the same as --compact)
                  [--json] [--no-locs]      Print the value (the AST) as JSON instead
                                            (--no-locs: without constructors' locations)
+                 [--cst]                   Print the concrete syntax tree instead of the value:
+                                           (rule n child ...), where n is the alternative
+                                           (from 1), and tokens as \"+\" or (NUM \"12\"); with
+                                           --json, {rule, alternative, children, loc} and
+                                           {kind, text, loc} objects. What `list`, `option`
+                                           and the like read is a list
                  [--messages <file>]       Use the syntax error messages of a .messages file
                  [-W <diagnostic>=<level>] Report a diagnostic of the `#[check]` function (its
                                            name, as in `duplicate-case`, or its code) at level
@@ -61,6 +67,7 @@ usage:
   polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
+                 [--rules]                 Print which rules refer to which instead
                  [--lexer]                 Print the lexer DFA instead
                  [--state <n> [--depth <k>]]
                                            Only the states within k transitions of state n (k = 2)
@@ -98,6 +105,8 @@ usage:
                  [--manifest <file>]       Another manifest
                  [--jobs <n>]              Specs run in parallel (default: the number of CPUs)
 options:
+  --import-root <dir>                      The directory whose files the spec may import (default:
+                                           the spec's directory)
   --short                                  Print diagnostics in one-line format";
 
 /// Run the command line with the backends of `polyacc::plugin` added to the built-in targets.
@@ -142,7 +151,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init"];
+        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -177,6 +186,8 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         trace: flag("--trace"),
         trace_items: flag("--trace-items"),
         lexer: flag("--lexer"),
+        rules: flag("--rules"),
+        cst: flag("--cst"),
         compact: flag("--compact"),
         json: flag("--json"),
         no_locs: flag("--no-locs"),
@@ -245,7 +256,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             return ExitCode::from(2);
         }
     };
-    let out = polyacc::check(path, &src);
+    let out = polyacc::check_with(path, &src, &polyacc::imports::Disk::new(path, opt("--import-root").as_deref()));
     for d in &out.diags.items {
         if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate") && d.severity != diag::Severity::Error {
             continue;
@@ -308,7 +319,9 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 (Ok(f), Ok(d)) => (f, d.unwrap_or(2)),
                 (Err(c), _) | (_, Err(c)) => return c,
             };
-            if run_flags.lexer {
+            if run_flags.rules {
+                print!("{}", polyacc::grammar::dot::rules(&checked));
+            } else if run_flags.lexer {
                 let Some(l) = checked.lexers.get(checked.lexer_by_config.get(config).copied().unwrap_or(0)) else {
                     polyacc::report!("error: the specification has no token patterns, so there is no lexer");
                     return ExitCode::from(1);
@@ -840,6 +853,8 @@ struct RunFlags {
     trace: bool,
     trace_items: bool,
     lexer: bool,
+    rules: bool,
+    cst: bool,
     compact: bool,
     json: bool,
     no_locs: bool,
@@ -863,7 +878,17 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         }
     };
     let start = start.map(|s| s.to_string()).unwrap_or_else(|| it.starts()[0].to_string());
+    if f.cst {
+        it.keep_trees();
+    }
     let show = |v: &polyacc::interp::Val| {
+        if f.cst {
+            if let (true, Some(j)) = (f.json, it.tree_json(text, !f.no_locs)) {
+                return if compact { j.compact() } else { j.pretty_with(&layout) };
+            }
+            let s = it.tree_sexp(text).unwrap_or_default();
+            return if compact { s } else { polyacc::interp::pretty_with(&s, &layout) };
+        }
         if f.json {
             // The tree as JSON; errors are reported on stderr as without --json
             let j = it.to_json(v, !f.no_locs);
@@ -890,6 +915,9 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
     };
     if f.json && (f.trace || f.trace_items) {
         return fail("--json cannot be used with --trace".into());
+    }
+    if f.cst && (f.tokens || f.trace || f.trace_items) {
+        return fail("--cst cannot be used with --tokens or --trace".into());
     }
     if f.tokens {
         let toks = match it.tokenize(config, text) {

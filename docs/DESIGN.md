@@ -59,7 +59,7 @@ Complete examples:
 
 - [`examples/calc.polyacc`](../examples/calc.polyacc): a small expression language (55 states).
 - [`examples/c.polyacc`](../examples/c.polyacc): C from C89 to C23 with the GNU extensions, as two features (`std = | c89 | c99 | c11 | c17 | c23` and `gnu`, 10 configurations in 7 tables, about 5200 states). Without `gnu` a dialect is ISO C as GCC accepts it with `-std=cXX -pedantic-errors`: the standard's grammar plus the extensions GCC knows in every mode because they are spelled with reserved names (`__attribute__`, `__extension__`, `__asm__`, `__typeof__`, `_Float128`, ...). Each dialect parses exactly its own language: keywords of later editions are identifiers in earlier ones (unless their names are reserved, like `_Bool`), `//` comments, declarations after statements, implicit `int`, K&R definitions, `f()` meaning `f(void)` in C23, digraphs, and so on. `gnu` adds the rest of what GCC accepts with `-std=gnuXX`: `asm`, statement expressions, `?:`, case ranges, labels as values, local labels, nested functions, `__int128`, empty structs, designated-initializer ranges and the obsolete forms, `[[...]]` before C23, implicit `int` and K&R definitions in every edition (as GCC 13), and more. The AST keeps declarations as written (specifier lists and declarators), with attributes, and preprocessing directives become DIRECTIVE tokens that may stand between declarations, statements and struct members (linemarkers are skipped). Typedef names are the `TYPE_NAME` token, which has no pattern: following Jourdan and Leroy ("A simple, possibly correct LR parser for C11"), specifier lists are written so that a typedef name is a type specifier only before any other, and the parser itself knows that `T` is declared in `unsigned T;` and `T T;`. The driver is [`python/polycparser/src/polycparser/driver.py`](../python/polycparser/src/polycparser/driver.py), with the checkpoint API: it offers an `IDENT` as `TYPE_NAME` when it names a typedef in scope and `env.acceptable(TYPE_NAME)` holds, and keeps scopes (blocks, function bodies with their parameters, prototypes, `for`) by watching shifts of brackets and reductions of declarators, parameters, enumerators and function heads. It parses GCC's preprocessed output of glibc's headers in every dialect, Lua and Redis (the files that compile on their own), and the GCC C torture tests that GCC accepts in the same dialect (with `-pedantic-errors` for the ISO dialects; three of them fail there, as they put other GNU syntax inside `__extension__`, which GCC allows and a grammar cannot follow) ([`python/polycparser/tests/test_c.py`](../python/polycparser/tests/test_c.py) has the details and what each dialect accepts). [`examples/c.input`](../examples/c.input) is a sample translation unit. The constraints of C that the grammar cannot express, as GCC enforces them (storage classes, specifier combinations, declarators, members, redeclarations in a scope, `break` and `case` placement, labels, and what constant evaluation finds: duplicate `case` values, array sizes, bit-field widths, static assertions), are checked in Pact by `check_unit`, the `#[check]` function of `translation_unit` (about 1500 lines at the end of the spec: structurally recursive walks that thread a state record with scopes in `Map`s), with a `diagnostic` per check (`PC0101` ... `PC0913`; [`python/polycparser/SEMANTICS.md`](../python/polycparser/SEMANTICS.md) lists them), so every generated parser has them.
-- [`examples/c_effects.polyacc`](../examples/c_effects.polyacc): the same grammar with the scopes of typedef names in Pact (§3.8), for which `c.polyacc` needs a driver. It replaces `c.polyacc` when the backends support effects.
+- [`examples/c_effects.polyacc`](../examples/c_effects.polyacc): the same grammar with the scopes of typedef names in Pact (§3.8), for which `c.polyacc` needs a driver. It replaces `c.polyacc` when the backends support effects. Both import their semantic checks from [`examples/c/checks.polyacc`](../examples/c/checks.polyacc) (§3.1).
 - [`python/polycparser`](../python/polycparser/README.md): a Python package around the C grammar: the driver, a C preprocessor (macro expansion with hide sets, includes, `#if` evaluated through `c_pp.polyacc`'s `if_expression`, `#embed`, the GNU directives and pragmas) that gives the same tokens as `gcc -E` on GCC's preprocessor tests and the torture tests, and `parse_file` / `preprocess_file` with GCC's or Clang's predefined macros and system headers.
 - [`examples/c_pp.polyacc`](../examples/c_pp.polyacc): C's preprocessing directives, unexpanded: `#if` sections with their groups and expressions (`defined`, `__has_include`, the other `__has_*`), macro definitions (function-like only when `(` follows the name without a space), includes, `#embed`, `#elifdef`, the GNU directives, and text lines as token lists. It parses all of glibc's and GCC's headers. With `c.polyacc` it covers C source before preprocessing: the C grammar takes each directive line as a token and this grammar parses it. [`tests/python/test_c_pp.py`](../tests/python/test_c_pp.py).
 - [`examples/cpp17.polyacc`](../examples/cpp17.polyacc): C++17 (ISO/IEC 14882:2017 Annex A, 785 productions, 1496 states) as a GLR grammar (§6.8): expressions with lambdas, fold expressions, `new`/`delete` and named casts; declarators with references, pointers to members, trailing return types and packs; classes with bases, access specifiers, bit-fields, virt-specifiers and constructor initializers; enumerations, templates (parameters, explicit specializations and instantiations, deduction guides), namespaces, using-declarations, structured bindings, `if constexpr`, init-statements, range-`for`, `try`, attributes and `alignas`. It does no name lookup: every name is an `IDENT`, and `#[prefer]` reads the classic ambiguities the way most code means them (`a * b;` and `a<b> c;` declare, `f(x);` calls, `f<a>(b)` calls a template, `T x(y);` initializes in a block and declares a function at namespace scope, `sizeof(x)` takes a type); the comment at the top of the spec lists the rules and where they differ from the standard, which decides with name lookup. `>>` is two `>` tokens. [`tests/python/test_cpp17.py`](../tests/python/test_cpp17.py) pins these readings down; [`examples/cpp17.input`](../examples/cpp17.input) is a sample translation unit.
@@ -70,7 +70,8 @@ Extern implementations report errors in a language-specific way: Python raises `
 
 | Declaration | Example | Meaning |
 |---|---|---|
-| Header | `grammar Calc` | Module name of the output. Exactly once, at the top of the file |
+| Header | `grammar Calc` | Module name of the output. Exactly once, at the top of the file; a file that is only imported needs none |
+| Imports | `import "tokens.polyacc"` | The declarations of another file (below) |
 | Variant types | `type Expr = Num(int) \| ...` | Algebraic data types (§3.2) |
 | Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
 | Tokens | `token NUM(int) = /[0-9]+/` | Value type and pattern (§3.6) |
@@ -89,7 +90,24 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Conflict count | `#[expect(2)]` before `grammar` | The grammar has exactly 2 conflicts (§4.1) |
 | Repairs | `#[repair]` before `grammar`; `#[missing = "_"]` on a token or rule | Automatic error repair (§7.3) |
 
-Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`. `fn` is a keyword only where it starts a declaration (`fn name(`), since it is a common field name, and so is `diagnostic` (`diagnostic Name` or `diagnostic(`). `effect`, `handler` and `state` are keywords only in such places too: `effect` and `handler` before the name of a declaration, `state` after a handler's header.
+Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`. `fn` is a keyword only where it starts a declaration (`fn name(`), since it is a common field name, and so is `diagnostic` (`diagnostic Name` or `diagnostic(`). `effect`, `handler` and `state` are keywords only in such places too: `effect` and `handler` before the name of a declaration, `state` after a handler's header. `import` is one only before a string where a declaration may start.
+
+**Imports.** `import "file.polyacc"` stands for the declarations of that file, in the place where it is written:
+
+```rust
+grammar C
+import "c/tokens.polyacc"    // `token`, `skip`, `precedence`, `type`, `rule`, `fn`, `effect`, ...
+start translation_unit
+```
+
+- The result is the same as if the text of the file were there: the order of the tokens and skips (which decides between equal matches, §3.6), of the precedence levels, of the features and of the diagnostics follows from the place of the `import`. There is one name space: a name declared in two files is an error that shows both places, and declarations refer to each other across files in both directions.
+- What makes the file a grammar of its own is not imported: its `grammar` line with the attributes before it (`#[glr]`, `#[expect]`, `#[repair]`), its `start` symbols and its `test`s. So a complete grammar can be imported too. A file without a `grammar` line can only be imported; `polyacc fmt` formats it like any other.
+- The path is relative to the file it is written in. A file is read once, however often and by whatever path it is imported; files may import each other.
+- Unused tokens, rules, types and functions of an imported file are not warned about: other grammars may use them.
+- Errors in an imported file are shown in that file.
+- **Which files.** An import names files of the main file's directory and below, and nothing else: an absolute path, a `..` that leaves the directory and a symbolic link out of it are errors. Otherwise checking a grammar from someone else could show lines of any file in an error message. `--import-root <dir>`, for every command that reads a spec, gives another directory, e.g. a parent with shared files.
+- **In the library**, `polyacc::check(name, src)` and the `compile_*` functions read imports from the disk by the same rule, relative to `name`. `check_with(name, src, files)` takes them from an implementation of the trait `imports::Files` (or none: `imports::NoFiles`).
+- Imports are resolved before elaboration (`src/imports.rs`), so the IR (docs/IR.md) and the backends, plugins included, see one spec.
 
 ### 3.2 Types
 
@@ -143,24 +161,57 @@ rule expr =
 | `option(X)` | `Option<T>` |
 | `list(X)` / `nonempty_list(X)` | `List<T>` |
 | `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `List<T>` |
+| `X?`, `X*`, `X+` | Short for `option(X)`, `list(X)`, `nonempty_list(X)` |
+| `( ... \| ... )` | A group: alternatives in place (below) |
 | `#[inline] rule` | Expanded at each use site (must not be recursive) |
+
+**Suffixes.** `x?`, `x*` and `x+` go on any symbol: `IDENT?`, `","*`, `separated_pair(K, ":", V)+`, or a group. They mean exactly the long forms, so `xs=item*` has the type `List<T>`, and both can be mixed. A suffix touches its symbol (`item *` is an error, as a forgotten pair of quotes is more likely), and a symbol takes one: `(item+)?` rather than `item+?`.
+
+**Groups.** Parentheses in a right-hand side hold alternatives, written as those of a rule:
+
+```rust
+rule def =
+  | "let" x=IDENT t=(":" t=ty { t })? "=" e=expr ";"   { Let(x, t, e) }
+  | "use" xs=(IDENT | "*" { "all" })+ ";"              { Use(xs) }
+rule expr =
+  | a=expr op=("+" { Add } | "-" { Sub }) b=expr       { Binary(op, a, b) }
+```
+
+- An alternative of one symbol may leave its action out: the value is the symbol's, so `(IDENT | "*" { "all" })` is a `string` and `("a" | "b")` is `()`. An alternative of several symbols needs an action, like every alternative of a rule: which of the values is meant is not guessed. (To drop them, write `{ () }`.) `(x)` is `x`.
+- The actions see the names of their own alternative only, not those bound outside the group. `$loc` is the location of what the group read. Attributes (`#[when]`, `#[prec]`, `#[prefer]`) and guards work as in a rule.
+- A group is expanded in place, like an `#[inline]` rule: it brings no conflicts of its own, and the precedence of the operators above applies. Its actions then run when the alternative around it is reduced. If they do more than compute a value (`fail`, `error(...)`, operations of effects, externs, and functions that do), a group is an ordinary rule instead, reduced where it ends, so that they run in the order of the input. As the argument of `list` and the like it is always one.
+- Two groups with the same text are one rule, so `(":" t=ty { t })?` at the start of two alternatives is no conflict.
+- Groups have no names. Syntax error messages show what a group starts with (`expected ":" or "="`), never the group; conflict reports, `polyacc dump` and the IR call it by its text without names and actions, `(":" ty)`.
+
+**Standard rules.** These parameterized rules are known in every spec. They are written in Pact ([`src/elab/std.polyacc`](../src/elab/std.polyacc)); one that is not used costs nothing.
+
+| Rule | Reads | Value |
+|---|---|---|
+| `delimited(L, X, R)` | `L X R` | that of `X` |
+| `preceded(L, X)`, `terminated(X, R)` | `L X`, `X R` | that of `X` |
+| `pair(X, Y)`, `separated_pair(X, S, Y)` | `X Y`, `X S Y` | `(x, y)` |
+| `terminated_list(X, S)` | `X S X S ...`, or nothing | `List` |
+| `trailing_list(S, X)`, `trailing_nonempty_list(S, X)` | as `separated_list` and `separated_nonempty_list`, with one more `S` allowed at the end (`[1, 2,]`) | `List` |
+| `ioption(X)` | as `option(X)`, but expanded in place, where `option` would be a conflict | `Option` |
+
+- All but the three lists are `#[inline]`, so they nest without conflicts: `delimited("{", trailing_list(",", separated_pair(IDENT, ":", expr)), "}")`.
+- A rule of the same name in the spec replaces the standard one, with parameters of its own.
+- Like groups, they are shown by their contents in syntax error messages.
 
 **Parameterized rules.** A rule can take parameters, which stand for grammar symbols, as in Menhir:
 
 ```rust
-rule pair(X, S) = | a=X S b=X { (a, b) }
-#[inline]
-rule delimited(L, X, R) = | L x=X R { x }
+rule two(X, S) = | a=X S b=X { (a, b) }
 
 rule stmt =
-  | "pair" p=delimited("(", pair(expr, ","), ")") ";"   { let (a, b) = p in Pair(a, b) }
-  | "pair" p=pair(WORD, "=") ";"                         { let (a, b) = p in Pair(Word(a), Word(b)) }
+  | "pair" p=delimited("(", two(expr, ","), ")") ";"    { let (a, b) = p in Pair(a, b) }
+  | "pair" p=two(WORD, "=") ";"                          { let (a, b) = p in Pair(Word(a), Word(b)) }
 ```
 
 - A parameter is written in either case and stands for any symbol: a token, a literal, a rule or an application. Parameters cannot themselves be applied (`F(x)`), so there are no higher-order rules.
-- They are expanded before elaboration: every distinct application, such as `pair(expr, ",")`, becomes an ordinary rule of that name, a copy with the arguments in place of the parameters. Each copy is type-checked on its own, so a parameterized rule is polymorphic in the types of its arguments (the `pair` above gives `(E, E)` and `(string, string)`).
-- `#[inline]`, `#[when]` and `#[name]` carry over to every copy. Without `#[name]`, error messages call a copy after the rule (`a pair`), not `pair(expr, ",")`.
-- A rule may apply itself with other arguments, as long as the expansion ends; one that applies itself to ever larger arguments (`rule r(X) = ... r(list(X))`) is an error. Applying with the wrong number of arguments, using a parameterized rule unapplied or as a start rule, and a parameterized rule that is never used are reported.
+- They are expanded before elaboration: every distinct application, such as `two(expr, ",")`, becomes an ordinary rule of that name, a copy with the arguments in place of the parameters. Each copy is type-checked on its own, so a parameterized rule is polymorphic in the types of its arguments (the `two` above gives `(E, E)` and `(string, string)`).
+- `#[inline]`, `#[when]` and `#[name]` carry over to every copy. Without `#[name]`, error messages call a copy after the rule (`a two`), not `two(expr, ",")`.
+- A rule may apply itself with other arguments, as long as the expansion ends; one that applies itself to ever larger arguments (`rule r(X) = ... r(list(X))`) is an error. So are `#[inline]` rules and groups that expand to more than 50,000 productions (five groups of ten alternatives in a row). Applying with the wrong number of arguments, using a parameterized rule unapplied or as a start rule, and a parameterized rule that is never used are reported.
 
 ### 3.5 Action language
 
@@ -465,6 +516,7 @@ A file with syntax errors is reported with the usual diagnostics and left as it 
 - Constructs that the author wrote on one line stay on one line if they fit: a type declaration (`type Binop = Add | Sub`), a record type, a rule (`rule op = | "+" { Add } | "-" { Sub }`), a precedence declaration, a row of constructors or of alternatives within a broken declaration (`| Mul | Div | Mod`). What does not fit breaks: a type declaration into rows of constructors after `type T =` (as many on a row as fit; a record type, or a record constructor too long for its line, one field per line); a rule into one row per line. The leading `|` is dropped in one-line type declarations and always written in rules, features and precedence declarations.
 - Patterns break like expressions (arguments, tuples, lists and records; an or-pattern before each `|`), but only where the arm's body on the next line does not make room. `fn` and `extern` put their parameters one per line when their head is too long.
 - `fn f(x: T) -> R = body` puts the body on the next line, indented by 2, if it does not fit after `=` or was written so. `test r "input" = value` likewise.
+- The symbols of a group stay on a line if they fit, else it breaks before a `|`, and in an alternative longer than half the width between any two symbols, as the right-hand side does; its actions are always on one line and take no part in the alignment. A suffix or the long form is kept as written.
 - `token` lines with several tokens, `start` and `feature` fill lines and continue with an indentation of 6. A wrapped right-hand side continues under its first symbol (see below).
 
 **Alignment.** Columns are aligned where the examples did it by hand; each rule says what a too-long line does, so that one outlier never pushes a column to the far right:
@@ -486,6 +538,7 @@ The precedence levels' symbols and the `=` of consecutive type declarations are 
 | Functions | Missing parameter or result types (syntax), body against the declared result type, `$loc` in a function, unused parameters (warning), recursion that is not structural (§3.5) |
 | Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample; guarded arms do not count), unreachable alternatives (also inside or-patterns; a guarded arm hides no later arm), guards that are not `bool`, or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `#[inline]` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
+| Imports | Files that cannot be read or are outside of the import root, names declared in two files (§3.1) |
 | GLR | `#[glr]` / `#[expect]` declared twice, `#[glr]` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `#[glr]` (warning) |
 | Repairs | `#[repair]` declared twice, `#[repair]` with `#[glr]`, `#[missing]` declared twice, on an unknown or `#[inline]` rule, or with a value of the wrong type; `#[missing]` on a token without a value or without `#[repair]` (warnings) |
 | Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
@@ -520,10 +573,10 @@ The precedence levels' symbols and the `=` of consecutive type declarations are 
   ```
   Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `#[expect]`.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
-- `polyacc graph spec.polyacc` prints the automaton as a Graphviz graph (`| dot -Tsvg > lr.svg`): a box per state with its kernel items, reductions (with their lookaheads) and accept; shifts are solid edges, gotos dashed; start states are bold and states with a conflict red. `--state N --depth K` draws only the states within K transitions of state N (default 2), for large grammars; `-F` chooses the configuration's table. `--lexer` draws the lexer DFA instead, with byte ranges on the edges and accepting states labeled with their token.
+- `polyacc graph spec.polyacc` prints the automaton as a Graphviz graph (`| dot -Tsvg > lr.svg`): a box per state with its kernel items, reductions (with their lookaheads) and accept; shifts are solid edges, gotos dashed; start states are bold and states with a conflict red. `--state N --depth K` draws only the states within K transitions of state N (default 2), for large grammars; `-F` chooses the configuration's table. `--lexer` draws the lexer DFA instead, with byte ranges on the edges and accepting states labeled with their token. `--rules` prints which rules refer to which instead (start rules bold, `#[inline]` rules dashed, unreachable ones gray); what a group or a standard rule contains counts for the rule it is written in.
 - Verification: `tests/ielr.rs` compares the tables with canonical LR(1) tables built in the test, by walking both automata together (so for inputs of any length) and by parsing all short words, for 11,500 random grammars, textbook ones and the specs of the repository; it also checks that no state is split where LALR(1) tables are right. `tests/cross/lr1.polyacc`, which needs split states, runs in every language. The UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but not LALR(1) (example 4.58).
 
-**Untrusted specs.** Checking a spec takes bounded memory: besides the limits on regexes (§3.6), configurations (§3.7) and expansions (§3.4), expressions, patterns, types and symbols nest at most 500 levels deep (`a + b + c` has two, each `else if` one), since the passes over them recurse on the caller's stack. Control characters (C0, DEL, C1) and characters that reorder text (bidirectional marks, embeddings, overrides and isolates) in a spec or an input are escaped in messages and source excerpts (`\x1b`, `\u{202e}`), with the caret still under the right column; wide characters count as two columns there. Output files are written to a temporary file in the same directory that is renamed over the target, so a symbolic link in the output directory is replaced, not followed; a file named on the command line (`polyacc fmt`, `polyacc ir -o`) is changed where its link leads. Temporary directories are made exclusively, for the user alone.
+**Untrusted specs.** Checking a spec takes bounded memory: besides the limits on regexes (§3.6), configurations (§3.7) and expansions (§3.4), expressions, patterns, types and symbols nest at most 500 levels deep (`a + b + c` has two, each `else if` one), since the passes over them recurse. An or-pattern in a `match` stands for at most 1000 patterns without `|`. An `import` reads only files under the main file's directory (§3.1). Control characters (C0, DEL, C1) and characters that reorder text (bidirectional marks, embeddings, overrides and isolates) in a spec or an input are escaped in messages and source excerpts (`\x1b`, `\u{202e}`), with the caret still under the right column; wide characters count as two columns there. Output files are written to a temporary file in the same directory that is renamed over the target, so a symbolic link in the output directory is replaced, not followed; a file named on the command line (`polyacc fmt`, `polyacc ir -o`) is changed where its link leads. Temporary directories are made exclusively, for the user alone.
 
 Diagnostics always carry a source location. There is a human-oriented rendering (source line with carets) and a one-line form (`--short`). After a syntax error in a spec file the parser skips to the next declaration, so several errors are reported at once.
 
@@ -1054,6 +1107,7 @@ polyacc run spec.polyacc input --trace
 - The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their first value, booleans off), `--messages` loads a `.messages` file.
 - `--strict` stops at the first error, like `parse_*`; otherwise the input is parsed with recovery (and repairs with `#[repair]`), like `try_parse_*`.
 - `--tokens` prints the tokens instead of parsing, laid out as values are: a list of `{Token :kind "NUM" :text "12" :value 12 :loc @1:1-1:3}` (no `:value` for a token without one; an ERROR token's value is its error, a `SyntaxError` record). `--tokens --table` prints the former listing, one token per line (location, terminal, text, tab-separated). A lexical error fails the run (exit code 1). `polyacc lex spec input` is `run --tokens` on a file that also reports the lexical errors on standard error.
+- `--cst` prints the concrete syntax tree in place of the value: `(expr 4 (expr 1 (NUM "1")) "+" (expr 1 (NUM "2")))` is the fourth alternative of `expr`, whose children are those of its symbols. A token that is its own text is a string, any other `(NUM "1")`; what `list`, `option` and the like read is a list in brackets, separators included; `#[inline]` rules have nodes of their own, while a group or a standard rule has none: what it reads is where it is written. What recovery skips is `(error "text")`, what a repair inserts `(missing expr)` or a token without text. With `--json`: `{"rule": "expr", "alternative": 4, "children": [...], "loc": ...}`, `{"kind": "NUM", "text": "1", "loc": ...}`, `{"missing": "expr", "loc": ...}` and arrays; `--no-locs` leaves out all the locations. In a GLR parse it is the tree of the reading that wins. The actions still run, since they may reject the input.
 - `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, the guards evaluated and the handlers' states when they change (§3.8), then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. After the parse, the start rule's `#[check]` runs as without `--trace`, and its errors are printed. The checkpoint API recovers with the `error` symbol only, so a traced parse makes no repairs (`#[repair]`, §7.3) and its recovery can differ from the untraced one. GLR parsers have no checkpoint API, so they cannot be traced.
 - **JSON.** `--json` prints the value — the AST — as JSON in place of the S-expression, for tools that consume the tree; errors are still reported on standard error, and the exit code is as without it. `()` and `None` are `null` and `Some(x)` is `x` (`{"some": null}` for `Some(None)`); lists and tuples are arrays and records objects of their fields; an enum value is its constructor's name as a string, any other constructor `{"ctor": "Add", "args": [...], "loc": ...}`, or with named fields `{"ctor": "Binop", "fields": {...}, "loc": ...}`; a location is `{"start": {"line", "col", "offset"}, "end": {...}}`, with 1-based lines and columns and 0-based byte offsets. `--no-locs` leaves out the constructors' locations; `--width`, `--indent` and `--compact` lay it out as the S-expression (an array or object stays on one line if it fits). Infinite and NaN floats, which JSON lacks, are the strings `"inf"`, `"-inf"` and `"nan"`. With `--tokens`, `--json` prints the tokens as an array of objects `{"kind", "text", "value", "loc"}` (always objects, laid out by the same rules): `kind` is the token's display name (`NUM`, `"+"`, `end of input`), `value` is present for tokens that carry one, and an ERROR token's value is its error, `{"loc", "message", "expected", "found"}`. `--json` cannot be combined with `--trace`.
 - **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that evaluates the checked action (`TExpr`) over dynamic values (`interp::Val`). Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
@@ -1417,7 +1471,8 @@ polyacc/
       exhaust.rs          exhaustiveness and redundancy checking
       checks_tests.rs     tests of inference, exhaustiveness and structural recursion against their definitions
       features.rs         features, `#[when]` conditions and configurations
-      params.rs           expansion of user-defined parameterized rules
+      params.rs           expansion of parameterized rules and groups
+      std.polyacc         the standard parameterized rules (§3.4)
     lexgen/
       regex.rs            regex parser, sets of bytes and of characters, their UTF-8 sequences
       unicode.rs          Unicode property and script tables (generated by scripts/gen_unicode.py)
@@ -1431,7 +1486,7 @@ polyacc/
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
       errors.rs           automatic syntax error messages (§7.4)
       messages.rs         .messages files: parsing, mapping sentences to states, list-errors
-      dot.rs              Graphviz drawings of the LR automaton and lexer DFAs
+      dot.rs              Graphviz drawings of the LR automaton, the rules' references and lexer DFAs
     backend/
       mod.rs              naming shared by all languages (TokenKind names, ...)
       layout.rs           the table layout of C, C++, Rust, Go and `polyacc run` (§6.7)
@@ -1455,6 +1510,7 @@ polyacc/
                           C++ runtime (embedded in the output, in the grammar's namespace)
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
+      cst.rs              concrete syntax trees, `--cst`
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
       rt/fx.rs            parsing with effects and guarded terminals
     generate.rs           `polyacc generate`: random valid inputs from the grammar (§10)
@@ -1463,6 +1519,7 @@ polyacc/
       comments.rs         the comments of a spec, between its tokens
       printer.rs          the formatter: AST (with the source's spellings, parentheses and comments) to a document (§3.10)
     ir/mod.rs, ir/tree.rs the backend IR (§5, docs/IR.md) and its S-expression / JSON dumps
+    imports.rs            `import`: finding, reading and joining the files (§3.1)
     files.rs              writing files (temporary file and rename) and private temporary directories
     plugin.rs             the Backend trait for external backends; `build -t <added target>`
     conformance.rs        `polyacc conformance`: the cross tests' cases through any backend's driver
@@ -1518,6 +1575,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - LR tables (`tests/ielr.rs`, §4.1): against canonical LR(1) tables.
 - Table layout (`tests/layout.rs`, §6.7): for every spec, each action, goto, kernel, error record and lexer transition read through the shared layout equals the original table, in the 16-bit and the 32-bit format; a grammar with 35,000 states, whose cells need 32 bits, runs in C, C++, Rust and Go.
 - Effects and guarded terminals (`tests/effects.rs`, §3.8): the interpreter's command line, `.messages`, the refusals of the backends, and `c_effects.polyacc` compared with `c.polyacc`. The cases of `tests/cross/effects*.polyacc` run with the conformance kit.
+- Suffixes, groups, standard rules and imports: `tests/cross/sugar.polyacc`, with the files it imports in `tests/cross/parts`.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.

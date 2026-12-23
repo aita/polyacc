@@ -233,12 +233,19 @@ pub fn glr_extra(c: &Checked, t: &crate::grammar::lalr::Tables) -> Vec<((usize, 
     t.extra.iter().map(|(&k, v)| (k, v.iter().map(action_code).collect())).collect()
 }
 
+/// How messages name a rule: `#[name]`, or the rule name made readable; None for a group or a
+/// standard rule, whose contents they show instead
+fn rule_display(c: &Checked, r: usize) -> Option<String> {
+    let rule = &c.rules[r];
+    (!rule.anonymous).then(|| rule.display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&rule.name)))
+}
+
 /// How ambiguity reports name each nonterminal: `#[name]`, the rule name made readable, or the symbol
 pub fn nonterm_names(c: &Checked, g: &Grammar) -> Vec<String> {
     g.nonterms
         .iter()
         .map(|n| match &n.kind {
-            crate::grammar::NontermKind::Rule(r) => c.rules[*r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[*r].name)),
+            crate::grammar::NontermKind::Rule(r) if !c.rules[*r].anonymous => rule_display(c, *r).unwrap(),
             _ => format!("`{}`", n.name),
         })
         .collect()
@@ -293,7 +300,7 @@ pub fn error_info(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) ->
     let mut literals: Vec<Option<String>> = vec![None, None];
     literals.extend(c.tokens.iter().map(|tk| tk.literal.clone()));
     let performs = |r: usize| c.rules[r].alts.iter().any(|a| !a.effects.is_empty());
-    crate::grammar::errors::compute(g, t, &performs, &|r| c.rules[r].display.clone().unwrap_or_else(|| crate::grammar::errors::humanize(&c.rules[r].name)), &literals)
+    crate::grammar::errors::compute(g, t, &performs, &|r| rule_display(c, r), &literals)
 }
 
 #[cfg(test)]

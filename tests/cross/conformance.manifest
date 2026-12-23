@@ -128,6 +128,14 @@ starts = ["main"]
 vocab = ["αβ", "x1", "٣", "１", "→", "+", "«a»", "\"é\"", "(", ")", ",", "😀", "é", "\u0301", "\u3000"]
 configs = []
 
+[sugar]
+path = tests/cross/sugar.polyacc
+inputs = tests/cross/sugar.inputs
+expected = tests/cross/sugar.expected
+starts = ["main"]
+vocab = ["let", "use", "set", "map", "opt", "if", "go", "fn", "x", "1", "2", "+", "-", "*", "=", "(", ")", "[", "]", "{", "}", "<", ",", ";", ";", ":", "::", "!", "@"]
+configs = []
+
 [chars]
 path = tests/cross/chars.polyacc
 inputs = tests/cross/chars.inputs

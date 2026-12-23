@@ -32,9 +32,10 @@ pub struct ErrorInfo {
 /// More alternatives than this and the description is left out.
 const MAX_ALTERNATIVES: usize = 8;
 
-/// `rule_name(i)` gives the display name of user rule `i` (e.g. "an initializer");
+/// `rule_name(i)` gives the display name of user rule `i` (e.g. "an initializer"), or None if
+/// messages show what is in it instead;
 /// `literals[t]` is the text of terminal `t` if it is a literal token (named or not).
-pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_name: &dyn Fn(usize) -> String, literals: &[Option<String>]) -> ErrorInfo {
+pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_name: &dyn Fn(usize) -> Option<String>, literals: &[Option<String>]) -> ErrorInfo {
     let first = first_sets(g);
     let pairs = bracket_pairs(g);
     let marker = markers(g, performs);
@@ -43,11 +44,11 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
         .nonterms
         .iter()
         .map(|n| match &n.kind {
-            NontermKind::Rule(r) => Some(rule_name(*r)),
+            NontermKind::Rule(r) => rule_name(*r),
             // `list(X)`, `option(X)` etc. are described by their element when it is a rule
             NontermKind::Macro(_, args) => match args.last() {
                 Some(GSym::N(x)) => match &g.nonterms[*x].kind {
-                    NontermKind::Rule(r) => Some(rule_name(*r)),
+                    NontermKind::Rule(r) => rule_name(*r),
                     _ => None,
                 },
                 _ => None,

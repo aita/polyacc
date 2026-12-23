@@ -135,7 +135,7 @@ impl<'d> Elab<'d> {
             walk(e, ty, &mut used);
         }
         for d in &self.diagnostics {
-            if !used.contains(&d.ctor) {
+            if !used.contains(&d.ctor) && !self.spec.imported(d.span) {
                 self.diags.warning(d.span, format!("diagnostic `{}` is never reported", d.name));
             }
         }

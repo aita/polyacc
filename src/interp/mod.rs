@@ -6,6 +6,7 @@
 //! (`TExpr`) over dynamic values (`Val`). `to_sexp` prints values in the canonical form of
 //! the generated parsers' `to_sexp`, so the outputs can be compared with theirs.
 
+mod cst;
 pub mod json;
 mod map;
 mod rt;
@@ -202,6 +203,10 @@ struct Model {
     error_fields: Vec<String>,
     /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
     log: RefCell<Option<Vec<String>>>,
+    /// Values carry their concrete syntax trees (`keep_trees`)
+    trees: std::cell::Cell<bool>,
+    /// The tree of the last parse
+    tree: RefCell<Option<Rc<cst::Tree>>>,
     /// The first extern a run called that `polyacc run` has no implementation of
     missing_extern: RefCell<Option<String>>,
     /// The level each diagnostic (by constructor of `Diagnostic`) is overridden to (`-W`)
@@ -235,6 +240,9 @@ impl Model {
     fn val(&self, v: &Value) -> Val {
         if let Some(x) = v.downcast_ref::<Val>() {
             return x.clone();
+        }
+        if let Some(n) = v.downcast_ref::<cst::Node>() {
+            return n.0.clone();
         }
         if v.downcast_ref::<()>().is_some() {
             return Val::Unit;
@@ -899,6 +907,8 @@ impl Interp {
             externs: RefCell::new(HashMap::new()),
             error_fields,
             log: RefCell::new(None),
+            trees: std::cell::Cell::new(false),
+            tree: RefCell::new(None),
             missing_extern: RefCell::new(None),
             levels: RefCell::new(vec![None; n_diags]),
             werror: std::cell::Cell::new(false),
@@ -908,7 +918,10 @@ impl Interp {
         let actions = (0..m.g.prods.len())
             .map(|p| {
                 let m = m.clone();
-                Box::new(move |v: &[Value], l: &[Loc], loc: Loc| m.production(p, v, l, loc).map(rt::value)) as rt::ActionImpl
+                Box::new(move |v: &[Value], l: &[Loc], loc: Loc| {
+                    let x = m.production(p, v, l, loc)?;
+                    Ok(if m.trees.get() { rt::value(cst::Node(x, m.tree(p, v, l, loc))) } else { rt::value(x) })
+                }) as rt::ActionImpl
             })
             .collect();
         let fx = m.c.has_effects().then(|| {
@@ -1020,6 +1033,30 @@ impl Interp {
         Ok(rt::tokenize(self.lexers[self.lex_by_config.get(config).copied().unwrap_or(0)], text))
     }
 
+    /// The value of a parse, whose tree is kept
+    fn result(&self, v: &Value) -> Val {
+        *self.m.tree.borrow_mut() = v.downcast_ref::<cst::Node>().map(|n| n.1.clone());
+        self.m.val(v)
+    }
+
+    /// Build concrete syntax trees too from now on, for `tree_sexp` and `tree_json`.
+    pub fn keep_trees(&self) {
+        self.m.trees.set(true);
+    }
+
+    /// The concrete syntax tree of the last parse, which was of `text`: `(rule n child ...)`, where
+    /// n is the number of the alternative, from 1 (see `cst`). None if it had no value.
+    pub fn tree_sexp(&self, text: &str) -> Option<String> {
+        let mut out = String::new();
+        self.m.tree_sexp(self.m.tree.borrow().as_ref()?, text, &mut out);
+        Some(out)
+    }
+
+    /// `tree_sexp` as JSON
+    pub fn tree_json(&self, text: &str, locs: bool) -> Option<Json> {
+        Some(self.m.tree_json(self.m.tree.borrow().as_ref()?, text, locs))
+    }
+
     /// Parse, stopping at the first error, without the `#[check]` function.
     pub fn parse_unchecked(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
         let (t, state, i) = self.start(config, start)?;
@@ -1029,9 +1066,9 @@ impl Interp {
                 Ok(s) => rt::fx::Machine::new(fx, i, t, state, rt::value(s)),
                 Err(e) => return Ok(Err(e)),
             };
-            return Ok(rt::fx::run(m, toks).map(|v| self.m.val(&v)));
+            return Ok(rt::fx::run(m, toks).map(|v| self.result(&v)));
         }
-        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.m.val(&v)))
+        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.result(&v)))
     }
 
     /// Parse, stopping at the first error or error-level report of the `#[check]` function
@@ -1106,7 +1143,7 @@ impl Interp {
             None => rt::run_recover(t, self.m.c.glr, state, toks),
         };
         let states = if accepted { self.m.states() } else { vec![] };
-        let value = v.map(|v| self.m.val(&v));
+        let value = v.map(|v| self.result(&v));
         let diagnostics = value.as_ref().map_or(vec![], |v| self.check(start, v));
         Ok(Outcome { value, errors, accepted, diagnostics, states })
     }

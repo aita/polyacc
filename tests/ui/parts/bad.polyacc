@@ -1,0 +1,2 @@
+import "tokens.polyacc"
+rule bad = | x=NUM { missing_name }

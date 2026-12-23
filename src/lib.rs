@@ -15,6 +15,7 @@ pub mod files;
 pub mod fmt;
 pub mod generate;
 pub mod grammar;
+pub mod imports;
 pub mod interp;
 pub mod ir;
 pub mod lexer;
@@ -35,25 +36,29 @@ pub struct CheckOutput {
     pub grammar: Option<(grammar::Grammar, grammar::Variants)>,
 }
 
-/// Check a spec file.
+/// Check a spec file. An `import` in it reads files relative to `name`, only in its directory and
+/// those below (see [`imports::Disk`]); [`check_with`] reads them otherwise, or not at all.
 pub fn check(name: &str, src: &str) -> CheckOutput {
+    check_with(name, src, &imports::Disk::new(name, None))
+}
+
+/// [`check`], with the imported files from `files`.
+pub fn check_with(name: &str, src: &str, files: &dyn imports::Files) -> CheckOutput {
     // The passes recurse on nested expressions (at most `parser::MAX_NESTING` levels), which
     // takes more than a thread's 2 MB in a build without optimizations: on a stack of its own
     std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || check_here(name, src));
+        let t = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || check_here(name, src, files));
         match t.map(|t| t.join()) {
             Ok(Ok(out)) => out,
             Ok(Err(panic)) => std::panic::resume_unwind(panic),
-            Err(_) => check_here(name, src),
+            Err(_) => check_here(name, src, files),
         }
     })
 }
 
-fn check_here(name: &str, src: &str) -> CheckOutput {
-    let file = SourceFile::new(name, src);
+fn check_here(name: &str, src: &str, files: &dyn imports::Files) -> CheckOutput {
     let mut diags = Diagnostics::new();
-    let toks = lexer::lex(&file.src, &mut diags);
-    let spec = parser::parse(toks, &mut diags);
+    let (file, spec) = imports::load(name, src, files, &mut diags);
     let mut checked = None;
     let mut gram = None;
     // Syntax errors would cascade into name-resolution errors, so skip semantic checks.

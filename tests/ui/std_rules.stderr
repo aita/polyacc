@@ -1,0 +1,7 @@
+std_rules.polyacc:10:9: warning: `x` is bound but never used
+std_rules.polyacc:11:13: warning: `x` is bound but never used
+std_rules.polyacc:11:29: error: unknown rule `nothing`
+std_rules.polyacc:15:6: error: `trailing_nonempty_list_rev` is part of the standard rules and cannot be redefined
+std_rules.polyacc:15:6: warning: parameterized rule `trailing_nonempty_list_rev` is never used
+std_rules.polyacc:16:6: error: `list` is a built-in parameterized rule and cannot be redefined
+std_rules.polyacc:16:6: warning: parameterized rule `list` is never used

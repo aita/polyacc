@@ -2,7 +2,7 @@
 
 The constraints of C that the grammar (`examples/c.polyacc`) cannot express, as GCC 13 enforces
 them. The checks are written in Pact in the grammar itself: `check_unit`, the `#[check]` function of
-`translation_unit` (at the end of `examples/c.polyacc`), so every parser generated from it (Python,
+`translation_unit` (in `examples/c/checks.polyacc`, which `examples/c.polyacc` imports), so every parser generated from it (Python,
 Go, Rust, C, ...) has them, as `check_translation_unit` (`CheckTranslationUnit`, ...), and its
 strict parse functions reject what they report as errors. polycparser runs them after parsing;
 `src/polycparser/semantics.py` only places their reports in the source files (through the

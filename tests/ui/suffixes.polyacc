@@ -1,0 +1,12 @@
+// `x?`, `x*` and `x+`: errors
+grammar Suffixes
+
+type E = Num(int) | Neg(E)
+
+token NUM(int) = /[0-9]+/
+token "-" "," "(" ")" "a" "b"
+skip /[ ]+/
+
+start main
+rule main =
+  | xs=NUM * "a"         { xs }  // a suffix touches its symbol

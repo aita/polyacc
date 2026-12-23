@@ -1,0 +1,10 @@
+// Files that cannot be imported
+grammar Import
+
+import "parts/none.polyacc"
+import "../ui.rs"
+import "/etc/passwd"
+
+token "a"
+start main
+rule main = | "a" { 1 }

@@ -354,7 +354,7 @@ precedence =
 start translation_unit
 
 #[name = "a declaration"]
-rule translation_unit = | ds=list(declaration) { TranslationUnit { decls: ds } }
+rule translation_unit = | ds=declaration* { TranslationUnit { decls: ds } }
 
 // ---------- A.4 Expressions ----------
 
@@ -368,13 +368,13 @@ rule primary_expression =
   | f=fold_expression    { f }
 
 rule literal =
-  | n=INT_LIT                    { IntLit(n) }
-  | f=FLOAT_LIT                  { FloatLit(f) }
-  | c=CHAR_LIT                   { CharLit(c) }
-  | ss=nonempty_list(STRING_LIT) { StringLit(ss) }
-  | "true"                       { BoolLit(true) }
-  | "false"                      { BoolLit(false) }
-  | "nullptr"                    { Nullptr }
+  | n=INT_LIT      { IntLit(n) }
+  | f=FLOAT_LIT    { FloatLit(f) }
+  | c=CHAR_LIT     { CharLit(c) }
+  | ss=STRING_LIT+ { StringLit(ss) }
+  | "true"         { BoolLit(true) }
+  | "false"        { BoolLit(false) }
+  | "nullptr"      { Nullptr }
 
 // Names in expressions; an unqualified `~X` is a bitwise not
 rule id_expression =
@@ -461,7 +461,7 @@ rule literal_operator_id =
 rule lambda_expression =
   | "[" cs=lambda_captures "]" b=compound_statement
       { LambdaExpr { captures: cs, params: None, specs: [], except: None, ret: None, body: b } }
-  | "[" cs=lambda_captures "]" "(" ps=parameter_clause ")" ss=list(lambda_spec) x=except_opt
+  | "[" cs=lambda_captures "]" "(" ps=parameter_clause ")" ss=lambda_spec* x=except_opt
     r=trailing_opt b=compound_statement
       { LambdaExpr { captures: cs, params: Some(ps), specs: ss, except: x, ret: r, body: b } }
 
@@ -721,40 +721,40 @@ rule statement =
   | as=attribute_specifiers s=statement_body { AttributedStmt(as, s) }
 
 rule statement_body =
-  | x=IDENT ":" s=statement                              { Labeled(x, s) }
-  | "case" e=constant_expression ":" s=statement         { Case(e, s) }
-  | "default" ":" s=statement                            { DefaultLabel(s) }
-  | ss=compound_statement                                { Compound(ss) }
-  | s=simple_statement                                   { s }
+  | x=IDENT ":" s=statement                             { Labeled(x, s) }
+  | "case" e=constant_expression ":" s=statement        { Case(e, s) }
+  | "default" ":" s=statement                           { DefaultLabel(s) }
+  | ss=compound_statement                               { Compound(ss) }
+  | s=simple_statement                                  { s }
   | #[prec(LOWER_THAN_ELSE)] "if" c=constexpr_opt "(" i=init_opt k=condition ")" s=statement
       { If { is_constexpr: c, init: i, cond: k, then_branch: s, else_branch: None } }
   | "if" c=constexpr_opt "(" i=init_opt k=condition ")" s=statement "else" e=statement
       { If { is_constexpr: c, init: i, cond: k, then_branch: s, else_branch: Some(e) } }
-  | "switch" "(" i=init_opt k=condition ")" s=statement  { Switch { init: i, cond: k, body: s } }
-  | "while" "(" k=condition ")" s=statement              { While(k, s) }
-  | "do" s=statement "while" "(" e=expression ")" ";"    { DoWhile(s, e) }
-  | "for" "(" i=simple_statement k=option(condition) ";" e=option(expression) ")" s=statement
+  | "switch" "(" i=init_opt k=condition ")" s=statement { Switch { init: i, cond: k, body: s } }
+  | "while" "(" k=condition ")" s=statement             { While(k, s) }
+  | "do" s=statement "while" "(" e=expression ")" ";"   { DoWhile(s, e) }
+  | "for" "(" i=simple_statement k=condition? ";" e=expression? ")" s=statement
       { For { init: i, cond: k, step: e, body: s } }
   | "for" "(" d=for_range_declaration ":" r=initializer_clause ")" s=statement
-                                                         { RangeFor { decl: d, range: r, body: s } }
-  | "break" ";"                                          { Break }
-  | "continue" ";"                                       { Continue }
-  | "return" ";"                                         { Return(None) }
-  | "return" e=initializer_clause ";"                    { Return(Some(e)) }
-  | "goto" x=IDENT ";"                                   { Goto(x) }
-  | "try" b=compound_statement hs=nonempty_list(handler) { Try(b, hs) }
-  | d=block_declaration                                  { DeclStmt(d) }
+                                                        { RangeFor { decl: d, range: r, body: s } }
+  | "break" ";"                                         { Break }
+  | "continue" ";"                                      { Continue }
+  | "return" ";"                                        { Return(None) }
+  | "return" e=initializer_clause ";"                   { Return(Some(e)) }
+  | "goto" x=IDENT ";"                                  { Goto(x) }
+  | "try" b=compound_statement hs=handler+              { Try(b, hs) }
+  | d=block_declaration                                 { DeclStmt(d) }
 
 // Expression statements and simple declarations: also the init-statement of if, switch and for
 rule simple_statement =
   | #[prefer] e=expression ";"        { ExprStmt(Some(e)) }
   | ";"                               { ExprStmt(None) }
   | #[prefer] d=preferred_declaration { DeclStmt(d) }
-  | s=decl_specifiers d=init_declarator_paren ds=list(more_block_declarators) ";"
+  | s=decl_specifiers d=init_declarator_paren ds=more_block_declarators* ";"
                                       { DeclStmt(Simple { specs: s, decls: [d, ..ds], loc: $loc }) }
 
 rule preferred_declaration =
-  | #[prefer] s=decl_specifiers d=init_declarator_block ds=list(more_block_declarators) ";"
+  | #[prefer] s=decl_specifiers d=init_declarator_block ds=more_block_declarators* ";"
                                       { Simple { specs: s, decls: [d, ..ds], loc: $loc } }
 
 rule more_block_declarators = | "," d=block_init_declarator { d }
@@ -778,7 +778,7 @@ rule for_range_declaration =
                                    { RangeBindings { specs: s, ref: r, names: xs } }
 
 #[name = "a compound statement"]
-rule compound_statement = | "{" ss=list(statement) "}" { ss }
+rule compound_statement = | "{" ss=statement* "}" { ss }
 
 rule handler =
   | "catch" "(" p=parameter_declaration ")" b=compound_statement
@@ -804,41 +804,39 @@ rule declaration =
 // conversion function or deduction guide).
 rule declaration_body =
   | s=decl_specifiers ds=separated_nonempty_list(",", init_declarator) ";"
-                                                       { Simple { specs: s, decls: ds, loc: $loc } }
+                                                  { Simple { specs: s, decls: ds, loc: $loc } }
   | #[prefer] s=others_opt d=typeless_declarator ";"
       { Simple {
           specs: s,
           decls: [InitDecl { decl: d, virt: [], width: None, init: None }],
           loc: $loc,
         } }
-  | s=class_decl_specifiers ";"                        { Simple { specs: s, decls: [], loc: $loc } }
-  | d=structured_binding                               { d }
-  | d=function_definition                              { d }
-  | d=template_declaration                             { d }
-  | "template" d=declaration
-      { Instantiation { is_extern: false, decl: d } }
-  | "extern" "template" d=declaration
-      { Instantiation { is_extern: true, decl: d } }
-  | "extern" s=STRING_LIT "{" ds=list(declaration) "}" { Linkage(s, ds) }
-  | "extern" s=STRING_LIT d=declaration                { Linkage(s, [d]) }
-  | i=inline_opt "namespace" "{" ds=list(declaration) "}"
+  | s=class_decl_specifiers ";"                   { Simple { specs: s, decls: [], loc: $loc } }
+  | d=structured_binding                          { d }
+  | d=function_definition                         { d }
+  | d=template_declaration                        { d }
+  | "template" d=declaration                      { Instantiation { is_extern: false, decl: d } }
+  | "extern" "template" d=declaration             { Instantiation { is_extern: true, decl: d } }
+  | "extern" s=STRING_LIT "{" ds=declaration* "}" { Linkage(s, ds) }
+  | "extern" s=STRING_LIT d=declaration           { Linkage(s, [d]) }
+  | i=inline_opt "namespace" "{" ds=declaration* "}"
       { NamespaceDef { is_inline: i, name: [], decls: ds } }
-  | i=inline_opt "namespace" as=attrs_opt n=separated_nonempty_list("::", IDENT) "{"
-    ds=list(declaration) "}"
+  | i=inline_opt "namespace" as=attrs_opt n=separated_nonempty_list("::", IDENT) "{" ds=declaration*
+    "}"
       { let _ = as in NamespaceDef { is_inline: i, name: n, decls: ds } }
-  | "namespace" x=IDENT "=" n=type_name ";"            { NamespaceAlias(x, n) }
-  | d=common_declaration                               { d }
+  | "namespace" x=IDENT "=" n=type_name ";"       { NamespaceAlias(x, n) }
+  | d=common_declaration                          { d }
 
 #[inline]
 rule inline_opt = | { false } | "inline" { true }
 
 // Declarations allowed in blocks, at namespace scope and (except the using-directive) in classes
 rule common_declaration =
-  | "using" "namespace" n=type_name ";"            { UsingNamespace(n) }
-  | d=using_declaration                            { d }
-  | d=alias_declaration                            { d }
-  | d=static_assert_declaration                    { d }
-  | "asm" "(" ss=nonempty_list(STRING_LIT) ")" ";" { Asm(ss) }
+  | "using" "namespace" n=type_name ";" { UsingNamespace(n) }
+  | d=using_declaration                 { d }
+  | d=alias_declaration                 { d }
+  | d=static_assert_declaration         { d }
+  | "asm" "(" ss=STRING_LIT+ ")" ";"    { Asm(ss) }
 
 rule using_declaration =
   | "using" ns=separated_nonempty_list(",", using_declarator) ";" { UsingDecl(ns) }
@@ -853,7 +851,7 @@ rule alias_declaration =
 
 rule static_assert_declaration =
   | "static_assert" "(" e=constant_expression ")" ";" { StaticAssert(e, []) }
-  | "static_assert" "(" e=constant_expression "," ss=nonempty_list(STRING_LIT) ")" ";"
+  | "static_assert" "(" e=constant_expression "," ss=STRING_LIT+ ")" ";"
                                                       { StaticAssert(e, ss) }
 
 // auto [a, b] = e;
@@ -873,16 +871,16 @@ rule ref_opt = | { None } | "&" { Some(LRefQual) } | "&&" { Some(RRefQual) }
 // Declaration specifiers hold at most one type that is not a keyword, so `A B;` declares B
 #[name = "declaration specifiers"]
 rule decl_specifiers =
-  | xs=others_opt t=named_type ys=list(other_specifier) { xs ++ [SType(t)] ++ ys }
-  | xs=others_opt t=prim_type ys=list(prim_or_other)    { xs ++ [SType(PrimType(t))] ++ ys }
+  | xs=others_opt t=named_type ys=other_specifier* { xs ++ [SType(t)] ++ ys }
+  | xs=others_opt t=prim_type ys=prim_or_other*    { xs ++ [SType(PrimType(t))] ++ ys }
 
 // Inlined, so that a declaration's location starts at its first token
 #[inline]
-rule others_opt = | { [] } | xs=nonempty_list(other_specifier) { xs }
+rule others_opt = | { [] } | xs=other_specifier+ { xs }
 
 // Declaration specifiers of a declaration that may have no declarator
 rule class_decl_specifiers =
-  | xs=others_opt t=class_type ys=list(other_specifier) { xs ++ [SType(t)] ++ ys }
+  | xs=others_opt t=class_type ys=other_specifier* { xs ++ [SType(t)] ++ ys }
 
 rule prim_or_other =
   | t=prim_type       { SType(PrimType(t)) }
@@ -933,11 +931,11 @@ rule class_type =
 // Type specifiers of a type-id: cv-qualifiers and types
 #[name = "a type"]
 rule type_specifiers =
-  | xs=cvs_opt t=named_type ys=list(cv_spec)   { xs ++ [SType(t)] ++ ys }
-  | xs=cvs_opt t=prim_type ys=list(prim_or_cv) { xs ++ [SType(PrimType(t))] ++ ys }
+  | xs=cvs_opt t=named_type ys=cv_spec*   { xs ++ [SType(t)] ++ ys }
+  | xs=cvs_opt t=prim_type ys=prim_or_cv* { xs ++ [SType(PrimType(t))] ++ ys }
 
 #[inline]
-rule cvs_opt = | { [] } | xs=nonempty_list(cv_spec) { xs }
+rule cvs_opt = | { [] } | xs=cv_spec+ { xs }
 rule cv_spec = | c=cv { SCv(c) }
 
 rule prim_or_cv =
@@ -1038,14 +1036,13 @@ rule declarator_scope =
   | s=declarator_scope "template" t=template_id "::" { Scoped(s, t) }
 
 rule ptr_operator =
-  | "*" cs=list(cv)                         { Ptr(cs) }
-  | "&"                                     { LRef }
-  | "&&"                                    { RRef }
-  | s=nested_name_specifier "*" cs=list(cv) { MemberPtr(s, cs) }
+  | "*" cs=cv*                         { Ptr(cs) }
+  | "&"                                { LRef }
+  | "&&"                               { RRef }
+  | s=nested_name_specifier "*" cs=cv* { MemberPtr(s, cs) }
 
 rule func_quals =
-  | cs=list(cv) r=ref_opt x=except_opt t=trailing_opt
-      { FuncQuals { cv: cs, ref: r, except: x, ret: t } }
+  | cs=cv* r=ref_opt x=except_opt t=trailing_opt { FuncQuals { cv: cs, ref: r, except: x, ret: t } }
 
 #[inline]
 rule except_opt =
@@ -1109,23 +1106,21 @@ rule param_default = | { None } | "=" c=initializer_clause { Some(c) }
 
 // Preferred over a declaration with a braced initializer followed by an empty declaration
 rule function_definition =
-  | #[prefer] s=decl_specifiers d=function_declarator v=list(virt_specifier) b=function_body
+  | #[prefer] s=decl_specifiers d=function_declarator v=virt_specifier* b=function_body
                                       { FuncDef { specs: s, decl: d, virt: v, body: b, loc: $loc } }
-  | #[prefer] s=others_opt d=typeless_declarator v=list(virt_specifier) b=function_body
+  | #[prefer] s=others_opt d=typeless_declarator v=virt_specifier* b=function_body
                                       { FuncDef { specs: s, decl: d, virt: v, body: b, loc: $loc } }
 
 #[name = "a function body"]
 rule function_body =
-  | b=compound_statement { Body { inits: [], stmts: b } }
+  | b=compound_statement                   { Body { inits: [], stmts: b } }
   | ":" is=separated_nonempty_list(",", mem_initializer) b=compound_statement
-                         { Body { inits: is, stmts: b } }
-  | "try" b=compound_statement hs=nonempty_list(handler)
-                         { TryBody { inits: [], stmts: b, handlers: hs } }
-  | "try" ":" is=separated_nonempty_list(",", mem_initializer) b=compound_statement
-    hs=nonempty_list(handler)
-                         { TryBody { inits: is, stmts: b, handlers: hs } }
-  | "=" "default" ";"    { Defaulted }
-  | "=" "delete" ";"     { Deleted }
+                                           { Body { inits: is, stmts: b } }
+  | "try" b=compound_statement hs=handler+ { TryBody { inits: [], stmts: b, handlers: hs } }
+  | "try" ":" is=separated_nonempty_list(",", mem_initializer) b=compound_statement hs=handler+
+                                           { TryBody { inits: is, stmts: b, handlers: hs } }
+  | "=" "default" ";"                      { Defaulted }
+  | "=" "delete" ";"                       { Deleted }
 
 rule mem_initializer =
   | n=mem_initializer_id "(" ")" p=pack_opt { MemInit { name: n, init: InitParens([]), pack: p } }
@@ -1154,9 +1149,9 @@ rule virt_specifier =
 
 #[name = "a class"]
 rule class_specifier =
-  | k=class_key as=attrs_opt bs=base_clause_opt "{" ms=list(member) "}"
+  | k=class_key as=attrs_opt bs=base_clause_opt "{" ms=member* "}"
             { ClassSpec { key: k, attrs: as, name: None, is_final: false, bases: bs, members: ms } }
-  | k=class_key as=attrs_opt n=type_name f=final_opt bs=base_clause_opt "{" ms=list(member) "}"
+  | k=class_key as=attrs_opt n=type_name f=final_opt bs=base_clause_opt "{" ms=member* "}"
             { ClassSpec { key: k, attrs: as, name: Some(n), is_final: f, bases: bs, members: ms } }
 
 rule class_key = | "class" { Class } | "struct" { Struct } | "union" { Union }
@@ -1212,14 +1207,14 @@ rule member_declaration =
 rule member_body =
   | s=decl_specifiers ds=separated_nonempty_list(",", member_declarator) ";"
                                 { Simple { specs: s, decls: ds, loc: $loc } }
-  | #[prefer] s=others_opt d=typeless_declarator v=list(virt_specifier) ";"
+  | #[prefer] s=others_opt d=typeless_declarator v=virt_specifier* ";"
                                 { Simple {
                                     specs: s,
                                     decls: [InitDecl { decl: d, virt: v, width: None, init: None }],
                                     loc: $loc,
                                   } }
   | #[prefer]
-    s=others_opt d=typeless_declarator v=list(virt_specifier) "=" c=initializer_clause ";"
+    s=others_opt d=typeless_declarator v=virt_specifier* "=" c=initializer_clause ";"
       { Simple {
           specs: s,
           decls: [InitDecl { decl: d, virt: v, width: None, init: Some(InitEq(c)) }],
@@ -1237,10 +1232,10 @@ rule member_body =
   | ";"                         { Empty }
 
 rule member_declarator =
-  | d=declarator v=list(virt_specifier) { InitDecl { decl: d, virt: v, width: None, init: None } }
-  | d=declarator v=list(virt_specifier) "=" c=initializer_clause
+  | d=declarator v=virt_specifier* { InitDecl { decl: d, virt: v, width: None, init: None } }
+  | d=declarator v=virt_specifier* "=" c=initializer_clause
       { InitDecl { decl: d, virt: v, width: None, init: Some(InitEq(c)) } }
-  | d=declarator v=list(virt_specifier) b=braced_init_list
+  | d=declarator v=virt_specifier* b=braced_init_list
       { InitDecl { decl: d, virt: v, width: None, init: Some(InitBraces(b)) } }
   | x=IDENT ":" w=constant_expression
       { InitDecl { decl: DName(Id(x)), virt: [], width: Some(w), init: None } }
@@ -1292,25 +1287,24 @@ rule template_parameters =
 // `class T` is a type parameter rather than an unnamed parameter of type `class T`
 #[name = "a template parameter"]
 rule template_parameter =
-  | #[prefer] type_parameter_key x=option(IDENT) { TypeParam { pack: false, name: x, init: None } }
-  | #[prefer] type_parameter_key x=option(IDENT) "=" t=type_id
+  | #[prefer] type_parameter_key x=IDENT?       { TypeParam { pack: false, name: x, init: None } }
+  | #[prefer] type_parameter_key x=IDENT? "=" t=type_id
       { TypeParam { pack: false, name: x, init: Some(t) } }
-  | #[prefer] type_parameter_key "..." x=option(IDENT)
-                                                 { TypeParam { pack: true, name: x, init: None } }
-  | "template" "<" ps=template_parameters ">" type_parameter_key x=option(IDENT)
+  | #[prefer] type_parameter_key "..." x=IDENT? { TypeParam { pack: true, name: x, init: None } }
+  | "template" "<" ps=template_parameters ">" type_parameter_key x=IDENT?
       { TemplateParam { params: ps, pack: false, name: x, init: None } }
-  | "template" "<" ps=template_parameters ">" type_parameter_key x=option(IDENT) "=" n=id_expression
+  | "template" "<" ps=template_parameters ">" type_parameter_key x=IDENT? "=" n=id_expression
       { TemplateParam { params: ps, pack: false, name: x, init: Some(n) } }
-  | "template" "<" ps=template_parameters ">" type_parameter_key "..." x=option(IDENT)
+  | "template" "<" ps=template_parameters ">" type_parameter_key "..." x=IDENT?
       { TemplateParam { params: ps, pack: true, name: x, init: None } }
-  | p=parameter_declaration                      { ValueParam(p) }
+  | p=parameter_declaration                     { ValueParam(p) }
 
 rule type_parameter_key = | "class" { () } | "typename" { () }
 
 // ---------- Attributes ----------
 
 #[name = "attributes"]
-rule attribute_specifiers = | as=nonempty_list(attribute_specifier) { as }
+rule attribute_specifiers = | as=attribute_specifier+ { as }
 
 #[name = "an attribute"]
 rule attribute_specifier =

@@ -1,10 +1,11 @@
-//! Graphviz (DOT) drawings of the LR(1) automaton and of lexer DFAs (`polyacc graph`).
+//! Graphviz (DOT) drawings of the LR(1) automaton, of the references between rules and of lexer DFAs (`polyacc graph`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write;
 
 use super::lalr::{Action, Tables};
 use super::{GSym, Grammar};
+use crate::elab::{Checked, Sym};
 
 /// Escape text for a DOT label; `\l` ends a left-aligned line.
 fn esc(s: &str) -> String {
@@ -43,6 +44,59 @@ fn neighborhood(n: usize, edges: &[(usize, usize)], from: Option<usize>, depth: 
         }
     }
     seen
+}
+
+/// Which rules refer to which: an edge from a rule to each rule in its alternatives, also inside
+/// `list(...)` and the like. What groups and standard rules refer to counts for the rule they are
+/// written in. Start rules are bold, `#[inline]` rules dashed, and rules that no start rule leads to
+/// gray.
+pub fn rules(c: &Checked) -> String {
+    fn refs(c: &Checked, s: &Sym, out: &mut BTreeSet<usize>, groups: &mut BTreeSet<usize>) {
+        match s {
+            Sym::Rule(r) if !c.rules[*r].anonymous => {
+                out.insert(*r);
+            }
+            Sym::Rule(r) if groups.insert(*r) => of(c, *r, out, groups),
+            Sym::Apply(_, args) => args.iter().for_each(|a| refs(c, a, out, groups)),
+            _ => {}
+        }
+    }
+    fn of(c: &Checked, r: usize, out: &mut BTreeSet<usize>, groups: &mut BTreeSet<usize>) {
+        for it in c.rules[r].alts.iter().flat_map(|a| &a.items) {
+            refs(c, &it.sym, out, groups);
+        }
+    }
+    // `%`: the values of `#[missing]`
+    let shown = |r: &usize| !c.rules[*r].anonymous && !c.rules[*r].name.starts_with('%');
+    let edges: Vec<BTreeSet<usize>> = (0..c.rules.len())
+        .map(|r| {
+            let mut out = BTreeSet::new();
+            of(c, r, &mut out, &mut BTreeSet::new());
+            out
+        })
+        .collect();
+    let mut reached: BTreeSet<usize> = c.starts.iter().copied().collect();
+    let mut todo = c.starts.clone();
+    while let Some(r) = todo.pop() {
+        todo.extend(edges[r].iter().copied().filter(|&t| reached.insert(t)));
+    }
+    let mut out = String::from("digraph rules {\n  rankdir=LR;\n  node [shape=box, fontname=\"monospace\", fontsize=10];\n");
+    for r in (0..c.rules.len()).filter(shown) {
+        let style = match (c.starts.contains(&r), c.rules[r].inline) {
+            (true, _) => ", style=bold",
+            (_, true) => ", style=dashed",
+            _ => "",
+        };
+        let color = if reached.contains(&r) { "" } else { ", color=gray, fontcolor=gray" };
+        let _ = writeln!(out, "  r{} [label=\"{}\"{}{}];", r, esc(&c.rules[r].name), style, color);
+    }
+    for r in (0..c.rules.len()).filter(shown) {
+        for t in &edges[r] {
+            let _ = writeln!(out, "  r{} -> r{};", r, t);
+        }
+    }
+    out.push_str("}\n");
+    out
 }
 
 /// The LR automaton: a box per state with its kernel items and reductions; solid edges are

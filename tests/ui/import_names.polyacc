@@ -1,0 +1,13 @@
+// Names declared in two files
+grammar ImportNames
+
+import "parts/tokens.polyacc"
+import "parts/../parts/tokens.polyacc"  // once
+
+type Color = Blue
+token NUM(int) = /[0-9]+/
+
+start main
+rule main = | n=NUM "+" m=item { n + m }
+rule item = | n=NUM { n }
+fn unused_fn(y: int) -> int = y

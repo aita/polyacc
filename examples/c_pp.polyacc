@@ -170,10 +170,10 @@ rule group_part =
   | c=conditional   { c }
   | p=control_line  { p }
 
-rule text_line = | t=first_token ts=list(pp_token) { [t, ..ts] }
+rule text_line = | t=first_token ts=pp_token* { [t, ..ts] }
 
 rule conditional =
-  | b=if_group bs=list(elif_group) e=option(else_group) HASH_ENDIF list(pp_token) NL
+  | b=if_group bs=elif_group* e=else_group? HASH_ENDIF pp_token* NL
                     { Conditional { branches: [b, ..bs], otherwise: e, loc: $loc } }
 
 rule if_group =
@@ -187,33 +187,32 @@ rule elif_group =
   | HASH_ELIFNDEF x=macro_name NL g=group { Branch { cond: Ifndef(x), body: g, loc: $loc } }
 
 // Tokens after `#else` and `#endif` are ignored (GCC warns about them)
-rule else_group = | HASH_ELSE list(pp_token) NL g=group { g }
+rule else_group = | HASH_ELSE pp_token* NL g=group { g }
 
 #[name = "a directive"]
 rule control_line =
   | HASH_DEFINE x=macro_name NL
       { Define { name: x, params: None, body: [], loc: $loc } }
-  | HASH_DEFINE x=macro_name t=object_body_first b=list(pp_token) NL
+  | HASH_DEFINE x=macro_name t=object_body_first b=pp_token* NL
       { Define { name: x, params: None, body: [t, ..b], loc: $loc } }
-  | HASH_DEFINE x=macro_name "(" p=macro_params ")" b=list(pp_token) NL
+  | HASH_DEFINE x=macro_name "(" p=macro_params ")" b=pp_token* NL
       { Define { name: x, params: Some(p), body: b, loc: $loc } }
-  | HASH_UNDEF x=macro_name NL                       { Undef { name: x, loc: $loc } }
-  | k=include_kind h=header NL                       { Include { kind: k, header: h, loc: $loc } }
-  | HASH_EMBED h=literal_header ps=list(pp_token) NL { Embed { header: h, params: ps, loc: $loc } }
-  | HASH_LINE ts=list(pp_token) NL                   { Line { tokens: ts, loc: $loc } }
-  | HASH_ERROR ts=list(pp_token) NL
+  | HASH_UNDEF x=macro_name NL                  { Undef { name: x, loc: $loc } }
+  | k=include_kind h=header NL                  { Include { kind: k, header: h, loc: $loc } }
+  | HASH_EMBED h=literal_header ps=pp_token* NL { Embed { header: h, params: ps, loc: $loc } }
+  | HASH_LINE ts=pp_token* NL                   { Line { tokens: ts, loc: $loc } }
+  | HASH_ERROR ts=pp_token* NL
       { Diagnostic { kind: Error, message: ts, loc: $loc } }
-  | HASH_WARNING ts=list(pp_token) NL
+  | HASH_WARNING ts=pp_token* NL
       { Diagnostic { kind: Warning, message: ts, loc: $loc } }
-  | HASH_PRAGMA ts=list(pp_token) NL                 { Pragma { tokens: ts, loc: $loc } }
-  | HASH_IDENT ts=list(pp_token) NL                  { Ident { tokens: ts, loc: $loc } }
-  | HASH_ASSERT ts=list(pp_token) NL
+  | HASH_PRAGMA ts=pp_token* NL                 { Pragma { tokens: ts, loc: $loc } }
+  | HASH_IDENT ts=pp_token* NL                  { Ident { tokens: ts, loc: $loc } }
+  | HASH_ASSERT ts=pp_token* NL
       { Assertion { assert: true, tokens: ts, loc: $loc } }
-  | HASH_UNASSERT ts=list(pp_token) NL
+  | HASH_UNASSERT ts=pp_token* NL
       { Assertion { assert: false, tokens: ts, loc: $loc } }
-  | "#" NL                                           { NullDirective { loc: $loc } }
-  | "#" t=pp_token ts=list(pp_token) NL
-      { NonDirective { tokens: [t, ..ts], loc: $loc } }
+  | "#" NL                                      { NullDirective { loc: $loc } }
+  | "#" t=pp_token ts=pp_token* NL              { NonDirective { tokens: [t, ..ts], loc: $loc } }
 
 rule include_kind =
   | HASH_INCLUDE { IncludeFile } | HASH_INCLUDE_NEXT { IncludeNext } | HASH_IMPORT { Import }
@@ -240,14 +239,14 @@ rule param_names =
 
 #[name = "a header name"]
 rule header =
-  | h=literal_header                   { h }
-  | t=computed_first ts=list(pp_token) { Computed([t, ..ts]) }
+  | h=literal_header              { h }
+  | t=computed_first ts=pp_token* { Computed([t, ..ts]) }
 
 // `#embed` takes parameters after the header name, so its header name must be literal
 #[name = "a header name"]
 rule literal_header =
-  | s=STRING_LITERAL              { Quoted(s) }
-  | "<" ts=list(header_token) ">" { System(concat(ts)) }
+  | s=STRING_LITERAL         { Quoted(s) }
+  | "<" ts=header_token* ">" { System(concat(ts)) }
 
 // The first token of a computed include: not a string and not `<`
 rule computed_first =
