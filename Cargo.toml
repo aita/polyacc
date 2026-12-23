@@ -2,9 +2,10 @@
 name = "polyacc"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 # src/main.rs is the library module `polyacc::cli`; the binary is src/bin/polyacc.rs
 autobins = false
-description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust and C"
+description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
 
 [dependencies]
 
