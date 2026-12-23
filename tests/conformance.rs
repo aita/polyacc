@@ -6,6 +6,8 @@ use polyacc::ir::tree::Tree;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+mod common;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 fn run(exe: &Path, args: &[&str], dir: &Path) -> Output {
@@ -122,8 +124,7 @@ fn build_plugin() -> PathBuf {
 
 #[test]
 fn reference_backend() {
-    if Command::new("python3").arg("--version").output().is_err() {
-        eprintln!("skipped: no python3");
+    if !common::have("python") {
         return;
     }
     let exe = build_plugin();

@@ -12,6 +12,7 @@ pub mod conformance;
 pub mod diag;
 pub mod elab;
 pub mod fmt;
+pub mod generate;
 pub mod grammar;
 pub mod interp;
 pub mod ir;

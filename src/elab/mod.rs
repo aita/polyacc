@@ -1,5 +1,7 @@
 //! Semantic checking: name resolution, type checking, action type checking, static grammar checks, and lexer DFA construction.
 
+#[cfg(test)]
+mod checks_tests;
 pub mod exhaust;
 pub mod expr;
 pub mod features;

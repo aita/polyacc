@@ -11,7 +11,7 @@ mod rt;
 
 pub use json::{Json, Layout};
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -38,36 +38,68 @@ fn rt_level(l: crate::elab::Level) -> Level {
 }
 
 /// The elements of a list value: a suffix of a shared array, so that the tail of `[x, ..rest]`
-/// costs no copy
-#[derive(Clone, Debug)]
+/// costs no copy. The array may have room at its front, which `[x, ..rest]` fills in place when
+/// `rest` is the longest list in it.
+#[derive(Clone)]
 pub struct Items {
-    all: Rc<[Val]>,
+    buf: Rc<Buf>,
     off: usize,
+}
+
+struct Buf {
+    /// The first slot in use. Every `Items` of this buffer starts at it or after it
+    first: Cell<usize>,
+    slots: Box<[UnsafeCell<Val>]>,
 }
 
 impl Items {
     /// The elements after the first k (k at most the length)
     fn skip(&self, k: usize) -> Items {
-        Items { all: self.all.clone(), off: self.off + k }
+        assert!(k <= self.len());
+        Items { buf: self.buf.clone(), off: self.off + k }
+    }
+
+    /// `[x, ..self]`, in amortized constant time when lists grow one element at a time
+    fn prepend(&self, x: Val) -> Items {
+        if self.off > 0 && self.off == self.buf.first.get() {
+            let off = self.off - 1;
+            self.buf.first.set(off);
+            // SAFETY: the slot was not in use, so no `Items` covers it and no reference to it exists
+            let old = unsafe { std::mem::replace(&mut *self.buf.slots[off].get(), x) };
+            debug_assert!(matches!(old, Val::Unit));
+            return Items { buf: self.buf.clone(), off };
+        }
+        // Room for as many again, but none for a list that may stay short
+        let room = if self.len() < 4 { 0 } else { self.len() };
+        let slots = std::iter::repeat_n(Val::Unit, room).chain(std::iter::once(x)).chain(self.iter().cloned());
+        Items { buf: Rc::new(Buf { first: Cell::new(room), slots: slots.map(UnsafeCell::new).collect() }), off: room }
     }
 }
 
 impl std::ops::Deref for Items {
     type Target = [Val];
     fn deref(&self) -> &[Val] {
-        &self.all[self.off..]
+        let used = &self.buf.slots[self.off..];
+        // SAFETY: `UnsafeCell<Val>` has the layout of `Val`, and a slot in use is never written again
+        unsafe { std::slice::from_raw_parts(used.as_ptr().cast::<Val>(), used.len()) }
+    }
+}
+
+impl std::fmt::Debug for Items {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
     }
 }
 
 impl From<Vec<Val>> for Items {
     fn from(v: Vec<Val>) -> Items {
-        Items { all: v.into(), off: 0 }
+        v.into_iter().collect()
     }
 }
 
 impl FromIterator<Val> for Items {
     fn from_iter<I: IntoIterator<Item = Val>>(it: I) -> Items {
-        Items { all: it.into_iter().collect(), off: 0 }
+        Items { buf: Rc::new(Buf { first: Cell::new(0), slots: it.into_iter().map(UnsafeCell::new).collect() }), off: 0 }
     }
 }
 
@@ -306,11 +338,11 @@ impl Model {
                 _ => unreachable!("field of a non-record"),
             },
             TExprKind::Tuple(es) => Val::Tuple(many(es, env)?),
-            TExprKind::List(es) => Val::List(Items { all: many(es, env)?, off: 0 }),
+            TExprKind::List(es) => Val::List(many(es, env)?.iter().cloned().collect()),
             TExprKind::Cons(h, t) => {
                 let h = self.eval(h, cx, env)?;
                 let Val::List(t) = self.eval(t, cx, env)? else { unreachable!() };
-                Val::List(std::iter::once(h).chain(t.iter().cloned()).collect())
+                Val::List(t.prepend(h))
             }
             TExprKind::Append(a, b) => {
                 let Val::List(a) = self.eval(a, cx, env)? else { unreachable!() };
@@ -1529,4 +1561,39 @@ pub fn pretty_with(sexp: &str, l: &Layout) -> String {
         sx_layout(s, 0, lay, &mut out);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Items, Val};
+
+    fn ints(l: &Items) -> Vec<i64> {
+        l.iter().map(|v| if let Val::Int(n) = v { *n } else { unreachable!() }).collect()
+    }
+
+    /// Prepending shares the array, and never changes a list that exists already
+    #[test]
+    fn prepend() {
+        let mut lists = vec![(Items::from(vec![]), vec![])];
+        for i in 0..200i64 {
+            // Often the newest list, else an older one or a tail
+            let k = if i % 5 == 4 { (i as usize * 7) % lists.len() } else { lists.len() - 1 };
+            let (l, mut want) = lists[k].clone();
+            let (l, d) = if i % 11 == 10 && !l.is_empty() { (l.skip(1), 1) } else { (l, 0) };
+            want.drain(..d);
+            want.insert(0, i);
+            lists.push((l.prepend(Val::Int(i)), want));
+        }
+        for (l, want) in &lists {
+            assert_eq!(&ints(l), want);
+        }
+        let mut l = Items::from(vec![]);
+        let mut copies = 0;
+        for i in 0..10_000 {
+            let m = l.prepend(Val::Int(i));
+            copies += !std::rc::Rc::ptr_eq(&l.buf, &m.buf) as usize;
+            l = m;
+        }
+        assert!(copies < 20, "{} copies", copies);
+    }
 }

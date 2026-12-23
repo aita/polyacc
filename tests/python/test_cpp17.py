@@ -50,6 +50,12 @@ assert not is_decl("f<a>(b);")
 assert not is_decl("a < b;")
 assert is_decl("void (*fp)(int) = nullptr;")
 
+# `...` after a type expands a template argument; only a parameter is a pack without a name
+for src in ("tuple<Ts...> x;", "f<Ts&...> x;", "struct alignas(Ts...) S { };"):
+    assert "(PackArg (TypeArg " in to_sexp(cpp17.parse_translation_unit(src)), src
+assert "DAbstractPack" in to_sexp(cpp17.parse_translation_unit("void f(Ts&&...);"))
+assert ":params [] :variadic true" in to_sexp(cpp17.parse_translation_unit("using F = int(...);"))
+
 # A parenthesized list initializes in a block, and declares a function at namespace scope
 d = stmt("T x(y);")
 assert isinstance(d, DeclStmt) and isinstance(d._0, Simple)
