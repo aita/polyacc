@@ -100,7 +100,7 @@ _EMPTY: frozenset[str] = frozenset()
 class _File:
     """A source file, lexed once and shared by all its inclusions."""
 
-    __slots__ = ("path", "name", "dir", "text", "tokens", "guard", "system", "line_delta", "cuts")
+    __slots__ = ("path", "name", "dir", "text", "tokens", "guard", "system", "line_delta", "cuts", "cxx_comments")
 
     def __init__(self, path: str, name: str) -> None:
         self.path = path
@@ -112,6 +112,8 @@ class _File:
         self.system = False
         self.line_delta = 0  # presumed line - physical line (#line)
         self.cuts: list[int] = []  # offsets in text where a line splice was removed
+        # C89/C94: offsets of `//` that GCC takes as a comment (with an error) in text lines
+        self.cxx_comments: set[int] = set()
 
 
 class Token:
@@ -153,10 +155,58 @@ _UCN = r"\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}"
 _UCN_EXT = _UCN + r"|\\u\{[0-9a-fA-F]+\}|\\N\{[A-Z0-9 -]+\}"
 
 
+# Characters allowed in identifiers by C11 (Annex D.1), and those not allowed first (D.2)
+_C11_ID = [
+    (0xA8, 0xA8), (0xAA, 0xAA), (0xAD, 0xAD), (0xAF, 0xAF), (0xB2, 0xB5), (0xB7, 0xBA), (0xBC, 0xBE),
+    (0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0xFF), (0x100, 0x167F), (0x1681, 0x180D), (0x180F, 0x1FFF),
+    (0x200B, 0x200D), (0x202A, 0x202E), (0x203F, 0x2040), (0x2054, 0x2054), (0x2060, 0x206F),
+    (0x2070, 0x218F), (0x2460, 0x24FF), (0x2776, 0x2793), (0x2C00, 0x2DFF), (0x2E80, 0x2FFF),
+    (0x3004, 0x3007), (0x3021, 0x302F), (0x3031, 0x303F), (0x3040, 0xD7FF), (0xF900, 0xFD3D),
+    (0xFD40, 0xFDCF), (0xFDF0, 0xFE44), (0xFE47, 0xFFFD),
+] + [(p << 16, (p << 16) + 0xFFFD) for p in range(1, 15)]
+_C11_NOT_START = [(0x300, 0x36F), (0x1DC0, 0x1DFF), (0x20D0, 0x20FF), (0xFE20, 0xFE2F)]
+
+
+def _cook_raw(text: str) -> str:
+    """A raw string literal written as an ordinary one: u8R"x(a\\b)x" -> u8"a\\\\b"."""
+    q = text.index('"')
+    open_ = text.index("(", q)
+    delim = text[q + 1:open_]
+    body = text[open_ + 1:len(text) - len(delim) - 2]
+    body = body.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return text[:q - 1] + '"' + body + '"'
+
+
+def _ident_cut(spelling: str) -> int:
+    """Where an identifier matched by the token regex ends before a character (written in UTF-8,
+    not as a UCN) that may not be in an identifier, or -1."""
+    for m in _IDENT_UNIT.finditer(spelling):
+        unit = m.group()
+        if len(unit) == 1 and ord(unit) >= 0x80 and not _ident_ok(ord(unit), False):
+            return m.start()
+    return -1
+
+
+def _in_ranges(c: int, ranges: list[tuple[int, int]]) -> bool:
+    return any(lo <= c <= hi for lo, hi in ranges)
+
+
+def _ident_ok(c: int, first: bool) -> bool:
+    """Whether code point c (not ASCII) may be in an identifier (first: at its start). As GCC
+    without -pedantic, in every mode from C99: the characters of C11's Annex D or of Unicode's
+    XID_Continue, but not first those of C11's D.2."""
+    if not (_in_ranges(c, _C11_ID) or ("a" + chr(c)).isidentifier()):
+        return False
+    return not (first and _in_ranges(c, _C11_NOT_START))
+
+
 def _token_regex(line_comments: bool, digit_separators: bool, scope: bool, c99: bool = True,
-                 digraphs: bool = True, ucn_ext: bool = False) -> re.Pattern[str]:
+                 digraphs: bool = True, ucn_ext: bool = False, edition: str = "c17",
+                 raw: bool = False) -> re.Pattern[str]:
     """c99: pp-numbers with `p+`, extended identifiers; digraphs: `<:` and the like (strict C89
-    has neither); ucn_ext: \\u{...} and \\N{...} in identifiers."""
+    has neither); ucn_ext: \\u{...} and \\N{...} in identifiers. (_lex ends an identifier
+    before a character outside ASCII that may not be in one, and _check_ident reports UCNs that
+    may not.)"""
     ucn = _UCN_EXT if ucn_ext else _UCN
     if c99:
         ident_start = r"(?:[A-Za-z_$]|[^\x00-\x7f\ud800-\udfff]|" + ucn + ")"
@@ -177,7 +227,8 @@ def _token_regex(line_comments: bool, digit_separators: bool, scope: bool, c99: 
         r"|(?P<ubc>/\*.*)"
         + (r"|(?P<lc>//[^\n]*)" if line_comments else "")
         + r"|(?P<num>" + num + ")"
-        r"|(?P<chr>(?:u8|[uUL])?'(?:[^'\\\n]|\\.)+')"
+        + (r"|(?P<raw>(?:u8|[uUL])?R\"[^ ()\\\t\v\f\n]{0,16}\()|(?P<rawbad>(?:u8|[uUL])?R\")" if raw else "")
+        + r"|(?P<chr>(?:u8|[uUL])?'(?:[^'\\\n]|\\.)+')"
         r"|(?P<str>(?:u8|[uUL])?\"(?:[^\"\\\n]|\\.)*\")"
         r"|(?P<id>" + ident_start + ident_cont + r"*)"
         r"|(?P<punct>" + punct + r"|[\[\](){}.&*+\-~!/%<>^|?:;=,#])"
@@ -189,6 +240,7 @@ def _token_regex(line_comments: bool, digit_separators: bool, scope: bool, c99: 
 _KIND = {"num": NUMBER, "chr": CHAR, "str": STRING, "id": IDENT, "punct": PUNCT, "other": OTHER}
 _TRIGRAPH = re.compile(r"\?\?([=/'()!<>\-])")
 _TRIGRAPHS = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
+_IDENT_UNIT = re.compile(r"\\u\{[0-9a-fA-F]+\}|\\N\{[A-Z0-9 -]+\}|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}|.", re.S)
 _SPLICE = re.compile(r"\\[ \t\f\v]*\n")
 
 # ---------------------------------------------------------------- Feature tests
@@ -462,7 +514,9 @@ class Preprocessor:
     machine). trigraphs: default on in the ISO modes before C23, as in GCC. date: for __DATE__ and
     __TIME__. cache: keep the files lexed by a run (translation phases 1 to 3) for later runs, as
     long as they are unchanged (same modification time, size and inode, or the same object in
-    files); clear_cache() forgets them.
+    files); clear_cache() forgets them. cook_raw_strings: write GNU raw string literals
+    (R"x(...)x") as ordinary string literals with the same value (for a parser that has no raw
+    strings; polycparser's parse functions set it).
 
     A Preprocessor runs one preprocess call at a time (it is not safe to share between threads).
     """
@@ -483,9 +537,11 @@ class Preprocessor:
         trigraphs: bool | None = None,
         date: datetime.datetime | None = None,
         cache: bool = True,
+        cook_raw_strings: bool = False,
     ) -> None:
         self.std, self.gnu = parse_std(std)
         self.cache = cache
+        self.cook_raw_strings = cook_raw_strings
         # (path, system) -> (stamp, file, its tokens): files lexed by earlier runs
         self._lexed: dict[tuple[str, bool], tuple[object, _File, list[Token]]] = {}
         self.quote_dirs = list(quote_include_dirs)
@@ -503,9 +559,11 @@ class Preprocessor:
         c99 = self.std not in ("c89", "c94") or self.gnu
         digraphs = self.std != "c89" or self.gnu
         ext = c23 or self.gnu
-        self._re = _token_regex(c99, c23, ext, c99, digraphs, ext)
+        # GNU raw string literals, R"delim(...)delim", from gnu99
+        raw = self.gnu and self.std not in ("c89", "c94")
+        self._re = _token_regex(c99, c23, ext, c99, digraphs, ext, self.std, raw)
         # System headers may have // comments in every mode
-        self._re_system = _token_regex(True, c23, ext, c99, digraphs, ext)
+        self._re_system = _token_regex(True, c23, ext, c99, digraphs, ext, self.std, raw)
         self.line_comments = c99
         self.elifdef = c23 or self.gnu
 
@@ -539,6 +597,7 @@ class Preprocessor:
         self.diags: list[Diagnostic] = []
         self.sources: list[_Source] = []
         self.once: set[str] = set()
+        self.cxx_reported: set[str] = set()  # files with a `//` comment reported (C89, C94)
         self.entered: set[str] = set()
         self.marker_names: dict[int, list[str]] = {}
         self.poisoned: set[str] = set()
@@ -795,6 +854,9 @@ class Preprocessor:
         ncuts = len(cuts)
         space = False
         bol = True
+        # In C89 and C94, `//` is two `/` tokens; GCC takes it as a comment (and reports an error)
+        # outside directives and skipped groups, unless `*` follows (`//* ... */` is `/`)
+        cxx = f.cxx_comments if regex is None and not self.line_comments else None
         while pos < n:
             m = match(text, pos)
             assert m is not None
@@ -807,6 +869,11 @@ class Preprocessor:
                 line_start = end
                 bol = True
                 space = True
+            elif group == "raw" or group == "rawbad":
+                tok, end, line, line_start = self._raw_string(text, m, f, line, line_start, space, bol)
+                append(tok)
+                space = False
+                bol = False
             elif group == "bc" or group == "lc" or group == "ubc":
                 if group == "ubc":
                     while ci < ncuts and cuts[ci] <= pos:
@@ -827,6 +894,14 @@ class Preprocessor:
                     ci += 1
                 spelling = m.group()
                 written = None
+                if group == "id" and not spelling.isascii():
+                    # Characters (not UCNs) that may not be in an identifier end it
+                    cut = _ident_cut(spelling)
+                    if cut >= 0:
+                        end = pos + max(cut, 1)
+                        spelling = text[pos:end]
+                        if cut == 0:
+                            group = "other"
                 if group == "id" and "\\" in spelling:
                     if "\\N{" in spelling:
                         end = pos + _valid_named_ucns(spelling)
@@ -841,6 +916,10 @@ class Preprocessor:
                 tok = Token(_KIND[group], spelling, f, line, pos - line_start + 1, pos, space, bol)  # type: ignore[index]
                 if written is not None:
                     tok.spelling = written
+                if group == "id" and not spelling.isascii():
+                    self._check_ident(written or spelling, tok)
+                if cxx is not None and spelling == "/" and text.startswith("/", end) and not text.startswith("*", end + 1):
+                    cxx.add(pos)
                 append(tok)
                 space = False
                 bol = False
@@ -850,6 +929,60 @@ class Preprocessor:
             ci += 1
         append(Token(EOF, "", f, line, 1, pos, False, True))
         return toks
+
+    def _raw_string(self, text: str, m: re.Match[str], f: _File, line: int, line_start: int, space: bool,
+                    bol: bool) -> tuple[Token, int, int, int]:
+        """A raw string literal starting at m (group raw), or the identifier before `"` when its
+        delimiter is not valid (rawbad, an error): (token, end, line, line_start after it)."""
+        pos = m.start()
+        col = pos - line_start + 1
+        if m.lastgroup == "rawbad":
+            q = m.end()  # after R"
+            j = q
+            while j < len(text) and text[j] != "(" and j - q <= 16:
+                ch = text[j]
+                if ch == "\n":
+                    self._error("invalid new-line in raw string delimiter", Token(OTHER, "", f, line, col))
+                    break
+                if ch in " )\\\t\v\f":
+                    self._error(f"invalid character '{ch}' in raw string delimiter", Token(OTHER, "", f, line, col))
+                    break
+                j += 1
+            else:
+                self._error("raw string delimiter longer than 16 characters", Token(OTHER, "", f, line, col))
+            end = q - 1  # the prefix is an identifier, then `"` starts a string
+            return Token(IDENT, text[pos:end], f, line, col, pos, space, bol), end, line, line_start
+        opening = m.group()
+        delim = opening[opening.index('"') + 1:-1]
+        close = text.find(")" + delim + '"', m.end())
+        if close < 0:
+            self._error("unterminated raw string", Token(OTHER, "", f, line, col))
+            end = len(text) - 1
+        else:
+            end = close + len(delim) + 2
+        tok = Token(STRING, text[pos:end], f, line, col, pos, space, bol)
+        nl = text.count("\n", pos, end)
+        if nl:
+            line += nl
+            line_start = text.rindex("\n", pos, end) + 1
+        return tok, end, line, line_start
+
+    def _check_ident(self, written: str, tok: Token) -> None:
+        """Report a character the identifier may not have (there, or first), as GCC does."""
+        for i, m in enumerate(_IDENT_UNIT.finditer(written)):
+            unit = m.group()
+            c = ord(_decode_ucns(unit)) if unit.startswith("\\") else ord(unit)
+            if c < 0x80:
+                continue
+            where = None
+            if not _ident_ok(c, False):
+                where = "in an identifier"
+            elif i == 0 and not _ident_ok(c, True):
+                where = "at the start of an identifier"
+            if where is not None:
+                what = f"universal character {unit}" if unit.startswith("\\") else f"extended character {unit}"
+                self._error(f"{what} is not valid {where}", tok)
+                return
 
     def _lex_text(self, text: str, like: Token) -> list[Token]:
         """Tokens of text made during expansion (pasting, _Pragma), located at like."""
@@ -926,6 +1059,8 @@ class Preprocessor:
             if tok.bol and tok.text in ("#", "%:") and not tok.from_macro:
                 self._directive(r, tok)
                 continue
+            if tok.text == "/" and self._cxx_comment(r, tok):
+                continue
             if tok.kind == IDENT:
                 if self._expand(r, tok):
                     continue
@@ -934,6 +1069,18 @@ class Preprocessor:
                 if tok.text in self.poisoned and not tok.from_macro:
                     self._error(f'attempt to use poisoned "{tok.text}"', tok)
             self._emit(tok)
+
+    def _cxx_comment(self, r: _Reader, tok: Token) -> bool:
+        """At a `//` comment in C89 or C94 (see _lex): report it (once per file) and skip it."""
+        f = tok.file
+        if not f.cxx_comments or tok.from_macro or tok.off not in f.cxx_comments or f.system:
+            return False
+        if f.path not in self.cxx_reported:
+            self.cxx_reported.add(f.path)
+            self._error("C++ style comments are not allowed in ISO C90", tok)
+        while not r.at_directive_line_end():
+            r.next()
+        return True
 
     # ------------------------------------------------------------ Output
 
@@ -974,6 +1121,8 @@ class Preprocessor:
             self.out_col = 0
             self.prev = None
         text = tok.text
+        if tok.kind == STRING and self.cook_raw_strings and text[text.index('"') - 1] == "R":
+            text = _cook_raw(text)
         if tok.kind == LINE:
             # A directive passed through (#pragma, #ident): a line of its own
             if self.out_col:
@@ -1003,8 +1152,16 @@ class Preprocessor:
                 self.out.append(" ")
                 self.out_col += 1
         self.out.append(text)
-        self.out_col += len(text)
         self.prev = tok
+        if "\n" in text and tok.kind == STRING:
+            # A raw string literal over several lines
+            nl = text.count("\n")
+            for k in range(nl):
+                self.origins.append((f.name, self.cur_line + k + 1))
+            self.cur_line += nl
+            self.out_col = len(text) - text.rindex("\n") - 1
+            return
+        self.out_col += len(text)
 
     def _would_paste(self, a: Token, b: Token) -> bool:
         """Whether a and b written without space between them would lex differently."""
@@ -1064,6 +1221,8 @@ class Preprocessor:
             if tok.bol and r.file is not None and tok.text in ("#", "%:") and not tok.from_macro:
                 # GCC runs directives inside macro arguments
                 self._directive(r, tok)
+                continue
+            if tok.text == "/" and self._cxx_comment(r, tok):
                 continue
             if tok.text == "(":
                 depth += 1
@@ -1494,11 +1653,53 @@ class Preprocessor:
                             body[j + 1].text not in params and not (body[j + 1].text == "__VA_OPT__" and variadic))):
                         self._error("'#' is not followed by a macro parameter", tk)
                         return
+            if variadic and not self._check_va_opt(body):
+                return
         macro = Macro(name, params, variadic, body, nt.file.name, nt.line + nt.file.line_delta)
         old = self.macros.get(name)
         if old is not None and (old.builtin is not None or not old.same_as(macro)):
             self._warning(f'"{name}" redefined', nt)
         self.macros[name] = macro
+
+    def _check_va_opt(self, body: list[Token]) -> bool:
+        """Whether the uses of __VA_OPT__ in the body of a variadic macro are well-formed (else
+        an error is reported, as GCC does when the macro is defined)."""
+        j = 0
+        while j < len(body):
+            tk = body[j]
+            j += 1
+            if tk.text != "__VA_OPT__":
+                continue
+            if j >= len(body) or body[j].text != "(":
+                if j >= len(body):
+                    self._error("unterminated __VA_OPT__", tk)
+                else:
+                    self._error("__VA_OPT__ must be followed by an open parenthesis", body[j])
+                return False
+            start = j + 1
+            depth = 0
+            while j < len(body):
+                x = body[j]
+                if x.text == "(":
+                    depth += 1
+                elif x.text == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                elif x.text == "__VA_OPT__":
+                    self._error("__VA_OPT__ may not appear in a __VA_OPT__", x)
+                    return False
+                j += 1
+            if j >= len(body):
+                self._error("unterminated __VA_OPT__", tk)
+                return False
+            inner = body[start:j]
+            for edge in (inner[:1] + inner[-1:]):
+                if edge.text in ("##", "%:%:"):
+                    self._error("'##' cannot appear at either end of __VA_OPT__", edge)
+                    return False
+            j += 1
+        return True
 
     def _d_undef(self, src: _Source, r: _Reader, h: Token, name_tok: Token, rest: list[Token]) -> None:
         if not rest or rest[0].kind != IDENT:
@@ -1849,6 +2050,12 @@ class Preprocessor:
                         self.macros[name] = m
             return
         if words[:2] == ["GCC", "dependency"]:
+            if len(rest) < 3 or (rest[2].kind != STRING and rest[2].text != "<"):
+                # GCC points after the pragma's last token (of a #pragma line)
+                last = rest[-1]
+                where = at if last.from_macro or at is name_tok else Token(
+                    OTHER, "", last.file, last.line, last.col + len(last.text))
+                self._error('#pragma dependency expects "FILENAME" or <FILENAME>', where)
             return
         text = "#pragma " + "".join((" " if i and tk.space else "") + tk.text for i, tk in enumerate(rest))
         self._emit(Token(LINE, text.rstrip(), name_tok.file, name_tok.line, 1))
@@ -1873,6 +2080,9 @@ class Preprocessor:
             s = toks[1].text
             s = s[s.index('"') + 1:-1].replace('\\"', '"').replace("\\\\", "\\")
             rest = self._lex_text(s, tok)
+            for x in rest:
+                if x.kind == IDENT and x.text in self.poisoned:
+                    self._error(f'attempt to use poisoned "{x.text}"', tok)
             self._pragma(rest, tok, tok, self.sources[-1])
             return True
         r.push(toks)
@@ -2009,7 +2219,8 @@ class Preprocessor:
         """__has_include (...), __has_attribute (...), ...: their value."""
         op = tok.text
         if op in ("__has_include", "__has_include_next", "__has_embed") and not self.in_if:
-            return None  # left to the compiler, which rejects it
+            self._error(f'"{op}" used outside of preprocessing directive', tok)
+            return None
         if r.peek().text != "(":
             self._error(f'missing \'(\' after "{op}"', tok)
             return [Token(NUMBER, "0", tok.file, tok.line, tok.col)]
@@ -2309,7 +2520,9 @@ class _Eval:
                 j = i + 1
                 while j < len(body) and body[j] in "0123456789abcdefABCDEF":
                     j += 1
-                values.append(int(body[i + 1:j] or "0", 16))
+                if j == i + 1:
+                    raise _EvalError("\\x used with no following hex digits")
+                values.append(int(body[i + 1:j], 16))
                 i = j
             elif e in ("u", "U"):
                 n = 4 if e == "u" else 8

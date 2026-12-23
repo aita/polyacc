@@ -43,7 +43,10 @@ strict C89, `#elifdef` and `::` from C23 or with GNU extensions, and so on.
 Everything translation phases 1 to 4 do, as GCC's preprocessor does it:
 
 * Phases 1 to 3: trigraphs, line splicing, comments, preprocessing tokens (pp-numbers with digit
-  separators in C23, UCNs in identifiers in any spelling, digraphs), a UTF-8 byte order mark.
+  separators in C23, UCNs in identifiers in any spelling, with the characters C11 and Unicode
+  allow there, digraphs, GNU raw string literals from gnu99), a UTF-8 byte order mark. `//`
+  comments in C89 and C94 are errors, as in GCC. (Unlike GCC, line splices and trigraphs inside a raw
+  string literal are not undone.)
 * Macros: object-like and function-like, `#` and `##`, rescanning with hide sets (Prosser's
   algorithm), variadic macros with `__VA_ARGS__`, `__VA_OPT__` (C23), GNU named variable arguments
   (`args...`) and the GNU `, ## __VA_ARGS__` comma elision, directives inside macro arguments, and
@@ -72,12 +75,22 @@ Everything translation phases 1 to 4 do, as GCC's preprocessor does it:
 predefined macros and the system include directories of a GCC or Clang installation, which real
 code needs to read the system headers.
 
-It gives the same tokens as `gcc -E` (GCC 13) on GCC's own preprocessor tests
-(`gcc.dg/cpp`, `c-c++-common/cpp`: 414 of the 415 that GCC preprocesses with options this
-preprocessor has), on the GCC C torture tests in every dialect, and on Lua and Redis with the
-system headers; the C parser then parses them all (in the strict dialects, as GCC with
-`-pedantic-errors`). The one difference is GCC's spacing when it stringizes the expansion of a
-macro that expands to nothing between macros with white space.
+It is checked against `gcc -E` (GCC 13) with
+[`tools/compare_gcc.py`](tools/compare_gcc.py), which preprocesses files with both and compares
+the tokens, or that both reject a file:
+
+* GCC's own preprocessor tests (`gcc.dg/cpp`, `c-c++-common/cpp`, with their options, leaving
+  out those that need options this preprocessor does not have or `-pedantic-errors`): of the 339
+  that GCC accepts, 338 give the same tokens; of the 151 it rejects, 120 are rejected too. The
+  other 31 are tests of newer GCC versions that GCC 13 fails (`#embed`, `__has_embed`, the C23
+  rules for UCNs, and bugs fixed since), where this preprocessor does what the tests expect.
+  The one difference in tokens is GCC's spacing when it stringizes the expansion of a macro that
+  expands to nothing between macros with white space.
+* The GCC C torture tests in every dialect, and Lua and Redis with the system headers: the same
+  tokens, and the C parser then parses them all (in the strict dialects, as GCC with
+  `-pedantic-errors`).
+
+[`tests/test_diagnostics.py`](tests/test_diagnostics.py) keeps the cases found this way.
 
 ## Speed
 

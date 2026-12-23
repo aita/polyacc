@@ -399,12 +399,16 @@ CF: dict[str, str | bytes] = {
 pc = Preprocessor("c89", files=CF, include_dirs=["."])
 outs = [pc.preprocess_file("m.c").text for _ in range(3)]
 assert outs[0] == outs[1] == outs[2] and "1,65,2" in outs[0].replace(" ", ""), outs[0]
-# In C89 `//` is not a comment, except in a system header
+# In C89 `//` is an error (GCC takes it as a comment), except in a system header
 pc = Preprocessor("c89", files=CF)
 sys_on = pc.preprocess('#define SYS\n#include "s.h"\n', "m.c").text
-sys_off = pc.preprocess('#include "s.h"\n', "m.c").text
-assert "int a;" in sys_on and "//" not in sys_on and "// c" in sys_off, (sys_on, sys_off)
-assert pc.preprocess('#define SYS\n#include "s.h"\n', "m.c").text == sys_on
-assert pc.preprocess('#include "s.h"\n', "m.c").text == sys_off
+assert "int a;" in sys_on and "//" not in sys_on, sys_on
+for _ in range(2):
+    try:
+        pc.preprocess('#include "s.h"\n', "m.c")
+        raise AssertionError("expected an error")
+    except PreprocessError as e:
+        assert [str(d) for d in e.diagnostics] == ["s.h:4:8: error: C++ style comments are not allowed in ISO C90"]
+    assert pc.preprocess('#define SYS\n#include "s.h"\n', "m.c").text == sys_on
 
 print("test_preprocessor: ok")
