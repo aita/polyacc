@@ -185,6 +185,23 @@ fn json_output() {
 }
 
 #[test]
+fn deep_recursion_in_functions() {
+    // A function walking a tree nested 8000 deep recurses past the 8 MiB stack of a main thread
+    let input = format!("e {}1{}", "(1, ".repeat(8000), ")".repeat(8000));
+    let (code, out, err) = polyacc(&["run", "tests/cross/pact.polyacc", "--compact"], Some(&input));
+    assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 8001)]\n"));
+}
+
+#[test]
+fn list_tails_are_shared() {
+    // Matching `[x, ..rest]` down a list copies no tail: 100000 elements (a copy per step would
+    // take 40 GB, as all the tails stay alive in the recursion)
+    let input = format!("i {}", "0 ".repeat(100000));
+    let (code, out, err) = polyacc(&["run", "tests/cross/pact.polyacc", "--compact"], Some(&input));
+    assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 0)]\n"));
+}
+
+#[test]
 fn reports_and_levels() {
     // The reports of `#[check]` go to stderr, with their code if they have one; only errors
     // change the exit code. -W sets a diagnostic's level (by name or code), --werror makes

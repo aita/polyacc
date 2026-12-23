@@ -216,6 +216,41 @@ fn ty_unit() -> Value {
     TY_UNIT.with(|u| u.clone())
 }
 
+/// A list as a suffix of a shared one: a function's list parameter and the tail of `[x, ..rest]`,
+/// so that walking down a list copies nothing
+#[derive(Clone)]
+struct TyTail<T> {
+    all: List<T>,
+    off: usize,
+}
+
+impl<T: Clone> TyTail<T> {
+    fn of(all: List<T>) -> Self {
+        TyTail { all, off: 0 }
+    }
+
+    /// The elements after the first k (k at most the length)
+    fn skip(&self, k: usize) -> Self {
+        TyTail { all: self.all.clone(), off: self.off + k }
+    }
+
+    /// As a list (a copy unless it is a whole list)
+    fn list(&self) -> List<T> {
+        if self.off == 0 {
+            self.all.clone()
+        } else {
+            Rc::from(&self.all[self.off..])
+        }
+    }
+}
+
+impl<T> std::ops::Deref for TyTail<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        &self.all[self.off..]
+    }
+}
+
 fn ty_cons<T: Clone>(h: T, t: &List<T>) -> List<T> {
     std::iter::once(h).chain(t.iter().cloned()).collect()
 }

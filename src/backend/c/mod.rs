@@ -26,7 +26,7 @@ const KEYWORDS: &[&str] = &[
     "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool", "true", "false", "NULL", "EOF", "errno",
     "assert", "offsetof", "alignas", "alignof", "static_assert", "noreturn", "thread_local", "complex", "imaginary", "stdin",
     "stdout", "stderr", "isnan", "isinf", "INFINITY", "NAN", "int64_t", "uint64_t", "int32_t", "uint32_t", "uint16_t", "size_t",
-    "max_align_t", "PRId64", "INT64_C", "INT64_MAX", "INT64_MIN", "SIZE_MAX", "main", "TY_UNUSED",
+    "max_align_t", "PRId64", "INT64_C", "INT64_MAX", "INT64_MIN", "SIZE_MAX", "main", "TY_UNUSED", "abort",
 ];
 
 /// Names used by the generated action functions.
@@ -153,6 +153,16 @@ fn c_field(name: &str) -> String {
         format!("{}_", f)
     } else {
         f
+    }
+}
+
+/// The name of a constructor function's own parameter (`a`, the arena, or `loc`), unless a field
+/// already takes it: then `ty_a` / `ty_loc`, which no field can be (see `c_field`).
+fn helper_param(name: &str, fields: &[String]) -> String {
+    if fields.iter().any(|f| f == name) {
+        format!("ty_{}", name)
+    } else {
+        name.to_string()
     }
 }
 
@@ -804,9 +814,10 @@ impl<'a> Emitter<'a> {
         let c = self.c;
         let n = self.n;
         let ct = c.types.ctor(id, k);
-        let mut ps = vec![format!("{}Arena *a", n.camel)];
+        let fields = Names::ctor_fields(c, id, k);
+        let mut ps = vec![format!("{}Arena *{}", n.camel, helper_param("a", &fields))];
         if Names::ctor_user_loc(c, id, k).is_none() {
-            ps.push(format!("{}Loc loc", n.camel));
+            ps.push(format!("{}Loc {}", n.camel, helper_param("loc", &fields)));
         }
         for (f, t) in Names::ctor_fields(c, id, k).iter().zip(ct.payload.tys()) {
             ps.push(decl(&self.ct(&t), f));
@@ -817,8 +828,9 @@ impl<'a> Emitter<'a> {
     fn record_sig(&self, id: TypeId) -> String {
         let c = self.c;
         let n = self.n;
-        let mut ps = vec![format!("{}Arena *a", n.camel)];
-        for (f, fd) in Names::record_fields(c, id).iter().zip(c.types.record_fields(id).unwrap()) {
+        let fields = Names::record_fields(c, id);
+        let mut ps = vec![format!("{}Arena *{}", n.camel, helper_param("a", &fields))];
+        for (f, fd) in fields.iter().zip(c.types.record_fields(id).unwrap()) {
             ps.push(decl(&self.ct(&fd.ty), f));
         }
         format!("{} *{}({})", n.ty[id.0 as usize], n.new_fn[id.0 as usize], ps.join(", "))
@@ -962,31 +974,33 @@ impl<'a> Emitter<'a> {
                 (TypeKind::Variant(cs), Kind::Variant) => {
                     for k in 0..cs.len() {
                         let sig = self.ctor_sig(id, k);
-                        self.line(format!("{} {{", sig));
-                        self.line(format!("    {} *n = {}arena_alloc(a, sizeof *n);", n.ty[i], n.lower));
-                        self.line(format!("    n->tag = {};", n.ctor_const[&(id, k)]));
                         let fields = Names::ctor_fields(c, id, k);
+                        let a = helper_param("a", &fields);
+                        self.line(format!("{} {{", sig));
+                        self.line(format!("    {} *ty_n = {}arena_alloc({}, sizeof *ty_n);", n.ty[i], n.lower, a));
+                        self.line(format!("    ty_n->tag = {};", n.ctor_const[&(id, k)]));
                         match Names::ctor_user_loc(c, id, k) {
-                            Some(j) => self.line(format!("    n->loc = {};", fields[j])),
-                            None => self.line("    n->loc = loc;"),
+                            Some(j) => self.line(format!("    ty_n->loc = {};", fields[j])),
+                            None => self.line(format!("    ty_n->loc = {};", helper_param("loc", &fields))),
                         }
                         let m = &n.ctor_member[&(id, k)];
                         for f in &fields {
-                            self.line(format!("    n->u.{}.{} = {};", m, f, f));
+                            self.line(format!("    ty_n->u.{}.{} = {};", m, f, f));
                         }
-                        self.line("    return n;");
+                        self.line("    return ty_n;");
                         self.line("}");
                         self.line("");
                     }
                 }
                 (TypeKind::Record(_), Kind::Record) => {
                     let sig = self.record_sig(id);
+                    let fields = Names::record_fields(c, id);
                     self.line(format!("{} {{", sig));
-                    self.line(format!("    {} *n = {}arena_alloc(a, sizeof *n);", n.ty[i], n.lower));
-                    for f in Names::record_fields(c, id) {
-                        self.line(format!("    n->{} = {};", f, f));
+                    self.line(format!("    {} *ty_n = {}arena_alloc({}, sizeof *ty_n);", n.ty[i], n.lower, helper_param("a", &fields)));
+                    for f in &fields {
+                        self.line(format!("    ty_n->{} = {};", f, f));
                     }
-                    self.line("    return n;");
+                    self.line("    return ty_n;");
                     self.line("}");
                     self.line("");
                 }
@@ -1131,7 +1145,7 @@ impl<'a> Emitter<'a> {
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
             let r = f.expr(&fd.body, &cx);
             let rt = self.ct(&fd.ret);
-            let head = format!("static bool ty_fn_{}(TyCtx *cx, {}Loc loc_{}, {})", fd.name, camel, params.concat(), decl(&ptr(&rt), "out"));
+            let head = format!("static TY_UNUSED bool ty_fn_{}(TyCtx *cx, {}Loc loc_{}, {})", fd.name, camel, params.concat(), decl(&ptr(&rt), "out"));
             self.line(format!("{};", head));
             defs.push((head, voids, f.lines, r));
         }
@@ -2117,6 +2131,15 @@ impl<'a> FnGen<'a> {
                         let v = self.declare("c", &e.ty, &format!("{}arena_alloc(cx->arena, sizeof(struct {}))", n.lower, tn));
                         self.emit(format!("*{} = *{};", v, paren(&a[1])));
                         self.emit(format!("{}->loc = {};", v, a[0]));
+                        // A constructor's own `loc: loc` field is its location: replaced too
+                        if let TypeKind::Variant(cs) = &c.types.get(*id).kind {
+                            for k in 0..cs.len() {
+                                if let Some(j) = Names::ctor_user_loc(c, *id, k) {
+                                    let f = &Names::ctor_fields(c, *id, k)[j];
+                                    self.emit(format!("if ({}->tag == {}) {}->u.{}.{} = {}->loc;", v, n.ctor_const[&(*id, k)], v, n.ctor_member[&(*id, k)], f, v));
+                                }
+                            }
+                        }
                         v
                     }
                     Callee::Report(_) => unreachable!("reports are generated above"),

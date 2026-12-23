@@ -106,8 +106,16 @@ struct Call {
     smaller: Vec<(usize, usize)>,
 }
 
-fn size_of(e: &TExpr, env: &[(String, Option<Size>)]) -> Option<Size> {
+/// `trace(e)` is `e`.
+fn untrace(e: &TExpr) -> &TExpr {
     match &e.kind {
+        TExprKind::Call(Callee::Builtin(Builtin::Trace), args) => untrace(&args[0]),
+        _ => e,
+    }
+}
+
+fn size_of(e: &TExpr, env: &[(String, Option<Size>)]) -> Option<Size> {
+    match &untrace(e).kind {
         TExprKind::Var(VarRef::Local(x)) => env.iter().rev().find(|(n, _)| n == x).and_then(|(_, s)| *s),
         _ => None,
     }
@@ -139,7 +147,7 @@ fn bind_pat(p: &TPat, scrut: Option<Size>, under_ctor: bool, env: &mut Vec<(Stri
 /// expression, as in `match (xs, ys) with | ([x, ..r], _) -> ...`, matches component by component.
 fn bind_scrut(p: &TPat, scrut: &TExpr, env: &mut Vec<(String, Option<Size>)>) {
     fn leaves<'p>(p: &'p TPat, scrut: &TExpr, env: &[(String, Option<Size>)], out: &mut Vec<(&'p TPat, Option<Size>)>) {
-        match (p, &scrut.kind) {
+        match (p, &untrace(scrut).kind) {
             (TPat::Tuple(ps), TExprKind::Tuple(es)) if ps.len() == es.len() => {
                 ps.iter().zip(es).for_each(|(q, e)| leaves(q, e, env, out));
             }

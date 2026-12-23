@@ -14,6 +14,9 @@ fn ping(n: int, xs: List<int>) -> int = match xs with | [] -> n | [_, ..rest] ->
 fn pong(xs: List<int>, n: int) -> int = match xs with | [] -> n | [x, ..rest] -> ping(x, rest)
 fn nested(xs: List<int>) -> int = match xs with | [_, ..rest] -> (match rest with | [y, ..more] -> nested(more) | _ -> 0) | [] -> 1
 fn aliased(t: Tree) -> int = let u = t in match u with | Node(l, _) -> aliased(l) | Leaf(n) -> n
+// `trace(e)` is `e`
+fn traced(xs: List<int>) -> int = match trace(xs) with | [_, ..rest] -> traced(trace(rest)) | [] -> 0
+fn traced_pair(a: List<int>, b: List<int>) -> int = match trace((a, b)) with | ([_, ..ra], _) -> traced_pair(ra, b) | _ -> 0
 
 // Not structural
 fn loop(xs: List<int>) -> List<int> = loop(xs)
@@ -23,6 +26,9 @@ fn shadow(xs: List<int>) -> int = match xs with | [_, ..rest] -> (let rest = xs 
 fn even(xs: List<int>) -> bool = match xs with | [] -> true | [_, ..rest] -> odd(xs)
 fn odd(xs: List<int>) -> bool = match xs with | [] -> false | [_, ..rest] -> even(rest)
 fn zero() -> int = zero()
+fn in_guard(t: Tree) -> int = match t with | Node(l, _) if in_guard(t) == 0 -> in_guard(l) | _ -> 0
+fn or_alias(t: Tree) -> int = match t with | Node(r, _) | r -> or_alias(r)
+fn rebind(xs: List<int>, ys: List<int>) -> int = let xs = ys in match xs with | [_, ..r] -> rebind(r, ys) | [] -> 0
 // Each call decreases some parameter, but not the same one
 fn swap(a: List<int>, b: List<int>) -> List<int> =
   match (a, b) with

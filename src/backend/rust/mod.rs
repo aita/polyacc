@@ -35,7 +35,7 @@ const RESERVED_TYPES: &[&str] = &[
 ];
 
 /// Value-level names locals must avoid.
-const RESERVED_VALUES: &[&str] = &["v_", "l_", "loc_", "x_", "to_sexp", "tokenize", "fmt"];
+const RESERVED_VALUES: &[&str] = &["v_", "l_", "loc_", "x_", "r_", "to_sexp", "tokenize", "fmt"];
 
 /// Constructs that cannot be represented by the Rust backend.
 pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
@@ -589,7 +589,13 @@ impl<'a> Emitter<'a> {
             let mut params = Vec::new();
             for (p, t) in &fd.params {
                 let v = f.fresh(p);
-                params.push(format!(", {}: {}", v, self.n.rs(t)));
+                match t {
+                    Ty::List(et) => {
+                        params.push(format!(", {}: TyTail<{}>", v, self.n.rs(et)));
+                        f.views.insert(v.clone());
+                    }
+                    _ => params.push(format!(", {}: {}", v, self.n.rs(t))),
+                }
                 f.scope.push((p.clone(), v));
             }
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
@@ -611,10 +617,11 @@ impl<'a> Emitter<'a> {
 
     /// The reports of the check function `f` on `v` (a reference), at the levels in `levels`
     fn run_check(&self, f: usize, v: &str, ext_arg: &str) -> String {
+        let arg = if matches!(self.c.funs[f].params[0].1, Ty::List(_)) { format!("TyTail::of(({}).clone())", v) } else { format!("({}).clone()", v) };
         let level_of = format!("|d: &{}| {}", self.n.diag(), if self.c.diagnostic_type.is_some() { "levels.get(d.index())" } else { "None" });
         format!(
-            "{{ let level_of = {}; let r_ = TyReporter::new(&level_of); let res = ty_fn_{}(NO_LOC, {}, &r_, ({}).clone()); r_.finish(res) }}",
-            level_of, self.c.funs[f].name, ext_arg, v
+            "{{ let level_of = {}; let r_ = TyReporter::new(&level_of); let res = ty_fn_{}(NO_LOC, {}, &r_, {}); r_.finish(res) }}",
+            level_of, self.c.funs[f].name, ext_arg, arg
         )
     }
 
@@ -1050,12 +1057,16 @@ struct FnGen<'a> {
     lines: Vec<String>,
     used: HashSet<String>,
     scope: Vec<(String, String)>,
+    /// The locals and pattern places that hold a list as a `TyTail` (a suffix of a shared
+    /// list): function parameters and the tails of `[x, ..rest]`, so that walking down a list
+    /// copies nothing
+    views: HashSet<String>,
 }
 
 impl<'a> FnGen<'a> {
     fn new(c: &'a Checked, n: &'a Names) -> Self {
         let used: HashSet<String> = RESERVED_VALUES.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
-        FnGen { c, n, lines: vec![], used, scope: vec![] }
+        FnGen { c, n, lines: vec![], used, scope: vec![], views: HashSet::new() }
     }
 
     fn fresh(&mut self, base: &str) -> String {
@@ -1071,6 +1082,23 @@ impl<'a> FnGen<'a> {
         }
         self.used.insert(cand.clone());
         cand
+    }
+
+    /// The local that `e` reads, if it is a variable that holds a `TyTail`
+    fn view_var(&self, e: &TExpr) -> Option<String> {
+        match &e.kind {
+            TExprKind::Var(VarRef::Local(x)) => Some(self.lookup(x)).filter(|v| self.views.contains(v)),
+            _ => None,
+        }
+    }
+
+    /// `acc` (a place of a list type) as a `TyTail` expression
+    fn as_view(&self, acc: &str) -> String {
+        if self.views.contains(acc) {
+            acc.to_string()
+        } else {
+            format!("TyTail::of({}.clone())", acc)
+        }
     }
 
     fn lookup(&self, user: &str) -> String {
@@ -1114,7 +1142,10 @@ impl<'a> FnGen<'a> {
         let n = self.n;
         match &e.kind {
             TExprKind::Var(VarRef::Slot(i)) => n.owned(&cx.slots[*i].0, &cx.slots[*i].1),
-            TExprKind::Var(VarRef::Local(x)) => n.owned(&self.lookup(x), &e.ty),
+            TExprKind::Var(VarRef::Local(x)) => match self.view_var(e) {
+                Some(v) => format!("{}.list()", v),
+                None => n.owned(&self.lookup(x), &e.ty),
+            },
             TExprKind::Int(v) => rs_int(*v),
             TExprKind::Float(f) => rs_float(*f),
             TExprKind::Str(s) => format!("String::from({})", rs_str(s)),
@@ -1133,7 +1164,15 @@ impl<'a> FnGen<'a> {
                     Payload::Tuple(_) => format!("{}::{}({})", kind, cn, vals.join(", ")),
                     Payload::Record(fs) => {
                         let parts: Vec<String> = fs.iter().zip(&vals).map(|(f, v)| format!("{}: {}", Names::field(&f.name), v)).collect();
-                        format!("{}::{} {{ {} }}", kind, cn, parts.join(", "))
+                        let k = format!("{}::{} {{ {} }}", kind, cn, parts.join(", "));
+                        // A constructor's own `loc: loc` field is its location
+                        if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc) {
+                            return format!(
+                                "{{ let ty_k = {}; let ty_l = match &ty_k {{ {}::{} {{ loc, .. }} => *loc, _ => unreachable!() }}; {}::new(ty_k, ty_l) }}",
+                                k, kind, cn, tn
+                            );
+                        }
+                        k
                     }
                 };
                 format!("{}::new({}, {})", tn, k, cx.loc)
@@ -1177,7 +1216,16 @@ impl<'a> FnGen<'a> {
             }),
             TExprKind::Some(x) => format!("Some({})", self.expr(x, cx)),
             TExprKind::Call(callee, args) => {
-                let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
+                // A list passed to a function is a `TyTail`; a list in a variable that holds one is
+                // passed (and measured) without a copy
+                let a: Vec<String> = args
+                    .iter()
+                    .map(|x| match (callee, &x.ty, self.view_var(x)) {
+                        (Callee::Fun(_) | Callee::Builtin(Builtin::ListLength), Ty::List(_), Some(v)) => format!("{}.clone()", v),
+                        (Callee::Fun(_), Ty::List(_), None) => format!("TyTail::of({})", self.expr(x, cx)),
+                        _ => self.expr(x, cx),
+                    })
+                    .collect();
                 match callee {
                     Callee::Builtin(Builtin::IntOfString) => format!("ty_int_of_string(&{}, {})?", a[0], cx.loc),
                     Callee::Builtin(Builtin::FloatOfString) => format!("ty_float_of_string(&{}, {})?", a[0], cx.loc),
@@ -1192,7 +1240,29 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
                     Callee::Builtin(Builtin::At) => match &args[1].ty {
-                        Ty::Named(id) => format!("{}::new(({}).kind.clone(), {})", n.ty[id.0 as usize], a[1], a[0]),
+                        Ty::Named(id) => {
+                            // A constructor's own `loc: loc` field is its location: replaced too
+                            let own: Vec<String> = match &c.types.get(*id).kind {
+                                TypeKind::Variant(cs) => cs
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, ct)| matches!(&ct.payload, Payload::Record(fs) if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc)))
+                                    .map(|(k, _)| format!("{}::{} {{ loc, .. }}", n.inner[id.0 as usize], n.ctor[&(*id, k)]))
+                                    .collect(),
+                                _ => vec![],
+                            };
+                            if own.is_empty() {
+                                format!("{}::new(({}).kind.clone(), {})", n.ty[id.0 as usize], a[1], a[0])
+                            } else {
+                                format!(
+                                    "{{ let mut ty_k = ({}).kind.clone(); let ty_l: Loc = {}; if let {} = &mut ty_k {{ *loc = ty_l; }} {}::new(ty_k, ty_l) }}",
+                                    a[1],
+                                    a[0],
+                                    own.join(" | "),
+                                    n.ty[id.0 as usize]
+                                )
+                            }
+                        }
                         _ => unreachable!("`at` takes a variant"),
                     },
                     Callee::Builtin(Builtin::Chars) => format!("ty_chars(&{})", a[0]),
@@ -1240,9 +1310,17 @@ impl<'a> FnGen<'a> {
                 format!("(if {} {{ {} }} else {{ {} }})", cv, tv, fv)
             }
             TExprKind::Match(scrut, arms) => {
-                let sv = self.expr(scrut, cx);
                 let s = self.fresh("s");
-                let mut out = format!("{{ let {}: {} = {}; ", s, n.rs(&scrut.ty), sv);
+                let mut out = match (&scrut.ty, self.view_var(scrut)) {
+                    (Ty::List(et), Some(v)) => {
+                        self.views.insert(s.clone());
+                        format!("{{ let {}: TyTail<{}> = {}.clone(); ", s, n.rs(et), v)
+                    }
+                    _ => {
+                        let sv = self.expr(scrut, cx);
+                        format!("{{ let {}: {} = {}; ", s, n.rs(&scrut.ty), sv)
+                    }
+                };
                 if arms.iter().any(|a| a.guard.is_some()) {
                     out.push_str(&self.guarded_match(&s, &scrut.ty, arms, cx));
                     out.push_str(" }");
@@ -1348,10 +1426,29 @@ impl<'a> FnGen<'a> {
         let mut out = String::new();
         for (user, acc, ty) in binds {
             let v = self.fresh(&user);
-            let _ = write!(out, "let {}: {} = {}; ", v, self.n.rs(&ty), acc);
+            match &ty {
+                Ty::List(et) if self.views.contains(&acc) => {
+                    let _ = write!(out, "let {}: TyTail<{}> = {}; ", v, self.n.rs(et), acc);
+                    self.views.insert(v.clone());
+                }
+                _ => {
+                    let _ = write!(out, "let {}: {} = {}; ", v, self.n.rs(&ty), acc);
+                }
+            }
             self.scope.push((user, v));
         }
         out
+    }
+
+    /// The value at a pattern place, to bind; a `TyTail` stays one
+    fn place_value(&mut self, acc: &str, ty: &Ty) -> String {
+        if self.views.contains(acc) {
+            let v = format!("{}.clone()", acc);
+            self.views.insert(v.clone());
+            v
+        } else {
+            self.n.owned(acc, ty)
+        }
     }
 
     /// Turn a pattern into conditions and bindings. `acc` is an owned expression of type `ty`.
@@ -1360,9 +1457,9 @@ impl<'a> FnGen<'a> {
         let n = self.n;
         match p {
             TPat::Wild | TPat::Unit => {}
-            TPat::Var(x) => binds.push((x.clone(), n.owned(acc, ty), ty.clone())),
+            TPat::Var(x) => binds.push((x.clone(), self.place_value(acc, ty), ty.clone())),
             TPat::As(x, inner) => {
-                binds.push((x.clone(), n.owned(acc, ty), ty.clone()));
+                binds.push((x.clone(), self.place_value(acc, ty), ty.clone()));
                 self.pat(inner, acc, ty, conds, binds);
             }
             TPat::Int(v) => conds.push(format!("{} == {}", acc, rs_int(*v))),
@@ -1415,7 +1512,9 @@ impl<'a> FnGen<'a> {
                 let Ty::List(et) = ty else { unreachable!() };
                 conds.push(format!("!{}.is_empty()", acc));
                 self.pat(h, &n.owned(&format!("{}[0]", acc), et), et, conds, binds);
-                self.pat(tl, &format!("Rc::<[{}]>::from(&{}[1..])", n.rs(et), acc), ty, conds, binds);
+                let tail = format!("{}.skip(1)", self.as_view(acc));
+                self.views.insert(tail.clone());
+                self.pat(tl, &tail, ty, conds, binds);
             }
             TPat::None => conds.push(format!("{}.is_none()", acc)),
             TPat::Some(inner) => {

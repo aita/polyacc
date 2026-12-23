@@ -109,6 +109,28 @@ assert xs[1:] == FrozenList([2, 3]) and isinstance(xs[1:], FrozenList)
 assert xs + FrozenList([4]) == FrozenList([1, 2, 3, 4])
 assert xs.prepend(0) == FrozenList([0, 1, 2, 3])
 assert repr(xs) == "FrozenList([1, 2, 3])"
+# A tail shares the elements of its list (matching `[x, ..rest]` down a list is linear)
+ys = FrozenList(range(10))
+t = ys[3:]
+assert t._items is ys._items and t[3:]._items is ys._items
+assert t == FrozenList([3, 4, 5, 6, 7, 8, 9]) and t != ys and len(t) == 7 and hash(t) == hash(FrozenList(range(3, 10)))
+assert t[0] == 3 and t[6] == 9 and t[-1] == 9 and t[-7] == 3
+for bad in (7, -8):
+    try:
+        t[bad]
+        raise AssertionError(f"index {bad} must be out of range")
+    except IndexError:
+        pass
+assert list(t) == [3, 4, 5, 6, 7, 8, 9] and list(reversed(t)) == [9, 8, 7, 6, 5, 4, 3]
+assert 3 in t and 2 not in t and t.index(5) == 2 and t.count(2) == 0
+assert t[1:3] == FrozenList([4, 5]) and t[::2] == FrozenList([3, 5, 7, 9]) and t[-2:] == FrozenList([8, 9])
+assert t[7:] == FrozenList() and t[100:] == FrozenList() and len(t[100:]) == 0 and list(t[7:]) == []
+assert t + FrozenList([10]) == FrozenList(range(3, 11)) and t.prepend(2) == FrozenList(range(2, 10))
+assert repr(t) == "FrozenList([3, 4, 5, 6, 7, 8, 9])"
+import pickle
+assert pickle.loads(pickle.dumps(t)) == t
+big = "drop [" + "0 " * 20000 + "5 0]"
+assert one(big) == L(FrozenList([I(5), I(0)]))
 try:
     xs._items = ()  # type: ignore[misc]
     raise AssertionError("FrozenList must be immutable")

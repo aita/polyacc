@@ -703,7 +703,11 @@ fn run_spec(spec: &Spec) {
         compare(&name, "the expected output", &cases, &py_out, &expected);
     }
     // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions
-    interp_check(spec, &name, &src, messages.as_deref(), &cases, &py_out);
+    // (on a thread with a stack as large as `polyacc`'s, for functions that recurse deeply)
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 30);
+        t.spawn_scoped(s, || interp_check(spec, &name, &src, messages.as_deref(), &cases, &py_out)).unwrap().join().unwrap();
+    });
 
     // Python again, with the lexer and parsing loop compiled by Cython
     if let Some(so) = common::speedups() {
@@ -1090,7 +1094,7 @@ fn cross_feat() {
         starts: &[("top", "Top"), ("one", "One")],
         vocab: &[
             "1", "0x1f", "1.5", "yes", "no", "abc", ",", "(", ")", "[", "]", "!", "?", "#", "@", "~", "pair", "opt", "count", "rev",
-            "info", "boom", "eq", "big", "0", "99999999999999999999", "$",
+            "info", "boom", "eq", "big", "drop", "0", "99999999999999999999", "$",
         ],
         py_externs: r#"
 class Ext:
@@ -1723,6 +1727,47 @@ fn c_calc_api() {
     assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
     assert!(r.status.success(), "C API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn cross_pact() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/pact.polyacc",
+        starts: &[("prog", "Prog"), ("top", "Top"), ("opt", "Opt"), ("optt", "Optt")],
+        vocab: &["n", "g", "u", "f", "l", "e", "i", "v", "8", "9", "(", ")", ",", ";", "1", "2", "0", "13", "99", "a", "b", "chk", "x"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        features: &[],
+        ml_features: &[],
+    });
+}
+
+#[test]
+fn cross_pact_glr() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/pact_glr.polyacc",
+        starts: &[("prog", "Prog")],
+        vocab: &["a", "bad", "boom", "(", ")", ";", "!"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true }", "{.ext = true}"],
+        ],
+        ml_features: &["default_features", "{ ext = true }"],
+    });
 }
 
 /// `check_<rule>` (`Check<Rule>`, `<prefix>check_<rule>`, ...): a start rule's `#[check]` function

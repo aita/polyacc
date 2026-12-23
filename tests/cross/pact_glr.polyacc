@@ -1,0 +1,50 @@
+// `#[check]`, `loc_of` and functions in a GLR parser with a feature: `T(x)` is a declaration
+// (preferred) or a call; the check reports calls of `bad` and declarations of type `bad`.
+#[glr]
+#[expect(1)]
+grammar PactGlr
+
+feature ext
+
+type E =
+  | Var(string)
+  | Call(string, E)
+  | Decl(string, string)
+  | Ext(E)
+
+token IDENT(string) = /[a-z]+/
+token "(" ")" ";"
+#[when(ext)]
+token "!"
+skip /\s+/
+
+start prog
+
+diagnostic(G1) CallOfBad
+diagnostic(G2) DeclOfBad(string)
+
+fn bad(e: E) -> () =
+  match e with
+  | Call(f, a) if f == "bad" -> error(CallOfBad, "call of bad", loc: loc_of(e)); bad(a)
+  | Call(_, a) -> bad(a)
+  | Decl(t, x) if t == "bad" -> warning(DeclOfBad(x), "decl of " ++ x, loc: loc_of(e))
+  | Ext(x) if (match x with | Var(v) -> v == "boom" | _ -> false) -> fail("boom")
+  | Ext(x) -> bad(x)
+  | _ -> ()
+
+fn bads(es: List<E>) -> () =
+  match es with
+  | [] -> ()
+  | [e, ..rest] -> bad(e); bads(rest)
+
+#[check(bads)]
+rule prog = | ss=list(stmt) { ss }
+
+rule stmt =
+  | #[prefer] t=IDENT "(" x=IDENT ")" ";" { Decl(t, x) }
+  | e=expr ";" { e }
+
+rule expr =
+  | x=IDENT { Var(x) }
+  | f=IDENT "(" a=expr ")" { Call(f, a) }
+  | #[when(ext)] "!" a=expr { Ext(a) }

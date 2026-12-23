@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
-use crate::elab::types::{Builtin, Payload, TypeId, TypeKind};
+use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, TestExpectInfo};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants};
 
@@ -36,6 +36,40 @@ fn rt_level(l: crate::elab::Level) -> Level {
     }
 }
 
+/// The elements of a list value: a suffix of a shared array, so that the tail of `[x, ..rest]`
+/// costs no copy
+#[derive(Clone, Debug)]
+pub struct Items {
+    all: Rc<[Val]>,
+    off: usize,
+}
+
+impl Items {
+    /// The elements after the first k (k at most the length)
+    fn skip(&self, k: usize) -> Items {
+        Items { all: self.all.clone(), off: self.off + k }
+    }
+}
+
+impl std::ops::Deref for Items {
+    type Target = [Val];
+    fn deref(&self) -> &[Val] {
+        &self.all[self.off..]
+    }
+}
+
+impl From<Vec<Val>> for Items {
+    fn from(v: Vec<Val>) -> Items {
+        Items { all: v.into(), off: 0 }
+    }
+}
+
+impl FromIterator<Val> for Items {
+    fn from_iter<I: IntoIterator<Item = Val>>(it: I) -> Items {
+        Items { all: it.into_iter().collect(), off: 0 }
+    }
+}
+
 /// A value computed by an action.
 #[derive(Clone, Debug)]
 pub enum Val {
@@ -45,7 +79,7 @@ pub enum Val {
     Float(f64),
     Str(Rc<str>),
     Loc(Loc),
-    List(Rc<[Val]>),
+    List(Items),
     Option(Option<Rc<Val>>),
     Tuple(Rc<[Val]>),
     /// A constructor of a variant type, with the location of the action that built it
@@ -104,7 +138,8 @@ impl Val {
             (Val::Float(a), Val::Float(b)) => a == b,
             (Val::Str(a), Val::Str(b)) => a == b,
             (Val::Loc(a), Val::Loc(b)) => a == b,
-            (Val::List(a), Val::List(b)) | (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
+            (Val::List(a), Val::List(b)) => all(a, b),
+            (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
             (Val::Option(a), Val::Option(b)) => match (a, b) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.equals(b),
@@ -189,7 +224,7 @@ impl Model {
             ProdAction::Identity => self.val(&v[0]),
             ProdAction::OptNone => Val::Option(None),
             ProdAction::OptSome => Val::Option(Some(Rc::new(self.val(&v[0])))),
-            ProdAction::ListEmpty => Val::List(Rc::from(Vec::new())),
+            ProdAction::ListEmpty => Val::List(Items::from(Vec::new())),
             ProdAction::BuilderNil => Val::Builder(None),
             ProdAction::BuilderSingle => Val::Builder(Some(Rc::new((self.val(&v[0]), Val::Builder(None))))),
             ProdAction::BuilderCons { list, elem } => Val::Builder(Some(Rc::new((self.val(&v[*elem]), self.val(&v[*list]))))),
@@ -201,7 +236,7 @@ impl Model {
                     b = node.1.clone();
                 }
                 items.reverse();
-                Val::List(Rc::from(items))
+                Val::List(Items::from(items))
             }
             ProdAction::User(ua) => self.user_action(ua, v, l, loc)?,
         })
@@ -242,14 +277,26 @@ impl Model {
             TExprKind::Str(s) => Val::str(s),
             TExprKind::Bool(b) => Val::Bool(*b),
             TExprKind::Unit => Val::Unit,
-            TExprKind::Ctor { ty, ctor, args } => Val::Ctor { ty: *ty, ctor: *ctor, args: many(args, env)?, loc: cx.loc },
+            TExprKind::Ctor { ty, ctor, args } => {
+                let args = many(args, env)?;
+                // A constructor's own `loc: loc` field is its location (as in the generated parsers)
+                let own = match &self.c.types.ctor(*ty, *ctor).payload {
+                    Payload::Record(fs) => fs.iter().position(|f| f.name == "loc" && f.ty == Ty::Loc),
+                    _ => None,
+                };
+                let loc = match own.map(|j| &args[j]) {
+                    Some(Val::Loc(l)) => *l,
+                    _ => cx.loc,
+                };
+                Val::Ctor { ty: *ty, ctor: *ctor, args, loc }
+            }
             TExprKind::Record { ty, fields } => Val::Record { ty: *ty, fields: many(fields, env)? },
             TExprKind::Field { expr, field, .. } => match self.eval(expr, cx, env)? {
                 Val::Record { fields, .. } => fields[*field].clone(),
                 _ => unreachable!("field of a non-record"),
             },
             TExprKind::Tuple(es) => Val::Tuple(many(es, env)?),
-            TExprKind::List(es) => Val::List(many(es, env)?),
+            TExprKind::List(es) => Val::List(Items { all: many(es, env)?, off: 0 }),
             TExprKind::Cons(h, t) => {
                 let h = self.eval(h, cx, env)?;
                 let Val::List(t) = self.eval(t, cx, env)? else { unreachable!() };
@@ -403,7 +450,18 @@ impl Model {
                 _ => unreachable!("loc_of of a non-variant value"),
             },
             Callee::Builtin(Builtin::At) => match (&a[0], &a[1]) {
-                (Val::Loc(l), Val::Ctor { ty, ctor, args, .. }) => Val::Ctor { ty: *ty, ctor: *ctor, args: args.clone(), loc: *l },
+                (Val::Loc(l), Val::Ctor { ty, ctor, args, .. }) => {
+                    // A constructor's own `loc: loc` field is its location: replaced too
+                    let mut args = args.clone();
+                    if let Payload::Record(fs) = &self.c.types.ctor(*ty, *ctor).payload {
+                        if let Some(j) = fs.iter().position(|f| f.name == "loc" && f.ty == Ty::Loc) {
+                            let mut v = args.to_vec();
+                            v[j] = Val::Loc(*l);
+                            args = Rc::from(v);
+                        }
+                    }
+                    Val::Ctor { ty: *ty, ctor: *ctor, args, loc: *l }
+                }
                 _ => unreachable!("at of a non-variant value"),
             },
             Callee::Builtin(Builtin::Chars) => Val::List(s(&a[0]).chars().map(|c| Val::str(c.encode_utf8(&mut [0; 4]))).collect()),
@@ -473,7 +531,8 @@ impl Model {
             Val::Float(f) => Json::Float(*f),
             Val::Str(s) => Json::Str(s.to_string()),
             Val::Loc(l) => json_loc(l),
-            Val::List(vs) | Val::Tuple(vs) => Json::Array(vs.iter().map(|x| self.json(x, locs)).collect()),
+            Val::List(vs) => Json::Array(vs.iter().map(|x| self.json(x, locs)).collect()),
+            Val::Tuple(vs) => Json::Array(vs.iter().map(|x| self.json(x, locs)).collect()),
             Val::Option(Some(x)) => match self.json(x, locs) {
                 Json::Null => Json::obj(vec![("some", Json::Null)]),
                 j => j,
@@ -604,7 +663,7 @@ impl Model {
                     b = node.1.clone();
                 }
                 items.reverse();
-                self.sexp(&Val::List(Rc::from(items)), out);
+                self.sexp(&Val::List(Items::from(items)), out);
             }
         }
     }
@@ -635,7 +694,7 @@ fn matches(p: &TPat, v: &Val, env: &mut Vec<(String, Val)>) -> bool {
         (TPat::Record { fields, .. }, Val::Record { fields: vs, .. }) => fields.iter().zip(vs.iter()).all(|(p, v)| matches(p, v, env)),
         (TPat::Nil, Val::List(vs)) => vs.is_empty(),
         (TPat::Cons(h, t), Val::List(vs)) => {
-            !vs.is_empty() && matches(h, &vs[0], env) && matches(t, &Val::List(Rc::from(&vs[1..])), env)
+            !vs.is_empty() && matches(h, &vs[0], env) && matches(t, &Val::List(vs.skip(1)), env)
         }
         (TPat::None, Val::Option(o)) => o.is_none(),
         (TPat::Some(inner), Val::Option(Some(x))) => matches(inner, x, env),

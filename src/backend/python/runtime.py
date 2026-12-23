@@ -139,20 +139,29 @@ class FrozenList(_abc.Sequence[_T]):
     Slicing and ``+`` return a FrozenList.
     """
 
-    __slots__ = ("_items", "_hash")
+    # The elements are _items[_off:]: a tail (``xs[k:]``) shares the tuple of its list, so
+    # that matching ``[x, ..rest]`` down a list takes linear time
+    __slots__ = ("_items", "_off", "_hash")
     _items: tuple[_T, ...]
+    _off: int
     _hash: int | None
 
     def __init__(self, items: _abc.Iterable[_T] = ()) -> None:
         _fl_items(self, tuple(items))
+        _fl_off(self, 0)
         _fl_hash(self, None)
 
     @staticmethod
-    def _wrap(items: tuple[_U, ...]) -> "FrozenList[_U]":
+    def _wrap(items: tuple[_U, ...], off: int = 0) -> "FrozenList[_U]":
         r: FrozenList[_U] = _onew(FrozenList)
         _fl_items(r, items)
+        _fl_off(r, off)
         _fl_hash(r, None)
         return r
+
+    def _tuple(self) -> tuple[_T, ...]:
+        """The elements as a tuple."""
+        return self._items[self._off :] if self._off else self._items
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError("FrozenList is immutable")
@@ -167,45 +176,55 @@ class FrozenList(_abc.Sequence[_T]):
     def __getitem__(self, i: slice) -> "FrozenList[_T]": ...
 
     def __getitem__(self, i: int | slice) -> "_T | FrozenList[_T]":
+        off = self._off
         if isinstance(i, slice):
-            return FrozenList._wrap(self._items[i])
-        return self._items[i]
+            start = i.start
+            if i.stop is None and i.step is None and type(start) is int and start >= 0:
+                # A tail: shared
+                return FrozenList._wrap(self._items, min(off + start, len(self._items)))
+            return FrozenList._wrap(self._tuple()[i])
+        if not off:
+            return self._items[i]
+        return self._tuple()[i] if i < 0 else self._items[off + i]
 
     def __len__(self) -> int:
-        return len(self._items)
+        return len(self._items) - self._off
 
     def __iter__(self) -> _abc.Iterator[_T]:
-        return iter(self._items)
+        off = self._off
+        if not off:
+            return iter(self._items)
+        return map(self._items.__getitem__, range(off, len(self._items)))
 
     def __reversed__(self) -> _abc.Iterator[_T]:
-        return reversed(self._items)
+        return map(self._items.__getitem__, range(len(self._items) - 1, self._off - 1, -1))
 
     def __contains__(self, x: object) -> bool:
-        return x in self._items
+        return x in self._tuple()
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, FrozenList):
-            return self._items == other._items
+            return self._tuple() == other._tuple()
         return NotImplemented
 
     def __hash__(self) -> int:
         h = self._hash
         if h is None:
-            h = hash((FrozenList, self._items))
+            h = hash((FrozenList, self._tuple()))
             _fl_hash(self, h)
         return h
 
     def __repr__(self) -> str:
-        return f"FrozenList({list(self._items)!r})"
+        return f"FrozenList({list(self._tuple())!r})"
 
     def __add__(self, other: "FrozenList[_T]") -> "FrozenList[_T]":
         if not isinstance(other, FrozenList):
             return NotImplemented
-        return FrozenList._wrap(self._items + other._items)
+        return FrozenList._wrap(self._tuple() + other._tuple())
 
     def prepend(self, head: _T) -> "FrozenList[_T]":
         """New list with an element prepended (``head : self`` in the spec)."""
-        return FrozenList._wrap((head,) + self._items)
+        return FrozenList._wrap((head,) + self._tuple())
 
     def __copy__(self) -> "FrozenList[_T]":
         return self
@@ -214,11 +233,12 @@ class FrozenList(_abc.Sequence[_T]):
         return self
 
     def __reduce__(self) -> tuple[type, tuple[tuple[_T, ...]]]:
-        return (FrozenList, (self._items,))
+        return (FrozenList, (self._tuple(),))
 
 
 # Setters of the slots of FrozenList (faster than object.__setattr__)
 _fl_items: _t.Any = getattr(FrozenList, "_items").__set__
+_fl_off: _t.Any = getattr(FrozenList, "_off").__set__
 _fl_hash: _t.Any = getattr(FrozenList, "_hash").__set__
 
 
@@ -353,11 +373,27 @@ class _ActionError(Exception):
         self.loc = loc
 
 
+# Pact functions recurse as deep as the values they walk (a list of n elements: n calls)
+_DEPTH = 200000
+
+
+def _deep(f: _t.Any, *args: _t.Any) -> _t.Any:
+    """Call a Pact function with the recursion limit raised to _DEPTH."""
+    limit = _sys.getrecursionlimit()
+    if limit >= _DEPTH:
+        return f(*args)
+    _sys.setrecursionlimit(_DEPTH)
+    try:
+        return f(*args)
+    finally:
+        _sys.setrecursionlimit(limit)
+
+
 def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[Report]:
     """The reports of the check function f on v; an error raised in f (``fail``) is the last."""
     r = _Reporter(level_of)
     try:
-        f(x, NO_LOC, r, v)
+        _deep(f, x, NO_LOC, r, v)
     except _ActionError as e:
         r.out.append(Report(Level.ERROR, None, e.message, e.loc))
     return FrozenList(r.out)
@@ -373,7 +409,8 @@ def _check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> _t.Any:
 
 def _check_result(f: _t.Any, x: _t.Any, res: _t.Any, level_of: _t.Any) -> _t.Any:
     """`#[check(f)]` on a recovering parse: its reports."""
-    if res.value is None:
+    # (res.value may be None and accepted: a start rule of an Option type)
+    if not res.accepted:
         return res
     return ParseResult(res.value, res.errors, res.accepted, _run_check(f, x, res.value, level_of))
 

@@ -1,0 +1,12 @@
+// One case per line: [start<TAB>]input.
+a;
+bad(x);
+bad(bad(x));
+f(bad(x));
+bad(x)(y);
+x(y); bad(z);
+f(g(bad(h)));
+! bad(x);
+! boom;
+! f(boom);
+bad(x) ! boom;
