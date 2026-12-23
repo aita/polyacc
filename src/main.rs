@@ -1,3 +1,7 @@
+//! The polyacc command line. This file is the library module `polyacc::cli` (see `src/cli.rs`):
+//! the `polyacc` binary is `polyacc::cli::main_with(vec![])`, and a binary built with other
+//! backends passes them to `main_with`.
+
 use std::process::ExitCode;
 use polyacc::diag;
 use polyacc::elab::{Checked, LexTarget};
@@ -9,20 +13,29 @@ const USAGE: &str = "\
 usage:
   polyacc check  <spec.polyacc>            Check a spec
   polyacc dump   <spec.polyacc>            Print a summary of the checked spec
-  polyacc lex    <spec.polyacc> <input>    Tokenize input with the generated lexer DFA
+  polyacc lex    <spec.polyacc> <input>    Tokenize a file: `polyacc run --tokens` on it (the same
+                                           options), exiting with 1 after a lexical error
   polyacc run    <spec.polyacc> [<input>]  Parse input (a file, `-e <text>`, or standard input)
                                            without generating code, and print the value of the
                                            start rule as an S-expression and the errors
                  [--start <rule>]          Start rule (default: the first)
                  [-F <feature>[=<value>]]  Set a feature (repeatable); others take their first value
                  [--strict]                Stop at the first error instead of recovering
-                 [--tokens]                Print the tokens instead of parsing; exit with 1 on a
-                                           lexical error (with --json, as a
-                                           JSON array of {kind, text, value, loc})
+                 [--tokens]                Print the tokens instead of parsing, and exit with 1 on
+                                           a lexical error: a list of
+                                           {Token :kind :text :value :loc} (with --json, an array
+                                           of {kind, text, value, loc} objects; no value if the
+                                           token has none), laid out as values are
+                 [--table]                 With --tokens: one token per line, tab-separated
+                                           (location, kind, text)
                  [--trace]                 Print each step: tokens read, shifts, reductions with
                                            the values they compute, errors and recovery
                  [--trace-items]           Also print the LR(0) items of each state entered
                  [--compact]               Print the value on one line
+                 [--width <n>]             Lay the value (S-expression or JSON) out in n
+                                           columns (default 100)
+                 [--indent <n>]            Indent its nested parts by n spaces (default 2; 0 is
+                                           the same as --compact)
                  [--json] [--no-locs]      Print the value (the AST) as JSON instead
                                            (--no-locs: without constructors' locations)
                  [--messages <file>]       Use the syntax error messages of a .messages file
@@ -54,26 +67,48 @@ usage:
                  [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
                                            parsing loop for Cython (cythonize -i) that the
                                            module uses when built beside it
+                 [--opt <key>=<value>]     An option of an added backend (repeatable)
+  polyacc ir     <spec.polyacc> [-o <file>]
+                                           Write the backend IR (polyacc::ir::Ir) as an
+                                           S-expression, for debugging and tools (see docs/IR.md)
+                 [--json]                  As JSON instead
+                 [--width <n>] [--indent <n>] [--compact]
+                                           Layout, as for `run` (tables fill their lines)
+                 [--messages <file>]       With the syntax error messages of a .messages file
+  polyacc conformance --target <name> [--spec <spec.polyacc>]... [--keep <dir>]
+                                           Check that an added backend's parsers behave like the
+                                           built-in ones on the cross-language test specs (all of
+                                           tests/cross/conformance.manifest by default; `interp`:
+                                           the interpreter)
+                 [--manifest <file>]       Another manifest
+                 [--jobs <n>]              Specs run in parallel (default: the number of CPUs)
 options:
   --short                                  Print diagnostics in one-line format";
 
-fn main() -> ExitCode {
+/// Run the command line with the backends of `polyacc::plugin` added to the built-in targets.
+pub fn main_with(backends: Vec<Box<dyn polyacc::plugin::Backend>>) -> ExitCode {
     // Values nest as deeply as the input (`- - - 1`), and printing, comparing and dropping them
     // recurses: run on a large stack (only the part used is committed)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = move || run_with(args, &backends);
     match std::thread::Builder::new().stack_size(1 << 30).spawn(cli) {
         Ok(t) => t.join().unwrap_or(ExitCode::from(101)),
-        Err(_) => cli(),
+        Err(_) => ExitCode::from(101),
     }
 }
 
-fn cli() -> ExitCode {
-    let all: Vec<String> = std::env::args().skip(1).collect();
+/// Run the command line on `args` (without the program name).
+pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]) -> ExitCode {
     if all.first().is_some_and(|a| a == "fmt") {
         return fmt(&all[1..]);
     }
+    if all.first().is_some_and(|a| a == "conformance") {
+        return polyacc::conformance::command(&all[1..], backends);
+    }
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
-    const VALUE_OPTS: &[&str] = &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W"];
+    const VALUE_OPTS: &[&str] =
+        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -89,6 +124,9 @@ fn cli() -> ExitCode {
         } else {
             args.push(a);
         }
+    }
+    if args.first().is_some_and(|a| a == "conformance") {
+        return polyacc::conformance::command(&args[1..], backends);
     }
     let mut flag = |name: &str| {
         if let Some(i) = args.iter().position(|a| a == name) {
@@ -109,13 +147,24 @@ fn cli() -> ExitCode {
         json: flag("--json"),
         no_locs: flag("--no-locs"),
         werror: flag("--werror"),
+        table: flag("--table"),
+        lex: false,
     };
     let cython = flag("--cython");
-    // The last occurrence of an option wins; -F and -W add up, in order
+    // The last occurrence of an option wins; -F, -W and --opt add up, in order
     let all_of = |names: &[&str]| -> Vec<String> { values.iter().filter(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v.clone()).collect() };
     let opt = |name: &str| all_of(&[name]).pop();
     let target = all_of(&["--target", "-t"]).pop();
-    let out_dir = opt("-o").unwrap_or_else(|| ".".into());
+    let backend_opts = all_of(&["--opt"]);
+    let (indent, width) = match (opt("--indent").as_deref().map(str::parse::<usize>), opt("--width").as_deref().map(str::parse::<usize>)) {
+        (Some(Err(_)), _) | (_, Some(Err(_)) | Some(Ok(0))) => {
+            eprintln!("error: --indent takes a number, and --width a positive one");
+            return ExitCode::from(2);
+        }
+        (i, w) => (i.map_or(2, |i| i.unwrap()), w.map_or(100, |w| w.unwrap())),
+    };
+    let out_path = opt("-o");
+    let out_dir = out_path.clone().unwrap_or_else(|| ".".into());
     let messages_path = opt("--messages");
     let start = opt("--start");
     let text = opt("-e");
@@ -131,11 +180,17 @@ fn cli() -> ExitCode {
         }
     };
     let need = match cmd {
-        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" => 1,
+        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" | "ir" => 1,
         "lex" => 2,
         "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
             println!("{}", USAGE);
+            if !backends.is_empty() {
+                println!("added targets (build -t, conformance --target):");
+                for b in backends {
+                    println!("  {:<40} {}", b.name(), b.description());
+                }
+            }
             return ExitCode::SUCCESS;
         }
         _ => {
@@ -157,7 +212,7 @@ fn cli() -> ExitCode {
     };
     let out = polyacc::check(path, &src);
     for d in &out.diags.items {
-        if matches!(cmd, "run" | "test" | "graph") && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "test" | "graph" | "ir") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -180,7 +235,22 @@ fn cli() -> ExitCode {
             dump(&checked);
             ExitCode::SUCCESS
         }
-        "lex" => lex(&checked, &rest[1]),
+        "ir" => {
+            let indent = if run_flags.compact { 0 } else { indent };
+            polyacc::ir::command(&checked, &g, tables, messages_path.as_deref(), run_flags.json, &polyacc::interp::Layout { width, indent, fill: true }, out_path.as_deref())
+        }
+        "lex" => {
+            let it = polyacc::interp::Interp::new(checked, g, tables);
+            let text = match std::fs::read(&rest[1]) {
+                Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+                Err(e) => {
+                    eprintln!("error: cannot read {}: {}", rest[1], e);
+                    return ExitCode::from(2);
+                }
+            };
+            let f = RunFlags { tokens: true, lex: true, ..run_flags };
+            run(&it, &(rest[1].clone(), text), None, &features, &f, polyacc::interp::Layout { width, indent, fill: false })
+        }
         "graph" => {
             let config = match polyacc::interp::config(&checked, &features) {
                 Ok(c) => c,
@@ -312,7 +382,7 @@ fn cli() -> ExitCode {
             if run_flags.werror {
                 it.promote_warnings();
             }
-            run(&it, &input, start.as_deref(), &features, &run_flags)
+            run(&it, &input, start.as_deref(), &features, &run_flags, polyacc::interp::Layout { width, indent, fill: false })
         }
         "list-errors" => {
             let names: Vec<String> = checked.rules.iter().map(|r| r.name.clone()).collect();
@@ -375,16 +445,10 @@ fn cli() -> ExitCode {
                     }
                     // --opt key=value: options of the target's generator (only OCaml has some)
                     let mut ml_opts = polyacc::backend::ocaml::OcamlOptions::default();
-                    for o in all_of(&["--opt"]) {
-                        let set = match o.split_once('=') {
-                            None => Err(format!("--opt takes <key>=<value>, not `{}`", o)),
-                            Some((k, v)) if matches!(tgt, "ocaml" | "ml") => ml_opts.set(k, v),
-                            Some((k, _)) => Err(format!("unknown option `{}` for --target {}", k, tgt)),
-                        };
-                        if let Err(e) = set {
-                            eprintln!("error: {}", e);
-                            return ExitCode::from(2);
-                        }
+                    let accept = |k: &str, v: &str| if matches!(tgt, "ocaml" | "ml") { ml_opts.set(k, v) } else { Err(polyacc::plugin::unknown_option(k, tgt)) };
+                    if let Err(e) = polyacc::plugin::parse_opts(&backend_opts, accept) {
+                        eprintln!("error: {}", e);
+                        return ExitCode::from(2);
                     }
                     let mut tables = tables;
                     if let Some(mp) = &messages_path {
@@ -431,8 +495,14 @@ fn cli() -> ExitCode {
                     }
                     ExitCode::SUCCESS
                 }
+                Some(name) if backends.iter().any(|b| b.name() == name) => {
+                    let b = backends.iter().find(|b| b.name() == name).unwrap();
+                    polyacc::plugin::build(b.as_ref(), &checked, &g, tables, messages_path.as_deref(), &backend_opts, &out_dir)
+                }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, cpp, ocaml, ts, java)", other);
+                    let mut names = vec!["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"];
+                    names.extend(backends.iter().map(|b| b.name()));
+                    eprintln!("error: unknown target `{}` (available: {})", other, names.join(", "));
                     ExitCode::from(2)
                 }
                 None => {
@@ -606,10 +676,16 @@ struct RunFlags {
     no_locs: bool,
     /// Warnings of the `#[check]` function are reported as errors
     werror: bool,
+    /// `--tokens --table`: the tab-separated listing
+    table: bool,
+    /// `polyacc lex`: report lexical errors
+    lex: bool,
 }
 
 /// `polyacc run`
-fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags) -> ExitCode {
+fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags, layout: polyacc::interp::Layout) -> ExitCode {
+    let compact = f.compact || layout.indent == 0;
+    let is_lex = f.lex;
     let config = match it.config(features) {
         Ok(c) => c,
         Err(e) => {
@@ -622,13 +698,13 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         if f.json {
             // The tree as JSON; errors are reported on stderr as without --json
             let j = it.to_json(v, !f.no_locs);
-            return if f.compact { j.compact() } else { j.pretty() };
+            return if compact { j.compact() } else { j.pretty_with(&layout) };
         }
         let s = it.to_sexp(v);
-        if f.compact {
+        if compact {
             s
         } else {
-            polyacc::interp::pretty(&s, 100)
+            polyacc::interp::pretty_with(&s, &layout)
         }
     };
     let report = |e: &polyacc::interp::SyntaxError| eprintln!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
@@ -651,22 +727,26 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        // As `polyacc lex`: a lexical error (a token of kind 1, ERROR) fails the run
-        let status = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
-        if f.json {
-            // An array of tokens; pretty-printed, one token per line
-            let items: Vec<String> = toks.iter().map(|t| it.token_json(t, !f.no_locs).compact()).collect();
-            if f.compact {
-                println!("[{}]", items.join(","));
-            } else {
-                println!("[\n  {}\n]", items.join(",\n  "));
+        // A lexical error (a token of kind 1, ERROR) fails the run; `polyacc lex` also reports it
+        let code = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
+        if is_lex {
+            for t in toks.iter().filter(|t| t.kind == 1) {
+                eprintln!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
             }
-            return status;
         }
-        for t in toks {
-            println!("{}\t{}\t{:?}", t.loc, it.token_name(t.kind), t.text);
+        if f.table {
+            for t in toks {
+                println!("{}\t{}\t{:?}", t.loc, it.token_name(t.kind), t.text);
+            }
+        } else if f.json {
+            // An array of {kind, text, value, loc} objects
+            let j = polyacc::interp::Json::Array(toks.iter().map(|t| it.token_json(t, !f.no_locs)).collect());
+            println!("{}", if compact { j.compact() } else { j.pretty_with(&layout) });
+        } else {
+            let s = format!("[{}]", toks.iter().map(|t| it.token_sexp(t, !f.no_locs)).collect::<Vec<_>>().join(" "));
+            println!("{}", if compact { s } else { polyacc::interp::pretty_with(&s, &layout) });
         }
-        return status;
+        return code;
     }
     if f.trace || f.trace_items {
         let mut out = String::new();
@@ -718,56 +798,5 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             }
         }
         Err(e) => fail(e),
-    }
-}
-
-fn lex(c: &Checked, input_path: &str) -> ExitCode {
-    // With tokens that depend on features, this is the lexer of the default configuration
-    let Some(l) = c.lexers.get(c.lexer_by_config.first().copied().unwrap_or(0)) else {
-        eprintln!("error: the specification has no token patterns, so there is no lexer to run");
-        return ExitCode::from(1);
-    };
-    let input = match std::fs::read(input_path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("error: cannot read {}: {}", input_path, e);
-            return ExitCode::from(2);
-        }
-    };
-    let file = SourceFile::new(input_path, String::from_utf8_lossy(&input).into_owned());
-    let mut pos = 0;
-    let mut errors = 0;
-    while pos < input.len() {
-        match l.dfa.longest_match(&input, pos) {
-            Some((len, p)) => {
-                if let LexTarget::Token(t) = l.targets[p] {
-                    let (line, col) = file.line_col(pos as u32);
-                    let text = String::from_utf8_lossy(&input[pos..pos + len]);
-                    println!("{}:{}\t{}\t{:?}", line, col, c.tokens[t].display(), text);
-                }
-                pos += len;
-            }
-            None => {
-                // Lexical error recovery: skip one character and continue
-                let (line, col) = file.line_col(pos as u32);
-                let w = utf8_len(input[pos]);
-                let text = String::from_utf8_lossy(&input[pos..(pos + w).min(input.len())]);
-                eprintln!("{}:{}:{}: error: unexpected character {:?}", input_path, line, col, text);
-                errors += 1;
-                pos += w;
-            }
-        }
-    }
-    let (line, col) = file.line_col(input.len() as u32);
-    println!("{}:{}\tEOF", line, col);
-    if errors > 0 { ExitCode::from(1) } else { ExitCode::SUCCESS }
-}
-
-fn utf8_len(b: u8) -> usize {
-    match b {
-        0xF0..=0xF7 => 4,
-        0xE0..=0xEF => 3,
-        0xC0..=0xDF => 2,
-        _ => 1,
     }
 }

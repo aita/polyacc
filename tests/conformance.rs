@@ -1,0 +1,181 @@
+//! The IR and the extension API: `polyacc ir` dumps, `polyacc conformance` against the
+//! interpreter, and the reference external backend in `examples/backend-plugin` (target `pyref`).
+
+use polyacc::interp::Layout;
+use polyacc::ir::tree::Tree;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+
+fn run(exe: &Path, args: &[&str], dir: &Path) -> Output {
+    Command::new(exe).args(args).current_dir(dir).output().unwrap()
+}
+
+fn polyacc(args: &[&str]) -> (i32, String, String) {
+    let out = run(Path::new(env!("CARGO_BIN_EXE_polyacc")), args, Path::new(ROOT));
+    (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+}
+
+/// Specs with tables, GLR, features and configurations, repairs, functions and externs
+const SPECS: &[&str] = &["examples/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/python/feat.polyacc"];
+
+#[test]
+fn ir_dumps_agree() {
+    for spec in SPECS {
+        let (code, sexp, err) = polyacc(&["ir", spec]);
+        assert_eq!(code, 0, "{}: {}", spec, err);
+        let tree = Tree::parse_sexp(&sexp).unwrap_or_else(|e| panic!("{}: {}", spec, e));
+        // The JSON dump is the same tree
+        let (code, json, _) = polyacc(&["ir", spec, "--json", "--compact"]);
+        assert_eq!(code, 0);
+        assert_eq!(tree.to_json().compact(), json.trim_end(), "{}", spec);
+        // Every layout reads back as the same tree
+        for extra in [&["--compact"][..], &["--indent", "0"][..], &["--indent", "4"][..], &["--width", "20"][..], &["--width", "40", "--indent", "4"][..]] {
+            let (_, other, _) = polyacc(&[&["ir", spec][..], extra].concat());
+            assert_eq!(Tree::parse_sexp(&other).as_ref(), Ok(&tree), "{} {:?}", spec, extra);
+        }
+        let Tree::Record(name, fields) = &tree else { panic!("{}: not a record", spec) };
+        assert_eq!(name, "Ir");
+        assert_eq!(fields[0], ("version".to_string(), Tree::Int(polyacc::ir::IR_VERSION as i64)));
+    }
+}
+
+#[test]
+fn ir_layouts() {
+    let lines = |args: &[&str]| polyacc(&[&["ir", "examples/calc.polyacc"][..], args].concat()).1;
+    for args in [&["--compact"][..], &["--json", "--compact"][..]] {
+        assert_eq!(lines(args).lines().count(), 1, "{:?}", args);
+    }
+    assert_eq!(lines(&["--indent", "0"]), lines(&["--compact"]));
+    assert_eq!(lines(&["--json", "--indent", "0"]), lines(&["--json", "--compact"]));
+    assert_eq!(lines(&[]), lines(&["--width", "100", "--indent", "2"]));
+    for json in [false, true] {
+        let mut last = 0;
+        for (width, indent) in [(200, 2), (100, 2), (100, 4), (40, 4), (20, 2)] {
+            let mut args = vec!["--width".to_string(), width.to_string(), "--indent".to_string(), indent.to_string()];
+            if json {
+                args.push("--json".into());
+            }
+            let out = lines(&args.iter().map(String::as_str).collect::<Vec<_>>());
+            // Nested by `indent` spaces
+            let second = out.lines().nth(1).unwrap();
+            assert_eq!(second.len() - second.trim_start().len(), indent, "{}", second);
+            // Within the width (narrower widths go over only where the indentation is deep)
+            if width >= 100 {
+                // (not counting the closing brackets of enclosing forms)
+                assert!(out.lines().all(|l| l.trim_end_matches([')', ']', '}', ',']).chars().count() <= width), "width {} json {}", width, json);
+            }
+            // Narrower is longer
+            let n = out.lines().count();
+            assert!(n >= last, "width {} json {}", width, json);
+            last = n;
+        }
+    }
+    // Tables are lists of numbers that fill their lines
+    let out = lines(&[]);
+    assert!(out.contains(":byte_class [0 0 0"), "{}", &out[..200]);
+}
+
+#[test]
+fn conformance_of_the_interpreter() {
+    let (code, out, err) = polyacc(&["conformance", "--target", "interp", "--jobs", "2"]);
+    assert_eq!(code, 0, "{}{}", out, err);
+    assert!(out.lines().any(|l| l.starts_with("PASS c (")), "{}", out);
+    assert!(out.ends_with(" passed; 0 failed; 0 skipped\n"), "{}", out);
+}
+
+#[test]
+fn conformance_reports_differences() {
+    // A spec whose expected output is wrong fails with the first differing case
+    let dir = std::env::temp_dir().join(format!("polyacc-conformance-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let expected = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/glr.expected")).unwrap();
+    std::fs::write(dir.join("glr.expected"), expected.replacen("accepted", "rejected", 1)).unwrap();
+    let manifest = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/conformance.manifest")).unwrap();
+    let section: String = manifest.split("\n[").find(|s| s.starts_with("glr]")).map(|s| format!("[{}", s)).unwrap();
+    // Paths are relative to `root`
+    let section = format!("root = {}\n{}", ROOT, section.replace("tests/cross/glr.expected", dir.join("glr.expected").to_str().unwrap()));
+    std::fs::write(dir.join("m.manifest"), section).unwrap();
+    let (code, out, _) = polyacc(&["conformance", "--target", "interp", "--manifest", dir.join("m.manifest").to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.starts_with("FAIL glr: case 0"), "{}", out);
+}
+
+/// Build the reference backend (a separate crate with a path dependency on polyacc) into its own
+/// target directory under this crate's, so that it neither locks nor rebuilds the main target.
+fn build_plugin() -> PathBuf {
+    let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("backend-plugin");
+    // In the profile of the tests (`cargo test --release` builds it with --release)
+    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["build", "--quiet", "--manifest-path", "examples/backend-plugin/Cargo.toml", "--target-dir"])
+        .arg(&target)
+        .args((profile == "release").then_some("--release"))
+        .current_dir(ROOT)
+        .status()
+        .unwrap();
+    assert!(status.success(), "cannot build examples/backend-plugin");
+    target.join(profile).join(format!("polyacc-pyref{}", std::env::consts::EXE_SUFFIX))
+}
+
+#[test]
+fn reference_backend() {
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipped: no python3");
+        return;
+    }
+    let exe = build_plugin();
+    let root = Path::new(ROOT);
+    // The full command line, with the new target listed
+    let out = run(&exe, &["help"], root);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("pyref"), "{:?}", out);
+    let out = run(&exe, &["conformance", "--target", "pyref", "--jobs", "2"], root);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{}{}", text, String::from_utf8_lossy(&out.stderr));
+    assert!(text.ends_with(" passed; 0 failed; 0 skipped\n") && text.contains("PASS funs ("), "{}", text);
+    // `build -t pyref` writes a module that parses on its own
+    let dir = std::env::temp_dir().join(format!("polyacc-pyref-test-{}", std::process::id()));
+    let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
+    assert!(out.status.success(), "{:?}", out);
+    // --opt: checked by the backend before generating (one mechanism for every target)
+    let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", "module=calc2"], root);
+    assert!(out.status.success() && dir.join("calc2.py").exists(), "{:?}", out);
+    for (bad, msg) in [("bogus=1", "unknown option `bogus` for --target pyref"), ("module", "--opt takes <key>=<value>, not `module`"), ("module=a-b", "--opt module takes a Python identifier")] {
+        let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", bad], root);
+        assert_eq!(out.status.code(), Some(2), "{:?}", out);
+        assert!(String::from_utf8_lossy(&out.stderr).contains(msg), "{:?}", out);
+    }
+    let script = "import calc\nprint(calc.to_sexp(calc.parse('program', '1 + 2 * x')))";
+    let out = Command::new("python3").args(["-c", script]).current_dir(&dir).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Binop :op Mul :lhs (Num 2) :rhs (Var \"x\")))}\n", "{:?}", out);
+}
+
+#[test]
+fn options_of_built_in_targets() {
+    // The built-in targets go through the same `--opt` parsing: only OCaml has options
+    let dir = std::env::temp_dir().join(format!("polyacc-opt-test-{}", std::process::id()));
+    let d = dir.to_str().unwrap();
+    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "python", "-o", d, "--opt", "int=int64"]);
+    assert_eq!((code, err.trim()), (2, "error: unknown option `int` for --target python"));
+    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int"]);
+    assert_eq!((code, err.trim()), (2, "error: --opt takes <key>=<value>, not `int`"));
+    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, 0, "{}", err);
+}
+
+#[test]
+fn layout_of_the_ir_tree() {
+    // The shared writers lay out the same tree at any width and indentation
+    let t = Tree::parse_sexp("{Ir :xs [1 2 3] :ys [(A :b 1) (B :c [4 5 6])] :s \"x\"}").unwrap();
+    let l = |width, indent| Layout { width, indent, fill: false };
+    assert_eq!(t.sexp(&l(100, 2)), "{Ir :xs [1 2 3] :ys [(A :b 1) (B :c [4 5 6])] :s \"x\"}");
+    assert_eq!(t.sexp(&l(30, 4)), "{Ir\n    :xs [1 2 3]\n    :ys [(A :b 1)\n            (B :c [4 5 6])]\n    :s \"x\"}");
+    assert_eq!(t.sexp(&l(20, 2)), "{Ir\n  :xs [1 2 3]\n  :ys [(A :b 1)\n        (B\n          :c [4 5 6])]\n  :s \"x\"}");
+    assert_eq!(t.sexp(&l(12, 2)), "{Ir\n  :xs [1\n        2\n        3]\n  :ys [(A\n          :b 1)\n        (B\n          :c [4\n               5\n               6])]\n  :s \"x\"}");
+    assert_eq!(t.json(&l(30, 2)), "{\n  \"xs\": [1, 2, 3],\n  \"ys\": [\n    {\"k\": \"A\", \"b\": 1},\n    {\"k\": \"B\", \"c\": [4, 5, 6]}\n  ],\n  \"s\": \"x\"\n}");
+    assert_eq!(t.json(&l(100, 0)), t.to_json().compact());
+}

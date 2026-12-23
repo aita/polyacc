@@ -1,0 +1,12 @@
+[package]
+name = "polyacc-pyref"
+version = "0.1.0"
+edition = "2021"
+description = "A reference external backend for polyacc: a Python module that interprets the IR"
+publish = false
+
+[dependencies]
+polyacc = { path = "../.." }
+
+# Its own workspace: built on its own (tests/conformance.rs builds it into target/backend-plugin)
+[workspace]

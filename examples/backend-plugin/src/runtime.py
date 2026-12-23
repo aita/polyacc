@@ -1,0 +1,1596 @@
+# ---------------------------------------------------------------------------
+# polyacc pyref runtime: a generic, table-driven parser that interprets the polyacc IR
+# (`polyacc::ir::Ir`, embedded as JSON in IR_JSON above). Standard library only.
+#
+# It follows the runtime semantics of docs/IR.md: lexing, LR parsing with checkpoints, yacc-style
+# recovery, repairs, GLR, syntax error messages, evaluation of the typed action IR, and reports.
+# ---------------------------------------------------------------------------
+
+import json as _json
+import re as _re
+import sys as _sys
+from typing import NamedTuple as _NamedTuple
+
+IR = _json.loads(IR_JSON)
+
+
+class Pos(_NamedTuple):
+    offset: int
+    line: int
+    col: int
+
+    def __str__(self):
+        return f"{self.line}:{self.col}"
+
+
+class Loc(_NamedTuple):
+    start: Pos
+    end: Pos
+
+    def __str__(self):
+        return f"{self.start}-{self.end}"
+
+
+START_POS = Pos(0, 1, 1)
+NO_LOC = Loc(START_POS, START_POS)
+
+# ---------------- Values ----------------
+
+
+class _Unit:
+    __slots__ = ()
+
+    def __repr__(self):
+        return "()"
+
+
+UNIT = _Unit()
+
+
+class Lst(tuple):
+    """A list value"""
+
+
+class Tup(tuple):
+    """A tuple value"""
+
+
+class Some:
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
+
+
+class Ctor:
+    """A constructor of a variant type, with the location of the action that built it"""
+
+    __slots__ = ("ty", "ctor", "args", "loc")
+
+    def __init__(self, ty, ctor, args, loc):
+        self.ty = ty
+        self.ctor = ctor
+        self.args = args
+        self.loc = loc
+
+
+class Map:
+    """`Map<K, V>`: a persistent map. Each version owns its dict (copied on `set`/`remove`):
+    simpler than the rerooted tables of the built-in targets, with the same results."""
+
+    __slots__ = ("d",)
+
+    def __init__(self, d=None):
+        self.d = {} if d is None else d  # key identity -> (key, value)
+
+    @staticmethod
+    def ident(k):
+        """A hashable identity of a key: an int, string, bool or enum value"""
+        if isinstance(k, Ctor):
+            return ("enum", k.ty, k.ctor)
+        return (type(k).__name__, k)
+
+    def get(self, k):
+        e = self.d.get(Map.ident(k))
+        return None if e is None else Some(e[1])
+
+    def set(self, k, v):
+        d = dict(self.d)
+        d[Map.ident(k)] = (k, v)
+        return Map(d)
+
+    def remove(self, k):
+        i = Map.ident(k)
+        if i not in self.d:
+            return self
+        d = dict(self.d)
+        del d[i]
+        return Map(d)
+
+    def items(self):
+        """In key order: integers by value, strings by code point, false before true, enum
+        constructors in declaration order"""
+
+        def order(e):
+            k = e[0]
+            return k.ctor if isinstance(k, Ctor) else k
+
+        return sorted(self.d.values(), key=order)
+
+
+class Rec:
+    __slots__ = ("ty", "fields")
+
+    def __init__(self, ty, fields):
+        self.ty = ty
+        self.fields = fields
+
+
+class _BNode:
+    """A list under construction: a reversed linked list (None is empty)"""
+
+    __slots__ = ("elem", "rest")
+
+    def __init__(self, elem, rest):
+        self.elem = elem
+        self.rest = rest
+
+
+class _BuilderNil:
+    __slots__ = ()
+
+
+BNIL = _BuilderNil()
+
+
+def _builder_items(b):
+    items = []
+    while isinstance(b, _BNode):
+        items.append(b.elem)
+        b = b.rest
+    items.reverse()
+    return items
+
+
+class SyntaxErrorInfo:
+    __slots__ = ("loc", "message", "expected", "found")
+
+    def __init__(self, loc, message, expected=(), found=""):
+        self.loc = loc
+        self.message = message
+        self.expected = tuple(expected)
+        self.found = found
+
+    def with_message(self, m):
+        return SyntaxErrorInfo(self.loc, m, self.expected, self.found)
+
+    def __str__(self):
+        return f"{self.loc.start}: {self.message}"
+
+
+class ParseError(Exception):
+    def __init__(self, info):
+        super().__init__(str(info))
+        self.info = info
+
+
+class ActionError(Exception):
+    """Raised by extern implementations: an error at the rule being reduced (or the token)."""
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+class _ActionError(Exception):
+    def __init__(self, message, loc):
+        super().__init__(message)
+        self.message = message
+        self.loc = loc
+
+
+class Report(_NamedTuple):
+    level: str
+    diagnostic: object
+    message: str
+    loc: Loc
+
+
+def equals(a, b):
+    """Structural equality (`==` in actions); constructors' locations are ignored."""
+    if isinstance(a, Ctor):
+        return isinstance(b, Ctor) and a.ty == b.ty and a.ctor == b.ctor and _all_eq(a.args, b.args)
+    if isinstance(a, Rec):
+        return isinstance(b, Rec) and a.ty == b.ty and _all_eq(a.fields, b.fields)
+    if isinstance(a, (Lst, Tup)):
+        return type(a) is type(b) and _all_eq(a, b)
+    if isinstance(a, Some):
+        return isinstance(b, Some) and equals(a.v, b.v)
+    if a is None or a is UNIT:
+        return a is b
+    return type(a) is type(b) and a == b
+
+
+def _all_eq(xs, ys):
+    return len(xs) == len(ys) and all(equals(x, y) for x, y in zip(xs, ys))
+
+
+# ---------------- The IR, decoded ----------------
+
+TYPES = IR["types"]
+SYNTAX_ERROR_TYPE = IR["syntax_error_type"]
+TERMINALS = IR["terminals"]
+NONTERMS = IR["nonterminals"]
+PRODS = IR["productions"]
+RULES = IR["rules"]
+FUNCTIONS = IR["functions"]
+EXTERNS = IR["externs"]
+STRIDES = IR["strides"]
+TERM_NAMES = [t["name"] for t in TERMINALS]
+NT_NAMES = [n["display"] for n in NONTERMS]
+
+
+def _type_def(ty):
+    return TYPES[ty]
+
+
+def _record_fields(ty):
+    return TYPES[ty]["kind"]["fields"]
+
+
+def _ctors(ty):
+    return TYPES[ty]["kind"]["ctors"]
+
+
+def _sym_name(s):
+    if s["k"] == "T":
+        return "EOF" if s["id"] == 0 else TERMINALS[s["id"]]["name"]
+    return NONTERMS[s["id"]]["name"]
+
+
+PROD_SYMS = [(NONTERMS[p["lhs"]]["name"], tuple(_sym_name(s) for s in p["rhs"])) for p in PRODS]
+REPAIR_TERMS = IR["repair_tables"]["terminals"]
+REPAIR_NTS = [tuple(x) for x in IR["repair_tables"]["nonterminals"]]
+PREFER = [p["prefer"] for p in PRODS]
+
+
+def _error_value(e):
+    """The `SyntaxError` record of an error"""
+    out = []
+    for f in _record_fields(SYNTAX_ERROR_TYPE):
+        n = f["name"]
+        out.append(e.loc if n == "loc" else e.message if n == "message" else Lst(e.expected) if n == "expected" else e.found if n == "found" else UNIT)
+    return Rec(SYNTAX_ERROR_TYPE, tuple(out))
+
+
+def _val(v):
+    """A value on the stack as actions see it: errors become `SyntaxError` records."""
+    return _error_value(v) if isinstance(v, SyntaxErrorInfo) else v
+
+
+# ---------------- Built-in functions ----------------
+
+_INT_RE = _re.compile(r"-?[0-9]+", _re.ASCII)
+_FLOAT_RE = _re.compile(r"[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?", _re.ASCII)
+
+
+def py_repr(s):
+    """Quote like Python's repr() for printable text, escaping only ASCII control characters."""
+    q = '"' if "'" in s and '"' not in s else "'"
+    out = [q]
+    for ch in s:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == q:
+            out.append("\\" + ch)
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(ch)
+    out.append(q)
+    return "".join(out)
+
+
+def _int_of_string(s, loc):
+    if not _INT_RE.fullmatch(s):
+        raise _ActionError(f"parse_int: invalid integer {py_repr(s)}", loc)
+    v = int(s)
+    if not -(2**63) <= v < 2**63:
+        raise _ActionError(f"parse_int: integer out of range {py_repr(s)}", loc)
+    return v
+
+
+def _float_of_string(s, loc):
+    if not _FLOAT_RE.fullmatch(s):
+        raise _ActionError(f"parse_float: invalid float {py_repr(s)}", loc)
+    return float(s)
+
+
+def _i64(x):
+    return ((x + 0x8000000000000000) & 0xFFFFFFFFFFFFFFFF) - 0x8000000000000000
+
+
+def _int_div(a, b, loc):
+    if b == 0:
+        raise _ActionError("division by zero", loc)
+    if b == -1 and a == -(2**63):
+        raise _ActionError("integer overflow in division", loc)
+    q = abs(a) // abs(b)
+    return -q if (a < 0) != (b < 0) else q
+
+
+def _int_rem(a, b, loc):
+    if b == 0:
+        raise _ActionError("division by zero", loc)
+    r = abs(a) % abs(b)
+    return -r if a < 0 else r
+
+
+def _shift_count(b, loc):
+    if not 0 <= b < 64:
+        raise _ActionError(f"shift count out of range: {b}", loc)
+    return b
+
+
+# The integer operators of the IR (`Binary`), by name: 64-bit two's complement
+INT_OPS = {
+    "add": lambda a, b, loc: _i64(a + b),
+    "sub": lambda a, b, loc: _i64(a - b),
+    "mul": lambda a, b, loc: _i64(a * b),
+    "div": _int_div,
+    "rem": _int_rem,
+    "bit_and": lambda a, b, loc: a & b,
+    "bit_or": lambda a, b, loc: a | b,
+    "bit_xor": lambda a, b, loc: a ^ b,
+    "shl": lambda a, b, loc: _i64(a << _shift_count(b, loc)),
+    "shr": lambda a, b, loc: a >> _shift_count(b, loc),
+    "lt": lambda a, b, loc: a < b,
+    "le": lambda a, b, loc: a <= b,
+    "gt": lambda a, b, loc: a > b,
+    "ge": lambda a, b, loc: a >= b,
+}
+
+UNARY_OPS = {
+    "neg": lambda a: _i64(-a),
+    "bit_not": lambda a: ~a,
+}
+
+
+def _char_of(n):
+    return chr(n) if 0 <= n <= 0x10FFFF and not 0xD800 <= n <= 0xDFFF else "\ufffd"
+
+
+def _b_trace(a, loc):
+    print(f"trace {loc}: {sexp(a[0])}", file=_sys.stderr)
+    return a[0]
+
+
+def _b_at(a, loc):
+    x = a[1]
+    args = x.args
+    own = _ctors(x.ty)[x.ctor]["own_loc"]
+    if own is not None:
+        args = args[:own] + (a[0],) + args[own + 1 :]
+    return Ctor(x.ty, x.ctor, args, a[0])
+
+
+BUILTINS = {
+    "parse_int": lambda a, loc: _int_of_string(a[0], loc),
+    "parse_float": lambda a, loc: _float_of_string(a[0], loc),
+    "int_to_string": lambda a, loc: str(a[0]),
+    "concat": lambda a, loc: "".join(a[0]),
+    "reverse": lambda a, loc: Lst(reversed(a[0])),
+    "len": lambda a, loc: len(a[0]),
+    "trace": _b_trace,
+    "loc_of": lambda a, loc: a[0].loc,
+    "at": _b_at,
+    "chars": lambda a, loc: Lst(a[0]),
+    "char_code": lambda a, loc: ord(a[0][0]) if a[0] else -1,
+    "char_of": lambda a, loc: _char_of(a[0]),
+    "map_empty": lambda a, loc: Map(),
+    "map_get": lambda a, loc: a[0].get(a[1]),
+    "map_set": lambda a, loc: a[0].set(a[1], a[2]),
+    "map_remove": lambda a, loc: a[0].remove(a[1]),
+}
+
+# ---------------- Evaluating the action IR ----------------
+
+
+class _Cx:
+    """What an expression sees: slots, their locations, `$loc`, the externs and the reports."""
+
+    __slots__ = ("slots", "locs", "loc", "x", "reports", "levels")
+
+    def __init__(self, slots, locs, loc, x, reports=None, levels=None):
+        self.slots = slots
+        self.locs = locs
+        self.loc = loc
+        self.x = x
+        self.reports = reports
+        self.levels = levels
+
+
+def _matches(p, v, env):
+    k = p if isinstance(p, str) else p["k"]
+    if k == "Wild" or k == "Unit":
+        return True
+    if k == "Var":
+        env.append((p["name"], v))
+        return True
+    if k == "As":
+        env.append((p["name"], v))
+        return _matches(p["pat"], v, env)
+    if k in ("Int", "Str", "Bool"):
+        return v == p["value"]
+    if k == "Tuple":
+        return _match_all(p["items"], v, env)
+    if k == "Ctor":
+        return v.ctor == p["ctor"] and _match_all(p["args"], v.args, env)
+    if k == "Record":
+        return _match_all(p["fields"], v.fields, env)
+    if k == "Nil":
+        return len(v) == 0
+    if k == "Cons":
+        return len(v) > 0 and _matches(p["head"], v[0], env) and _matches(p["tail"], Lst(v[1:]), env)
+    if k == "None":
+        return v is None
+    if k == "Some":
+        return isinstance(v, Some) and _matches(p["value"], v.v, env)
+    raise NotImplementedError(f"pattern {k}")
+
+
+def _match_all(ps, vs, env):
+    # A loop, not all(...): a generator adds C stack frames to deep recursions
+    for q, x in zip(ps, vs):
+        if not _matches(q, x, env):
+            return False
+    return True
+
+
+# Pact functions recurse as deep as the values they walk, and each call is a few Python frames
+_DEPTH = 2000000
+
+
+def _deep(f, *args):
+    """Call f with the recursion limit raised to _DEPTH (run deep inputs on a thread with a large
+    stack: see run_deep)"""
+    limit = _sys.getrecursionlimit()
+    if limit >= _DEPTH:
+        return f(*args)
+    _sys.setrecursionlimit(_DEPTH)
+    try:
+        return f(*args)
+    finally:
+        _sys.setrecursionlimit(limit)
+
+
+def run_deep(f, *args):
+    """f(*args) on a thread with a 1 GiB stack, for inputs that nest deeply"""
+    import threading
+
+    out = []
+    err = []
+
+    def body():
+        try:
+            out.append(_deep(f, *args))
+        except BaseException as e:  # re-raised in the calling thread
+            err.append(e)
+
+    old = threading.stack_size(1 << 30)
+    try:
+        t = threading.Thread(target=body)
+        t.start()
+        t.join()
+    finally:
+        threading.stack_size(old)
+    if err:
+        raise err[0]
+    return out[0]
+
+
+def _lookup(env, name):
+    for n, v in reversed(env):
+        if n == name:
+            return v
+    raise KeyError(name)
+
+
+def ev(e, cx, env):
+    k = e["k"]
+    if k == "Slot":
+        return cx.slots[e["slot"]]
+    if k == "Local":
+        return _lookup(env, e["name"])
+    if k in ("Int", "Float", "Str", "Bool"):
+        return e["value"]
+    if k == "Unit":
+        return UNIT
+    if k == "Ctor":
+        args = tuple(ev(a, cx, env) for a in e["args"])
+        # A constructor's own `loc: Loc` field is its location
+        own = _ctors(e["type"])[e["ctor"]]["own_loc"]
+        return Ctor(e["type"], e["ctor"], args, cx.loc if own is None else args[own])
+    if k == "Record":
+        return Rec(e["type"], tuple(ev(a, cx, env) for a in e["fields"]))
+    if k == "Field":
+        return ev(e["expr"], cx, env).fields[e["field"]]
+    if k == "Tuple":
+        return Tup(ev(a, cx, env) for a in e["items"])
+    if k == "List":
+        return Lst(ev(a, cx, env) for a in e["items"])
+    if k == "Cons":
+        h = ev(e["head"], cx, env)
+        return Lst((h,) + tuple(ev(e["tail"], cx, env)))
+    if k == "Append":
+        a = ev(e["left"], cx, env)
+        return Lst(tuple(a) + tuple(ev(e["right"], cx, env)))
+    if k == "None":
+        return None
+    if k == "Some":
+        return Some(ev(e["value"], cx, env))
+    if k == "Call":
+        return _call(e["callee"], e["args"], cx, env)
+    if k == "Let":
+        v = ev(e["value"], cx, env)
+        depth = len(env)
+        _matches(e["pat"], v, env)
+        try:
+            return ev(e["body"], cx, env)
+        finally:
+            del env[depth:]
+    if k == "If":
+        return ev(e["then"] if ev(e["cond"], cx, env) else e["else"], cx, env)
+    if k == "Match":
+        v = ev(e["scrutinee"], cx, env)
+        depth = len(env)
+        for arm in e["arms"]:
+            try:
+                if _matches(arm["pat"], v, env) and (arm["guard"] is None or ev(arm["guard"], cx, env)):
+                    return ev(arm["body"], cx, env)
+            finally:
+                del env[depth:]
+        raise RuntimeError("non-exhaustive match")
+    if k == "Binary":
+        op = e["op"]
+        a = ev(e["left"], cx, env)
+        if op == "and":
+            return a and ev(e["right"], cx, env)
+        if op == "or":
+            return a or ev(e["right"], cx, env)
+        if op == "eq":
+            return equals(a, ev(e["right"], cx, env))
+        if op == "ne":
+            return not equals(a, ev(e["right"], cx, env))
+        return INT_OPS[op](a, ev(e["right"], cx, env), cx.loc)
+    if k == "Unary":
+        return UNARY_OPS[e["op"]](ev(e["expr"], cx, env))
+    if k == "Not":
+        return not ev(e["expr"], cx, env)
+    if k == "Fail":
+        raise _ActionError(ev(e["message"], cx, env), cx.loc)
+    if k == "Loc":
+        return cx.loc if e["slot"] is None else cx.locs[e["slot"]]
+    raise NotImplementedError(f"expression {k}")
+
+
+def _call(callee, args, cx, env):
+    ck = callee["k"]
+    if ck == "Report":
+        # The message and location are evaluated only if the report is kept
+        d = ev(args[0], cx, env)
+        diag = d.v if isinstance(d, Some) else None
+        level = callee["level"]
+        if diag is not None and cx.levels is not None and diag.ctor in cx.levels:
+            level = cx.levels[diag.ctor]
+        if level != "none":
+            msg = ev(args[1], cx, env)
+            loc = ev(args[2], cx, env)
+            cx.reports.append(Report(level, diag, msg, loc))
+        return UNIT
+    a = [ev(x, cx, env) for x in args]
+    if ck == "Builtin":
+        return BUILTINS[callee["name"]](a, cx.loc)
+    if ck == "Extern":
+        return _call_extern(callee["id"], a, cx.loc, cx.x)
+    if ck == "Function":
+        f = FUNCTIONS[callee["id"]]
+        fenv = [(p[0], v) for p, v in zip(f["params"], a)]
+        return ev(f["body"], _Cx([], [], cx.loc, cx.x, cx.reports, cx.levels), fenv)
+    raise NotImplementedError(f"callee {ck}")
+
+
+def _call_extern(i, a, loc, x):
+    name = EXTERNS[i]["name"]
+    f = getattr(x, name, None)
+    if f is None:
+        raise _ActionError(f"extern `{name}` is not implemented", loc)
+    try:
+        return f(*a)
+    except ActionError as e:
+        raise _ActionError(e.message, loc) from None
+
+
+def _range_loc(locs, lo, hi, loc):
+    if lo < hi:
+        return Loc(locs[lo].start, locs[hi - 1].end)
+    p = locs[lo - 1].end if lo > 0 else loc.start
+    return Loc(p, p)
+
+
+def _user_action(ua, vals, locs, loc, x):
+    slots = []
+    slocs = []
+    for s in ua["slots"]:
+        if s["k"] == "Rhs":
+            slots.append(vals[s["pos"]])
+            slocs.append(locs[s["pos"]])
+        else:
+            inner = s["action"]
+            il = _range_loc(locs, inner["range"][0], inner["range"][1], loc)
+            slots.append(_user_action(inner, vals, locs, il, x))
+            slocs.append(il)
+    alt = RULES[ua["rule"]]["alts"][ua["alt"]]
+    return ev(alt["action"], _Cx(slots, slocs, loc, x), [])
+
+
+def production(p, vals, locs, loc, x):
+    """The value of a reduction by production p"""
+    vals = [_val(v) for v in vals]
+    a = PRODS[p]["action"]
+    k = a if isinstance(a, str) else a["k"]
+    if k == "Accept":
+        return UNIT
+    if k == "Identity":
+        return vals[0]
+    if k == "OptNone":
+        return None
+    if k == "OptSome":
+        return Some(vals[0])
+    if k == "ListEmpty":
+        return Lst()
+    if k == "BuilderNil":
+        return BNIL
+    if k == "BuilderSingle":
+        return _BNode(vals[0], BNIL)
+    if k == "BuilderCons":
+        return _BNode(vals[a["elem"]], vals[a["list"]])
+    if k == "ListFreeze":
+        return Lst(_builder_items(vals[0]))
+    if k == "User":
+        return _user_action(a["action"], vals, locs, loc, x)
+    raise NotImplementedError(f"production action {k}")
+
+
+def run_check(f, v, x, levels=None):
+    """The reports of check function f on v, in order; an error raised in f is the last."""
+    reports = []
+    try:
+        ev(FUNCTIONS[f]["body"], _Cx([], [], NO_LOC, x, reports, levels), [(FUNCTIONS[f]["params"][0][0], v)])
+    except _ActionError as e:
+        reports.append(Report("error", None, e.message, e.loc))
+    return reports
+
+
+# ---------------- S-expressions ----------------
+
+
+def sexp_str(s):
+    out = ['"']
+    for ch in s:
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\u{{{ord(ch):x}}}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+_ERROR_ORDER = ["loc", "message", "expected", "found"]
+
+
+def sexp(v):
+    if v is UNIT:
+        return "()"
+    if v is None:
+        return "None"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return repr(v)
+    if isinstance(v, str):
+        return sexp_str(v)
+    if isinstance(v, Loc):
+        return f"@{v.start.line}:{v.start.col}-{v.end.line}:{v.end.col}"
+    if isinstance(v, Lst):
+        return "[" + " ".join(sexp(x) for x in v) + "]"
+    if isinstance(v, Tup):
+        return "#(" + " ".join(sexp(x) for x in v) + ")"
+    if isinstance(v, Some):
+        return f"(Some {sexp(v.v)})"
+    if isinstance(v, Map):
+        return "(Map" + "".join(f" ({sexp(k)} {sexp(x)})" for k, x in v.items()) + ")"
+    if isinstance(v, Ctor):
+        ct = _ctors(v.ty)[v.ctor]
+        if not v.args:
+            return ct["name"]
+        parts = [ct["name"]]
+        for f, a in zip(ct["fields"], v.args):
+            parts.append(f":{f['name']} {sexp(a)}" if ct["labeled"] else sexp(a))
+        return "(" + " ".join(parts) + ")"
+    if isinstance(v, Rec):
+        fs = [f["name"] for f in _record_fields(v.ty)]
+        parts = list(zip(fs, v.fields))
+        if v.ty == SYNTAX_ERROR_TYPE:
+            parts.sort(key=lambda p: _ERROR_ORDER.index(p[0]) if p[0] in _ERROR_ORDER else len(_ERROR_ORDER))
+        return "{" + TYPES[v.ty]["name"] + "".join(f" :{n} {sexp(x)}" for n, x in parts) + "}"
+    if isinstance(v, (_BNode, _BuilderNil)):
+        return sexp(Lst(_builder_items(v)))
+    if isinstance(v, SyntaxErrorInfo):
+        return sexp(_error_value(v))
+    raise TypeError(f"no S-expression for {v!r}")
+
+
+def to_sexp(v):
+    """The canonical S-expression of a value; at the top level an option is shown as its value."""
+    return sexp(v.v if isinstance(v, Some) else v)
+
+
+# ---------------- Lexing ----------------
+
+LEXERS = IR["lexers"]
+
+
+class Token(_NamedTuple):
+    kind: int
+    value: object
+    loc: Loc
+    text: str
+
+
+def _advance(data, pos, n):
+    off, line, col = pos
+    end = off + n
+    for b in data[off:end]:
+        if b == 10:
+            line += 1
+            col = 1
+        elif b & 0xC0 != 0x80:
+            col += 1
+    return Pos(end, line, col)
+
+
+def _convert(kind, text, loc, x):
+    """A token's value from its text (UNIT if it has none)"""
+    c = TERMINALS[kind]["convert"]
+    if c is None:
+        return UNIT
+    if c == "Identity":
+        return text
+    if c["k"] == "Builtin":
+        return BUILTINS[c["name"]]([text], loc)
+    return _call_extern(c["id"], [text], loc, x)
+
+
+def tokenize(text, config=0, x=None):
+    """The tokens of text; the last is the end of input. Lexical errors are ERROR tokens."""
+    lx = LEXERS[IR["configs"][config]["lexer"]]
+    cls, trans, accept = lx["byte_class"], lx["trans"], lx["accept"]
+    data = text.encode("utf-8")
+    n = len(data)
+    pos = START_POS
+    out = []
+    while pos.offset < n:
+        start = pos.offset
+        state = 0
+        i = start
+        last_len = -1
+        last_acc = -1
+        while i < n:
+            state = trans[state][cls[data[i]]]
+            if state < 0:
+                break
+            i += 1
+            if accept[state] != -1:
+                last_len = i - start
+                last_acc = accept[state]
+        if last_len < 0:
+            ch = data[start : start + 4].decode("utf-8", "replace")[:1]
+            w = len(ch.encode("utf-8")) if ch != "\ufffd" else 1
+            end = _advance(data, pos, w)
+            loc = Loc(pos, end)
+            info = SyntaxErrorInfo(loc, f"unexpected character {py_repr(ch)}", (), py_repr(ch))
+            out.append(Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace")))
+            pos = end
+            continue
+        end = _advance(data, pos, last_len)
+        if last_acc >= 0:
+            lexeme = data[start : end.offset].decode("utf-8", "replace")
+            loc = Loc(pos, end)
+            try:
+                value = _convert(last_acc, lexeme, loc, x)
+            except _ActionError as e:
+                out.append(Token(1, SyntaxErrorInfo(e.loc, e.message, (), py_repr(lexeme)), loc, lexeme))
+                pos = end
+                continue
+            out.append(Token(last_acc, value, loc, lexeme))
+        pos = end
+    out.append(Token(0, UNIT, Loc(pos, pos), ""))
+    return out
+
+
+# ---------------- Parse tables ----------------
+
+
+class Tables:
+    """The tables of a configuration"""
+
+    def __init__(self, t, x):
+        self.action = [dict((k, c) for k, c in row) for row in t["action"]]
+        self.goto = [dict((n, s) for n, s in row) for row in t["goto"]]
+        self.extra = {(st, tm): tuple(codes) for st, tm, codes in t["glr_extra"]}
+        self.state_symbols = ["" if s is None else _sym_name(s) for s in t["state_symbol"]]
+        self.state_items = [[tuple(it) for it in items] for items in t["state_items"]]
+        e = t["errors"]
+        self.err_desc, self.err_single, self.err_ctx, self.err_bracket, self.err_message = e["desc"], e["single"], e["ctx"], e["bracket"], e["message"]
+        self.start_states = t["start_states"]
+        self.x = x
+
+    def prod(self, p):
+        """(lhs, rhs length)"""
+        pr = PRODS[p]
+        return pr["lhs"], len(pr["rhs"])
+
+    def act(self, p, vals, locs, loc):
+        return production(p, vals, locs, loc, self.x)
+
+
+_TABLES = {}
+
+
+def tables(config, x):
+    t = IR["configs"][config]["table"]
+    key = (t, id(x))
+    if key not in _TABLES:
+        _TABLES[key] = Tables(IR["tables"][t], x)
+    return _TABLES[key]
+
+
+# ---------------- LR parsing (checkpoints) ----------------
+
+
+class _Frame(_NamedTuple):
+    state: int
+    value: object
+    loc: Loc
+    below: object
+
+
+_ERR_SHIFTS = 3
+
+
+def _errs_list(e):
+    out = []
+    while e is not None:
+        out.append(e[0])
+        e = e[1]
+    out.reverse()
+    return out
+
+
+class Env:
+    __slots__ = ("t", "top", "la", "err_shifts", "errors")
+
+    def __init__(self, t, top, la, err_shifts=0, errors=None):
+        self.t = t
+        self.top = top
+        self.la = la
+        self.err_shifts = err_shifts
+        self.errors = errors
+
+    def expected_tokens(self):
+        return [TERM_NAMES[k] for k in sorted(self.t.action[self.top.state]) if k != 1]
+
+
+class InputNeeded:
+    def __init__(self, env):
+        self.env = env
+
+    def offer(self, tok):
+        e = self.env
+        errs = e.errors
+        if tok.kind == 1:
+            errs = (_token_error(tok), errs)
+        return _decide(Env(e.t, e.top, tok, e.err_shifts, errs))
+
+
+class Shifting:
+    def __init__(self, before, after):
+        self.before = before
+        self.after = after
+
+    def resume(self):
+        return _decide(self.after)
+
+
+class AboutToReduce:
+    def __init__(self, env, prod):
+        self.env = env
+        self.production = prod
+
+    def resume(self):
+        try:
+            return _decide(_reduce(self.env, self.production))
+        except _ActionError as e:
+            info = SyntaxErrorInfo(e.loc, e.message, (), "")
+            return HandlingError(self.env, info, info, self.env.t.prod(self.production)[1], False)
+
+
+class HandlingError:
+    def __init__(self, env, error, info, pop, consume):
+        self.env = env
+        self.error = error
+        self.info = info
+        self.pop = pop
+        self.consume = consume
+
+    def resume(self):
+        return _recover(self)
+
+
+class Accepted:
+    def __init__(self, value, errors):
+        self.value = value
+        self.errors = errors
+
+
+class Rejected:
+    def __init__(self, error, errors):
+        self.error = error
+        self.errors = errors
+
+
+def start(t, state):
+    return InputNeeded(Env(t, _Frame(state, None, NO_LOC, None), None))
+
+
+def _token_error(tok):
+    if isinstance(tok.value, SyntaxErrorInfo):
+        return tok.value
+    return SyntaxErrorInfo(tok.loc, "invalid token", (), py_repr(tok.text))
+
+
+def _decide(env):
+    la = env.la
+    if la is None:
+        return InputNeeded(env)
+    t = env.t
+    code = t.action[env.top.state].get(la.kind)
+    if code is None:
+        if la.kind == 1:
+            return HandlingError(env, None, _token_error(la), 0, True)
+        info = _syntax_error(env)
+        if env.err_shifts == 0:
+            return HandlingError(env, info, info, 0, False)
+        last = env.errors[0] if env.errors is not None else info
+        return HandlingError(env, None, last, 0, False)
+    if code >= 0:
+        if la.kind == 1:
+            value = _token_error(la)
+            n = _ERR_SHIFTS
+        else:
+            value = la.value
+            n = max(env.err_shifts - 1, 0)
+        return Shifting(env, Env(t, _Frame(code, value, la.loc, env.top), None, n, env.errors))
+    if code == -1:
+        return Accepted(env.top.value, _errs_list(env.errors))
+    return AboutToReduce(env, -code - 2)
+
+
+def _reduce(env, prod):
+    return Env(env.t, _reduce_frame(env.t, env.top, prod), env.la, env.err_shifts, env.errors)
+
+
+def _reduce_frame(t, f, prod):
+    lhs, n = t.prod(prod)
+    vals = [None] * n
+    locs = [NO_LOC] * n
+    for i in range(n - 1, -1, -1):
+        vals[i] = f.value
+        locs[i] = f.loc
+        f = f.below
+    loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
+    try:
+        value = t.act(prod, vals, locs, loc)
+    except ActionError as e:
+        raise _ActionError(e.message, loc) from None
+    return _Frame(t.goto[f.state][lhs], value, loc, f)
+
+
+def _recover(h):
+    """yacc-style recovery (docs/IR.md)"""
+    e = h.env
+    t = e.t
+    errors = e.errors
+    if h.error is not None:
+        errors = (h.error, errors)
+    span = [None, None]
+
+    def cover(loc):
+        if span[0] is None or loc.start.offset < span[0].offset:
+            span[0] = loc.start
+        if span[1] is None or loc.end.offset > span[1].offset:
+            span[1] = loc.end
+
+    def reject():
+        errs = _errs_list(errors)
+        return Rejected(errs[0] if errs else h.info, errs)
+
+    top = e.top
+    for _ in range(h.pop):
+        cover(top.loc)
+        top = top.below
+    la = e.la
+    if la is not None:
+        cover(la.loc)
+        if h.consume:
+            la = None
+        elif e.err_shifts == _ERR_SHIFTS:
+            if la.kind == 0:
+                return reject()
+            la = None
+    popped = False
+    while True:
+        row = t.action[top.state]
+        code = row.get(1)
+        if code is not None and code >= 0:
+            break
+        red = _only_reduction(row) if not popped else None
+        if red is not None:
+            try:
+                top = _reduce_frame(t, top, red)
+                continue
+            except _ActionError as ex:
+                errors = (SyntaxErrorInfo(ex.loc, ex.message, (), ""), errors)
+                for _ in range(t.prod(red)[1]):
+                    cover(top.loc)
+                    top = top.below
+                popped = True
+                continue
+        if top.below is None:
+            return reject()
+        cover(top.loc)
+        top = top.below
+        popped = True
+    lo, hi = span
+    if lo is None or hi is None:
+        lo = hi = top.loc.end
+    return Shifting(e, Env(t, _Frame(code, h.info, Loc(lo, hi), top), la, _ERR_SHIFTS, errors))
+
+
+def _only_reduction(row):
+    prod = None
+    for code in row.values():
+        if code > -2 or (prod is not None and -code - 2 != prod):
+            return None
+        prod = -code - 2
+    return prod
+
+
+def _feed(t, top, kind):
+    """Feed a terminal on states only: the frame after shifting it, the same frame on accept, None on an error."""
+    while True:
+        code = t.action[top.state].get(kind)
+        if code is None:
+            return None
+        if code == -1:
+            return top
+        if code >= 0:
+            return _Frame(code, None, top.loc, top)
+        lhs, n = t.prod(-code - 2)
+        f = top
+        for _ in range(n):
+            f = f.below
+        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+
+
+def _syntax_error(env):
+    la = env.la
+    t = env.t
+    s = env.top.state
+    found = TERM_NAMES[la.kind]
+    expected = env.expected_tokens()
+    fits = []
+    for k in sorted(t.action[s]):
+        if k > 1:
+            f = _feed(t, env.top, k)
+            if f is not None and _feed(t, f, la.kind) is not None:
+                fits.append(k)
+    if t.err_message[s]:
+        return SyntaxErrorInfo(la.loc, t.err_message[s], expected, found)
+    msg = ""
+    if not t.err_single[s] and len(fits) == 1:
+        where = "at end of input" if la.kind == 0 else "before " + found
+        msg = f"expected {TERM_NAMES[fits[0]]} {where}"
+    if not msg:
+        if t.err_desc[s]:
+            msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+        else:
+            msg = f"unexpected {found}{t.err_ctx[s]}"
+    pending = []
+    fr = env.top
+    while fr is not None and fr.below is not None:
+        b = t.err_bracket[fr.state]
+        if b < 0:
+            pending.append(-b)
+        elif b > 0:
+            if not pending:
+                if b in fits:
+                    p = fr.loc.start
+                    msg += f"; {t.state_symbols[fr.state]} at {p.line}:{p.col} has no matching {TERM_NAMES[b]}"
+                break
+            if pending.pop() != b:
+                break
+        fr = fr.below
+    return SyntaxErrorInfo(la.loc, msg, expected, found)
+
+
+def run(t, state, tokens):
+    """Parse without recovery: raise ParseError at the first error."""
+    cp = start(t, state)
+    it = iter(tokens)
+    while True:
+        if isinstance(cp, InputNeeded):
+            tok = next(it)
+            if tok.kind == 1:
+                raise ParseError(_token_error(tok))
+            cp = cp.offer(tok)
+        elif isinstance(cp, (Shifting, AboutToReduce)):
+            cp = cp.resume()
+        elif isinstance(cp, HandlingError):
+            raise ParseError(cp.error if cp.error is not None else cp.info)
+        elif isinstance(cp, Accepted):
+            return cp.value
+        else:
+            raise RuntimeError("unexpected checkpoint")
+
+
+class _Insert(_NamedTuple):
+    nt: int
+    value: object
+    loc: Loc
+
+
+def run_recover(t, state, tokens):
+    """Parse with recovery (and repairs): (value or None, errors, accepted)."""
+    it = iter(tokens)
+    cp = start(t, state)
+    pending = []
+    buf = []
+    while True:
+        if isinstance(cp, InputNeeded):
+            nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
+            if isinstance(nxt, _Insert):
+                e = cp.env
+                fr = _Frame(t.goto[e.top.state][nxt.nt], nxt.value, nxt.loc, e.top)
+                cp = InputNeeded(Env(e.t, fr, e.la, e.err_shifts, e.errors))
+            else:
+                cp = cp.offer(nxt)
+        elif isinstance(cp, HandlingError) and REPAIR_TERMS and cp.pop == 0 and not cp.consume and not pending:
+            rep = _try_repair(cp, pending, buf, it)
+            cp = rep if rep is not None else cp.resume()
+        elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
+            cp = cp.resume()
+        elif isinstance(cp, Accepted):
+            return cp.value, cp.errors, True
+        elif isinstance(cp, Rejected):
+            return None, cp.errors, False
+
+
+# ---------------- Repairs ----------------
+
+_REPAIR_COST = 3
+_REPAIR_CHECK = 3
+_REPAIR_BUDGET = 4000
+
+
+def _repair_step(t, top, kind):
+    while True:
+        code = t.action[top.state].get(kind)
+        if code is None:
+            return 2, top
+        if code == -1:
+            return 1, top
+        if code >= 0:
+            return 0, _Frame(code, None, top.loc, top)
+        lhs, n = t.prod(-code - 2)
+        f = top
+        for _ in range(n):
+            f = f.below
+        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+
+
+def _repair_search(t, top, toks):
+    cands = [-n - 1 for n, _ in REPAIR_NTS] + [k for k in range(2, len(REPAIR_TERMS)) if REPAIR_TERMS[k] != -1]
+    budget = [_REPAIR_BUDGET]
+
+    def check(fr, d):
+        for tok in toks[d : d + _REPAIR_CHECK]:
+            budget[0] -= 1
+            st, fr = _repair_step(t, fr, tok.kind)
+            if st == 2:
+                return False
+            if st == 1:
+                return True
+        return True
+
+    def dfs(fr, n, seq, d):
+        if n == 0:
+            return seq if check(fr, d) else None
+        for c in cands:
+            if budget[0] <= 0:
+                return None
+            budget[0] -= 1
+            if c >= 0:
+                st, nf = _repair_step(t, fr, c)
+                if st != 0:
+                    continue
+            else:
+                to = t.goto[fr.state].get(-c - 1)
+                if to is None:
+                    continue
+                nf = _Frame(to, None, fr.loc, fr)
+            r = dfs(nf, n - 1, seq + [c], d)
+            if r is not None:
+                return r
+        return None
+
+    for cost in range(1, _REPAIR_COST + 1):
+        for d in range(cost + 1):
+            if d > 0 and (d >= len(toks) or toks[d - 1].kind == 0):
+                break
+            r = dfs(top, cost - d, [], d)
+            if r is not None:
+                return d, r
+            if budget[0] <= 0:
+                return None
+    return None
+
+
+def _try_repair(h, pending, buf, it):
+    e = h.env
+    t = e.t
+    la = e.la
+    toks = [la]
+    while len(toks) < _REPAIR_COST + _REPAIR_CHECK and toks[-1].kind != 0:
+        k = len(toks) - 1
+        if k == len(buf):
+            buf.append(next(it))
+        if buf[k].kind == 1:
+            break
+        toks.append(buf[k])
+    found = _repair_search(t, e.top, toks)
+    if found is None:
+        return None
+    d, seq = found
+    at = toks[d].loc.start
+    loc = Loc(at, at)
+    inserted = []
+    try:
+        for c in seq:
+            if c >= 0:
+                code = REPAIR_TERMS[c]
+                v = UNIT if code == -2 else t.act(code, [], [], loc)
+                inserted.append(Token(c, v, loc, ""))
+            else:
+                p = next(p for n, p in REPAIR_NTS if n == -c - 1)
+                inserted.append(_Insert(-c - 1, t.act(p, [], [], loc), loc))
+    except (ActionError, _ActionError):
+        return None
+    names = [TERM_NAMES[c] if c >= 0 else NT_NAMES[-c - 1] for c in seq]
+    deleted = [TERM_NAMES[tok.kind] for tok in toks[:d]]
+    if not deleted:
+        how = "inserting " + " ".join(names)
+    elif not names:
+        how = "deleting " + " ".join(deleted)
+    else:
+        how = "replacing " + " ".join(deleted) + " with " + " ".join(names)
+    errors = e.errors
+    if h.error is not None:
+        errors = (h.error.with_message(f"{h.error.message} (repaired by {how})"), errors)
+    if d > 0:
+        del buf[: d - 1]
+    else:
+        buf.insert(0, la)
+    pending.extend(inserted)
+    return InputNeeded(Env(t, e.top, None, e.err_shifts, errors))
+
+
+# ---------------- GLR ----------------
+
+
+class _GNode:
+    __slots__ = ("state", "end", "edges")
+
+    def __init__(self, state, end):
+        self.state = state
+        self.end = end
+        self.edges = []
+
+
+class _GDeriv(_NamedTuple):
+    prod: int
+    kids: tuple
+    end: Pos
+
+
+class _GEdge:
+    __slots__ = ("to", "leaf", "derivs", "score", "done", "value", "loc")
+
+    def __init__(self, to, leaf, derivs):
+        self.to = to
+        self.leaf = leaf
+        self.derivs = derivs
+        self.score = -1
+        self.done = False
+        self.value = None
+        self.loc = NO_LOC
+
+
+class _GlrFail(Exception):
+    def __init__(self, info):
+        super().__init__(info.message)
+        self.info = info
+
+
+def _glr_actions(t, state, kind):
+    code = t.action[state].get(kind)
+    if code is None:
+        return ()
+    return (code,) + t.extra.get((state, kind), ())
+
+
+def _glr_paths(n, k, via):
+    out = []
+    kids = []
+
+    def go(node, k, used):
+        if k == 0:
+            if via is None or used:
+                out.append((node, tuple(reversed(kids))))
+            return
+        for e in node.edges:
+            kids.append(e)
+            go(e.to, k - 1, used or e is via)
+            kids.pop()
+
+    go(n, k, False)
+    return out
+
+
+def _glr_parse(t, state, tokens):
+    frontier = [_GNode(state, NO_LOC.end)]
+    end = NO_LOC.end
+    for tok in tokens:
+        kind = tok.kind
+        if kind == 1:
+            raise _GlrFail(_token_error(tok))
+        queue = []
+        for n in frontier:
+            for code in _glr_actions(t, n.state, kind):
+                if code <= -2:
+                    queue.append((n, -code - 2, None))
+        qi = 0
+        while qi < len(queue):
+            n, p, via = queue[qi]
+            qi += 1
+            lhs, size = t.prod(p)
+            for pred, kids in _glr_paths(n, size, via):
+                s2 = t.goto[pred.state][lhs]
+                d = _GDeriv(p, kids, pred.end)
+                m = next((x for x in frontier if x.state == s2), None)
+                if m is None:
+                    m = _GNode(s2, end)
+                    m.edges.append(_GEdge(pred, None, [d]))
+                    frontier.append(m)
+                    for code in _glr_actions(t, s2, kind):
+                        if code <= -2:
+                            queue.append((m, -code - 2, None))
+                    continue
+                old = next((e for e in m.edges if e.to is pred), None)
+                if old is not None:
+                    if d not in old.derivs:
+                        old.derivs.append(d)
+                    continue
+                e = _GEdge(pred, None, [d])
+                m.edges.append(e)
+                for x in frontier:
+                    for code in _glr_actions(t, x.state, kind):
+                        if code <= -2 and t.prod(-code - 2)[1] > 0:
+                            queue.append((x, -code - 2, e))
+        if kind == 0:
+            for n in frontier:
+                if -1 in _glr_actions(t, n.state, 0):
+                    return _glr_eval(t, n.edges[0])
+        nxt = []
+        for n in frontier:
+            for code in _glr_actions(t, n.state, kind):
+                if code >= 0:
+                    m = next((x for x in nxt if x.state == code), None)
+                    if m is None:
+                        m = _GNode(code, tok.loc.end)
+                        nxt.append(m)
+                    m.edges.append(_GEdge(n, tok, []))
+        if not nxt:
+            raise _GlrFail(_glr_syntax_error(t, frontier, tok))
+        frontier = nxt
+        end = tok.loc.end
+    raise RuntimeError("the input ended without an end of input token")
+
+
+def _glr_syntax_error(t, frontier, tok):
+    kind = tok.kind
+    dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
+    s = dead[0].state
+    found = TERM_NAMES[kind]
+    kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
+    if t.err_message[s]:
+        msg = t.err_message[s]
+    elif t.err_desc[s]:
+        msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+    else:
+        msg = f"unexpected {found}{t.err_ctx[s]}"
+    return SyntaxErrorInfo(tok.loc, msg, [TERM_NAMES[k] for k in kinds], found)
+
+
+def _glr_span(e):
+    def edge(e, last):
+        while True:
+            if e.leaf is not None:
+                return e.leaf.loc.end if last else e.leaf.loc.start
+            d = e.derivs[0]
+            if not d.kids:
+                return d.end
+            e = d.kids[-1] if last else d.kids[0]
+
+    return Loc(edge(e, False), edge(e, True))
+
+
+def _glr_scores(t, root):
+    stack = [(root, False)]
+    while stack:
+        e, ready = stack.pop()
+        if e.score >= 0:
+            continue
+        if e.leaf is not None:
+            e.score = 0
+            continue
+        if not ready:
+            stack.append((e, True))
+            for d in e.derivs:
+                for k in d.kids:
+                    if k.score < 0:
+                        stack.append((k, False))
+            continue
+        e.score = max(_glr_deriv_score(d) for d in e.derivs)
+
+
+def _glr_deriv_score(d):
+    return (1 if PREFER[d.prod] else 0) + sum(k.score for k in d.kids)
+
+
+def _glr_choose(t, e):
+    ds = e.derivs
+    if len(ds) == 1:
+        return ds[0]
+    cands = [d for d in ds if _glr_deriv_score(d) == e.score]
+    if len(cands) == 1:
+        return cands[0]
+    name = NT_NAMES[t.prod(ds[0].prod)[0]]
+    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), f"ambiguous input: {len(cands)} ways to read this as {name}", (), ""))
+
+
+def _glr_eval(t, root):
+    _glr_scores(t, root)
+    stack = [root]
+    while stack:
+        e = stack[-1]
+        if e.done:
+            stack.pop()
+            continue
+        if e.leaf is not None:
+            e.value = e.leaf.value
+            e.loc = e.leaf.loc
+            e.done = True
+            stack.pop()
+            continue
+        d = _glr_choose(t, e)
+        pend = [k for k in d.kids if not k.done]
+        if pend:
+            stack.extend(reversed(pend))
+            continue
+        vals = [k.value for k in d.kids]
+        locs = [k.loc for k in d.kids]
+        loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+        try:
+            e.value = t.act(d.prod, vals, locs, loc)
+        except (ActionError, _ActionError) as ex:
+            raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message, (), "")) from None
+        e.loc = loc
+        e.done = True
+        stack.pop()
+    return root.value
+
+
+# ---------------- API ----------------
+
+
+def _start_of(name):
+    for k, s in enumerate(IR["starts"]):
+        if s["name"] == name:
+            return k, s
+    raise KeyError(f"`{name}` is not a start rule")
+
+
+def parse_unchecked(start_rule, text, config=0, x=None):
+    """Parse, raising ParseError at the first error, without the start rule's check."""
+    k, _ = _start_of(start_rule)
+    t = tables(config, x)
+    toks = tokenize(text, config, x)
+    if IR["glr"]:
+        try:
+            return _glr_parse(t, t.start_states[k], toks)
+        except _GlrFail as f:
+            raise ParseError(f.info) from None
+    return run(t, t.start_states[k], toks)
+
+
+def check(start_rule, value, x=None, levels=None):
+    """The reports of the start rule's `#[check]` function on a value (empty without one)."""
+    _, s = _start_of(start_rule)
+    if s["check"] is None:
+        return []
+    return run_check(s["check"], value, x, levels)
+
+
+def parse(start_rule, text, config=0, x=None, levels=None):
+    """Parse; the first error, or error-level report of the check, raises ParseError."""
+    v = parse_unchecked(start_rule, text, config, x)
+    for r in check(start_rule, v, x, levels):
+        if r.level == "error":
+            raise ParseError(SyntaxErrorInfo(r.loc, r.message))
+    return v
+
+
+def try_parse(start_rule, text, config=0, x=None, levels=None):
+    """Parse with recovery: (value or None, errors, accepted, reports)."""
+    k, _ = _start_of(start_rule)
+    t = tables(config, x)
+    toks = tokenize(text, config, x)
+    if IR["glr"]:
+        try:
+            value, errors, accepted = _glr_parse(t, t.start_states[k], toks), [], True
+        except _GlrFail as f:
+            value, errors, accepted = None, [f.info], False
+    else:
+        value, errors, accepted = run_recover(t, t.start_states[k], toks)
+    reports = check(start_rule, value, x, levels) if accepted else []
+    return value, errors, accepted, reports

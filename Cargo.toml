@@ -2,10 +2,12 @@
 name = "polyacc"
 version = "0.1.0"
 edition = "2021"
+# src/main.rs is the library module `polyacc::cli`; the binary is src/bin/polyacc.rs
+autobins = false
 description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust and C"
 
 [dependencies]
 
 [[bin]]
 name = "polyacc"
-path = "src/main.rs"
+path = "src/bin/polyacc.rs"
