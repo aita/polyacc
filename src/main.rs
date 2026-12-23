@@ -16,11 +16,14 @@ usage:
                  [--start <rule>]          Start rule (default: the first)
                  [-F <feature>[=<value>]]  Set a feature (repeatable); others take their first value
                  [--strict]                Stop at the first error instead of recovering
-                 [--tokens]                Print the tokens instead of parsing
+                 [--tokens]                Print the tokens instead of parsing (with --json, as a
+                                           JSON array of {kind, text, value, loc})
                  [--trace]                 Print each step: tokens read, shifts, reductions with
                                            the values they compute, errors and recovery
                  [--trace-items]           Also print the LR(0) items of each state entered
                  [--compact]               Print the value on one line
+                 [--json] [--no-locs]      Print the value (the AST) as JSON instead
+                                           (--no-locs: without constructors' locations)
                  [--messages <file>]       Use the syntax error messages of a .messages file
   polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
@@ -60,6 +63,8 @@ fn main() -> ExitCode {
         trace_items: flag("--trace-items"),
         lexer: flag("--lexer"),
         compact: flag("--compact"),
+        json: flag("--json"),
+        no_locs: flag("--no-locs"),
     };
     let cython = flag("--cython");
     let opt = |name: &str, args: &mut Vec<String>| -> Option<String> {
@@ -423,6 +428,8 @@ struct RunFlags {
     trace_items: bool,
     lexer: bool,
     compact: bool,
+    json: bool,
+    no_locs: bool,
 }
 
 /// `polyacc run`
@@ -436,6 +443,11 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
     };
     let start = start.map(|s| s.to_string()).unwrap_or_else(|| it.starts()[0].to_string());
     let show = |v: &polyacc::interp::Val| {
+        if f.json {
+            // The tree as JSON; errors are reported on stderr as without --json
+            let j = it.to_json(v, !f.no_locs);
+            return if f.compact { j.compact() } else { j.pretty() };
+        }
         let s = it.to_sexp(v);
         if f.compact {
             s
@@ -448,11 +460,24 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         eprintln!("error: {}", e);
         ExitCode::from(2)
     };
+    if f.json && (f.trace || f.trace_items) {
+        return fail("--json cannot be used with --trace".into());
+    }
     if f.tokens {
         let toks = match it.tokenize(config, text) {
             Ok(t) => t,
             Err(e) => return fail(e),
         };
+        if f.json {
+            // An array of tokens; pretty-printed, one token per line
+            let items: Vec<String> = toks.iter().map(|t| it.token_json(t, !f.no_locs).compact()).collect();
+            if f.compact {
+                println!("[{}]", items.join(","));
+            } else {
+                println!("[\n  {}\n]", items.join(",\n  "));
+            }
+            return ExitCode::SUCCESS;
+        }
         for t in toks {
             println!("{}\t{}\t{:?}", t.loc, it.token_name(t.kind), t.text);
         }

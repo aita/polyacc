@@ -6,7 +6,10 @@
 //! (`TExpr`) over dynamic values (`Val`). `to_sexp` prints values in the canonical form of
 //! the generated parsers' `to_sexp`, so the outputs can be compared with theirs.
 
+pub mod json;
 mod rt;
+
+pub use json::Json;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -355,6 +358,63 @@ impl Model {
         Some(v.map(rt::value))
     }
 
+    /// `v` as JSON (`polyacc run --json`):
+    /// - `()` and `None` are `null`, `Some(x)` is `x` (`{"some": x}` if `x` is itself `null`);
+    /// - lists and tuples are arrays; records are objects of their fields;
+    /// - a constructor of an enum (a type with no arguments anywhere) is its name as a string;
+    ///   other constructors are `{"ctor": "Add", "args": [...], "loc": ...}`, or with named
+    ///   fields `{"ctor": "Binop", "fields": {...}, "loc": ...}`;
+    /// - a location is `{"start": {"line", "col", "offset"}, "end": {...}}`; without `locs`,
+    ///   constructors have no `loc` (`loc` values and fields are kept).
+    fn json(&self, v: &Val, locs: bool) -> Json {
+        match v {
+            Val::Unit | Val::Option(None) => Json::Null,
+            Val::Bool(b) => Json::Bool(*b),
+            Val::Int(n) => Json::Int(*n),
+            Val::Float(f) => Json::Float(*f),
+            Val::Str(s) => Json::Str(s.to_string()),
+            Val::Loc(l) => json_loc(l),
+            Val::List(vs) | Val::Tuple(vs) => Json::Array(vs.iter().map(|x| self.json(x, locs)).collect()),
+            Val::Option(Some(x)) => match self.json(x, locs) {
+                Json::Null => Json::obj(vec![("some", Json::Null)]),
+                j => j,
+            },
+            Val::Ctor { ty, ctor, args, loc } => {
+                let ct = self.c.types.ctor(*ty, *ctor);
+                if self.c.types.get(*ty).is_enum() {
+                    return Json::Str(ct.name.clone());
+                }
+                let mut o = vec![("ctor", Json::Str(ct.name.clone()))];
+                match &ct.payload {
+                    Payload::Record(fs) => {
+                        let fields = fs.iter().zip(args.iter()).map(|(f, a)| (f.name.clone(), self.json(a, locs))).collect();
+                        o.push(("fields", Json::Object(fields)));
+                    }
+                    _ if args.is_empty() => {}
+                    _ => o.push(("args", Json::Array(args.iter().map(|a| self.json(a, locs)).collect()))),
+                }
+                if locs {
+                    o.push(("loc", json_loc(loc)));
+                }
+                Json::obj(o)
+            }
+            Val::Record { ty, fields } => {
+                let TypeKind::Record(fs) = &self.c.types.get(*ty).kind else { unreachable!() };
+                Json::Object(fs.iter().zip(fields.iter()).map(|(f, x)| (f.name.clone(), self.json(x, locs))).collect())
+            }
+            Val::Builder(_) => {
+                let mut items = Vec::new();
+                let mut b = v.clone();
+                while let Val::Builder(Some(node)) = b {
+                    items.push(self.json(&node.0, locs));
+                    b = node.1.clone();
+                }
+                items.reverse();
+                Json::Array(items)
+            }
+        }
+    }
+
     fn sexp(&self, v: &Val, out: &mut String) {
         let seq = |vs: &[Val], out: &mut String| {
             for (i, x) in vs.iter().enumerate() {
@@ -436,6 +496,11 @@ impl Model {
             }
         }
     }
+}
+
+fn json_loc(l: &Loc) -> Json {
+    let pos = |p: &Pos| Json::obj(vec![("line", Json::Int(p.line as i64)), ("col", Json::Int(p.col as i64)), ("offset", Json::Int(p.offset as i64))]);
+    Json::obj(vec![("start", pos(&l.start)), ("end", pos(&l.end))])
 }
 
 /// Match `v` against `p`, pushing the bindings onto `env`.
@@ -638,11 +703,30 @@ impl Interp {
         out
     }
 
+    /// A value as JSON (see `Model::json`); at the top level, too, `Some(x)` is `x`.
+    pub fn to_json(&self, v: &Val, locs: bool) -> Json {
+        self.m.json(v, locs)
+    }
+
     pub fn error_sexp(&self, e: &SyntaxError) -> String {
         self.to_sexp(&self.m.error_val(e))
     }
 
     /// The display name of a terminal
+    /// A token as JSON: `{"kind": "NUM", "text": "12", "value": 12, "loc": ...}`, without
+    /// `value` for tokens that carry none (an ERROR token's value is its error).
+    pub fn token_json(&self, t: &Token, locs: bool) -> Json {
+        let mut o = vec![("kind", Json::Str(self.token_name(t.kind).to_string())), ("text", Json::Str(t.text.clone()))];
+        let v = self.m.val(&t.value);
+        if !matches!(v, Val::Unit) {
+            o.push(("value", self.m.json(&v, locs)));
+        }
+        if locs {
+            o.push(("loc", json_loc(&t.loc)));
+        }
+        Json::obj(o)
+    }
+
     pub fn token_name(&self, kind: usize) -> &str {
         if kind == 0 {
             "end of input"
