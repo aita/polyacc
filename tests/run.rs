@@ -146,3 +146,34 @@ fn trace_builtin() {
     assert_eq!(err, "");
     assert!(out.contains("trace   1:5-1:6: (N 2)\nreduce  e -> NUM  => (N 2)\n"), "{}", out);
 }
+
+#[test]
+fn json_output() {
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1 + 2", "--json", "--compact", "--no-locs"], None);
+    assert_eq!(code, 0);
+    assert_eq!(err, "");
+    assert_eq!(
+        out,
+        "{\"defs\":[],\"main\":{\"ctor\":\"Binop\",\"fields\":{\"op\":\"Add\",\"lhs\":{\"ctor\":\"Num\",\"args\":[1]},\"rhs\":{\"ctor\":\"Num\",\"args\":[2]}}}}\n"
+    );
+    let (code, out, _) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1", "--json", "--compact"], None);
+    assert_eq!(code, 0);
+    assert_eq!(out, "{\"ctor\":\"N\",\"args\":[1],\"loc\":{\"start\":{\"line\":1,\"col\":1,\"offset\":0},\"end\":{\"line\":1,\"col\":2,\"offset\":1}}}\n");
+    // Errors go to stderr as without --json
+    let (code, out, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1 +", "--json", "--strict"], None);
+    assert_eq!(code, 1);
+    assert_eq!(out, "");
+    assert!(err.contains("error: expected an expression after `+`, found end of input"), "{}", err);
+    let (code, _, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1", "--json", "--trace"], None);
+    assert_eq!(code, 2);
+    assert!(err.contains("--json cannot be used with --trace"), "{}", err);
+    // Tokens
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "-e", "1+$", "--tokens", "--json", "--compact", "--no-locs"], None);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "[{\"kind\":\"NUM\",\"text\":\"1\",\"value\":1},{\"kind\":\"\\\"+\\\"\",\"text\":\"+\"},\
+         {\"kind\":\"error\",\"text\":\"$\",\"value\":{\"loc\":{\"start\":{\"line\":1,\"col\":3,\"offset\":2},\"end\":{\"line\":1,\"col\":4,\"offset\":3}},\
+         \"message\":\"unexpected character '$'\",\"expected\":[],\"found\":\"'$'\"}},{\"kind\":\"end of input\",\"text\":\"\"}]\n"
+    );
+}
