@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Parser runtime benchmark: the C11 parser on a generated input, in every target language.
+"""Parser runtime benchmark: the C parser (examples/c.polyacc with std = c11) on a generated input,
+in every target language.
 
-Usage: python3 bench/bench.py [--size N] [--only python,go,rust,c]
+Usage: python3 bench/bench.py [--size N] [--only python,go,rust,c,java]
 
-Builds polyacc (release), generates the C11 parser for each language into a temporary
+Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
+Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
+first, cold parse (class loading, table decoding, interpreted code) is printed after them.
 """
 
 import argparse
@@ -41,14 +44,15 @@ def make_input(n: int) -> str:
 PY = """
 import sys, time
 sys.setrecursionlimit(100000)
-import c11
+import c as m
+F = m.Features(std=m.Std.C11)
 src = open(sys.argv[1]).read()
 def best(f):
     ts = []
     for _ in range(3):
         t = time.perf_counter(); f(); ts.append(time.perf_counter() - t)
     return min(ts)
-print(f"{best(lambda: list(c11.tokenize(src))):.4f} {best(lambda: c11.parse_translation_unit(src)):.4f}")
+print(f"{best(lambda: list(m.tokenize(src, features=F))):.4f} {best(lambda: m.parse_translation_unit(src, features=F)):.4f}")
 """
 
 GO = """package main
@@ -58,7 +62,7 @@ import (
 	"os"
 	"time"
 
-	"bench/c11"
+	c "bench/c"
 )
 
 func best(f func()) float64 {
@@ -76,9 +80,9 @@ func best(f func()) float64 {
 func main() {
 	data, _ := os.ReadFile(os.Args[1])
 	src := string(data)
-	lex := best(func() { c11.Tokenize(src) })
+	lex := best(func() { c.Tokenize(src, c.Features{Std: c.StdC11}) })
 	parse := best(func() {
-		if _, err := c11.ParseTranslationUnit(src); err != nil {
+		if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}); err != nil {
 			panic(err)
 		}
 	})
@@ -86,7 +90,7 @@ func main() {
 }
 """
 
-RS = """mod c11;
+RS = """mod c;
 use std::time::Instant;
 
 fn best(f: &mut dyn FnMut()) -> f64 {
@@ -101,14 +105,14 @@ fn best(f: &mut dyn FnMut()) -> f64 {
 
 fn main() {
     let src = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
-    let lex = best(&mut || { std::hint::black_box(c11::tokenize(&src)); });
-    let parse = best(&mut || { c11::parse_translation_unit(&src).unwrap(); });
+    let lex = best(&mut || { std::hint::black_box(c::tokenize(&src, c::Features { std: c::Std::C11, gnu: false })); });
+    let parse = best(&mut || { c::parse_translation_unit(&src, c::Features { std: c::Std::C11, gnu: false }).unwrap(); });
     println!("{:.4} {:.4}", lex, parse);
 }
 """
 
 C = """#define _POSIX_C_SOURCE 199309L
-#include "c11.h"
+#include "c.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -118,6 +122,8 @@ static double now(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
+
+static const CFeatures F = {.std = C_STD_C11};
 
 int main(int argc, char **argv) {
     (void)argc;
@@ -130,25 +136,59 @@ int main(int argc, char **argv) {
     src[n] = 0;
     double lex = 1e9, parse = 1e9;
     for (int i = 0; i < 3; i++) {
-        C11Arena *a = c11_arena_new();
+        CArena *a = c_arena_new();
         double t = now();
-        c11_tokenize(a, src, (size_t)n);
+        c_tokenize(a, src, (size_t)n, F);
         double d = now() - t;
         if (d < lex) lex = d;
-        c11_arena_free(a);
+        c_arena_free(a);
     }
     for (int i = 0; i < 3; i++) {
-        C11Arena *a = c11_arena_new();
-        C11TranslationUnit *out;
-        C11SyntaxError *err = NULL;
+        CArena *a = c_arena_new();
+        CTranslationUnit *out;
+        CSyntaxError *err = NULL;
         double t = now();
-        if (!c11_parse_translation_unit(a, src, (size_t)n, &out, &err)) return 2;
+        if (!c_parse_translation_unit(a, src, (size_t)n, F, &out, &err)) return 2;
         double d = now() - t;
         if (d < parse) parse = d;
-        c11_arena_free(a);
+        c_arena_free(a);
     }
     printf("%.4f %.4f\\n", lex, parse);
     return 0;
+}
+"""
+
+JAVA = """import c.C;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Bench {
+    static final C.Features F = new C.Features().withStd(C.Std.C11);
+
+    static double time(Runnable f) {
+        long t = System.nanoTime();
+        f.run();
+        return (System.nanoTime() - t) / 1e9;
+    }
+
+    static double best(Runnable f) {
+        for (int i = 0; i < 5; i++) {
+            f.run();
+        }
+        double b = 1e9;
+        for (int i = 0; i < 3; i++) {
+            b = Math.min(b, time(f));
+        }
+        return b;
+    }
+
+    public static void main(String[] args) throws Exception {
+        String src = Files.readString(Path.of(args[0]));
+        double cold = time(() -> C.parseTranslationUnit(src, F));
+        double lex = best(() -> C.tokenize(src, F));
+        double parse = best(() -> C.parseTranslationUnit(src, F));
+        System.out.printf("%.4f %.4f %.4f%n", lex, parse, cold);
+    }
 }
 """
 
@@ -163,12 +203,12 @@ def run(cmd, cwd):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", type=int, default=2000, help="number of generated functions")
-    ap.add_argument("--only", default="python,go,rust,c")
+    ap.add_argument("--only", default="python,go,rust,c,java")
     args = ap.parse_args()
     langs = args.only.split(",")
     run(["cargo", "build", "--release", "-q"], ROOT)
     exe = os.path.join(ROOT, "target", "release", "polyacc")
-    spec = os.path.join(ROOT, "examples", "c11.polyacc")
+    spec = os.path.join(ROOT, "examples", "c.polyacc")
     tmp = tempfile.mkdtemp(prefix="polyacc-bench-")
     try:
         src = make_input(args.size)
@@ -185,8 +225,8 @@ def main() -> None:
                 open(os.path.join(d, "bench.py"), "w").write(PY)
                 out = run([sys.executable, "bench.py", inp], d)
             elif lang == "go":
-                os.makedirs(os.path.join(d, "c11"))
-                run([exe, "build", spec, "--target", "go", "-o", os.path.join(d, "c11")], ROOT)
+                os.makedirs(os.path.join(d, "c"))
+                run([exe, "build", spec, "--target", "go", "-o", os.path.join(d, "c")], ROOT)
                 open(os.path.join(d, "go.mod"), "w").write("module bench\n\ngo 1.21\n")
                 open(os.path.join(d, "main.go"), "w").write(GO)
                 run(["go", "build", "-o", "bench", "."], d)
@@ -199,12 +239,18 @@ def main() -> None:
             elif lang == "c":
                 run([exe, "build", spec, "--target", "c", "-o", d], ROOT)
                 open(os.path.join(d, "main.c"), "w").write(C)
-                run(["gcc", "-std=c11", "-O2", "main.c", "c11.c", "-o", "bench"], d)
+                run(["gcc", "-std=c11", "-O2", "main.c", "c.c", "-o", "bench"], d)
                 out = run(["./bench", inp], d)
+            elif lang == "java":
+                run([exe, "build", spec, "--target", "java", "-o", d], ROOT)
+                open(os.path.join(d, "Bench.java"), "w").write(JAVA)
+                run(["javac", "-d", "classes", "Bench.java", "c/C.java"], d)
+                out = run(["java", "-cp", "classes", "Bench", inp], d)
             else:
                 sys.exit(f"unknown language {lang}")
-            lex, parse = out.split()
-            print(f"{lang:<8} {float(lex):>9.3f} {float(parse):>9.3f}")
+            lex, parse, *cold = out.split()
+            note = f"  (first parse, cold: {float(cold[0]):.3f})" if cold else ""
+            print(f"{lang:<8} {float(lex):>9.3f} {float(parse):>9.3f}{note}")
     finally:
         shutil.rmtree(tmp)
 

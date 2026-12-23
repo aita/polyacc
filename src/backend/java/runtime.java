@@ -1,0 +1,2324 @@
+    // ---------------------------------------------------------------------------
+    // polyacc runtime (Java). Generated code; do not edit.
+    // ---------------------------------------------------------------------------
+
+    /** A source position. {@code offset} is a UTF-8 byte offset; {@code line} and {@code col} are 1-based ({@code col} counts characters). */
+    public record Pos(int offset, int line, int col) {
+        @Override
+        public String toString() {
+            return line + ":" + col;
+        }
+    }
+
+    /** A half-open range [start, end). */
+    public record Loc(Pos start, Pos end) {
+        @Override
+        public String toString() {
+            return start + "-" + end;
+        }
+    }
+
+    /** The position of the first character. */
+    public static final Pos START_POS = new Pos(0, 1, 1);
+
+    /** The empty location at the start of the input. */
+    public static final Loc NO_LOC = new Loc(START_POS, START_POS);
+
+    /** The value of Pact's unit type {@code ()}. */
+    public enum Unit {
+        UNIT;
+
+        @Override
+        public String toString() {
+            return "()";
+        }
+    }
+
+    /**
+     * One lexical, syntax or semantic-action error. It is also the value of the {@code error}
+     * symbol in actions (the spec type {@code SyntaxError}). {@code found} is the display name of
+     * the offending token ("" for action errors).
+     */
+    public record SyntaxError(Loc loc, String message, List<String> expected, String found) {
+        @Override
+        public String toString() {
+            return loc.start() + ": " + message;
+        }
+    }
+
+    /** Thrown by the non-recovering parse functions at the first error. */
+    public static final class ParseError extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final transient SyntaxError info;
+
+        public ParseError(SyntaxError info) {
+            super(info.toString(), null, false, false);
+            this.info = info;
+        }
+
+        /** The error. */
+        public SyntaxError info() {
+            return info;
+        }
+
+        public Loc loc() {
+            return info.loc();
+        }
+
+        public String message() {
+            return info.message();
+        }
+
+        public List<String> expected() {
+            return info.expected();
+        }
+
+        public String found() {
+            return info.found();
+        }
+    }
+
+    /**
+     * Thrown by extern implementations to report an error at the rule being reduced (or at the
+     * token, for a token conversion).
+     */
+    public static class ActionError extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public ActionError(String message) {
+            super(message);
+        }
+    }
+
+    /** An error raised by generated code ({@code fail}, {@code parse_int}, ...), with its location. */
+    static final class TyActionFailure extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final transient Loc loc;
+
+        TyActionFailure(String message, Loc loc) {
+            super(message, null, false, false);
+            this.loc = loc;
+        }
+    }
+
+    /**
+     * The level of a report of a {@code #[check]} function. {@code DEFAULT}, in {@code Levels},
+     * keeps the level the check function reports a diagnostic at; {@code NONE} drops it.
+     */
+    public enum Level {
+        DEFAULT, NONE, WARNING, ERROR;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /** A {@code diagnostic} declaration: its code ("" if it has none) and its name in kebab-case. */
+    public record DiagnosticInfo(String code, String name) {}
+
+    /**
+     * What a {@code #[check]} function reported: the level (never NONE or DEFAULT), the diagnostic
+     * if one was given, the message and where.
+     */
+    public record Report(Level level, Optional<Diagnostic> diagnostic, String message, Loc loc) {}
+
+    /** Collects the reports of a check function; {@code levelOf} gives the host's override (DEFAULT: none). */
+    static final class TyReporter {
+        final java.util.function.Function<Diagnostic, Level> levelOf;
+        final ArrayList<Report> out = new ArrayList<>();
+
+        TyReporter(java.util.function.Function<Diagnostic, Level> levelOf) {
+            this.levelOf = levelOf;
+        }
+
+        /** The level of a report of d at level, overridden by the levels (NONE: dropped). */
+        Level level(Level level, Optional<? extends Diagnostic> d) {
+            if (d.isPresent() && levelOf != null) {
+                Level l = levelOf.apply(d.get());
+                if (l != Level.DEFAULT) {
+                    return l;
+                }
+            }
+            return level;
+        }
+
+        /** Records a report at the level that level() gave (the message is built only then). */
+        void add(Level level, Optional<? extends Diagnostic> d, String message, Loc loc) {
+            out.add(new Report(level, d.map(x -> (Diagnostic) x), message, loc));
+        }
+    }
+
+    /** Runs a check function; an error raised in it ({@code fail}) is the last report. */
+    static List<Report> tyRunCheck(java.util.function.Function<Diagnostic, Level> levelOf, java.util.function.Consumer<TyReporter> f) {
+        TyReporter r = new TyReporter(levelOf);
+        try {
+            f.accept(r);
+        } catch (TyActionFailure e) {
+            r.out.add(new Report(Level.ERROR, Optional.empty(), e.getMessage(), e.loc));
+        } catch (ActionError e) {
+            r.out.add(new Report(Level.ERROR, Optional.empty(), e.getMessage(), NO_LOC));
+        }
+        return List.copyOf(r.out);
+    }
+
+    /** The error of a non-recovering parse at the first error-level report, or null. */
+    static SyntaxError tyFirstError(List<Report> rs) {
+        for (Report r : rs) {
+            if (r.level() == Level.ERROR) {
+                return new SyntaxError(r.loc(), r.message(), List.of(), "");
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The result of a recovering parse. {@code value} is empty when recovery failed;
+     * {@code errors} lists every reported error in input order; {@code diagnostics} holds what the
+     * start rule's {@code #[check]} function reported (empty without one).
+     */
+    public record ParseResult<T>(Optional<T> value, List<SyntaxError> errors, boolean accepted, List<Report> diagnostics) {
+        /** Whether the input was accepted without any error or error-level report. */
+        public boolean ok() {
+            if (!accepted || !errors.isEmpty()) {
+                return false;
+            }
+            for (Report d : diagnostics) {
+                if (d.level() == Level.ERROR) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /**
+     * One token. {@code kind} is a terminal number ({@code TOK_*}); kind 1 (ERROR) carries a
+     * {@link SyntaxError}. {@code value} is null for tokens without a value.
+     */
+    public record Token(int kind, Object value, Loc loc, String text) {}
+
+    static <T> T tyFail(String message, Loc loc) {
+        throw new TyActionFailure(message, loc);
+    }
+
+    static <T> List<T> tyCons(T h, List<T> t) {
+        ArrayList<T> r = new ArrayList<>(t.size() + 1);
+        r.add(h);
+        r.addAll(t);
+        return Collections.unmodifiableList(r);
+    }
+
+    static <T> List<T> tyAppend(List<T> a, List<T> b) {
+        if (a.isEmpty()) {
+            return b;
+        }
+        if (b.isEmpty()) {
+            return a;
+        }
+        ArrayList<T> r = new ArrayList<>(a.size() + b.size());
+        r.addAll(a);
+        r.addAll(b);
+        return Collections.unmodifiableList(r);
+    }
+
+    static <T> List<T> tyRev(List<T> a) {
+        ArrayList<T> r = new ArrayList<>(a);
+        Collections.reverse(r);
+        return Collections.unmodifiableList(r);
+    }
+
+    // `==` on values that may be boxed: the parameters unbox them
+    static boolean tyEqInt(long a, long b) {
+        return a == b;
+    }
+
+    static boolean tyEqFloat(double a, double b) {
+        return a == b;
+    }
+
+    static boolean tyEqBool(boolean a, boolean b) {
+        return a == b;
+    }
+
+    static String tyConcat(List<String> a) {
+        return String.join("", a);
+    }
+
+    static String tyStringOfInt(long n) {
+        return Long.toString(n);
+    }
+
+    // The integer built-ins: division truncates toward zero and gives 0 for a zero divisor; shifts
+    // by a count outside 0..63 give 0
+    // The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
+    // of a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
+    // outside 0..63 are errors. (+, - and * wrap in Java as in Pact.)
+    static long tyIntDiv(long a, long b, Loc loc) {
+        if (b == 0) {
+            throw new TyActionFailure("division by zero", loc);
+        }
+        if (b == -1 && a == Long.MIN_VALUE) {
+            throw new TyActionFailure("integer overflow in division", loc);
+        }
+        return a / b;
+    }
+
+    static long tyIntRem(long a, long b, Loc loc) {
+        if (b == 0) {
+            throw new TyActionFailure("division by zero", loc);
+        }
+        return b == -1 ? 0 : a % b;
+    }
+
+    static long tyIntShl(long a, long b, Loc loc) {
+        if (b < 0 || b > 63) {
+            throw new TyActionFailure("shift count out of range: " + b, loc);
+        }
+        return a << b;
+    }
+
+    static long tyIntShr(long a, long b, Loc loc) {
+        if (b < 0 || b > 63) {
+            throw new TyActionFailure("shift count out of range: " + b, loc);
+        }
+        return a >> b;
+    }
+
+    /** The characters of s, each as a string. */
+    static List<String> tyChars(String s) {
+        ArrayList<String> out = new ArrayList<>();
+        s.codePoints().forEach(c -> out.add(new String(Character.toChars(c))));
+        return Collections.unmodifiableList(out);
+    }
+
+    static long tyCharCode(String s) {
+        return s.isEmpty() ? -1 : s.codePointAt(0);
+    }
+
+    static String tyCharOf(long n) {
+        if (n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) {
+            return "\uFFFD";
+        }
+        return new String(Character.toChars((int) n));
+    }
+
+    static boolean tyIsDigits(String s, int from) {
+        if (s.length() <= from) {
+            return false;
+        }
+        for (int i = from; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static long tyIntOfString(String s, Loc loc) {
+        if (!tyIsDigits(s, s.startsWith("-") ? 1 : 0)) {
+            throw new TyActionFailure("parse_int: invalid integer " + tyPyRepr(s), loc);
+        }
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            throw new TyActionFailure("parse_int: integer out of range " + tyPyRepr(s), loc);
+        }
+    }
+
+    static double tyFloatOfString(String s, Loc loc) {
+        int k = 0;
+        while (k < s.length() && (s.charAt(k) == '+' || s.charAt(k) == '-')) {
+            k++;
+        }
+        if (k > 1 || !tyIsFloatSyntax(s.substring(k))) {
+            throw new TyActionFailure("parse_float: invalid float " + tyPyRepr(s), loc);
+        }
+        return Double.parseDouble(s);
+    }
+
+    /** [0-9]+(\.[0-9]*)? | \.[0-9]+, then an optional exponent */
+    static boolean tyIsFloatSyntax(String s) {
+        int i = 0, n = s.length(), m = 0;
+        while (i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+            m++;
+        }
+        if (i < n && s.charAt(i) == '.') {
+            i++;
+            while (i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+                i++;
+                m++;
+            }
+        }
+        if (m == 0) {
+            return false;
+        }
+        if (i < n && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+            i++;
+            if (i < n && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+                i++;
+            }
+            int j = i;
+            while (i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+                i++;
+            }
+            if (i == j) {
+                return false;
+            }
+        }
+        return i == n;
+    }
+
+    /** Quotes a string the way Python's repr does (only ASCII control characters are escaped). */
+    static String tyPyRepr(String s) {
+        char q = s.indexOf('\'') >= 0 && s.indexOf('"') < 0 ? '"' : '\'';
+        StringBuilder b = new StringBuilder();
+        b.append(q);
+        s.codePoints().forEach(r -> {
+            if (r == '\\') {
+                b.append("\\\\");
+            } else if (r == q) {
+                b.append('\\').append((char) r);
+            } else if (r == '\n') {
+                b.append("\\n");
+            } else if (r == '\t') {
+                b.append("\\t");
+            } else if (r == '\r') {
+                b.append("\\r");
+            } else if (r < 0x20 || r == 0x7f) {
+                b.append("\\x").append(Character.forDigit(r >> 4, 16)).append(Character.forDigit(r & 15, 16));
+            } else {
+                b.appendCodePoint(r);
+            }
+        });
+        b.append(q);
+        return b.toString();
+    }
+
+    /** The location covered by right-hand side [lo, hi) (from base). If empty, the end of the preceding symbol. */
+    static Loc tyRangeLoc(Loc[] locs, int base, int lo, int hi, Loc loc) {
+        if (lo < hi) {
+            return new Loc(locs[base + lo].start(), locs[base + hi - 1].end());
+        }
+        Pos p = lo > 0 ? locs[base + lo - 1].end() : loc.start();
+        return new Loc(p, p);
+    }
+
+    // ---------------- Tables ----------------
+
+    /** Reads the tables: base64 of zlib-compressed varints and strings. */
+    static final class TyReader {
+        final byte[] b;
+        int i;
+        final String[] strs;
+
+        TyReader(String[] chunks) {
+            byte[] z = java.util.Base64.getDecoder().decode(String.join("", chunks));
+            java.util.zip.Inflater inf = new java.util.zip.Inflater();
+            inf.setInput(z);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(z.length * 4);
+            byte[] buf = new byte[1 << 16];
+            try {
+                while (!inf.finished()) {
+                    int n = inf.inflate(buf);
+                    if (n == 0 && (inf.needsInput() || inf.needsDictionary())) {
+                        break;
+                    }
+                    out.write(buf, 0, n);
+                }
+            } catch (java.util.zip.DataFormatException e) {
+                throw new IllegalStateException("polyacc: corrupt tables", e);
+            } finally {
+                inf.end();
+            }
+            b = out.toByteArray();
+            strs = new String[nat()];
+            for (int k = 0; k < strs.length; k++) {
+                int n = nat();
+                strs[k] = new String(b, i, n, java.nio.charset.StandardCharsets.UTF_8);
+                i += n;
+            }
+        }
+
+        int nat() {
+            int v = 0, shift = 0;
+            while (true) {
+                int x = b[i++] & 0xFF;
+                v |= (x & 0x7F) << shift;
+                if (x < 0x80) {
+                    return v;
+                }
+                shift += 7;
+            }
+        }
+
+        int sint() {
+            int v = nat();
+            return (v >>> 1) ^ -(v & 1);
+        }
+
+        int[] ints() {
+            int[] out = new int[nat()];
+            for (int k = 0; k < out.length; k++) {
+                out[k] = sint();
+            }
+            return out;
+        }
+
+        String str() {
+            return strs[nat()];
+        }
+
+        String[] strs() {
+            String[] out = new String[nat()];
+            for (int k = 0; k < out.length; k++) {
+                out[k] = str();
+            }
+            return out;
+        }
+    }
+
+    /** What all the parse tables share: productions and names. */
+    static final class TyShared {
+        int[] prodLhs, prodLen;
+        boolean[] prefer;
+        String[] termNames, ntNames, prodLhsNames;
+        String[][] prodRhs;
+
+        TyShared(TyReader r) {
+            prodLhs = r.ints();
+            prodLen = r.ints();
+            int[] pf = r.ints();
+            prefer = new boolean[pf.length];
+            for (int k = 0; k < pf.length; k++) {
+                prefer[k] = pf[k] != 0;
+            }
+            termNames = r.strs();
+            ntNames = r.strs();
+            prodLhsNames = r.strs();
+            prodRhs = new String[prodLhs.length][];
+            for (int k = 0; k < prodRhs.length; k++) {
+                prodRhs[k] = r.strs();
+            }
+        }
+    }
+
+    /** The tables of one configuration. */
+    static final class TyParseTables {
+        final TyShared sh;
+        final int nterms;
+        // The action and goto tables packed by row displacement: row s, column c is at base[s] + c
+        // if check[base[s] + c] == s. Actions: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2)
+        final int[] actBase, actCheck, actValue, gotoBase, gotoCheck, gotoValue;
+        final String[] stateSymbols;
+        final int[][] stateItems;
+        // Syntax error messages of each state (see tySyntaxError)
+        final String[] errDesc, errCtx;
+        final boolean[] errSingle;
+        final int[] errBracket;
+        final HashMap<Integer, String> errMessage = new HashMap<>();
+        // GLR: actions besides the one in the table, by state * nterms + terminal
+        final HashMap<Long, int[]> extra = new HashMap<>();
+        // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
+        // of its value; nonterminals a repair may insert, with the production of their value
+        final int[] repairTerms;
+        final int[][] repairNts;
+
+        TyParseTables(TyShared sh, TyReader r) {
+            this.sh = sh;
+            nterms = sh.termNames.length;
+            actBase = r.ints();
+            actCheck = r.ints();
+            actValue = r.ints();
+            gotoBase = r.ints();
+            gotoCheck = r.ints();
+            gotoValue = r.ints();
+            stateSymbols = r.strs();
+            int n = stateSymbols.length;
+            stateItems = new int[n][];
+            for (int s = 0; s < n; s++) {
+                stateItems[s] = r.ints();
+            }
+            errDesc = r.strs();
+            int[] single = r.ints();
+            errSingle = new boolean[n];
+            for (int s = 0; s < n; s++) {
+                errSingle[s] = single[s] != 0;
+            }
+            errCtx = r.strs();
+            errBracket = r.ints();
+            for (int k = r.nat(); k > 0; k--) {
+                int s = r.nat();
+                errMessage.put(s, r.str());
+            }
+            for (int k = r.nat(); k > 0; k--) {
+                int s = r.nat();
+                int t = r.nat();
+                extra.put((long) s * nterms + t, r.ints());
+            }
+            repairTerms = r.ints();
+            repairNts = new int[r.nat()][];
+            for (int k = 0; k < repairNts.length; k++) {
+                repairNts[k] = new int[] {r.nat(), r.nat()};
+            }
+        }
+
+        static final int NONE = Integer.MIN_VALUE;
+
+        /** The action of (state, term), or NONE. */
+        int act(int state, int term) {
+            int i = actBase[state] + term;
+            return actCheck[i] == state ? actValue[i] : NONE;
+        }
+
+        /** The goto of (state, nonterminal), or -1. */
+        int gotoOrNone(int state, int nt) {
+            int i = gotoBase[state] + nt;
+            return gotoCheck[i] == state ? gotoValue[i] : -1;
+        }
+
+        int gotoOf(int state, int nt) {
+            int i = gotoBase[state] + nt;
+            if (gotoCheck[i] != state) {
+                throw new IllegalStateException("polyacc: missing goto");
+            }
+            return gotoValue[i];
+        }
+
+        /** The terminals with an action in the state, in increasing order. */
+        int[] row(int state) {
+            int n = 0;
+            for (int k = 0; k < nterms; k++) {
+                if (actCheck[actBase[state] + k] == state) {
+                    n++;
+                }
+            }
+            int[] out = new int[n];
+            n = 0;
+            for (int k = 0; k < nterms; k++) {
+                if (actCheck[actBase[state] + k] == state) {
+                    out[n++] = k;
+                }
+            }
+            return out;
+        }
+
+        int prodLen(int p) {
+            return sh.prodLen[p];
+        }
+
+        int prodLhs(int p) {
+            return sh.prodLhs[p];
+        }
+    }
+
+    // ---------------- Lexing ----------------
+
+    static final class TyLexTables {
+        final int[] byteClass;
+        final int numClasses;
+        final int[] trans;
+        // -1: not accepting, -2: skip, >= 0: terminal
+        final int[] accept;
+
+        TyLexTables(TyReader r) {
+            byteClass = r.ints();
+            numClasses = r.nat();
+            trans = r.ints();
+            accept = r.ints();
+        }
+    }
+
+    static Pos tyAdvance(byte[] data, Pos pos, int n) {
+        int line = pos.line(), col = pos.col();
+        int end = pos.offset() + n;
+        for (int i = pos.offset(); i < end; i++) {
+            byte b = data[i];
+            if (b == '\n') {
+                line++;
+                col = 1;
+            } else if ((b & 0xC0) != 0x80) {
+                col++;
+            }
+        }
+        return new Pos(end, line, col);
+    }
+
+    static List<Token> tyLex(TyLexTables t, String text, Externs x) {
+        byte[] data = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ArrayList<Token> out = new ArrayList<>();
+        int n = data.length;
+        Pos pos = START_POS;
+        int[] accept = t.accept, trans = t.trans, byteClass = t.byteClass;
+        int nc = t.numClasses;
+        while (pos.offset() < n) {
+            int start = pos.offset();
+            int state = 0, i = start;
+            int lastLen = -1, lastAcc = -1;
+            while (true) {
+                int a = accept[state];
+                if (a != -1 && i > start) {
+                    lastLen = i - start;
+                    lastAcc = a;
+                }
+                if (i >= n) {
+                    break;
+                }
+                int nxt = trans[state * nc + byteClass[data[i] & 0xFF]];
+                if (nxt < 0) {
+                    break;
+                }
+                state = nxt;
+                i++;
+            }
+            if (lastLen < 0) {
+                // Lexical error: skip one character and hand an error token to the parser
+                int b0 = data[start] & 0xFF;
+                int w = b0 < 0x80 ? 1 : b0 >= 0xF0 ? 4 : b0 >= 0xE0 ? 3 : b0 >= 0xC0 ? 2 : 1;
+                w = Math.min(w, n - start);
+                Pos end = tyAdvance(data, pos, w);
+                Loc loc = new Loc(pos, end);
+                String chs = new String(data, start, w, java.nio.charset.StandardCharsets.UTF_8);
+                String ch = tyPyRepr(chs);
+                SyntaxError info = new SyntaxError(loc, "unexpected character " + ch, List.of(), ch);
+                out.add(new Token(1, info, loc, chs));
+                pos = end;
+                continue;
+            }
+            Pos end = tyAdvance(data, pos, lastLen);
+            if (lastAcc >= 0) {
+                String lexeme = new String(data, start, lastLen, java.nio.charset.StandardCharsets.UTF_8);
+                Loc loc = new Loc(pos, end);
+                Object value;
+                try {
+                    value = tyConvertToken(lastAcc, lexeme, loc, x);
+                } catch (TyActionFailure e) {
+                    out.add(new Token(1, new SyntaxError(e.loc, e.getMessage(), List.of(), tyPyRepr(lexeme)), loc, lexeme));
+                    pos = end;
+                    continue;
+                } catch (ActionError e) {
+                    out.add(new Token(1, new SyntaxError(loc, e.getMessage(), List.of(), tyPyRepr(lexeme)), loc, lexeme));
+                    pos = end;
+                    continue;
+                }
+                out.add(new Token(lastAcc, value, loc, lexeme));
+            }
+            pos = end;
+        }
+        out.add(new Token(0, null, new Loc(pos, pos), ""));
+        return Collections.unmodifiableList(out);
+    }
+
+    // ---------------- Parsing (checkpoint style) ----------------
+
+    static final class TyFrame {
+        final int state;
+        final Object value;
+        final Loc loc;
+        final TyFrame below;
+
+        TyFrame(int state, Object value, Loc loc, TyFrame below) {
+            this.state = state;
+            this.value = value;
+            this.loc = loc;
+            this.below = below;
+        }
+    }
+
+    /** Number of tokens that must be shifted after an error before a new error is reported (as in yacc). */
+    static final int TY_ERR_SHIFTS = 3;
+
+    static final class TyErrList {
+        final SyntaxError info;
+        final TyErrList rest;
+
+        TyErrList(SyntaxError info, TyErrList rest) {
+            this.info = info;
+            this.rest = rest;
+        }
+
+        static List<SyntaxError> list(TyErrList e) {
+            ArrayList<SyntaxError> out = new ArrayList<>();
+            for (; e != null; e = e.rest) {
+                out.add(e.info);
+            }
+            Collections.reverse(out);
+            return Collections.unmodifiableList(out);
+        }
+    }
+
+    /** One stack entry: the LR state, the grammar symbol it was entered on, its value and location. */
+    public record Element(int state, String symbol, Object value, Loc loc) {}
+
+    /** An LR(0) item: production number and dot position. */
+    public record Item(int production, int dot, String lhs, List<String> rhs) {
+        @Override
+        public String toString() {
+            ArrayList<String> parts = new ArrayList<>(rhs.subList(0, dot));
+            parts.add(".");
+            parts.addAll(rhs.subList(dot, rhs.size()));
+            return lhs + " -> " + String.join(" ", parts);
+        }
+    }
+
+    /** The parser state. It is immutable, so a saved Env can be resumed at any time. */
+    public static final class Env {
+        final TyParseTables tables;
+        final TyFrame top;
+        final Token lookahead;
+        final Externs externs;
+        final int errShifts;
+        final TyErrList errors;
+
+        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, TyErrList errors) {
+            this.tables = tables;
+            this.top = top;
+            this.lookahead = lookahead;
+            this.externs = externs;
+            this.errShifts = errShifts;
+            this.errors = errors;
+        }
+
+        Env withTop(TyFrame top) {
+            return new Env(tables, top, lookahead, externs, errShifts, errors);
+        }
+
+        Env withLookahead(Token la) {
+            return new Env(tables, top, la, externs, errShifts, errors);
+        }
+
+        Env withErrors(TyErrList errors) {
+            return new Env(tables, top, lookahead, externs, errShifts, errors);
+        }
+
+        /** The current LR state. */
+        public int state() {
+            return top.state;
+        }
+
+        /** The token being decided on, if any. */
+        public Optional<Token> lookahead() {
+            return Optional.ofNullable(lookahead);
+        }
+
+        /** The errors reported so far, in input order. */
+        public List<SyntaxError> errors() {
+            return TyErrList.list(errors);
+        }
+
+        /** The names of the terminals acceptable in this state (excluding error). */
+        public List<String> expectedTokens() {
+            ArrayList<String> out = new ArrayList<>();
+            for (int k : tables.row(top.state)) {
+                if (k != 1) {
+                    out.add(tables.sh.termNames[k]);
+                }
+            }
+            return Collections.unmodifiableList(out);
+        }
+
+        /** Whether feeding terminal kind leads to a shift (or accept). */
+        public boolean acceptable(int kind) {
+            return tyFeed(tables, top, kind) != null;
+        }
+
+        /** The top of the stack, or empty if the stack holds only the start state. */
+        public Optional<Element> top() {
+            if (top.below == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new Element(top.state, tables.stateSymbols[top.state], top.value, top.loc));
+        }
+
+        /** This state with the top stack entry removed, or empty if the stack holds only the start state. */
+        public Optional<Env> pop() {
+            if (top.below == null) {
+                return Optional.empty();
+            }
+            return Optional.of(withTop(top.below));
+        }
+
+        /** The stack entries from bottom to top (the start state is not included). */
+        public List<Element> stack() {
+            ArrayList<Element> out = new ArrayList<>();
+            for (TyFrame f = top; f.below != null; f = f.below) {
+                out.add(new Element(f.state, tables.stateSymbols[f.state], f.value, f.loc));
+            }
+            Collections.reverse(out);
+            return Collections.unmodifiableList(out);
+        }
+
+        /** The kernel LR(0) items of a state; a negative state means the current one. */
+        public List<Item> items(int state) {
+            if (state < 0) {
+                state = top.state;
+            }
+            ArrayList<Item> out = new ArrayList<>();
+            int[] its = tables.stateItems[state];
+            for (int k = 0; k < its.length; k += 2) {
+                Item full = production(its[k]);
+                out.add(new Item(full.production(), its[k + 1], full.lhs(), full.rhs()));
+            }
+            return Collections.unmodifiableList(out);
+        }
+
+        /** A production as a completed item (the dot at the end), e.g. that of AboutToReduce. */
+        public Item production(int p) {
+            List<String> rhs = List.of(tables.sh.prodRhs[p]);
+            return new Item(p, rhs.size(), tables.sh.prodLhsNames[p], rhs);
+        }
+    }
+
+    /** One step of the parser. */
+    public sealed interface Checkpoint permits InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted, Rejected {}
+
+    /** The parser needs the next token (see offer). */
+    public record InputNeeded(Env env) implements Checkpoint {
+        /** Feeds the next token. */
+        public Checkpoint offer(Token tok) {
+            Env e = env.withLookahead(tok);
+            if (tok.kind() == 1) {
+                // An error token from the lexer has already been diagnosed: record it as is
+                e = e.withErrors(new TyErrList(tyTokenError(tok), e.errors));
+            }
+            return tyDecide(e);
+        }
+    }
+
+    /** A token (or the error symbol) is about to be shifted. */
+    public record Shifting(Env before, Env after) implements Checkpoint {
+        /** Continues after the shift. */
+        public Checkpoint resume() {
+            return tyDecide(after);
+        }
+    }
+
+    /** A production is about to be reduced. */
+    public record AboutToReduce(Env env, int production) implements Checkpoint {
+        /** Performs the reduction. */
+        public Checkpoint resume() {
+            SyntaxError info;
+            try {
+                return tyDecide(tyReduce(env, production));
+            } catch (TyActionFailure e) {
+                info = new SyntaxError(e.loc, e.getMessage(), List.of(), "");
+            } catch (ActionError e) {
+                info = new SyntaxError(tyRhsLoc(env, production), e.getMessage(), List.of(), "");
+            }
+            return new HandlingError(env, Optional.of(info), info, env.tables.prodLen(production), false);
+        }
+    }
+
+    /**
+     * An error was detected; resume performs yacc-style recovery. {@code error} is the error this
+     * step reports, or empty when the report is suppressed (fewer than 3 tokens shifted since the
+     * previous error) or was already made by the lexer.
+     */
+    public static final class HandlingError implements Checkpoint {
+        final Env env;
+        final Optional<SyntaxError> error;
+        // value of the error symbol to shift
+        final SyntaxError info;
+        // number of stack entries to drop first (the right-hand side of a failed action)
+        final int pop;
+        // the lookahead is a lexer error token: consume it rather than keep it
+        final boolean consume;
+
+        HandlingError(Env env, Optional<SyntaxError> error, SyntaxError info, int pop, boolean consume) {
+            this.env = env;
+            this.error = error;
+            this.info = info;
+            this.pop = pop;
+            this.consume = consume;
+        }
+
+        public Env env() {
+            return env;
+        }
+
+        public Optional<SyntaxError> error() {
+            return error;
+        }
+
+        /** Performs one round of error recovery. */
+        public Checkpoint resume() {
+            return tyRecover(this);
+        }
+    }
+
+    /** The input was accepted. */
+    public record Accepted(Object value, List<SyntaxError> errors) implements Checkpoint {}
+
+    /** Recovery failed; {@code error} is the first reported error. */
+    public record Rejected(SyntaxError error, List<SyntaxError> errors) implements Checkpoint {}
+
+    static InputNeeded tyStart(TyParseTables t, int state, Externs x) {
+        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, null));
+    }
+
+    static SyntaxError tyTokenError(Token tok) {
+        if (tok.value() instanceof SyntaxError e) {
+            return e;
+        }
+        return new SyntaxError(tok.loc(), "invalid token", List.of(), tyPyRepr(tok.text()));
+    }
+
+    /** Runs the reductions terminal kind causes and shifts it, on states only; null if kind is an error there. */
+    static TyFrame tyFeed(TyParseTables t, TyFrame top, int kind) {
+        while (true) {
+            int code = t.act(top.state, kind);
+            if (code == TyParseTables.NONE) {
+                return null;
+            }
+            if (code == -1) {
+                return top;
+            }
+            if (code >= 0) {
+                return new TyFrame(code, null, top.loc, top);
+            }
+            int p = -code - 2;
+            TyFrame f = top;
+            for (int i = t.prodLen(p); i > 0; i--) {
+                f = f.below;
+            }
+            top = new TyFrame(t.gotoOf(f.state, t.prodLhs(p)), null, f.loc, f);
+        }
+    }
+
+    static Checkpoint tyDecide(Env env) {
+        Token la = env.lookahead;
+        if (la == null) {
+            return new InputNeeded(env);
+        }
+        TyParseTables t = env.tables;
+        int code = t.act(env.top.state, la.kind());
+        if (code == TyParseTables.NONE) {
+            if (la.kind() == 1) {
+                return new HandlingError(env, Optional.empty(), tyTokenError(la), 0, true);
+            }
+            SyntaxError info = tySyntaxError(env);
+            if (env.errShifts == 0) {
+                return new HandlingError(env, Optional.of(info), info, 0, false);
+            }
+            // Suppressed: the error symbol keeps carrying the most recently reported error
+            SyntaxError last = env.errors != null ? env.errors.info : info;
+            return new HandlingError(env, Optional.empty(), last, 0, false);
+        }
+        if (code >= 0) {
+            Object value;
+            int n = env.errShifts;
+            if (la.kind() == 1) {
+                value = tyTokenError(la);
+                n = TY_ERR_SHIFTS;
+            } else {
+                value = la.value();
+                if (n > 0) {
+                    n--;
+                }
+            }
+            Env after = new Env(t, new TyFrame(code, value, la.loc(), env.top), null, env.externs, n, env.errors);
+            return new Shifting(env, after);
+        }
+        if (code == -1) {
+            return new Accepted(env.top.value, env.errors());
+        }
+        return new AboutToReduce(env, -code - 2);
+    }
+
+    /** The production of the only action of a state that can only reduce by one production, or -1. */
+    static int tyOnlyReduction(TyParseTables t, int state) {
+        int prod = -1;
+        for (int k : t.row(state)) {
+            int code = t.act(state, k);
+            if (code > -2 || (prod >= 0 && -code - 2 != prod)) {
+                return -1;
+            }
+            prod = -code - 2;
+        }
+        return prod;
+    }
+
+    /** yacc-style recovery: pop to a state that can shift error, then shift it (as every runtime does). */
+    static Checkpoint tyRecover(HandlingError h) {
+        Env e = h.env;
+        TyParseTables t = e.tables;
+        TyErrList errors = e.errors;
+        if (h.error.isPresent()) {
+            errors = new TyErrList(h.error.get(), errors);
+        }
+        Pos[] span = new Pos[2];
+        java.util.function.Consumer<Loc> cover = l -> {
+            if (span[0] == null || l.start().offset() < span[0].offset()) {
+                span[0] = l.start();
+            }
+            if (span[1] == null || l.end().offset() > span[1].offset()) {
+                span[1] = l.end();
+            }
+        };
+        TyFrame top = e.top;
+        for (int i = 0; i < h.pop; i++) {
+            cover.accept(top.loc);
+            top = top.below;
+        }
+        Token la = e.lookahead;
+        if (la != null) {
+            cover.accept(la.loc());
+            if (h.consume) {
+                la = null;
+            } else if (e.errShifts == TY_ERR_SHIFTS) {
+                // Recovery just happened and this token still does not fit: discard it
+                if (la.kind() == 0) {
+                    return tyReject(errors, h.info);
+                }
+                la = null;
+            }
+        }
+        boolean popped = false;
+        int code;
+        while (true) {
+            int c = t.act(top.state, 1);
+            if (c != TyParseTables.NONE && c >= 0) {
+                code = c;
+                break;
+            }
+            int red = popped ? -1 : tyOnlyReduction(t, top.state);
+            if (red >= 0) {
+                // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
+                try {
+                    top = tyReduce(e.withTop(top), red).top;
+                } catch (TyActionFailure | ActionError x) {
+                    SyntaxError info = x instanceof TyActionFailure f
+                        ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
+                        : new SyntaxError(tyRhsLoc(e.withTop(top), red), x.getMessage(), List.of(), "");
+                    errors = new TyErrList(info, errors);
+                    for (int i = t.prodLen(red); i > 0; i--) {
+                        cover.accept(top.loc);
+                        top = top.below;
+                    }
+                    popped = true;
+                }
+                continue;
+            }
+            if (top.below == null) {
+                return tyReject(errors, h.info);
+            }
+            cover.accept(top.loc);
+            top = top.below;
+            popped = true;
+        }
+        if (span[0] == null) {
+            span[0] = top.loc.end();
+            span[1] = top.loc.end();
+        }
+        Env after = new Env(t, new TyFrame(code, h.info, new Loc(span[0], span[1]), top), la, e.externs, TY_ERR_SHIFTS, errors);
+        return new Shifting(e, after);
+    }
+
+    static Checkpoint tyReject(TyErrList errors, SyntaxError info) {
+        List<SyntaxError> errs = TyErrList.list(errors);
+        return new Rejected(errs.isEmpty() ? info : errs.get(0), errs);
+    }
+
+    static Loc tyRhsLoc(Env env, int prod) {
+        int n = env.tables.prodLen(prod);
+        TyFrame f = env.top;
+        if (n == 0) {
+            return new Loc(f.loc.end(), f.loc.end());
+        }
+        Pos end = f.loc.end();
+        for (int i = 1; i < n; i++) {
+            f = f.below;
+        }
+        return new Loc(f.loc.start(), end);
+    }
+
+    static Env tyReduce(Env env, int prod) {
+        TyParseTables t = env.tables;
+        int n = t.prodLen(prod);
+        Object[] vals = new Object[n];
+        Loc[] locs = new Loc[n];
+        TyFrame f = env.top;
+        for (int i = n - 1; i >= 0; i--) {
+            vals[i] = f.value;
+            locs[i] = f.loc;
+            f = f.below;
+        }
+        Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(f.loc.end(), f.loc.end());
+        Object value = tyAction(prod, vals, locs, 0, loc, env.externs);
+        return env.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f));
+    }
+
+    static SyntaxError tySyntaxError(Env env) {
+        Token la = env.lookahead;
+        TyParseTables t = env.tables;
+        int s = env.top.state;
+        String found = la.kind() == 0 ? "end of input" : t.sh.termNames[la.kind()];
+        List<String> expected = env.expectedTokens();
+        String m = t.errMessage.get(s);
+        if (m != null) {
+            return new SyntaxError(la.loc(), m, expected, found);
+        }
+        // Tokens whose insertion would let the parser take the lookahead
+        ArrayList<Integer> fits = new ArrayList<>();
+        for (int k : t.row(s)) {
+            if (k > 1) {
+                TyFrame f = tyFeed(t, env.top, k);
+                if (f != null && tyFeed(t, f, la.kind()) != null) {
+                    fits.add(k);
+                }
+            }
+        }
+        String msg = "";
+        if (!t.errSingle[s] && fits.size() == 1) {
+            String place = la.kind() == 0 ? "at end of input" : "before " + found;
+            msg = "expected " + t.sh.termNames[fits.get(0)] + " " + place;
+        }
+        if (msg.isEmpty()) {
+            if (!t.errDesc[s].isEmpty()) {
+                msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found;
+            } else {
+                msg = "unexpected " + found + t.errCtx[s];
+            }
+        }
+        // The innermost unclosed bracket, if inserting its closing bracket would fix the error
+        ArrayList<Integer> pending = new ArrayList<>();
+        for (TyFrame fr = env.top; fr.below != null; fr = fr.below) {
+            int b = t.errBracket[fr.state];
+            if (b < 0) {
+                pending.add(-b);
+            } else if (b > 0) {
+                if (!pending.isEmpty()) {
+                    int c = pending.remove(pending.size() - 1);
+                    if (c != b) {
+                        break;
+                    }
+                    continue;
+                }
+                for (int k : fits) {
+                    if (k == b) {
+                        msg += "; " + t.stateSymbols[fr.state] + " at " + fr.loc.start() + " has no matching " + t.sh.termNames[b];
+                    }
+                }
+                break;
+            }
+        }
+        return new SyntaxError(la.loc(), msg, expected, found);
+    }
+
+    /** The token cursor and the result of the fast loop. */
+    static final class TyCursor {
+        final Token[] toks;
+        int i;
+        // At the first error: the checkpoint the checkpoint API would have reached, and a lexer
+        // error token still to be offered to it (then the checkpoint is InputNeeded)
+        Checkpoint cp;
+        Token errTok;
+
+        TyCursor(List<Token> tokens) {
+            toks = tokens.toArray(new Token[0]);
+        }
+
+        Token next() {
+            Token tok = toks[i];
+            if (i < toks.length - 1) {
+                i++;
+            }
+            return tok;
+        }
+    }
+
+    /**
+     * The parsing loop without checkpoints: the stack is held in arrays and no intermediate states
+     * are built. It returns the value on acceptance, else sets c.cp (and c.errTok).
+     */
+    static Object tyFast(TyParseTables t, int state, TyCursor c, Externs x) {
+        int[] states = new int[256];
+        Object[] values = new Object[256];
+        Loc[] locs = new Loc[256];
+        int sp = 1;
+        states[0] = state;
+        locs[0] = NO_LOC;
+        int[] actBase = t.actBase, actCheck = t.actCheck, actValue = t.actValue;
+        while (true) {
+            Token tok = c.next();
+            int kind = tok.kind();
+            if (kind == 1) {
+                c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
+                c.errTok = tok;
+                return null;
+            }
+            while (true) {
+                int ai = actBase[state] + kind;
+                if (actCheck[ai] != state) {
+                    c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
+                    return null;
+                }
+                int code = actValue[ai];
+                if (code >= 0) {
+                    if (sp == states.length) {
+                        int cap = sp * 2;
+                        states = Arrays.copyOf(states, cap);
+                        values = Arrays.copyOf(values, cap);
+                        locs = Arrays.copyOf(locs, cap);
+                    }
+                    state = code;
+                    states[sp] = state;
+                    values[sp] = tok.value();
+                    locs[sp] = tok.loc();
+                    sp++;
+                    break;
+                }
+                if (code == -1) {
+                    return values[sp - 1];
+                }
+                int p = -code - 2;
+                int n = t.prodLen(p);
+                int base = sp - n;
+                Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
+                Object value;
+                try {
+                    value = tyAction(p, values, locs, base, loc, x);
+                } catch (TyActionFailure | ActionError e) {
+                    SyntaxError info = e instanceof TyActionFailure f
+                        ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
+                        : new SyntaxError(loc, e.getMessage(), List.of(), "");
+                    Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
+                    c.cp = new HandlingError(env, Optional.of(info), info, n, false);
+                    return null;
+                }
+                for (int k = base; k < sp; k++) {
+                    values[k] = null;
+                }
+                sp = base;
+                state = t.gotoOf(states[base - 1], t.prodLhs(p));
+                states[sp] = state;
+                values[sp] = value;
+                locs[sp] = loc;
+                sp++;
+            }
+        }
+    }
+
+    /** The persistent Env of a stack held in arrays. */
+    static Env tyEnvOf(TyParseTables t, int[] states, Object[] values, Loc[] locs, int sp, Token la, Externs x) {
+        TyFrame top = null;
+        for (int k = 0; k < sp; k++) {
+            top = new TyFrame(states[k], values[k], locs[k], top);
+        }
+        return new Env(t, top, la, x, 0, null);
+    }
+
+    /** Parses without recovery and stops at the first error. */
+    static Object tyRun(TyParseTables t, int state, List<Token> tokens, Externs x) {
+        TyCursor c = new TyCursor(tokens);
+        Object v = tyFast(t, state, c, x);
+        if (c.errTok != null) {
+            throw new ParseError(tyTokenError(c.errTok));
+        }
+        if (c.cp == null) {
+            return v;
+        }
+        HandlingError h = (HandlingError) c.cp;
+        throw new ParseError(h.error.orElse(h.info));
+    }
+
+    /** The result of a recovering parse: value, errors, accepted. */
+    record TyRecovered(Object value, List<SyntaxError> errors, boolean accepted) {}
+
+    /** A symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok). */
+    record TyInsert(int nt, Token tok) {}
+
+    /** Parses with error recovery. */
+    static TyRecovered tyRunRecover(TyParseTables t, int state, List<Token> tokens, Externs x) {
+        TyCursor c = new TyCursor(tokens);
+        Object v = tyFast(t, state, c, x);
+        if (c.cp == null) {
+            return new TyRecovered(v, List.of(), true);
+        }
+        Checkpoint cp = c.cp;
+        if (c.errTok != null) {
+            cp = ((InputNeeded) cp).offer(c.errTok);
+        }
+        // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+        ArrayDeque<TyInsert> pending = new ArrayDeque<>();
+        ArrayList<Token> buf = new ArrayList<>();
+        while (true) {
+            switch (cp) {
+                case InputNeeded in -> {
+                    if (!pending.isEmpty()) {
+                        TyInsert ins = pending.removeFirst();
+                        if (ins.nt() >= 0) {
+                            Env e = in.env();
+                            e = e.withTop(new TyFrame(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top));
+                            cp = new InputNeeded(e);
+                        } else {
+                            cp = in.offer(ins.tok());
+                        }
+                    } else if (!buf.isEmpty()) {
+                        cp = in.offer(buf.remove(0));
+                    } else {
+                        cp = in.offer(c.next());
+                    }
+                }
+                case Shifting s -> cp = s.resume();
+                case AboutToReduce r -> cp = r.resume();
+                case HandlingError h -> {
+                    Checkpoint rep = null;
+                    if (t.repairTerms.length > 0 && h.pop == 0 && !h.consume && pending.isEmpty()) {
+                        rep = tyTryRepair(h, pending, buf, c);
+                    }
+                    cp = rep != null ? rep : h.resume();
+                }
+                case Accepted a -> {
+                    return new TyRecovered(a.value(), a.errors(), true);
+                }
+                case Rejected r -> {
+                    return new TyRecovered(null, r.errors(), false);
+                }
+            }
+        }
+    }
+
+    // ---------------- Repairs (#[repair]) ----------------
+    //
+    // The same search as every runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
+    // depth-first (nonterminals with #[missing] first, then terminals), checked on the next
+    // TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps.
+
+    static final int TY_REPAIR_COST = 3;
+    static final int TY_REPAIR_CHECK = 3;
+    static final int TY_REPAIR_BUDGET = 4000;
+
+    /** Feeds a terminal on states only: 0 after a shift (top in fr[0]), 1 on accept, 2 on an error. */
+    static int tyRepairStep(TyParseTables t, TyFrame[] fr, int kind) {
+        TyFrame top = fr[0];
+        while (true) {
+            int code = t.act(top.state, kind);
+            if (code == TyParseTables.NONE) {
+                return 2;
+            }
+            if (code == -1) {
+                return 1;
+            }
+            if (code >= 0) {
+                fr[0] = new TyFrame(code, null, top.loc, top);
+                return 0;
+            }
+            int p = -code - 2;
+            TyFrame f = top;
+            for (int i = t.prodLen(p); i > 0; i--) {
+                f = f.below;
+            }
+            top = new TyFrame(t.gotoOf(f.state, t.prodLhs(p)), null, f.loc, f);
+        }
+    }
+
+    static final class TyRepairSearch {
+        final TyParseTables t;
+        final List<Token> toks;
+        final ArrayList<Integer> cands = new ArrayList<>();
+        int budget = TY_REPAIR_BUDGET;
+
+        TyRepairSearch(TyParseTables t, List<Token> toks) {
+            this.t = t;
+            this.toks = toks;
+            for (int[] nt : t.repairNts) {
+                cands.add(-nt[0] - 1);
+            }
+            for (int k = 2; k < t.repairTerms.length; k++) {
+                if (t.repairTerms[k] != -1) {
+                    cands.add(k);
+                }
+            }
+        }
+
+        boolean check(TyFrame fr, int d) {
+            int end = Math.min(d + TY_REPAIR_CHECK, toks.size());
+            TyFrame[] f = {fr};
+            for (int k = d; k < end; k++) {
+                budget--;
+                int st = tyRepairStep(t, f, toks.get(k).kind());
+                if (st == 2) {
+                    return false;
+                }
+                if (st == 1) {
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        List<Integer> dfs(TyFrame fr, int n, List<Integer> seq, int d) {
+            if (n == 0) {
+                return check(fr, d) ? seq : null;
+            }
+            for (int c : cands) {
+                if (budget <= 0) {
+                    return null;
+                }
+                budget--;
+                TyFrame nf;
+                if (c >= 0) {
+                    TyFrame[] f = {fr};
+                    if (tyRepairStep(t, f, c) != 0) {
+                        continue;
+                    }
+                    nf = f[0];
+                } else {
+                    int to = t.gotoOrNone(fr.state, -c - 1);
+                    if (to < 0) {
+                        continue;
+                    }
+                    nf = new TyFrame(to, null, fr.loc, fr);
+                }
+                ArrayList<Integer> next = new ArrayList<>(seq);
+                next.add(c);
+                List<Integer> r = dfs(nf, n - 1, next, d);
+                if (r != null) {
+                    return r;
+                }
+            }
+            return null;
+        }
+
+        /** The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1), or null. */
+        Object[] run(TyFrame top) {
+            for (int cost = 1; cost <= TY_REPAIR_COST; cost++) {
+                for (int d = 0; d <= cost; d++) {
+                    if (d > 0 && (d >= toks.size() || toks.get(d - 1).kind() == 0)) {
+                        break;
+                    }
+                    List<Integer> r = dfs(top, cost - d, List.of(), d);
+                    if (r != null) {
+                        return new Object[] {d, r};
+                    }
+                    if (budget <= 0) {
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    /** Repairs the error of h if possible (the same as every runtime). */
+    @SuppressWarnings("unchecked")
+    static Checkpoint tyTryRepair(HandlingError h, ArrayDeque<TyInsert> pending, ArrayList<Token> buf, TyCursor cur) {
+        Env e = h.env;
+        TyParseTables t = e.tables;
+        Token la = e.lookahead;
+        ArrayList<Token> toks = new ArrayList<>();
+        toks.add(la);
+        while (toks.size() < TY_REPAIR_COST + TY_REPAIR_CHECK && toks.get(toks.size() - 1).kind() != 0) {
+            int k = toks.size() - 1;
+            if (k == buf.size()) {
+                buf.add(cur.next());
+            }
+            if (buf.get(k).kind() == 1) {
+                break;
+            }
+            toks.add(buf.get(k));
+        }
+        Object[] found = new TyRepairSearch(t, toks).run(e.top);
+        if (found == null) {
+            return null;
+        }
+        int d = (Integer) found[0];
+        List<Integer> seq = (List<Integer>) found[1];
+        Pos at = toks.get(d).loc().start();
+        Loc loc = new Loc(at, at);
+        ArrayList<TyInsert> inserted = new ArrayList<>();
+        try {
+            for (int c : seq) {
+                if (c >= 0) {
+                    int code = t.repairTerms[c];
+                    Object v = code != -2 ? tyAction(code, null, null, 0, loc, e.externs) : null;
+                    inserted.add(new TyInsert(-1, new Token(c, v, loc, "")));
+                } else {
+                    for (int[] nt : t.repairNts) {
+                        if (nt[0] == -c - 1) {
+                            Object v = tyAction(nt[1], null, null, 0, loc, e.externs);
+                            inserted.add(new TyInsert(-c - 1, new Token(0, v, loc, "")));
+                        }
+                    }
+                }
+            }
+        } catch (TyActionFailure | ActionError x) {
+            return null;
+        }
+        ArrayList<String> names = new ArrayList<>(), deleted = new ArrayList<>();
+        for (int c : seq) {
+            names.add(c >= 0 ? t.sh.termNames[c] : t.sh.ntNames[-c - 1]);
+        }
+        for (Token tok : toks.subList(0, d)) {
+            deleted.add(tok.kind() == 0 ? "end of input" : t.sh.termNames[tok.kind()]);
+        }
+        String how;
+        if (deleted.isEmpty()) {
+            how = "inserting " + String.join(" ", names);
+        } else if (names.isEmpty()) {
+            how = "deleting " + String.join(" ", deleted);
+        } else {
+            how = "replacing " + String.join(" ", deleted) + " with " + String.join(" ", names);
+        }
+        Env c = e;
+        if (h.error.isPresent()) {
+            SyntaxError info = h.error.get();
+            info = new SyntaxError(info.loc(), info.message() + " (repaired by " + how + ")", info.expected(), info.found());
+            c = c.withErrors(new TyErrList(info, c.errors));
+        }
+        if (d > 0) {
+            buf.subList(0, d - 1).clear();
+        } else {
+            buf.add(0, la);
+        }
+        pending.addAll(inserted);
+        return new InputNeeded(c.withLookahead(null));
+    }
+
+    // ---------------- GLR ----------------
+    //
+    // A graph-structured stack; reductions are recorded as derivations and evaluated after the parse,
+    // once ambiguities are resolved. Every runtime runs the same algorithm.
+
+    static final class TyGNode {
+        final int state;
+        final Pos end;
+        final ArrayList<TyGEdge> edges = new ArrayList<>(2);
+
+        TyGNode(int state, Pos end) {
+            this.state = state;
+            this.end = end;
+        }
+    }
+
+    record TyGDeriv(int prod, TyGEdge[] kids, Pos end) {
+        boolean same(TyGDeriv o) {
+            if (prod != o.prod || kids.length != o.kids.length || !end.equals(o.end)) {
+                return false;
+            }
+            for (int i = 0; i < kids.length; i++) {
+                if (kids[i] != o.kids[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    static final class TyGEdge {
+        final TyGNode to;
+        final Token leaf;
+        final ArrayList<TyGDeriv> derivs = new ArrayList<>(1);
+        int score = -1; // number of #[prefer] productions in the best reading (-1: not computed yet)
+        boolean done;
+        Object value;
+        Loc loc;
+
+        TyGEdge(TyGNode to, Token leaf) {
+            this.to = to;
+            this.leaf = leaf;
+        }
+    }
+
+    static final int[] TY_NO_ACTIONS = new int[0];
+
+    static int[] tyGlrActions(TyParseTables t, int state, int kind) {
+        int code = t.act(state, kind);
+        if (code == TyParseTables.NONE) {
+            return TY_NO_ACTIONS;
+        }
+        int[] more = t.extra.get((long) state * t.nterms + kind);
+        if (more == null) {
+            return new int[] {code};
+        }
+        int[] out = new int[more.length + 1];
+        out[0] = code;
+        System.arraycopy(more, 0, out, 1, more.length);
+        return out;
+    }
+
+    record TyGPath(TyGNode pred, TyGEdge[] kids) {}
+
+    static List<TyGPath> tyGlrPaths(TyGNode n, int k, TyGEdge via) {
+        ArrayList<TyGPath> out = new ArrayList<>();
+        TyGEdge[] kids = new TyGEdge[k];
+        tyGlrWalk(n, k, false, via, kids, out);
+        return out;
+    }
+
+    static void tyGlrWalk(TyGNode node, int k, boolean used, TyGEdge via, TyGEdge[] kids, ArrayList<TyGPath> out) {
+        if (k == 0) {
+            if (via == null || used) {
+                out.add(new TyGPath(node, kids.clone()));
+            }
+            return;
+        }
+        for (TyGEdge e : node.edges) {
+            kids[k - 1] = e;
+            tyGlrWalk(e.to, k - 1, used || e == via, via, kids, out);
+        }
+    }
+
+    record TyGItem(TyGNode n, int p, TyGEdge via) {}
+
+    static TyGNode tyFindState(List<TyGNode> ns, int state) {
+        for (TyGNode n : ns) {
+            if (n.state == state) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, Externs x) {
+        ArrayList<TyGNode> frontier = new ArrayList<>();
+        frontier.add(new TyGNode(state, NO_LOC.end()));
+        Pos end = NO_LOC.end();
+        for (int i = 0;; i++) {
+            Token tok = tokens.get(i);
+            int kind = tok.kind();
+            if (kind == 1) {
+                throw new ParseError(tyTokenError(tok));
+            }
+            ArrayList<TyGItem> queue = new ArrayList<>();
+            for (TyGNode n : frontier) {
+                for (int code : tyGlrActions(t, n.state, kind)) {
+                    if (code <= -2) {
+                        queue.add(new TyGItem(n, -code - 2, null));
+                    }
+                }
+            }
+            for (int qi = 0; qi < queue.size(); qi++) {
+                TyGItem it = queue.get(qi);
+                int lhs = t.prodLhs(it.p());
+                for (TyGPath path : tyGlrPaths(it.n(), t.prodLen(it.p()), it.via())) {
+                    TyGNode pred = path.pred();
+                    int s2 = t.gotoOf(pred.state, lhs);
+                    TyGDeriv d = new TyGDeriv(it.p(), path.kids(), pred.end);
+                    TyGNode m = tyFindState(frontier, s2);
+                    if (m == null) {
+                        m = new TyGNode(s2, end);
+                        TyGEdge e = new TyGEdge(pred, null);
+                        e.derivs.add(d);
+                        m.edges.add(e);
+                        frontier.add(m);
+                        for (int code : tyGlrActions(t, s2, kind)) {
+                            if (code <= -2) {
+                                queue.add(new TyGItem(m, -code - 2, null));
+                            }
+                        }
+                        continue;
+                    }
+                    TyGEdge old = null;
+                    for (TyGEdge e : m.edges) {
+                        if (e.to == pred) {
+                            old = e;
+                            break;
+                        }
+                    }
+                    if (old != null) {
+                        boolean dup = false;
+                        for (TyGDeriv o : old.derivs) {
+                            if (o.same(d)) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (!dup) {
+                            old.derivs.add(d);
+                        }
+                        continue;
+                    }
+                    TyGEdge e = new TyGEdge(pred, null);
+                    e.derivs.add(d);
+                    m.edges.add(e);
+                    for (TyGNode xn : frontier) {
+                        for (int code : tyGlrActions(t, xn.state, kind)) {
+                            if (code <= -2 && t.prodLen(-code - 2) > 0) {
+                                queue.add(new TyGItem(xn, -code - 2, e));
+                            }
+                        }
+                    }
+                }
+            }
+            if (kind == 0) {
+                for (TyGNode n : frontier) {
+                    for (int code : tyGlrActions(t, n.state, 0)) {
+                        if (code == -1) {
+                            return tyGlrEval(t, n.edges.get(0), x);
+                        }
+                    }
+                }
+            }
+            ArrayList<TyGNode> next = new ArrayList<>();
+            for (TyGNode n : frontier) {
+                for (int code : tyGlrActions(t, n.state, kind)) {
+                    if (code >= 0) {
+                        TyGNode m = tyFindState(next, code);
+                        if (m == null) {
+                            m = new TyGNode(code, tok.loc().end());
+                            next.add(m);
+                        }
+                        m.edges.add(new TyGEdge(n, tok));
+                    }
+                }
+            }
+            if (next.isEmpty()) {
+                throw new ParseError(tyGlrSyntaxError(t, frontier, tok));
+            }
+            frontier = next;
+            end = tok.loc().end();
+        }
+    }
+
+    static SyntaxError tyGlrSyntaxError(TyParseTables t, List<TyGNode> frontier, Token tok) {
+        int kind = tok.kind();
+        ArrayList<TyGNode> dead = new ArrayList<>();
+        for (TyGNode n : frontier) {
+            if (tyGlrActions(t, n.state, kind).length == 0) {
+                dead.add(n);
+            }
+        }
+        if (dead.isEmpty()) {
+            dead.addAll(frontier);
+        }
+        int s = dead.get(0).state;
+        String found = kind == 0 ? "end of input" : t.sh.termNames[kind];
+        boolean[] seen = new boolean[t.nterms];
+        for (TyGNode n : dead) {
+            for (int k : t.row(n.state)) {
+                if (k != 1) {
+                    seen[k] = true;
+                }
+            }
+        }
+        ArrayList<String> expected = new ArrayList<>();
+        for (int k = 0; k < t.nterms; k++) {
+            if (seen[k]) {
+                expected.add(t.sh.termNames[k]);
+            }
+        }
+        String msg = t.errMessage.get(s);
+        if (msg == null) {
+            msg = !t.errDesc[s].isEmpty() ? "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found : "unexpected " + found + t.errCtx[s];
+        }
+        return new SyntaxError(tok.loc(), msg, Collections.unmodifiableList(expected), found);
+    }
+
+    static Pos tyGlrSpanEnd(TyGEdge e, boolean last) {
+        while (true) {
+            if (e.leaf != null) {
+                return last ? e.leaf.loc().end() : e.leaf.loc().start();
+            }
+            TyGDeriv d = e.derivs.get(0);
+            if (d.kids().length == 0) {
+                return d.end();
+            }
+            e = last ? d.kids()[d.kids().length - 1] : d.kids()[0];
+        }
+    }
+
+    /** Scores every edge below root: the most #[prefer] productions any of its readings contains. */
+    static void tyGlrScores(TyParseTables t, TyGEdge root) {
+        ArrayDeque<Object[]> stack = new ArrayDeque<>();
+        stack.push(new Object[] {root, false});
+        while (!stack.isEmpty()) {
+            Object[] it = stack.pop();
+            TyGEdge e = (TyGEdge) it[0];
+            if (e.score >= 0) {
+                continue;
+            }
+            if (e.leaf != null) {
+                e.score = 0;
+                continue;
+            }
+            if (!(Boolean) it[1]) {
+                stack.push(new Object[] {e, true});
+                for (TyGDeriv d : e.derivs) {
+                    for (TyGEdge k : d.kids()) {
+                        if (k.score < 0) {
+                            stack.push(new Object[] {k, false});
+                        }
+                    }
+                }
+                continue;
+            }
+            int best = -1;
+            for (TyGDeriv d : e.derivs) {
+                best = Math.max(best, tyGlrDerivScore(t, d));
+            }
+            e.score = best;
+        }
+    }
+
+    static int tyGlrDerivScore(TyParseTables t, TyGDeriv d) {
+        int s = t.sh.prefer[d.prod()] ? 1 : 0;
+        for (TyGEdge k : d.kids()) {
+            s += k.score;
+        }
+        return s;
+    }
+
+    static TyGDeriv tyGlrChoose(TyParseTables t, TyGEdge e) {
+        List<TyGDeriv> ds = e.derivs;
+        if (ds.size() == 1) {
+            return ds.get(0);
+        }
+        ArrayList<TyGDeriv> cands = new ArrayList<>();
+        for (TyGDeriv d : ds) {
+            if (tyGlrDerivScore(t, d) == e.score) {
+                cands.add(d);
+            }
+        }
+        if (cands.size() == 1) {
+            return cands.get(0);
+        }
+        String name = t.sh.ntNames[t.prodLhs(ds.get(0).prod())];
+        Loc loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
+        throw new ParseError(new SyntaxError(loc, "ambiguous input: " + cands.size() + " ways to read this as " + name, List.of(), ""));
+    }
+
+    static Object tyGlrEval(TyParseTables t, TyGEdge root, Externs x) {
+        tyGlrScores(t, root);
+        ArrayDeque<TyGEdge> stack = new ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            TyGEdge e = stack.peek();
+            if (e.done) {
+                stack.pop();
+                continue;
+            }
+            if (e.leaf != null) {
+                e.value = e.leaf.value();
+                e.loc = e.leaf.loc();
+                e.done = true;
+                stack.pop();
+                continue;
+            }
+            TyGDeriv d = tyGlrChoose(t, e);
+            boolean pushed = false;
+            for (int k = d.kids().length - 1; k >= 0; k--) {
+                if (!d.kids()[k].done) {
+                    stack.push(d.kids()[k]);
+                    pushed = true;
+                }
+            }
+            if (pushed) {
+                continue;
+            }
+            int n = d.kids().length;
+            Object[] vals = new Object[n];
+            Loc[] locs = new Loc[n];
+            for (int k = 0; k < n; k++) {
+                vals[k] = d.kids()[k].value;
+                locs[k] = d.kids()[k].loc;
+            }
+            Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
+            try {
+                e.value = tyAction(d.prod(), vals, locs, 0, loc, x);
+            } catch (TyActionFailure f) {
+                throw new ParseError(new SyntaxError(f.loc, f.getMessage(), List.of(), ""));
+            } catch (ActionError f) {
+                throw new ParseError(new SyntaxError(loc, f.getMessage(), List.of(), ""));
+            }
+            e.loc = loc;
+            e.done = true;
+            stack.pop();
+        }
+        return root.value;
+    }
+
+    /** Parses with the GLR parser and stops at the first error or unresolved ambiguity. */
+    static Object tyGlrRun(TyParseTables t, int state, List<Token> tokens, Externs x) {
+        return tyGlrParse(t, state, tokens, x);
+    }
+
+    /** tyGlrRun with the result of a recovering parse: the GLR parser does not recover. */
+    static TyRecovered tyGlrRunRecover(TyParseTables t, int state, List<Token> tokens, Externs x) {
+        try {
+            return new TyRecovered(tyGlrParse(t, state, tokens, x), List.of(), true);
+        } catch (ParseError e) {
+            return new TyRecovered(null, List.of(e.info()), false);
+        }
+    }
+
+    // ---------------- Actions for EBNF expansions ----------------
+
+    /** A list under construction: a reversed linked list. */
+    record TyBuilder(Object head, TyBuilder tail) {}
+
+    static Object tyMFreeze(Object v) {
+        int n = 0;
+        TyBuilder b = (TyBuilder) v;
+        for (TyBuilder c = b; c != null; c = c.tail()) {
+            n++;
+        }
+        Object[] out = new Object[n];
+        for (TyBuilder c = b; c != null; c = c.tail()) {
+            out[--n] = c.head();
+        }
+        return Collections.unmodifiableList(Arrays.asList(out));
+    }
+
+    // ---------------- S-expressions (canonical form for cross-language tests) ----------------
+
+    static String tySexpStr(String s) {
+        StringBuilder b = new StringBuilder();
+        b.append('"');
+        s.codePoints().forEach(r -> {
+            if (r == '"') {
+                b.append("\\\"");
+            } else if (r == '\\') {
+                b.append("\\\\");
+            } else if (r == '\n') {
+                b.append("\\n");
+            } else if (r == '\t') {
+                b.append("\\t");
+            } else if (r == '\r') {
+                b.append("\\r");
+            } else if (r < 0x20 || r == 0x7f) {
+                b.append("\\u{").append(Integer.toHexString(r)).append('}');
+            } else {
+                b.appendCodePoint(r);
+            }
+        });
+        b.append('"');
+        return b.toString();
+    }
+
+    /** Formats a float like Python's repr (Double.toString gives the shortest digits since Java 19). */
+    static String tySexpFloat(double f) {
+        if (Double.isNaN(f)) {
+            return "nan";
+        }
+        if (Double.isInfinite(f)) {
+            return f > 0 ? "inf" : "-inf";
+        }
+        String s = Double.toString(Math.abs(f));
+        boolean neg = f < 0 || (f == 0 && 1 / f < 0);
+        // s is "123.456" or "1.23456E-5": collect the digits and the decimal exponent
+        int exp = 0;
+        int ei = s.indexOf('E');
+        String mant = s;
+        if (ei >= 0) {
+            exp = Integer.parseInt(s.substring(ei + 1));
+            mant = s.substring(0, ei);
+        }
+        int dot = mant.indexOf('.');
+        String digits = mant.substring(0, dot) + mant.substring(dot + 1);
+        exp += dot - 1;
+        // strip leading zeros (0.001 -> 1 with exponent -3) and trailing zeros
+        int lead = 0;
+        while (lead < digits.length() - 1 && digits.charAt(lead) == '0') {
+            lead++;
+            exp--;
+        }
+        digits = digits.substring(lead);
+        int end = digits.length();
+        while (end > 1 && digits.charAt(end - 1) == '0') {
+            end--;
+        }
+        digits = digits.substring(0, end);
+        if (digits.equals("0")) {
+            exp = 0;
+        }
+        // Double.toString gives at least two significant digits ("4.9E-324"), picking the closest
+        // two-digit decimal when one digit would also identify the double: use one digit then, as
+        // Python's shortest repr does ("5e-324")
+        if (digits.length() == 2) {
+            int d0 = digits.charAt(0) - '0', d1 = digits.charAt(1) - '0';
+            int[] cands = d1 >= 5 ? new int[] {d0 + 1, d0} : new int[] {d0, d0 + 1};
+            for (int c : cands) {
+                int ce = exp;
+                String cd = Integer.toString(c);
+                if (c == 10) {
+                    cd = "1";
+                    ce++;
+                }
+                if (c > 0 && Double.parseDouble(cd + "e" + ce) == Math.abs(f)) {
+                    digits = cd;
+                    exp = ce;
+                    break;
+                }
+            }
+        }
+        String out;
+        if (exp < -4 || exp >= 16) {
+            String m = digits.substring(0, 1);
+            if (digits.length() > 1) {
+                m += "." + digits.substring(1);
+            }
+            String sign = exp < 0 ? "-" : "+";
+            String e = Integer.toString(Math.abs(exp));
+            if (e.length() < 2) {
+                e = "0" + e;
+            }
+            out = m + "e" + sign + e;
+        } else if (exp < 0) {
+            out = "0." + "0".repeat(-exp - 1) + digits;
+        } else if (digits.length() <= exp + 1) {
+            out = digits + "0".repeat(exp + 1 - digits.length()) + ".0";
+        } else {
+            out = digits.substring(0, exp + 1) + "." + digits.substring(exp + 1);
+        }
+        return neg ? "-" + out : out;
+    }
+
+    static String tySexpLoc(Loc l) {
+        return "@" + l.start().line() + ":" + l.start().col() + "-" + l.end().line() + ":" + l.end().col();
+    }
+
+    static <T> String tySexpList(List<T> xs, java.util.function.Function<T, String> f) {
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < xs.size(); i++) {
+            if (i > 0) {
+                b.append(' ');
+            }
+            b.append(f.apply(xs.get(i)));
+        }
+        return b.append(']').toString();
+    }
+
+    static <T> String tySexpOpt(Optional<T> x, java.util.function.Function<T, String> f) {
+        return x.isPresent() ? "(Some " + f.apply(x.get()) + ")" : "None";
+    }
+
+    static String tySexpNode(String name, String... parts) {
+        return parts.length == 0 ? name : "(" + name + " " + String.join(" ", parts) + ")";
+    }
+
+    static String tySexpRecord(String name, String... parts) {
+        return parts.length == 0 ? "{" + name + "}" : "{" + name + " " + String.join(" ", parts) + "}";
+    }
+
+    static String tySexpSyntaxError(SyntaxError e) {
+        return tySexpRecord("SyntaxError",
+            ":loc " + tySexpLoc(e.loc()),
+            ":message " + tySexpStr(e.message()),
+            ":expected " + tySexpList(e.expected(), x -> tySexpStr(x)),
+            ":found " + tySexpStr(e.found()));
+    }
+
+    /** A value whose static type is not known: the generated types first, then the built-in ones. */
+    static String tySexpAny(Object v, boolean top) {
+        String s = tySexpUser(v);
+        if (s != null) {
+            return s;
+        }
+        if (v == null) {
+            return "None";
+        }
+        if (v instanceof Long n) {
+            return Long.toString(n);
+        }
+        if (v instanceof Double d) {
+            return tySexpFloat(d);
+        }
+        if (v instanceof Boolean b) {
+            return b ? "true" : "false";
+        }
+        if (v instanceof String str) {
+            return tySexpStr(str);
+        }
+        if (v instanceof Loc l) {
+            return tySexpLoc(l);
+        }
+        if (v instanceof Unit) {
+            return "()";
+        }
+        if (v instanceof SyntaxError e) {
+            return tySexpSyntaxError(e);
+        }
+        if (v instanceof List<?> xs) {
+            return tySexpList(xs, x -> tySexpAny(x, false));
+        }
+        if (v instanceof Map<?, ?> m) {
+            return tySexpMap((Map<Object, Object>) m, x -> tySexpAny(x, false), x -> tySexpAny(x, false));
+        }
+        if (v instanceof Optional<?> o) {
+            // A top-level option is shown as its value (as in the Python backend)
+            if (top) {
+                return o.isPresent() ? tySexpAny(o.get(), false) : "None";
+            }
+            return tySexpOpt(o, x -> tySexpAny(x, false));
+        }
+        throw new IllegalArgumentException("toSexp: unsupported value " + v.getClass().getName());
+    }
+
+    /** Converts a value to a canonical S-expression (automatic locations are omitted). A top-level option is shown as its value. */
+    public static String toSexp(Object v) {
+        return tySexpAny(v, true);
+    }
+
+    // ---------------------------------------------------------------------------
+    // end of polyacc runtime
+    // ---------------------------------------------------------------------------
+
+    // ---------------- Persistent maps ----------------
+
+    /**
+     * A persistent map ({@code Map<K, V>} in the spec): {@code set} and {@code remove} return a new
+     * map and leave this one unchanged. The versions of a map share one {@code HashMap}: the newest
+     * holds it, and each older one holds the change that turns it back into that version. Using an
+     * older version moves the table back to it ("rerooting", DESIGN §3.5), so the usual use, where
+     * only the newest version is used again, costs one hash table operation. Not thread-safe: even
+     * reading a version can change the shared table.
+     */
+    public static final class Map<K, V> {
+        private HashMap<K, V> root; // the data, in the version that holds it
+        private K key; // otherwise: this version is next's with key bound to old (or absent: !had)
+        private V old;
+        private boolean had;
+        private Map<K, V> next;
+
+        private Map(HashMap<K, V> root) {
+            this.root = root;
+        }
+
+        /** The empty map. */
+        public static <K, V> Map<K, V> empty() {
+            return new Map<>(new HashMap<>());
+        }
+
+        private HashMap<K, V> data() {
+            if (root != null) {
+                return root;
+            }
+            ArrayList<Map<K, V>> path = new ArrayList<>();
+            Map<K, V> n = this;
+            while (n.root == null) {
+                path.add(n);
+                n = n.next;
+            }
+            HashMap<K, V> d = n.root;
+            for (int i = path.size() - 1; i >= 0; i--) {
+                Map<K, V> v = path.get(i);
+                Map<K, V> nxt = v.next;
+                boolean curHad = d.containsKey(v.key);
+                V cur = d.get(v.key);
+                if (v.had) {
+                    d.put(v.key, v.old);
+                } else {
+                    d.remove(v.key);
+                }
+                nxt.root = null;
+                nxt.key = v.key;
+                nxt.old = cur;
+                nxt.had = curHad;
+                nxt.next = v;
+                v.root = d;
+                v.key = null;
+                v.old = null;
+                v.next = null;
+            }
+            return d;
+        }
+
+        /** The value of k, if any. */
+        public Optional<V> get(K k) {
+            HashMap<K, V> d = data();
+            return d.containsKey(k) ? Optional.of(d.get(k)) : Optional.empty();
+        }
+
+        /** Whether k has a value. */
+        public boolean containsKey(K k) {
+            return data().containsKey(k);
+        }
+
+        private Map<K, V> with(K k, V v, boolean remove) {
+            HashMap<K, V> d = data();
+            boolean had = d.containsKey(k);
+            if (remove && !had) {
+                return this;
+            }
+            V prev = remove ? d.remove(k) : d.put(k, v);
+            Map<K, V> n = new Map<>(d);
+            this.root = null;
+            this.key = k;
+            this.old = prev;
+            this.had = had;
+            this.next = n;
+            return n;
+        }
+
+        /** This map with k bound to v. */
+        public Map<K, V> set(K k, V v) {
+            return with(k, v, false);
+        }
+
+        /** This map without k. */
+        public Map<K, V> remove(K k) {
+            return with(k, null, true);
+        }
+
+        /** The number of entries. */
+        public int size() {
+            return data().size();
+        }
+
+        /**
+         * The keys in order: integers by value, strings by code point (the byte order of UTF-8, not
+         * String.compareTo), false before true, enum constants in declaration order.
+         */
+        public List<K> keys() {
+            ArrayList<K> ks = new ArrayList<>(data().keySet());
+            ks.sort(tyKeyOrder());
+            return Collections.unmodifiableList(ks);
+        }
+
+        /** Equal if the entries are. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Map<?, ?> o && data().equals(o.data());
+        }
+
+        @Override
+        public int hashCode() {
+            return data().hashCode();
+        }
+
+        @Override
+        public String toString() {
+            StringBuilder b = new StringBuilder("{");
+            for (K k : keys()) {
+                if (b.length() > 1) {
+                    b.append(", ");
+                }
+                b.append(k).append('=').append(data().get(k));
+            }
+            return b.append('}').toString();
+        }
+    }
+
+    static <K> java.util.Comparator<K> tyKeyOrder() {
+        return (a, b) -> {
+            if (a instanceof String x && b instanceof String y) {
+                return tyCompareCodePoints(x, y);
+            }
+            return ((Comparable<Object>) a).compareTo(b);
+        };
+    }
+
+    static int tyCompareCodePoints(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            int x = a.codePointAt(i), y = b.codePointAt(j);
+            if (x != y) {
+                return Integer.compare(x, y);
+            }
+            i += Character.charCount(x);
+            j += Character.charCount(y);
+        }
+        return Boolean.compare(i < a.length(), j < b.length());
+    }
+
+    static <K, V> String tySexpMap(Map<K, V> m, java.util.function.Function<K, String> sk, java.util.function.Function<V, String> sv) {
+        StringBuilder b = new StringBuilder("(Map");
+        for (K k : m.keys()) {
+            b.append(" (").append(sk.apply(k)).append(' ').append(sv.apply(m.get(k).get())).append(')');
+        }
+        return b.append(')').toString();
+    }

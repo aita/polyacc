@@ -1,0 +1,121 @@
+// Java API tests against the generated calc parser (compiled with javac, run with assertions on).
+import calc.Calc;
+import calc.Calc.*;
+
+import java.util.Iterator;
+import java.util.List;
+
+public class CalcApi {
+    static void check(boolean cond, String what) {
+        if (!cond) {
+            throw new AssertionError(what);
+        }
+    }
+
+    static void eq(Object got, Object want) {
+        if (!got.equals(want)) {
+            throw new AssertionError("got " + got + ", want " + want);
+        }
+    }
+
+    static void typedResult() {
+        Program p = Calc.parseProgram("def f(x) = x * 2; f(1 + 2)");
+        eq(p.defs().size(), 1);
+        eq(p.defs().get(0).name(), "f");
+        eq(p.defs().get(0).params(), List.of("x"));
+        eq(p.defs().get(0).loc().toString(), "1:1-1:18");
+        // Pattern matching on the sealed interface and its records
+        if (!(p.main() instanceof Expr.Call(String fn, List<Expr> args, Loc loc))) {
+            throw new AssertionError(p.main().toString());
+        }
+        eq(fn, "f");
+        eq(loc.toString(), "1:19-1:27");
+        String op = switch (args.get(0)) {
+            case Expr.Binop b -> b.op().toString();
+            default -> "?";
+        };
+        eq(op, "ADD");
+        eq(args.get(0).loc().toString(), "1:21-1:26");
+        // Equality ignores locations; constructors without a location are at NO_LOC
+        eq(Calc.parseProgram("1+2").main(), Calc.parseProgram(" 1 + 2").main());
+        eq(Calc.parseProgram("1+2").main(), new Expr.Binop(Binop.ADD, new Expr.Num(1), new Expr.Num(2)));
+        eq(new Expr.Num(1).loc(), Calc.NO_LOC);
+        // Lists are unmodifiable
+        try {
+            p.defs().add(p.defs().get(0));
+            throw new AssertionError("modified a list");
+        } catch (UnsupportedOperationException e) {
+            // expected
+        }
+    }
+
+    static void errors() {
+        try {
+            Calc.parseProgram("1 + * 2");
+            throw new AssertionError("accepted");
+        } catch (ParseError e) {
+            eq(e.info().found(), "\"*\"");
+            eq(e.getMessage(), "1:5: expected an expression after `+`, found \"*\"");
+        }
+        ParseResult<Program> r = Calc.tryParseProgram("1 + * 2");
+        check(!r.accepted() && !r.ok() && r.value().isEmpty() && r.errors().size() == 1, "tryParse");
+        ParseResult<Program> ok = Calc.tryParseProgram("1 + 2");
+        check(ok.ok(), "ok");
+        eq(Calc.toSexp(ok.value().get()), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+    }
+
+    /** Feeds the tokens of src to cp until the parse ends. */
+    static Checkpoint run(Checkpoint cp, String src) {
+        Iterator<Token> toks = Calc.tokenize(src).iterator();
+        while (true) {
+            switch (cp) {
+                case InputNeeded in -> cp = in.offer(toks.next());
+                case Shifting s -> cp = s.resume();
+                case AboutToReduce a -> cp = a.resume();
+                case HandlingError h -> cp = h.resume();
+                case Accepted a -> {
+                    return a;
+                }
+                case Rejected r -> {
+                    return r;
+                }
+            }
+        }
+    }
+
+    static void checkpointsArePersistent() {
+        Checkpoint cp = Calc.startProgram();
+        for (Token tok : Calc.tokenize("1")) {
+            if (tok.kind() == Calc.TOK_EOF) {
+                break;
+            }
+            cp = ((InputNeeded) cp).offer(tok);
+            while (cp instanceof Shifting || cp instanceof AboutToReduce) {
+                cp = cp instanceof Shifting s ? s.resume() : ((AboutToReduce) cp).resume();
+            }
+        }
+        InputNeeded saved = (InputNeeded) cp;
+        Accepted a = (Accepted) run(saved, "* 3");
+        eq(Calc.toSexp((Program) a.value()), "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}");
+        a = (Accepted) run(saved, "- 4");
+        eq(Calc.toSexp(a.value()), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}");
+        Rejected rj = (Rejected) run(saved, ")");
+        eq(rj.error().found(), "\")\"");
+        Env env = saved.env();
+        eq(env.expectedTokens().get(0), "end of input");
+        check(env.acceptable(Calc.TOK_PLUS) && !env.acceptable(Calc.TOK_NUM), "acceptable");
+        Element top = env.top().get();
+        eq(top.symbol(), "NUM");
+        eq(top.value(), 1L);
+        eq(env.items(-1).stream().map(Item::toString).toList(), List.of("expr -> NUM ."));
+        eq(env.pop().get().top().get().symbol(), "list(def)");
+        check(Calc.startProgram().env().top().isEmpty(), "empty stack");
+    }
+
+    public static void main(String[] args) {
+        typedResult();
+        errors();
+        checkpointsArePersistent();
+        System.out.println("ok");
+    }
+}

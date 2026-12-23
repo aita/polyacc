@@ -154,6 +154,11 @@ pub fn compile_go(name: &str, src: &str) -> Result<backend::OutputFile, Vec<Stri
     compile(name, src, backend::go::unsupported, backend::go::generate)
 }
 
+/// Generate a Java parser (`<package>/<Class>.java`) from a spec. On error, return the diagnostics in one-line format.
+pub fn compile_java(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
+    compile(name, src, backend::java::unsupported, backend::java::generate)
+}
+
 /// Generate a Rust parser module from a spec. On error, return the diagnostics in one-line format.
 pub fn compile_rust(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
     compile(name, src, backend::rust::unsupported, backend::rust::generate)
@@ -174,7 +179,7 @@ pub fn compile_ts(name: &str, src: &str) -> Result<backend::OutputFile, Vec<Stri
     compile(name, src, backend::ts::unsupported, backend::ts::generate)
 }
 
-/// Generate a parser for `target` (python, go, rust, c, ocaml or ts), with the hand-written syntax error
+/// Generate a parser for `target` (python, go, rust, c, ocaml, ts or java), with the hand-written syntax error
 /// messages of a `.messages` file given as (file name, contents). On error, return the diagnostics
 /// in one-line format; warnings about the messages file are returned with the output.
 pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Option<(&str, &str)>) -> Result<(Vec<backend::OutputFile>, Vec<String>), Vec<String>> {
@@ -189,6 +194,7 @@ pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Opti
         "python" => compile_inner(name, src, backend::python::unsupported, |c, g, v| vec![backend::python::generate(c, g, v)], &mut set),
         "go" => compile_inner(name, src, backend::go::unsupported, |c, g, v| vec![backend::go::generate(c, g, v)], &mut set),
         "rust" => compile_inner(name, src, backend::rust::unsupported, |c, g, v| vec![backend::rust::generate(c, g, v)], &mut set),
+        "java" => compile_inner(name, src, backend::java::unsupported, |c, g, v| vec![backend::java::generate(c, g, v)], &mut set),
         "c" => compile_inner(name, src, backend::c::unsupported, backend::c::generate, &mut set),
         "ocaml" => compile_inner(name, src, backend::ocaml::unsupported, |c, g, v| vec![backend::ocaml::generate(c, g, v)], &mut set),
         "ts" | "typescript" => compile_inner(name, src, backend::ts::unsupported, |c, g, v| vec![backend::ts::generate(c, g, v)], &mut set),
