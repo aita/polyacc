@@ -1,6 +1,6 @@
 //! Code generation for Python (3.10+).
 //!
-//! Emits a single .py file containing the runtime, AST types, lexer DFA, LALR table, semantic actions,
+//! Emits a single .py file containing the runtime, AST types, lexer DFA, LR table, semantic actions,
 //! and the public API (`parse_<start>`, `tokenize`, `start_<start>`, `to_sexp`).
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};

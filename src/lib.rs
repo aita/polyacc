@@ -1,6 +1,6 @@
 //! polyacc: generates parsers (Python, Go, Rust, C and OCaml) from a spec of typed ADTs and a grammar.
 //!
-//! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LALR(1) -> code generation.
+//! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LR(1) tables -> code generation.
 
 // `polyacc::...` paths work inside the crate too (the CLI in `cli` is written with them)
 extern crate self as polyacc;
@@ -29,7 +29,7 @@ pub struct CheckOutput {
     pub diags: Diagnostics,
     /// Some if there were no errors
     pub checked: Option<elab::Checked>,
-    /// Expanded grammar and the LALR(1) table of each configuration (Some if there were no errors)
+    /// Expanded grammar and the LR(1) table of each configuration (Some if there were no errors)
     pub grammar: Option<(grammar::Grammar, grammar::Variants)>,
 }
 

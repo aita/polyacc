@@ -54,7 +54,7 @@ usage:
                                            Only the states within k transitions of state n (k = 2)
                  [-F <feature>[=<value>]]  The table of that configuration
   polyacc test   <spec.polyacc>            Run the spec's `test` declarations with the interpreter
-  polyacc states <spec.polyacc>            Print the LALR(1) automaton
+  polyacc states <spec.polyacc>            Print the LR(1) automaton
   polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
                                            in which a syntax error can be found
   polyacc fmt    <spec.polyacc>...         Format specs in place (`-` formats standard input to

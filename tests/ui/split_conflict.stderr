@@ -1,0 +1,6 @@
+split_conflict.polyacc:10:12: warning: shift/reduce conflict on `"h"` (resolved as shift)
+  note: reduce: x -> "c" .
+  note: shift:  z -> "c" . "h"
+  note: example (reduce): `"a" ["c" .] "h"`
+  note: example (shift): `"a" ["c" . "h"] "g"`
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it

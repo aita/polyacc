@@ -363,7 +363,7 @@ pub enum PatternTarget {
     Skip(usize),
 }
 
-/// The LALR(1) automaton of a set of configurations
+/// The LR(1) automaton of a set of configurations
 #[derive(Clone, Debug)]
 pub struct Table {
     pub num_states: usize,

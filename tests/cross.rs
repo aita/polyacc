@@ -2001,6 +2001,26 @@ fn cross_params() {
     });
 }
 
+/// A grammar whose tables need split states (LR(1), not LALR(1))
+#[test]
+fn cross_lr1() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/lr1.polyacc",
+        starts: &[("main", "Main"), ("other", "Other")],
+        vocab: &["1", "x", "(", ")", "[", "]", "<", ">", "-", "!", ".", ";", ":", "~"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 #[test]
 fn cross_repair() {
     if !available() {

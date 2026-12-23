@@ -1,13 +1,14 @@
 //! Grammar intermediate representation (language-independent).
 //!
 //! Builds a flat grammar from a checked spec, expanding EBNF sugar and `#[inline]`.
-//! The LALR(1) table is built in `lalr`.
+//! The LR(1) tables are built in `lalr`, with `ielr` to split states.
 
 pub mod classify;
 pub mod counterexample;
 pub mod messages;
 pub mod errors;
 pub mod dot;
+pub mod ielr;
 pub mod lalr;
 
 use crate::ast::Assoc;
@@ -261,7 +262,7 @@ impl Grammar {
 
 /// The grammar and table of each distinct configuration.
 pub struct Variants {
-    /// Restricted grammar and LALR(1) table; configurations with the same productions share one
+    /// Restricted grammar and LR(1) table; configurations with the same productions share one
     pub tables: Vec<(Grammar, lalr::Tables)>,
     /// Configuration number -> index into `tables`
     pub by_config: Vec<usize>,
@@ -292,7 +293,7 @@ pub fn variants(c: &Checked, g: &Grammar) -> Result<Variants, Vec<crate::diag::D
         match tables.iter().position(|(h, _)| h.prods_of == r.prods_of) {
             Some(i) => by_config.push(i),
             None => {
-                let t = lalr::build(&r);
+                let t = lalr::build_as(&r, Some(if c.glr { ielr::Keep::Survivors } else { ielr::Keep::Action }));
                 by_config.push(tables.len());
                 tables.push((r, t));
             }

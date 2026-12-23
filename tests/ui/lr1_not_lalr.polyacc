@@ -1,4 +1,4 @@
-// LR(1), but LALR(1) state merging causes a reduce/reduce conflict (Dragon Book, Example 4.58)
+// LR(1), but not LALR(1), where merging states causes a reduce/reduce conflict (Dragon Book, Example 4.58)
 grammar G
 type T = T
 token "a" "b" "c" "d" "e"

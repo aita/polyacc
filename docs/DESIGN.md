@@ -1,7 +1,7 @@
 # polyacc design document (v0.4)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C, OCaml, TypeScript, Java and C++** code generation with cross-language conformance tests). See §11.
+> Status: **M4 done** (spec checking, lexer DFA, IELR(1) tables, yacc-style error recovery, inspection API; **Python, Go, Rust, C, OCaml, TypeScript, Java and C++** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
@@ -30,7 +30,7 @@ calc.polyacc ──► polyacc ──┬─► calc.py          (types + lexer +
           ┌────────────┐   ┌──────────────┐   ┌────────────────┐
  .polyacc ──► │ Front-end  │──►│ Elaboration  │──►│ Grammar core   │
           │ lexer.rs   │   │ elab/        │   │ EBNF expansion │
-          │ parser.rs  │   │ name resol.  │   │ LALR(1)        │
+          │ parser.rs  │   │ name resol.  │   │ LR(1) tables   │
           │ → ast.rs   │   │ type check   │   │ conflicts      │
           └────────────┘   │ exhaustive-  │   ├────────────────┤
                            │ ness, grammar│   │ lexgen/        │
@@ -57,7 +57,7 @@ The declaration part follows yacc. Types use a Rust-like syntax: constructors ta
 
 Complete examples:
 
-- [`examples/calc.polyacc`](../examples/calc.polyacc): a small expression language (55 LALR states).
+- [`examples/calc.polyacc`](../examples/calc.polyacc): a small expression language (55 states).
 - [`examples/c.polyacc`](../examples/c.polyacc): C from C89 to C23 with the GNU extensions, as two features (`std = | c89 | c99 | c11 | c17 | c23` and `gnu`, 10 configurations in 7 tables, about 5200 states). Without `gnu` a dialect is ISO C as GCC accepts it with `-std=cXX -pedantic-errors`: the standard's grammar plus the extensions GCC knows in every mode because they are spelled with reserved names (`__attribute__`, `__extension__`, `__asm__`, `__typeof__`, `_Float128`, ...). Each dialect parses exactly its own language: keywords of later editions are identifiers in earlier ones (unless their names are reserved, like `_Bool`), `//` comments, declarations after statements, implicit `int`, K&R definitions, `f()` meaning `f(void)` in C23, digraphs, and so on. `gnu` adds the rest of what GCC accepts with `-std=gnuXX`: `asm`, statement expressions, `?:`, case ranges, labels as values, local labels, nested functions, `__int128`, empty structs, designated-initializer ranges and the obsolete forms, `[[...]]` before C23, implicit `int` and K&R definitions in every edition (as GCC 13), and more. The AST keeps declarations as written (specifier lists and declarators), with attributes, and preprocessing directives become DIRECTIVE tokens that may stand between declarations, statements and struct members (linemarkers are skipped). Typedef names are the `TYPE_NAME` token, which has no pattern: following Jourdan and Leroy ("A simple, possibly correct LR parser for C11"), specifier lists are written so that a typedef name is a type specifier only before any other, and the parser itself knows that `T` is declared in `unsigned T;` and `T T;`. The driver is [`python/polycparser/src/polycparser/driver.py`](../python/polycparser/src/polycparser/driver.py), with the checkpoint API: it offers an `IDENT` as `TYPE_NAME` when it names a typedef in scope and `env.acceptable(TYPE_NAME)` holds, and keeps scopes (blocks, function bodies with their parameters, prototypes, `for`) by watching shifts of brackets and reductions of declarators, parameters, enumerators and function heads. It parses GCC's preprocessed output of glibc's headers in every dialect, Lua and Redis (the files that compile on their own), and the GCC C torture tests that GCC accepts in the same dialect (with `-pedantic-errors` for the ISO dialects; three of them fail there, as they put other GNU syntax inside `__extension__`, which GCC allows and a grammar cannot follow) ([`python/polycparser/tests/test_c.py`](../python/polycparser/tests/test_c.py) has the details and what each dialect accepts). [`examples/c.input`](../examples/c.input) is a sample translation unit. The constraints of C that the grammar cannot express, as GCC enforces them (storage classes, specifier combinations, declarators, members, redeclarations in a scope, `break` and `case` placement, labels, and what constant evaluation finds: duplicate `case` values, array sizes, bit-field widths, static assertions), are checked in Pact by `check_unit`, the `#[check]` function of `translation_unit` (about 1500 lines at the end of the spec: structurally recursive walks that thread a state record with scopes in `Map`s), with a `diagnostic` per check (`PC0101` ... `PC0913`; [`python/polycparser/SEMANTICS.md`](../python/polycparser/SEMANTICS.md) lists them), so every generated parser has them.
 - [`examples/c_effects.polyacc`](../examples/c_effects.polyacc): the same grammar with the scopes of typedef names in Pact (§3.8), for which `c.polyacc` needs a driver. It replaces `c.polyacc` when the backends support effects.
 - [`python/polycparser`](../python/polycparser/README.md): a Python package around the C grammar: the driver, a C preprocessor (macro expansion with hide sets, includes, `#if` evaluated through `c_pp.polyacc`'s `if_expression`, `#embed`, the GNU directives and pragmas) that gives the same tokens as `gcc -E` on GCC's preprocessor tests and the torture tests, and `parse_file` / `preprocess_file` with GCC's or Clang's predefined macros and system headers.
@@ -338,7 +338,7 @@ rule stmt =
 
 - Conditions: a boolean feature (`gnu`), a comparison of an enumerated feature with one of its values (`std = c17`, `!=`, `<`, `<=`, `>`, `>=`), and `all(...)`, `any(...)`, `not(...)`. A boolean feature cannot be compared and an enumerated one cannot stand alone; unknown features and values are errors, and a feature no `#[when]` uses is warned about.
 - An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `#[inline]` rules and their alternatives may carry conditions too; they apply where they are expanded.
-- **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once; C, C++, Rust and Go also share equal rows and one lexer between the tables (§6.7). At most 64 combinations are allowed.
+- **One table per configuration.** Each combination of feature values gets its own grammar and LR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once; C, C++, Rust and Go also share equal rows and one lexer between the tables (§6.7). At most 64 combinations are allowed.
 - **Every combination is checked** when the spec is compiled: a start rule that matches nothing in some configuration is an error, and conflicts are checked per table. A problem that appears only in some configurations is reported once, with a note saying where (`only when `gnu` is on and `std = c23``).
 - **Tokens and skips can depend on features** too, with `#[when(...)]` before their declaration (it applies to every token of a `token` line):
   ```rust
@@ -479,11 +479,23 @@ The precedence levels' symbols and the `=` of consecutive type declarations are 
 | Repairs | `#[repair]` declared twice, `#[repair]` with `#[glr]`, `#[missing]` declared twice, on an unknown or `#[inline]` rule, or with a value of the wrong type; `#[missing]` on a token without a value or without `#[repair]` (warnings) |
 | Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
 | Lexing | §3.6 |
-| LALR(1) conflicts | §4.1 |
+| LR(1) conflicts | §4.1 |
 
-### 4.1 LALR(1) and conflicts (implemented in M1)
+### 4.1 LR(1) tables and conflicts (LALR in M1, IELR since M7)
 
-- Build the LR(0) automaton and compute lookaheads with **DeRemer–Pennello** (DR / reads / includes / lookback and digraph). The digraph traversal uses an explicit stack, so deep grammars cannot overflow the call stack.
+- The tables do **exactly what canonical LR(1) tables do**, conflict resolution by precedence included, with close to the number of states of LALR(1) tables: **IELR(1)** (Denny and Malloy, 2010; bison has it too). A grammar that is LR(1) has no conflicts, and every conflict reported is one of the canonical tables. A grammar whose LALR(1) tables do that already, like nearly all the specs of this repository, gets those, state numbers included.
+- First the LR(0) automaton and its LALR(1) lookaheads, by **DeRemer–Pennello** (DR / reads / includes / lookback and digraph; `grammar/lalr.rs`). The digraph traversal uses an explicit stack, so deep grammars cannot overflow the call stack.
+- Then the states whose merged lookaheads change what the parser does are **split** (`grammar/ielr.rs`):
+  1. *Requirements.* An LALR state stands for all the canonical states with the same items, which differ in the lookaheads of their kernel items. That matters only for a token on which the state has several contributions (a shift, reductions): canonical states that have only some of them may decide otherwise than the merged state does. For each such token the generator notes which kernel items' lookaheads each reduction depends on, and carries that back along the transitions, as a condition on the kernel items of the predecessors. Wherever the outcome is the same for all possible lookaheads, the requirement is settled and goes no further; most are at once (in `e "+" e .` within `e`, the `"+"` can always follow).
+  2. *Splitting.* The automaton is built again from the start states, carrying the lookaheads the requirements ask about. States with the same items are merged unless some requirement has different outcomes for the two, or for one of them and their union. When lookaheads that arrive later at a state change those of its successors, a transition may move to another copy; states no longer reached are dropped. States are then numbered breadth-first, as in the LR(0) automaton, and the lookaheads computed again, by the same DeRemer–Pennello.
+- **Why this is canonical LR(1).** Take a state M of the result and a canonical state c that it stands for (the same symbols lead to both), and a token t.
+  - If t has a contribution in c, M has the same action. The requirement of M for t was compared whenever lookaheads joined: each part had the outcome of the whole, or no contribution at all. By induction along the transitions that holds for each canonical state in it, since the condition at a predecessor is the exact condition for the state after the transition, and a settled one holds for any lookaheads. The final lookaheads may be fewer than those compared (a transition moved away), but if every canonical state in M agrees with the union of them all, it agrees with the union of any part of them: the actions are resolved in the order of the items, and what decides is the first reduction that beats the shift (or that `nonassoc` makes an error), and the smallest production from there on.
+  - If t has none, it is an error in c. M may reduce on t, but never shifts it, however many reductions come first: a stack from which t can be shifted is a viable prefix with t after it, so the reductions leading there have t as a lookahead in the canonical states as well, resolved or not.
+
+  So both parsers accept the same inputs with the same reductions, and find an error at the same token; the merged one may make some reductions before (as LALR parsers do). Pager's method (merging by weak compatibility) does not give this: it avoids new reduce/reduce conflicts, but looks at lookaheads before precedences are applied. In `s = "a" x "a" | "b" x "b"`, `x = "a" | "a" "a"` with `left "a"`, it merges the states after the second `"a"`, as LALR does, and `b a a b` is then a syntax error without any report.
+- **Split states** have the same items. `polyacc states` and `polyacc graph` mark a copy with `(split from state N)`, N being the first with these items. A conflict that several copies have is reported, and counted by `#[expect]`, once.
+- **GLR tables** (`#[glr]`) are split only where precedence is involved: for every canonical state, the merged state must perform those of its actions that precedence leaves, and none of those that it takes out. (An LALR table can lose a reading, when a precedence meant for another context removes the shift that this one needs.) Reductions that belong to another context may join them. They cost a stack that dies before the token is shifted, and splitting them off would be a poor trade: `cpp17.polyacc` would have 1,572 states instead of 1,495, with the same 81 conflicts. So with `#[glr]`, a conflict reported may be one of the merged tables only.
+- **Cost.** c.polyacc: 9,020 states in 10 tables (canonical LR(1): 62,707); c_pp.polyacc 422 (1,131); cpp17.polyacc 1,495 (45,051). The analysis takes 1 to 15 ms per table.
 - Each start symbol gets an augmented rule `S' -> rule EOF`; shifting EOF there means accept. Several start symbols give several start states.
 - **Production precedence** = the alternative's `#[prec]` > the `#[prec]` of an inlined alternative > the **rightmost terminal on the right-hand side that has a declared precedence**.
 - Shift/reduce conflicts: resolved by the yacc rules when both sides have a precedence (`nonassoc` at the same level turns that combination into an error). Unresolvable ones are **warnings** and shift is chosen.
@@ -498,7 +510,7 @@ The precedence levels' symbols and the `=` of consecutive type declarations are 
   Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `#[expect]`.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
 - `polyacc graph spec.polyacc` prints the automaton as a Graphviz graph (`| dot -Tsvg > lr.svg`): a box per state with its kernel items, reductions (with their lookaheads) and accept; shifts are solid edges, gotos dashed; start states are bold and states with a conflict red. `--state N --depth K` draws only the states within K transitions of state N (default 2), for large grammars; `-F` chooses the configuration's table. `--lexer` draws the lexer DFA instead, with byte ranges on the edges and accepting states labeled with their token.
-- Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
+- Verification: `tests/ielr.rs` compares the tables with canonical LR(1) tables built in the test, by walking both automata together (so for inputs of any length) and by parsing all short words, for 11,500 random grammars, textbook ones and the specs of the repository; it also checks that no state is split where LALR(1) tables are right. `tests/cross/lr1.polyacc`, which needs split states, runs in every language. The UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but not LALR(1) (example 4.58).
 
 Diagnostics always carry a source location. There is a human-oriented rendering (source line with carets) and a one-line form (`--short`). After a syntax error in a spec file the parser skips to the next declaration, so several errors are reported at once.
 
@@ -519,7 +531,7 @@ ANF lets Go and C, which cannot put statements inside expressions, emit actions 
 
 **The backend IR** (`polyacc::ir::Ir`, docs/IR.md) is this data as public Rust types, for backends added from outside (`polyacc::plugin::Backend`, `polyacc::cli::main_with`): types, terminals, productions with their actions (typed expressions with operators and built-ins by name), lexer DFAs, the tables of every configuration (also packed), syntax error message data and repair tables. `polyacc ir` dumps it (S-expression or JSON). The built-in emitters do not read it yet; it is computed from the same data with the same shared functions, and `examples/backend-plugin` (a Python runtime that interprets it) passes the conformance tests.
 
-**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust, C, OCaml and C++ emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
+**As of M4**: the grammar IR (`grammar/mod.rs`) and LR tables (`grammar/lalr.rs`, `grammar/ielr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust, C, OCaml and C++ emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
@@ -859,7 +871,7 @@ Each target embeds a **dependency-free runtime** in the generated output.
 - C, C++, Rust and Go share one table layout (below). Java, TypeScript and OCaml look actions and gotos up in tables packed by row displacement per configuration (`base[s] + c`, checked by `check[]`). Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
 - Python: an action that only returns one of its symbols (`e=x { e }`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
 
-**Table layout of C, C++, Rust and Go** (`backend/layout.rs`; `polyacc run` reads it too, through the Rust runtime). The tables of all configurations are packed together and decode to exactly the LALR(1) tables, so nothing about errors, recovery or the checkpoint API depends on the packing:
+**Table layout of C, C++, Rust and Go** (`backend/layout.rs`; `polyacc run` reads it too, through the Rust runtime). The tables of all configurations are packed together and decode to exactly the LR(1) tables, so nothing about errors, recovery or the checkpoint API depends on the packing:
 
 - An action or goto row is packed by row displacement into one array of *cells* for all configurations. A cell holds its column and its code, and different rows never have the same base, so the entry is there iff the cell at `base[state] + column` holds `column`. States with equal rows have the same base: sharing a row costs no load, and a lookup reads one cell where it used to read `check[]` and `value[]`.
 - The reduction a state has most often is kept per state (`act_default`) and its cells hold the code 0 instead. States that differ only in the production they reduce on the same lookaheads then share a row. This is not a default reduction: a terminal without an action has no cell, and the error is found in the same state as before.
@@ -968,7 +980,7 @@ The C++ parser (§6.13) uses the same fast loop. Measured later, back to back on
 
 ### 6.8 GLR parsing
 
-`#[glr]` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
+`#[glr]` makes the generated parsers GLR parsers, for grammars that are not LR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
 
 ```rust
 #[glr]
@@ -981,7 +993,7 @@ rule stmt =
 ```
 
 - **Algorithm.** A graph-structured stack (Tomita): one node per (input position, state), one edge per stack entry, so stacks that reach the same state at the same position are merged. Each token first runs every reduction it allows on every stack (each production on every path of its length; when an edge is added to an existing node, reductions through that edge are run again, which handles empty rules anywhere on the right-hand side), then shifts it on every stack that can. A token no stack can shift is a syntax error.
-- **Late actions.** Reductions are recorded on edges as derivations and actions run only after the whole input is accepted, children first and left to right as in an LR parser. Actions are pure (§3.5), so the values and locations are the same as an LR parser would compute; on input without ambiguities, the result is what the LALR parser would produce if it had chosen right.
+- **Late actions.** Reductions are recorded on edges as derivations and actions run only after the whole input is accepted, children first and left to right as in an LR parser. Actions are pure (§3.5), so the values and locations are the same as an LR parser would compute; on input without ambiguities, the result is what the LR parser would produce if it had chosen right.
 - **Ambiguities.** Two readings of the same symbol over the same input meet on the same edge. Each reading scores the number of productions with `#[prefer]` it contains, at any depth (`#[prefer]` on an `#[inline]` alternative counts for the alternatives it is expanded into), and the highest score wins. So `#[prefer]` on a declaration statement makes `T(x);` a declaration, and `#[prefer]` on a template-id makes `f<a>(b)` a call of a template wherever the readings meet (at the call, not at the template-id). If several readings share the best score, parsing fails with `ambiguous input: 2 ways to read this as an expression`, located at the input in question. Ambiguities in parts of the input that no complete parse uses do not matter.
 - **Cycles.** With `#[glr]`, a symbol that can derive itself (`a -> b`, `b -> a`, or `list(option(x))`) is an error: it would have infinitely many readings.
 - **Errors.** The first error stops the parse: there is no error recovery (`error` is rejected with `#[glr]`), and `try_parse` returns that error with `accepted` false. Action errors are reported once the input has been read. A syntax error is described from the first stack that died on the token: `expected ...` / `unexpected ...` with its category and context (§7.4), but without the missing-token and unclosed-bracket checks; `expected` lists what any of the dead stacks would have taken.
@@ -1254,7 +1266,7 @@ rule expr = ...
 - **Unclosed brackets.** Bracket pairs are inferred from the grammar, not from token text: terminals a, b nest like brackets in every production containing either (as many b as a, no b before its a). Each terminal takes one role; wider pairs win, so `( x , y )` pairs `(` with `)`. C gets `( )`, `[ ]`, `{ }`; calc also gets `let`/`in`, `if`/`then`, `def`/`;`. `polyacc states` lists them. At parse time the stack is scanned for the innermost opening bracket without its closing one; if inserting that closing bracket would fix the error, the message gets `; "(" at 1:9 has no matching ")"`.
 - Otherwise: `expected <description><context>, found <token>`, or `unexpected <token><context>` when there is no usable description.
 - `SyntaxError.expected` and `found` are unchanged and still list every acceptable terminal.
-- Limitation: LALR merges lookaheads, so a state may list tokens (and categories) that a canonical LR(1) parser would reject there. Missing-token suggestions and bracket notes are not affected, since they are checked by simulation.
+- Limitation: `expected`, and the description made from the state, are read off the state's row, which may differ from the tokens that would really be accepted. A state stands for several canonical LR(1) states, and is split only where an *action* depends on it (§4.1), so it lists reductions on tokens that fail after them. And the reductions the erroneous token caused before the error was found have already left out some alternatives. In c.polyacc, `expected` is not the exact set for about half of the errors: it lists impossible tokens in 47% (42 tokens on average where 35 are possible) and misses possible ones in 5%; 9% of the descriptions cover an impossible token. Missing-token suggestions and bracket notes are checked by simulation, so they never suggest a token that fails.
 
 ### 7.5 Hand-written per-state messages
 
@@ -1369,6 +1381,7 @@ polyacc/
       mod.rs              NFA → DFA → minimization, reference longest-match
     grammar/
       mod.rs              EBNF / #[inline] expansion, grammar IR
+      ielr.rs             IELR(1): splits the LALR states that would not do what canonical LR(1) states do
       lalr.rs             LR(0), DeRemer–Pennello, conflict resolution and reports
       classify.rs         what to do first with a token that may be a guarded terminal (§3.6)
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
@@ -1418,7 +1431,8 @@ polyacc/
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
   tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript, Java, C++ and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
-  tests/layout.rs         the shared table layout decodes to the LALR(1) tables and lexers of every spec; a grammar that needs 32-bit cells
+  tests/ielr.rs           the tables against canonical LR(1) tables, on random and textbook grammars and the specs
+  tests/layout.rs         the shared table layout decodes to the LR(1) tables and lexers of every spec; a grammar that needs 32-bit cells
   tests/conformance.rs    `polyacc ir` dumps, `polyacc conformance`, and the reference backend in examples/backend-plugin
   tests/cross/conformance.manifest
                           the cross specs and how their cases are made, for `polyacc conformance`
@@ -1446,6 +1460,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   8. `polyacc conformance --target <name>` runs the same cases through an external backend's driver (docs/IR.md); `tests/conformance.rs` runs it for the interpreter and the reference backend `pyref`.
   9. Not yet: generating random *valid* sentences from the grammar.
 - Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.
+- LR tables (`tests/ielr.rs`, §4.1): against canonical LR(1) tables.
 - Table layout (`tests/layout.rs`, §6.7): for every spec, each action, goto, kernel, error record and lexer transition read through the shared layout equals the original table, in the 16-bit and the 32-bit format; a grammar with 35,000 states, whose cells need 32 bits, runs in C, C++, Rust and Go.
 - Effects and guarded terminals (`tests/effects.rs`, §3.8): the interpreter's command line, `.messages`, the refusals of the backends, and `c_effects.polyacc` compared with `c.polyacc`. The cases of `tests/cross/effects*.polyacc` run with the conformance kit.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
@@ -1460,7 +1475,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | Milestone | Scope | Status |
 |---|---|---|
 | **M0** | `.polyacc` syntax, type checking, exhaustiveness, grammar checks, **lexer DFA**, typing of `error`, CLI (`check` / `dump` / `lex`) | **done** |
-| **M1** | EBNF expansion, LALR(1), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
+| **M1** | EBNF expansion, LALR(1) (IELR(1) since M7), conflict reports, checkpoint-style runtime, `$loc`, **Python** backend (L0) | **done** (separate ANF pass moved to M3) |
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
@@ -1471,6 +1486,6 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 ## 12. Open questions
 
 1. ~~**Arithmetic in the action language**~~: decided: integer operators with C's precedence (§3.5); grammar literals such as `"+"` are strings, so there is no confusion in practice.
-2. **LALR(1) vs. IELR / canonical LR(1)**: start with LALR(1) and invest in conflict reporting.
+2. ~~**LALR(1) vs. IELR / canonical LR(1)**~~: decided: IELR(1), the behaviour of canonical LR(1) with the size of LALR(1) (§4.1).
 3. **Node identity**: should AST nodes get unique IDs (to use as dictionary keys in later analyses)?
 4. ~~**Go options**: pointers, or an `Option[T]` in the runtime?~~ Decided in M3: nil for variants and records, `*T` otherwise.
