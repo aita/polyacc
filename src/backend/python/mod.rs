@@ -5,9 +5,10 @@
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
-use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
+use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
+use crate::elab::{Checked, Convert, FunInfo, LexTarget};
 use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
@@ -665,10 +666,11 @@ impl<'a> Emitter<'a> {
             for (p, t) in &fd.params {
                 let py = f.fresh(p);
                 params.push(format!(", {}: {}", py, self.n.ann(t)));
+                f.params.push(py.clone());
                 f.scope.push((p.clone(), py));
             }
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "__loc".into() };
-            let r = f.expr(&fd.body, &cx);
+            f.fun_body(fd, &cx);
             self.made.extend(f.made.iter().copied());
             // A function that reports takes the collector of the reports
             let rp = if fd.reports { ", __r: _Reporter" } else { "" };
@@ -677,7 +679,6 @@ impl<'a> Emitter<'a> {
                 self.out.push_str(l);
                 self.out.push('\n');
             }
-            let _ = writeln!(self.out, "    return {}", r);
             self.line("");
             self.line("");
         }
@@ -1225,6 +1226,8 @@ struct FnGen<'a> {
     indent: usize,
     used: HashSet<String>,
     scope: Vec<(String, String)>,
+    /// The variables of the parameters, in a function
+    params: Vec<String>,
     /// Keys of `Names::mk` this action uses
     made: Vec<(TypeId, usize)>,
     /// Whether this is a `fn` body (calls from actions raise the recursion limit, see `_deep`)
@@ -1243,7 +1246,7 @@ impl<'a> FnGen<'a> {
         }
         // The runtime's module-level names, which actions and functions call (`_int_of_string`, ...)
         used.extend(runtime_globals());
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false, cy: None, shared: HashMap::new() }
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], params: vec![], made: vec![], in_fun: false, cy: None, shared: HashMap::new() }
     }
 
     /// Assign to a new variable (with its type, in Python)
@@ -1551,13 +1554,8 @@ impl<'a> FnGen<'a> {
                 t
             }
             TExprKind::Let(p, e1, e2) => {
-                let v = self.expr(e1, cx);
-                let v = if needs_any(p) { self.any(&v, "_t") } else { self.name_of(v, &e1.ty, "_t") };
                 let depth = self.scope.len();
-                let mut conds = Vec::new();
-                let mut binds = Vec::new();
-                self.pat(p, &v, &e1.ty, &mut conds, &mut binds);
-                self.bind(binds);
+                self.bind_let(p, e1, cx);
                 let r = self.expr(e2, cx);
                 self.scope.truncate(depth);
                 r
@@ -1585,54 +1583,11 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::Match(scrut, arms) => {
                 let outer = self.shared.clone();
-                let subject = self.subject(scrut, arms, cx);
+                let pats: Vec<&TPat> = arms.iter().map(|a| &a.pat).collect();
+                let subject = self.subject(scrut, &pats, cx);
                 let r = self.fresh("_r");
                 self.declare(&r, &e.ty);
-                if arms.iter().any(|a| a.guard.is_some()) {
-                    self.guarded_match(&subject, arms, &r, cx);
-                    self.shared = outer;
-                    return r;
-                }
-                let mut first = true;
-                let mut closed = false;
-                let shared = self.shared.clone();
-                for TArm { pat: p, body, .. } in arms {
-                    self.shared.clone_from(&shared); // without what the arm before computed
-                    let mut conds = Vec::new();
-                    let mut binds = Vec::new();
-                    self.arm(p, &subject, &mut conds, &mut binds);
-                    let depth = self.scope.len();
-                    let catch_all = conds.is_empty();
-                    if catch_all && first {
-                        self.bind(binds);
-                        let v = self.expr(body, cx);
-                        self.emit(format!("{} = {}", r, v));
-                    } else {
-                        let head = if catch_all {
-                            "else:".to_string()
-                        } else {
-                            format!("{} {}:", if first { "if" } else { "elif" }, conds.join(" and "))
-                        };
-                        self.emit(head);
-                        self.indent += 1;
-                        self.bind(binds);
-                        let v = self.expr(body, cx);
-                        self.emit(format!("{} = {}", r, v));
-                        self.indent -= 1;
-                    }
-                    self.scope.truncate(depth);
-                    first = false;
-                    if catch_all {
-                        closed = true;
-                        break;
-                    }
-                }
-                if !closed {
-                    self.emit("else:");
-                    self.indent += 1;
-                    self.emit(format!("raise {}()", self.rt("_Unreachable")));
-                    self.indent -= 1;
-                }
+                self.arms(&subject, &assign_arms(arms, &r), cx);
                 self.shared = outer;
                 r
             }
@@ -1700,7 +1655,7 @@ impl<'a> FnGen<'a> {
     /// Evaluate the scrutinee of a `match`: the expressions the patterns look at, with their types (the
     /// components of a tuple that no arm needs whole, or one expression). What several arms test is
     /// computed once (`shared`).
-    fn subject(&mut self, scrut: &TExpr, arms: &[TArm], cx: &Ctx) -> Vec<(String, Ty)> {
+    fn subject(&mut self, scrut: &TExpr, arms: &[&TPat], cx: &Ctx) -> Vec<(String, Ty)> {
         if self.cy.is_some() {
             let v = self.expr(scrut, cx);
             let t = self.fresh("_s");
@@ -1708,11 +1663,11 @@ impl<'a> FnGen<'a> {
             return vec![(t, scrut.ty.clone())];
         }
         let columns: Vec<(&TExpr, Vec<&TPat>)> = match &scrut.kind {
-            TExprKind::Tuple(es) if arms.iter().all(|a| matches!(a.pat, TPat::Tuple(_) | TPat::Wild)) => {
-                let column = |i: usize| arms.iter().filter_map(move |a| if let TPat::Tuple(ps) = &a.pat { Some(&ps[i]) } else { None }).collect();
+            TExprKind::Tuple(es) if arms.iter().all(|p| matches!(p, TPat::Tuple(_) | TPat::Wild)) => {
+                let column = |i: usize| arms.iter().filter_map(move |p| if let TPat::Tuple(ps) = p { Some(&ps[i]) } else { None }).collect();
                 es.iter().enumerate().map(|(i, e)| (e, column(i))).collect()
             }
-            _ => vec![(scrut, arms.iter().map(|a| &a.pat).collect())],
+            _ => vec![(scrut, arms.to_vec())],
         };
         let values: Vec<String> = columns.iter().map(|(e, _)| self.expr(e, cx)).collect();
         let mut out = Vec::new();
@@ -1785,18 +1740,160 @@ impl<'a> FnGen<'a> {
         }
     }
 
+    /// Evaluate `e1` and bind the variables of `p` to its parts, for `let p = e1 in ...`
+    fn bind_let(&mut self, p: &TPat, e1: &TExpr, cx: &Ctx) {
+        let v = self.expr(e1, cx);
+        let v = if needs_any(p) { self.any(&v, "_t") } else { self.name_of(v, &e1.ty, "_t") };
+        let mut conds = Vec::new();
+        let mut binds = Vec::new();
+        self.pat(p, &v, &e1.ty, &mut conds, &mut binds);
+        self.bind(binds);
+    }
+
+    /// The body of a function with self tail calls, inside its loop: each path ends in `return` or
+    /// `continue`.
+    fn tail(&mut self, t: &Tail, cx: &Ctx) {
+        match t {
+            Tail::Return(e) => {
+                let r = self.expr(e, cx);
+                self.leave(&r);
+            }
+            Tail::Again(args) => {
+                // All arguments are evaluated before the first parameter changes
+                let new: Vec<String> = args.iter().map(|(_, e)| self.expr(e, cx)).collect();
+                let params: Vec<&str> = args.iter().map(|(i, _)| self.params[*i].as_str()).collect();
+                if !args.is_empty() {
+                    self.emit(format!("{} = {}", params.join(", "), new.join(", ")));
+                }
+                self.emit("continue");
+            }
+            Tail::Let(p, e1, e2) => {
+                let depth = self.scope.len();
+                self.bind_let(p, e1, cx);
+                self.tail(e2, cx);
+                self.scope.truncate(depth);
+            }
+            Tail::If(cond, t, f) => {
+                let cv = self.expr(cond, cx);
+                self.emit(format!("if {}:", cv));
+                self.indent += 1;
+                self.tail(t, cx);
+                self.indent -= 1;
+                self.emit("else:");
+                self.indent += 1;
+                self.tail(f, cx);
+                self.indent -= 1;
+            }
+            Tail::Match(scrut, arms) => {
+                let outer = self.shared.clone();
+                let pats: Vec<&TPat> = arms.iter().map(|a| &a.pat).collect();
+                let subject = self.subject(scrut, &pats, cx);
+                self.arms(&subject, &tail_arms(arms), cx);
+                self.shared = outer;
+            }
+        }
+    }
+
+    /// Return from a function
+    fn leave(&mut self, r: &str) {
+        if self.cy.is_some() {
+            // (After an exception the whole action is over, and the depth with it)
+            self.emit(format!("result = {}", r));
+            self.emit("a.depth -= 1");
+            self.emit("return result");
+        } else {
+            self.emit(format!("return {}", r));
+        }
+    }
+
+    /// The body of a function
+    fn fun_body(&mut self, fd: &FunInfo, cx: &Ctx) {
+        match &fd.looped {
+            Some(l) => {
+                self.emit("while True:");
+                self.indent += 1;
+                self.tail(&l.body, cx);
+                self.indent -= 1;
+            }
+            None => {
+                let r = self.expr(&fd.body, cx);
+                self.leave(&r);
+            }
+        }
+    }
+
+    fn body(&mut self, b: Body, cx: &Ctx) {
+        match b {
+            Body::Assign(r, e) => {
+                let v = self.expr(e, cx);
+                self.emit(format!("{} = {}", r, v));
+            }
+            Body::Tail(t) => self.tail(t, cx),
+        }
+    }
+
+    /// The arms of a `match`
+    fn arms(&mut self, subject: &[(String, Ty)], arms: &[Arm], cx: &Ctx) {
+        if arms.iter().any(|a| a.guard.is_some()) {
+            return self.guarded_match(subject, arms, cx);
+        }
+        let mut first = true;
+        let mut closed = false;
+        let shared = self.shared.clone();
+        for arm in arms {
+            self.shared.clone_from(&shared); // without what the arm before computed
+            let mut conds = Vec::new();
+            let mut binds = Vec::new();
+            self.arm(arm.pat, subject, &mut conds, &mut binds);
+            let depth = self.scope.len();
+            let catch_all = conds.is_empty();
+            if catch_all && first {
+                self.bind(binds);
+                self.body(arm.body, cx);
+            } else {
+                let head = if catch_all {
+                    "else:".to_string()
+                } else {
+                    format!("{} {}:", if first { "if" } else { "elif" }, conds.join(" and "))
+                };
+                self.emit(head);
+                self.indent += 1;
+                self.bind(binds);
+                self.body(arm.body, cx);
+                self.indent -= 1;
+            }
+            self.scope.truncate(depth);
+            first = false;
+            if catch_all {
+                closed = true;
+                break;
+            }
+        }
+        if !closed {
+            self.emit("else:");
+            self.indent += 1;
+            self.emit(format!("raise {}()", self.rt("_Unreachable")));
+            self.indent -= 1;
+        }
+    }
+
     /// A `match` with guards: the arms are tried in a loop that the arm taken leaves with `break`
-    /// (an arm whose guard is false falls through to the next one).
-    fn guarded_match(&mut self, subject: &[(String, Ty)], arms: &[TArm], r: &str, cx: &Ctx) {
-        self.emit("while True:");
-        self.indent += 1;
+    /// (an arm whose guard is false falls through to the next one). In tail position, the arm taken
+    /// leaves the function or starts it again, and there is no loop (`continue` is for the
+    /// function's).
+    fn guarded_match(&mut self, subject: &[(String, Ty)], arms: &[Arm], cx: &Ctx) {
+        let tail = arms.iter().all(|a| a.body.is_tail());
+        if !tail {
+            self.emit("while True:");
+            self.indent += 1;
+        }
         let mut closed = false;
         let shared = self.shared.clone();
         for arm in arms {
             self.shared.clone_from(&shared);
             let mut conds = Vec::new();
             let mut binds = Vec::new();
-            self.arm(&arm.pat, subject, &mut conds, &mut binds);
+            self.arm(arm.pat, subject, &mut conds, &mut binds);
             let depth = self.scope.len();
             let opened = !conds.is_empty();
             if opened {
@@ -1804,26 +1901,23 @@ impl<'a> FnGen<'a> {
                 self.indent += 1;
             }
             self.bind(binds);
-            let guarded = match &arm.guard {
-                Some(g) => {
-                    let gv = self.expr(g, cx);
-                    self.emit(format!("if {}:", gv));
-                    self.indent += 1;
-                    true
-                }
-                None => false,
-            };
-            let v = self.expr(&arm.body, cx);
-            self.emit(format!("{} = {}", r, v));
-            self.emit("break");
-            if guarded {
+            if let Some(g) = arm.guard {
+                let gv = self.expr(g, cx);
+                self.emit(format!("if {}:", gv));
+                self.indent += 1;
+            }
+            self.body(arm.body, cx);
+            if !tail {
+                self.emit("break");
+            }
+            if arm.guard.is_some() {
                 self.indent -= 1;
             }
             if opened {
                 self.indent -= 1;
             }
             self.scope.truncate(depth);
-            if !opened && !guarded {
+            if !opened && arm.guard.is_none() {
                 closed = true;
                 break;
             }
@@ -1831,7 +1925,9 @@ impl<'a> FnGen<'a> {
         if !closed {
             self.emit(format!("raise {}()", self.rt("_Unreachable")));
         }
-        self.indent -= 1;
+        if !tail {
+            self.indent -= 1;
+        }
     }
 
     /// Build a value of a user type, setting its slots directly (see `Emitter::makers`)

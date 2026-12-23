@@ -761,8 +761,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
     }
     if (lastLen < 0) {
       // Lexical error: skip one character and hand an error token to the parser
-      const [cp, w0] = $utf8At(data, start, n);
-      const w = cp === 0xfffd ? 1 : w0;
+      const [cp, w] = $utf8At(data, start, n);
       const ch = String.fromCodePoint(cp);
       const end = $advance(data, pos, w);
       const loc = new Loc(pos, end);

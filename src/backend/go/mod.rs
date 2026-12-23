@@ -4,7 +4,8 @@
 use super::layout::{self, LexLayout, Nums, ParseLayout};
 use super::{camel_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
-use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
+use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert};
 use crate::grammar::lalr::Tables;
@@ -675,10 +676,23 @@ impl<'a> Emitter<'a> {
             for (p, t) in &fd.params {
                 let v = f.fresh(p);
                 params.push(format!(", {} {}", v, self.n.go(t)));
+                f.params.push(v.clone());
                 f.scope.push((p.clone(), v));
             }
             let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
-            let r = f.expr(&fd.body, &cx);
+            match &fd.looped {
+                Some(l) => {
+                    f.emit("for {");
+                    f.indent += 1;
+                    f.tail(&l.body, &cx);
+                    f.indent -= 1;
+                    f.emit("}");
+                }
+                None => {
+                    let r = f.expr(&fd.body, &cx);
+                    f.emit(format!("return {}", r));
+                }
+            }
             // A function that reports takes the collector of the reports
             let rp = if fd.reports { ", r_ *tyReporter" } else { "" };
             let _ = writeln!(self.out, "func tyFn_{}(x_ Externs, loc_ Loc{}{}) {} {{", fd.name, rp, params.concat(), self.n.go(&fd.ret));
@@ -686,7 +700,6 @@ impl<'a> Emitter<'a> {
                 self.out.push_str(l);
                 self.out.push('\n');
             }
-            let _ = writeln!(self.out, "\treturn {}", r);
             self.line("}");
             self.line("");
         }
@@ -1174,6 +1187,8 @@ struct FnGen<'a> {
     indent: usize,
     used: HashSet<String>,
     scope: Vec<(String, String)>,
+    /// The variables of the parameters, in a function
+    params: Vec<String>,
 }
 
 impl<'a> FnGen<'a> {
@@ -1181,7 +1196,7 @@ impl<'a> FnGen<'a> {
         let mut used: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
         used.extend(n.ty.iter().cloned());
         used.extend(n.ctor.values().cloned());
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![] }
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], params: vec![] }
     }
 
     fn emit(&mut self, s: impl AsRef<str>) {
@@ -1401,17 +1416,8 @@ impl<'a> FnGen<'a> {
                 self.declare("c", &e.ty, &call)
             }
             TExprKind::Let(p, e1, e2) => {
-                let v = self.expr(e1, cx);
-                let v = if is_simple(&v) { v } else { self.declare("t", &e1.ty, &v) };
-                if matches!(p, TPat::Wild) {
-                    // `e1; e2` (or `let _ = e1 in e2`): e1's value is not used
-                    self.emit(format!("_ = {}", v));
-                }
                 let depth = self.scope.len();
-                let mut conds = Vec::new();
-                let mut binds = Vec::new();
-                self.pat(p, &v, &e1.ty, &mut conds, &mut binds);
-                self.bind(binds);
+                self.bind_let(p, e1, cx);
                 let r = self.expr(e2, cx);
                 self.scope.truncate(depth);
                 r
@@ -1443,48 +1449,7 @@ impl<'a> FnGen<'a> {
                 let r = self.fresh("r");
                 let gt = self.n.go(&e.ty);
                 self.emit(format!("var {} {}", r, gt));
-                if arms.iter().any(|a| a.guard.is_some()) {
-                    self.guarded_match(&sv, &scrut.ty, arms, &r, cx);
-                    return r;
-                }
-                let mut first = true;
-                let mut closed = false;
-                let mut opened = false;
-                for TArm { pat: p, body, .. } in arms {
-                    let mut conds = Vec::new();
-                    let mut binds = Vec::new();
-                    self.pat(p, &sv, &scrut.ty, &mut conds, &mut binds);
-                    let depth = self.scope.len();
-                    let catch_all = conds.is_empty();
-                    if catch_all && first {
-                        self.emit("{");
-                    } else if catch_all {
-                        self.emit("} else {");
-                    } else if first {
-                        self.emit(format!("if {} {{", conds.join(" && ")));
-                    } else {
-                        self.emit(format!("}} else if {} {{", conds.join(" && ")));
-                    }
-                    opened = true;
-                    self.indent += 1;
-                    self.bind(binds);
-                    let v = self.expr(body, cx);
-                    self.emit(format!("{} = {}", r, v));
-                    self.indent -= 1;
-                    self.scope.truncate(depth);
-                    first = false;
-                    if catch_all {
-                        closed = true;
-                        break;
-                    }
-                }
-                if !closed {
-                    self.emit("} else {");
-                    self.emit("\tpanic(\"unreachable\")");
-                }
-                if opened {
-                    self.emit("}");
-                }
+                self.arms(&sv, &scrut.ty, &assign_arms(arms, &r), cx);
                 r
             }
             TExprKind::Binary(op, a, b) => {
@@ -1557,42 +1522,161 @@ impl<'a> FnGen<'a> {
         }
     }
 
+    /// Evaluate `e1` and bind the variables of `p` to its parts, for `let p = e1 in ...`
+    fn bind_let(&mut self, p: &TPat, e1: &TExpr, cx: &Ctx) {
+        let v = self.expr(e1, cx);
+        let v = if is_simple(&v) { v } else { self.declare("t", &e1.ty, &v) };
+        if matches!(p, TPat::Wild) {
+            // `e1; e2` (or `let _ = e1 in e2`): e1's value is not used
+            self.emit(format!("_ = {}", v));
+        }
+        let mut conds = Vec::new();
+        let mut binds = Vec::new();
+        self.pat(p, &v, &e1.ty, &mut conds, &mut binds);
+        self.bind(binds);
+    }
+
+    /// The body of a function with self tail calls, inside its loop: each path ends in `return` or
+    /// `continue`.
+    fn tail(&mut self, t: &Tail, cx: &Ctx) {
+        match t {
+            Tail::Return(e) => {
+                let r = self.expr(e, cx);
+                self.emit(format!("return {}", r));
+            }
+            Tail::Again(args) => {
+                // All arguments are evaluated before the first parameter changes
+                let mut new = Vec::new();
+                for (i, e) in args {
+                    let v = self.expr(e, cx);
+                    // (A variable of the loop's body keeps its value; a parameter may not)
+                    let kept = is_simple(&v) && !self.params.contains(&v);
+                    let v = if args.len() > 1 && !kept { self.declare("n", &e.ty, &v) } else { v };
+                    new.push((self.params[*i].clone(), v));
+                }
+                for (p, v) in new {
+                    self.emit(format!("{} = {}", p, v));
+                }
+                self.emit("continue");
+            }
+            Tail::Let(p, e1, e2) => {
+                let depth = self.scope.len();
+                self.bind_let(p, e1, cx);
+                self.tail(e2, cx);
+                self.scope.truncate(depth);
+            }
+            Tail::If(cond, t, f) => {
+                let cv = self.expr(cond, cx);
+                self.emit(format!("if {} {{", cv));
+                self.indent += 1;
+                self.tail(t, cx);
+                self.indent -= 1;
+                self.emit("} else {");
+                self.indent += 1;
+                self.tail(f, cx);
+                self.indent -= 1;
+                self.emit("}");
+            }
+            Tail::Match(scrut, arms) => {
+                let sv = self.expr(scrut, cx);
+                let sv = self.declare("s", &scrut.ty, &sv);
+                self.emit(format!("_ = {}", sv));
+                self.arms(&sv, &scrut.ty, &tail_arms(arms), cx);
+            }
+        }
+    }
+
+    fn body(&mut self, b: Body, cx: &Ctx) {
+        match b {
+            Body::Assign(r, e) => {
+                let v = self.expr(e, cx);
+                self.emit(format!("{} = {}", r, v));
+            }
+            Body::Tail(t) => self.tail(t, cx),
+        }
+    }
+
+    /// The arms of a `match` on the variable `sv`
+    fn arms(&mut self, sv: &str, sty: &Ty, arms: &[Arm], cx: &Ctx) {
+        if arms.iter().any(|a| a.guard.is_some()) {
+            return self.guarded_match(sv, sty, arms, cx);
+        }
+        let mut first = true;
+        let mut closed = false;
+        for arm in arms {
+            let mut conds = Vec::new();
+            let mut binds = Vec::new();
+            self.pat(arm.pat, sv, sty, &mut conds, &mut binds);
+            let depth = self.scope.len();
+            let catch_all = conds.is_empty();
+            if catch_all && first {
+                self.emit("{");
+            } else if catch_all {
+                self.emit("} else {");
+            } else if first {
+                self.emit(format!("if {} {{", conds.join(" && ")));
+            } else {
+                self.emit(format!("}} else if {} {{", conds.join(" && ")));
+            }
+            self.indent += 1;
+            self.bind(binds);
+            self.body(arm.body, cx);
+            self.indent -= 1;
+            self.scope.truncate(depth);
+            first = false;
+            if catch_all {
+                closed = true;
+                break;
+            }
+        }
+        if !closed {
+            self.emit("} else {");
+            self.emit("\tpanic(\"unreachable\")");
+        }
+        if !first {
+            self.emit("}");
+        }
+    }
+
     /// A `match` with guards: the arms are tried in a loop that the arm taken leaves with `break`
-    /// (an arm whose guard is false falls through to the next one).
-    fn guarded_match(&mut self, sv: &str, sty: &Ty, arms: &[TArm], r: &str, cx: &Ctx) {
-        let label = self.fresh("m");
-        self.emit(format!("{}:", label));
-        self.emit("for {");
+    /// (an arm whose guard is false falls through to the next one). In tail position, the arm taken
+    /// leaves the function or starts it again, and a block is enough.
+    fn guarded_match(&mut self, sv: &str, sty: &Ty, arms: &[Arm], cx: &Ctx) {
+        let label = arms.iter().any(|a| !a.body.is_tail()).then(|| self.fresh("m"));
+        match &label {
+            Some(l) => {
+                self.emit(format!("{}:", l));
+                self.emit("for {");
+            }
+            None => self.emit("{"),
+        }
         self.indent += 1;
         let mut closed = false;
         for arm in arms {
             let mut conds = Vec::new();
             let mut binds = Vec::new();
-            self.pat(&arm.pat, sv, sty, &mut conds, &mut binds);
+            self.pat(arm.pat, sv, sty, &mut conds, &mut binds);
             let depth = self.scope.len();
             self.emit(if conds.is_empty() { "{".to_string() } else { format!("if {} {{", conds.join(" && ")) });
             self.indent += 1;
             self.bind(binds);
-            let guarded = match &arm.guard {
-                Some(g) => {
-                    let gv = self.expr(g, cx);
-                    self.emit(format!("if {} {{", gv));
-                    self.indent += 1;
-                    true
-                }
-                None => false,
-            };
-            let v = self.expr(&arm.body, cx);
-            self.emit(format!("{} = {}", r, v));
-            self.emit(format!("break {}", label));
-            if guarded {
+            if let Some(g) = arm.guard {
+                let gv = self.expr(g, cx);
+                self.emit(format!("if {} {{", gv));
+                self.indent += 1;
+            }
+            self.body(arm.body, cx);
+            if let Some(l) = &label {
+                self.emit(format!("break {}", l));
+            }
+            if arm.guard.is_some() {
                 self.indent -= 1;
                 self.emit("}");
             }
             self.indent -= 1;
             self.emit("}");
             self.scope.truncate(depth);
-            if conds.is_empty() && !guarded {
+            if conds.is_empty() && arm.guard.is_none() {
                 closed = true;
                 break;
             }

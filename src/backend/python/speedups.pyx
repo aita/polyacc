@@ -1372,7 +1372,7 @@ cdef class Lexer:
 
     cdef object text(self):
         """The text of the token read last."""
-        # (A byte of U+FFFD, see _bad_char)
+        # (A byte inside a character, see _bad_char)
         if self.kind == 1 and self.end == self.start + 1 and self.p[self.start] >= 0x80:
             return "\ufffd"
         return (<const char*>self.r)[self.start : self.end].decode("utf-8", "surrogatepass")

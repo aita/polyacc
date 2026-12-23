@@ -17,6 +17,7 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use crate::ast::{BinOp, UnOp};
+use crate::elab::tail::Tail;
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, TestExpectInfo};
@@ -186,6 +187,13 @@ struct Cx {
 }
 
 type Res<T> = Result<T, ActionError>;
+
+/// What the body of a function with self tail calls comes to (`Model::tail`)
+enum Next {
+    Return(Val),
+    /// Start again with these values of these parameters
+    Again(Vec<(usize, Val)>),
+}
 
 impl Model {
     /// A value on the runtime's stack: one built here, a token's (`()` or converted here) or `error`'s.
@@ -415,6 +423,49 @@ impl Model {
         })
     }
 
+    /// Run the body of a function with self tail calls up to its value or its next call of itself.
+    /// The variables bound on the way stay in `env`.
+    fn tail(&self, body: &Tail, cx: &Cx, env: &mut Vec<(String, Val)>) -> Res<Next> {
+        let mut t = body;
+        loop {
+            t = match t {
+                Tail::Return(e) => return self.eval(e, cx, env).map(Next::Return),
+                Tail::Again(args) => {
+                    let args = args.iter().map(|(i, a)| Ok((*i, self.eval(a, cx, env)?))).collect::<Res<_>>()?;
+                    return Ok(Next::Again(args));
+                }
+                Tail::Let(p, e1, e2) => {
+                    let v = self.eval(e1, cx, env)?;
+                    let ok = matches(p, &v, env);
+                    debug_assert!(ok, "refutable `let` after type checking");
+                    e2
+                }
+                Tail::If(c, a, b) => match self.eval(c, cx, env)? {
+                    Val::Bool(true) => a,
+                    _ => b,
+                },
+                Tail::Match(scrut, arms) => {
+                    let v = self.eval(scrut, cx, env)?;
+                    let depth = env.len();
+                    let mut taken = None;
+                    for arm in arms {
+                        if matches(&arm.pat, &v, env)
+                            && match &arm.guard {
+                                None => true,
+                                Some(g) => matches!(self.eval(g, cx, env)?, Val::Bool(true)),
+                            }
+                        {
+                            taken = Some(&arm.body);
+                            break;
+                        }
+                        env.truncate(depth);
+                    }
+                    taken.expect("non-exhaustive match after type checking")
+                }
+            };
+        }
+    }
+
     fn call(&self, callee: Callee, a: &[Val], loc: Loc) -> Res<Val> {
         let s = |v: &Val| match v {
             Val::Str(s) => s.clone(),
@@ -486,7 +537,18 @@ impl Model {
                 let fun = &self.c.funs[f];
                 let mut env: Vec<(String, Val)> = fun.params.iter().map(|(n, _)| n.clone()).zip(a.iter().cloned()).collect();
                 let cx = Cx { slots: vec![], locs: vec![], loc };
-                self.eval(&fun.body, &cx, &mut env)?
+                let Some(l) = &fun.looped else { return self.eval(&fun.body, &cx, &mut env) };
+                loop {
+                    match self.tail(&l.body, &cx, &mut env)? {
+                        Next::Return(v) => return Ok(v),
+                        Next::Again(args) => {
+                            env.truncate(fun.params.len());
+                            for (i, v) in args {
+                                env[i].1 = v;
+                            }
+                        }
+                    }
+                }
             }
         })
     }

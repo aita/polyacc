@@ -1,0 +1,190 @@
+// Self tail calls, which every target compiles to a loop. The test runs `long` on 200000 numbers too
+// (`long_cases` in tests/cross.rs), with the stack that programs get by default.
+grammar Tail
+
+type Item = I(int)
+
+type Tree =
+  | Leaf(int)
+  | Node(Tree, Tree)
+
+type Res =
+  | Ints(List<int>)
+  | Text(string)
+  | Yes(bool)
+  | Opt(Option<int>)
+  | All(List<int>, string, List<bool>, Option<int>)
+  | Skipped
+
+type Doc =
+  | Doc(string, Res, List<Item>)
+  | Sum(int, int, Tree)
+
+diagnostic(TL01) Same(int)
+diagnostic(TL02) Big { value: int }
+
+token NUM(int)     = /[0-9]+/
+token WORD(string) = /[a-z]+/
+token "(" ")"
+skip /\s+/
+
+start main
+
+fn number(i: Item) -> int = match i with I(n) -> n
+
+// Parameters that change places, and one named as the variable that hides it
+fn swap(xs: List<Item>, a: int, b: int) -> List<int> =
+  match xs with
+  | [] -> [a, b]
+  | [I(x), ..xs] -> swap(xs, b, a + x)
+
+fn rotate(a: int, b: int, c: int, xs: List<Item>) -> List<int> =
+  match xs with
+  | [] -> [a, b, c]
+  | [I(x), ..rest] -> rotate(b ^ x, (c + a) % 100000, a, rest)
+
+// `x` in the call is not the parameter; `keep` is, and `it` once is and once is not
+fn last(x: int, keep: string, it: int, xs: List<Item>) -> string =
+  match xs with
+  | [] -> keep ++ int_to_string(x) ++ keep ++ int_to_string(it)
+  | [I(5), ..rest] -> let it = it + 1 in last(x, keep, it, rest)
+  | [I(y), ..rest] -> let x = y in last(x, keep, it, rest)
+
+// Under guards: an arm whose guard is false falls through to the next ones
+fn count(xs: List<Item>, small: int, pairs: int, big: int) -> List<int> =
+  match xs with
+  | [] -> [small, pairs, big]
+  | [I(x), ..rest] if x < 10 ->
+      if x == 3 then count(rest, small, pairs, big) else count(rest, small + 1, pairs, big)
+  | [I(x), I(y), ..rest] if x == y -> count(rest, small, pairs + 1, big)
+  | [I(x), ..] if x == 13 -> fail("thirteen")
+  | [_, ..rest] -> let n = big + 1 in count(rest, small, pairs, n)
+
+// Every arm has a guard or a condition; the scrutinee is a tuple
+fn dot(xs: List<Item>, ys: List<int>, acc: int) -> int =
+  match (xs, ys) with
+  | ([I(x), ..r], [y, ..s]) if y != 0 -> dot(r, s, acc + x * y)
+  | ([_, ..r], [_, ..s]) -> dot(r, s, acc)
+  | _ -> acc
+
+// The right operands of `&&` and `||` are in tail position
+fn all_small(xs: List<Item>, max: int) -> bool =
+  match xs with
+  | [] -> true
+  | [I(x), ..rest] -> x <= max && all_small(rest, max)
+
+fn any(xs: List<Item>, n: int) -> bool =
+  match xs with
+  | [] -> false
+  | [I(x), ..rest] -> x == n || any(rest, n)
+
+// Arguments are evaluated from left to right, all of them, before a parameter changes
+fn order(xs: List<Item>, a: int, b: int) -> int =
+  match xs with
+  | [] -> a - b
+  | [I(x), ..rest] ->
+      order(rest, (100 / x + b) % 1000, a + (1 << (if x > 1000 then 1 else x - 1)) % 1000)
+
+fn best(xs: List<Item>, m: Option<int>) -> Option<int> =
+  match xs with
+  | [] -> m
+  | [I(x), ..rest] ->
+      match m with
+      | Some(y) if y >= x -> best(rest, m)
+      | _ -> best(rest, Some(x))
+
+// The rest of the list has another use than the call
+fn parity(xs: List<Item>, s: string) -> string =
+  match xs with
+  | [] -> s
+  | [_, ..rest] ->
+      parity(rest, s ++ (if len(rest) % 2 == 0 then "e" else "o") ++ int_to_string(len(xs)))
+
+// Not in tail position: these stay calls
+fn sums(xs: List<Item>) -> List<int> =
+  match xs with
+  | [] -> [0]
+  | [I(x), ..rest] ->
+      match sums(rest) with
+      | [n, ..ns] -> [n + x, n, ..ns]
+      | [] -> []
+
+fn traced(xs: List<Item>) -> int =
+  match xs with
+  | [] -> 0
+  | [I(x), ..rest] -> if x == 1 then traced(rest) else traced(rest) + x
+
+fn moved(xs: List<Item>) -> Item =
+  match xs with
+  | [] -> I(0)
+  | [x] -> x
+  | [x, ..rest] -> at(loc_of(x), moved(rest))
+
+// The outer call is one, the call in its argument is not
+fn total(t: Tree, acc: int) -> int =
+  match t with
+  | Leaf(n) -> acc * 2 + n
+  | Node(l, r) -> total(r, total(l, acc))
+
+fn numbers(xs: List<Item>, acc: List<int>) -> List<int> =
+  match xs with
+  | [] -> acc
+  | [I(x), ..rest] -> numbers(rest, [x, ..acc])
+
+fn run(c: string, xs: List<Item>) -> Res =
+  match c with
+  | "swap" -> Ints(swap(xs, 0, 1))
+  | "rotate" -> Ints(rotate(1, 2, 3, xs))
+  | "last" -> Text(last(0, "<", 0, xs))
+  | "count" -> Ints(count(xs, 0, 0, 0))
+  | "dot" -> Ints([dot(xs, [3, 0, 5, 7], 0)])
+  | "all" -> Yes(all_small(xs, 100))
+  | "any" -> Yes(any(xs, 4711))
+  | "order" -> Ints([order(xs, 0, 0)])
+  | "best" -> Opt(best(xs, None))
+  | "parity" -> Text(parity(xs, ""))
+  | "sums" -> Ints(sums(xs))
+  | "traced" -> Ints([traced(xs)])
+  | "moved" -> Ints([number(moved(xs))])
+  | "numbers" -> Ints(numbers(xs, []))
+  | "long" ->
+      All(
+        swap(xs, 0, 1) ++ rotate(1, 2, 3, xs) ++ count(xs, 0, 0, 0) ++ [order(xs, 0, 0)],
+        last(0, "<", 0, xs),
+        [all_small(xs, 100), any(xs, 4711)],
+        best(xs, None)
+      )
+  | _ -> Skipped
+
+// A self tail call after reports, which come in the order of the list
+fn walk(xs: List<Item>, prev: Option<int>, n: int) -> () =
+  match xs with
+  | [] -> if n > 2 then warning("the end") else ()
+  | [i, ..rest] ->
+      let x = number(i) in
+      (match prev with
+       | Some(y) if x == y && n < 4 -> warning(Same(x), "same as before", loc: loc_of(i))
+       | _ -> ());
+      if x == 666 then
+        fail("the number of the beast")
+      else if x > 1000 && n < 6 then
+        (error(at(loc_of(i), Big { value: x }), int_to_string(x) ++ " is big", loc: loc_of(i));
+         walk(rest, None, n + 1))
+      else
+        walk(rest, Some(x), n)
+
+fn lint(d: Doc) -> () =
+  match d with
+  | Doc("lint" | "long", _, xs) -> walk(xs, None, 0)
+  | _ -> ()
+
+#[check(lint)]
+rule main =
+  | c=WORD xs=list(item) { Doc(c, run(c, xs), xs) }
+  | t=tree               { Sum(total(t, 1), total(t, 0), t) }
+
+rule item = | n=NUM { I(n) }
+
+rule tree =
+  | n=NUM                 { Leaf(n) }
+  | "(" l=tree r=tree ")" { Node(l, r) }

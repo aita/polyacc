@@ -479,10 +479,8 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 		}
 		if lastLen < 0 {
 			// Lexical error: skip one character and hand an error token to the parser
+			// (an invalid byte is U+FFFD, of width 1; U+FFFD itself has width 3)
 			r, w := utf8.DecodeRuneInString(data[start:])
-			if r == utf8.RuneError {
-				w = 1
-			}
 			end := tyAdvance(data, pos, w)
 			loc := Loc{pos, end}
 			ch := tyPyRepr(string(r))

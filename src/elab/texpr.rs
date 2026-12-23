@@ -106,9 +106,44 @@ impl TPat {
             _ => false,
         }
     }
+
+    /// Whether it binds the variable `x`
+    pub fn binds(&self, x: &str) -> bool {
+        let mut vars = Vec::new();
+        self.vars(&mut vars);
+        vars.iter().any(|v| v == x)
+    }
+
+    /// The variables it binds, added to `out`
+    pub fn vars(&self, out: &mut Vec<String>) {
+        match self {
+            TPat::Var(x) => out.push(x.clone()),
+            TPat::As(x, p) => {
+                out.push(x.clone());
+                p.vars(out);
+            }
+            TPat::Tuple(ps) | TPat::Ctor { args: ps, .. } | TPat::Record { fields: ps, .. } => ps.iter().for_each(|p| p.vars(out)),
+            TPat::Cons(h, t) => {
+                h.vars(out);
+                t.vars(out);
+            }
+            TPat::Some(p) => p.vars(out),
+            TPat::Wild | TPat::Int(_) | TPat::Str(_) | TPat::Bool(_) | TPat::Unit | TPat::Nil | TPat::None => {}
+        }
+    }
 }
 
 impl TExpr {
+    /// Whether the local variable `x` occurs free in the expression
+    pub fn uses(&self, x: &str) -> bool {
+        match &self.kind {
+            TExprKind::Var(VarRef::Local(y)) => x == y,
+            TExprKind::Let(p, a, b) => a.uses(x) || !p.binds(x) && b.uses(x),
+            TExprKind::Match(s, arms) => s.uses(x) || arms.iter().any(|a| !a.pat.binds(x) && (a.guard.as_ref().is_some_and(|g| g.uses(x)) || a.body.uses(x))),
+            _ => self.children().into_iter().any(|e| e.uses(x)),
+        }
+    }
+
     /// The direct subexpressions
     pub fn children(&self) -> Vec<&TExpr> {
         match &self.kind {

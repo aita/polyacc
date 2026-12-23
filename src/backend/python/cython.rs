@@ -352,11 +352,12 @@ pub fn generate(c: &Checked, g: &Grammar, n: &Names) -> (String, String) {
         let mut params = Vec::new();
         for (p, _) in &fd.params {
             let v = f.fresh(p);
+            f.params.push(v.clone());
             f.scope.push((p.clone(), v.clone()));
             params.push(v);
         }
         let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc".into() };
-        let r = f.expr(&fd.body, &cx);
+        f.fun_body(fd, &cx);
         let _ = write!(
             funcs,
             "\ncdef inline object fn_{}(ty_act* a, object loc{}{}):  # {}\n    if a.depth >= FN_DEPTH:\n        return deep({}, a, (loc{}{},))\n    a.depth += 1\n",
@@ -371,8 +372,7 @@ pub fn generate(c: &Checked, g: &Grammar, n: &Names) -> (String, String) {
         for l in &f.lines {
             let _ = writeln!(funcs, "{}", l);
         }
-        // (After an exception the whole action is over, and the depth with it)
-        let _ = write!(funcs, "    result = {}\n    a.depth -= 1\n    return result\n\n", r);
+        funcs.push('\n');
     }
     let mut makers = String::new();
     for &k in cy.arities.borrow().iter() {
