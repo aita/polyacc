@@ -1,34 +1,61 @@
-//! LALR(1) table construction (LR(0) automaton + DeRemer–Pennello lookahead computation) and conflict resolution.
+//! Construction of the parse tables: the LR(0) automaton, its LALR(1) lookaheads (DeRemer–Pennello),
+//! the split of the states that LALR merges wrongly (`ielr`), and conflict resolution.
 
 use super::classify::Step;
 use super::{GSym, Grammar, ProdAction, T_EOF, T_ERROR};
 use crate::ast::Assoc;
 use crate::diag::Diagnostic;
+use crate::grammar::ielr::Keep;
 use crate::span::Span;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 // ---------------- Bit sets ----------------
 
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct BitSet(Vec<u64>);
 
 impl BitSet {
     pub fn new(n: usize) -> Self {
         BitSet(vec![0; n.div_ceil(64)])
     }
-    pub fn insert(&mut self, i: usize) {
+    /// Whether it is new
+    pub fn insert(&mut self, i: usize) -> bool {
+        let old = self.0[i / 64];
         self.0[i / 64] |= 1 << (i % 64);
+        old != self.0[i / 64]
+    }
+    pub fn remove(&mut self, i: usize) {
+        self.0[i / 64] &= !(1 << (i % 64));
     }
     pub fn contains(&self, i: usize) -> bool {
         self.0[i / 64] & (1 << (i % 64)) != 0
     }
-    pub fn union_with(&mut self, o: &BitSet) {
+    /// Whether anything is new
+    pub fn union_with(&mut self, o: &BitSet) -> bool {
+        let mut new = 0;
         for (a, b) in self.0.iter_mut().zip(&o.0) {
+            new |= *b & !*a;
             *a |= *b;
         }
+        new != 0
+    }
+    pub fn intersect_with(&mut self, o: &BitSet) {
+        for (a, b) in self.0.iter_mut().zip(&o.0) {
+            *a &= *b;
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(|&w| w == 0)
     }
     pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.0.len() * 64).filter(move |&i| self.contains(i))
+        self.0.iter().enumerate().flat_map(|(k, &w)| {
+            let mut w = w;
+            std::iter::from_fn(move || {
+                let i = w.trailing_zeros() as usize;
+                w &= w.wrapping_sub(1);
+                (i < 64).then_some(k * 64 + i)
+            })
+        })
     }
 }
 
@@ -83,17 +110,100 @@ pub struct Tables {
     pub messages: Vec<String>,
 }
 
+impl Tables {
+    /// For each state, the first state with the same items: itself, unless `ielr` split a state
+    /// that LALR(1) tables would have only once.
+    pub fn originals(&self) -> Vec<usize> {
+        let mut first: HashMap<&[Item], usize> = HashMap::new();
+        self.states.iter().enumerate().map(|(s, st)| *first.entry(&st.kernel).or_insert(s)).collect()
+    }
+}
+
+/// The tables of an LR parser: they do what canonical LR(1) tables do, after the conflicts are
+/// resolved.
 pub fn build(g: &Grammar) -> Tables {
-    let states = lr0(g);
-    let la = lookaheads(g, &states);
+    build_as(g, Some(Keep::Action))
+}
+
+/// The tables with the states split to `keep` what the canonical LR(1) states do; without it, the
+/// LALR(1) tables.
+pub fn build_as(g: &Grammar, keep: Option<Keep>) -> Tables {
+    let mut states = lr0(g);
+    let mut la = Lookaheads::new(g, &states);
+    if let Some(split) = keep.and_then(|k| super::ielr::split(g, &states, &la, k)) {
+        states = split;
+        la = Lookaheads::new(g, &states);
+    }
+    resolved(g, states, &la)
+}
+
+/// An action to choose from: the shift of the token, or a reduction by a production
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Shift,
+    Reduce(usize),
+}
+
+/// What conflict resolution makes of the actions possible in a state on a token
+#[derive(Debug, Default)]
+pub struct Resolution {
+    /// None if `nonassoc` makes the token an error
+    pub action: Option<Choice>,
+    /// The reductions that lost without a precedence to decide it
+    pub extra: Vec<usize>,
+    /// The conflicts, each with the reduction that caused it
+    pub conflicts: Vec<(usize, ConflictKind)>,
+}
+
+/// Choose between the shift of token t, if there is one, and the reductions by `prods`, taken in
+/// this order (that of the state's items).
+pub fn resolve(g: &Grammar, t: usize, shift: bool, prods: &[usize]) -> Resolution {
+    let mut r = Resolution { action: shift.then_some(Choice::Shift), ..Default::default() };
+    for &p in prods {
+        match r.action {
+            None => r.action = Some(Choice::Reduce(p)),
+            Some(Choice::Shift) => match (g.prods[p].prec, g.terminals[t].prec) {
+                (Some((pl, _)), Some((tl, ta))) => {
+                    if pl > tl || (pl == tl && ta == Assoc::Left) {
+                        r.action = Some(Choice::Reduce(p));
+                    } else if pl == tl && ta == Assoc::Nonassoc {
+                        r.action = None;
+                        break;
+                    }
+                    // Otherwise keep the shift
+                }
+                _ => {
+                    r.conflicts.push((p, ConflictKind::ShiftReduce { prod: p }));
+                    r.extra.push(p);
+                }
+            },
+            Some(Choice::Reduce(q)) => {
+                let (chosen, other) = (p.min(q), p.max(q));
+                r.action = Some(Choice::Reduce(chosen));
+                r.extra.push(other);
+                r.conflicts.push((p, ConflictKind::ReduceReduce { chosen, other }));
+            }
+        }
+    }
+    r
+}
+
+/// The tables of an automaton
+fn resolved(g: &Grammar, states: Vec<State>, la: &Lookaheads) -> Tables {
     let mut action: Vec<BTreeMap<usize, Action>> = vec![BTreeMap::new(); states.len()];
     let mut goto: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); states.len()];
     let mut conflicts = Vec::new();
     let mut extra: BTreeMap<(usize, usize), Vec<Action>> = BTreeMap::new();
-    // (state, terminal) pairs removed by `nonassoc`
-    let mut removed: std::collections::HashSet<(usize, usize)> = Default::default();
 
     for (s, st) in states.iter().enumerate() {
+        // Reductions possible on each token, in the order of the items
+        let reductions = la.reductions(g, st);
+        let mut on: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for &p in &reductions {
+            for t in la.of(s, p).iter() {
+                on.entry(t).or_default().push(p);
+            }
+        }
         for (sym, &to) in &st.trans {
             match *sym {
                 GSym::T(t) => {
@@ -105,55 +215,26 @@ pub fn build(g: &Grammar) -> Tables {
                 }
             }
         }
-        for &(p, d) in &st.items {
-            if d != g.prods[p].rhs.len() || g.prods[p].action == ProdAction::Accept {
-                continue;
-            }
-            let Some(set) = la.get(&(s, p)) else { continue };
-            for t in set.iter() {
-                if removed.contains(&(s, t)) {
-                    continue;
+        let mut found: Vec<(usize, usize, ConflictKind)> = Vec::new();
+        for (t, prods) in on {
+            let r = resolve(g, t, action[s].contains_key(&t), &prods);
+            match r.action {
+                None => {
+                    action[s].remove(&t);
                 }
-                match action[s].get(&t).copied() {
-                    None => {
-                        action[s].insert(t, Action::Reduce(p));
-                    }
-                    Some(Action::Shift(_)) | Some(Action::Accept) => {
-                        let pp = g.prods[p].prec;
-                        let tp = g.terminals[t].prec;
-                        match (pp, tp) {
-                            (Some((pl, _)), Some((tl, ta))) => {
-                                if pl > tl {
-                                    action[s].insert(t, Action::Reduce(p));
-                                } else if pl == tl {
-                                    match ta {
-                                        Assoc::Left => {
-                                            action[s].insert(t, Action::Reduce(p));
-                                        }
-                                        Assoc::Right => {}
-                                        Assoc::Nonassoc => {
-                                            action[s].remove(&t);
-                                            removed.insert((s, t));
-                                        }
-                                    }
-                                }
-                                // if pl < tl, keep the shift
-                            }
-                            _ => {
-                                conflicts.push(Conflict { state: s, terminal: t, kind: ConflictKind::ShiftReduce { prod: p } });
-                                extra.entry((s, t)).or_default().push(Action::Reduce(p));
-                            }
-                        }
-                    }
-                    Some(Action::Reduce(q)) => {
-                        let (chosen, other) = if q < p { (q, p) } else { (p, q) };
-                        action[s].insert(t, Action::Reduce(chosen));
-                        extra.entry((s, t)).or_default().push(Action::Reduce(other));
-                        conflicts.push(Conflict { state: s, terminal: t, kind: ConflictKind::ReduceReduce { chosen, other } });
-                    }
+                Some(Choice::Shift) => {}
+                Some(Choice::Reduce(p)) => {
+                    action[s].insert(t, Action::Reduce(p));
                 }
             }
+            if !r.extra.is_empty() {
+                extra.insert((s, t), r.extra.into_iter().map(Action::Reduce).collect());
+            }
+            found.extend(r.conflicts.into_iter().map(|(p, kind)| (p, t, kind)));
         }
+        // In the order of the items, then of the tokens
+        found.sort_by_key(|&(p, t, _)| (reductions.iter().position(|&q| q == p), t));
+        conflicts.extend(found.into_iter().map(|(_, terminal, kind)| Conflict { state: s, terminal, kind }));
     }
     let start_states = (0..g.starts.len()).collect();
     let messages = vec![String::new(); states.len()];
@@ -237,63 +318,102 @@ pub fn nullable(g: &Grammar) -> Vec<bool> {
     }
 }
 
-/// DeRemer–Pennello: (state, completed production) -> lookahead set
-fn lookaheads(g: &Grammar, states: &[State]) -> HashMap<(usize, usize), BitSet> {
-    let nt = g.terminals.len();
-    let nul = nullable(g);
-    // Number the nonterminal transitions (p, A)
-    let mut xs: Vec<(usize, usize)> = Vec::new();
-    let mut xid: HashMap<(usize, usize), usize> = HashMap::new();
-    for (s, st) in states.iter().enumerate() {
-        for sym in st.trans.keys() {
-            if let GSym::N(a) = sym {
-                xid.insert((s, *a), xs.len());
-                xs.push((s, *a));
-            }
-        }
-    }
-    // DR and reads
-    let mut dr = vec![BitSet::new(nt); xs.len()];
-    let mut reads = vec![vec![]; xs.len()];
-    for (i, &(p, a)) in xs.iter().enumerate() {
-        let r = states[p].trans[&GSym::N(a)];
-        for sym in states[r].trans.keys() {
-            match sym {
-                GSym::T(t) => dr[i].insert(*t),
-                GSym::N(c) if nul[*c] => reads[i].push(xid[&(r, *c)]),
-                _ => {}
-            }
-        }
-    }
-    let read = digraph(&reads, dr);
-    // includes and lookback
-    let mut includes = vec![vec![]; xs.len()];
-    let mut lookback: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (i, &(p, b)) in xs.iter().enumerate() {
-        for &prod in &g.prods_of[b] {
-            let rhs = &g.prods[prod].rhs;
-            let mut s = p;
-            for (k, sym) in rhs.iter().enumerate() {
+/// LALR(1) lookaheads of an automaton whose states are LR(0) cores (DeRemer–Pennello): for each
+/// state, the union of those of the canonical LR(1) states that it stands for
+pub struct Lookaheads {
+    /// Nonterminal transitions (state, nonterminal), and what can follow the nonterminal there
+    xs: Vec<(usize, usize)>,
+    follow: Vec<BitSet>,
+    /// (state, completed production) -> lookahead set
+    la: HashMap<(usize, usize), BitSet>,
+}
+
+impl Lookaheads {
+    fn new(g: &Grammar, states: &[State]) -> Lookaheads {
+        let nt = g.terminals.len();
+        let nul = nullable(g);
+        // Number the nonterminal transitions (p, A)
+        let mut xs: Vec<(usize, usize)> = Vec::new();
+        let mut xid: HashMap<(usize, usize), usize> = HashMap::new();
+        for (s, st) in states.iter().enumerate() {
+            for sym in st.trans.keys() {
                 if let GSym::N(a) = sym {
-                    if rhs[k + 1..].iter().all(|x| matches!(x, GSym::N(n) if nul[*n])) {
-                        includes[xid[&(s, *a)]].push(i);
-                    }
+                    xid.insert((s, *a), xs.len());
+                    xs.push((s, *a));
                 }
-                s = states[s].trans[sym];
             }
-            lookback.entry((s, prod)).or_default().push(i);
         }
-    }
-    let follow = digraph(&includes, read);
-    let mut la = HashMap::new();
-    for (key, xs) in lookback {
-        let mut set = BitSet::new(nt);
-        for x in xs {
-            set.union_with(&follow[x]);
+        // DR and reads
+        let mut dr = vec![BitSet::new(nt); xs.len()];
+        let mut reads = vec![vec![]; xs.len()];
+        for (i, &(p, a)) in xs.iter().enumerate() {
+            let r = states[p].trans[&GSym::N(a)];
+            for sym in states[r].trans.keys() {
+                match sym {
+                    GSym::T(t) => {
+                        dr[i].insert(*t);
+                    }
+                    GSym::N(c) if nul[*c] => reads[i].push(xid[&(r, *c)]),
+                    _ => {}
+                }
+            }
         }
-        la.insert(key, set);
+        let read = digraph(&reads, dr);
+        // includes and lookback
+        let mut includes = vec![vec![]; xs.len()];
+        let mut lookback: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+        for (i, &(p, b)) in xs.iter().enumerate() {
+            for &prod in &g.prods_of[b] {
+                let rhs = &g.prods[prod].rhs;
+                let mut s = p;
+                for (k, sym) in rhs.iter().enumerate() {
+                    if let GSym::N(a) = sym {
+                        if rhs[k + 1..].iter().all(|x| matches!(x, GSym::N(n) if nul[*n])) {
+                            includes[xid[&(s, *a)]].push(i);
+                        }
+                    }
+                    s = states[s].trans[sym];
+                }
+                lookback.entry((s, prod)).or_default().push(i);
+            }
+        }
+        let follow = digraph(&includes, read);
+        let mut la = HashMap::new();
+        for (key, from) in lookback {
+            let mut set = BitSet::new(nt);
+            for x in from {
+                set.union_with(&follow[x]);
+            }
+            la.insert(key, set);
+        }
+        Lookaheads { xs, follow, la }
     }
-    la
+
+    /// The reductions of a state, in the order of its items
+    pub fn reductions(&self, g: &Grammar, st: &State) -> Vec<usize> {
+        st.items.iter().filter(|&&(p, d)| d == g.prods[p].rhs.len() && g.prods[p].action != ProdAction::Accept).map(|&(p, _)| p).collect()
+    }
+
+    /// The lookaheads of a reduction of state s
+    pub fn of(&self, s: usize, p: usize) -> &BitSet {
+        &self.la[&(s, p)]
+    }
+
+    /// The lookaheads of the kernel items of every state
+    pub fn kernels(&self, g: &Grammar, states: &[State]) -> Vec<Vec<BitSet>> {
+        let mut out: Vec<Vec<BitSet>> = states.iter().map(|st| vec![BitSet::new(g.terminals.len()); st.kernel.len()]).collect();
+        for (&(from, b), follow) in self.xs.iter().zip(&self.follow) {
+            for &p in &g.prods_of[b] {
+                let mut s = from;
+                for (d, sym) in g.prods[p].rhs.iter().enumerate() {
+                    s = states[s].trans[sym];
+                    let i = states[s].kernel.iter().position(|&k| k == (p, d + 1)).unwrap();
+                    out[s][i].union_with(follow);
+                }
+            }
+        }
+        out
+    }
 }
 
 /// DeRemer–Pennello digraph algorithm: F(x) = init(x) ∪ ⋃{F(y) | x R y}
@@ -404,32 +524,39 @@ fn prod_span(g: &Grammar, p: usize, fallback: Span) -> Span {
     }
 }
 
-/// Turn conflicts into diagnostics. Conflicts in the same state involving the same productions are merged into one.
-/// One diagnostic per conflict. With `glr` the conflicts are kept in the table (a GLR parser tries
-/// every action), so all of them are warnings; otherwise shift/reduce conflicts are resolved as
-/// shift (a warning) and reduce/reduce conflicts are errors.
+/// Turn conflicts into diagnostics. Conflicts involving the same productions in the same state, or in
+/// states with the same items (`Tables::originals`), are one conflict and get one diagnostic, whose
+/// example leads to the first of the states. With `glr` the conflicts are kept in the table (a GLR
+/// parser tries every action), so all of them are warnings; otherwise shift/reduce conflicts are
+/// resolved as shift (a warning) and reduce/reduce conflicts are errors.
 pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, examples: bool) -> Vec<Diagnostic> {
-    // (state, shift/reduce?, production, other production) -> terminals
+    // (original state, shift/reduce?, production, other production) -> the first state, terminals
     type Key = (usize, bool, usize, usize);
-    let mut groups: Vec<(Key, Vec<usize>)> = Vec::new();
+    let originals = t.originals();
+    let mut groups: Vec<(Key, usize, Vec<usize>)> = Vec::new();
     for c in &t.conflicts {
+        let original = originals[c.state];
         let key = match c.kind {
-            ConflictKind::ShiftReduce { prod } => (c.state, true, prod, 0),
-            ConflictKind::ReduceReduce { chosen, other } => (c.state, false, chosen, other),
+            ConflictKind::ShiftReduce { prod } => (original, true, prod, 0),
+            ConflictKind::ReduceReduce { chosen, other } => (original, false, chosen, other),
         };
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, ts)) => ts.push(c.terminal),
-            None => groups.push((key, vec![c.terminal])),
+        match groups.iter_mut().find(|(k, ..)| *k == key) {
+            Some((_, _, ts)) if ts.contains(&c.terminal) => {}
+            Some((_, _, ts)) => ts.push(c.terminal),
+            None => groups.push((key, c.state, vec![c.terminal])),
         }
     }
     let tok_name = |t: usize| if t == T_EOF { "end of input".to_string() } else { format!("`{}`", g.terminals[t].name) };
     let finder = super::counterexample::Finder::new(g, t);
     let mut out = Vec::new();
-    for ((state, is_sr, p1, p2), terms) in groups {
+    for ((_, is_sr, p1, p2), state, mut terms) in groups {
+        // A conflict of `state`, which another state with the same items may not have
+        let example = terms[0];
+        terms.sort_unstable();
         let toks: Vec<String> = terms.iter().map(|&t| tok_name(t)).collect();
         let mut path = path_to(g, t, state);
         path.push(".".into());
-        path.push(g.terminals[terms[0]].name.clone());
+        path.push(g.terminals[example].name.clone());
         let complete = |p: usize| g.show_prod(p, Some(g.prods[p].rhs.len()));
         let d = if is_sr {
             let mut d = Diagnostic::warning(prod_span(g, p1, fallback), format!("shift/reduce conflict on {} ({})", toks.join(", "), if glr { "the GLR parser tries both" } else { "resolved as shift" }))
@@ -459,7 +586,7 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
                 d = d.note(format!("shift:  {}", s));
             }
             let d = if examples {
-                let reduce = finder.find(state, p1, g.prods[p1].rhs.len(), Some(terms[0]));
+                let reduce = finder.find(state, p1, g.prods[p1].rhs.len(), Some(example));
                 let shift = shift_item.and_then(|(p, dot)| finder.find(state, p, dot, None));
                 counterexample(g, d, [("reduce", reduce), ("shift", shift)], &path)
             } else {
@@ -474,8 +601,8 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
                 .note(format!("reduce: {}", complete(p1)))
                 .note(format!("reduce: {}", complete(p2)));
             if examples {
-                let r1 = finder.find(state, p1, g.prods[p1].rhs.len(), Some(terms[0]));
-                let r2 = finder.find(state, p2, g.prods[p2].rhs.len(), Some(terms[0]));
+                let r1 = finder.find(state, p1, g.prods[p1].rhs.len(), Some(example));
+                let r2 = finder.find(state, p2, g.prods[p2].rhs.len(), Some(example));
                 let to = |p: usize| format!("reduce to {}", g.nonterms[g.prods[p].lhs].name);
                 counterexample(g, d, [(&to(p1), r1), (&to(p2), r2)], &path)
             } else {
@@ -522,8 +649,12 @@ fn counterexample(g: &Grammar, d: Diagnostic, readings: [(&str, Option<super::co
 pub fn describe(g: &Grammar, t: &Tables) -> String {
     use std::fmt::Write;
     let mut s = String::new();
+    let originals = t.originals();
     for (i, st) in t.states.iter().enumerate() {
-        let _ = writeln!(s, "state {}", i);
+        let _ = match originals[i] {
+            o if o == i => writeln!(s, "state {}", i),
+            o => writeln!(s, "state {} (split from state {}: the same items, other lookaheads)", i, o),
+        };
         for &(p, d) in &st.items {
             let mark = if st.kernel.contains(&(p, d)) { " " } else { "+" };
             let _ = writeln!(s, "  {} {}", mark, g.show_prod(p, Some(d)));

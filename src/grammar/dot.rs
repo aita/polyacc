@@ -57,10 +57,14 @@ pub fn lr(g: &Grammar, t: &Tables, from: Option<usize>, depth: usize) -> String 
     }
     let keep = neighborhood(t.states.len(), &edges, from, depth);
     let conflicted: BTreeSet<usize> = t.conflicts.iter().map(|c| c.state).collect();
+    let originals = t.originals();
     let mut out = String::from("digraph lr {\n  rankdir=LR;\n  node [shape=box, fontname=\"monospace\", fontsize=10];\n  edge [fontname=\"monospace\", fontsize=10];\n");
     for &s in &keep {
         let st = &t.states[s];
-        let mut label = format!("state {}\\l", s);
+        let mut label = match originals[s] {
+            o if o == s => format!("state {}\\l", s),
+            o => format!("state {} (split from state {})\\l", s, o),
+        };
         for &(p, d) in &st.kernel {
             let _ = write!(label, "{}\\l", esc(&g.show_prod(p, Some(d))));
         }

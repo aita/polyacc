@@ -136,6 +136,14 @@ starts = ["main"]
 vocab = ["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "tag"]
 configs = []
 
+[lr1]
+path = tests/cross/lr1.polyacc
+inputs = tests/cross/lr1.inputs
+expected = tests/cross/lr1.expected
+starts = ["main", "other"]
+vocab = ["1", "x", "(", ")", "[", "]", "<", ">", "-", "!", ".", ";", ":", "~"]
+configs = []
+
 [repair]
 path = tests/cross/repair.polyacc
 inputs = tests/cross/repair.inputs
