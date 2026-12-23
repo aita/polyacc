@@ -1,0 +1,31 @@
+// Declarations of `fn`: names, parameters, types, and calls
+grammar FnErrors
+
+type T = | A | B(int)
+
+token N(int) = /[0-9]+/
+token W(string) = /[a-z]+/
+
+extern ext(string) -> int
+
+start s
+
+fn A(x: int) -> int = x
+fn Up(x: int) -> int = x
+fn len(x: int) -> int = x
+fn ext(x: string) -> int = 1
+fn twice(x: int) -> int = x
+fn twice(x: int) -> int = x
+fn dup(x: int, x: string) -> int = 1
+fn unused(x: int, _y: int, z: int) -> int = x
+fn loc_in_fun(x: int) -> loc = $loc
+fn wrong_result(x: int) -> string = x
+fn unbound(x: int) -> int = y
+fn bad_type(x: Foo) -> int = 1
+fn calls(x: int) -> int = twice(x, x)
+fn nothing() -> List<int> = []
+
+rule s =
+  | n=N        { B(twice(n)) }
+  | w=W        { B(twice(w)) }
+  | n=N w=W    { B(nope(n)) }

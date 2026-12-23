@@ -52,7 +52,7 @@ Backends **only see the Core IR**. Adding a language means writing an emitter an
 
 The specification language is called **Pact** (*parser actions*): a yacc-style grammar whose actions are written in a small **pure functional language**. Pact has no side effects. Information that flows from earlier to later parts of the input (C's typedef names, scopes) is expressed with **algebraic effects** whose handlers are written in Pact too (§3.8), so parsers stay deterministic, and checkpoints, error recovery and every target language agree on what happens. Spec files keep the extension `.polyacc`.
 
-The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like and use no braces: `let x = e in ...`, `if c then a else b`, `match e with | p -> e | ...`. Braces only delimit actions and records. Rules carry no type annotation: their result types are **inferred** from the actions.
+The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like and use no braces: `let x = e in ...`, `if c then a else b`, `match e with | p -> e | ...`. Braces only delimit actions, records and record updates (`{ r with f: e }`). Rules carry no type annotation: their result types are **inferred** from the actions.
 
 Complete examples:
 
@@ -76,7 +76,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Precedence | `precedence = \| left "+" "-" \| right UMINUS` | As yacc's `%left` / `%right` / `%nonassoc`; later levels bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language; must be pure (deterministic, no observable effects) |
-| Functions | `fn lookup(m: Map<string, bool>, n: string) -> bool = ...` | Pure functions in Pact, structurally recursive (§3.5) — planned (M7) |
+| Functions | `fn leaves(t: Tree) -> List<int> = match t with ...` | Pure functions in Pact, structurally recursive (§3.5) |
 | Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions may call (§3.8) — planned (M7) |
 | Handlers | `handler Scopes : Scope ...` | The meaning of an effect's operations, as a state machine in Pact (§3.8) — planned (M7) |
 | Rules | `rule expr = \| ... { action }` | The result type is inferred. `#[inline] rule` also exists |
@@ -85,7 +85,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Conflict count | `#[expect(2)]` before `grammar` | The grammar has exactly 2 conflicts (§4.1) |
 | Repairs | `#[repair]` before `grammar`; `#[missing = "_"]` on a token or rule | Automatic error repair (§7.3) |
 
-Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false` (M7 adds `fn effect handler state`).
+Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`. `fn` is a keyword only where it starts a declaration (`fn name(`), since it is a common field name. M7 will add `effect handler state`.
 
 ### 3.2 Types
 
@@ -160,19 +160,21 @@ rule stmt =
 
 ### 3.5 Action language
 
-A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions. No lambdas, no statements. M7 adds top-level functions, sequencing, persistent maps and effect operations (below).
+A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions, and top-level functions. No lambdas, no statements. M7 also adds sequencing, persistent maps and effect operations (below).
 
 ```
 e ::= x | 123 | 1.5 | "s" | true | false | ()
     | C | C(e, ...)                 -- constructor, fully applied (also None, Some(e))
     | C { l: e, l, ... }            -- named fields (`l` alone is short for `l: l`); records: T { ... }
+    | { e with l: e, l, ... }       -- a copy of record e with these fields replaced
     | e.l                           -- field of a record type
     | (e, e, ...) | [e, ...]
     | [e, ..., ..xs]                -- the elements prepended to the list xs
     | let p (: T)? = e in e         -- p must be irrefutable
     | if e then e else e
     | match e with | p -> e | ...   -- checked for exhaustiveness and redundancy; the first `|` is optional
-    | f(e, ...)                     -- built-in or extern function, fully applied
+    | match e with | p if e -> e    -- an arm with a guard
+    | f(e, ...)                     -- built-in, extern or `fn` function, fully applied
     | error(e)                      -- e: string; reported as a syntax error
     | !e
     | e ++ e                        -- concatenates lists or strings
@@ -191,13 +193,17 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - Precedence, loosest first: `||`, `&&`, `==` `!=` (non-associative), `++` (right-associative), then prefix `!`, then `.field`.
 - `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. As in OCaml, a `match` inside an arm takes all the arms that follow, so parenthesize a nested `match`: `| A -> (match y with ...) | B -> ...`.
 - Or-patterns are expanded into one alternative each during elaboration (the body is shared), so the backends never see them. Redundancy is reported per alternative.
+- **Guards.** `| p if c -> e` takes the arm only if the pattern matches and `c`, a `bool` that sees the pattern's variables, is true; otherwise the next arms are tried. A guard on an or-pattern applies to every alternative. Since a guard may be false, a guarded arm does not count toward exhaustiveness and makes no later arm unreachable (`| A(n) if n == 0 -> ... | A(n) -> ...` is fine); a guarded arm that earlier arms already cover is still reported as unreachable.
+- **Record updates.** `{ r with f: e, g }` is a copy of `r`, a value of a record type (`type T = { ... }`), with fields `f` and `g` replaced (`g` alone is short for `g: g`); the other fields are `r`'s. `r` is evaluated first, then the new values in the fields' declaration order. The record type comes from `r`'s type, else from the expected type, else from the first field name if only one record type has it. Unknown fields, a field given twice, values of the wrong type and an `r` that is not a record (including variants with named fields) are errors.
+- **Functions.** `fn name(x: A, y: B) -> R = e` declares a function at top level. Parameter and result types are required; the body is checked against them. Functions are called like built-ins, `name(e, ...)`, fully applied, from actions, `#[missing]` values and other functions, declared before or after; they are not values. A function cannot use `$loc` (pass a `loc` parameter instead). Its errors (`error(...)`, a failing `parse_int` or extern) are reported at the rule being reduced. Function names share one namespace with built-ins and externs, and must not be capitalized (those are constructors). Parameters that are never used are warned about (except `_x`). Every target gets an ordinary function (`_fn_name` in Python, `tyFn_name` in Go, `ty_fn_name` in Rust and C) that takes the externs and the location of the rule being reduced before its parameters, and reports errors as actions do (Rust returns a `Result`; C returns `false` and stores its result through a pointer, allocating in the parse's arena).
+- **Structural recursion.** Functions may call themselves and each other, so that Pact stays always-terminating, only **structurally**: in each cycle of calls, every function `f` has a fixed parameter `d(f)` such that every call from `f` to a function `g` of the cycle passes, as `g`'s parameter `d(g)`, a variable bound by a pattern strictly inside a `match` (or `let`) on `f`'s parameter `d(f)`: `| [x, ..rest] -> f(rest)`, `| Node(l, r) -> f(l) ++ f(r)`. Matching a tuple of parameters works component by component (`match (xs, ys) with | ([_, ..r], _) -> f(r, ys)`); variables bound by nested matches on such a part are smaller too, and a plain alias (`let u = t in`, `| ys ->`) is as large as what it names. Values are finite trees, so every call terminates. Other recursion is an error, at the offending call or, when each call decreases some parameter but no choice of `d` fits all of them, at the function.
 - Built-in functions: `parse_int(string) -> int`, `parse_float(string) -> float`, `int_to_string(int) -> string`, `concat(List<string>) -> string`, `reverse(List<T>) -> List<T>`, `len(List<T>) -> int`. `s1 ++ s2` on strings is `concat([s1, s2])`.
 
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
 **Planned for M7** (with effects, §3.8):
 
-- **Functions.** `fn name<T, ...>(x: A, ...) -> B = e` at top level, with explicit parameter and result types (type parameters optional). Calls are written like built-ins, `name(e, ...)`, fully applied; functions are not values. A function may call itself only **structurally**: some argument of the recursive call must be a variable bound by a pattern strictly inside the corresponding parameter (`| [x, ..rest] -> f(rest)`), so every call terminates and Pact stays always-terminating. Mutual recursion is not allowed in v1.
+- **Polymorphic functions.** Type parameters, `fn name<T, ...>(x: A, ...) -> B = e`.
 - **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`. It binds loosest of all (`{ declare(n, t); d }`), and is how an action performs an effect operation and then returns its value.
 - **Persistent maps.** `Map<K, V>` for `K` among `int`, `string`, `bool` and enum types, with `map_empty() -> Map<K, V>`, `map_get(Map<K, V>, K) -> Option<V>`, `map_set(Map<K, V>, K, V) -> Map<K, V>`, `map_remove(Map<K, V>, K) -> Map<K, V>`. They are values: `map_set` returns a new map and leaves the old one as it was.
 - **Effect operations** are called like functions (`declare(n, true)`) and may appear in rule actions and guards (§3.6), not in functions or handlers. Functions, built-ins, externs and operations share one namespace.
@@ -356,10 +362,11 @@ test translation_unit "int x = __alignof__(int);" = ...
 
 | Area | Checks |
 |---|---|
-| Names | Duplicate / undefined types, constructors, fields, tokens, literals, rules, externs and precedence names. Built-in names cannot be redefined |
+| Names | Duplicate / undefined types, constructors, fields, tokens, literals, rules, externs, functions, parameters and precedence names. Built-in names cannot be redefined; a function cannot share its name with an extern or be capitalized (a constructor's name) |
 | Types | Unknown types, type arguments on anything but `List` and `Option`, rule result types that cannot be inferred |
-| Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
-| Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
+| Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts; record updates of unknown fields, of a field twice, with a value of the wrong type, or of a value that is not a record |
+| Functions | Missing parameter or result types (syntax), body against the declared result type, `$loc` in a function, unused parameters (warning), recursion that is not structural (§3.5) |
+| Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample; guarded arms do not count), unreachable alternatives (also inside or-patterns; a guarded arm hides no later arm), guards that are not `bool`, or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
 | Grammar | Rules that cannot derive a finite input (error), recursive `#[inline]` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
 | GLR | `#[glr]` / `#[expect]` declared twice, `#[glr]` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `#[glr]` (warning) |
 | Repairs | `#[repair]` declared twice, `#[repair]` with `#[glr]`, `#[missing]` declared twice, on an unknown or `#[inline]` rule, or with a value of the wrong type; `#[missing]` on a token without a value or without `#[repair]` (warnings) |
@@ -887,7 +894,8 @@ polyacc/
     elab/
       mod.rs              declaration collection, name resolution, grammar checks, lexer DFA
       types.rs            type table, unification, built-in functions
-      expr.rs             bidirectional type checking of actions
+      expr.rs             bidirectional type checking of actions and function bodies
+      funs.rs             `fn` declarations and the structural recursion check
       texpr.rs            typed actions (input to the Core IR)
       exhaust.rs          exhaustiveness and redundancy checking
       features.rs         features, `#[when]` conditions and configurations
@@ -955,7 +963,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `#[missing]`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
-| M7 | **Pact**: functions, sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | planned |
+| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | in progress: functions, match guards and record updates done (all four backends, `tests/cross/funs.polyacc`); polymorphic functions and the rest planned |
 
 ## 12. Open questions
 

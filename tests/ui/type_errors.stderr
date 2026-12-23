@@ -9,7 +9,7 @@ type_errors.polyacc:20:29: error: unknown constructor `Foo`
 type_errors.polyacc:21:29: error: unbound variable `z`
   note: values of right-hand side symbols must be named, e.g. `x=expr`
 type_errors.polyacc:22:29: error: unknown function `frob`
-  note: declare it with `extern name(arg) -> result`
+  note: declare it with `fn name(x: T) -> R = ...` or `extern name(T) -> R`
 type_errors.polyacc:24:31: error: record type `Pair` has no field `middle`
 type_errors.polyacc:25:33: error: type mismatch: expected `int`, found `string`
 type_errors.polyacc:25:38: error: type mismatch: expected `string`, found `int`

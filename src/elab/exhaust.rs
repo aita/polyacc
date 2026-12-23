@@ -25,7 +25,10 @@ pub struct Analysis {
     pub redundant: Vec<usize>,
 }
 
-pub fn analyze(types: &TypeTable, ty: &Ty, arms: &[TPat]) -> Analysis {
+/// `guarded[i]`: arm `i` has an `if` guard. Such an arm may not match even when its pattern does, so
+/// it neither counts toward exhaustiveness nor makes a later arm unreachable (it can itself be
+/// unreachable, though).
+pub fn analyze(types: &TypeTable, ty: &Ty, arms: &[TPat], guarded: &[bool]) -> Analysis {
     let cx = Cx { types };
     let mut rows: Vec<Vec<TPat>> = Vec::new();
     let mut redundant = Vec::new();
@@ -33,7 +36,9 @@ pub fn analyze(types: &TypeTable, ty: &Ty, arms: &[TPat]) -> Analysis {
         if !cx.useful(&rows, std::slice::from_ref(p), std::slice::from_ref(ty)) {
             redundant.push(i);
         }
-        rows.push(vec![p.clone()]);
+        if !guarded.get(i).copied().unwrap_or(false) {
+            rows.push(vec![p.clone()]);
+        }
     }
     let missing = cx.witness(&rows, std::slice::from_ref(ty)).map(|w| cx.show(&w[0], ty));
     Analysis { missing, redundant }

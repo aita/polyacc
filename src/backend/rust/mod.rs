@@ -6,7 +6,7 @@
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::BinOp;
-use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::lalr::{Action, Tables};
@@ -59,6 +59,11 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         };
         if tys.iter().any(too_wide) {
             out.push(format!("type `{}` uses a tuple wider than 8, which the Rust backend does not support", d.name));
+        }
+    }
+    for f in &c.funs {
+        if f.params.iter().map(|(_, t)| t).chain(std::iter::once(&f.ret)).any(too_wide) {
+            out.push(format!("function `{}` uses a tuple wider than 8, which the Rust backend does not support", f.name));
         }
     }
     out
@@ -477,7 +482,34 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The spec's `fn` declarations (`ty_fn_<name>`). They take the location of the rule being
+    /// reduced (where their errors are reported) and the externs before their own parameters.
+    fn funs(&mut self) {
+        for fd in &self.c.funs {
+            let mut f = FnGen::new(self.c, self.n);
+            let mut params = Vec::new();
+            for (p, t) in &fd.params {
+                let v = f.fresh(p);
+                params.push(format!(", {}: {}", v, self.n.rs(t)));
+                f.scope.push((p.clone(), v));
+            }
+            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
+            let r = f.expr(&fd.body, &cx);
+            let rt = self.n.rs(&fd.ret);
+            let _ = writeln!(self.out, "fn ty_fn_{}(loc_: Loc, x_: &dyn Externs{}) -> TyResult<{}> {{", fd.name, params.concat(), rt);
+            for l in &f.lines {
+                self.out.push_str(l);
+                self.out.push('\n');
+            }
+            let _ = writeln!(self.out, "    let ty_r: {} = {};", rt, r);
+            self.line("    Ok(ty_r)");
+            self.line("}");
+            self.line("");
+        }
+    }
+
     fn actions_and_tables(&mut self) {
+        self.funs();
         let mut fns = Vec::new();
         for p in 0..self.g.prods.len() {
             fns.push(self.production_fn(p));
@@ -1017,6 +1049,7 @@ impl<'a> FnGen<'a> {
                         a.join(", "),
                         cx.loc
                     ),
+                    Callee::Fun(i) => format!("ty_fn_{}({}, x_{})?", c.funs[*i].name, cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 }
             }
             TExprKind::Let(p, e1, e2) => {
@@ -1041,9 +1074,14 @@ impl<'a> FnGen<'a> {
                 let sv = self.expr(scrut, cx);
                 let s = self.fresh("s");
                 let mut out = format!("{{ let {}: {} = {}; ", s, n.rs(&scrut.ty), sv);
+                if arms.iter().any(|a| a.guard.is_some()) {
+                    out.push_str(&self.guarded_match(&s, &scrut.ty, arms, cx));
+                    out.push_str(" }");
+                    return out;
+                }
                 let mut first = true;
                 let mut closed = false;
-                for (p, body) in arms {
+                for TArm { pat: p, body, .. } in arms {
                     let mut conds = Vec::new();
                     let mut binds = Vec::new();
                     self.pat(p, &s, &scrut.ty, &mut conds, &mut binds);
@@ -1092,6 +1130,43 @@ impl<'a> FnGen<'a> {
             TExprKind::Loc(None) => cx.loc.clone(),
             TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
         }
+    }
+
+    /// A `match` with guards, as a labeled block that the arm taken leaves with `break` (an arm
+    /// whose guard is false falls through to the next one).
+    fn guarded_match(&mut self, s: &str, sty: &Ty, arms: &[TArm], cx: &Ctx) -> String {
+        let label = format!("'{}", self.fresh("m"));
+        let mut out = format!("{}: {{ ", label);
+        let mut closed = false;
+        for arm in arms {
+            let mut conds = Vec::new();
+            let mut binds = Vec::new();
+            self.pat(&arm.pat, s, sty, &mut conds, &mut binds);
+            let depth = self.scope.len();
+            let bs = self.bind(binds);
+            let g = arm.guard.as_ref().map(|g| self.expr(g, cx));
+            let v = self.expr(&arm.body, cx);
+            self.scope.truncate(depth);
+            let inner = match &g {
+                Some(g) => format!("{} if {} {{ break {} ({}); }}", bs, g, label, v),
+                None if conds.is_empty() => format!("{} {}", bs, v),
+                None => format!("{} break {} ({});", bs, label, v),
+            };
+            if conds.is_empty() {
+                let _ = write!(out, "{{ {} }} ", inner);
+            } else {
+                let _ = write!(out, "if {} {{ {} }} ", conds.join(" && "), inner);
+            }
+            if conds.is_empty() && g.is_none() {
+                closed = true;
+                break;
+            }
+        }
+        if !closed {
+            out.push_str("unreachable!() ");
+        }
+        out.push('}');
+        out
     }
 
     /// `let` statements for pattern bindings (placed at the start of the arm's block).

@@ -1,0 +1,9 @@
+record_update.polyacc:16:24: error: record type `P` has no field `w`
+record_update.polyacc:17:30: error: field `x` is given more than once
+record_update.polyacc:18:30: error: type mismatch: expected `string`, found `int`
+record_update.polyacc:19:17: error: `{ e with ... }` updates a record, but this has type `int`
+record_update.polyacc:20:25: error: `{ e with ... }` updates a record, but this has type `V`
+  note: only the record types declared as `type T = { ... }` can be updated
+record_update.polyacc:21:26: error: type mismatch: expected `Q`, found `P`
+record_update.polyacc:23:25: error: cannot tell which record type this update is for
+  note: give the record a type with `let`, e.g. `let r: T = ... in { r with f: e }`

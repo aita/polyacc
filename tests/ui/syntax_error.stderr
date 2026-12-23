@@ -1,7 +1,7 @@
 syntax_error.polyacc:5:1: error: expected `}` to close the action, found keyword `token`
 syntax_error.polyacc:6:24: error: expected a grammar symbol or an action `{ ... }`, found `}`
 syntax_error.polyacc:7:12: error: expected a constructor name (capitalized identifier), found identifier `int`
-syntax_error.polyacc:10:12: error: expected a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `precedence`, ...), found `=`
+syntax_error.polyacc:10:12: error: expected a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `fn`, `precedence`, ...), found `=`
 syntax_error.polyacc:11:14: error: unknown special variable `$pos` (only `$loc` is available)
 syntax_error.polyacc:12:22: error: expected `with`, found `->`
 syntax_error.polyacc:13:12: error: constructor arguments are written in parentheses, e.g. `V(int, string)`

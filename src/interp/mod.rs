@@ -219,11 +219,24 @@ impl Model {
             TExprKind::Match(scrut, arms) => {
                 let v = self.eval(scrut, cx, env)?;
                 let depth = env.len();
-                for (p, body) in arms {
-                    if matches(p, &v, env) {
-                        let r = self.eval(body, cx, env);
-                        env.truncate(depth);
-                        return r;
+                for arm in arms {
+                    if matches(&arm.pat, &v, env) {
+                        let take = match &arm.guard {
+                            None => true,
+                            Some(g) => match self.eval(g, cx, env) {
+                                Ok(Val::Bool(b)) => b,
+                                Ok(_) => unreachable!(),
+                                Err(e) => {
+                                    env.truncate(depth);
+                                    return Err(e);
+                                }
+                            },
+                        };
+                        if take {
+                            let r = self.eval(&arm.body, cx, env);
+                            env.truncate(depth);
+                            return r;
+                        }
                     }
                     env.truncate(depth);
                 }
@@ -277,6 +290,13 @@ impl Model {
             Callee::Builtin(Builtin::ListRev) => Val::List(list(&a[0]).iter().rev().cloned().collect()),
             Callee::Builtin(Builtin::ListLength) => Val::Int(list(&a[0]).len() as i64),
             Callee::Extern(i) => self.call_extern(i, a, loc)?,
+            Callee::Fun(f) => {
+                // A function sees its parameters only; errors are reported at the caller's `$loc`
+                let fun = &self.c.funs[f];
+                let mut env: Vec<(String, Val)> = fun.params.iter().map(|(n, _)| n.clone()).zip(a.iter().cloned()).collect();
+                let cx = Cx { slots: vec![], locs: vec![], loc };
+                self.eval(&fun.body, &cx, &mut env)?
+            }
         })
     }
 

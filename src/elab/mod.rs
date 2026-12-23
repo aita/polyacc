@@ -3,6 +3,7 @@
 pub mod exhaust;
 pub mod expr;
 pub mod features;
+mod funs;
 pub mod params;
 pub mod texpr;
 pub mod types;
@@ -23,6 +24,18 @@ pub struct ExternInfo {
     pub name: String,
     pub params: Vec<Ty>,
     pub ret: Ty,
+    pub span: Span,
+}
+
+/// `fn name(x: T, ...) -> R = body`
+#[derive(Debug, Clone)]
+pub struct FunInfo {
+    pub name: String,
+    /// Parameter names (bound as `VarRef::Local` in the body) and types
+    pub params: Vec<(String, Ty)>,
+    pub ret: Ty,
+    pub body: TExpr,
+    /// The function's name in the spec
     pub span: Span,
 }
 
@@ -219,6 +232,8 @@ pub struct Checked {
     pub precs: Vec<PrecLevel>,
     pub starts: Vec<usize>,
     pub externs: Vec<ExternInfo>,
+    /// `fn` declarations; a function may call any other, and recursion is structural
+    pub funs: Vec<FunInfo>,
     pub rules: Vec<RuleInfo>,
     /// `feature` declarations, in order
     pub features: Vec<FeatureInfo>,
@@ -258,6 +273,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         prec_of: HashMap::new(),
         starts: vec![],
         externs: vec![],
+        funs: vec![],
         rules: vec![],
         rule_by_name: HashMap::new(),
         features: vec![],
@@ -286,6 +302,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         precs: e.precs,
         starts: e.starts,
         externs: e.externs,
+        funs: e.funs,
         rules: e.rules,
         features: e.features,
         glr: e.glr.is_some(),
@@ -313,6 +330,7 @@ struct Elab<'d> {
     prec_of: HashMap<PrecKey, (usize, Span)>,
     starts: Vec<usize>,
     externs: Vec<ExternInfo>,
+    funs: Vec<FunInfo>,
     rules: Vec<RuleInfo>,
     rule_by_name: HashMap<String, usize>,
     features: Vec<FeatureInfo>,
@@ -368,6 +386,10 @@ impl<'d> Elab<'d> {
                 self.declare_extern(x);
             }
         }
+        // 3b. fn: signatures first (functions may call each other), then bodies
+        let fun_decls: Vec<&ast::FunDecl> = spec.decls.iter().filter_map(|d| if let Decl::Fun(f) = d { Some(f) } else { None }).collect();
+        let fun_ids = self.declare_funs(&fun_decls);
+        self.define_funs(&fun_decls, &fun_ids);
         // 4. Tokens and skips (preserving declaration order). Their attributes are read once the
         //    features are known.
         let mut lexical_attrs: Vec<(LexTarget, &Vec<ast::Annotation>)> = Vec::new();
@@ -1255,13 +1277,13 @@ impl<'d> Elab<'d> {
             }
             let slots: Vec<(Option<String>, Ty)> = items.iter().map(|i| (i.binder.clone(), i.ty.clone())).collect();
             let action = {
-                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags, &mut self.u, &mut self.deferred);
+                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
                 ck.check_action(&alt.action, &rule_ty, &slots)
             };
             // Warn about unused bindings (except `_x`)
             for it in &alt.items {
                 if let Some(b) = &it.binder {
-                    if !b.node.starts_with('_') && !uses_var(&alt.action, &b.node) {
+                    if !b.node.starts_with('_') && !expr::uses_var(&alt.action, &b.node) {
                         self.diags.warning(b.span, format!("`{}` is bound but never used", b.node));
                     }
                 }
@@ -1306,6 +1328,12 @@ impl<'d> Elab<'d> {
             }
         }
         self.tests = tests;
+        for f in 0..self.funs.len() {
+            let mut reported = had_errors;
+            let mut body = std::mem::replace(&mut self.funs[f].body, TExpr { kind: texpr::TExprKind::Unit, ty: Ty::Error, span: Span::default() });
+            expr::zonk_expr(&self.u, &self.types, self.diags, &mut body, &mut reported);
+            self.funs[f].body = body;
+        }
         for d in std::mem::take(&mut self.deferred) {
             expr::run_deferred(&self.types, &self.u, self.diags, d);
         }
@@ -1356,7 +1384,7 @@ impl<'d> Elab<'d> {
         let expect = match &t.expect {
             ast::TestExpect::Value(e) => {
                 let ty = self.rules[rule].ty.clone();
-                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags, &mut self.u, &mut self.deferred);
+                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
                 TestExpectInfo::Value(ck.check_action(e, &ty, &[]))
             }
             ast::TestExpect::Fails(m) => TestExpectInfo::Fails(m.as_ref().map(|m| m.node.clone())),
@@ -1576,22 +1604,6 @@ impl<'d> Elab<'d> {
             self.diags.push(d);
         }
         LexerInfo { dfa: b.dfa, targets: set.to_vec() }
-    }
-}
-
-/// Whether variable `x` is used in the expression (approximation that ignores shadowing).
-fn uses_var(e: &ast::Expr, x: &str) -> bool {
-    use ast::ExprKind as K;
-    match &e.kind {
-        K::Var(v) => v == x,
-        K::Loc(Some(n)) => n.node == x,
-        K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
-        K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
-        K::Field(e, _) | K::Not(e) | K::Error(e) => uses_var(e, x),
-        K::Ctor(_, es) | K::Tuple(es) | K::List(es) | K::Call(_, es) => es.iter().any(|e| uses_var(e, x)),
-        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => uses_var(a, x) || uses_var(b, x),
-        K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
-        K::Match(s, arms) => uses_var(s, x) || arms.iter().any(|(_, e)| uses_var(e, x)),
     }
 }
 

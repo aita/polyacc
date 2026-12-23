@@ -19,6 +19,8 @@ pub enum Decl {
     Prec(Assoc, Vec<SymRef>, Span),
     Start(Vec<Name>),
     Extern(ExternDecl),
+    /// `fn name(x: T, ...) -> R = body`
+    Fun(FunDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
     /// `#[glr]`: generate a GLR parser
@@ -158,6 +160,16 @@ pub struct ExternDecl {
     pub name: Name,
     pub params: Vec<TypeExpr>,
     pub ret: TypeExpr,
+    pub span: Span,
+}
+
+/// `fn name(x: T, y: U) -> R = body`: a pure function written in Pact
+#[derive(Debug, Clone)]
+pub struct FunDecl {
+    pub name: Name,
+    pub params: Vec<(Name, TypeExpr)>,
+    pub ret: TypeExpr,
+    pub body: Expr,
     pub span: Span,
 }
 
@@ -304,13 +316,23 @@ pub enum ExprKind {
     /// `{ let p: T = e; body }`
     Let(Pat, Option<TypeExpr>, Box<Expr>, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
-    Match(Box<Expr>, Vec<(Pat, Expr)>),
+    Match(Box<Expr>, Vec<Arm>),
+    /// `{ r with f: e, ... }`: a copy of record `r` with some fields replaced
+    Update(Box<Expr>, Vec<(Name, Expr)>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     /// `error(msg)`
     Error(Box<Expr>),
     /// `$loc` / `$loc(x)`
     Loc(Option<Name>),
+}
+
+/// `| p if guard -> body`
+#[derive(Debug, Clone)]
+pub struct Arm {
+    pub pat: Pat,
+    pub guard: Option<Expr>,
+    pub body: Expr,
 }
 
 #[derive(Debug, Clone)]

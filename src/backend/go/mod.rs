@@ -3,7 +3,7 @@
 
 use super::{camel_case, terminal_idents, OutputFile};
 use crate::ast::BinOp;
-use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::lalr::{Action, Tables};
@@ -298,7 +298,12 @@ fn expr_tuple_arities(e: &TExpr, out: &mut BTreeSet<usize>) {
         }
         TExprKind::Match(s, arms) => {
             sub(s);
-            arms.iter().for_each(|(_, b)| expr_tuple_arities(b, out));
+            for a in arms {
+                if let Some(g) = &a.guard {
+                    expr_tuple_arities(g, out);
+                }
+                expr_tuple_arities(&a.body, out);
+            }
         }
         _ => {}
     }
@@ -368,6 +373,10 @@ impl<'a> Emitter<'a> {
         }
         for x in &self.c.externs {
             x.params.iter().chain(std::iter::once(&x.ret)).for_each(|t| tuple_arities(t, &mut out));
+        }
+        for f in &self.c.funs {
+            f.params.iter().map(|(_, t)| t).chain(std::iter::once(&f.ret)).for_each(|t| tuple_arities(t, &mut out));
+            expr_tuple_arities(&f.body, &mut out);
         }
         self.tuples = out;
     }
@@ -552,7 +561,32 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The spec's `fn` declarations (`tyFn_<name>`). They take the externs and the location of the
+    /// rule being reduced (where their errors are reported) before their own parameters.
+    fn funs(&mut self) {
+        for fd in &self.c.funs {
+            let mut f = FnGen::new(self.c, self.n);
+            let mut params = Vec::new();
+            for (p, t) in &fd.params {
+                let v = f.fresh(p);
+                params.push(format!(", {} {}", v, self.n.go(t)));
+                f.scope.push((p.clone(), v));
+            }
+            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
+            let r = f.expr(&fd.body, &cx);
+            let _ = writeln!(self.out, "func tyFn_{}(x_ Externs, loc_ Loc{}) {} {{", fd.name, params.concat(), self.n.go(&fd.ret));
+            for l in &f.lines {
+                self.out.push_str(l);
+                self.out.push('\n');
+            }
+            let _ = writeln!(self.out, "\treturn {}", r);
+            self.line("}");
+            self.line("");
+        }
+    }
+
     fn actions_and_tables(&mut self) {
+        self.funs();
         let mut fns = Vec::new();
         for p in 0..self.g.prods.len() {
             fns.push(self.production_fn(p));
@@ -1190,6 +1224,7 @@ impl<'a> FnGen<'a> {
                     }
                     Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
                     Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Fun(i) => format!("tyFn_{}(x_, {}{})", c.funs[*i].name, cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };
                 // Hoist calls into statements so they are evaluated left to right in every language
                 self.declare("c", &e.ty, &call)
@@ -1233,10 +1268,14 @@ impl<'a> FnGen<'a> {
                 let r = self.fresh("r");
                 let gt = self.n.go(&e.ty);
                 self.emit(format!("var {} {}", r, gt));
+                if arms.iter().any(|a| a.guard.is_some()) {
+                    self.guarded_match(&sv, &scrut.ty, arms, &r, cx);
+                    return r;
+                }
                 let mut first = true;
                 let mut closed = false;
                 let mut opened = false;
-                for (p, body) in arms {
+                for TArm { pat: p, body, .. } in arms {
                     let mut conds = Vec::new();
                     let mut binds = Vec::new();
                     self.pat(p, &sv, &scrut.ty, &mut conds, &mut binds);
@@ -1311,6 +1350,53 @@ impl<'a> FnGen<'a> {
             TExprKind::Loc(None) => cx.loc.clone(),
             TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
         }
+    }
+
+    /// A `match` with guards: the arms are tried in a loop that the arm taken leaves with `break`
+    /// (an arm whose guard is false falls through to the next one).
+    fn guarded_match(&mut self, sv: &str, sty: &Ty, arms: &[TArm], r: &str, cx: &Ctx) {
+        let label = self.fresh("m");
+        self.emit(format!("{}:", label));
+        self.emit("for {");
+        self.indent += 1;
+        let mut closed = false;
+        for arm in arms {
+            let mut conds = Vec::new();
+            let mut binds = Vec::new();
+            self.pat(&arm.pat, sv, sty, &mut conds, &mut binds);
+            let depth = self.scope.len();
+            self.emit(if conds.is_empty() { "{".to_string() } else { format!("if {} {{", conds.join(" && ")) });
+            self.indent += 1;
+            self.bind(binds);
+            let guarded = match &arm.guard {
+                Some(g) => {
+                    let gv = self.expr(g, cx);
+                    self.emit(format!("if {} {{", gv));
+                    self.indent += 1;
+                    true
+                }
+                None => false,
+            };
+            let v = self.expr(&arm.body, cx);
+            self.emit(format!("{} = {}", r, v));
+            self.emit(format!("break {}", label));
+            if guarded {
+                self.indent -= 1;
+                self.emit("}");
+            }
+            self.indent -= 1;
+            self.emit("}");
+            self.scope.truncate(depth);
+            if conds.is_empty() && !guarded {
+                closed = true;
+                break;
+            }
+        }
+        if !closed {
+            self.emit("panic(\"unreachable\")");
+        }
+        self.indent -= 1;
+        self.emit("}");
     }
 
     fn bind(&mut self, binds: Vec<(String, String, Ty)>) {
