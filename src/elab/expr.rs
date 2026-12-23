@@ -481,7 +481,7 @@ impl<'a> ExprChecker<'a> {
                     let tb = self.check(body, exp);
                     self.scopes.truncate(depth);
                     for (tp, sp) in tps {
-                        tarms.push(TArm { pat: tp, guard: tg.clone(), body: tb.clone() });
+                        tarms.push(TArm { written: ai, pat: tp, guard: tg.clone(), body: tb.clone() });
                         origin.push((ai, sp));
                         guarded.push(tg.is_some());
                     }
