@@ -13,7 +13,7 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-mod deflate;
+pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const SPEEDUPS: &str = include_str!("speedups.pyx");

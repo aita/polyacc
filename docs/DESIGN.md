@@ -1,7 +1,7 @@
 # polyacc design document (v0.4)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C and OCaml** code generation with cross-language conformance tests). See §11.
+> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C, OCaml and TypeScript** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
@@ -219,7 +219,7 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **Integers.** The operators work on 64-bit two's complement values in every target. `+`, `-`, `*` and prefix `-` wrap around; `&`, `|`, `^`, `~` are bitwise; `/` truncates toward zero and `%` has the sign of the dividend (`a == a / b * b + a % b`); `<<` is a logical and `>>` an arithmetic shift. Errors (like `fail`, a syntax error in an action, the last report in a check), with the same message in every target: a zero divisor of `/` or `%` (`division by zero`), the smallest integer divided by -1 (`integer overflow in division`; the smallest integer `% -1` is 0), and a shift count outside 0..63 (`shift count out of range: 64`): shift counts are checked rather than masked, so that a bad count is found where it happens. `<`, `<=`, `>`, `>=` compare integers only (other types: `==` and `!=`). There are no negative literals: `-1` is `-` applied to `1`, and the smallest integer is `-9223372036854775807 - 1`.
 - **`|` in `match` arms.** In an arm, a `|` that is not inside brackets starts the next arm, so the bitwise or is parenthesized there: `| A -> (a | b) | B -> ...`. Inside `( )`, `[ ]`, `{ }`, call arguments and the parts of `let`, `if` and `match` that end with a keyword, `|` is the operator again.
 - **Lexing.** `/` after an operand (a name, a literal, `)`, `]`, `}`) is division, elsewhere it starts a regex (`skip /.../`, `token X = /.../`); `%` after an operand is the remainder, and `%name` at the start of a line or `%prec` is a yacc directive (reported with a hint). `<<`, `>>`, `<=` and `>=` are two adjacent tokens (so that `List<List<int>>` still closes two type arguments).
-- **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, C `ty_int_op(cx, op, a, b, loc, &out)` (op `'/'`, `'%'`, `'<'`, `'>'`), hoisted like a failing call. OCaml uses `Int64.add/sub/mul/logand/...` inline (`Int64` wraps) and `ty_int_div/ty_int_rem/ty_int_shl/ty_int_shr a b loc`, which raise the action error; operands that can fail are `let`-bound in source order (§6.10). The interpreter shares the Rust runtime's helpers.
+- **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, C `ty_int_op(cx, op, a, b, loc, &out)` (op `'/'`, `'%'`, `'<'`, `'>'`), TypeScript `$intDiv/$intRem/$intShl/$intShr(a, b, loc)` on `bigint` (with `$i64` = `BigInt.asIntN(64, ...)` around `+ - *` and unary `-`), hoisted like a failing call. OCaml uses `Int64.add/sub/mul/logand/...` inline (`Int64` wraps) and `ty_int_div/ty_int_rem/ty_int_shl/ty_int_shr a b loc`, which raise the action error; operands that can fail are `let`-bound in source order (§6.10). The interpreter shares the Rust runtime's helpers.
 - `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. As in OCaml, a `match` inside an arm takes all the arms that follow, so parenthesize a nested `match`: `| A -> (match y with ...) | B -> ...`.
 - **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`, whose value it has. It binds loosest of all and associates to the right, so a `let` body, a `match` arm and the `then` branch of an `if` take a whole sequence (`| N(a, b) -> visit(a); visit(b)`). The `else` branch does not, as in OCaml: `if c then a else b; d` is `(if c then a else b); d`, so `d` runs either way; parenthesize to put a sequence there (`else (b; d)`). A sequence is a `let _ = e1 in e2`, so the targets need nothing new. It is how a check function reports several things; M7's effect operations will use it in actions too (`{ declare(n, t); d }`).
 - **Keyword arguments.** A call may end with `name: e` arguments, after the positional ones. Only the report operations take one (`loc:`); any other function given one is an error.
@@ -247,6 +247,7 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
   - Rust: `pub struct Map<K, V>` (an `Rc<RefCell<...>>` around a `HashMap`; keys `Clone + Eq + Hash`, and `Ord` for `entries()`): `Map::new()`, `m.get(&k) -> Option<V>`, `m.set(k, v)`, `m.remove(&k)`, `m.len()`, `m.entries()` (key order), `PartialEq`, `Debug`, `Sexp`. Enums derive `PartialOrd, Ord` (declaration order) for the key order.
   - C: one opaque type for all maps, `<P>Map *` (NULL is the empty map; `<prefix>map_len(m)` is public), an open-addressing table of `int64_t` keys (int, bool, enum) or string keys and boxed values, all in the arena. Per map type the generated code has `ty_mapget_<m>(m, k)` (an option of the value), `ty_mapset_<m>(arena, m, k, v)` (boxes `v`) and `ty_mapremove_<m>(arena, m, k)` over the runtime's `ty_map_get`, `ty_map_with` and `ty_map_keys` (sorted keys, for `to_sexp`).
   - OCaml is the exception: `('k, 'v) Pmap.t` in the runtime is a persistent AVL tree (the standard library's `Map` algorithm, made polymorphic and ordered by `Stdlib.compare`) with `Pmap.empty`, `Pmap.find_opt k m`, `Pmap.add k v m`, `Pmap.remove k m`, `Pmap.bindings m` (key order) and `Pmap.cardinal m`. A tree is persistent by itself, costs O(log n) per operation whichever versions are used, and is what OCaml programmers expect; `Stdlib.compare` orders every allowed key type as `to_sexp` requires (`int64` by value, strings by bytes, `false` < `true`, constant constructors by declaration), so one polymorphic map serves every key type. `Map.Make` would need a functor application per key type, and an enum key type is declared in the same recursive group as the types that hold such maps, before any module could be applied to it.
+  - TypeScript: `class PersistentMap<K, V>` in the runtime (a public name; `Map` is JavaScript's), around a JS `Map` (keys `bigint`, `string`, `boolean`, and enum values as strings, all compared by value): `new PersistentMap<K, V>()`, `$mapGet(m, k)` (the value or null) or `$mapGetW(m, k)` (`{ some: v }` or null, for values that are options, so `Map<K, Option<V>>` is supported), `m.set(k, v)`, `m.remove(k)`, `m.has(k)`, `m.get(k)`, `m.size`, `m.entries(cmp)`; `toSexp` passes `$cmpInt`, `$cmpBool`, `$cmpStr` (code point order) or the enum's `$cmpEnum_<n>` (declaration order).
   - The interpreter uses the Rust runtime's `Map` with keys `MapKey` (`Int`, `Str`, `Bool`, `Enum(type, constructor)`); `--json` prints a map as an array of `[key, value]` pairs in key order.
 
 **Planned for M7** (with effects, §3.8):
@@ -508,22 +509,22 @@ Grammar IR essentials:
 
 ### 6.1 Types
 
-| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) | OCaml (4.14+) |
-|---|---|---|---|---|---|
-| `int` | `int` | `int64` | `int64_t` | `i64` | `int64` |
-| `float` | `float` | `float64` | `double` | `f64` | `float` |
-| `bool` | `bool` | `bool` | `bool` | `bool` | `bool` |
-| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` | `string` (UTF-8 bytes) |
-| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` | `t list` |
-| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<K, V>` | `(k, v) Pmap.t` |
-| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` |
-| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` |
-| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` |
-| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) |
-| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) | record type |
-| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` | `syntax_error` |
-| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) |
+| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) | OCaml (4.14+) | TypeScript (§6.11) |
+|---|---|---|---|---|---|---|
+| `int` | `int` | `int64` | `int64_t` | `i64` | `int64` | `bigint` (64-bit) |
+| `float` | `float` | `float64` | `double` | `f64` | `float` | `number` |
+| `bool` | `bool` | `bool` | `bool` | `bool` | `bool` | `boolean` |
+| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String` | `string` (UTF-8 bytes) | `string` |
+| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>` | `t list` | `readonly T[]` |
+| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<K, V>` | `(k, v) Pmap.t` | `PersistentMap<K, V>` |
+| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` | `T \| null`; `Some<T> \| null` (`{ some: T }`) when `T` is an option |
+| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` | `readonly [A, B]` |
+| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` | `Unit` (`undefined`) |
+| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` | union of string literals (`"Add" \| "Sub"`) |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc` | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) | union of readonly interfaces discriminated by `tag`, a constructor function each |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields) | record type | readonly interface with `tag`, and a constructor function |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError` | `syntax_error` | `SyntaxErrorInfo` |
+| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) | `Loc` class |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
 
@@ -849,6 +850,41 @@ let () =
   List.iter (fun e -> prerr_endline (C.string_of_syntax_error e)) r.errors
 ```
 
+### 6.11 TypeScript output
+
+`polyacc build calc.polyacc --target ts -o out/` writes a single ES module `out/calc.ts` with the runtime (`src/backend/ts/runtime.ts`) embedded, and no dependencies. It type-checks with `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly` against the ES2022 library alone (no DOM, no `@types/node`), so it runs either compiled by `tsc` or directly with `node --experimental-strip-types` (Node 22.6+; the tests use the latter, after type-checking with `tsc --noEmit`). Import it as `./calc.ts` (with `allowImportingTsExtensions`) or, compiled, as `./calc.js`.
+
+| Public name | Purpose |
+|---|---|
+| `parse<Start>(text[, externs][, options])` | Parse the whole input; throws `ParseError` at the first error |
+| `parse<Start>Tokens(tokens: Iterable<Token>[, externs][, options])` | Parse a token sequence produced by an external lexer (read lazily) |
+| `tryParse<Start>(text...)` / `tryParse<Start>Tokens(...)` | Parse with error recovery (§7.2); returns `ParseResult<T, D>`, never throws `ParseError` |
+| `ParseResult<T, D>` | `value: T \| null`, `errors: readonly SyntaxErrorInfo[]`, `accepted`, `diagnostics: readonly Report<D>[]`, `ok` |
+| `ParseOptions` | Only in a spec with features or diagnostics: `{ features?: Features, levels?: Levels }` |
+| `Features` | One optional field per `feature`: `boolean`, or a union of the value names (`{ std: "c11", gnu: true }`) |
+| `check<Start>(value[, externs][, levels])` | Only with `#[check]` (§3.5) |
+| `Level`, `Report<D>`, `DiagnosticInfo` | `"none" \| "warning" \| "error"`; `{ level, diagnostic: D \| null, message, loc }`; `{ code: string \| null, name }` |
+| `Levels`, `DIAGNOSTICS`, `diagnosticInfo(d)` | With `diagnostic` declarations: a class with a `Level \| null` field per diagnostic (camelCase) and `set(nameOrCode, level): boolean`; the table; a value's entry |
+| `tokenize(text[, externs][, options])` | Run the generated lexer; the last token is EOF (`options` only when tokens depend on features) |
+| `start<Start>([externs][, options])` | Entry point of the checkpoint API (§8): `Checkpoint<T>` is a union of classes discriminated by `kind` (`"InputNeeded"`, ...) with `offer` / `resume`; `Env` has the inspection methods. Not generated for `#[glr]` |
+| `toSexp(v)`, `toSexp<Start>(v)` | Canonical S-expressions: `toSexp` reads the shape of any value (an enum value is a string to it); `toSexp<Start>` knows the start rule's type, and shows a top-level option as its value |
+| `TokenKind` | Terminal numbers (`TokenKind.EOF`, `TokenKind.NUM`, ...), a `const` object and the union of its values |
+| `Externs` | Interface of the `extern` declarations; an implementation may throw `ActionError(message)` to report an error at the current rule |
+| `Pos`, `Loc`, `NO_LOC`, `PersistentMap`, `Token`, `SyntaxErrorInfo`, `ParseError`, `ActionError`, `Env`, `Element`, `Item` | Runtime |
+
+- `int` is `bigint`, so values are exact 64-bit integers as in every other language; `+ - *` and unary `-` wrap with `$i64` (`BigInt.asIntN(64, ...)`), `& | ^ ~ < <= > >=` are JavaScript's own (exact on 64-bit values), and `/ % << >>` go through `$intDiv` / `$intRem` / `$intShl` / `$intShr`, which throw the action errors of §3.5. `number` would lose precision above 2^53 and diverge from the others. Literals are `5n`.
+- Values are plain immutable objects. A variant constructor is an interface `{ readonly tag: "Binop"; readonly op: Binop; ...; readonly loc: Loc }` and a function of the same name that builds it (`Binop(op, lhs, rhs, loc = NO_LOC)`); positional fields are `_0`, `_1`, ... The automatic `loc` is replaced by the constructor's own `loc: loc` field when it has one, and is `loc_` when it has a `loc` field of another type. A field named `tag` is `tag_`. Records have `tag` too (the type's name), so `toSexp` recognizes them. Names keep their spelling; one that clashes with an earlier one or with the runtime gets `_` (calc's constructor `Binop` is `Binop_`, its interface and its function).
+- Enums are string unions, so they compare with `===` and need no import.
+- `Map<K, V>` is `PersistentMap<K, V>` (§3.5), including maps of options (`map_get` then gives `{ some: v } | null`).
+- Options are `T | null`; only an option of an option wraps the inner value (`{ some: x }`) so that `Some(None)` differs from `None`.
+- Actions are functions `(v, l, loc, x)` over the stack's values (cast to their types) and locations, in the same ANF as the other backends: calls are hoisted into typed `const`s, `if` / `match` become statements, a guarded `match` is a labeled block left with `break`. `fail` and action errors throw an internal value (not an `Error`) that the runtime turns into a syntax error, as in Python. Reports are lazy (§3.5): the message and location are evaluated only if the collector's `level` isn't `"none"`.
+- Built-in functions are emitted by `FnGen::builtin` in `src/backend/ts/mod.rs` (with helpers such as `$charOf` in the runtime's "Built-in functions" section), binary operators by `FnGen::binary` and unary ones in `FnGen::expr` (`TExprKind::Unary`); a new built-in or operator needs one case there.
+- Tables are the comb (row-displacement) arrays of Go / Rust / C, stored as base64 of fixed-Huffman zlib streams of little-endian int32 (the Python backend's encoder, `python/deflate.rs`), decoded by a small inflater in the runtime into `Int32Array`s when a configuration or lexer is first used. `examples/c.polyacc` (10 tables, 6 lexers) is 1.3 MiB of TypeScript (Python 0.9 MiB, Go 16 MiB).
+- The lexer works on the UTF-8 bytes of the input (encoded by the runtime, as `TextEncoder` isn't in ES2022), so locations, errors and Unicode classes match the other languages; an ASCII input slices the JS string directly.
+- Internal names start with `$`, which Pact identifiers cannot contain.
+
+Performance (`examples/c.polyacc` with `std: "c11"` on `bench/bench.py`'s generated C, 905 KiB; seconds, best of 3, on a loaded 4-core machine, so only the ratios are meaningful): TypeScript (Node 22) tokenize 0.41–0.64, parse 0.77–1.10; Go 0.32–0.40 / 0.70–1.08; Python 2.50 / 7.78. Loading the module and the first parse take about 0.2 s.
+
 ## 7. Error recovery
 
 Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all the languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
@@ -1067,6 +1103,8 @@ polyacc/
                           C runtime (prefixes substituted, embedded in the output)
       ocaml/mod.rs        OCaml emitter
       ocaml/runtime.ml    OCaml runtime (embedded in two parts in the output)
+      ts/mod.rs           TypeScript emitter
+      ts/runtime.ts       TypeScript runtime (embedded in the output)
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
@@ -1079,12 +1117,12 @@ polyacc/
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
-  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml and `polyacc run`) and per-language API tests
+  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
   tests/fmt.rs            `polyacc fmt` keeps comments and meaning, is idempotent, and the specs are formatted
   tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
-  tests/go/, tests/rust/, tests/c/, tests/ocaml/
-                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan, ocamlopt)
+  tests/go/, tests/rust/, tests/c/, tests/ocaml/, tests/ts/
+                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan, ocamlopt, tsc + node); tests/ts/ also has TypeScript map tests
 ```
 
 Still a single crate with no external crates. Splitting it into `polyacc-core` and `polyacc-backend-*` is deferred until the crate gets hard to navigate.
@@ -1093,14 +1131,15 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 
 - Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
 - UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
-- Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4, OCaml since then; a language whose compiler is missing is skipped):
+- Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4, OCaml and TypeScript since then; a language whose compiler is missing is skipped):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. The interpreter (`polyacc run`, §6.9) runs every case too and must print the same output.
   5. Not yet: generating random *valid* sentences from the grammar.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
-- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test)
+- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`
+- TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
 
 ## 11. Milestones

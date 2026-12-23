@@ -5,6 +5,7 @@ pub mod go;
 pub mod ocaml;
 pub mod python;
 pub mod rust;
+pub mod ts;
 
 use crate::elab::Checked;
 use crate::grammar::Grammar;
