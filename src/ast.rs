@@ -21,13 +21,13 @@ pub enum Decl {
     Extern(ExternDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
-    /// `%glr`: generate a GLR parser
+    /// `#[glr]`: generate a GLR parser
     Glr(Span),
-    /// `%expect N`: the grammar has exactly N conflicts
+    /// `#[expect(N)]`: the grammar has exactly N conflicts
     Expect(i64, Span),
-    /// `%repair`: repair syntax errors by inserting and deleting tokens (§7.3)
+    /// `#[repair]`: repair syntax errors by inserting and deleting tokens (§7.3)
     Repair(Span),
-    /// `%missing SYM = { expr }`: the value of a symbol inserted by a repair
+    /// `#[missing = expr]`: the value of a symbol inserted by a repair
     Missing(Symbol, Expr, Span),
 }
 

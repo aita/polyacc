@@ -1,10 +1,12 @@
-// %repair with %glr
+// #[repair] with #[glr]
+#[glr]
+#[expect(1)]
+#[repair]
 grammar RepairGlr
 
+#[missing = 0]
 token NUM(int) = /[0-9]+/
 token "+"
-
-%missing NUM = { 0 }
 
 start e
 
@@ -12,6 +14,3 @@ rule e =
   | a=e "+" b=e { a }
   | n=NUM       { n }
 
-%glr
-%expect 1
-%repair

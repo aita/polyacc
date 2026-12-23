@@ -398,15 +398,15 @@ typedef struct {
     const uint32_t *goto_base;
     const int32_t *goto_check;
     const int32_t *goto_value;
-    /* GLR (empty unless %glr): actions besides the one in the action table, as triples
+    /* GLR (empty unless #[glr]): actions besides the one in the action table, as triples
      * (state, terminal, code) sorted by (state, terminal), extra_len of them; #[prefer] of each
      * production; display name of each nonterminal */
     const int32_t *extra;
     size_t extra_len;
     const bool *prefer;
     const char *const *nt_names;
-    /* %repair (repair_terms_len = 0 unless declared): for each terminal, -1 if a repair never inserts
-     * it, -2 if it is inserted without a value, else the production computing its value (%missing);
+    /* #[repair] (repair_terms_len = 0 unless declared): for each terminal, -1 if a repair never inserts
+     * it, -2 if it is inserted without a value, else the production computing its value (#[missing]);
      * and the nonterminals a repair may insert, as pairs (nonterminal, production), repair_nts_len of them */
     const int32_t *repair_terms;
     size_t repair_terms_len;
@@ -995,10 +995,10 @@ static void *ty_run(const TyParseTables *t, int state, TyPArena *a, TyPTokens to
 }
 
 /* Parse with error recovery. */
-/* ---------------- Repairs (%repair) ----------------
+/* ---------------- Repairs (#[repair]) ----------------
  *
  * The same search as the Python runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
- * depth-first (nonterminals with %missing first, then terminals), checked on the next
+ * depth-first (nonterminals with #[missing] first, then terminals), checked on the next
  * TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps. */
 
 #define TY_REPAIR_COST 3

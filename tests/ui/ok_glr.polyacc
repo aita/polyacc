@@ -1,9 +1,9 @@
 // A GLR grammar whose conflicts are declared
+#[glr]
+#[expect(1)]
 grammar G
 type T = | A | B(T, T) | C(T)
 token "x" "+" "(" ")"
-%glr
-%expect 1
 start s
 rule s =
   | "x" { A }

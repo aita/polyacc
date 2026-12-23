@@ -17,4 +17,5 @@ rule novalue = | "x" { A }
 #[name = "  "]
 rule empty = | "x" { A }
 #[name = "an inline thing"]
-%inline rule inl = | "x" { A }
+#[inline]
+rule inl = | "x" { A }

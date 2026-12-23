@@ -1,8 +1,8 @@
-// With %glr, conflicts are kept and must be declared with %expect
+// With #[glr], conflicts are kept and must be declared with #[expect]
+#[glr]
 grammar G
 type T = | A | B(T, T)
 token "x" "+"
-%glr
 start s
 rule s =
   | "x" { A }

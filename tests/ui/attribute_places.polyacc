@@ -1,0 +1,22 @@
+// yacc-style directives (now attributes) and attributes in the wrong place
+grammar Places
+
+type T = | A | B(T)
+
+%left "+"
+#[missing = 0]
+token "x" "+"
+#[missing = 0]
+skip /[ ]+/
+
+start s
+
+#[glr]
+rule s =
+  | #[inline] "x" { A }
+  | a=s "+" b=s %prec "+" { B(a) }
+
+#[prec("+")]
+rule t = | "x" { A }
+
+%inline rule u = | "x" { A }

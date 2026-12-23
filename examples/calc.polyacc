@@ -31,11 +31,12 @@ skip /#[^\n]*/
 
 // ---------- Precedence (yacc-compatible; later lines bind tighter) ----------
 
-%nonassoc "in" "then"   // let / if bodies extend as far right as possible
-%nonassoc "else"        // dangling else binds to the innermost if
-%left  "+" "-"
-%left  "*" "/"
-%right UMINUS
+precedence =
+  | nonassoc "in" "then"   // let / if bodies extend as far right as possible
+  | nonassoc "else"        // dangling else binds to the innermost if
+  | left  "+" "-"
+  | left  "*" "/"
+  | right UMINUS
 
 // ---------- Rules (result types are inferred from the actions) ----------
 
@@ -55,11 +56,12 @@ rule expr =
   | f=IDENT "(" xs=separated_list(",", expr) ")"
                                              { Call { fn: f, args: xs } }
   | a=expr o=binop b=expr                    { Binop { op: o, lhs: a, rhs: b } }
-  | "-" e=expr %prec UMINUS                  { Neg(e) }
+  | #[prec(UMINUS)] "-" e=expr               { Neg(e) }
   | "(" e=expr ")"                           { e }
   | "let" x=IDENT "=" v=expr "in" b=expr     { Let { name: x, value: v, body: b } }
   | "if" c=expr "then" t=expr                { If(c, t, None) }
   | "if" c=expr "then" t=expr "else" e=expr  { If(c, t, Some(e)) }
 
-%inline rule binop =
+#[inline]
+rule binop =
   | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }

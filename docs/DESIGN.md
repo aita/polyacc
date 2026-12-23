@@ -74,16 +74,17 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
 | Tokens | `token NUM(int) = /[0-9]+/` | Value type and pattern (§3.6) |
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
-| Precedence | `%left "+" "-"` / `%right UMINUS` | Same as yacc; later lines bind tighter |
+| Precedence | `precedence = \| left "+" "-" \| right UMINUS` | As yacc's `%left` / `%right` / `%nonassoc`; later levels bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language; must be pure (deterministic, no observable effects) |
 | Functions | `fn lookup(m: Map<string, bool>, n: string) -> bool = ...` | Pure functions in Pact, structurally recursive (§3.5) — planned (M7) |
 | Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions may call (§3.8) — planned (M7) |
 | Handlers | `handler Scopes : Scope ...` | The meaning of an effect's operations, as a state machine in Pact (§3.8) — planned (M7) |
-| Rules | `rule expr = \| ... { action }` | The result type is inferred. `%inline rule` also exists |
+| Rules | `rule expr = \| ... { action }` | The result type is inferred. `#[inline] rule` also exists |
 | Features | `feature gnu` / `feature std = \| c11 \| c17` | Grammar variants chosen when parsing (§3.7) |
-| Parser kind | `%glr` | Generate a GLR parser (§6.8) |
-| Conflict count | `%expect 2` | The grammar has exactly 2 conflicts (§4.1) |
+| Parser kind | `#[glr]` before `grammar` | Generate a GLR parser (§6.8) |
+| Conflict count | `#[expect(2)]` before `grammar` | The grammar has exactly 2 conflicts (§4.1) |
+| Repairs | `#[repair]` before `grammar`; `#[missing = "_"]` on a token or rule | Automatic error repair (§7.3) |
 
 Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false` (M7 adds `fn effect handler state`).
 
@@ -115,13 +116,19 @@ type Def = { name: string, params: List<string>, body: Expr, loc: loc }   // rec
 #[name = "an expression"]                                   // name in syntax error messages, §7.4
 rule expr =
   | a=expr o=binop b=expr       { Binop { op: o, lhs: a, rhs: b } }
-  | "-" e=expr %prec UMINUS     { Neg(e) }
+  | #[prec(UMINUS)] "-" e=expr  { Neg(e) }
   | "(" e=expr ")"              { e }
   | e=error                     { ErrorExpr(e.loc) }      // error recovery, §7
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
-- Attributes go on the lines before a rule, as in Rust, one per attribute: `#[name = "an expression"]` is the rule's name in syntax error messages (§7.4), and `#[when(...)]` makes the rule depend on features (§3.7). An alternative takes `#[when(...)]` and `#[prefer]` (§6.8) right after its `|`. Unknown attributes are errors.
+- **Attributes** are the one way to modify a declaration, as in Rust (there are no yacc `%` directives): they go on the lines before it, one per attribute, or right after the `|` of an alternative.
+  - The grammar (before `grammar`): `#[glr]` (§6.8), `#[expect(N)]` (§4.1), `#[repair]` (§7.3).
+  - A rule: `#[name = "an expression"]`, its name in syntax error messages (§7.4); `#[when(...)]`, which makes it depend on features (§3.7); `#[inline]` (§3.4); `#[missing = e]` (§7.3).
+  - A token or skip: `#[when(...)]`; a token also `#[missing = e]` (on a `token` line declaring one token).
+  - An alternative: `#[when(...)]`, `#[prefer]` (§6.8), `#[prec(UMINUS)]`, which gives it the precedence of that token or name (yacc's `#[prec]`).
+  - Unknown and misplaced attributes are errors; a `%left`-style directive is an error that says how to write it now.
+- The precedence table is one declaration, loosest level first, as in yacc: `precedence = | nonassoc "else" | left "+" "-" | left "*" "/" | right UMINUS`. `precedence` and `left` / `right` / `nonassoc` are keywords only there.
 - `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
 - The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
 - **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
@@ -133,13 +140,14 @@ rule expr =
 | `option(X)` | `Option<T>` |
 | `list(X)` / `nonempty_list(X)` | `List<T>` |
 | `separated_list(S, X)` / `separated_nonempty_list(S, X)` | `List<T>` |
-| `%inline rule` | Expanded at each use site (must not be recursive) |
+| `#[inline] rule` | Expanded at each use site (must not be recursive) |
 
 **Parameterized rules.** A rule can take parameters, which stand for grammar symbols, as in Menhir:
 
 ```rust
 rule pair(X, S) = | a=X S b=X { (a, b) }
-%inline rule delimited(L, X, R) = | L x=X R { x }
+#[inline]
+rule delimited(L, X, R) = | L x=X R { x }
 
 rule stmt =
   | "pair" p=delimited("(", pair(expr, ","), ")") ";"   { let (a, b) = p in Pair(a, b) }
@@ -148,7 +156,7 @@ rule stmt =
 
 - A parameter is written in either case and stands for any symbol: a token, a literal, a rule or an application. Parameters cannot themselves be applied (`F(x)`), so there are no higher-order rules.
 - They are expanded before elaboration: every distinct application, such as `pair(expr, ",")`, becomes an ordinary rule of that name, a copy with the arguments in place of the parameters. Each copy is type-checked on its own, so a parameterized rule is polymorphic in the types of its arguments (the `pair` above gives `(E, E)` and `(string, string)`).
-- `%inline`, `#[when]` and `#[name]` carry over to every copy. Without `#[name]`, error messages call a copy after the rule (`a pair`), not `pair(expr, ",")`.
+- `#[inline]`, `#[when]` and `#[name]` carry over to every copy. Without `#[name]`, error messages call a copy after the rule (`a pair`), not `pair(expr, ",")`.
 - A rule may apply itself with other arguments, as long as the expansion ends; one that applies itself to ever larger arguments (`rule r(X) = ... r(list(X))`) is an error. Applying with the wrong number of arguments, using a parameterized rule unapplied or as a start rule, and a parameterized rule that is never used are reported.
 
 ### 3.5 Action language
@@ -262,7 +270,7 @@ rule stmt =
 ```
 
 - Conditions: a boolean feature (`gnu`), a comparison of an enumerated feature with one of its values (`std = c17`, `!=`, `<`, `<=`, `>`, `>=`), and `all(...)`, `any(...)`, `not(...)`. A boolean feature cannot be compared and an enumerated one cannot stand alone; unknown features and values are errors, and a feature no `#[when]` uses is warned about.
-- An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `%inline` rules and their alternatives may carry conditions too; they apply where they are expanded.
+- An alternative whose condition fails is left out; so is a rule, and with it every alternative that uses it (and so on, as with rules that cannot derive a finite input). `#[inline]` rules and their alternatives may carry conditions too; they apply where they are expanded.
 - **One table per configuration.** Each combination of feature values gets its own grammar and LALR(1) table, so each dialect parses — and reports syntax errors — exactly as if the left-out parts had never been written. Configurations with the same productions share a table. Symbol and production numbers are the same in every table, so the semantic actions are generated once. At most 64 combinations are allowed.
 - **Every combination is checked** when the spec is compiled: a start rule that matches nothing in some configuration is an error, and conflicts are checked per table. A problem that appears only in some configurations is reported once, with a note saying where (`only when `gnu` is on and `std = c23``).
 - **Tokens and skips can depend on features** too, with `#[when(...)]` before their declaration (it applies to every token of a `token` line):
@@ -318,14 +326,14 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 
 - **States are part of the parser configuration.** Each stack frame keeps the handlers' states as they were after its shift or reduction (a pointer to a persistent value), and `env` the current ones. A checkpoint is a value as before: resuming an old one resumes its states, so backtracking and speculative parsing need no undo.
 - **Error recovery** (§7.2) pops frames; the states then become those of the frame left on top, so the effects of the discarded input are undone. Error repair (§7.3) simulates without running actions or effects, as now.
-- **GLR** parsers (§6.8) run actions after choosing among the derivations, so effects could not influence parsing there: specs with `%glr` may not use effects or guards in v1.
+- **GLR** parsers (§6.8) run actions after choosing among the derivations, so effects could not influence parsing there: specs with `#[glr]` may not use effects or guards in v1.
 
 #### Implementation
 
 - **Values.** `Map` is a persistent map in each runtime (Python: a small HAMT or a sorted-array map in `runtime.py`, compiled in the Cython speedups; Go and Rust: a HAMT in the generated runtime; C: arena-allocated, persistent, never freed before the arena). A state is shared, never copied, so storing it on every frame costs one pointer.
 - **Linear mode.** In `parse_<start>` (no recovery, no checkpoints) no state is ever used twice: each operation consumes the state and the parser keeps only the new one. The backends then run handlers **in place** (a mutable dict / map and a list of scopes), without persistent structures; this is the linear-types view of the same program, decided by the runtime and not written by the user. `try_parse_*` and the checkpoint API use persistent states. The two must give the same results; the cross-language tests run both.
 - **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with the Cython speedups), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
-- **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `%glr`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
+- **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `#[glr]`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
 
 ## 4. Static checks (elaboration)
 
@@ -335,9 +343,9 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 | Types | Unknown types, type arguments on anything but `List` and `Option`, rule result types that cannot be inferred |
 | Actions | Bidirectional type checking, constructor arity and named fields, missing / extra fields, unbound variables, unknown functions, argument counts |
 | Patterns | `match` **exhaustiveness** (Maranget's algorithm, with a counterexample), unreachable alternatives (also inside or-patterns), or-pattern alternatives binding different variables, duplicate binders, refutable patterns in `let`, record patterns that omit fields without `..` |
-| Grammar | Rules that cannot derive a finite input (error), recursive `%inline` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
-| GLR | `%glr` / `%expect` declared twice, `%glr` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `%glr` (warning) |
-| Repairs | `%repair` declared twice, `%repair` with `%glr`, `%missing` declared twice, on an unknown or `%inline` rule, or with a value of the wrong type; `%missing` on a token without a value or without `%repair` (warnings) |
+| Grammar | Rules that cannot derive a finite input (error), recursive `#[inline]` (error), rules unreachable from the start symbols, unused tokens, unused precedence names |
+| GLR | `#[glr]` / `#[expect]` declared twice, `#[glr]` with `error` (no recovery), symbols that derive themselves, `#[prefer]` on a rule or with arguments, `#[prefer]` without `#[glr]` (warning) |
+| Repairs | `#[repair]` declared twice, `#[repair]` with `#[glr]`, `#[missing]` declared twice, on an unknown or `#[inline]` rule, or with a value of the wrong type; `#[missing]` on a token without a value or without `#[repair]` (warnings) |
 | Features | Duplicate features and values, single-valued features, unknown features and values in `#[when]`, misused conditions, unused features, start rules that match nothing in some configuration (§3.7) |
 | Lexing | §3.6 |
 | LALR(1) conflicts | §4.1 |
@@ -346,17 +354,17 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 
 - Build the LR(0) automaton and compute lookaheads with **DeRemer–Pennello** (DR / reads / includes / lookback and digraph). The digraph traversal uses an explicit stack, so deep grammars cannot overflow the call stack.
 - Each start symbol gets an augmented rule `S' -> rule EOF`; shifting EOF there means accept. Several start symbols give several start states.
-- **Production precedence** = the alternative's `%prec` > the `%prec` of an inlined alternative > the **rightmost terminal on the right-hand side that has a declared precedence**.
-- Shift/reduce conflicts: resolved by the yacc rules when both sides have a precedence (`%nonassoc` at the same level turns that combination into an error). Unresolvable ones are **warnings** and shift is chosen.
+- **Production precedence** = the alternative's `#[prec]` > the `#[prec]` of an inlined alternative > the **rightmost terminal on the right-hand side that has a declared precedence**.
+- Shift/reduce conflicts: resolved by the yacc rules when both sides have a precedence (`nonassoc` at the same level turns that combination into an error). Unresolvable ones are **warnings** and shift is chosen.
 - Reduce/reduce conflicts are **errors**. The table keeps the **earlier-declared alternative** (reachable rules are expanded in declaration order, so production numbers follow declaration order).
-- **`%expect N`** declares that the grammar has exactly N conflicts (counted as reported, after grouping). With the right count the shift/reduce warnings are silenced; with another count it is an error. Reduce/reduce conflicts stay errors without `%glr`.
-- **With `%glr`** no conflict is resolved arbitrarily: the losing actions are kept in the table (precedence declarations still resolve conflicts first), every conflict is a warning saying that the GLR parser tries both, and the grammar must declare their number with `%expect` (an error otherwise). So a new conflict never slips in unnoticed.
+- **`#[expect(N)]`** declares that the grammar has exactly N conflicts (counted as reported, after grouping). With the right count the shift/reduce warnings are silenced; with another count it is an error. Reduce/reduce conflicts stay errors without `#[glr]`.
+- **With `#[glr]`** no conflict is resolved arbitrarily: the losing actions are kept in the table (precedence declarations still resolve conflicts first), every conflict is a warning saying that the GLR parser tries both, and the grammar must declare their number with `#[expect]` (an error otherwise). So a new conflict never slips in unnoticed.
 - Reports group conflicts of the same state and production into one diagnostic and list the items involved. Conflicts in productions created by expansion (e.g. `option(...)`) point to the user alternative that uses that symbol.
 - **Counterexamples.** Each action of a conflict gets a derivation from a start symbol that reaches its item with the conflicting token after it: a breadth-first search backwards over (state, item, lookahead) triples, from an item to the one it was shifted from in a predecessor state, or for an item with the dot at the start to the item that predicted it, carrying the token that must follow until a symbol after the predicting nonterminal can start with it (in the spirit of bison's counterexamples). If both derivations yield the same symbols, the grammar is ambiguous and the report shows the two readings with their phrases in brackets:
   ```
   note: ambiguous: `e "+" e "*" e` is both `[e "+" e] "*" e` (reduce) and `e "+" [e "*" e]` (shift)
   ```
-  Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `%expect`.
+  Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `#[expect]`.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
 - Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
 
@@ -381,7 +389,7 @@ ANF lets Go and C, which cannot put statements inside expressions, emit actions 
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
-- `%inline` is expanded into all combinations. An action slot is `SlotSrc::Rhs(i)` or `SlotSrc::Inline(…)`, the latter being the result of the inlined alternative's action. The inlined `$loc` is computed from the part of the expanded right-hand side it covers.
+- `#[inline]` is expanded into all combinations. An action slot is `SlotSrc::Rhs(i)` or `SlotSrc::Inline(…)`, the latter being the result of the inlined alternative's action. The inlined `$loc` is computed from the part of the expanded right-hand side it covers.
 - List sugar expands into a left-recursive helper symbol (a reversed linked list) plus a rule that freezes it. This keeps the stack shallow and preserves the persistence of `Env` (§8).
 - **Evaluation order is left to right.** Calls that may fail (`parse_int`, externs) and `error` are always lifted into statements, so every language evaluates them in the same order and reports the same error.
 
@@ -633,11 +641,12 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 
 ### 6.8 GLR parsing
 
-`%glr` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
+`#[glr]` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
 
 ```rust
-%glr
-%expect 4
+#[glr]
+#[expect(4)]
+grammar Cpp
 
 rule stmt =
   | #[prefer] d=decl ";"   { DeclS(d) }     // `T(x);` is a declaration
@@ -646,9 +655,9 @@ rule stmt =
 
 - **Algorithm.** A graph-structured stack (Tomita): one node per (input position, state), one edge per stack entry, so stacks that reach the same state at the same position are merged. Each token first runs every reduction it allows on every stack (each production on every path of its length; when an edge is added to an existing node, reductions through that edge are run again, which handles empty rules anywhere on the right-hand side), then shifts it on every stack that can. A token no stack can shift is a syntax error.
 - **Late actions.** Reductions are recorded on edges as derivations and actions run only after the whole input is accepted, children first and left to right as in an LR parser. Actions are pure (§3.5), so the values and locations are the same as an LR parser would compute; on input without ambiguities, the result is what the LALR parser would produce if it had chosen right.
-- **Ambiguities.** Two readings of the same symbol over the same input meet on the same edge. Each reading scores the number of productions with `#[prefer]` it contains, at any depth (`#[prefer]` on an `%inline` alternative counts for the alternatives it is expanded into), and the highest score wins. So `#[prefer]` on a declaration statement makes `T(x);` a declaration, and `#[prefer]` on a template-id makes `f<a>(b)` a call of a template wherever the readings meet (at the call, not at the template-id). If several readings share the best score, parsing fails with `ambiguous input: 2 ways to read this as an expression`, located at the input in question. Ambiguities in parts of the input that no complete parse uses do not matter.
-- **Cycles.** With `%glr`, a symbol that can derive itself (`a -> b`, `b -> a`, or `list(option(x))`) is an error: it would have infinitely many readings.
-- **Errors.** The first error stops the parse: there is no error recovery (`error` is rejected with `%glr`), and `try_parse` returns that error with `accepted` false. Action errors are reported once the input has been read. A syntax error is described from the first stack that died on the token: `expected ...` / `unexpected ...` with its category and context (§7.4), but without the missing-token and unclosed-bracket checks; `expected` lists what any of the dead stacks would have taken.
+- **Ambiguities.** Two readings of the same symbol over the same input meet on the same edge. Each reading scores the number of productions with `#[prefer]` it contains, at any depth (`#[prefer]` on an `#[inline]` alternative counts for the alternatives it is expanded into), and the highest score wins. So `#[prefer]` on a declaration statement makes `T(x);` a declaration, and `#[prefer]` on a template-id makes `f<a>(b)` a call of a template wherever the readings meet (at the call, not at the template-id). If several readings share the best score, parsing fails with `ambiguous input: 2 ways to read this as an expression`, located at the input in question. Ambiguities in parts of the input that no complete parse uses do not matter.
+- **Cycles.** With `#[glr]`, a symbol that can derive itself (`a -> b`, `b -> a`, or `list(option(x))`) is an error: it would have infinitely many readings.
+- **Errors.** The first error stops the parse: there is no error recovery (`error` is rejected with `#[glr]`), and `try_parse` returns that error with `accepted` false. Action errors are reported once the input has been read. A syntax error is described from the first stack that died on the token: `expected ...` / `unexpected ...` with its category and context (§7.4), but without the missing-token and unclosed-bracket checks; `expected` lists what any of the dead stacks would have taken.
 - **API.** `parse_*` and `try_parse_*` as for LR; there is no checkpoint API (§8), which steps through a single stack.
 - `examples/cpp17.polyacc` shows how far this goes: a C++17 grammar with 81 conflicts that parses C++ without name lookup (§3).
 - All four runtimes run exactly the same algorithm in the same order, so results, ambiguity reports and errors are identical across languages (`tests/cross/glr.polyacc`).
@@ -664,7 +673,7 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 |---|---|---|
 | L0 | Stop at the first error; return a structured error (location, found token, expected tokens) | M1 |
 | L1 | **yacc-compatible `error` symbol** (below) | M2 (Python done) |
-| L2 | **Automatic repair** (search over token insertions, deletions, replacements; `%repair`) | Done (M5) |
+| L2 | **Automatic repair** (search over token insertions, deletions, replacements; `#[repair]`) | Done (M5) |
 | Aux | **Automatic error messages** derived from the automaton (§7.4) | Done |
 | Aux | **Hand-written per-state messages** (like Menhir's `.messages`, §7.5) | Done (M5) |
 
@@ -700,24 +709,29 @@ rule stmt =
 
 ### 7.3 L2: automatic repair
 
-`%repair` turns it on. In the spirit of grmtools' CPCT+, the recovering entry points (`try_parse_*`) first look at a syntax error for a **cheapest repair** at the error point: delete some of the next tokens, then insert symbols, so that the parse goes on. Only when there is none does L1 (§7.2) take over.
+`#[repair]` turns it on. In the spirit of grmtools' CPCT+, the recovering entry points (`try_parse_*`) first look at a syntax error for a **cheapest repair** at the error point: delete some of the next tokens, then insert symbols, so that the parse goes on. Only when there is none does L1 (§7.2) take over.
 
 ```rust
-%repair
-%missing IDENT = { "_" }
-%missing expr  = { Missing }
+#[repair]
+grammar Calc
+
+#[missing = "_"]
+token IDENT(string) = /[a-z]+/
+
+#[missing = Missing]
+rule expr = ...
 ```
 
-- **What can be inserted**: tokens without a value, valued tokens with a `%missing`, and nonterminals with a `%missing` (inserting `expr` stands for a whole phrase: `1 + ;` becomes `Bin("+", Num(1), Missing)`). Valued tokens and nonterminals without `%missing` are never inserted, which keeps repairs type-safe. `error` and end of input are never inserted; end of input is never deleted.
-- **`%missing SYM = { e }`**: `e` is an action with no bindings, checked against the type of `SYM` (a token or a rule, not `%inline`). It is evaluated when the repair is applied, with `$loc` the empty location at the first token kept. Internally it is the action of a hidden rule `%missing SYM` with one empty production, which is in no state. An action error there (e.g. `error(...)`) cancels the repair.
+- **What can be inserted**: tokens without a value, valued tokens with a `#[missing]`, and nonterminals with a `#[missing]` (inserting `expr` stands for a whole phrase: `1 + ;` becomes `Bin("+", Num(1), Missing)`). Valued tokens and nonterminals without `#[missing]` are never inserted, which keeps repairs type-safe. `error` and end of input are never inserted; end of input is never deleted.
+- **`#[missing = e]`** on a token or rule `SYM`: `e` is an action with no bindings, checked against the type of `SYM` (a token or a rule, not `#[inline]`). It is evaluated when the repair is applied, with `$loc` the empty location at the first token kept. Internally it is the action of a hidden rule `#[missing] SYM` with one empty production, which is in no state. An action error there (e.g. `error(...)`) cancels the repair.
 - **Search** (identical in every language):
   - Cost 1, 2, then 3 (the number of edits). For each cost, the number of deletions goes from 0 up (so insertions are preferred), and the deleted tokens are always the next ones.
-  - Insertions are enumerated depth-first in a fixed order: nonterminals with `%missing` first (whole phrases read better than a single token), then terminals, each by number. The first sequence that passes wins.
+  - Insertions are enumerated depth-first in a fixed order: nonterminals with `#[missing]` first (whole phrases read better than a single token), then terminals, each by number. The first sequence that passes wins.
   - A candidate passes if the next 3 tokens after it (fewer at the end of input) are all accepted, or the input is accepted earlier. The simulation runs on states only, with the LR tables, so no action runs during the search.
   - Every simulated step costs one unit of a budget of 4000 per error; when it runs out, the search fails. The tokens looked at end at a lexer error token.
 - **Report**: the error is recorded as usual (L1's suppression rule included), with the repair added to its message: `expected ";" at end of input (repaired by inserting ";")`, likewise `(repaired by deleting "let")` and `(repaired by replacing NUM with ",")`. Inserted symbols are then offered (terminals) or pushed with their `goto` (nonterminals), and parsing goes on.
 - A repair is tried only for a syntax error at a token (not for lexer error tokens, action errors, or while inserted symbols are still pending). The checkpoint API is unchanged: `HandlingError.resume()` still performs L1; the repair lives in the `try_parse_*` loop.
-- A GLR parser does not repair (`%repair` with `%glr` is an error), and `%missing` without `%repair` is warned about.
+- A GLR parser does not repair (`#[repair]` with `#[glr]` is an error), and `#[missing]` without `#[repair]` is warned about.
 - Tests: `tests/cross/repair.polyacc` (cross-language) and `tests/ui/repair_*.polyacc`.
 
 ### 7.4 Automatic error messages
@@ -847,7 +861,7 @@ polyacc/
       unicode.rs          Unicode property tables (generated by scripts/gen_unicode.py)
       mod.rs              NFA → DFA → minimization, reference longest-match
     grammar/
-      mod.rs              EBNF / %inline expansion, grammar IR
+      mod.rs              EBNF / #[inline] expansion, grammar IR
       lalr.rs             LR(0), DeRemer–Pennello, conflict resolution and reports
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
       errors.rs           automatic syntax error messages (§7.4)
@@ -883,7 +897,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; Python and Go since M3, Rust and C since M4):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `%missing`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `examples/mini.polyacc` (the larger reference spec), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. Not yet: generating random *valid* sentences from the grammar.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`
 - The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
@@ -897,7 +911,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M2** | L1 error recovery (`error` symbol, lexical and action errors, `try_parse_*`), inspection API | **done** for Python (typed symbol kinds for inspection moved to M3 / M4) |
 | **M3** | **Go** backend, cross-language tests | **done** (shared ANF pass moved to M4) |
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
-| M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
+| M5 | L2 automatic repair and `#[missing]`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
 | M7 | **Pact**: functions, sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | planned |
 

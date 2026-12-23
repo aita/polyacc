@@ -70,7 +70,7 @@ assert e.message == "bad word no!" and str(e.loc) == "1:1-1:7", (e.message, e.lo
 assert sx("~ k") == '(P (S "k") (I 7))'
 # unit and $loc
 assert sx("  @") == "(R :k KStr :items [(U ()) (I 1)] :tag None :at @1:3-1:4)"
-# %inline
+# #[inline]
 assert sx("? 1") == '(P (S "q") (I 1))' and sx("# 1") == '(P (S "h") (I 1))'
 # No automatic loc when the user has a loc field
 b = one("! [1\n 2]")

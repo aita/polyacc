@@ -1,11 +1,11 @@
 // Misused GLR declarations and attributes
+#[glr]
+#[glr]
+#[expect(1)]
+#[expect(2)]
 grammar G
 type T = | A | B(T)
 token "x" "y" ";"
-%glr
-%glr
-%expect 1
-%expect 2
 start s
 rule s =
   | #[prefer] #[prefer] "x" { A }

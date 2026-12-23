@@ -1,10 +1,9 @@
-// %missing without %repair
+// #[missing] without #[repair]
 grammar RepairUnused
 
+#[missing = 0]
 token NUM(int) = /[0-9]+/
 token "+"
-
-%missing NUM = { 0 }
 
 start e
 
@@ -12,4 +11,5 @@ rule e =
   | a=e "+" b=e { b }
   | n=NUM       { n }
 
-%left "+"
+precedence =
+  | left "+"

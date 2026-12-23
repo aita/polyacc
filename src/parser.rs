@@ -15,11 +15,65 @@ pub struct Parser<'d> {
     toks: Vec<Token>,
     pos: usize,
     diags: &'d mut Diagnostics,
+    /// Declarations made by attributes (`#[missing = ...]`), added after the declaration they are on
+    extra: Vec<Decl>,
 }
 
 pub fn parse(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
-    let mut p = Parser { toks, pos: 0, diags };
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new() };
     p.spec().ok()
+}
+
+/// An attribute, `#[...]`. Those that change how the grammar is built become declarations or
+/// fields of the AST here; the others (`name`, `when`, `prefer`) stay annotations.
+enum Attr {
+    Ann(Annotation),
+    /// `#[inline]`
+    Inline(Span),
+    /// `#[prec(UMINUS)]`
+    Prec(SymRef, Span),
+    /// `#[glr]`
+    Glr(Span),
+    /// `#[expect(2)]`
+    Expect(i64, Span),
+    /// `#[repair]`
+    Repair(Span),
+    /// `#[missing = e]`
+    Missing(Expr, Span),
+}
+
+impl Attr {
+    fn span(&self) -> Span {
+        match self {
+            Attr::Ann(a) => a.span,
+            Attr::Inline(s) | Attr::Prec(_, s) | Attr::Glr(s) | Attr::Expect(_, s) | Attr::Repair(s) | Attr::Missing(_, s) => *s,
+        }
+    }
+
+    fn show(&self) -> &'static str {
+        match self {
+            Attr::Ann(_) => "this attribute",
+            Attr::Inline(_) => "`#[inline]`",
+            Attr::Prec(..) => "`#[prec(...)]`",
+            Attr::Glr(_) => "`#[glr]`",
+            Attr::Expect(..) => "`#[expect(...)]`",
+            Attr::Repair(_) => "`#[repair]`",
+            Attr::Missing(..) => "`#[missing = ...]`",
+        }
+    }
+
+    /// Where the attribute goes, for an error that it is elsewhere
+    fn place(&self) -> &'static str {
+        match self {
+            Attr::Ann(a) if a.name.node == "when" => "rules, alternatives, tokens and skips",
+            Attr::Ann(a) if a.name.node == "prefer" => "alternatives",
+            Attr::Ann(_) => "rules",
+            Attr::Inline(_) => "rules",
+            Attr::Prec(..) => "alternatives, after `|`",
+            Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_) => "the grammar: write it before `grammar`",
+            Attr::Missing(..) => "rules and tokens",
+        }
+    }
 }
 
 impl<'d> Parser<'d> {
@@ -104,7 +158,8 @@ impl<'d> Parser<'d> {
         match self.peek() {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
-            Tok::Directive(d) => matches!(d.as_str(), "left" | "right" | "nonassoc" | "inline" | "glr" | "expect" | "repair" | "missing"),
+            Tok::Directive(_) => true,
+            Tok::LIdent(s) => s == "precedence" && matches!(self.peek_at(1), Tok::Eq),
             Tok::Eof => true,
             _ => false,
         }
@@ -124,44 +179,97 @@ impl<'d> Parser<'d> {
     // ---------- Declarations ----------
 
     fn spec(&mut self) -> PResult<Spec> {
+        // Attributes of the whole grammar: `#[glr]`, `#[expect(2)]`, `#[repair]`
+        let mut decls = Vec::new();
+        for a in self.attrs()? {
+            match a {
+                Attr::Glr(sp) => decls.push(Decl::Glr(sp)),
+                Attr::Expect(n, sp) => decls.push(Decl::Expect(n, sp)),
+                Attr::Repair(sp) => decls.push(Decl::Repair(sp)),
+                a => self.misplaced(&a),
+            }
+        }
         if !self.at(&Tok::Kw(Kw::Grammar)) {
             return self.err("`grammar <Name>` at the beginning of the file");
         }
         self.bump();
         let name = self.uident("a grammar name (capitalized identifier)")?;
-        let mut decls = Vec::new();
         while !self.at(&Tok::Eof) {
             let start = self.pos;
             match self.decl() {
                 Ok(d) => decls.push(d),
                 Err(Reported) => self.recover(start),
             }
+            decls.append(&mut self.extra);
         }
         Ok(Spec { name, decls })
     }
 
+    fn misplaced(&mut self, a: &Attr) {
+        let msg = format!("{} applies only to {}", a.show(), a.place());
+        self.diags.error(a.span(), msg);
+    }
+
     fn decl(&mut self) -> PResult<Decl> {
         if self.at(&Tok::Hash) {
-            let anns = self.annotations()?;
-            let is_rule = self.at(&Tok::Kw(Kw::Rule)) || matches!(self.peek(), Tok::Directive(d) if d == "inline");
-            let is_lexical = self.at(&Tok::Kw(Kw::Token)) || self.at(&Tok::Kw(Kw::Skip));
-            if !is_rule && !is_lexical {
-                let sp = anns.last().map_or(self.span(), |a| a.span);
-                self.diags.error(sp, "attributes apply only to rules, alternatives, tokens and skips");
+            let attrs = self.attrs()?;
+            let is_rule = self.at(&Tok::Kw(Kw::Rule));
+            let is_token = self.at(&Tok::Kw(Kw::Token));
+            let is_skip = self.at(&Tok::Kw(Kw::Skip));
+            if !is_rule && !is_token && !is_skip {
+                if let Some(a) = attrs.iter().find(|a| matches!(a, Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_))) {
+                    self.misplaced(a);
+                } else {
+                    let sp = attrs.last().map_or(self.span(), |a| a.span());
+                    self.diags.error(sp, "attributes apply only to the grammar, rules, alternatives, tokens and skips");
+                }
                 return Err(Reported);
             }
-            let mut d = self.decl()?;
+            let mut anns = Vec::new();
+            let mut inline = false;
+            let mut missing = Vec::new();
+            for a in attrs {
+                match a {
+                    Attr::Ann(a) => anns.push(a),
+                    Attr::Inline(_) if is_rule => inline = true,
+                    Attr::Missing(e, sp) if !is_skip => missing.push((e, sp)),
+                    a => self.misplaced(&a),
+                }
+            }
+            let mut d = if is_rule { self.rule_decl(inline)? } else { self.decl()? };
+            let mut target = None;
             match &mut d {
-                Decl::Rule(r) => r.annotations = anns,
+                Decl::Rule(r) => {
+                    r.annotations = anns;
+                    target = Some(Symbol { kind: SymbolKind::Nonterminal(r.name.node.clone()), span: r.name.span });
+                }
                 Decl::Tokens(ts) => {
-                    for t in ts {
+                    for t in ts.iter_mut() {
                         t.annotations = anns.clone();
+                    }
+                    if let [t] = &ts[..] {
+                        target = Some(match (&t.name, &t.literal) {
+                            (Some(n), _) => Symbol { kind: SymbolKind::Terminal(n.node.clone()), span: n.span },
+                            (None, Some(l)) => Symbol { kind: SymbolKind::Literal(l.node.clone()), span: l.span },
+                            (None, None) => unreachable!("a token has a name or a literal"),
+                        });
                     }
                 }
                 Decl::Skip(_, a) => *a = anns,
                 _ => {}
             }
+            for (e, sp) in missing {
+                match &target {
+                    Some(t) => self.extra.push(Decl::Missing(t.clone(), e, sp)),
+                    None => self.diags.error(sp, "`#[missing = ...]` applies to a `token` line that declares one token"),
+                }
+            }
             return Ok(d);
+        }
+        if let Tok::LIdent(s) = self.peek() {
+            if s == "precedence" && matches!(self.peek_at(1), Tok::Eq) {
+                return self.precedence_decl();
+            }
         }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
@@ -191,78 +299,26 @@ impl<'d> Parser<'d> {
                 self.diags.error(sp, "`grammar` may appear only once, at the beginning of the file");
                 Err(Reported)
             }
-            Tok::Directive(d) => match d.as_str() {
-                "left" | "right" | "nonassoc" => {
-                    let start = self.bump().span;
-                    let assoc = match d.as_str() {
-                        "left" => Assoc::Left,
-                        "right" => Assoc::Right,
-                        _ => Assoc::Nonassoc,
-                    };
-                    let mut syms = Vec::new();
-                    loop {
-                        match self.peek().clone() {
-                            Tok::UIdent(s) => {
-                                let sp = self.bump().span;
-                                syms.push(SymRef::Name(Spanned::new(s, sp)));
-                            }
-                            Tok::Str(s) => {
-                                let sp = self.bump().span;
-                                syms.push(SymRef::Literal(Spanned::new(s, sp)));
-                            }
-                            _ => break,
-                        }
-                    }
-                    if syms.is_empty() {
-                        return self.err("a token name or literal");
-                    }
-                    let sp = start.to(self.prev_span());
-                    Ok(Decl::Prec(assoc, syms, sp))
+            Tok::Directive(d) => {
+                let sp = self.span();
+                let hint = match d.as_str() {
+                    "left" | "right" | "nonassoc" => "precedences are declared as `precedence = | left \"+\" \"-\" | right UMINUS`",
+                    "prec" => "write `#[prec(...)]` after the `|` of the alternative",
+                    "inline" => "write `#[inline]` before `rule`",
+                    "glr" => "write `#[glr]` before `grammar`",
+                    "expect" => "write `#[expect(N)]` before `grammar`",
+                    "repair" => "write `#[repair]` before `grammar`",
+                    "missing" => "write `#[missing = value]` before the token or rule",
+                    _ => "",
+                };
+                let mut diag = crate::diag::Diagnostic::error(sp, format!("unknown directive `%{}`", d));
+                if !hint.is_empty() {
+                    diag = diag.note(hint);
                 }
-                "glr" => {
-                    let sp = self.bump().span;
-                    Ok(Decl::Glr(sp))
-                }
-                "expect" => {
-                    let lo = self.bump().span;
-                    match self.peek().clone() {
-                        Tok::Int(n) => {
-                            let sp = self.bump().span;
-                            Ok(Decl::Expect(n, lo.to(sp)))
-                        }
-                        _ => self.err("the number of conflicts after `%expect`, e.g. `%expect 2`"),
-                    }
-                }
-                "repair" => {
-                    let sp = self.bump().span;
-                    Ok(Decl::Repair(sp))
-                }
-                "missing" => {
-                    let lo = self.bump().span;
-                    let sym = match self.peek() {
-                        Tok::UIdent(_) | Tok::Str(_) | Tok::LIdent(_) => self.symbol()?,
-                        _ => return self.err("a token or rule after `%missing`, e.g. `%missing IDENT = { \"_\" }`"),
-                    };
-                    self.expect(&Tok::Eq, "`=`")?;
-                    self.expect(&Tok::LBrace, "`{`")?;
-                    let e = self.expr()?;
-                    let hi = self.expect(&Tok::RBrace, "`}` to close the value")?;
-                    Ok(Decl::Missing(sym, e, lo.to(hi)))
-                }
-                "inline" => {
-                    self.bump();
-                    if !self.at(&Tok::Kw(Kw::Rule)) {
-                        return self.err("`rule` after `%inline`");
-                    }
-                    self.rule_decl(true)
-                }
-                _ => {
-                    let sp = self.span();
-                    self.diags.error(sp, format!("unknown directive `%{}`", d));
-                    Err(Reported)
-                }
-            },
-            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `%left`, ...)"),
+                self.diags.push(diag);
+                Err(Reported)
+            }
+            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `precedence`, ...)"),
         }
     }
 
@@ -489,29 +545,116 @@ impl<'d> Parser<'d> {
         Ok(Decl::Extern(ExternDecl { name, params, ret, span: kw.to(self.prev_span()) }))
     }
 
-    /// Attributes before a rule: `#[name = "an expression"]`, one or more
-    fn annotations(&mut self) -> PResult<Vec<Annotation>> {
+    /// `precedence = | left "+" "-" | left "*" "/" | right UMINUS`: loosest first
+    fn precedence_decl(&mut self) -> PResult<Decl> {
+        self.bump(); // precedence
+        self.expect(&Tok::Eq, "`=`")?;
+        self.eat(&Tok::Bar);
+        loop {
+            let start = self.span();
+            let assoc = match self.peek() {
+                Tok::LIdent(a) if a == "left" => Assoc::Left,
+                Tok::LIdent(a) if a == "right" => Assoc::Right,
+                Tok::LIdent(a) if a == "nonassoc" => Assoc::Nonassoc,
+                _ => return self.err("`left`, `right` or `nonassoc`"),
+            };
+            self.bump();
+            let mut syms = Vec::new();
+            loop {
+                match self.peek().clone() {
+                    Tok::UIdent(s) => {
+                        let sp = self.bump().span;
+                        syms.push(SymRef::Name(Spanned::new(s, sp)));
+                    }
+                    Tok::Str(s) => {
+                        let sp = self.bump().span;
+                        syms.push(SymRef::Literal(Spanned::new(s, sp)));
+                    }
+                    _ => break,
+                }
+            }
+            if syms.is_empty() {
+                return self.err("a token name or literal");
+            }
+            let sp = start.to(self.prev_span());
+            self.extra.push(Decl::Prec(assoc, syms, sp));
+            if !self.eat(&Tok::Bar) {
+                break;
+            }
+        }
+        // The levels were queued in `extra`; the first is returned as the declaration itself
+        Ok(self.extra.remove(0))
+    }
+
+    /// Attributes: `#[name = "an expression"]`, `#[when(gnu)]`, `#[inline]`, `#[prec(UMINUS)]`, ...
+    fn attrs(&mut self) -> PResult<Vec<Attr>> {
         let mut out = Vec::new();
         while self.at(&Tok::Hash) {
             let lo = self.bump().span; // #
             self.expect(&Tok::LBracket, "`[` after `#`, as in `#[name = \"an expression\"]`")?;
             let name = self.lident("an attribute name, e.g. `#[name = \"an expression\"]`")?;
-            let mut args = Vec::new();
-            let mut cond = None;
-            if self.eat(&Tok::LParen) {
-                cond = Some(self.cond()?);
-                self.expect(&Tok::RParen, "`)`")?;
-            } else if self.eat(&Tok::Eq) {
-                match self.peek().clone() {
-                    Tok::Str(s) => {
-                        let sp = self.bump().span;
-                        args.push(Spanned::new(s, sp));
+            let attr = match name.node.as_str() {
+                "inline" | "glr" | "repair" => {
+                    let sp = lo.to(self.expect(&Tok::RBracket, "`]`")?);
+                    match name.node.as_str() {
+                        "inline" => Attr::Inline(sp),
+                        "glr" => Attr::Glr(sp),
+                        _ => Attr::Repair(sp),
                     }
-                    _ => return self.err("a string literal"),
                 }
-            }
-            self.expect(&Tok::RBracket, "`= \"...\"` or `]`")?;
-            out.push(Annotation { name, args, cond, span: lo.to(self.prev_span()) });
+                "prec" => {
+                    self.expect(&Tok::LParen, "`(` and a token, as in `#[prec(UMINUS)]`")?;
+                    let sym = match self.peek().clone() {
+                        Tok::UIdent(s) => {
+                            let sp = self.bump().span;
+                            SymRef::Name(Spanned::new(s, sp))
+                        }
+                        Tok::Str(s) => {
+                            let sp = self.bump().span;
+                            SymRef::Literal(Spanned::new(s, sp))
+                        }
+                        _ => return self.err("a token or precedence name, as in `#[prec(UMINUS)]`"),
+                    };
+                    self.expect(&Tok::RParen, "`)`")?;
+                    Attr::Prec(sym, lo.to(self.expect(&Tok::RBracket, "`]`")?))
+                }
+                "expect" => {
+                    self.expect(&Tok::LParen, "`(` and the number of conflicts, as in `#[expect(2)]`")?;
+                    let n = match self.peek().clone() {
+                        Tok::Int(n) => {
+                            self.bump();
+                            n
+                        }
+                        _ => return self.err("the number of conflicts, as in `#[expect(2)]`"),
+                    };
+                    self.expect(&Tok::RParen, "`)`")?;
+                    Attr::Expect(n, lo.to(self.expect(&Tok::RBracket, "`]`")?))
+                }
+                "missing" => {
+                    self.expect(&Tok::Eq, "`=` and a value, as in `#[missing = \"_\"]`")?;
+                    let e = self.expr()?;
+                    Attr::Missing(e, lo.to(self.expect(&Tok::RBracket, "`]` after the value")?))
+                }
+                _ => {
+                    let mut args = Vec::new();
+                    let mut cond = None;
+                    if self.eat(&Tok::LParen) {
+                        cond = Some(self.cond()?);
+                        self.expect(&Tok::RParen, "`)`")?;
+                    } else if self.eat(&Tok::Eq) {
+                        match self.peek().clone() {
+                            Tok::Str(s) => {
+                                let sp = self.bump().span;
+                                args.push(Spanned::new(s, sp));
+                            }
+                            _ => return self.err("a string literal"),
+                        }
+                    }
+                    self.expect(&Tok::RBracket, "`= \"...\"` or `]`")?;
+                    Attr::Ann(Annotation { name, args, cond, span: lo.to(self.prev_span()) })
+                }
+            };
+            out.push(attr);
         }
         Ok(out)
     }
@@ -621,27 +764,34 @@ impl<'d> Parser<'d> {
 
     fn alt(&mut self) -> PResult<Alt> {
         let lo = self.span();
-        let annotations = self.annotations()?;
+        let mut annotations = Vec::new();
+        let mut prec = None;
+        for a in self.attrs()? {
+            match a {
+                Attr::Ann(a) => annotations.push(a),
+                Attr::Prec(p, sp) => {
+                    if prec.is_some() {
+                        self.diags.error(sp, "an alternative has one `#[prec(...)]`");
+                    }
+                    prec = Some(p);
+                }
+                a => self.misplaced(&a),
+            }
+        }
         let mut items = Vec::new();
         while let Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::Kw(Kw::Error) = self.peek() {
             items.push(self.item()?);
         }
-        let prec = if self.at(&Tok::Directive("prec".into())) {
-            self.bump();
-            match self.peek().clone() {
-                Tok::UIdent(s) => {
-                    let sp = self.bump().span;
-                    Some(SymRef::Name(Spanned::new(s, sp)))
-                }
-                Tok::Str(s) => {
-                    let sp = self.bump().span;
-                    Some(SymRef::Literal(Spanned::new(s, sp)))
-                }
-                _ => return self.err("a token or precedence name after `%prec`"),
+        if let Tok::Directive(d) = self.peek() {
+            if d == "prec" {
+                let sp = self.span();
+                self.diags.push(
+                    crate::diag::Diagnostic::error(sp, "unknown directive `%prec`")
+                        .note("write `#[prec(...)]` after the `|` of the alternative"),
+                );
+                return Err(Reported);
             }
-        } else {
-            None
-        };
+        }
         if !self.at(&Tok::LBrace) {
             return self.err("a grammar symbol or an action `{ ... }`");
         }

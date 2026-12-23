@@ -1,6 +1,6 @@
 //! Grammar intermediate representation (language-independent).
 //!
-//! Builds a flat grammar from a checked spec, expanding EBNF sugar and `%inline`.
+//! Builds a flat grammar from a checked spec, expanding EBNF sugar and `#[inline]`.
 //! The LALR(1) table is built in `lalr`.
 
 pub mod counterexample;
@@ -50,7 +50,7 @@ pub struct Nonterm {
 pub enum SlotSrc {
     /// Position in the expanded right-hand side
     Rhs(usize),
-    /// Result of an `%inline` rule's action
+    /// Result of an `#[inline]` rule's action
     Inline(Box<UserAction>),
 }
 
@@ -109,7 +109,7 @@ pub struct Production {
     pub prec: Option<(usize, Assoc)>,
     /// `#[when(...)]` of the rule and alternatives this production comes from
     pub when: Option<When>,
-    /// `#[prefer]` on the alternative (or an `%inline` alternative) this production comes from
+    /// `#[prefer]` on the alternative (or an `#[inline]` alternative) this production comes from
     pub prefer: bool,
     pub span: Span,
 }
@@ -133,7 +133,7 @@ pub struct Grammar {
     pub starts: Vec<(usize, usize)>,
     /// Productions of each nonterminal
     pub prods_of: Vec<Vec<usize>>,
-    /// With `%repair`: the symbols a repair may insert that need a value (`%missing`), with the
+    /// With `#[repair]`: the symbols a repair may insert that need a value (`#[missing]`), with the
     /// production whose action computes it. Those productions are unreachable, so in no state.
     pub missing: Vec<(GSym, usize)>,
 }
@@ -345,7 +345,7 @@ pub fn build(c: &Checked) -> Grammar {
             b.expand_rule(r);
         }
     }
-    // `%missing` values: the hidden rules' empty productions, after all the others
+    // `#[missing]` values: the hidden rules' empty productions, after all the others
     if c.repair {
         for m in &c.missing {
             let target = match m.target {
@@ -372,7 +372,7 @@ pub fn build(c: &Checked) -> Grammar {
     b.g
 }
 
-/// An expanded right-hand side: (symbols, slots, `%prec`, `#[when]` and `#[prefer]` from the `%inline` side)
+/// An expanded right-hand side: (symbols, slots, `#[prec]`, `#[when]` and `#[prefer]` from the `#[inline]` side)
 type Expanded = (Vec<GSym>, Vec<SlotSrc>, Option<PrecSym>, Option<When>, bool);
 
 struct Builder<'a> {
@@ -447,7 +447,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Convert a symbol to an expanded grammar symbol (`%inline` is handled by the caller).
+    /// Convert a symbol to an expanded grammar symbol (`#[inline]` is handled by the caller).
     fn gsym(&mut self, s: &Sym) -> GSym {
         match s {
             Sym::Token(t) => GSym::T(t + FIRST_TOKEN),
@@ -524,8 +524,8 @@ impl<'a> Builder<'a> {
         n
     }
 
-    /// Expand an alternative's right-hand side. `%inline` is expanded into all combinations.
-    /// Returns: (right-hand side, slots, `%prec` from the `%inline` side)
+    /// Expand an alternative's right-hand side. `#[inline]` is expanded into all combinations.
+    /// Returns: (right-hand side, slots, `#[prec]` from the `#[inline]` side)
     fn expand_items(&mut self, rule: usize, alt: usize) -> Vec<Expanded> {
         let items = self.c.rules[rule].alts[alt].items.clone();
         let mut acc: Vec<Expanded> = vec![(vec![], vec![], None, None, false)];
@@ -580,7 +580,7 @@ impl<'a> Builder<'a> {
             let span = self.c.rules[r].alts[a].span;
             let own_when = When::and(self.c.rules[r].when.as_ref(), self.c.rules[r].alts[a].when.as_ref());
             for (rhs, slots, inner_prec, inner_when, inner_prefer) in self.expand_items(r, a) {
-                // Precedence: the alternative's %prec > the %inline side's %prec > rightmost terminal with a precedence
+                // Precedence: the alternative's #[prec] > the #[inline] side's #[prec] > rightmost terminal with a precedence
                 let prec = match alt_prec.clone().or(inner_prec) {
                     Some(p) => self.prec_of(&p),
                     None => rhs.iter().rev().find_map(|s| match s {

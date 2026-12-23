@@ -250,7 +250,7 @@ fn dump(c: &Checked) {
     }
     println!("\n# rules");
     for r in &c.rules {
-        let inline = if r.inline { "%inline " } else { "" };
+        let inline = if r.inline { "#[inline] " } else { "" };
         let start = if c.starts.iter().any(|&s| c.rules[s].name == r.name) { "  [start]" } else { "" };
         println!("  {}{}: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
     }

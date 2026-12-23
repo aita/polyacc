@@ -22,10 +22,11 @@ skip /[ \t\n]+/
 #[when(ext)]
 skip /#[^\n]*/
 
-%right "lambda" ":"
-%left "+"
-%left "*"
-%right "**"
+precedence =
+  | right "lambda" ":"
+  | left "+"
+  | left "*"
+  | right "**"
 
 start prog
 

@@ -67,6 +67,7 @@ rule item =
   | o=prefix e=item           { P(S(o), e) }
   | "!" e=item                { Bad { loc: $loc(e), msg: "bang" } }
 
-%inline rule prefix =
+#[inline]
+rule prefix =
   | "?" { "q" }
   | "#" { "h" }

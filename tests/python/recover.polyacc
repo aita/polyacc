@@ -19,7 +19,8 @@ token IDENT(string) = /[a-z]+/
 token "print" "=" "+" "(" ")" ";" "check"
 skip /[ \t\r\n]+/
 
-%left "+"
+precedence =
+  | left "+"
 
 start prog
 

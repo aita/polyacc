@@ -1,37 +1,37 @@
-conflicts.polyacc:11:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
+conflicts.polyacc:12:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
   note: reduce: e -> e "+" e .
   note: shift:  e -> e . "*" e
   note: ambiguous: `e "+" e "*" e` is both `[e "+" e] "*" e` (reduce) and `e "+" [e "*" e]` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:12:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"=="` (resolved as shift)
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+conflicts.polyacc:13:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"=="` (resolved as shift)
   note: reduce: e -> e "*" e .
   note: shift:  e -> e . "+" e
   note: shift:  e -> e . "*" e
   note: shift:  e -> e . "==" e
   note: ambiguous: `e "*" e "+" e` is both `[e "*" e] "+" e` (reduce) and `e "*" [e "+" e]` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:13:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+conflicts.polyacc:14:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
   note: reduce: e -> e "==" e .
   note: shift:  e -> e . "*" e
   note: ambiguous: `e "==" e "*" e` is both `[e "==" e] "*" e` (reduce) and `e "==" [e "*" e]` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:14:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"else"`, `"=="` (resolved as shift)
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+conflicts.polyacc:15:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"else"`, `"=="` (resolved as shift)
   note: reduce: e -> "if" e "then" e .
   note: shift:  e -> e . "+" e
   note: shift:  e -> e . "*" e
   note: shift:  e -> e . "==" e
   note: shift:  e -> "if" e "then" e . "else" e
   note: ambiguous: `"if" e "then" e "+" e` is both `["if" e "then" e] "+" e` (reduce) and `"if" e "then" [e "+" e]` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:15:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"=="` (resolved as shift)
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+conflicts.polyacc:16:5: warning: shift/reduce conflict on `"+"`, `"*"`, `"=="` (resolved as shift)
   note: reduce: e -> "if" e "then" e "else" e .
   note: shift:  e -> e . "+" e
   note: shift:  e -> e . "*" e
   note: shift:  e -> e . "==" e
   note: ambiguous: `"if" e "then" e "else" e "+" e` is both `["if" e "then" e "else" e] "+" e` (reduce) and `"if" e "then" e "else" [e "+" e]` (shift)
-  note: declare precedences with `%left`/`%right`/`%nonassoc` (and `%prec`) to resolve it
-conflicts.polyacc:19:14: error: reduce/reduce conflict on end of input, `"+"`, `"*"`, `"then"`, `"else"`, `"=="`
-  18:14: conflicts with this alternative (chosen)
+  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+conflicts.polyacc:20:14: error: reduce/reduce conflict on end of input, `"+"`, `"*"`, `"then"`, `"else"`, `"=="`
+  19:14: conflicts with this alternative (chosen)
   note: reduce: one -> NUM .
   note: reduce: two -> NUM .
   note: ambiguous: `"x" NUM` is both `"x" [NUM]` (reduce to one) and `"x" [NUM]` (reduce to two)

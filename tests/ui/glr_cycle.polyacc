@@ -1,8 +1,8 @@
-// With %glr, a rule that can derive itself would give infinitely many readings
+// With #[glr], a rule that can derive itself would give infinitely many readings
+#[glr]
 grammar G
 type T = | A | B(T)
 token "x" ";"
-%glr
 start s
 rule s =
   | a=t { a }

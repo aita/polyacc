@@ -100,7 +100,7 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                             }
                         }
                     }
-                    // `%expect N` silences the warnings if there are exactly N conflicts; `%glr` requires it
+                    // `#[expect(N)]` silences the warnings if there are exactly N conflicts; `#[glr]` requires it
                     let n = found.len();
                     let silenced = c.expect.is_some_and(|(k, _)| k == n);
                     if !silenced {
@@ -113,11 +113,11 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
                     match (c.expect, c.glr_span) {
                         (Some((k, sp)), _) if k != n => diags.push(
                             diag::Diagnostic::error(sp, format!("expected {} conflict{}, found {}", k, if k == 1 { "" } else { "s" }, n))
-                                .note(format!("if that is intended, write `%expect {}`", n)),
+                                .note(format!("if that is intended, write `#[expect({})]` before `grammar`", n)),
                         ),
                         (None, Some(sp)) if n > 0 => diags.push(
                             diag::Diagnostic::error(sp, format!("the grammar has {} conflict{}", n, if n == 1 { "" } else { "s" }))
-                                .note(format!("a GLR parser keeps them; declare their number with `%expect {}`", n)),
+                                .note(format!("a GLR parser keeps them; declare their number with `#[expect({})]` before `grammar`", n)),
                         ),
                         _ => {}
                     }

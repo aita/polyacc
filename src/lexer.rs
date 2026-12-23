@@ -62,7 +62,7 @@ pub enum Tok {
     Int(i64),
     Float(f64),
     Kw(Kw),
-    /// `%left` etc. Holds just the name.
+    /// `%left` and other yacc directives (errors now). Holds just the name.
     Directive(String),
     /// `$loc` etc. Holds just the name.
     Dollar(String),
