@@ -5,7 +5,11 @@ use crate::diag::Diagnostics;
 use crate::lexer::{Kw, Tok, Token};
 use crate::span::{Span, Spanned};
 
-type PResult<T> = Result<T, ()>;
+/// A syntax error, already reported as a diagnostic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reported;
+
+type PResult<T> = Result<T, Reported>;
 
 pub struct Parser<'d> {
     toks: Vec<Token>,
@@ -67,7 +71,7 @@ impl<'d> Parser<'d> {
         let msg = format!("expected {}, found {}", what, self.peek().describe());
         let sp = self.span();
         self.diags.error(sp, msg);
-        Err(())
+        Err(Reported)
     }
 
     fn expect(&mut self, t: &Tok, what: &str) -> PResult<Span> {
@@ -130,7 +134,7 @@ impl<'d> Parser<'d> {
             let start = self.pos;
             match self.decl() {
                 Ok(d) => decls.push(d),
-                Err(()) => self.recover(start),
+                Err(Reported) => self.recover(start),
             }
         }
         Ok(Spec { name, decls })
@@ -144,7 +148,7 @@ impl<'d> Parser<'d> {
             if !is_rule && !is_lexical {
                 let sp = anns.last().map_or(self.span(), |a| a.span);
                 self.diags.error(sp, "attributes apply only to rules, alternatives, tokens and skips");
-                return Err(());
+                return Err(Reported);
             }
             let mut d = self.decl()?;
             match &mut d {
@@ -185,7 +189,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Grammar) => {
                 let sp = self.span();
                 self.diags.error(sp, "`grammar` may appear only once, at the beginning of the file");
-                Err(())
+                Err(Reported)
             }
             Tok::Directive(d) => match d.as_str() {
                 "left" | "right" | "nonassoc" => {
@@ -255,7 +259,7 @@ impl<'d> Parser<'d> {
                 _ => {
                     let sp = self.span();
                     self.diags.error(sp, format!("unknown directive `%{}`", d));
-                    Err(())
+                    Err(Reported)
                 }
             },
             _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `%left`, ...)"),
@@ -269,7 +273,7 @@ impl<'d> Parser<'d> {
         if self.at(&Tok::LBrace) {
             let sp = self.span();
             self.diags.error(sp, format!("expected `=`: a record type is declared as `type {} = {{ field: T, ... }}`", name.node));
-            return Err(());
+            return Err(Reported);
         }
         self.expect(&Tok::Eq, "`=`")?;
         if self.at(&Tok::LBrace) {
@@ -303,7 +307,7 @@ impl<'d> Parser<'d> {
             if tys.is_empty() {
                 let sp = name.span.to(self.prev_span());
                 self.diags.error(sp, format!("a constructor without arguments is written just `{}`", name.node));
-                return Err(());
+                return Err(Reported);
             }
             CtorArgs::Tuple(tys)
         } else {
@@ -311,7 +315,7 @@ impl<'d> Parser<'d> {
                 Tok::UIdent(_) | Tok::LIdent(_) | Tok::LBracket => {
                     let sp = self.span();
                     self.diags.error(sp, format!("constructor arguments are written in parentheses, e.g. `{}(int, string)`", name.node));
-                    return Err(());
+                    return Err(Reported);
                 }
                 _ => CtorArgs::None,
             }
@@ -372,7 +376,7 @@ impl<'d> Parser<'d> {
             }
             Tok::LBracket => {
                 self.diags.error(lo, "list types are written `List<T>`");
-                Err(())
+                Err(Reported)
             }
             _ => self.err("a type"),
         }
@@ -403,7 +407,7 @@ impl<'d> Parser<'d> {
                         if self.at(&Tok::RParen) {
                             let sp = name.span.to(self.span());
                             self.diags.error(sp, format!("a token without a value is written just `{}`", name.node));
-                            return Err(());
+                            return Err(Reported);
                         }
                         let ty = self.type_expr()?;
                         if self.at(&Tok::Comma) {
@@ -412,7 +416,7 @@ impl<'d> Parser<'d> {
                                 sp,
                                 format!("a token carries one value; use a tuple type, e.g. `{}((int, string))`", name.node),
                             );
-                            return Err(());
+                            return Err(Reported);
                         }
                         self.expect(&Tok::RParen, "`)` after the token type")?;
                         Some(ty)
@@ -422,7 +426,7 @@ impl<'d> Parser<'d> {
                     if self.at(&Tok::Colon) {
                         let sp = self.span();
                         self.diags.error(sp, format!("the token type is written in parentheses, e.g. `token {}(string) = /.../`", name.node));
-                        return Err(());
+                        return Err(Reported);
                     }
                     let mut literal = None;
                     let mut pattern = None;
@@ -457,7 +461,7 @@ impl<'d> Parser<'d> {
         }
         if items.is_empty() {
             self.diags.error(kw, "`token` must be followed by at least one token name or literal");
-            return Err(());
+            return Err(Reported);
         }
         Ok(Decl::Tokens(items))
     }
@@ -478,7 +482,7 @@ impl<'d> Parser<'d> {
         if params.is_empty() {
             let sp = kw.to(self.prev_span());
             self.diags.error(sp, "an extern function needs at least one parameter");
-            return Err(());
+            return Err(Reported);
         }
         self.expect(&Tok::Arrow, "`->` and the result type")?;
         let ret = self.type_expr()?;
@@ -548,7 +552,7 @@ impl<'d> Parser<'d> {
                 _ => {
                     if args.len() != 1 {
                         self.diags.error(sp, "`not` takes one condition");
-                        return Err(());
+                        return Err(Reported);
                     }
                     Cond::Not(Box::new(args.pop().unwrap()), sp)
                 }
@@ -562,7 +566,7 @@ impl<'d> Parser<'d> {
             Tok::EqEq => {
                 let sp = self.span();
                 self.diags.error(sp, "write `=` to compare a feature, e.g. `std = c17`");
-                return Err(());
+                return Err(Reported);
             }
             _ => None,
         };
@@ -600,7 +604,7 @@ impl<'d> Parser<'d> {
                 crate::diag::Diagnostic::error(sp, "rules have no type annotation")
                     .note("the result type is inferred from the actions; write `rule name = | ...`"),
             );
-            return Err(());
+            return Err(Reported);
         }
         self.expect(&Tok::Eq, "`=`")?;
         let mut alts = Vec::new();
@@ -619,11 +623,8 @@ impl<'d> Parser<'d> {
         let lo = self.span();
         let annotations = self.annotations()?;
         let mut items = Vec::new();
-        loop {
-            match self.peek() {
-                Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::Kw(Kw::Error) => items.push(self.item()?),
-                _ => break,
-            }
+        while let Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::Kw(Kw::Error) = self.peek() {
+            items.push(self.item()?);
         }
         let prec = if self.at(&Tok::Directive("prec".into())) {
             self.bump();
@@ -745,7 +746,7 @@ impl<'d> Parser<'d> {
             if prec == 3 && matches!(self.peek(), Tok::EqEq | Tok::NotEq) {
                 let sp = self.span();
                 self.diags.error(sp, format!("{} cannot be chained; add parentheses", self.peek().describe()));
-                return Err(());
+                return Err(Reported);
             }
         }
         Ok(l)
@@ -798,7 +799,7 @@ impl<'d> Parser<'d> {
                     let (args, hi) = self.args(Tok::RParen, "`,` or `)`")?;
                     if args.is_empty() {
                         self.diags.error(lo.to(hi), format!("a constructor without arguments is written just `{}`", name.node));
-                        return Err(());
+                        return Err(Reported);
                     }
                     return mk(ExprKind::Ctor(name, args), lo.to(hi));
                 }
@@ -842,7 +843,7 @@ impl<'d> Parser<'d> {
                 self.bump();
                 if name != "loc" {
                     self.diags.error(lo, format!("unknown special variable `${}` (only `$loc` is available)", name));
-                    return Err(());
+                    return Err(Reported);
                 }
                 // `$loc(x)`, with or without spaces.
                 if self.at(&Tok::LParen) && matches!(self.peek_at(1), Tok::LIdent(_)) && self.peek_at(2) == &Tok::RParen {
@@ -875,7 +876,7 @@ impl<'d> Parser<'d> {
                     crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
                         .note("braces only delimit actions and records; use `let x = e in ...` to bind values"),
                 );
-                Err(())
+                Err(Reported)
             }
             Tok::Kw(Kw::Let) => {
                 self.bump();
@@ -896,7 +897,7 @@ impl<'d> Parser<'d> {
                 if !self.eat(&Tok::Kw(Kw::Else)) {
                     let sp = self.span();
                     self.diags.error(sp, format!("expected `else`, found {} (every `if` needs an `else` branch)", self.peek().describe()));
-                    return Err(());
+                    return Err(Reported);
                 }
                 let e = self.expr()?;
                 let span = lo.to(e.span);
@@ -952,7 +953,7 @@ impl<'d> Parser<'d> {
         };
         if es.is_empty() {
             self.diags.error(span, "`[..xs]` needs at least one element before `..`");
-            return Err(());
+            return Err(Reported);
         }
         for e in es.into_iter().rev() {
             tail = Expr { kind: ExprKind::Cons(Box::new(e), Box::new(tail)), span };
@@ -1015,7 +1016,7 @@ impl<'d> Parser<'d> {
                     let hi = self.expect(&Tok::RParen, "`,` or `)`")?;
                     if ps.is_empty() {
                         self.diags.error(lo.to(hi), format!("a constructor without arguments is written just `{}`", name.node));
-                        return Err(());
+                        return Err(Reported);
                     }
                     return mk(PatKind::Ctor(name, ps), lo.to(hi));
                 }

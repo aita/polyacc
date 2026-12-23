@@ -6,6 +6,10 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TypeId(pub u32);
 
+/// Two types that do not unify.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mismatch;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ty {
     Int,
@@ -162,7 +166,7 @@ impl TypeTable {
         (0..self.decls.len() as u32)
             .map(TypeId)
             .filter(|&id| {
-                self.record_fields(id).map_or(false, |fs| {
+                self.record_fields(id).is_some_and(|fs| {
                     let mut have: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
                     have.sort();
                     have == want
@@ -175,7 +179,7 @@ impl TypeTable {
     pub fn records_with_field(&self, label: &str) -> Vec<TypeId> {
         (0..self.decls.len() as u32)
             .map(TypeId)
-            .filter(|&id| self.record_fields(id).map_or(false, |fs| fs.iter().any(|f| f.name == label)))
+            .filter(|&id| self.record_fields(id).is_some_and(|fs| fs.iter().any(|f| f.name == label)))
             .collect()
     }
 
@@ -240,7 +244,7 @@ impl Unifier {
         }
     }
 
-    pub fn unify(&mut self, a: &Ty, b: &Ty) -> Result<(), ()> {
+    pub fn unify(&mut self, a: &Ty, b: &Ty) -> Result<(), Mismatch> {
         let a = self.resolve(a);
         let b = self.resolve(b);
         match (&a, &b) {
@@ -248,7 +252,7 @@ impl Unifier {
             (Ty::Var(x), Ty::Var(y)) if x == y => Ok(()),
             (Ty::Var(x), t) | (t, Ty::Var(x)) => {
                 if self.occurs(*x, t) {
-                    return Err(());
+                    return Err(Mismatch);
                 }
                 self.subst[*x as usize] = Some(t.clone());
                 Ok(())
@@ -256,7 +260,7 @@ impl Unifier {
             (Ty::List(x), Ty::List(y)) | (Ty::Option(x), Ty::Option(y)) => self.unify(x, y),
             (Ty::Tuple(xs), Ty::Tuple(ys)) => {
                 if xs.len() != ys.len() {
-                    return Err(());
+                    return Err(Mismatch);
                 }
                 for (x, y) in xs.iter().zip(ys) {
                     self.unify(x, y)?;
@@ -270,7 +274,7 @@ impl Unifier {
             | (Ty::String, Ty::String)
             | (Ty::Loc, Ty::Loc)
             | (Ty::Unit, Ty::Unit) => Ok(()),
-            _ => Err(()),
+            _ => Err(Mismatch),
         }
     }
 }

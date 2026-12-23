@@ -152,13 +152,13 @@ fn byte_classes(sets: &[ByteSet]) -> (Vec<u16>, usize) {
     for set in sets {
         let mut remap: HashMap<(u16, bool), u16> = HashMap::new();
         let mut next = 0u16;
-        for b in 0..256usize {
-            let key = (class[b], set.contains(b as u8));
+        for (b, cl) in class.iter_mut().enumerate() {
+            let key = (*cl, set.contains(b as u8));
             let c = *remap.entry(key).or_insert_with(|| {
                 next += 1;
                 next - 1
             });
-            class[b] = c;
+            *cl = c;
         }
         n = next as usize;
     }
@@ -288,9 +288,9 @@ fn minimize(dfa: Dfa) -> Dfa {
     // Renumber blocks so the start state's block is 0 (in order of appearance)
     let mut renum: HashMap<u32, u32> = HashMap::new();
     let mut order = Vec::new();
-    for s in 0..n {
-        if !renum.contains_key(&block[s]) {
-            renum.insert(block[s], order.len() as u32);
+    for (s, &b) in block.iter().enumerate().take(n) {
+        if let std::collections::hash_map::Entry::Vacant(e) = renum.entry(b) {
+            e.insert(order.len() as u32);
             order.push(s);
         }
     }

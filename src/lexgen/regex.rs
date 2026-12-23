@@ -217,7 +217,7 @@ impl<'a> ReParser<'a> {
                             return Err(self.error(lo, self.i, format!("invalid repetition: {} > {}", min, m)));
                         }
                     }
-                    if min > MAX_REPEAT || max.map_or(false, |m| m > MAX_REPEAT) {
+                    if min > MAX_REPEAT || max.is_some_and(|m| m > MAX_REPEAT) {
                         return Err(self.error(lo, self.i, format!("repetition count must be at most {}", MAX_REPEAT)));
                     }
                     r = Re::Repeat(Box::new(r), min, max);
