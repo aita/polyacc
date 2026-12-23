@@ -10,12 +10,12 @@
 //! or a tuple right to left, so operands that may fail or report are bound with `let` first, in
 //! source order (`Fx::args`); everything else is left as written.
 
+use super::layout::{self, Cells, ErrorRecord, LexLayout, Nums, ParseLayout};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::Tables;
+use crate::elab::{Checked, Convert};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -90,7 +90,15 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
 pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions) -> OutputFile {
     let mut names = Names::new(c, g);
     names.int64 = opts.int64;
-    let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new() };
+    let tables = layout::parse_layout(c, g, v);
+    let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c));
+    let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_bits: 0 };
+    for r in e.tables.errors.clone() {
+        for s in [&r.desc, &r.ctx, &r.message] {
+            e.intern(s);
+        }
+    }
+    e.err_bits = Nums::of([e.pool.len()]).bits;
     e.emit_all();
     OutputFile { path: format!("{}.ml", module_name(&c.name)), contents: e.out }
 }
@@ -400,6 +408,61 @@ fn pack(xs: impl IntoIterator<Item = i64>) -> String {
     out
 }
 
+/// What is added to the numbers of 8 and 16 bits in the tables, to make common bytes printable
+fn bias(bits: u32) -> u64 {
+    match bits {
+        8 => 0x20,
+        16 => 0x2020,
+        _ => 0,
+    }
+}
+
+/// The same for the codes of cells, whose own bias is 0x8000
+fn code_bias(bits: u32) -> u64 {
+    if bits == 16 { 0xC040 } else { 0 }
+}
+
+/// The expression that reads number `i` of `s`
+fn read(bits: u32, bias: u64, i: &str) -> String {
+    match bits {
+        32 => format!("ty_u32 s {}", i),
+        _ => format!("ty_u{} {:#x} s {}", bits, bias, i),
+    }
+}
+
+fn nums_literal(n: &Nums) -> String {
+    bytes_literal(&Nums { bits: n.bits, values: n.values.iter().map(|x| x + bias(n.bits)).collect() }.bytes())
+}
+
+fn cells_literal(c: &Cells) -> String {
+    let mask = (1u64 << c.bits) - 1;
+    let fields = c.cells.iter().flat_map(|x| [(x & mask) + bias(c.bits), (x >> c.bits) + code_bias(c.bits)]);
+    bytes_literal(&Nums { bits: c.bits, values: fields.collect() }.bytes())
+}
+
+/// Bytes as a string literal, broken into lines of about 100 characters
+fn bytes_literal(bytes: &[u8]) -> String {
+    let mut out = String::from("\"");
+    let mut width = 0;
+    for &b in bytes {
+        if width >= 100 {
+            out.push_str("\\\n    ");
+            width = 0;
+        }
+        let start = out.len();
+        match b {
+            b'"' | b'\\' => out.extend(['\\', b as char]),
+            // (A space at the start of a line would be skipped)
+            b' ' if width == 0 => out.push_str("\\032"),
+            b' '..=b'~' => out.push(b as char),
+            _ => out.push_str(&format!("\\{:03}", b)),
+        }
+        width += out.len() - start;
+    }
+    out.push('"');
+    out
+}
+
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
@@ -411,6 +474,10 @@ struct Emitter<'a> {
     /// The strings of the tables, each once
     pool: Vec<String>,
     pool_ix: HashMap<String, usize>,
+    tables: ParseLayout,
+    lex: Option<LexLayout>,
+    /// The width of indexes of `errors`' strings in the pool
+    err_bits: u32,
 }
 
 impl<'a> Emitter<'a> {
@@ -440,7 +507,8 @@ impl<'a> Emitter<'a> {
         self.line("[@@@ocaml.warning \"-4-9-23-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
         let (base, engine) = RUNTIME.split_once("(*@@ENGINE@@*)").unwrap();
-        self.out.push_str(&base.replace("(*@@INT@@*)\n", if self.n.int64 { INT_INT64 } else { INT_NATIVE }));
+        let numbers = self.number_functions();
+        self.out.push_str(&base.replace("(*@@INT@@*)\n", if self.n.int64 { INT_INT64 } else { INT_NATIVE }).replace("(*@@NUMBERS@@*)\n", &numbers));
         self.line("");
         self.token_kinds();
         self.types();
@@ -732,92 +800,74 @@ impl<'a> Emitter<'a> {
         let flat: Vec<i64> = nts.iter().flat_map(|&(n, p)| [n as i64, p as i64]).collect();
         self.line(format!("let ty_repair_nts = (let a = ty_unpack {} in Array.init (Array.length a / 2) (fun i -> (a.(2 * i), a.(2 * i + 1))))", pack(flat)));
         self.line("");
-        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
-            self.parse_tables(i, rg, t);
+        let l = &self.tables;
+        let err_strings = |field: fn(&ErrorRecord) -> &str| {
+            nums_literal(&Nums { bits: self.err_bits, values: l.errors.iter().map(|e| self.pool_ix[field(e)] as u64).collect() })
+        };
+        let shared = [
+            ("act_cells", cells_literal(&l.act)),
+            ("goto_cells", cells_literal(&l.goto)),
+            ("kernel_off", nums_literal(&l.kernel_off)),
+            ("kernel_items", nums_literal(&l.kernel_items)),
+            ("err_desc", err_strings(|e| &e.desc)),
+            ("err_ctx", err_strings(|e| &e.ctx)),
+            ("err_message", err_strings(|e| &e.message)),
+            ("err_single", format!("Array.map (fun x -> x <> 0) (ty_unpack {})", pack(l.errors.iter().map(|e| e.single as i64)))),
+            ("err_bracket", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.bracket)))),
+        ];
+        // The tables of each configuration
+        let mut configs = String::new();
+        for (i, (s, (_, t))) in l.configs.iter().zip(&self.v.tables).enumerate() {
+            let _ = writeln!(configs, "let ty_tables_{} : ty_tables = {{", i);
+            for (name, x) in [("act_base", &s.act_base), ("act_default", &s.act_default), ("goto_base", &s.goto_base), ("state_kernel", &s.kernel), ("state_error", &s.error)] {
+                let _ = writeln!(configs, "  {} = {};", name, nums_literal(x));
+            }
+            let mut extra = Vec::new();
+            for ((s, k), codes) in crate::backend::glr_extra(self.c, t) {
+                extra.extend([codes.len() as i64 + 2, s as i64, k as i64]);
+                extra.extend(codes);
+            }
+            let _ = writeln!(configs, "  extra = ty_extra (Array.length ty_term_names) {};", pack(extra));
+            let _ = writeln!(configs, "  strings = ty_pool;");
+            for f in [
+                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_desc", "err_ctx", "err_message", "err_single", "err_bracket",
+                "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
+            ] {
+                let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);
+            }
+            configs.push_str("}\n\n");
         }
+        for (name, value) in shared {
+            let _ = writeln!(self.out, "let ty_shared_{} = {}", name, value);
+        }
+        self.line("");
+        self.out.push_str(&configs);
         let all: Vec<String> = (0..self.v.tables.len()).map(|i| format!("ty_tables_{}", i)).collect();
-        self.line(format!("let ty_all_tables : ty_tables Lazy.t array = [| {} |]", all.join("; ")));
+        self.line(format!("let ty_all_tables : ty_tables array = [| {} |]", all.join("; ")));
         if !self.c.features.is_empty() {
             self.line(format!("let ty_by_config = ty_unpack {}", pack(self.v.by_config.iter().map(|&i| i as i64))));
-            self.line("let ty_tables_of (f : features) : ty_tables = Lazy.force ty_all_tables.(ty_by_config.(ty_config f))");
+            self.line("let ty_tables_of (f : features) : ty_tables = ty_all_tables.(ty_by_config.(ty_config f))");
         }
         self.line("");
     }
 
-    /// The table of one configuration, loaded when first used
-    fn parse_tables(&mut self, i: usize, g: &Grammar, t: &Tables) {
-        let mut fields: Vec<String> = Vec::new();
-        let mut rows = |name: &str, off: Vec<i64>, a: Vec<i64>, b: Vec<i64>, an: &str, bn: &str| {
-            fields.push(format!("{} = ty_unpack {}", name, pack(off)));
-            fields.push(format!("{} = ty_unpack {}", an, pack(a)));
-            fields.push(format!("{} = ty_unpack {}", bn, pack(b)));
-        };
-        let (mut off, mut a, mut b) = (vec![0i64], vec![], vec![]);
-        for row in &t.action {
-            for (&term, act) in row {
-                a.push(term as i64);
-                b.push(crate::backend::action_code(act));
+    /// The functions that read the tables in place, in the widths of this spec: `ty_act_base s i`, ...
+    fn number_functions(&self) -> String {
+        let mut o = String::from("\n(* The tables, each in the narrowest type that holds it *)\n");
+        let types = layout::number_types(&self.tables, self.lex.as_ref()).into_iter().chain([("TyErrString", self.err_bits)]);
+        for (name, bits) in types.filter(|(name, _)| !name.ends_with("Cell")) {
+            let mut get = read(bits, bias(bits), "i");
+            if ["TyLexClass", "TyLexTrans"].contains(&name) {
+                get = get.replace("ty_u8 ", "ty_u8_unsafe ").replace("ty_u16 ", "ty_u16_unsafe ");
             }
-            off.push(a.len() as i64);
+            let _ = writeln!(o, "let {} (s : string) (i : int) : int = {}", super::snake_case(name), get);
         }
-        rows("act_off", off, a, b, "act_term", "act_code");
-        let (mut off, mut a, mut b) = (vec![0i64], vec![], vec![]);
-        for row in &t.goto {
-            for (&n, &s) in row {
-                a.push(n as i64);
-                b.push(s as i64);
-            }
-            off.push(a.len() as i64);
+        for (name, cells) in [("act", &self.tables.act), ("goto", &self.tables.goto)] {
+            let _ = writeln!(o, "let ty_{}_col (s : string) (i : int) : int = {}", name, read(cells.bits, bias(cells.bits), "(2 * i)"));
+            let _ = writeln!(o, "let ty_{}_code (s : string) (i : int) : int = {}", name, read(cells.bits, code_bias(cells.bits), "((2 * i) + 1)"));
+            let _ = writeln!(o, "let ty_{}_bias = {}", name, 1u64 << (cells.bits - 1));
         }
-        rows("goto_off", off, a, b, "goto_nt", "goto_to");
-        let (mut off, mut a, mut b) = (vec![0i64], vec![], vec![]);
-        for st in &t.states {
-            for &(p, d) in &st.kernel {
-                a.push(p as i64);
-                b.push(d as i64);
-            }
-            off.push(a.len() as i64);
-        }
-        rows("item_off", off, a, b, "item_prod", "item_dot");
-        let state_syms: Vec<String> = t
-            .states
-            .iter()
-            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => g.sym_name(g.prods[p].rhs[d - 1]).to_string(),
-                None => String::new(),
-            })
-            .collect();
-        fields.push(format!("state_symbols = {}", self.strs(&state_syms)));
-        let ei = crate::backend::error_info(self.c, g, t);
-        fields.push(format!("err_desc = {}", self.strs(&ei.desc)));
-        fields.push(format!("err_single = Array.map (fun x -> x <> 0) (ty_unpack {})", pack(ei.single.iter().map(|&x| x as i64))));
-        fields.push(format!("err_ctx = {}", self.strs(&ei.ctx)));
-        fields.push(format!("err_bracket = ty_unpack {}", pack(ei.bracket.iter().copied())));
-        fields.push(format!("err_message = {}", self.strs(&ei.message)));
-        for (name, cb) in [("act", crate::backend::action_comb(g, t)), ("goto", crate::backend::goto_comb(g, t))] {
-            fields.push(format!("{}_base = ty_unpack {}", name, pack(cb.base.iter().map(|&x| x as i64))));
-            fields.push(format!("{}_check = ty_unpack {}", name, pack(cb.check.iter().copied())));
-            fields.push(format!("{}_value = ty_unpack {}", name, pack(cb.value.iter().copied())));
-        }
-        let mut extra = Vec::new();
-        for ((s, k), codes) in crate::backend::glr_extra(self.c, t) {
-            extra.push(codes.len() as i64 + 2);
-            extra.push(s as i64);
-            extra.push(k as i64);
-            extra.extend(codes);
-        }
-        fields.push(format!("extra = ty_extra (Array.length ty_term_names) {}", pack(extra)));
-        for f in [
-            "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
-        ] {
-            fields.push(format!("{} = ty_{}", f, f));
-        }
-        self.line(format!("let ty_tables_{} : ty_tables Lazy.t = lazy {{", i));
-        for f in fields {
-            self.line(format!("  {};", f));
-        }
-        self.line("}");
-        self.line("");
+        o
     }
 
     /// Emit the action function for a production and return the expression to put in the table.
@@ -854,41 +904,21 @@ impl<'a> Emitter<'a> {
             return;
         }
         self.convert_fn();
-        for (i, l) in c.lexers.iter().enumerate() {
-            self.lexer_tables(i, l);
+        let l = self.lex.as_ref().unwrap();
+        let mut o = String::new();
+        for (name, x) in [("class", &l.class), ("trans", &l.trans), ("accept", &l.accept)] {
+            let _ = writeln!(o, "let ty_shared_lex_{} = {}", name, nums_literal(x));
         }
-        let all: Vec<String> = (0..c.lexers.len()).map(|i| format!("ty_lexer_{}", i)).collect();
-        self.line(format!("let ty_all_lexers : ty_lex_tables Lazy.t array = [| {} |]", all.join("; ")));
+        let start = |s: &usize| {
+            format!("{{ byte_class = ty_shared_lex_class; num_classes = {}; trans = ty_shared_lex_trans; accept = ty_shared_lex_accept; start_state = {} }}", l.num_classes, s)
+        };
+        let all: Vec<String> = l.starts.iter().map(start).collect();
+        let _ = writeln!(o, "let ty_all_lexers : ty_lex_tables array = [|\n  {};\n|]", all.join(";\n  "));
+        self.out.push_str(&o);
         if c.tokens_vary {
             self.line(format!("let ty_lex_by_config = ty_unpack {}", pack(c.lexer_by_config.iter().map(|&i| i as i64))));
-            self.line("let ty_lexer_of (f : features) : ty_lex_tables = Lazy.force ty_all_lexers.(ty_lex_by_config.(ty_config f))");
+            self.line("let ty_lexer_of (f : features) : ty_lex_tables = ty_all_lexers.(ty_lex_by_config.(ty_config f))");
         }
-        self.line("");
-    }
-
-    fn lexer_tables(&mut self, i: usize, l: &crate::elab::LexerInfo) {
-        let d = &l.dfa;
-        let mut trans = Vec::new();
-        for row in &d.trans {
-            for t in row {
-                trans.push(t.map(|t| t as i64).unwrap_or(-1));
-            }
-        }
-        let accept: Vec<i64> = d
-            .accept
-            .iter()
-            .map(|a| match a.map(|p| l.targets[p]) {
-                None => -1,
-                Some(LexTarget::Skip(_)) => -2,
-                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i64,
-            })
-            .collect();
-        self.line(format!("let ty_lexer_{} : ty_lex_tables Lazy.t = lazy {{", i));
-        self.line(format!("  byte_class = ty_unpack {};", pack(d.byte_class.iter().map(|&c| c as i64))));
-        self.line(format!("  num_classes = {};", d.num_classes));
-        self.line(format!("  trans = ty_unpack {};", pack(trans)));
-        self.line(format!("  accept = ty_unpack {};", pack(accept)));
-        self.line("}");
         self.line("");
     }
 
@@ -987,8 +1017,8 @@ impl<'a> Emitter<'a> {
             pass.push_str(" ~levels");
         }
         let (xparam, xpass, xval) = if has_ext { (" ~(externs : externs)", " ~externs", "externs") } else { ("", "", "()") };
-        let tables = if multi { "(ty_tables_of features)" } else { "(Lazy.force ty_tables_0)" };
-        let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "(Lazy.force ty_lexer_0)" };
+        let tables = if multi { "(ty_tables_of features)" } else { "ty_tables_0" };
+        let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
         let d = self.n.diag.clone();
         if !c.lexers.is_empty() {
             let fp = if c.tokens_vary { " ?(features = default_features)" } else { "" };
