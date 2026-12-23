@@ -1,0 +1,43 @@
+// Recursion between `fn` declarations must be structural
+grammar FnRecursion
+
+type Tree = | Leaf(int) | Node(Tree, Tree)
+
+token N(int) = /[0-9]+/
+
+start s
+
+// Structural: accepted
+fn sum_len(xs: List<int>) -> List<int> = match xs with | [] -> [] | [x, ..rest] -> [x, ..sum_len(rest)]
+fn depth(t: Tree) -> List<()> = match t with | Leaf(_) -> [] | Node(l, r) -> [(), ..depth(l) ++ depth(r)]
+fn ping(n: int, xs: List<int>) -> int = match xs with | [] -> n | [_, ..rest] -> pong(rest, n)
+fn pong(xs: List<int>, n: int) -> int = match xs with | [] -> n | [x, ..rest] -> ping(x, rest)
+fn nested(xs: List<int>) -> int = match xs with | [_, ..rest] -> (match rest with | [y, ..more] -> nested(more) | _ -> 0) | [] -> 1
+fn aliased(t: Tree) -> int = let u = t in match u with | Node(l, _) -> aliased(l) | Leaf(n) -> n
+
+// Not structural
+fn loop(xs: List<int>) -> List<int> = loop(xs)
+fn grow(xs: List<int>) -> List<int> = match xs with | [] -> [] | [x, ..rest] -> grow([x, x, ..rest])
+fn whole(xs: List<int>) -> List<int> = match xs with | ys -> whole(ys)
+fn shadow(xs: List<int>) -> int = match xs with | [_, ..rest] -> (let rest = xs in shadow(rest)) | [] -> 0
+fn even(xs: List<int>) -> bool = match xs with | [] -> true | [_, ..rest] -> odd(xs)
+fn odd(xs: List<int>) -> bool = match xs with | [] -> false | [_, ..rest] -> even(rest)
+fn zero() -> int = zero()
+// Each call decreases some parameter, but not the same one
+fn swap(a: List<int>, b: List<int>) -> List<int> =
+  match (a, b) with
+  | ([_, ..ra], [_, ..rb]) -> swap(ra, b) ++ swap(a, rb)
+  | _ -> []
+
+rule s =
+  | n=N { ping(n, [n]) }
+
+// Matching on a tuple of parameters
+fn zip(a: List<int>, b: List<int>) -> List<(int, int)> =
+  match (a, b) with
+  | ([x, ..ra], [y, ..rb]) -> [(x, y), ..zip(ra, rb)]
+  | _ -> []
+fn swapped(a: List<int>, b: List<int>) -> List<int> =
+  match (b, a) with
+  | ([_, ..rb], [x, ..ra]) -> [x, ..swapped(ra, b)]
+  | _ -> []

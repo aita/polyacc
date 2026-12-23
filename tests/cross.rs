@@ -991,6 +991,26 @@ fn cross_repair() {
 }
 
 #[test]
+fn cross_funs() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/funs.polyacc",
+        starts: &[("prog", "Prog")],
+        vocab: &[
+            "tree", "mirror", "evens", "rev", "pt", "num", "check", "cls", "x", "name", "tag", "swap", "<", ">", "(", ")", ",", ";", "1", "3",
+            "7", "a", "bad", "skip", "zero", "one",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_strs() {
     if !available() {
         return;

@@ -1,0 +1,35 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+tree 5
+tree <1 <2 3>>
+mirror <1 <2 3>>
+evens ()
+evens (1)
+evens (1, 2, 3, 4, 5)
+rev a b c d
+rev
+pt 1 2 p
+pt 1 2 p x 9 swap
+pt 1 2 p name p name q tag a tag b
+pt 1 2 p name q name q
+pt 1 2 p swap swap x 0 swap
+num 42
+num abc
+check good
+check bad
+check
+cls ()
+cls (3, 3, 4)
+cls (skip, skip, 1)
+cls (zero)
+cls (uno)
+cls (one, 1)
+cls (a)
+cls (a, b)
+cls (7, 8)
+cls (5, 7, 2)
+cls (x, y)
+cls (5, abc)
+cls (skip, 3, 3)
+tree 1; mirror <1 2>; num 7; check ok
+pt 1 2
+tree <1 2; num 3

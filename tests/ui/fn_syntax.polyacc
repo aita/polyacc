@@ -1,0 +1,25 @@
+// Syntax errors in `fn` declarations, guards and record updates
+grammar FnSyntax
+
+type P = { a: int }
+
+token N(int) = /[0-9]+/
+
+start s
+
+fn no_type(x) -> int = 1
+
+fn no_result(x: int) = x
+
+fn ok(x: int) -> int = x
+
+rule s =
+  | n=N { { P { a: n } with } }
+
+rule t = | N { { P { a: 1 } } }
+
+rule u = | n=N { match n with | 1 if -> 2 | _ -> 3 }
+
+rule v = | n=N { match n with | x if x == 1 2 }
+
+rule w = | n=N { match n with | x 2 }

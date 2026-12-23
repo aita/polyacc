@@ -3,19 +3,23 @@
 use super::exhaust;
 use super::texpr::*;
 use super::types::*;
-use super::ExternInfo;
-use crate::ast::{BinOp, Expr, ExprKind, Pat, PatKind};
+use super::{ExternInfo, FunInfo};
+use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
 
 pub struct ExprChecker<'a> {
     pub types: &'a TypeTable,
     pub externs: &'a [ExternInfo],
+    /// Signatures of the spec's `fn` declarations (their bodies may not be checked yet)
+    pub funs: &'a [FunInfo],
     pub diags: &'a mut Diagnostics,
     u: &'a mut Unifier,
     deferred: &'a mut Vec<Deferred>,
     scopes: Vec<(String, Ty, VarRef)>,
     slot_names: Vec<(String, usize)>,
+    /// Checking the body of a `fn` rather than a rule's action
+    in_fun: bool,
 }
 
 /// A check that needs the final types, run once every action has been checked
@@ -30,6 +34,8 @@ pub enum Deferred {
         arms: Vec<Span>,
         /// For each expanded arm: (index of the written arm, span of its pattern)
         origin: Vec<(usize, Span)>,
+        /// For each expanded arm: whether it has a guard (and so may not match)
+        guarded: Vec<bool>,
     },
     /// `==` / `!=` on a comparable type
     Compare { span: Span, ty: Ty, op: BinOp },
@@ -37,14 +43,18 @@ pub enum Deferred {
 
 pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: Deferred) {
     match d {
-        Deferred::Match { span, scrut, pats, arms, origin } => {
+        Deferred::Match { span, scrut, pats, arms, origin, guarded } => {
             let st = u.zonk(&scrut);
             if st.has_var() || st.is_error() {
                 return;
             }
-            let res = exhaust::analyze(types, &st, &pats);
+            let res = exhaust::analyze(types, &st, &pats, &guarded);
             if let Some(w) = res.missing {
-                diags.push(Diagnostic::error(span, "this `match` is not exhaustive").note(format!("for example, `{}` is not matched", w)));
+                let mut d = Diagnostic::error(span, "this `match` is not exhaustive").note(format!("for example, `{}` is not matched", w));
+                if guarded.iter().any(|&g| g) {
+                    d = d.note("arms with an `if` guard are not counted, since their guard may be false");
+                }
+                diags.push(d);
             }
             for (ai, psp) in arms.iter().enumerate() {
                 let mine: Vec<usize> = (0..origin.len()).filter(|&k| origin[k].0 == ai).collect();
@@ -106,7 +116,10 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
         }
         TExprKind::Match(s, arms) => {
             kids.push(s);
-            kids.extend(arms.iter_mut().map(|(_, e)| e));
+            for arm in arms.iter_mut() {
+                kids.extend(arm.guard.as_mut());
+                kids.push(&mut arm.body);
+            }
         }
         _ => {}
     }
@@ -119,8 +132,26 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
 pub type Slots = [(Option<String>, Ty)];
 
 impl<'a> ExprChecker<'a> {
-    pub fn new(types: &'a TypeTable, externs: &'a [ExternInfo], diags: &'a mut Diagnostics, u: &'a mut Unifier, deferred: &'a mut Vec<Deferred>) -> Self {
-        ExprChecker { types, externs, diags, u, deferred, scopes: vec![], slot_names: vec![] }
+    pub fn new(
+        types: &'a TypeTable,
+        externs: &'a [ExternInfo],
+        funs: &'a [FunInfo],
+        diags: &'a mut Diagnostics,
+        u: &'a mut Unifier,
+        deferred: &'a mut Vec<Deferred>,
+    ) -> Self {
+        ExprChecker { types, externs, funs, diags, u, deferred, scopes: vec![], slot_names: vec![], in_fun: false }
+    }
+
+    /// Check the body of a `fn` against its result type, with its parameters in scope.
+    pub fn check_fun(&mut self, body: &Expr, ret: &Ty, params: &[(String, Ty)]) -> TExpr {
+        self.scopes.clear();
+        self.slot_names.clear();
+        self.in_fun = true;
+        for (n, ty) in params {
+            self.scopes.push((n.clone(), ty.clone(), VarRef::Local(n.clone())));
+        }
+        self.check(body, ret)
     }
 
     /// Check a single action. Its types are resolved later, by `zonk_expr`.
@@ -172,7 +203,7 @@ impl<'a> ExprChecker<'a> {
                     }
                     None => {
                         let mut d = Diagnostic::error(span, format!("unbound variable `{}`", name));
-                        if self.slot_names.is_empty() {
+                        if self.slot_names.is_empty() && !self.in_fun {
                             d = d.note("values of right-hand side symbols must be named, e.g. `x=expr`");
                         }
                         self.diags.push(d);
@@ -339,7 +370,8 @@ impl<'a> ExprChecker<'a> {
                 let mut tarms = Vec::new();
                 // For each expanded arm: (index of the written arm, span of its pattern)
                 let mut origin: Vec<(usize, Span)> = Vec::new();
-                for (ai, (p, body)) in arms.iter().enumerate() {
+                let mut guarded = Vec::new();
+                for (ai, Arm { pat: p, guard, body }) in arms.iter().enumerate() {
                     let alts = expand_or(p);
                     let mut first: Option<Vec<(String, Ty, Span)>> = None;
                     let mut tps = Vec::new();
@@ -356,16 +388,18 @@ impl<'a> ExprChecker<'a> {
                     for (n, ty, _) in first.unwrap_or_default() {
                         self.scopes.push((n.clone(), ty, VarRef::Local(n)));
                     }
+                    let tg = guard.as_ref().map(|g| self.check(g, &Ty::Bool));
                     let tb = self.check(body, exp);
                     self.scopes.truncate(depth);
                     for (tp, sp) in tps {
-                        tarms.push((tp, tb.clone()));
+                        tarms.push(TArm { pat: tp, guard: tg.clone(), body: tb.clone() });
                         origin.push((ai, sp));
+                        guarded.push(tg.is_some());
                     }
                 }
-                let pats: Vec<TPat> = tarms.iter().map(|(p, _)| p.clone()).collect();
-                let arm_spans = arms.iter().map(|(p, _)| p.span).collect();
-                self.deferred.push(Deferred::Match { span, scrut: t.clone(), pats, arms: arm_spans, origin });
+                let pats: Vec<TPat> = tarms.iter().map(|a| a.pat.clone()).collect();
+                let arm_spans = arms.iter().map(|a| a.pat.span).collect();
+                self.deferred.push(Deferred::Match { span, scrut: t.clone(), pats, arms: arm_spans, origin, guarded });
                 self.mk(TExprKind::Match(Box::new(ts), tarms), exp.clone(), span)
             }
             ExprKind::Binary(op, l, r) => match op {
@@ -392,6 +426,14 @@ impl<'a> ExprChecker<'a> {
             ExprKind::Error(msg) => {
                 let tm = self.check(msg, &Ty::String);
                 self.mk(TExprKind::Error(Box::new(tm)), exp.clone(), span)
+            }
+            ExprKind::Update(base, inits) => self.check_update(span, base, inits, exp),
+            ExprKind::Loc(_) if self.in_fun => {
+                self.diags.push(
+                    Diagnostic::error(span, "`$loc` is only available in rule actions")
+                        .note("pass the location to the function as a parameter of type `loc`"),
+                );
+                self.err_expr(span)
             }
             ExprKind::Loc(None) => self.lit(TExprKind::Loc(None), Ty::Loc, span, exp),
             ExprKind::Loc(Some(x)) => match self.slot_names.iter().find(|(n, _)| *n == x.node) {
@@ -517,6 +559,100 @@ impl<'a> ExprChecker<'a> {
         }
     }
 
+    /// `{ r with f: e, ... }`: checked as `let tmp = r in T { f: e, g: tmp.g, ... }`, where `tmp`
+    /// is a name that none of the new values mentions (so none of them can see it).
+    fn check_update(&mut self, span: Span, base: &Expr, inits: &[(crate::ast::Name, Expr)], exp: &Ty) -> TExpr {
+        let t = self.u.fresh();
+        let tb = self.check(base, &t);
+        // The type of the record: from the operand, else from the expected type, else from a field name
+        if matches!(self.u.resolve(&t), Ty::Var(_)) {
+            if let Ty::Named(id) = self.u.resolve(exp) {
+                if self.types.record_fields(id).is_some() {
+                    self.u.unify(&t, &Ty::Named(id)).ok();
+                }
+            }
+        }
+        if matches!(self.u.resolve(&t), Ty::Var(_)) {
+            if let [id] = self.types.records_with_field(&inits[0].0.node)[..] {
+                self.u.unify(&t, &Ty::Named(id)).ok();
+            }
+        }
+        let fail = |this: &mut Self| {
+            for (_, e) in inits {
+                let t = this.u.fresh();
+                this.check(e, &t);
+            }
+            this.err_expr(span)
+        };
+        let id = match self.u.resolve(&t) {
+            Ty::Named(id) if self.types.record_fields(id).is_some() => id,
+            Ty::Error => return fail(self),
+            Ty::Var(_) => {
+                self.diags.push(
+                    Diagnostic::error(base.span, "cannot tell which record type this update is for")
+                        .note("give the record a type with `let`, e.g. `let r: T = ... in { r with f: e }`"),
+                );
+                return fail(self);
+            }
+            other => {
+                let msg = format!("`{{ e with ... }}` updates a record, but this has type `{}`", self.show(&other));
+                let mut d = Diagnostic::error(base.span, msg);
+                if matches!(other, Ty::Named(_)) {
+                    d = d.note("only the record types declared as `type T = { ... }` can be updated");
+                }
+                self.diags.push(d);
+                return fail(self);
+            }
+        };
+        let ty = Ty::Named(id);
+        self.expect(span, &ty, exp);
+        let fields = self.types.record_fields(id).unwrap().to_vec();
+        let mut new: Vec<Option<TExpr>> = vec![None; fields.len()];
+        let mut ok = true;
+        for (label, e) in inits {
+            match fields.iter().position(|f| f.name == label.node) {
+                Some(i) => {
+                    if new[i].is_some() {
+                        self.diags.error(label.span, format!("field `{}` is given more than once", label.node));
+                        ok = false;
+                    }
+                    let fty = fields[i].ty.clone();
+                    new[i] = Some(self.check(e, &fty));
+                }
+                None => {
+                    self.diags.error(label.span, format!("record type `{}` has no field `{}`", self.types.get(id).name, label.node));
+                    let t = self.u.fresh();
+                    self.check(e, &t);
+                    ok = false;
+                }
+            }
+        }
+        if !ok {
+            return self.err_expr(span);
+        }
+        let mut k = 1;
+        let tmp = loop {
+            let cand = if k == 1 { "upd".to_string() } else { format!("upd{}", k) };
+            if !inits.iter().any(|(_, e)| uses_var(e, &cand)) {
+                break cand;
+            }
+            k += 1;
+        };
+        let vals: Vec<TExpr> = new
+            .into_iter()
+            .zip(&fields)
+            .enumerate()
+            .map(|(i, (v, f))| {
+                v.unwrap_or_else(|| {
+                    let var = self.mk(TExprKind::Var(VarRef::Local(tmp.clone())), ty.clone(), span);
+                    self.mk(TExprKind::Field { expr: Box::new(var), ty: id, field: i }, f.ty.clone(), span)
+                })
+            })
+            .collect();
+        let rec = self.mk(TExprKind::Record { ty: id, fields: vals }, ty.clone(), span);
+        self.mk(TExprKind::Let(TPat::Var(tmp), Box::new(tb), Box::new(rec)), ty, span)
+    }
+
     /// Check `{ l: e, ... }` with fields sorted into declaration order.
     fn record_inits(&mut self, span: Span, fields: &[Field], inits: &[(crate::ast::Name, Expr)], what: &str) -> Option<Vec<TExpr>> {
         let mut out: Vec<Option<TExpr>> = vec![None; fields.len()];
@@ -558,13 +694,16 @@ impl<'a> ExprChecker<'a> {
         } else if let Some(i) = self.externs.iter().position(|x| x.name == name) {
             let x = &self.externs[i];
             (Callee::Extern(i), x.params.clone(), x.ret.clone())
+        } else if let Some(i) = self.funs.iter().position(|f| f.name == name) {
+            let f = &self.funs[i];
+            (Callee::Fun(i), f.params.iter().map(|(_, t)| t.clone()).collect(), f.ret.clone())
         } else {
             let is_var = self.scopes.iter().any(|(n, _, _)| n == name);
             let mut d = Diagnostic::error(name_span, format!("unknown function `{}`", name));
             if is_var {
                 d = d.note(format!("`{}` is a variable, not a function; constructors must be capitalized", name));
             } else {
-                d = d.note("declare it with `extern name(arg) -> result`");
+                d = d.note("declare it with `fn name(x: T) -> R = ...` or `extern name(T) -> R`");
             }
             self.diags.push(d);
             for a in args {
@@ -798,6 +937,23 @@ impl<'a> ExprChecker<'a> {
             }
         }
         out
+    }
+}
+
+/// Whether variable `x` is mentioned in the expression (an approximation that ignores shadowing).
+pub fn uses_var(e: &Expr, x: &str) -> bool {
+    use ExprKind as K;
+    match &e.kind {
+        K::Var(v) => v == x,
+        K::Loc(Some(n)) => n.node == x,
+        K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit | K::Loc(None) => false,
+        K::CtorRecord(_, fs) => fs.iter().any(|(_, e)| uses_var(e, x)),
+        K::Update(r, fs) => uses_var(r, x) || fs.iter().any(|(_, e)| uses_var(e, x)),
+        K::Field(e, _) | K::Not(e) | K::Error(e) => uses_var(e, x),
+        K::Ctor(_, es) | K::Tuple(es) | K::List(es) | K::Call(_, es) => es.iter().any(|e| uses_var(e, x)),
+        K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => uses_var(a, x) || uses_var(b, x),
+        K::If(a, b, c) => uses_var(a, x) || uses_var(b, x) || uses_var(c, x),
+        K::Match(s, arms) => uses_var(s, x) || arms.iter().any(|a| a.guard.as_ref().is_some_and(|g| uses_var(g, x)) || uses_var(&a.body, x)),
     }
 }
 

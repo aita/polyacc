@@ -5,7 +5,7 @@
 
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::BinOp;
-use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::lalr::Tables;
@@ -68,6 +68,12 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
     for n in &g.nonterms {
         tys.push((format!("`{}`", n.name), n.ty.clone()));
     }
+    for f in &c.funs {
+        for (p, t) in &f.params {
+            tys.push((format!("parameter `{}` of `{}`", p, f.name), t.clone()));
+        }
+        tys.push((format!("the result of `{}`", f.name), f.ret.clone()));
+    }
     tys.into_iter()
         .filter(|(_, t)| nested_option(t))
         .map(|(w, t)| format!("{} has type `{}`; nested options cannot be represented in Python (`T | None`)", w, c.types.show(&t)))
@@ -117,6 +123,8 @@ struct Names {
     /// (TypeId, constructor) of a variant, or (TypeId, 0) of a record -> the prefix of the setters of
     /// its slots, with which actions build it (`_mk_<class>`, see `Emitter::makers`)
     mk: HashMap<(TypeId, usize), String>,
+    /// `fn` declarations -> Python function names (`_fn_<name>`)
+    fun: Vec<String>,
 }
 
 impl Names {
@@ -171,7 +179,8 @@ impl Names {
                 feature_enum.push(if f.is_bool() { String::new() } else { claim(camel_case(&f.name), &mut taken) });
             }
         }
-        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk }
+        let fun = c.funs.iter().map(|f| claim(format!("_fn_{}", f.name), &mut taken)).collect();
+        Names { ty, ctor, term: terminal_idents(g, c), features, feature_enum, taken, mk, fun }
     }
 
     fn field(name: &str) -> String {
@@ -496,7 +505,33 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The spec's `fn` declarations. They take the externs and the location of the rule being
+    /// reduced (where their errors are reported) before their own parameters.
+    fn funs(&mut self) {
+        for (i, fd) in self.c.funs.iter().enumerate() {
+            let mut f = FnGen::new(self.c, self.n);
+            let mut params = Vec::new();
+            for (p, t) in &fd.params {
+                let py = f.fresh(p);
+                params.push(format!(", {}: {}", py, self.n.ann(t)));
+                f.scope.push((p.clone(), py));
+            }
+            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "__loc".into() };
+            let r = f.expr(&fd.body, &cx);
+            self.made.extend(f.made.iter().copied());
+            let _ = writeln!(self.out, "def {}(__x: _t.Any, __loc: Loc{}) -> {}:", self.n.fun[i], params.concat(), self.n.ann(&fd.ret));
+            for l in &f.lines {
+                self.out.push_str(l);
+                self.out.push('\n');
+            }
+            let _ = writeln!(self.out, "    return {}", r);
+            self.line("");
+            self.line("");
+        }
+    }
+
     fn actions_and_tables(&mut self) {
+        self.funs();
         let mut fns = Vec::new();
         for p in 0..self.g.prods.len() {
             fns.push(self.production_fn(p));
@@ -1157,6 +1192,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Fun(i) => format!("{}(__x, {}{})", self.n.fun[*i], cx.loc, a.iter().map(|x| format!(", {}", x)).collect::<String>()),
                 };
                 // Hoist fallible calls into statements so they are evaluated left to right
                 let t = self.fresh("_c");
@@ -1209,9 +1245,13 @@ impl<'a> FnGen<'a> {
                 let r = self.fresh("_r");
                 let ann = self.n.ann(&e.ty);
                 self.emit(format!("{}: {}", r, ann));
+                if arms.iter().any(|a| a.guard.is_some()) {
+                    self.guarded_match(&sv, &scrut.ty, arms, &r, cx);
+                    return r;
+                }
                 let mut first = true;
                 let mut closed = false;
-                for (p, body) in arms {
+                for TArm { pat: p, body, .. } in arms {
                     let mut conds = Vec::new();
                     let mut binds = Vec::new();
                     self.pat(p, &sv, &scrut.ty, &mut conds, &mut binds);
@@ -1286,6 +1326,53 @@ impl<'a> FnGen<'a> {
             TExprKind::Loc(None) => cx.loc.clone(),
             TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
         }
+    }
+
+    /// A `match` with guards: the arms are tried in a loop that the arm taken leaves with `break`
+    /// (an arm whose guard is false falls through to the next one).
+    fn guarded_match(&mut self, sv: &str, sty: &Ty, arms: &[TArm], r: &str, cx: &Ctx) {
+        self.emit("while True:");
+        self.indent += 1;
+        let mut closed = false;
+        for arm in arms {
+            let mut conds = Vec::new();
+            let mut binds = Vec::new();
+            self.pat(&arm.pat, sv, sty, &mut conds, &mut binds);
+            let depth = self.scope.len();
+            let opened = !conds.is_empty();
+            if opened {
+                self.emit(format!("if {}:", conds.join(" and ")));
+                self.indent += 1;
+            }
+            self.bind(binds);
+            let guarded = match &arm.guard {
+                Some(g) => {
+                    let gv = self.expr(g, cx);
+                    self.emit(format!("if {}:", gv));
+                    self.indent += 1;
+                    true
+                }
+                None => false,
+            };
+            let v = self.expr(&arm.body, cx);
+            self.emit(format!("{} = {}", r, v));
+            self.emit("break");
+            if guarded {
+                self.indent -= 1;
+            }
+            if opened {
+                self.indent -= 1;
+            }
+            self.scope.truncate(depth);
+            if !opened && !guarded {
+                closed = true;
+                break;
+            }
+        }
+        if !closed {
+            self.emit("raise _Unreachable()");
+        }
+        self.indent -= 1;
     }
 
     /// Build a value of a user type, setting its slots directly (see `Emitter::makers`)

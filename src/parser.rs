@@ -163,10 +163,15 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test(),
+            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn(),
             Tok::Eof => true,
             _ => false,
         }
+    }
+
+    /// `fn name(`: `fn` is a keyword only at the start of a declaration (it is a common field name)
+    fn at_fn(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "fn") && matches!(self.peek_at(1), Tok::LIdent(_) | Tok::UIdent(_))
     }
 
     fn recover(&mut self, decl_start: usize) {
@@ -296,6 +301,9 @@ impl<'d> Parser<'d> {
         if self.at_test() {
             return self.test_decl();
         }
+        if self.at_fn() {
+            return self.fun_decl();
+        }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
             Tok::Kw(Kw::Token) => self.token_decl(),
@@ -311,7 +319,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Start) => {
                 self.bump();
                 let mut names = vec![self.lident("a rule name")?];
-                while let Tok::LIdent(_) = self.peek() {
+                while matches!(self.peek(), Tok::LIdent(_)) && !self.at_fn() {
                     names.push(self.lident("a rule name")?);
                 }
                 Ok(Decl::Start(names))
@@ -343,7 +351,7 @@ impl<'d> Parser<'d> {
                 self.diags.push(diag);
                 Err(Reported)
             }
-            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `precedence`, ...)"),
+            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `fn`, `precedence`, ...)"),
         }
     }
 
@@ -568,6 +576,48 @@ impl<'d> Parser<'d> {
         self.expect(&Tok::Arrow, "`->` and the result type")?;
         let ret = self.type_expr()?;
         Ok(Decl::Extern(ExternDecl { name, params, ret, span: kw.to(self.prev_span()) }))
+    }
+
+    /// `fn name(x: T, y: U) -> R = body`
+    fn fun_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // fn
+        // A capitalized name is reported by elaboration (it may be a constructor's)
+        let name = match self.peek().clone() {
+            Tok::UIdent(s) => Spanned::new(s, self.bump().span),
+            _ => self.lident("a function name")?,
+        };
+        self.expect(&Tok::LParen, "`(` and the parameters, e.g. `fn f(x: int) -> int = x`")?;
+        let mut params = Vec::new();
+        while !self.at(&Tok::RParen) {
+            let p = self.lident("a parameter name")?;
+            if !self.eat(&Tok::Colon) {
+                let sp = self.span();
+                self.diags.push(
+                    crate::diag::Diagnostic::error(sp, format!("expected `:` and the type of parameter `{}`, found {}", p.node, self.peek().describe()))
+                        .note("the parameters of a function need types, e.g. `fn f(x: int) -> int = x`"),
+                );
+                return Err(Reported);
+            }
+            let t = self.type_expr()?;
+            params.push((p, t));
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(&Tok::RParen, "`,` or `)`")?;
+        if !self.eat(&Tok::Arrow) {
+            let sp = self.span();
+            self.diags.push(
+                crate::diag::Diagnostic::error(sp, format!("expected `->` and the result type of `{}`, found {}", name.node, self.peek().describe()))
+                    .note("a function needs its result type, e.g. `fn f(x: int) -> int = x`"),
+            );
+            return Err(Reported);
+        }
+        let ret = self.type_expr()?;
+        self.expect(&Tok::Eq, "`=` and the function's body")?;
+        let body = self.expr()?;
+        let span = kw.to(self.prev_span());
+        Ok(Decl::Fun(FunDecl { name, params, ret, body, span }))
     }
 
     /// `precedence = | left "+" "-" | left "*" "/" | right UMINUS`: loosest first
@@ -1089,11 +1139,36 @@ impl<'d> Parser<'d> {
                 self.list_expr(lo)
             }
             Tok::LBrace => {
-                self.diags.push(
-                    crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
-                        .note("braces only delimit actions and records; use `let x = e in ...` to bind values"),
-                );
-                Err(Reported)
+                // `{ r with f: e, ... }`
+                self.bump();
+                let base = self.expr()?;
+                if !self.eat(&Tok::Kw(Kw::With)) {
+                    self.diags.push(
+                        crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
+                            .note("braces only delimit actions, records and record updates `{ r with f: e }`; use `let x = e in ...` to bind values"),
+                    );
+                    return Err(Reported);
+                }
+                let mut fields = Vec::new();
+                while !self.at(&Tok::RBrace) {
+                    let f = self.lident("a field name")?;
+                    let e = if self.eat(&Tok::Colon) {
+                        self.expr()?
+                    } else {
+                        // Shorthand: `{ r with x }` means `{ r with x: x }`
+                        Expr { kind: ExprKind::Var(f.node.clone()), span: f.span }
+                    };
+                    fields.push((f, e));
+                    if !self.eat(&Tok::Comma) {
+                        break;
+                    }
+                }
+                let hi = self.expect(&Tok::RBrace, "`,` or `}`")?;
+                if fields.is_empty() {
+                    self.diags.error(lo.to(hi), "a record update needs at least one field, e.g. `{ r with f: e }`");
+                    return Err(Reported);
+                }
+                mk(ExprKind::Update(Box::new(base), fields), lo.to(hi))
             }
             Tok::Kw(Kw::Let) => {
                 self.bump();
@@ -1127,10 +1202,11 @@ impl<'d> Parser<'d> {
                 self.eat(&Tok::Bar);
                 let mut arms = Vec::new();
                 loop {
-                    let p = self.pattern()?;
-                    self.expect(&Tok::Arrow, "`->`")?;
-                    let e = self.expr()?;
-                    arms.push((p, e));
+                    let pat = self.pattern()?;
+                    let guard = if self.eat(&Tok::Kw(Kw::If)) { Some(self.expr()?) } else { None };
+                    self.expect(&Tok::Arrow, if guard.is_some() { "`->`" } else { "`->` or `if` and a guard" })?;
+                    let body = self.expr()?;
+                    arms.push(Arm { pat, guard, body });
                     if !self.eat(&Tok::Bar) {
                         break;
                     }

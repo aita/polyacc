@@ -16,7 +16,7 @@ pub struct TExpr {
 pub enum VarRef {
     /// Value of the i-th symbol on the rule's right-hand side
     Slot(usize),
-    /// Local variable bound by `let` or `case`
+    /// Local variable bound by `let` or `case`, or a function's parameter
     Local(String),
 }
 
@@ -24,6 +24,8 @@ pub enum VarRef {
 pub enum Callee {
     Builtin(Builtin),
     Extern(usize),
+    /// A `fn` declared in the spec (index into `Checked::funs`)
+    Fun(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -48,13 +50,22 @@ pub enum TExprKind {
     Call(Callee, Vec<TExpr>),
     Let(TPat, Box<TExpr>, Box<TExpr>),
     If(Box<TExpr>, Box<TExpr>, Box<TExpr>),
-    Match(Box<TExpr>, Vec<(TPat, TExpr)>),
+    Match(Box<TExpr>, Vec<TArm>),
     Binary(BinOp, Box<TExpr>, Box<TExpr>),
     Not(Box<TExpr>),
     /// Report a syntax error from a semantic action (the message is a `String` expression)
     Error(Box<TExpr>),
     /// `$loc` (None) / `$loc(x)` (Some(slot))
     Loc(Option<usize>),
+}
+
+/// An arm of a `match`. Or-patterns are already expanded into one arm per alternative.
+#[derive(Clone, Debug)]
+pub struct TArm {
+    pub pat: TPat,
+    /// `| p if guard -> body`: the arm is taken only if the guard is true
+    pub guard: Option<TExpr>,
+    pub body: TExpr,
 }
 
 #[derive(Clone, Debug, PartialEq)]
