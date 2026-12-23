@@ -2,16 +2,23 @@
 //!
 //! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LALR(1) -> code generation.
 
+// `polyacc::...` paths work inside the crate too (the CLI in `cli` is written with them)
+extern crate self as polyacc;
+
 pub mod ast;
 pub mod backend;
+pub mod cli;
+pub mod conformance;
 pub mod diag;
 pub mod elab;
 pub mod fmt;
 pub mod grammar;
 pub mod interp;
+pub mod ir;
 pub mod lexer;
 pub mod lexgen;
 pub mod parser;
+pub mod plugin;
 pub mod span;
 
 use diag::Diagnostics;

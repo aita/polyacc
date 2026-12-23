@@ -9,7 +9,7 @@
 pub mod json;
 mod rt;
 
-pub use json::Json;
+pub use json::{Json, Layout};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -952,6 +952,32 @@ impl Interp {
         Json::obj(o)
     }
 
+    /// The message of an ERROR token (a lexical error)
+    pub fn token_error(&self, t: &Token) -> String {
+        match t.value.0.downcast_ref::<SyntaxError>() {
+            Some(e) => e.message.clone(),
+            None => "invalid token".to_string(),
+        }
+    }
+
+    /// A token as an S-expression: `{Token :kind "NUM" :text "12" :value 12 :loc @1:1-1:3}`,
+    /// without `:value` for tokens that carry none (an ERROR token's value is its error) and
+    /// without `:loc` if `locs` is false.
+    pub fn token_sexp(&self, t: &Token, locs: bool) -> String {
+        let mut out = format!("{{Token :kind {} :text {}", rt::sexp_str(self.token_name(t.kind)), rt::sexp_str(t.text));
+        let v = self.m.val(&t.value.0);
+        if !matches!(v, Val::Unit) {
+            out.push_str(" :value ");
+            self.m.sexp(&v, &mut out);
+        }
+        if locs {
+            let l = &t.loc;
+            let _ = write!(out, " :loc @{}:{}-{}:{}", l.start.line, l.start.col, l.end.line, l.end.col);
+        }
+        out.push('}');
+        out
+    }
+
     pub fn token_name(&self, kind: usize) -> &str {
         if kind == 0 {
             "end of input"
@@ -1223,19 +1249,41 @@ fn sx_flat(s: &Sx, out: &mut String) {
     }
 }
 
-fn sx_layout(s: &Sx, indent: usize, width: usize, out: &mut String) {
+fn sx_layout(s: &Sx, col: usize, lay: &Layout, out: &mut String) {
     let mut flat = String::new();
     sx_flat(s, &mut flat);
     let Sx::Group { open, close, items } = s else {
         out.push_str(&flat);
         return;
     };
-    if indent + flat.chars().count() <= width || items.is_empty() {
+    if col + flat.chars().count() <= lay.width || items.is_empty() {
         out.push_str(&flat);
         return;
     }
     out.push_str(open);
-    let inner = indent + 2;
+    let inner = col + lay.indent;
+    if lay.fill && open == "[" && items.iter().all(|x| matches!(x, Sx::Atom(_))) {
+        // Atoms as many to a line as fit
+        let mut at = col + 1;
+        for (k, x) in items.iter().enumerate() {
+            let Sx::Atom(a) = x else { unreachable!() };
+            let n = a.chars().count();
+            if k > 0 {
+                if at + 1 + n > lay.width {
+                    out.push('\n');
+                    out.push_str(&" ".repeat(inner));
+                    at = inner;
+                } else {
+                    out.push(' ');
+                    at += 1;
+                }
+            }
+            out.push_str(a);
+            at += n;
+        }
+        out.push(*close);
+        return;
+    }
     let mut k = 0;
     // A constructor or record name stays on the first line
     if open != "[" {
@@ -1259,12 +1307,12 @@ fn sx_layout(s: &Sx, indent: usize, width: usize, out: &mut String) {
             if a.starts_with(':') && k + 1 < items.len() {
                 out.push_str(a);
                 out.push(' ');
-                sx_layout(&items[k + 1], inner + a.chars().count() + 1, width, out);
+                sx_layout(&items[k + 1], inner + a.chars().count() + 1, lay, out);
                 k += 2;
                 continue;
             }
         }
-        sx_layout(&items[k], inner, width, out);
+        sx_layout(&items[k], inner, lay, out);
         k += 1;
     }
     out.push(*close);
@@ -1272,13 +1320,23 @@ fn sx_layout(s: &Sx, indent: usize, width: usize, out: &mut String) {
 
 /// Break an S-expression from `to_sexp` over several lines when it is wider than `width`.
 pub fn pretty(sexp: &str, width: usize) -> String {
+    pretty_with(sexp, &Layout { width, ..Layout::default() })
+}
+
+/// Lay out an S-expression from `to_sexp`: a form, record or list stays on one line if it fits
+/// within the width from where it starts; otherwise its items go on their own lines, indented
+/// by `l.indent` spaces (a constructor or record name stays on the first line, and `:field value`
+/// stays together). With `l.fill`, a list of atoms only (numbers, strings, names) fills its lines
+/// instead. Indent 0 puts everything on one line.
+pub fn pretty_with(sexp: &str, l: &Layout) -> String {
+    let lay = &Layout { width: if l.indent == 0 { usize::MAX } else { l.width }, ..*l };
     let cs: Vec<char> = sexp.chars().collect();
     let mut out = String::new();
     for (k, s) in sx_parse(&cs, &mut 0).iter().enumerate() {
         if k > 0 {
             out.push(' ');
         }
-        sx_layout(s, 0, width, &mut out);
+        sx_layout(s, 0, lay, &mut out);
     }
     out
 }

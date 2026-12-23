@@ -53,9 +53,152 @@ fn strict_mode_and_stdin() {
 
 #[test]
 fn tokens() {
+    // A list of tokens as S-expressions, laid out as values are
     let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--tokens", "-e", "1 + x"], None);
     assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "[{Token :kind \"NUM\" :text \"1\" :value 1 :loc @1:1-1:2}\n  {Token :kind \"\\\"+\\\"\" :text \"+\" :loc @1:3-1:4}\n  \
+         {Token :kind \"IDENT\" :text \"x\" :value \"x\" :loc @1:5-1:6}\n  {Token :kind \"end of input\" :text \"\" :loc @1:6-1:6}]\n"
+    );
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--tokens", "-e", "1$", "--compact", "--no-locs"], None);
+    assert_eq!(code, 1); // a lexical error
+    assert_eq!(
+        out,
+        "[{Token :kind \"NUM\" :text \"1\" :value 1} {Token :kind \"error\" :text \"$\" :value {SyntaxError :loc @1:2-1:3 \
+         :message \"unexpected character '$'\" :expected [] :found \"'$'\"}} {Token :kind \"end of input\" :text \"\"}]\n"
+    );
+    // The tab-separated listing
+    let (code, out, _) = polyacc(&["run", "examples/calc.polyacc", "--tokens", "--table", "-e", "1 + x"], None);
+    assert_eq!(code, 0);
     assert_eq!(out, "1:1-1:2\tNUM\t\"1\"\n1:3-1:4\t\"+\"\t\"+\"\n1:5-1:6\tIDENT\t\"x\"\n1:6-1:6\tend of input\t\"\"\n");
+}
+
+/// The elements of a JSON array of objects, each as its list of keys (a tiny reader for the
+/// output of `--tokens --json`)
+fn json_objects_keys(json: &str) -> Vec<Vec<String>> {
+    let cs: Vec<char> = json.chars().collect();
+    let (mut depth, mut out, mut i) = (0, Vec::new(), 0);
+    let mut expect_key = false;
+    while i < cs.len() {
+        match cs[i] {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            '{' => {
+                depth += 1;
+                if depth == 2 {
+                    out.push(Vec::new());
+                    expect_key = true;
+                }
+            }
+            '}' => depth -= 1,
+            ',' if depth == 2 => expect_key = true,
+            '"' => {
+                let start = i + 1;
+                i += 1;
+                while cs[i] != '"' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if depth == 2 && expect_key {
+                    out.last_mut().unwrap().push(cs[start..i].iter().collect());
+                    expect_key = false;
+                }
+            }
+            c if depth == 1 && !c.is_whitespace() && c != ',' => panic!("an element that is not an object: {:?}", c),
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+#[test]
+fn tokens_json_are_objects() {
+    // Every token is an object {kind, text, value?, loc}, whatever the layout
+    for extra in [&[][..], &["--compact"][..], &["--width", "20"][..], &["--width", "200", "--indent", "4"][..]] {
+        let args = [&["run", "examples/calc.polyacc", "--tokens", "--json", "-e", "1 + x $"][..], extra].concat();
+        let (code, out, _) = polyacc(&args, None);
+        assert_eq!(code, 1);
+        let objs = json_objects_keys(&out);
+        assert_eq!(objs.len(), 5, "{}", out);
+        for (k, keys) in objs.iter().enumerate() {
+            let want: &[&str] = if k == 1 || k == 4 { &["kind", "text", "loc"] } else { &["kind", "text", "value", "loc"] };
+            assert_eq!(keys, want, "token {} of {}", k, out);
+        }
+    }
+    // The default layout: one token per line when the array does not fit
+    let (_, out, _) = polyacc(&["run", "examples/calc.polyacc", "--tokens", "--json", "--no-locs", "-e", "1 + x"], None);
+    assert_eq!(out, "[\n  {\"kind\": \"NUM\", \"text\": \"1\", \"value\": 1},\n  {\"kind\": \"\\\"+\\\"\", \"text\": \"+\"},\n  \
+         {\"kind\": \"IDENT\", \"text\": \"x\", \"value\": \"x\"},\n  {\"kind\": \"end of input\", \"text\": \"\"}\n]\n");
+}
+
+#[test]
+fn widths_and_indents() {
+    let run = |extra: &[&str]| {
+        let (code, out, _) = polyacc(&[&["run", "examples/calc.polyacc", "-e", "1 + 2 * x"][..], extra].concat(), None);
+        assert_eq!(code, 0);
+        out
+    };
+    assert_eq!(
+        run(&["--width", "20"]),
+        "{Program\n  :defs []\n  :main (Binop\n          :op Add\n          :lhs (Num\n                 1)\n          :rhs (Binop\n                 :op Mul\n                 \
+         :lhs (Num\n                        2)\n                 :rhs (Var\n                        \"x\")))}\n"
+    );
+    assert_eq!(
+        run(&["--width", "40"]),
+        "{Program\n  :defs []\n  :main (Binop\n          :op Add\n          :lhs (Num 1)\n          :rhs (Binop\n                 :op Mul\n                 \
+         :lhs (Num 2)\n                 :rhs (Var \"x\")))}\n"
+    );
+    assert_eq!(run(&["--width", "100"]), "{Program\n  :defs []\n  :main (Binop :op Add :lhs (Num 1) :rhs (Binop :op Mul :lhs (Num 2) :rhs (Var \"x\")))}\n");
+    assert_eq!(run(&[]), run(&["--width", "100", "--indent", "2"]));
+    assert_eq!(
+        run(&["--width", "40", "--indent", "4"]),
+        "{Program\n    :defs []\n    :main (Binop\n              :op Add\n              :lhs (Num 1)\n              :rhs (Binop\n                       \
+         :op Mul\n                       :lhs (Num 2)\n                       :rhs (Var \"x\")))}\n"
+    );
+    // Indent 0 is --compact
+    assert_eq!(run(&["--indent", "0"]), run(&["--compact"]));
+    // JSON: an object or array stays on one line if it fits from where it starts
+    let json = |extra: &[&str]| run(&[&["--json", "--no-locs"][..], extra].concat());
+    let one = "{\"defs\": [], \"main\": {\"ctor\": \"Binop\", \"fields\": {\"op\": \"Add\", \"lhs\": {\"ctor\": \"Num\", \"args\": [1]}, \
+               \"rhs\": {\"ctor\": \"Binop\", \"fields\": {\"op\": \"Mul\", \"lhs\": {\"ctor\": \"Num\", \"args\": [2]}, \"rhs\": {\"ctor\": \"Var\", \"args\": [\"x\"]}}}}}}\n";
+    assert_eq!(json(&["--width", "250"]), one);
+    assert_eq!(
+        json(&["--width", "100"]),
+        "{\n  \"defs\": [],\n  \"main\": {\n    \"ctor\": \"Binop\",\n    \"fields\": {\n      \"op\": \"Add\",\n      \"lhs\": {\"ctor\": \"Num\", \"args\": [1]},\n      \
+         \"rhs\": {\n        \"ctor\": \"Binop\",\n        \"fields\": {\n          \"op\": \"Mul\",\n          \"lhs\": {\"ctor\": \"Num\", \"args\": [2]},\n          \
+         \"rhs\": {\"ctor\": \"Var\", \"args\": [\"x\"]}\n        }\n      }\n    }\n  }\n}\n"
+    );
+    for (width, indent) in [(20, 2), (40, 2), (40, 4), (100, 4)] {
+        let out = json(&["--width", &width.to_string(), "--indent", &indent.to_string()]);
+        // Within the width, except an atom that cannot be broken
+        assert!(out.lines().all(|l| l.chars().count() <= width + 1 || !l.contains(['{', '['])), "{}", out);
+        assert!(out.contains(&format!("\n{}\"main\": {{\n", " ".repeat(indent))), "{}", out);
+    }
+    let j40 = json(&["--width", "40", "--indent", "4"]);
+    assert!(j40.contains("\n            \"lhs\": {\n                \"ctor\": \"Num\",\n                \"args\": [1]\n            },\n"), "{}", j40);
+    let j20 = json(&["--width", "20"]);
+    assert!(j20.contains("\n            \"args\": [\n              2\n            ]\n"), "{}", j20);
+    assert_eq!(json(&["--indent", "0"]), json(&["--compact"]));
+}
+
+#[test]
+fn lex_prints_tokens() {
+    let dir = std::env::temp_dir().join(format!("polyacc-run-lex-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("in.txt");
+    std::fs::write(&input, "1 + $").unwrap();
+    let path = input.to_str().unwrap();
+    let (code, out, err) = polyacc(&["lex", "examples/calc.polyacc", path, "--table"], None);
+    assert_eq!(code, 1);
+    assert_eq!(out, "1:1-1:2\tNUM\t\"1\"\n1:3-1:4\t\"+\"\t\"+\"\n1:5-1:6\terror\t\"$\"\n1:6-1:6\tend of input\t\"\"\n");
+    assert_eq!(err, format!("{}:1:5: error: unexpected character '$'\n", path));
+    let (_, out, _) = polyacc(&["lex", "examples/calc.polyacc", path, "--compact", "--no-locs"], None);
+    assert!(out.starts_with("[{Token :kind \"NUM\" :text \"1\" :value 1} "), "{}", out);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

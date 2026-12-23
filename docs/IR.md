@@ -1,0 +1,310 @@
+# The backend IR and external backends
+
+polyacc can get code-generation backends from outside, without changes to polyacc itself. A
+backend is a Rust type that implements `polyacc::plugin::Backend`. It reads the spec as a
+`polyacc::ir::Ir` value and returns the files to write. A binary that calls
+`polyacc::cli::main_with(vec![Box::new(MyBackend)])` is the whole polyacc command line with one
+more target. It supports `check`, `run`, `test`, `graph`, `fmt` and so on, plus
+`build -t my-target` and `conformance --target my-target`. `examples/backend-plugin` is a
+complete example: the `pyref` target.
+
+This document describes:
+
+- what the IR contains;
+- the runtime semantics a backend has to implement, which are the same in every built-in target;
+- the debugging dumps;
+- the conformance kit.
+
+The reference is the rustdoc of `polyacc::ir`. The executable reference is two runtimes: the
+built-in Python runtime (`src/backend/python/runtime.py`) and the pyref runtime
+(`examples/backend-plugin/src/runtime.py`), which reads nothing but the IR.
+
+## Writing a backend
+
+```rust
+use polyacc::backend::OutputFile;
+use polyacc::ir::Ir;
+use polyacc::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
+
+struct MyBackend;
+
+impl Backend for MyBackend {
+    fn name(&self) -> &str { "my-target" }
+    fn description(&self) -> &str { "My language" }
+    fn generate(&self, ir: &Ir, opts: &Options) -> Result<Generated, Vec<Problem>> {
+        let path = format!("{}.my", opts.module);
+        Ok(Generated { files: vec![OutputFile { path, contents: String::new() }], warnings: vec![] })
+    }
+    // Optional, for `polyacc conformance`
+    fn driver(&self, ir: &Ir, opts: &Options, spec: &str) -> Result<Driver, NoDriver> { ... }
+}
+
+fn main() -> std::process::ExitCode {
+    polyacc::cli::main_with(vec![Box::new(MyBackend)])
+}
+```
+
+- **`generate`.** `polyacc build spec.polyacc -t my-target -o dir` checks the spec, applies
+  `--messages`, builds the `Ir` and calls `generate`. It then writes the files under `dir`.
+  - Paths must be relative and must not contain `..`; every path is checked before anything is written.
+  - `--opt key=value` (repeatable) is the same mechanism for built-in and added targets
+    (`plugin::parse_opts`): each must have the form `key=value` and is checked by the target
+    before anything else (`Backend::check_option`; the default accepts none, so an unknown key
+    is the error `unknown option `k` for --target t`, exit code 2). The accepted options reach
+    `generate` as `Options::options`; `Options::get` reads one. Of the built-in targets only
+    OCaml has options (`int=int|int64`).
+  - An `Err` prints the problems and writes nothing. Warnings are printed.
+- **Checking the IR.** A backend should reject an IR it cannot handle instead of producing a
+  wrong parser:
+  - check `ir.version` against the `IR_VERSION` it was written for;
+  - walk the expressions for built-ins and operators it does not know. pyref's `unknown()` does this.
+
+  Operators and built-ins are named by strings (`ExprKind::Binary("add", ..)`,
+  `Callee::Builtin("map_get")`), so new ones can be added without changing the shape of the IR.
+- **Versioning.** The types follow the crate's semver. `IR_VERSION` changes when a field or
+  variant is added or removed, or changes meaning. A new operator or built-in name does not
+  change it. Version 2 added `CtorDef::own_loc`.
+- **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
+  thread with a 1 GiB stack (values nest as deeply as the input).
+- **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
+  `Checked`, `Grammar` and `Variants` directly. `Ir` is computed from the same data, with the
+  same shared functions (`backend::error_info`, `action_comb`, `glr_extra`, `repair_tables`, ...).
+  It contains everything they use, so they can be moved to it one at a time.
+
+## What the IR contains
+
+`Ir` (see the rustdoc for every field):
+
+- **Types.** `types` holds the user's variant and record types and the built-ins `SyntaxError`
+  and `Diagnostic`; a `Type` names them by index. `Type` also covers `Int`, `Float`, `Bool`,
+  `String`, `Loc`, `Unit`, `List`, `Option`, `Tuple` and `Map`.
+  - Constructors and fields are numbered in declaration order.
+  - Values of variant types (except enums) carry the location of the action that built them,
+    which is what `loc_of` returns. It is ignored by `==`.
+  - A constructor with a named field `loc` of type `Loc` (`CtorDef::own_loc`) takes that field
+    as its location instead: `loc_of` returns the field, and `at(l, x)` replaces the field as
+    well as the location.
+- **Terminals.** 0 is the end of input; its runtime name is `end of input`. 1 is `error`, which
+  is also the kind of the lexer's error tokens. The tokens follow, in declaration order.
+  - `name` is the display name used in messages (`"+"`, `NUM`).
+  - `convert` says how the lexer computes a token's value: the text itself, a built-in
+    (`parse_int`, `parse_float`) or an extern.
+- **Nonterminals and productions.** These are shared by all configurations.
+  - `display` is the name used in GLR ambiguity messages.
+  - `ProdAction` says what a reduction computes. The list and option expansions are built in:
+    lists are built as reversed linked lists (`Builder*`) and frozen in order (`ListFreeze`).
+    `User` evaluates the action of a rule's alternative.
+  - In a `User` action, each slot of the alternative is a right-hand-side position or the value
+    of an `#[inline]` rule's action. The inline action is evaluated first, and its `$loc` covers
+    its `range`.
+- **Rules and actions.** Rules hold the typed actions (`Expr`) of their alternatives and their
+  `#[check]` function. Function bodies (`functions`) are `Expr` too.
+  - `Slot(i)` is an action's slot; `Local(x)` is the innermost binding of `x`.
+  - `Binary(op)` takes these operators:
+    - `and`, `or`: short-circuit;
+    - `eq`, `ne`: structural; constructor locations are ignored, and maps cannot be compared;
+    - integer operators: `add`, `sub`, `mul`, `div`, `rem`, `bit_and`, `bit_or`, `bit_xor`,
+      `shl`, `shr`;
+    - integer comparisons: `lt`, `le`, `gt`, `ge`.
+  - `Unary(op)` takes `neg` and `bit_not`.
+  - Integer semantics are in DESIGN §3.5. Values are 64-bit and wrapping, and `/`, `%` and
+    shifts can fail with the errors `division by zero`, `integer overflow in division` and
+    `shift count out of range: N`.
+  - `Fail(msg)` is an action error at `$loc`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
+- **Calls** (`Callee`):
+  - `Builtin(name)`: `parse_int`, `parse_float`, `int_to_string`, `concat`, `reverse`, `len`,
+    `trace` (the identity), `loc_of`, `at`, `chars`, `char_code`, `char_of`, `map_empty`,
+    `map_get`, `map_set`, `map_remove`. Their semantics are in DESIGN §3.5 and their error
+    messages in the runtimes.
+  - `Extern(i)`: a host function. An error it raises is an action error at `$loc`.
+  - `Function(i)`: a Pact `fn`.
+  - `Report(level)`: `error`, `warning` or `none`, with the arguments (`Option<Diagnostic>`,
+    message, location).
+    - The host can override the level of a diagnostic.
+    - The message and the location are evaluated **only if** the report is kept, i.e. its
+      level is not `none`.
+- **Features and configurations.** A configuration number is the sum of
+  `value × strides[feature]`. Each configuration has its own `table` and `lexer` (indexes;
+  configurations with the same productions share a table).
+- **Lexers.** Each lexer is a DFA:
+  - `byte_class`;
+  - `trans[state][class]` (−1: no transition);
+  - `accept[state]`: −1 not accepting, −2 skip, otherwise a terminal.
+
+  The same transitions are also given as byte ranges.
+- **Tables.** For each table:
+  - `action` rows, sorted by terminal. A code ≥ 0 shifts to that state, −1 accepts, ≤ −2
+    reduces production −code−2.
+  - `goto` rows.
+  - The same data packed by row displacement (`action_comb`, `goto_comb`): row r, column c is
+    `value[base[r]+c]` if `check[base[r]+c] == r`.
+  - `glr_extra`: the further actions of GLR conflicts.
+  - `state_symbol` and `state_items`: the inspection API and error messages.
+  - `errors`: the per-state data of the automatic syntax error messages.
+- **`repair_tables`.** What a repair may insert: terminals (with the `#[missing]` production
+  that computes their value, or −2 for "no value") and nonterminals with their production.
+
+## Runtime semantics
+
+A backend's parser must print exactly what the built-in ones print for the conformance cases.
+The algorithms are in DESIGN §6.7, §6.8, §7 and §8. The points below are the ones that are easy
+to get wrong; the two Python runtimes named at the top are the precise reference.
+
+- **Lexing.**
+  - Take the longest match from the current position; skips produce no token.
+  - With no match, produce an ERROR token (kind 1) of one character. Its value is the error
+    `unexpected character 'c'` (Python `repr` quoting); `found` is the quoted character.
+  - A failing conversion (`parse_int: invalid integer '...'`, an extern error) also produces an
+    ERROR token, with that message.
+  - Columns count characters and lines start at 1.
+  - The end-of-input token is empty and sits at the end.
+- **LR driving.**
+  - Checkpoints are InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted and Rejected.
+  - The location of a reduction runs from the first symbol's start to the last symbol's end.
+    For an empty right-hand side it is the empty range at the end of the symbol below it.
+  - An action error is a syntax error at the action's location, with that message, and enters
+    recovery.
+- **Recovery** (yacc style, §7.2):
+  1. Pop the states that cannot shift `error`. While nothing has been popped yet, a state whose
+     only action is one reduction reduces first (a default reduction).
+  2. Shift `error`. Its value is the error, and its location covers what was popped and the
+     lookahead.
+  3. Three tokens must be shifted before a new error is reported. A token that still fails right
+     after a recovery is discarded; at the end of input the parse is rejected.
+- **Repairs** (`#[repair]`, §7.3):
+  - Try candidate edits in order of cost, up to 3. A candidate deletes d of the next tokens and
+    then inserts symbols: nonterminals first, then terminals, in number order.
+  - Each candidate is checked against the next 3 tokens, with a budget of 4000 steps.
+  - The error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
+    appended.
+- **Syntax error messages** (§7.4). In order:
+  1. A hand-written message for the state, if there is one.
+  2. Otherwise, if exactly one terminal fits before the lookahead and the state is not a
+     single category: `expected X before Y` (`at end of input` at the end).
+  3. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `desc` is empty.
+  4. In every case, an unclosed bracket whose closing token fits adds
+     `; X at l:c has no matching Y`.
+
+  `expected` lists the terminals of the state except `error`, in number order.
+- **GLR.**
+  - Parse with a graph-structured stack; actions are evaluated after the parse.
+  - Among several derivations, the one with the most `#[prefer]` productions wins.
+  - A tie is the error `ambiguous input: N ways to read this as <display>`, located on the span
+    of the ambiguous part.
+  - GLR parsers do not recover: the first error rejects the input.
+- **Checks.**
+  - After a successful parse, the start rule's `#[check]` function runs on the value and
+    collects reports.
+  - It runs on every accepted value, including `None` from a start rule of an option type.
+  - An action error inside it becomes a last `error` report at its location.
+  - The strict entry point fails with the first `error`-level report.
+- **Canonical S-expressions**, which drivers print:
+  - integers: decimal;
+  - floats: Python `repr` (`1e+16`, `inf`, `nan`);
+  - strings: quoted, escaping `\" \\ \n \t \r` and other control characters as `\u{x}`;
+  - lists `[a b]`, tuples `#(a b)`, options `(Some x)` / `None`;
+  - constructors `(C a)` or `(C :f a)`, enums `C`, records `{T :f a}`;
+  - locations `@l:c-l:c`; maps `(Map (k v) ...)` in key order.
+
+  At the top level `Some(x)` prints as `x`. `SyntaxError` records print their fields in the
+  order loc, message, expected, found.
+
+## The dumps: `polyacc ir`
+
+`polyacc ir spec.polyacc` writes the `Ir` of a spec. It is meant for reading and debugging and
+for tools written in other languages. **Neither format is a stable interface**: it follows the
+Rust types and changes with them, and only `IR_VERSION` says which shape it has.
+
+- **S-expression (default).** Records are `{TypeName :field value ...}`. Enum variants are
+  `(Name :field value ...)`, or a bare `Name` without fields (`(None)` for a variant named
+  `None`, which would otherwise read as the null value `None`). Lists are `[...]`, and strings
+  are written as in `to_sexp`. `Option` fields are the value or `None`. Tables are lists of
+  integers.
+- **JSON (`--json`).** Records are objects. A variant is `{"k": "Name", field: value, ...}`, or
+  the string `"Name"` without fields. `None` is `null`.
+
+  The pyref backend embeds this JSON (compact) in the module it generates.
+- **Layout.** `--width N` (default 100) and `--indent N` (default 2) apply to both formats.
+  - A list, object or form stays on one line if it fits within the width from the column where
+    it starts. Otherwise its elements go one per line, indented by `--indent` spaces.
+  - In S-expressions the constructor name and each `:field value` pair stay together.
+  - Lists of numbers and strings fill their lines.
+  - `--compact` puts everything on one line, and `--indent 0` is the same as `--compact`.
+  - The same writers lay out `polyacc run`'s values and tokens (DESIGN §6.9).
+- `tests/conformance.rs` checks that the two formats are the same tree: it parses the
+  S-expression back at several layouts and compares it with the JSON.
+
+## The conformance kit: `polyacc conformance`
+
+`polyacc conformance --target <name>` runs the cross-language test cases (tests/cross.rs)
+through a backend and compares its output with the `.expected` files that every built-in target
+reproduces. It is available in every `main_with` binary. `--target interp` checks the
+interpreter itself.
+
+- **The specs** are listed in `tests/cross/conformance.manifest`. There is one `[name]` section
+  per spec, with:
+  - `path`, `inputs`, `expected`;
+  - `starts` and `vocab`, as JSON arrays;
+  - `configs`: a JSON array of feature settings, as for `polyacc run -F`.
+
+  Paths are relative to the top-level `root` setting, which is itself relative to the
+  manifest's directory. The cases are generated as tests/cross.rs generates them:
+  1. the lines of the inputs file;
+  2. 400 random token sequences from a fixed seed;
+  3. each of these in every configuration.
+
+  `--spec <name or path>` picks specs; `--manifest` reads another manifest; `--jobs N` sets the
+  number of parallel specs; `--keep <dir>` keeps the generated files.
+- **Running.** For each spec, the kit:
+  1. calls `generate` and `driver(ir, opts, spec_name)`;
+  2. writes their files and `cases.jsonl` into a fresh directory;
+  3. runs the driver's `build` commands there, then `run` with `cases.jsonl` as last argument;
+  4. compares standard output with the expected file and reports the first differing case.
+
+  `NoDriver::Skip` reports the spec as skipped, for example when a spec uses an extern the
+  driver cannot provide.
+- **The driver protocol.** `cases.jsonl` has one case per line:
+  `{"start": "<start rule>", "config": <configuration number>, "input": "<text>"}`. For case
+  `i`, the driver prints:
+
+  ```
+  # i
+  accepted | rejected                  the recovering parse
+  value <sexp>                         if accepted: the value (canonical S-expression)
+  error <SyntaxError sexp>             each error of the recovering parse, in order
+  report <level> <l:c> <diag|-> <msg>  each report of #[check] (after an accepted parse)
+  strict ok <sexp> | strict error <l:c>: <message>
+                                       the strict parse (first error, or first error-level report)
+  tokens <kind>:<l:c-l:c> ...          the tokens of the input, end of input included
+  ```
+
+  `<diag>` is the diagnostic constructor's S-expression, or `-` for none. Lines end with `\n`;
+  the output is UTF-8.
+- **Externs.** Drivers implement the externs of the conformance specs:
+  - `unescape(String) -> String` (strs): strip the surrounding quotes and decode `\n \t \r \" \\`;
+    any other escape is the error `invalid escape sequence`.
+  - `hex(String) -> Int` (feat): parse the hexadecimal digits after `0x`.
+  - `mk(String, Int) -> V` (feat): `P(S(a), I(b))` with no location.
+
+### The reference backend: pyref
+
+`examples/backend-plugin` is a separate crate with a path dependency on polyacc. Its binary
+`polyacc-pyref` is polyacc plus the `pyref` target.
+
+- **The generated module** is `<module>.py`. It holds the IR as JSON and a generic table-driven
+  runtime of about 1600 lines, which implements everything above by interpreting the IR. It
+  exposes `parse`, `try_parse`, `tokenize` and `to_sexp`.
+- **Its driver** is a Python script that follows the driver protocol.
+- **It passes conformance on every spec of the manifest.**
+
+```
+cd examples/backend-plugin
+cargo run --release -- conformance --target pyref --manifest ../../tests/cross/conformance.manifest
+cargo run --release -- build ../../examples/calc.polyacc -t pyref -o out
+```
+
+`tests/conformance.rs` builds it with the `cargo` that runs the tests, into its own target
+directory under `target/` (`CARGO_TARGET_TMPDIR/backend-plugin`). It then runs conformance when
+`python3` is available. A separate crate rather than a workspace member keeps the example's
+`Cargo.lock` and build independent; the cost is compiling polyacc a second time (in debug)
+during the tests.
