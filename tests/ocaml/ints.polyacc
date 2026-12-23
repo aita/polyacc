@@ -1,0 +1,25 @@
+// OCaml integer modes (tests/cross.rs, ocaml_ints): with the default 63-bit int, every result
+// that does not fit is the action error "integer overflow"; with --opt int=int64 the values are
+// those of the other targets.
+grammar Ints
+
+token NUM(int) = /[0-9]+/
+token "+" "-" "*" "/" "<<" ">>" "&" "neg" "big" "len"
+skip /\s+/
+
+start main
+
+rule main =
+  | a=NUM "+" b=NUM      { a + b }
+  | a=NUM "-" b=NUM      { 0 - a - b }
+  | a=NUM "*" b=NUM      { a * b }
+  | "-" a=NUM "*" b=NUM  { (0 - a) * b }
+  | a=NUM "/" b=NUM      { (0 - a - 1) / b }
+  | a=NUM "/" "-" b=NUM  { (0 - a - 1) / (0 - b) }
+  | a=NUM "<<" b=NUM     { a << b }
+  | "-" a=NUM "<<" b=NUM { (0 - a) << b }
+  | a=NUM ">>" b=NUM     { (0 - a) >> b }
+  | a=NUM "&" b=NUM      { ~a & b }
+  | "neg" a=NUM          { -(0 - a - 1) }
+  | "big"                { 4611686018427387904 }
+  | "len" a=NUM          { match a with 4611686018427387904 -> 1 | 7 -> 2 | _ -> 3 }

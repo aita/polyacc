@@ -49,6 +49,8 @@ usage:
   polyacc build  <spec.polyacc> --target python|go|rust|c|ocaml|ts|java [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
+                 [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
+                                           overflow is an error) or int=int64
                  [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
                                            parsing loop for Cython (cythonize -i) that the
                                            module uses when built beside it
@@ -71,7 +73,7 @@ fn cli() -> ExitCode {
     }
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
-    const VALUE_OPTS: &[&str] = &["--target", "-t", "-o", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W"];
+    const VALUE_OPTS: &[&str] = &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -370,6 +372,19 @@ fn cli() -> ExitCode {
                         }
                         return ExitCode::from(1);
                     }
+                    // --opt key=value: options of the target's generator (only OCaml has some)
+                    let mut ml_opts = polyacc::backend::ocaml::OcamlOptions::default();
+                    for o in all_of(&["--opt"]) {
+                        let set = match o.split_once('=') {
+                            None => Err(format!("--opt takes <key>=<value>, not `{}`", o)),
+                            Some((k, v)) if matches!(tgt, "ocaml" | "ml") => ml_opts.set(k, v),
+                            Some((k, _)) => Err(format!("unknown option `{}` for --target {}", k, tgt)),
+                        };
+                        if let Err(e) = set {
+                            eprintln!("error: {}", e);
+                            return ExitCode::from(2);
+                        }
+                    }
                     let mut tables = tables;
                     if let Some(mp) = &messages_path {
                         let msrc = match std::fs::read_to_string(mp) {
@@ -387,7 +402,11 @@ fn cli() -> ExitCode {
                             return ExitCode::from(1);
                         }
                     }
-                    let mut files = f(&checked, &g, &tables);
+                    let mut files = if matches!(tgt, "ocaml" | "ml") {
+                        vec![polyacc::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
+                    } else {
+                        f(&checked, &g, &tables)
+                    };
                     if cython {
                         if !matches!(tgt, "python" | "py") {
                             eprintln!("error: --cython is only for --target python");

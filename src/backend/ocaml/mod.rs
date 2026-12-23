@@ -3,7 +3,7 @@
 //! `start_<start>`, `tokenize`, `sexp_<type>`). Standard library only (OCaml 4.14+).
 //!
 //! Types map to OCaml's own: variants (with a location: `'k node = { kind; loc }`), records,
-//! `int64`, `float`, `string`, `list`, `option` and tuples. Semantic values on the stack are
+//! `int` (or `int64` with `OcamlOptions::int64`), `float`, `string`, `list`, `option` and tuples. Semantic values on the stack are
 //! `Obj.t`, as in Menhir's table back end; the API is typed.
 //!
 //! Actions are OCaml expressions. OCaml evaluates the operands of an application, a constructor
@@ -21,6 +21,29 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 const RUNTIME: &str = include_str!("runtime.ml");
+const INT_NATIVE: &str = include_str!("native.ml");
+const INT_INT64: &str = include_str!("int64.ml");
+
+/// Options of the OCaml generator (`polyacc build -t ocaml --opt int=int64`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OcamlOptions {
+    /// Pact's `int` is `int64` (bit-identical with the other targets) instead of OCaml's 63-bit
+    /// `int`, where a result that does not fit is the action error "integer overflow"
+    pub int64: bool,
+}
+
+impl OcamlOptions {
+    /// Set an option from `--opt key=value`
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
+        match (key, value) {
+            ("int", "int") => self.int64 = false,
+            ("int", "int64") => self.int64 = true,
+            ("int", v) => return Err(format!("unknown value `{}` for the OCaml option `int` (int or int64)", v)),
+            (k, _) => return Err(format!("unknown OCaml option `{}` (the options are: int=int|int64)", k)),
+        }
+        Ok(())
+    }
+}
 
 const KEYWORDS: &[&str] = &[
     "and", "as", "assert", "asr", "begin", "class", "constraint", "do", "done", "downto", "else", "end", "exception", "external",
@@ -59,7 +82,12 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let names = Names::new(c, g);
+    generate_with(c, g, v, &OcamlOptions::default())
+}
+
+pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions) -> OutputFile {
+    let mut names = Names::new(c, g);
+    names.int64 = opts.int64;
     let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.ml", module_name(&c.name)), contents: e.out }
@@ -101,6 +129,8 @@ struct Names {
     feature_ty: Vec<String>,
     /// The diagnostics' type in reports: `diagnostic`, or `unit` without declarations
     diag: String,
+    /// `int` is `int64` (else OCaml's `int`)
+    int64: bool,
 }
 
 /// The OCaml constructors of a variant type that have their own `loc: loc` field, and whether
@@ -191,7 +221,7 @@ impl Names {
             })
             .collect();
         let diag = c.diagnostic_type.map_or("unit".to_string(), |d| ty[d.0 as usize].clone());
-        Names { ty, kind_ty, ctor, term, kinds, feature_ty, diag }
+        Names { ty, kind_ty, ctor, term, kinds, feature_ty, diag, int64: false }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -214,7 +244,7 @@ impl Names {
     /// The OCaml type of `t`
     fn ml(&self, t: &Ty) -> String {
         match t {
-            Ty::Int => "int64".into(),
+            Ty::Int => if self.int64 { "int64" } else { "int" }.into(),
             Ty::Float => "float".into(),
             Ty::Bool => "bool".into(),
             Ty::String => "string".into(),
@@ -280,6 +310,7 @@ fn ml_str(s: &str) -> String {
     o
 }
 
+/// An integer literal (`int64` mode)
 fn ml_int(n: i64) -> String {
     if n == i64::MIN {
         "Int64.min_int".into()
@@ -287,6 +318,31 @@ fn ml_int(n: i64) -> String {
         format!("({}L)", n)
     } else {
         format!("{}L", n)
+    }
+}
+
+/// Whether `n` is an OCaml `int` (63 bits)
+fn fits_int(n: i64) -> bool {
+    (-(1i64 << 62)..(1i64 << 62)).contains(&n)
+}
+
+/// An integer literal in native mode (`n` fits)
+fn ml_native_int(n: i64) -> String {
+    if n < 0 {
+        format!("({})", n)
+    } else {
+        n.to_string()
+    }
+}
+
+/// Whether a pattern contains an integer literal that no OCaml `int` can equal
+fn has_wide_int(p: &TPat) -> bool {
+    match p {
+        TPat::Int(v) => !fits_int(*v),
+        TPat::Tuple(ps) | TPat::Ctor { args: ps, .. } | TPat::Record { fields: ps, .. } => ps.iter().any(has_wide_int),
+        TPat::Cons(a, b) => has_wide_int(a) || has_wide_int(b),
+        TPat::Some(a) | TPat::As(_, a) => has_wide_int(a),
+        _ => false,
     }
 }
 
@@ -382,7 +438,7 @@ impl<'a> Emitter<'a> {
         self.line("[@@@ocaml.warning \"-4-9-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
         let (base, engine) = RUNTIME.split_once("(*@@ENGINE@@*)").unwrap();
-        self.out.push_str(base);
+        self.out.push_str(&base.replace("(*@@INT@@*)\n", if self.n.int64 { INT_INT64 } else { INT_NATIVE }));
         self.line("");
         self.token_kinds();
         self.types();
@@ -1024,18 +1080,44 @@ struct Ctx {
     loc: String,
 }
 
-/// Whether evaluating `e` may fail or report (so it must be evaluated in source order)
-fn effectful(e: &TExpr) -> bool {
+/// An integer operator on OCaml's `int`: exact, or the action error "integer overflow" (the
+/// checked ones are runtime functions)
+fn native_binop(op: BinOp, x: &str, y: &str, loc: &str) -> String {
+    let f = match op {
+        BinOp::Add => "ty_int_add",
+        BinOp::Sub => "ty_int_sub",
+        BinOp::Mul => "ty_int_mul",
+        BinOp::Div => "ty_int_div",
+        BinOp::Rem => "ty_int_rem",
+        BinOp::Shl => "ty_int_shl",
+        BinOp::Shr => "ty_int_shr",
+        BinOp::BitAnd => return format!("{} land {}", x, y),
+        BinOp::BitOr => return format!("{} lor {}", x, y),
+        BinOp::BitXor => return format!("{} lxor {}", x, y),
+        BinOp::Lt => return format!("({} : int) < {}", x, y),
+        BinOp::Le => return format!("({} : int) <= {}", x, y),
+        BinOp::Gt => return format!("({} : int) > {}", x, y),
+        BinOp::Ge => return format!("({} : int) >= {}", x, y),
+        BinOp::Eq | BinOp::Ne | BinOp::And | BinOp::Or => unreachable!(),
+    };
+    format!("{} {} {} {}", f, x, y, loc)
+}
+
+/// Whether evaluating `e` may fail or report (so it must be evaluated in source order). With
+/// OCaml's `int`, `+ - *`, unary `-` and big literals can fail too.
+fn effectful(e: &TExpr, int64: bool) -> bool {
     let here = match &e.kind {
         TExprKind::Fail(_) => true,
         TExprKind::Binary(BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr, _, _) => true,
+        TExprKind::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, _, _) | TExprKind::Unary(UnOp::Neg, _) => !int64,
+        TExprKind::Int(v) => !int64 && !fits_int(*v),
         TExprKind::Call(callee, _) => !matches!(
             callee,
             Callee::Builtin(b) if !matches!(b, Builtin::IntOfString | Builtin::FloatOfString)
         ),
         _ => false,
     };
-    here || e.children().into_iter().any(effectful)
+    here || e.children().into_iter().any(|c| effectful(c, int64))
 }
 
 struct Fx<'a> {
@@ -1103,12 +1185,12 @@ impl<'a> Fx<'a> {
     /// The operands `es`, evaluated in source order: those that may fail or report are bound
     /// with `let` (in the returned prefix) when more than one does; the others stay in place.
     fn args(&mut self, es: &[TExpr], cx: &Ctx) -> (String, Vec<String>) {
-        let order = es.iter().filter(|e| effectful(e)).count() > 1;
+        let order = es.iter().filter(|e| effectful(e, self.n.int64)).count() > 1;
         let mut pre = String::new();
         let mut out = Vec::new();
         for e in es {
             let v = self.expr(e, cx);
-            if order && effectful(e) {
+            if order && effectful(e, self.n.int64) {
                 let t = self.fresh("a");
                 let _ = write!(pre, "let {} = {} in ", t, v);
                 out.push(t);
@@ -1126,7 +1208,10 @@ impl<'a> Fx<'a> {
         match &e.kind {
             TExprKind::Var(VarRef::Slot(i)) => cx.slots[*i].clone(),
             TExprKind::Var(VarRef::Local(x)) => self.lookup(x),
-            TExprKind::Int(v) => ml_int(*v),
+            TExprKind::Int(v) if n.int64 => ml_int(*v),
+            TExprKind::Int(v) if fits_int(*v) => ml_native_int(*v),
+            // A literal beyond 63 bits (there are no negative literals): its value does not fit
+            TExprKind::Int(_) => format!("(ty_overflow {})", cx.loc),
             TExprKind::Float(f) => ml_float(*f),
             TExprKind::Str(s) => ml_str(s),
             TExprKind::Bool(b) => b.to_string(),
@@ -1199,6 +1284,10 @@ impl<'a> Fx<'a> {
                 let sv = self.expr(scrut, cx);
                 let mut out = format!("(match ({} : {}) with", sv, n.ml(&scrut.ty));
                 for TArm { pat: p, guard, body } in arms {
+                    if !n.int64 && has_wide_int(p) {
+                        // No OCaml int equals the literal: the arm never matches
+                        continue;
+                    }
                     let depth = self.scope.len();
                     let pat = self.pat(p, &scrut.ty);
                     let g = guard.as_ref().map(|g| format!(" when {}", self.expr(g, cx))).unwrap_or_default();
@@ -1219,12 +1308,14 @@ impl<'a> Fx<'a> {
                     let (pre, v) = self.args(&[(**a).clone(), (**b).clone()], cx);
                     format!("({}({} : {}) {} {})", pre, v[0], n.ml(&a.ty), if *op == BinOp::Eq { "=" } else { "<>" }, v[1])
                 }
-                // The integer operators (DESIGN §3.5): `int64`, wrapping; the ones that can fail
-                // are runtime functions that raise `Ty_error` at the action's location
+                // The integer operators (DESIGN §3.5). With `int64`: wrapping, inline, and the
+                // ones that can fail are runtime functions that raise `Ty_error` at the action's
+                // location; with `int`: `native_binop`
                 _ => {
                     let (pre, v) = self.args(&[(**a).clone(), (**b).clone()], cx);
                     let (x, y) = (&v[0], &v[1]);
                     let e = match op {
+                        _ if !n.int64 => native_binop(*op, x, y, &cx.loc),
                         BinOp::Add => format!("Int64.add {} {}", x, y),
                         BinOp::Sub => format!("Int64.sub {} {}", x, y),
                         BinOp::Mul => format!("Int64.mul {} {}", x, y),
@@ -1245,8 +1336,10 @@ impl<'a> Fx<'a> {
                 }
             },
             TExprKind::Not(a) => format!("(Stdlib.not {})", self.expr(a, cx)),
-            TExprKind::Unary(UnOp::Neg, a) => format!("(Int64.neg {})", self.expr(a, cx)),
-            TExprKind::Unary(UnOp::BitNot, a) => format!("(Int64.lognot {})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::Neg, a) if n.int64 => format!("(Int64.neg {})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::BitNot, a) if n.int64 => format!("(Int64.lognot {})", self.expr(a, cx)),
+            TExprKind::Unary(UnOp::Neg, a) => format!("(ty_int_neg {} {})", self.expr(a, cx), cx.loc),
+            TExprKind::Unary(UnOp::BitNot, a) => format!("(lnot {})", self.expr(a, cx)),
             TExprKind::Fail(msg) => {
                 let m = self.expr(msg, cx);
                 format!("(Stdlib.raise (Ty_error ({}, {})))", m, cx.loc)
@@ -1282,10 +1375,11 @@ impl<'a> Fx<'a> {
                 Builtin::MapGet => format!("Pmap.find_opt {} {}", a[1], a[0]),
                 Builtin::MapSet => format!("Pmap.add {} {} {}", a[1], a[2], a[0]),
                 Builtin::MapRemove => format!("Pmap.remove {} {}", a[1], a[0]),
-                Builtin::StringOfInt => format!("Int64.to_string {}", a[0]),
+                Builtin::StringOfInt => format!("{} {}", if n.int64 { "Int64.to_string" } else { "string_of_int" }, a[0]),
                 Builtin::StringConcat => format!("String.concat \"\" {}", a[0]),
                 Builtin::ListRev => format!("List.rev {}", a[0]),
-                Builtin::ListLength => format!("Int64.of_int (List.length {})", a[0]),
+                Builtin::ListLength if n.int64 => format!("Int64.of_int (List.length {})", a[0]),
+                Builtin::ListLength => format!("List.length {}", a[0]),
                 Builtin::Trace => format!("Fun.id {}", a[0]),
                 // A constructor's own `loc: loc` field is its location: `loc_of` reads it and
                 // `at` replaces it too, as in the other targets
@@ -1367,7 +1461,8 @@ impl<'a> Fx<'a> {
                 self.scope.push((x.clone(), v.clone()));
                 format!("({} as {})", ip, v)
             }
-            TPat::Int(v) => ml_int_pat(*v),
+            TPat::Int(v) if n.int64 => ml_int_pat(*v),
+            TPat::Int(v) => ml_native_int(*v),
             TPat::Str(s) => ml_str(s),
             TPat::Bool(b) => b.to_string(),
             TPat::Tuple(ps) => {

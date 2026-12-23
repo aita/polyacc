@@ -117,24 +117,6 @@ let ty_error_of (message : string) (loc : loc) : syntax_error = { loc; message; 
 
 let ty_append a b = List.rev_append (List.rev a) b
 
-(* The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
-   of a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
-   outside 0..63 are errors. *)
-let ty_int_div (a : int64) (b : int64) (loc : loc) : int64 =
-  if b = 0L then raise (Ty_error ("division by zero", loc))
-  else if b = -1L && a = Int64.min_int then raise (Ty_error ("integer overflow in division", loc))
-  else Int64.div a b
-
-let ty_int_rem (a : int64) (b : int64) (loc : loc) : int64 =
-  if b = 0L then raise (Ty_error ("division by zero", loc)) else Int64.rem a b
-
-let ty_shift_count (b : int64) (loc : loc) : int =
-  if b >= 0L && b < 64L then Int64.to_int b
-  else raise (Ty_error ("shift count out of range: " ^ Int64.to_string b, loc))
-
-let ty_int_shl (a : int64) (b : int64) (loc : loc) : int64 = Int64.shift_left a (ty_shift_count b loc)
-let ty_int_shr (a : int64) (b : int64) (loc : loc) : int64 = Int64.shift_right a (ty_shift_count b loc)
-
 let ty_chars (s : string) : string list =
   let n = String.length s in
   let rec go i acc =
@@ -147,13 +129,12 @@ let ty_chars (s : string) : string list =
   in
   go 0 []
 
-let ty_char_code (s : string) : int64 =
-  if s = "" then -1L else Int64.of_int (Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar s 0)))
+let ty_char_code_int (s : string) : int =
+  if s = "" then -1 else Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar s 0))
 
-let ty_char_of (n : int64) : string =
-  let u =
-    if n >= 0L && n <= 0x10FFFFL && Uchar.is_valid (Int64.to_int n) then Uchar.of_int (Int64.to_int n) else Uchar.rep
-  in
+(* [n] is in range for an int: the caller has checked it fits *)
+let ty_char_of_int (n : int) : string =
+  let u = if n >= 0 && n <= 0x10FFFF && Uchar.is_valid n then Uchar.of_int n else Uchar.rep in
   let b = Buffer.create 4 in
   Buffer.add_utf_8_uchar b u;
   Buffer.contents b
@@ -182,12 +163,7 @@ let ty_is_digits s from =
   let rec go i = i >= n || (s.[i] >= '0' && s.[i] <= '9' && go (i + 1)) in
   from < n && go from
 
-let ty_int_of_string (s : string) (loc : loc) : int64 =
-  let from = if String.length s > 0 && s.[0] = '-' then 1 else 0 in
-  if not (ty_is_digits s from) then raise (Ty_error ("parse_int: invalid integer " ^ ty_py_repr s, loc));
-  match Int64.of_string_opt s with
-  | Some n -> n
-  | None -> raise (Ty_error ("parse_int: integer out of range " ^ ty_py_repr s, loc))
+(*@@INT@@*)
 
 (* Digits with an optional fraction, or a fraction, then an optional exponent *)
 let ty_is_float_syntax (s : string) (i : int) : bool =
@@ -273,7 +249,6 @@ let ty_sexp_float (f : float) : string =
     if neg then "-" ^ out else out
   end
 
-let ty_sexp_int (n : int64) = Int64.to_string n
 let ty_sexp_bool (b : bool) = if b then "true" else "false"
 let ty_sexp_unit () = "()"
 

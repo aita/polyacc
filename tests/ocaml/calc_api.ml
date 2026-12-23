@@ -24,11 +24,11 @@ let errors () =
   let r = try_parse_program "1 + 2" in
   assert (ok r);
   assert (to_sexp_program (Option.get r.value) = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
-  (* 64-bit integers, as in every target *)
-  assert (to_sexp_program (parse_program "9223372036854775807") = "{Program :defs [] :main (Num 9223372036854775807)}");
-  match parse_program "9223372036854775808" with
+  (* OCaml's 63-bit int (the default): out of range beyond it *)
+  assert (to_sexp_program (parse_program "4611686018427387903") = "{Program :defs [] :main (Num 4611686018427387903)}");
+  match parse_program "4611686018427387904" with
   | _ -> assert false
-  | exception Parse_error e -> assert (e.message = "parse_int: integer out of range '9223372036854775808'")
+  | exception Parse_error e -> assert (e.message = "parse_int: integer out of range '4611686018427387904'")
 
 let drive cp src =
   let toks = ref (tokenize src) in
@@ -66,7 +66,7 @@ let checkpoints_are_persistent () =
   | InputNeeded env -> (
       assert (List.hd (env_expected_tokens env) = "end of input");
       assert (env_acceptable env tok_plus && not (env_acceptable env tok_num));
-      (match env_top env with Some top -> assert (top.symbol = "NUM" && (Obj.obj top.value : int64) = 1L) | None -> assert false);
+      (match env_top env with Some top -> assert (top.symbol = "NUM" && (Obj.obj top.value : int) = 1) | None -> assert false);
       assert (List.map string_of_item (env_items env) = [ "expr -> NUM ." ]);
       (match env_pop env with
        | Some e -> (match env_top e with Some t -> assert (t.symbol = "list(def)") | None -> assert false)
@@ -79,7 +79,7 @@ let tokens_api () =
   let p = parse_program_tokens toks in
   assert (to_sexp_program p = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
   let z = { start = start_pos; end_ = start_pos } in
-  let p = parse_program_tokens [ make_token tok_num 7L z "7"; make_token tok_eof () z "" ] in
+  let p = parse_program_tokens [ make_token tok_num 7 z "7"; make_token tok_eof () z "" ] in
   assert (to_sexp_program p = "{Program :defs [] :main (Num 7)}")
 
 let () =
