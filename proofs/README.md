@@ -4,8 +4,8 @@ A model of Pact, the action and check language of polyacc ([`docs/DESIGN.md`](..
 Lean 4.37.1, core only: `lake build` in this directory checks everything and prints the axioms of the main theorems (`Pact/Axioms.lean`),
 which are only `propext`, `Classical.choice` and `Quot.sound`.
 
-**The model was written from the Rust sources by hand. Nothing yet compares the two by running them**, so the theorems hold for the model,
-and for polyacc as far as the model agrees with it.
+**The model was written from the Rust sources by hand, so the theorems hold for the model**, and for polyacc as far as the two agree.
+That is tested, not proved: `tests/lean.rs` runs both on the same programs ("The link" below).
 
 | Claim | Theorem | What it leaves out |
 |---|---|---|
@@ -22,6 +22,8 @@ comes to the same with enough of it.
 
 ## Files
 
+In `Pact/`:
+
 - `Syntax`, `Eval`, `Typing`: types, values, patterns, expressions; the semantics; the types of values and primitives
 - `Exhaust`, `ExhaustSound`, `ExhaustComplete`: the algorithm of `src/elab/exhaust.rs`, and both directions of its correctness
 - `Infer`, `PrimSound`, `Sound`: the type checker of the model, and type soundness given that calls are safe
@@ -33,10 +35,30 @@ comes to the same with enough of it.
 - Handler clauses are functions that take the state first and return a pair of the result and the new state. A failure carries no state.
 - Reports are a list that evaluation adds to; it is kept when evaluation fails.
 - Floats are opaque: they can be compared with `==`, and the host gives the value of a decimal number, so rounding is not modeled.
+  (The host of the link rounds with Lean's `Float.ofScientific`, which agrees with Rust on numbers next to the middle between two floats.)
+
+## The link
+
+`lake build` also makes the program `pact` (`Main.lean`, `Link/`). `pact spec.json` reads the IR that `polyacc ir --json` writes and prints what
+the checks of the model say of it. Without arguments it answers requests to evaluate code, which `cargo test --test lean` sends it.
+The test takes every spec of the repository that polyacc accepts, and random programs (`tests/lean/random.rs`: 300, or 300 for each of
+`POLYACC_SEEDS`), and compares
+
+- whether the program is accepted: the types, the recursion, and for each `match` the missing value as the message shows it and the unreachable arms;
+- what each function, action, guard and initial state comes to on random arguments, in the model (`Program.run`) and in polyacc's interpreter:
+  the value with the locations in it and the bits of its floats, or the message and location of the error, the reports in their order, the handlers' states.
+
+It also fails if the build has a warning (such as a `sorry`), or a theorem uses another axiom.
+
+What it does not compare: programs that polyacc rejects for their types (they have no IR, so whether the model would reject them too is not
+known), the output of `trace`, the states after an error, floats that are not numbers, and the generated parsers, which the
+conformance tests compare with the interpreter.
+
+`Link/Read.lean` is the only file that knows the form of the IR (version 3).
 
 ## Not proved
 
-- That polyacc does what the model does.
+- That polyacc does what the model does: only tested, as above. The reader of the IR and the program are not proved either.
 - The type inference of polyacc: the model checks typed programs.
 - The expansion of or-patterns, and the lowering of actions to the IR.
 - Anything about the generated code, or about the use of memory and stack.
