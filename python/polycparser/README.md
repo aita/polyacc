@@ -41,9 +41,11 @@ strict C89, `#elifdef` and `::` from C23 or with GNU extensions, and so on.
 ## Semantic checks
 
 The grammar is context-free, so it accepts some programs that the C standard's constraints and GCC
-reject. After parsing, `parse` and `parse_file` run the checks of `polycparser.semantics` and raise
-`CSemanticError` (a `CSyntaxError`, located at the first error; `.diagnostics` has them all, with
-file, line and column in the source files) for what GCC rejects:
+reject. After parsing, `parse` and `parse_file` run the semantic checks and raise `CSemanticError`
+(a `CSyntaxError`, located at the first error; `.diagnostics` has them all, with file, line, column
+in the source files and a code) for what GCC rejects. The checks are written in Pact in the grammar
+(`check_unit` in `examples/c.polyacc`), so the parsers polyacc generates from it in other languages
+run the same ones; `polycparser.semantics` places their reports in the source files:
 
 * storage classes: more than one, `auto` and `register` at file scope, storage classes on
   parameters, `typedef`/`register`/`_Thread_local` function definitions, `_Thread_local` in a block
@@ -58,7 +60,13 @@ file, line and column in the source files) for what GCC rejects:
 * redeclarations in one scope (enumerators, kinds of symbols, linkage, definitions, tags).
 
 GCC's pedantic errors (`-pedantic-errors`) are reported in the ISO dialects only, and not in system
-headers or after `__extension__`. `check=False` (or `--no-semantics` on the command line) turns the
+headers or after `__extension__`. Each diagnostic has a code (`PC0801`) and a name
+(`break-outside`), and is printed as `file.c:3:5: error[PC0801]: break statement not within loop or
+switch`. What constant evaluation finds (duplicate `case` values, negative array sizes, bit-field
+widths, failed static assertions, ...) is a warning, appended to the `warnings` list given to
+`parse` (printed by the command line); `werror=True` (`--werror`) or `werror=[names or codes]`
+(`--werror=duplicate-case`) makes warnings errors, and `disable=[...]` (`--disable=...`) drops
+warnings and pedantic errors. `check=False` (or `--no-semantics` on the command line) turns the
 checks off. [`SEMANTICS.md`](SEMANTICS.md) lists every check with GCC's message and the dialects
 where it applies, and [`tests/test_semantics.py`](tests/test_semantics.py) holds the cases, checked
 against GCC 13 (`POLYCPARSER_GCC=gcc` compares them again).

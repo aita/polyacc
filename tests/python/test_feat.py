@@ -136,8 +136,77 @@ try:
     raise AssertionError("FrozenList must be immutable")
 except AttributeError:
     pass
+# prepend shares the list: constant time, and tails walk the cells
+c = FrozenList([3, 4, 5])[1:].prepend(3).prepend(2).prepend(1)
+assert len(c) == 5 and c[0] == 1 and c[3] == 4 and c[-1] == 5 and list(c) == [1, 2, 3, 4, 5]
+assert c[1:] == FrozenList([2, 3, 4, 5]) and c[4:] == FrozenList([5]) and c[9:] == FrozenList() and c[0:] is c
+assert c[1:3] == FrozenList([2, 3]) and c[::2] == FrozenList([1, 3, 5]) and list(reversed(c)) == [5, 4, 3, 2, 1]
+assert c == FrozenList([1, 2, 3, 4, 5]) and FrozenList([1, 2, 3, 4, 5]) == c and hash(c) == hash(FrozenList([1, 2, 3, 4, 5]))
+assert repr(c) == "FrozenList([1, 2, 3, 4, 5])" and 4 in c and c + c[3:] == FrozenList([1, 2, 3, 4, 5, 4, 5])
+assert pickle.loads(pickle.dumps(c)) == c and c[2:].prepend(0) == FrozenList([0, 3, 4, 5]) and c.index(3) == 2
+try:
+    c[5]
+    raise AssertionError("index out of range")
+except IndexError:
+    pass
+try:
+    c._head = 0  # type: ignore[misc]
+    raise AssertionError("FrozenList must be immutable")
+except AttributeError:
+    pass
+deep = FrozenList[int]()
+for k in range(200000):
+    deep = deep.prepend(k)
+assert len(deep) == 200000 and deep[0] == 199999 and deep[199999] == 0 and sum(deep) == sum(range(200000))
+assert deep[100000:][0] == 99999 and len(deep[100000:]) == 100000 and deep == FrozenList(range(199999, -1, -1))
+# ... and indexes walk them, but not again and again: a loop over the indexes is linear, whole or down the tails
+import time
+begin = time.process_time()
+assert [deep[k] for k in range(len(deep))] == list(range(199999, -1, -1))
+deep = FrozenList(range(100000)).prepend(-1)
+for k in range(100000):
+    deep = deep.prepend(k)
+assert sum(deep[k:][0] for k in range(len(deep))) == 2 * sum(range(100000)) - 1
+while len(deep) > 100020:  # element 20 of every tail
+    assert deep[20] == len(deep) - 100001 - 21 or len(deep) < 100022
+    deep = deep[1:]
+stack = deep
+for k in range(100000):  # a scope stack: the top replaced again and again
+    stack = stack[1:].prepend(k)
+assert stack[0] == 99999 and stack[1:] == deep[1:]
+assert time.process_time() - begin < 20, "quadratic"
+mixed = FrozenList([5, 6, 7])[1:]
+for k in range(30):
+    mixed = mixed.prepend(k)
+want = [*range(29, -1, -1), 6, 7]
+for k in range(-32, 32):
+    assert mixed[k] == want[k] and list(mixed[k:]) == want[k:]
+assert list(mixed[10**30:]) == [] and mixed[True] == 28
 assert hash(L(FrozenList([I(1)]))) == hash(L(FrozenList([I(1)])))
 assert {one("[1 2]"): "ok"}[L(FrozenList([I(1), I(2)]))] == "ok"
+
+# Patterns accept subclasses of the constructor classes
+class MyI(I):
+    pass
+
+
+class MyP(P):
+    pass
+
+
+class SubExt(Ext):
+    def mk(self, a0: str, a1: int) -> feat.V:
+        return MyI(a1) if a0 == "i" else MyP(S(a0), MyI(a1))
+
+
+assert feat.parse_one("pair ~i ~i", SubExt()) == I(77)
+assert feat.parse_one("pair ~i ~x", SubExt()) == P(MyP(S("x"), MyI(7)), MyI(7))
+
+# Surrogates (undecodable bytes read with surrogateescape), which UTF-8 cannot encode: to the lexer they are
+# U+FFFD, three bytes and one column, and the text of tokens keeps them
+toks = [(feat.TokenKind(t.kind).name, t.text, t.loc.start.offset, t.loc.start.col) for t in feat.tokenize("ab \udcff\ud800 c -- \udc80", X)]
+assert toks == [("W", "ab", 0, 1), ("ERROR", "\udcff", 3, 4), ("ERROR", "\ud800", 6, 5), ("W", "c", 10, 7), ("EOF", "", 18, 13)], toks
+assert err("\udcff").message == "unexpected character '\\udcff'", err("\udcff").message
 
 # Public type names
 assert Kind.KInt.name == "KInt" and isinstance(Kind.KStr, Kind)

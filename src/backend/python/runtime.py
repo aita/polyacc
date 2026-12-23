@@ -26,6 +26,14 @@ class Loc(_t.NamedTuple):
 _tnew = tuple.__new__
 _onew = object.__new__
 
+
+def _ctors(*classes: _t.Any) -> None:
+    """Give the constructor classes of a type `_ctor_`, the class itself: `match` compares it, which is
+    faster than isinstance and, as subclasses inherit it, accepts the same objects."""
+    for c in classes:
+        c._ctor_ = c
+
+
 START_POS = Pos(0, 1, 1)
 NO_LOC = Loc(START_POS, START_POS)
 
@@ -177,15 +185,15 @@ class FrozenList(_abc.Sequence[_T]):
 
     def __getitem__(self, i: int | slice) -> "_T | FrozenList[_T]":
         off = self._off
+        if type(i) is int and i >= 0:
+            return self._items[off + i]
         if isinstance(i, slice):
             start = i.start
             if i.stop is None and i.step is None and type(start) is int and start >= 0:
                 # A tail: shared
                 return FrozenList._wrap(self._items, min(off + start, len(self._items)))
             return FrozenList._wrap(self._tuple()[i])
-        if not off:
-            return self._items[i]
-        return self._tuple()[i] if i < 0 else self._items[off + i]
+        return self._tuple()[i]
 
     def __len__(self) -> int:
         return len(self._items) - self._off
@@ -223,8 +231,15 @@ class FrozenList(_abc.Sequence[_T]):
         return FrozenList._wrap(self._tuple() + other._tuple())
 
     def prepend(self, head: _T) -> "FrozenList[_T]":
-        """New list with an element prepended (``head : self`` in the spec)."""
-        return FrozenList._wrap((head,) + self._tuple())
+        """New list with an element prepended (``[head, ..self]`` in the spec), in constant time:
+        it shares self (see _FrozenCons)."""
+        r: _FrozenCons[_T] = _onew(_FrozenCons)
+        _fc_head(r, head)
+        _fc_tail(r, self)
+        _fc_len(r, len(self) + 1)
+        _fl_off(r, 0)
+        _fl_hash(r, None)
+        return r
 
     def __copy__(self) -> "FrozenList[_T]":
         return self
@@ -240,6 +255,98 @@ class FrozenList(_abc.Sequence[_T]):
 _fl_items: _t.Any = getattr(FrozenList, "_items").__set__
 _fl_off: _t.Any = getattr(FrozenList, "_off").__set__
 _fl_hash: _t.Any = getattr(FrozenList, "_hash").__set__
+_fl_items_of: _t.Any = getattr(FrozenList, "_items").__get__
+
+
+class _FrozenCons(FrozenList[_T]):
+    """A FrozenList made by prepend: an element before a list it shares, made in constant time, so
+    that a stack or an accumulator built one element at a time (a Pact function's state) takes
+    linear time and memory. Length, iteration, and the first elements and tails (``xs[k:]``, the rest
+    of a list pattern) walk the cells; the other methods make the tuple, without recursion, on first use.
+    So does indexing once it has walked as many cells as the list has elements: a loop over the
+    indexes takes linear time."""
+
+    __slots__ = ("_head", "_tail", "_len", "_walked")
+    _head: _T
+    _tail: FrozenList[_T]
+    _len: int
+    _walked: int  # how many cells indexing has walked from here (without counting short walks)
+
+    def __getattr__(self, name: str) -> _t.Any:
+        if name == "_walked":
+            return 0
+        if name != "_items":
+            raise AttributeError(name)
+        heads: list[_T] = []
+        node: FrozenList[_T] = self
+        while type(node) is _FrozenCons:
+            try:  # a part already made
+                done: tuple[_T, ...] = _fl_items_of(node)
+                break
+            except AttributeError:
+                heads.append(node._head)
+                node = node._tail
+        else:
+            done = node._tuple()
+        items = tuple(heads) + done
+        _fl_items(self, items)
+        return items
+
+    def __len__(self) -> int:
+        return self._len
+
+    def _walk(self, k: int) -> bool:
+        """Whether to walk k cells, rather than use the tuple."""
+        walked = self._walked + k
+        if walked > self._len:
+            return False
+        _fc_walked(self, walked)
+        return True
+
+    def __getitem__(self, i: _t.Any) -> _t.Any:
+        node: FrozenList[_T] = self
+        if type(i) is int and 0 <= i < self._len:
+            if i > 8 and not self._walk(i):
+                return self._items[i]
+            while type(node) is _FrozenCons:
+                if not i:
+                    return node._head
+                i -= 1
+                node = node._tail
+            return node[i]
+        if type(i) is slice and i.stop is None and i.step is None and type(i.start) is int and i.start >= 0:
+            k = i.start
+            if k > 8 and not self._walk(k):
+                return FrozenList._wrap(self._items, min(k, self._len))
+            while k and type(node) is _FrozenCons:
+                k -= 1
+                node = node._tail
+            return node[k:] if k else node
+        return FrozenList.__getitem__(self, i)
+
+    def __iter__(self) -> _abc.Iterator[_T]:
+        node: FrozenList[_T] = self
+        while type(node) is _FrozenCons:
+            yield node._head
+            node = node._tail
+        yield from node
+
+
+_fc_head: _t.Any = getattr(_FrozenCons, "_head").__set__
+_fc_tail: _t.Any = getattr(_FrozenCons, "_tail").__set__
+_fc_len: _t.Any = getattr(_FrozenCons, "_len").__set__
+_fc_walked: _t.Any = getattr(_FrozenCons, "_walked").__set__
+
+
+def _rest(xs: FrozenList[_T]) -> FrozenList[_T]:
+    """``xs[1:]`` for a list that is not empty (the rest of a list pattern)."""
+    if type(xs) is _FrozenCons:
+        return xs._tail
+    r: FrozenList[_T] = _onew(FrozenList)
+    _fl_items(r, xs._items)
+    _fl_off(r, xs._off + 1)
+    _fl_hash(r, None)
+    return r
 
 
 # ---------------- The compiled extension ----------------
@@ -269,6 +376,9 @@ def _load_speedups() -> _t.Any:
 
 
 _SPEEDUPS = _load_speedups()
+
+# The empty list
+_NIL: FrozenList[_t.Any] = FrozenList()
 
 
 def _setter(cls: type, field: str) -> _t.Any:
@@ -512,7 +622,7 @@ _FLOAT_RE = _re.compile(r"[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?")
 
 def _py_repr(s: str) -> str:
     """Quote a string like repr() does for printable text. Only ASCII control characters are escaped,
-    so the result is identical in every target language."""
+    so the result is identical in every target language (and surrogates, which cannot be printed)."""
     q = '"' if "'" in s and '"' not in s else "'"
     out = [q]
     for ch in s:
@@ -528,6 +638,8 @@ def _py_repr(s: str) -> str:
             out.append("\\r")
         elif ord(ch) < 0x20 or ord(ch) == 0x7F:
             out.append(f"\\x{ord(ch):02x}")
+        elif 0xD800 <= ord(ch) <= 0xDFFF:
+            out.append(f"\\u{ord(ch):04x}")
         else:
             out.append(ch)
     out.append(q)
@@ -631,8 +743,27 @@ def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     return _lex_py(t, text, externs)
 
 
+def _encode(text: str) -> tuple[bytes, bytes]:
+    """The UTF-8 bytes the lexer matches, and those the text of tokens is taken from. They differ where text
+    has a surrogate, which UTF-8 cannot encode (undecodable bytes read with errors="surrogateescape"): to
+    the lexer it is U+FFFD, which also takes three bytes, and tokens keep it."""
+    try:
+        data = text.encode("utf-8")
+        return data, data
+    except UnicodeEncodeError:
+        return _re.sub(r"[\ud800-\udfff]", "\ufffd", text).encode("utf-8"), text.encode("utf-8", "surrogatepass")
+
+
+def _bad_char(raw: bytes, i: int) -> tuple[str, int]:
+    """The character at raw[i], where no token starts, and how many bytes to skip.
+    (U+FFFD is skipped byte by byte, as an invalid byte would be; the Go parsers do the same.)"""
+    b = raw[i]
+    ch = "\ufffd" if 0x80 <= b < 0xC0 else raw[i : i + (1 if b < 0x80 else 2 if b < 0xE0 else 3 if b < 0xF0 else 4)].decode("utf-8", "surrogatepass")
+    return ch, 1 if ch == "\ufffd" else len(ch.encode("utf-8", "surrogatepass"))
+
+
 def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
-    data = text.encode("utf-8")
+    data, raw = _encode(text)
     n = len(data)
     rows, accept = _lex_rows(t), t.accept
     advance = _advance_ascii if data.isascii() else _advance
@@ -654,17 +785,16 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
                 last_acc = a
         if last_len < 0:
             # Lexical error: skip one character and hand an error token to the parser
-            ch = data[start : start + 4].decode("utf-8", "replace")[:1]
-            w = len(ch.encode("utf-8")) if ch != "�" else 1
-            end = _advance(data, pos, w)
+            ch, width = _bad_char(raw, start)
+            end = _advance(data, pos, width)
             loc = Loc(pos, end)
             info = SyntaxErrorInfo(loc, f"unexpected character {_py_repr(ch)}", FrozenList(), _py_repr(ch))
-            yield Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace"))
+            yield Token(1, info, loc, ch)
             pos = end
             continue
         end = advance(data, pos, last_len)
         if last_acc >= 0:
-            lexeme = data[start : end.offset].decode("utf-8", "replace")
+            lexeme = raw[start : end.offset].decode("utf-8", "surrogatepass")
             loc = Loc(pos, end)
             conv = t.convert.get(last_acc)
             try:

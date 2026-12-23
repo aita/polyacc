@@ -95,6 +95,17 @@ del v
 gc.collect()
 assert m.to_sexp(keep._0.r._0.back) == want
 
+# ... and one through a list made by prepend, whether its cells are as they were made or turned into tuples
+for use in (len, hash, lambda l: hash(l[1:]), lambda l: l[-1]):
+    n = Name("n")
+    cells = m.FrozenList(["q"]).prepend("p").prepend(n).prepend("o")
+    n.back = (cells, cells[1:], cells[2:])
+    use(cells)
+    ref = weakref.ref(n)
+    del n, cells
+    gc.collect()
+    assert ref() is None
+
 # Same values with the collector off, on, and running all the time
 text = "".join(f"a; (b, [c, (X, d)]); #e; [#f #g]; [{'x, ' * (i % 7)}y];" for i in range(300))
 out = []

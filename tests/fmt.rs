@@ -138,6 +138,12 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
         if t.starts_with(") -> ") || without_type_args.chars().count() <= width {
             continue;
         }
+        // Nor does the head of a diagnostic (`diagnostic(PC0101) Name(`), and code nested deeper
+        // than half the width (examples/c.polyacc's checks at width 40) cannot move left
+        let indent = l.chars().count() - l.trim_start().chars().count();
+        if t.starts_with("diagnostic(") || indent > width / 2 {
+            continue;
+        }
         let t = match t.split_once(": ") {
             Some((f, ty)) if f.chars().all(|c| c.is_alphanumeric() || c == '_') => ty,
             _ => t,

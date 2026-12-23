@@ -49,13 +49,14 @@ class CSyntaxError(Exception):
 class CSemanticError(CSyntaxError):
     """Errors of the semantic checks (polycparser.semantics): constraints of C that the grammar
     does not express, as GCC reports them. diagnostics holds them all, located in the source
-    files; message, file, line and col are those of the first."""
+    files, with their codes (see SEMANTICS.md); message, file, line and col are those of the
+    first. Its text has a line for each, as `file:line:col: error[PC0801]: message`."""
 
     def __init__(self, diagnostics: list[Diagnostic]) -> None:
         first = diagnostics[0]
         super().__init__(first.message, first.file, first.line, first.col)
         self.diagnostics = diagnostics
-        self.args = ("\n".join(f"{d.file}:{d.line}:{d.col}: {d.message}" for d in diagnostics),)
+        self.args = ("\n".join(str(d) for d in diagnostics),)
 
     def __str__(self) -> str:
         return str(self.args[0])
@@ -127,8 +128,17 @@ def preprocess_file(path: str, *, std: str = "gnu17", compiler: str | None = Non
     return _preprocessor(std, compiler, options).preprocess_file(path)
 
 
+class _Checks(t.NamedTuple):
+    """The options of the semantic checks of a parse."""
+
+    check: bool
+    werror: bool | abc.Iterable[str]
+    disable: abc.Iterable[str]
+    warnings: list[Diagnostic] | None
+
+
 def _parse_preprocessed(pre: Preprocessed | None, text: str, filename: str, std: str,
-                        typedefs: abc.Iterable[str], check: bool = True) -> TranslationUnit:
+                        typedefs: abc.Iterable[str], checks: _Checks) -> TranslationUnit:
     feats = features(std)
     try:
         unit = driver.Driver(feats, typedefs).run(text)
@@ -138,9 +148,13 @@ def _parse_preprocessed(pre: Preprocessed | None, text: str, filename: str, std:
         if pre is not None:
             file, line = pre.origin(line)
         raise CSyntaxError(e.message, file, line, col, tuple(e.expected)) from None
-    if check:
-        errors = semantics.check(unit, feats, text=text, filename=filename,
-                                 origin=pre.origin if pre is not None else None)
+    if checks.check:
+        found = semantics.check(unit, text=text, filename=filename, origin=pre.origin if pre is not None else None,
+                                levels=semantics.levels(checks.werror, checks.disable),
+                                werror=checks.werror is True)
+        errors = [d for d in found if d.severity == "error"]
+        if checks.warnings is not None:
+            checks.warnings.extend(d for d in found if d.severity != "error")
         if errors:
             raise CSemanticError(errors)
     return unit
@@ -148,29 +162,37 @@ def _parse_preprocessed(pre: Preprocessed | None, text: str, filename: str, std:
 
 def parse(source: str, *, std: str = "gnu17", filename: str = "<stdin>", preprocess: bool = True,
           compiler: str | None = None, typedefs: abc.Iterable[str] = (), check: bool = True,
-          **options: t.Any) -> TranslationUnit:
+          werror: bool | abc.Iterable[str] = False, disable: abc.Iterable[str] = (),
+          warnings: list[Diagnostic] | None = None, **options: t.Any) -> TranslationUnit:
     """Parse a C translation unit from source text.
 
     With preprocess (the default), the text is preprocessed first (options as for preprocess);
     without, it must be preprocessed already (linemarkers and #pragma lines may remain).
     typedefs: typedef names declared beforehand. With check (the default), the semantic checks of
-    polycparser.semantics run on the result. Raises CSyntaxError (CSemanticError for the
-    semantic checks) or PreprocessError."""
+    polycparser.semantics run on the result: their errors raise CSemanticError, and their warnings
+    are appended to warnings (if given). werror: True, or names or codes of diagnostics
+    (`duplicate-case`, `PC0901`), to report (those) warnings as errors; disable: names or codes of
+    warnings and pedantic errors not to report (see SEMANTICS.md; ValueError for others). Raises
+    CSyntaxError (CSemanticError for the semantic checks) or PreprocessError."""
+    checks = _Checks(check, werror, disable, warnings)
     if not preprocess:
-        return _parse_preprocessed(None, source, filename, std, typedefs, check)
+        return _parse_preprocessed(None, source, filename, std, typedefs, checks)
     options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess(source, filename)
-    return _parse_preprocessed(pre, pre.text, filename, std, typedefs, check)
+    return _parse_preprocessed(pre, pre.text, filename, std, typedefs, checks)
 
 
 def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compiler: str | None = None,
-               typedefs: abc.Iterable[str] = (), check: bool = True, **options: t.Any) -> TranslationUnit:
+               typedefs: abc.Iterable[str] = (), check: bool = True, werror: bool | abc.Iterable[str] = False,
+               disable: abc.Iterable[str] = (), warnings: list[Diagnostic] | None = None,
+               **options: t.Any) -> TranslationUnit:
     """Parse a C file (see parse)."""
+    checks = _Checks(check, werror, disable, warnings)
     if not preprocess:
-        return _parse_preprocessed(None, read_source(path), path, std, typedefs, check)
+        return _parse_preprocessed(None, read_source(path), path, std, typedefs, checks)
     options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess_file(path)
-    return _parse_preprocessed(pre, pre.text, path, std, typedefs, check)
+    return _parse_preprocessed(pre, pre.text, path, std, typedefs, checks)
 
 
 def parse_directives(source: str) -> c_pp.File:

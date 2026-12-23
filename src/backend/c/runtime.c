@@ -1358,6 +1358,11 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TyPTokens to
             }
             n = base;
             state = ty_goto(t, st[n - 1].state, p->lhs);
+            if (n == cap) { /* an empty production grows the stack too */
+                cap *= 2;
+                st = realloc(st, cap * sizeof *st);
+                if (!st) abort();
+            }
             st[n++] = (TyEntry){state, out, loc};
         }
     }

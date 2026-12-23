@@ -1,8 +1,170 @@
 # Semantic checks
 
 The constraints of C that the grammar (`examples/c.polyacc`) cannot express, as GCC 13 enforces
-them. The Python implementation is `src/polycparser/semantics.py`; the acceptance tests are
+them. The checks are written in Pact in the grammar itself: `check_unit`, the `#[check]` function of
+`translation_unit` (at the end of `examples/c.polyacc`), so every parser generated from it (Python,
+Go, Rust, C, ...) has them, as `check_translation_unit` (`CheckTranslationUnit`, ...), and its
+strict parse functions reject what they report as errors. polycparser runs them after parsing;
+`src/polycparser/semantics.py` only places their reports in the source files (through the
+linemarkers) and drops the pedantic ones located in system headers. The acceptance tests are
 [`tests/test_semantics.py`](tests/test_semantics.py), whose snippets were all run through GCC 13.
+
+## Diagnostics, codes and levels
+
+Each check reports a diagnostic declared in the grammar with a code, as
+`diagnostic(PC0801) BreakOutside`. polycparser prints it as
+
+```
+file.c:3:5: error[PC0801]: break statement not within loop or switch
+file.c:4:12: warning[PC0901]: duplicate case value
+```
+
+and `Diagnostic.code` holds the code. The name of a diagnostic is the kebab-case of its constructor
+(`break-outside`); options take names or codes.
+
+* **Numbering.** `PCxxyy`: `xx` is the category (01 storage classes, 02 function specifiers and
+  alignment, 03 type specifiers, 04 declarators, 05 struct and union members, 06 empty
+  declarations, 07 scopes and redeclarations, 08 statements, 09 constant evaluation), `yy` numbers
+  the diagnostics of a category in order. A code is never reused: a check that is removed keeps its
+  code, listed below as reserved (none yet), and new ones take the next number of their category.
+* **Levels.** The structural checks (01 to 08) are errors. The results of constant evaluation (09:
+  duplicate case values, array sizes and bit-field widths, failed static assertions, alignments)
+  are warnings: constant evaluation is local to the checks (it never rewrites the AST) and folds
+  only what does not depend on types or the target, so it stays a warning, which GCC reports as an
+  error. The diagnostics named `pedantic-...` are GCC's pedantic warnings: errors in the ISO
+  dialects (`-pedantic-errors`), not reported in the GNU dialects (the check reports them at level
+  none), in system headers, nor (for those GCC tags `-Wpedantic`) after `__extension__`. Those
+  decisions are made in the check functions, by dialect.
+* **Options.** `werror=True` (`--werror`) reports every warning as an error; `werror=[names or
+  codes]` (`--werror=duplicate-case,PC0905`) those only. Naming a `pedantic-...` diagnostic there
+  reports it in the GNU dialects too (as `-pedantic-errors` would; not in system headers or after
+  `__extension__`). `disable=[names or codes]` (`--disable=...`) does not report those; only
+  warnings (09) and pedantic diagnostics can be disabled: disabling an error of C's constraints
+  (`break-outside`) raises ValueError (a usage error on the command line), as do unknown names.
+  Errors raise CSemanticError (all of them, in the order of the source); warnings go to the
+  `warnings` list given to `parse` (the command line prints them).
+* **Generated API.** `polycparser.c.DIAGNOSTICS` lists the codes and names,
+  `c.diagnostic_info(d)` gives a report's, and `c.Levels` sets levels per diagnostic
+  (`Levels.set("PC0901", Level.ERROR)`); `polycparser.semantics.levels(werror, disable)` builds it
+  from the options above. The reports carry the diagnostic's fields (`DuplicateCase(1)`,
+  `TagRedefined("struct", "s")`), so other messages can be made from them.
+
+* **Depth.** The checks recurse as deep as the AST, and along lists (declarations, statements,
+  initializers, case labels). polycparser raises Python's recursion limit for them: from Python
+  3.11 on, where calls between Python functions take no C stack, so far that only memory bounds it
+  (declarators and blocks nested 300000 deep take 1 GB); on 3.10, to 200000 frames. In the other
+  targets they run on the calling thread's stack: Go's grows as needed; with an 8 MB stack,
+  generated C handles nesting about 15000 deep and Rust (whose frames are larger) about 5000, and
+  the walk of a list takes a frame per element too (C handles 40000 declarations in a translation
+  unit, but not 100000; Rust 10000), so a host that takes large or untrusted input there should
+  parse on a thread with a larger stack.
+
+| Code | Name | Constructor | Level | Message (example) |
+|---|---|---|---|---|
+| PC0101 | `multiple-storage-classes` | `MultipleStorageClasses` | error | `multiple storage classes in declaration specifiers` |
+| PC0102 | `duplicate-storage-class` | `DuplicateStorageClass(string)` | error | `duplicate 'static'` |
+| PC0103 | `duplicate-thread-local` | `DuplicateThreadLocal` | error | `duplicate '_Thread_local' or '__thread'` |
+| PC0104 | `storage-class-used-with` | `StorageClassUsedWith(string, string)` | error | `'_Thread_local' used with 'auto'` |
+| PC0105 | `thread-before` | `ThreadBefore(string)` | error | `'__thread' before 'static'` |
+| PC0106 | `file-scope-auto` | `FileScopeAuto(string)` | error | `file-scope declaration of 'x' specifies 'auto'` |
+| PC0107 | `pedantic-file-scope-register` | `PedanticFileScopeRegister(string)` | error (ISO only) | `file-scope declaration of 'x' specifies 'register'` |
+| PC0108 | `register-name-missing` | `RegisterNameMissing(string)` | error | `register name not specified for 'x'` |
+| PC0109 | `parameter-storage-class` | `ParameterStorageClass(Option<string>)` | error | `storage class specified for parameter 'x'` |
+| PC0110 | `function-storage-class` | `FunctionStorageClass(string)` | error | `invalid storage class for function 'f'` |
+| PC0111 | `pedantic-auto-function` | `PedanticAutoFunction(string)` | error (ISO only) | `invalid storage class for function 'f'` |
+| PC0112 | `definition-storage-class` | `DefinitionStorageClass(string)` | error | `function definition declared 'typedef'` |
+| PC0113 | `pedantic-auto-definition` | `PedanticAutoDefinition` | error (ISO only) | `function definition declared 'auto'` |
+| PC0114 | `nested-function-extern` | `NestedFunctionExtern(string)` | error | `nested function 'h' declared 'extern'` |
+| PC0115 | `block-scope-thread-local` | `BlockScopeThreadLocal(string, string)` | error | `function-scope 'x' implicitly auto and declared '_Thread_local'` |
+| PC0116 | `extern-initialized` | `ExternInitialized(string)` | error | `'x' has both 'extern' and initializer` |
+| PC0117 | `static-in-for-loop` | `StaticInForLoop(string)` | error | `declaration of static variable 'i' in 'for' loop initial declaration` |
+| PC0118 | `extern-in-for-loop` | `ExternInForLoop(string)` | error | `declaration of 'extern' variable 'i' in 'for' loop initial declaration` |
+| PC0119 | `constexpr-not-initialized` | `ConstexprNotInitialized` | error | `'constexpr' requires an initialized data declaration` |
+| PC0201 | `pedantic-inline` | `PedanticInline{ what: string, name: string }` | error (ISO only) | `variable 'x' declared 'inline'` |
+| PC0202 | `pedantic-noreturn` | `PedanticNoreturn{ what: string, name: string }` | error (ISO only) | `variable 'x' declared '_Noreturn'` |
+| PC0203 | `pedantic-inline-main` | `PedanticInlineMain` | error (ISO only) | `cannot inline function 'main'` |
+| PC0204 | `pedantic-noreturn-main` | `PedanticNoreturnMain` | error (ISO only) | `'main' declared '_Noreturn'` |
+| PC0205 | `pedantic-main-not-function` | `PedanticMainNotFunction` | error (ISO only) | `'main' is usually a function` |
+| PC0206 | `alignment-specified` | `AlignmentSpecified{ what: string, name: Option<string> }` | error | `alignment specified for function 'f'` |
+| PC0301 | `two-or-more-data-types` | `TwoOrMoreDataTypes` | error | `two or more data types in declaration specifiers` |
+| PC0302 | `long-long-long` | `LongLongLong` | error | `'long long long' is too long for GCC` |
+| PC0303 | `both-specifiers` | `BothSpecifiers(string, string)` | error | `both 'long' and 'short' in declaration specifiers` |
+| PC0304 | `duplicate-specifier` | `DuplicateSpecifier(string)` | error | `duplicate 'short'` |
+| PC0305 | `imaginary-unsupported` | `ImaginaryUnsupported` | error | `imaginary types are not supported` |
+| PC0306 | `pedantic-long-long` | `PedanticLongLong` | error (ISO only) | `ISO C90 does not support 'long long'` |
+| PC0307 | `pedantic-plain-complex` | `PedanticPlainComplex` | error (ISO only) | `ISO C does not support plain 'complex' meaning 'double complex'` |
+| PC0308 | `pedantic-complex-integer` | `PedanticComplexInteger` | error (ISO only) | `ISO C does not support complex integer types` |
+| PC0309 | `pedantic-duplicate-qualifier` | `PedanticDuplicateQualifier(string)` | error (ISO only) | `duplicate 'const' declaration specifier` |
+| PC0310 | `invalid-restrict` | `InvalidRestrict` | error | `invalid use of 'restrict'` |
+| PC0311 | `void-not-only-parameter` | `VoidNotOnlyParameter` | error | `'void' must be the only parameter` |
+| PC0312 | `qualified-void-parameter` | `QualifiedVoidParameter` | error | `'void' as only parameter may not be qualified` |
+| PC0401 | `array-of-functions` | `ArrayOfFunctions(string)` | error | `declaration of 'h' as array of functions` |
+| PC0402 | `array-of-voids` | `ArrayOfVoids(string)` | error | `declaration of 'a' as array of voids` |
+| PC0403 | `function-returning-function` | `FunctionReturningFunction(string)` | error | `'f' declared as function returning a function` |
+| PC0404 | `function-returning-array` | `FunctionReturningArray(string)` | error | `'g' declared as function returning an array` |
+| PC0405 | `declared-void` | `DeclaredVoid(string)` | error | `variable or field 'x' declared void` |
+| PC0406 | `storage-size-unknown` | `StorageSizeUnknown(string)` | error | `storage size of 'b' isn't known` |
+| PC0407 | `array-size-missing` | `ArraySizeMissing(string)` | error | `array size missing in 'b'` |
+| PC0408 | `typedef-initialized` | `TypedefInitialized(string)` | error | `typedef 'T' is initialized (use '__typeof__' instead)` |
+| PC0409 | `function-initialized` | `FunctionInitialized(string)` | error | `function 'f' is initialized like a variable` |
+| PC0410 | `definition-not-function` | `DefinitionNotFunction` | error | `expected '=', ',', ';', 'asm' or '__attribute__' before '{' token` |
+| PC0411 | `pedantic-parameter-names-only` | `PedanticParameterNamesOnly` | error (ISO only) | `parameter names (without types) in function declaration` |
+| PC0412 | `old-style-in-prototype` | `OldStyleInPrototype` | error | `old-style parameter declarations in prototyped function definition` |
+| PC0413 | `duplicate-parameter-name` | `DuplicateParameterName(string)` | error | `multiple parameters named 'a'` |
+| PC0414 | `no-such-parameter` | `NoSuchParameter(string)` | error | `declaration for parameter 'c' but no such parameter` |
+| PC0415 | `pedantic-implicit-int-parameter` | `PedanticImplicitIntParameter(string)` | error (ISO only) | `type of 'b' defaults to 'int'` |
+| PC0416 | `parameter-redefinition` | `ParameterRedefinition(string)` | error | `redefinition of parameter 'a'` |
+| PC0501 | `duplicate-member` | `DuplicateMember(string)` | error | `duplicate member 'a'` |
+| PC0502 | `field-is-function` | `FieldIsFunction(string)` | error | `field 'f' declared as a function` |
+| PC0503 | `pedantic-unnamed-member` | `PedanticUnnamedMember(string)` | error (ISO only) | `ISO C90 doesn't support unnamed structs/unions` |
+| PC0504 | `flexible-array-in-union` | `FlexibleArrayInUnion` | error | `flexible array member in union` |
+| PC0505 | `flexible-array-not-at-end` | `FlexibleArrayNotAtEnd` | error | `flexible array member not at end of struct` |
+| PC0506 | `flexible-array-alone` | `FlexibleArrayAlone` | error | `flexible array member in a struct with no named members` |
+| PC0507 | `pedantic-flexible-array` | `PedanticFlexibleArray` | error (ISO only) | `ISO C90 does not support flexible array members` |
+| PC0601 | `pedantic-unnamed-no-instances` | `PedanticUnnamedNoInstances` | error (ISO only) | `unnamed struct/union that defines no instances` |
+| PC0602 | `pedantic-useless-type-name` | `PedanticUselessTypeName` | error (ISO only) | `useless type name in empty declaration` |
+| PC0603 | `specifier-in-empty-declaration` | `SpecifierInEmptyDeclaration(string)` | error | `'inline' in empty declaration` |
+| PC0604 | `storage-in-file-scope-empty` | `StorageInFileScopeEmpty(string)` | error | `'auto' in file-scope empty declaration` |
+| PC0605 | `pedantic-empty-declaration` | `PedanticEmptyDeclaration` | error (ISO only) | `empty declaration` |
+| PC0701 | `different-kind-of-symbol` | `DifferentKindOfSymbol(string)` | error | `'x' redeclared as different kind of symbol` |
+| PC0702 | `enumerator-redeclared` | `EnumeratorRedeclared(string)` | error | `redeclaration of enumerator 'A'` |
+| PC0703 | `pedantic-typedef-redefined` | `PedanticTypedefRedefined(string)` | error (ISO only) | `redefinition of typedef 'T'` |
+| PC0704 | `static-follows-non-static` | `StaticFollowsNonStatic(string)` | error | `static declaration of 'x' follows non-static declaration` |
+| PC0705 | `non-static-follows-static` | `NonStaticFollowsStatic(string)` | error | `non-static declaration of 'x' follows static declaration` |
+| PC0706 | `redefinition` | `Redefinition(string)` | error | `redefinition of 'x'` |
+| PC0707 | `no-linkage-redeclared` | `NoLinkageRedeclared(string)` | error | `redeclaration of 'x' with no linkage` |
+| PC0708 | `extern-follows-no-linkage` | `ExternFollowsNoLinkage(string)` | error | `extern declaration of 'x' follows declaration with no linkage` |
+| PC0709 | `no-linkage-follows-extern` | `NoLinkageFollowsExtern(string)` | error | `declaration of 'x' with no linkage follows extern declaration` |
+| PC0710 | `nested-function-never-defined` | `NestedFunctionNeverDefined(string)` | error | `nested function 'g' declared but never defined` |
+| PC0711 | `wrong-kind-of-tag` | `WrongKindOfTag(string)` | error | `'s' defined as wrong kind of tag` |
+| PC0712 | `tag-redefined` | `TagRedefined(string, string)` | error | `redefinition of 'struct s'` |
+| PC0713 | `enum-redeclared` | `EnumRedeclared(string)` | error | `redeclaration of 'enum e'` |
+| PC0801 | `break-outside` | `BreakOutside` | error | `break statement not within loop or switch` |
+| PC0802 | `continue-outside` | `ContinueOutside` | error | `continue statement not within a loop` |
+| PC0803 | `case-outside` | `CaseOutside` | error | `case label not within a switch statement` |
+| PC0804 | `default-outside` | `DefaultOutside` | error | `'default' label not within a switch statement` |
+| PC0805 | `multiple-defaults` | `MultipleDefaults` | error | `multiple default labels in one switch` |
+| PC0806 | `duplicate-label` | `DuplicateLabel(string)` | error | `duplicate label 'a'` |
+| PC0807 | `undefined-label` | `UndefinedLabel(string)` | error | `label 'a' used but not defined` |
+| PC0808 | `jump-into-statement-expression` | `JumpIntoStatementExpression` | error | `jump into statement expression` |
+| PC0809 | `switch-into-statement-expression` | `SwitchIntoStatementExpression` | error | `switch jumps into statement expression` |
+| PC0810 | `non-variable-in-for-loop` | `NonVariableInForLoop(string)` | error | `declaration of non-variable 'T' in 'for' loop initial declaration` |
+| PC0811 | `tag-in-for-loop` | `TagInForLoop(string)` | error | `'struct s' declared in 'for' loop initial declaration` |
+| PC0901 | `duplicate-case` | `DuplicateCase(int)` | warning | `duplicate case value` |
+| PC0902 | `overlapping-case` | `OverlappingCase(int, int)` | warning | `duplicate (or overlapping) case value` |
+| PC0903 | `case-not-integer` | `CaseNotInteger` | warning | `case label does not reduce to an integer constant` |
+| PC0904 | `array-size-not-integer` | `ArraySizeNotInteger(Option<string>)` | warning | `size of array 'a' has non-integer type` |
+| PC0905 | `array-size-negative` | `ArraySizeNegative(Option<string>)` | warning | `size of array 'a' is negative` |
+| PC0906 | `pedantic-zero-size-array` | `PedanticZeroSizeArray(Option<string>)` | warning (ISO only) | `ISO C forbids zero-size array 'a'` |
+| PC0907 | `bit-field-not-integer` | `BitFieldNotInteger(string)` | warning | `bit-field 'a' width not an integer constant` |
+| PC0908 | `bit-field-negative` | `BitFieldNegative(string)` | warning | `negative width in bit-field 'a'` |
+| PC0909 | `bit-field-zero` | `BitFieldZero(string)` | warning | `zero width for bit-field 'a'` |
+| PC0910 | `bit-field-too-wide` | `BitFieldTooWide(string)` | warning | `width of 'a' exceeds its type` |
+| PC0911 | `static-assert-failed` | `StaticAssertFailed(Option<string>)` | warning | `static assertion failed: "msg"` |
+| PC0912 | `alignment-not-power-of-two` | `AlignmentNotPowerOfTwo(int)` | warning | `requested alignment '3' is not a positive power of 2` |
+| PC0913 | `enumerator-not-integer` | `EnumeratorNotInteger(string)` | warning | `enumerator value for 'B' is not an integer constant` |
+
+Reserved codes: none.
 
 ## Conventions
 
@@ -12,8 +174,8 @@ them. The Python implementation is `src/polycparser/semantics.py`; the acceptanc
   warning (`pedwarn`), which `-pedantic-errors` makes an error: reported only in the ISO dialects.
 * **Pedantic warnings are not reported in system headers** (linemarker flag 3), as in GCC. The
   ones GCC tags `[-Wpedantic]` / `[-Wlong-long]` / `[-Wimplicit-int]` are also silenced by
-  `__extension__` before the declaration (the AST drops `__extension__`, so the check looks for it
-  in the source text between the start of the declaration and its first specifier). Untagged
+  `__extension__` before the declaration (the AST records it: `extension` on declarations,
+  members and function definitions), and inside it. Untagged
   pedwarns (`pedwarn (loc, 0, ...)` in GCC: "variable 'x' declared 'inline'", "useless type name
   in empty declaration", ...) are not silenced by `__extension__`.
 * **Reserved spellings are not diagnosed.** As everywhere in polycparser, GNU extensions and newer
@@ -37,9 +199,9 @@ Specifiers are processed in order, as GCC does:
 | Message | Modes | Notes |
 |---|---|---|
 | `multiple storage classes in declaration specifiers` | all | `static extern int x;` (GCC: decl start). `_Thread_local` combines with `static`/`extern` only. C23: `static auto int x;` too |
-| `duplicate 'static'` (the spelling of the specifier) | all | `static static int x;` (GCC: decl start) |
+| `duplicate 'static'` (the name of the specifier) | all | `static static int x;` (GCC: decl start) |
 | `duplicate '_Thread_local' or '__thread'` | all | |
-| `'__thread' before 'static'` / `'__thread' before 'extern'` | all | only the `__thread` spelling; `_Thread_local static` is fine. The AST does not keep the spelling: it is read from the source text |
+| `'__thread' before 'static'` / `'__thread' before 'extern'` | all | only the `__thread` spelling (`Storage.GnuThread` in the AST); `_Thread_local static` is fine |
 | `'_Thread_local' used with 'typedef'` / `'auto'` / `'register'` / `'constexpr'` | all | the first name is the thread specifier's spelling when it comes second (`typedef __thread int T` → `'__thread' used with 'typedef'`), else `'__thread'` or `'_Thread_local'` (`thread_local` prints as `'_Thread_local'`) |
 | `'constexpr' used with 'extern'` / `'typedef'` / thread spelling | all (C23) | |
 | `'auto' used with 'constexpr'` | c23, gnu23 | C23 `auto` before any type specifier is not a storage class; it becomes one if a type specifier follows (`auto constexpr int`) |
@@ -97,7 +259,7 @@ GCC's fixed order of names:
 | `both 'signed' and 'unsigned' in declaration specifiers` | all | |
 | `both 'signed'/'unsigned' and 'X'` for X = `void`, `_Bool`, `float`, `double`, `__auto_type`, `_FloatN`, `_DecimalN` | all | |
 | `both 'complex' and 'X'` for X = `void`, `_Bool`, `__auto_type`, `_DecimalN` | all | |
-| `duplicate 'short'` / `duplicate 'signed'` / `duplicate 'unsigned'` / `duplicate '_Complex'` | all | the spelling as written |
+| `duplicate 'short'` / `duplicate 'signed'` / `duplicate 'unsigned'` / `duplicate '_Complex'` | all | the standard spelling: the AST does not keep alternate ones, so `__signed__ __signed__` gives `duplicate 'signed'` where GCC says `duplicate '__signed__'` (`__complex__`: `'_Complex'`) |
 | `two or more data types in declaration specifiers` | all | two of `void`, `char`, `int`, `float`, `double`, `_Bool`, `__int128`, `_FloatN`, ...; or a struct/union/enum, typedef name, `typeof`, `_Atomic(...)`, `__float128`-like names with any other type specifier |
 | `ISO C does not support plain 'complex' meaning 'double complex'` | ISO only | `_Complex x;` |
 | `ISO C does not support complex integer types` | ISO only | `_Complex int`, `_Complex char`, `_Complex short`, ... |
