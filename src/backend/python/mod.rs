@@ -493,6 +493,11 @@ impl<'a> Emitter<'a> {
                         self.line("");
                         self.line("");
                     }
+                    let names: Vec<&str> = (0..cs.len()).map(|k| self.n.ctor[&(id, k)].as_str()).collect();
+                    let call = format!("_ctors({})", names.join(", "));
+                    self.line(call);
+                    self.line("");
+                    self.line("");
                 }
                 TypeKind::Record(fs) => {
                     self.line("@_dc.dataclass(frozen=True, slots=True)");
@@ -1192,6 +1197,27 @@ struct Ctx {
     loc: String,
 }
 
+/// Whether a pattern looks into a constructor or an option, which static types do not allow without a cast
+fn needs_any(p: &TPat) -> bool {
+    match p {
+        // (An enum's members have no arguments: at worst, this drops a type nothing needs)
+        TPat::Ctor { .. } => true,
+        TPat::Some(x) => !matches!(**x, TPat::Wild),
+        TPat::As(_, x) => needs_any(x),
+        TPat::Tuple(ps) => ps.iter().any(needs_any),
+        TPat::Record { fields, .. } => fields.iter().any(needs_any),
+        TPat::Cons(h, tl) => needs_any(h) || needs_any(tl),
+        _ => false,
+    }
+}
+
+fn strip_as(p: &TPat) -> &TPat {
+    match p {
+        TPat::As(_, x) => strip_as(x),
+        p => p,
+    }
+}
+
 struct FnGen<'a> {
     c: &'a Checked,
     n: &'a Names,
@@ -1205,6 +1231,8 @@ struct FnGen<'a> {
     in_fun: bool,
     /// Generate Cython for the extension module rather than Python
     cy: Option<&'a cython::Cython<'a>>,
+    /// What a `match` computed once, by expression: `len(_s)`, `_s[0]`, `_s._ctor_` -> variable
+    shared: HashMap<String, String>,
 }
 
 impl<'a> FnGen<'a> {
@@ -1215,7 +1243,7 @@ impl<'a> FnGen<'a> {
         }
         // The runtime's module-level names, which actions and functions call (`_int_of_string`, ...)
         used.extend(runtime_globals());
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false, cy: None }
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false, cy: None, shared: HashMap::new() }
     }
 
     /// Assign to a new variable (with its type, in Python)
@@ -1410,7 +1438,7 @@ impl<'a> FnGen<'a> {
                 if cy.is_some() {
                     format!("fl_new(a, ({}))", tuple_body(&parts))
                 } else if parts.is_empty() {
-                    "FrozenList(())".into()
+                    "_NIL".into()
                 } else {
                     format!("FrozenList._wrap(({}))", tuple_body(&parts))
                 }
@@ -1524,7 +1552,7 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::Let(p, e1, e2) => {
                 let v = self.expr(e1, cx);
-                let v = self.name_of(v, &e1.ty, "_t");
+                let v = if needs_any(p) { self.any(&v, "_t") } else { self.name_of(v, &e1.ty, "_t") };
                 let depth = self.scope.len();
                 let mut conds = Vec::new();
                 let mut binds = Vec::new();
@@ -1556,24 +1584,23 @@ impl<'a> FnGen<'a> {
                 r
             }
             TExprKind::Match(scrut, arms) => {
-                let sv = self.expr(scrut, cx);
-                let sv = {
-                    let t = self.fresh("_s");
-                    self.assign(&t, &scrut.ty, &sv);
-                    t
-                };
+                let outer = self.shared.clone();
+                let subject = self.subject(scrut, arms, cx);
                 let r = self.fresh("_r");
                 self.declare(&r, &e.ty);
                 if arms.iter().any(|a| a.guard.is_some()) {
-                    self.guarded_match(&sv, &scrut.ty, arms, &r, cx);
+                    self.guarded_match(&subject, arms, &r, cx);
+                    self.shared = outer;
                     return r;
                 }
                 let mut first = true;
                 let mut closed = false;
+                let shared = self.shared.clone();
                 for TArm { pat: p, body, .. } in arms {
+                    self.shared.clone_from(&shared); // without what the arm before computed
                     let mut conds = Vec::new();
                     let mut binds = Vec::new();
-                    self.pat(p, &sv, &scrut.ty, &mut conds, &mut binds);
+                    self.arm(p, &subject, &mut conds, &mut binds);
                     let depth = self.scope.len();
                     let catch_all = conds.is_empty();
                     if catch_all && first {
@@ -1606,6 +1633,7 @@ impl<'a> FnGen<'a> {
                     self.emit(format!("raise {}()", self.rt("_Unreachable")));
                     self.indent -= 1;
                 }
+                self.shared = outer;
                 r
             }
             TExprKind::Binary(op, a, b) => {
@@ -1669,16 +1697,106 @@ impl<'a> FnGen<'a> {
         }
     }
 
+    /// Evaluate the scrutinee of a `match`: the expressions the patterns look at, with their types (the
+    /// components of a tuple that no arm needs whole, or one expression). What several arms test is
+    /// computed once (`shared`).
+    fn subject(&mut self, scrut: &TExpr, arms: &[TArm], cx: &Ctx) -> Vec<(String, Ty)> {
+        if self.cy.is_some() {
+            let v = self.expr(scrut, cx);
+            let t = self.fresh("_s");
+            self.assign(&t, &scrut.ty, &v);
+            return vec![(t, scrut.ty.clone())];
+        }
+        let columns: Vec<(&TExpr, Vec<&TPat>)> = match &scrut.kind {
+            TExprKind::Tuple(es) if arms.iter().all(|a| matches!(a.pat, TPat::Tuple(_) | TPat::Wild)) => {
+                let column = |i: usize| arms.iter().filter_map(move |a| if let TPat::Tuple(ps) = &a.pat { Some(&ps[i]) } else { None }).collect();
+                es.iter().enumerate().map(|(i, e)| (e, column(i))).collect()
+            }
+            _ => vec![(scrut, arms.iter().map(|a| &a.pat).collect())],
+        };
+        let values: Vec<String> = columns.iter().map(|(e, _)| self.expr(e, cx)).collect();
+        let mut out = Vec::new();
+        for (v, (e, pats)) in values.iter().zip(&columns) {
+            let t = if pats.iter().any(|p| needs_any(p)) { self.any(v, "_s") } else { self.name_of(v.clone(), &e.ty, "_s") };
+            self.share(&t, pats);
+            out.push((t, e.ty.clone()));
+        }
+        out
+    }
+
+    /// Compute once what several of the patterns test of the variable v
+    fn share(&mut self, v: &str, pats: &[&TPat]) {
+        let pats: Vec<&TPat> = pats.iter().map(|p| strip_as(p)).collect();
+        let heads: Vec<&TPat> = pats.iter().filter_map(|p| if let TPat::Cons(h, _) = p { Some(strip_as(h)) } else { None }).collect();
+        let lists = heads.len() + pats.iter().filter(|p| matches!(p, TPat::Nil)).count();
+        let is_ctor = |p: &&TPat| matches!(p, TPat::Ctor { ty, .. } if !self.c.types.get(*ty).is_enum());
+        if lists >= 2 {
+            let n = self.compute(format!("len({})", v), "_n", "int", "");
+            if heads.iter().filter(|p| !matches!(p, TPat::Wild)).count() >= 2 {
+                let of_ctors = heads.iter().filter(|p| is_ctor(p)).count() >= 2;
+                let nonempty = format!(" if {} else None", n);
+                let h = self.compute(format!("{}[0]", v), "_h", "_t.Any", &nonempty);
+                if of_ctors {
+                    self.compute(format!("{}._ctor_", h), "_k", "_t.Any", &nonempty);
+                }
+            }
+        }
+        let optional = pats.iter().any(|p| matches!(p, TPat::None | TPat::Some(_)));
+        let ctors = pats.iter().map(|p| if let TPat::Some(x) = p { strip_as(x) } else { p }).filter(|p| is_ctor(p)).count();
+        if ctors >= 2 {
+            let none = if optional { format!(" if {} is not None else None", v) } else { String::new() };
+            self.compute(format!("{}._ctor_", v), "_k", "_t.Any", &none);
+        }
+    }
+
+    /// The variable that holds e, assigned here (with a condition) unless an enclosing `match` did
+    fn compute(&mut self, e: String, base: &str, ty: &str, cond: &str) -> String {
+        if let Some(v) = self.shared.get(&e) {
+            return v.clone();
+        }
+        let v = self.fresh(base);
+        self.emit(format!("{}: {} = {}{}", v, ty, e, cond));
+        self.shared.insert(e, v.clone());
+        v
+    }
+
+    /// The variable that holds an expression, or the expression
+    fn shared(&self, e: String) -> String {
+        self.shared.get(&e).cloned().unwrap_or(e)
+    }
+
+    /// Assign to a new variable without a static type: patterns look into it without casts, which are calls
+    fn any(&mut self, v: &str, base: &str) -> String {
+        let t = self.fresh(base);
+        self.emit(if self.cy.is_some() { format!("{} = {}", t, v) } else { format!("{}: _t.Any = {}", t, v) });
+        t
+    }
+
+    /// [`FnGen::pat`] for an arm of a `match` (see `subject`)
+    fn arm(&mut self, p: &TPat, subject: &[(String, Ty)], conds: &mut Vec<String>, binds: &mut Vec<(String, String, Ty)>) {
+        match (p, subject) {
+            (_, [(v, ty)]) => self.pat(p, v, ty, conds, binds),
+            (TPat::Tuple(ps), _) => {
+                for (p, (v, ty)) in ps.iter().zip(subject) {
+                    self.pat(p, v, ty, conds, binds);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// A `match` with guards: the arms are tried in a loop that the arm taken leaves with `break`
     /// (an arm whose guard is false falls through to the next one).
-    fn guarded_match(&mut self, sv: &str, sty: &Ty, arms: &[TArm], r: &str, cx: &Ctx) {
+    fn guarded_match(&mut self, subject: &[(String, Ty)], arms: &[TArm], r: &str, cx: &Ctx) {
         self.emit("while True:");
         self.indent += 1;
         let mut closed = false;
+        let shared = self.shared.clone();
         for arm in arms {
+            self.shared.clone_from(&shared);
             let mut conds = Vec::new();
             let mut binds = Vec::new();
-            self.pat(&arm.pat, sv, sty, &mut conds, &mut binds);
+            self.arm(&arm.pat, subject, &mut conds, &mut binds);
             let depth = self.scope.len();
             let opened = !conds.is_empty();
             if opened {
@@ -1770,14 +1888,14 @@ impl<'a> FnGen<'a> {
                     return;
                 }
                 let cls = &cy.map_or_else(|| self.n.ctor[&(*tid, *ctor)].clone(), |cy| cy.class((*tid, *ctor)));
-                conds.push(format!("isinstance({}, {})", acc, cls));
+                conds.push(if cy.is_some() { format!("isinstance({}, {})", acc, cls) } else { format!("{} is {}", self.shared(format!("{}._ctor_", acc)), cls) });
                 let fields = Names::ctor_fields(c, *tid, *ctor);
                 let tys = c.types.ctor(*tid, *ctor).payload.tys();
                 for (i, ((p, f), t)) in args.iter().zip(&fields).zip(&tys).enumerate() {
                     if matches!(p, TPat::Wild) {
                         continue;
                     }
-                    let part = if cy.is_some() { format!("(<{}>{}).f{}", cls, acc, i) } else { format!("_t.cast({}, {}).{}", cls, acc, f) };
+                    let part = if cy.is_some() { format!("(<{}>{}).f{}", cls, acc, i) } else { format!("{}.{}", acc, f) };
                     self.pat(p, &part, t, conds, binds);
                 }
             }
@@ -1788,28 +1906,41 @@ impl<'a> FnGen<'a> {
                     self.pat(p, &self.field(acc, *tid, i, f), t, conds, binds);
                 }
             }
-            TPat::Nil => conds.push(format!("{}({}) == 0", if cy.is_some() { "fl_len" } else { "len" }, acc)),
-            TPat::Cons(h, tl) => {
+            TPat::Nil | TPat::Cons(..) => {
+                // `[a, b, ..rest]`: one test of the length, elements by index, and the rest
                 let Ty::List(et) = ty else { unreachable!() };
-                if cy.is_some() {
-                    conds.push(format!("fl_len({}) > 0", acc));
-                    self.pat(h, &format!("fl_first({})", acc), et, conds, binds);
-                    self.pat(tl, &format!("fl_tail(a, {})", acc), ty, conds, binds);
-                    return;
+                let mut heads = Vec::new();
+                let mut rest = p;
+                while let TPat::Cons(h, tl) = rest {
+                    heads.push(&**h);
+                    rest = tl;
                 }
-                conds.push(format!("len({}) > 0", acc));
-                self.pat(h, &format!("{}[0]", acc), et, conds, binds);
-                self.pat(tl, &format!("{}[1:]", acc), ty, conds, binds);
+                let k = heads.len();
+                let len = if cy.is_some() { format!("fl_len({})", acc) } else { self.shared(format!("len({})", acc)) };
+                let nil = matches!(rest, TPat::Nil);
+                // (Several arms test the class of the first element, which is None for an empty list)
+                let implied = !nil && k == 1 && matches!(strip_as(heads[0]), TPat::Ctor { .. }) && self.shared.contains_key(&format!("{}._ctor_", self.shared(format!("{}[0]", acc))));
+                if !implied {
+                    conds.push(if nil { format!("{} == {}", len, k) } else { format!("{} > {}", len, k - 1) });
+                }
+                for (i, h) in heads.into_iter().enumerate() {
+                    let part = if cy.is_some() { format!("fl_at({}, {})", acc, i) } else { self.shared(format!("{}[{}]", acc, i)) };
+                    self.pat(h, &part, et, conds, binds);
+                }
+                if !nil {
+                    let tail = match k {
+                        _ if cy.is_some() => format!("fl_rest(a, {}, {})", acc, k),
+                        1 => format!("_rest({})", acc),
+                        _ => format!("{}[{}:]", acc, k),
+                    };
+                    self.pat(rest, &tail, ty, conds, binds);
+                }
             }
             TPat::None => conds.push(format!("{} is None", acc)),
             TPat::Some(inner) => {
                 let Ty::Option(it) = ty else { unreachable!() };
                 conds.push(format!("{} is not None", acc));
-                if cy.is_some() {
-                    return self.pat(inner, acc, it, conds, binds);
-                }
-                let ann = self.n.ann(it);
-                self.pat(inner, &format!("_t.cast({}, {})", py_str(&ann), acc), it, conds, binds);
+                self.pat(inner, acc, it, conds, binds);
             }
         }
     }

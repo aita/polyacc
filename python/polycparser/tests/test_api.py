@@ -85,6 +85,16 @@ with tempfile.TemporaryDirectory() as d:
     with contextlib.redirect_stdout(out):
         assert main([path]) == 0
     assert out.getvalue().startswith("{TranslationUnit"), out.getvalue()[:80]
+    # A string literal with bytes that are not UTF-8 (as in GCC's 20000227-1.c)
+    latin = os.path.join(d, "latin.c")
+    with open(latin, "wb") as fb:
+        fb.write(b'const char g[] = "\\0\xff";\n')
+    assert main(["--check", latin]) == 0
+    assert "\udcff" in c.to_sexp(polycparser.parse_file(latin))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert main([latin]) == 0
+    assert "\\udcff" in out.getvalue(), out.getvalue()
     bad = os.path.join(d, "bad.c")
     with open(bad, "w") as fh:
         fh.write("int x\n")

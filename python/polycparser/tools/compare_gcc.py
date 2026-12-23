@@ -10,8 +10,8 @@ predefined macros and include directories) and the outcome is one of:
   diff        both accept it, with different tokens (the first difference is shown)
   error       GCC accepts it, polycparser rejects it
   missed      GCC rejects it, polycparser accepts it
-  parse-error with --parse: the C parser (with its semantic checks) rejects polycparser's
-              output; with --syntax, only if `gcc -fsyntax-only` accepts the file
+  parse-error with --parse: the C parser (with the errors of its semantic checks; with
+              --werror, also their warnings) rejects polycparser's output; with --syntax, only if `gcc -fsyntax-only` accepts the file
   gcc-only    with --syntax: polycparser parses the file, `gcc -fsyntax-only` rejects it (most
               such errors need types, which polycparser does not check; not a failure)
   skip        the file needs an option this tool does not pass on (see UNSUPPORTED), or
@@ -122,7 +122,8 @@ def compare(path: str) -> tuple[str, str, str]:
         return path, "diff", f"at token {n}: gcc {a[max(n - 5, 0):n + 5]} ours {b[max(n - 5, 0):n + 5]}"
     if ARGS.parse or ARGS.syntax:
         try:
-            polycparser._parse_preprocessed(r, r.text, path, std, (), check=not ARGS.no_check)
+            checks = polycparser._Checks(not ARGS.no_check, ARGS.werror, (), None)
+            polycparser._parse_preprocessed(r, r.text, path, std, (), checks)
         except polycparser.CSyntaxError as e:
             if ARGS.syntax and gcc_syntax_errors(gargs, gstd, path):
                 return path, "both-error", str(e)[:300]
@@ -159,6 +160,8 @@ def main() -> int:
     ap.add_argument("--parse", action="store_true", help="also parse the output with the C parser")
     ap.add_argument("--syntax", action="store_true", help="compare the parser with gcc -fsyntax-only (implies --parse)")
     ap.add_argument("--no-check", action="store_true", help="parse without the semantic checks")
+    ap.add_argument("--werror", action="store_true",
+                    help="count the warnings of the semantic checks (constant evaluation) as errors")
     ap.add_argument("--testsuite", action="store_true", help="honour the dg-options of GCC tests")
     ap.add_argument("-j", type=int, default=os.cpu_count() or 1)
     ARGS = ap.parse_args()

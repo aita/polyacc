@@ -88,7 +88,7 @@ func main() {
 	src := string(data)
 	lex := best(func() { c.Tokenize(src, c.Features{Std: c.StdC11}) })
 	parse := best(func() {
-		if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}); err != nil {
+		if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}, nil); err != nil {
 			panic(err)
 		}
 	})
@@ -113,10 +113,10 @@ fn main() {
     let src = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
     let f = c::Features { std: c::Std::C11, gnu: false };
     let lex = best(&mut || { std::hint::black_box(c::tokenize(&src, f)); });
-    let parse = best(&mut || { std::hint::black_box(c::parse_translation_unit(&src, f).unwrap()); });
+    let parse = best(&mut || { std::hint::black_box(c::parse_translation_unit(&src, f, &c::Levels::default()).unwrap()); });
     // The arena tier: a fresh arena each time, freed with the result
     let lex_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::tokenize_in(&a, &src, f)); });
-    let parse_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::parse_translation_unit_in(&a, &src, f).unwrap()); });
+    let parse_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::parse_translation_unit_in(&a, &src, f, &c::Levels::default()).unwrap()); });
     println!("{:.4} {:.4} {:.4} {:.4}", lex, parse, lex_in, parse_in);
 }
 """
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
         CTranslationUnit *out;
         CSyntaxError *err = NULL;
         double t = now();
-        if (!c_parse_translation_unit(a, src, (size_t)n, F, &out, &err)) return 2;
+        if (!c_parse_translation_unit(a, src, (size_t)n, F, NULL, &out, &err)) return 2;
         double d = now() - t;
         if (d < parse) parse = d;
         c_arena_free(a);
@@ -238,9 +238,9 @@ public class Bench {
 
     public static void main(String[] args) throws Exception {
         String src = Files.readString(Path.of(args[0]));
-        double cold = time(() -> C.parseTranslationUnit(src, F));
+        double cold = time(() -> C.parseTranslationUnit(src, F, null));
         double lex = best(() -> C.tokenize(src, F));
-        double parse = best(() -> C.parseTranslationUnit(src, F));
+        double parse = best(() -> C.parseTranslationUnit(src, F, null));
         System.out.printf("%.4f %.4f %.4f%n", lex, parse, cold);
     }
 }

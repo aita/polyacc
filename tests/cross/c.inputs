@@ -48,3 +48,12 @@ struct s { }; struct t { int a; ; int b }; __extension__ long long q; __int128 r
 int a[] = { [0 ... 3] = 1, [4] 2, x: 3 }; void g(void) { void inner(void) { } inner(); }
 f() { return 0; } static x; y, z = 1;
 _Pragma("once") int x; void f(void) {\n#pragma omp parallel\n x = 1; }
+static extern int a; static static int b; auto int c; register int d; long short e; signed unsigned g; int char h; long long long i;
+void f(static int x); typedef int g(void) { return 0; } void h(void) { _Thread_local int y; extern int z = 1; for (static int i = 0;;) ; }
+void f(int x) { break; continue; case 1: ; default: ; switch (x) { case 1: case 1: case 1 + 1: case 2: default: default: ; } }
+void f(void) { goto nowhere; l: l: ; int x = ({ m: 0; }); goto m; switch (x) { case 2 ... 4: case 3: ; } } int x; char x; int y; static int y; enum { R, R };
+int a[-1]; int b[0]; int c[1.5]; struct s { int w : -1; int z : 0; int t : 33; int fa[]; }; _Static_assert(0, "no"); _Alignas(3) int al;
+struct u { int a; int a; void m(void); union { int a; }; }; union v { int n; int fa[]; }; struct w { int fa[]; int k; };
+inline int x; _Noreturn int y; inline int main(void) { return 0; } int f()[3]; int g[2](void); void v; void p(void, int); void q(const void);
+struct a; union a; struct b { int x; }; struct b { int y; }; enum c { C1 }; enum c { C2 }; void f(void) { for (struct t { int i; } x;;) ; }
+int f(a, a) int a; int b; { return 0; } int g(int x) int x; { return 0; } void h(void) { auto void n(void); } int restrict r; _Complex c; _Imaginary double im;

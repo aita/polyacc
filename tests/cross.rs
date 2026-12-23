@@ -2839,3 +2839,58 @@ int main() {{
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The C parsing loop grows its stack when an empty production is reduced on a full stack (it
+/// wrote past the end): nested parentheses, each with an empty rule after `(`, built with sanitizers
+/// when available.
+#[test]
+fn c_empty_reduction_on_full_stack() {
+    if !has("gcc", "--version") {
+        eprintln!("gcc not found; skipping");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-nest", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = "grammar Nest\n\ntoken \"(\" \")\" \"x\"\n\nstart e\n\nrule e =\n  | \"(\" mark inner=e \")\" { inner + 1 }\n  | \"x\" { 0 }\n\nrule mark =\n  | { 0 }\n";
+    let files = polyacc::compile_c("nest.polyacc", src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    for f in &files {
+        std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+    }
+    let main = r#"#include "nest.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+int main(void) {
+    for (size_t depth = 100; depth <= 5000; depth += 37) {
+        char *s = malloc(2 * depth + 2);
+        memset(s, '(', depth);
+        s[depth] = 'x';
+        memset(s + depth + 1, ')', depth);
+        s[2 * depth + 1] = 0;
+        NestArena *a = nest_arena_new();
+        int64_t v = 0;
+        NestSyntaxError *err = NULL;
+        if (!nest_parse_e(a, s, 2 * depth + 1, &v, &err) || v != (int64_t)depth) {
+            fprintf(stderr, "depth %zu: %lld\n", depth, (long long)v);
+            return 1;
+        }
+        nest_arena_free(a);
+        free(s);
+    }
+    return 0;
+}
+"#;
+    std::fs::write(dir.join("main.c"), main).unwrap();
+    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "main.c", "nest.c", "-o", "t"];
+    let mut args: Vec<&str> = base.to_vec();
+    args.push("-fsanitize=address,undefined");
+    let mut r = Command::new("gcc").args(&args).current_dir(&dir).output().unwrap();
+    if !r.status.success() {
+        r = Command::new("gcc").args(base).current_dir(&dir).output().unwrap();
+    }
+    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "nested parse failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}

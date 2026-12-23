@@ -66,8 +66,12 @@ cdef extern from *:
 
     static PyTypeObject *ty_Pos, *ty_Loc, *ty_List;
 
-    /* The struct of FrozenList below (its layout is checked at import): the elements are items[off:] */
-    typedef struct { PyObject_HEAD PyObject *items; Py_ssize_t off; Py_hash_t hash; } ty_list;
+    /* The struct of FrozenList below (its layout is checked at import), in one of two forms:
+       - flat, with head NULL: the elements are items[off:], items being a tuple that tails share;
+       - a cell, as prepend makes it in constant time: head, then the elements of items, a FrozenList. off is
+         the number of elements, and hash how many cells indexing has walked from here.
+       Patterns, length and tails work on cells; what needs a tuple makes the cell flat (ty_flatten). */
+    typedef struct { PyObject_HEAD PyObject *items; Py_ssize_t off; Py_hash_t hash; PyObject *head; } ty_list;
 
     /* A symbol on the parser's stack: the LR state it was entered in, its value, and its location: the
        Pos of its start and end, and the Loc of both once something needed it (or NULL) */
@@ -187,6 +191,7 @@ cdef extern from *:
         o->items = items;
         o->off = off;
         o->hash = -1;
+        o->head = NULL;
         if (!settle || (PyObject_GC_IsTracked(items) && PyTuple_GET_SIZE(items))) PyObject_GC_Track((PyObject *)o);
         return (PyObject *)o;
     }
@@ -213,32 +218,105 @@ cdef extern from *:
         return o;
     }
 
-    static CYTHON_INLINE Py_ssize_t ty_len(PyObject *l) {
-        return PyTuple_GET_SIZE(((ty_list *)l)->items) - ((ty_list *)l)->off;
+    static CYTHON_INLINE Py_ssize_t ty_len(PyObject *o) {
+        ty_list *l = (ty_list *)o;
+        return l->head ? l->off : PyTuple_GET_SIZE(l->items) - l->off;
     }
 
-    static CYTHON_INLINE PyObject **ty_elems(PyObject *l) {
-        return &PyTuple_GET_ITEM(((ty_list *)l)->items, ((ty_list *)l)->off);
+    /* Head before the list tail */
+    static PyObject *ty_cons(PyObject *head, PyObject *tail, int settle) {
+        ty_list *o = PyObject_GC_New(ty_list, ty_List);
+        if (!o) return NULL;
+        Py_INCREF(head);
+        Py_INCREF(tail);
+        o->items = tail;
+        o->off = ty_len(tail) + 1;
+        o->hash = 0;
+        o->head = head;
+        if (!settle || ty_unsettled(head, 1) || ty_unsettled(tail, 1)) PyObject_GC_Track((PyObject *)o);
+        return (PyObject *)o;
     }
 
-    /* The elements of the lists a (may be NULL) and b, or b reversed, after head (may be NULL) */
-    static PyObject *ty_concat(PyObject *head, PyObject *a, PyObject *b, int reverse, int settle) {
-        Py_ssize_t i, na = a ? ty_len(a) : 0, nb = ty_len(b), k = 0;
-        PyObject *t = PyTuple_New((head != NULL) + na + nb), *x;
+    /* Store new references to the elements of a list from `to` on, in steps of 1 or -1 */
+    static void ty_copy(PyObject *o, PyObject **to, int step) {
+        ty_list *l = (ty_list *)o;
+        Py_ssize_t i, n;
+        for (; l->head; l = (ty_list *)l->items, to += step) {
+            Py_INCREF(l->head);
+            *to = l->head;
+        }
+        n = PyTuple_GET_SIZE(l->items);
+        for (i = l->off; i < n; i++, to += step) {
+            *to = PyTuple_GET_ITEM(l->items, i);
+            Py_INCREF(*to);
+        }
+    }
+
+    /* Make a cell flat (-1 on failure) */
+    static int ty_flatten(PyObject *o) {
+        ty_list *l = (ty_list *)o;
+        PyObject *t, *head = l->head, *tail = l->items;
+        if (!head) return 0;
+        t = PyTuple_New(l->off);
+        if (!t) return -1;
+        ty_copy(o, &PyTuple_GET_ITEM(t, 0), 1);
+        /* An untracked cell and what it refers to cannot be part of a cycle, so neither can the tuple */
+        if (!PyObject_GC_IsTracked(o)) PyObject_GC_UnTrack(t);
+        l->items = t;
+        l->off = 0;
+        l->hash = -1;
+        l->head = NULL;
+        Py_DECREF(head);
+        Py_DECREF(tail);
+        return 0;
+    }
+
+    /* Before walking k cells of a list: make it flat instead if indexing has walked as many as it has
+       elements, so that a loop over the indexes takes linear time (-1 on failure) */
+    static CYTHON_INLINE int ty_walk(PyObject *o, Py_ssize_t k) {
+        ty_list *l = (ty_list *)o;
+        if (!l->head || k <= 8) return 0;
+        l->hash += k;
+        return l->hash > l->off ? ty_flatten(o) : 0;
+    }
+
+    /* Element i, which must exist (NULL on failure) */
+    static CYTHON_INLINE PyObject *ty_at(PyObject *o, Py_ssize_t i) {
+        ty_list *l = (ty_list *)o;
+        PyObject *x;
+        if (ty_walk(o, i) < 0) return NULL;
+        for (; l->head && i; i--) l = (ty_list *)l->items;
+        x = l->head ? l->head : PyTuple_GET_ITEM(l->items, l->off + i);
+        Py_INCREF(x);
+        return x;
+    }
+
+    /* The list without its first k elements, which shares the rest */
+    static PyObject *ty_rest(PyObject *o, Py_ssize_t k, int settle) {
+        ty_list *l = (ty_list *)o;
+        Py_ssize_t n;
+        if (ty_walk(o, k) < 0) return NULL;
+        for (; l->head && k; k--) l = (ty_list *)l->items;
+        if (!k && Py_TYPE(l) == ty_List) {
+            Py_INCREF(l);
+            return (PyObject *)l;
+        }
+        n = PyTuple_GET_SIZE(l->items) - l->off;
+        Py_INCREF(l->items);
+        return ty_new_list(l->items, l->off + (k < n ? k : n), settle);
+    }
+
+    /* The elements of the lists a and b, or of b reversed if a is NULL */
+    static PyObject *ty_concat(PyObject *a, PyObject *b, int settle) {
+        Py_ssize_t na = a ? ty_len(a) : 0, nb = ty_len(b);
+        PyObject *t = PyTuple_New(na + nb);
         if (!t) return NULL;
-        if (head) {
-            Py_INCREF(head);
-            PyTuple_SET_ITEM(t, k++, head);
-        }
-        for (i = 0; i < na; i++) {
-            x = ty_elems(a)[i];
-            Py_INCREF(x);
-            PyTuple_SET_ITEM(t, k++, x);
-        }
-        for (i = 0; i < nb; i++) {
-            x = ty_elems(b)[reverse ? nb - 1 - i : i];
-            Py_INCREF(x);
-            PyTuple_SET_ITEM(t, k++, x);
+        if (na + nb == 0) return ty_list_of(t, settle);
+        if (a) {
+            ty_copy(a, &PyTuple_GET_ITEM(t, 0), 1);
+            ty_copy(b, &PyTuple_GET_ITEM(t, 0) + na, 1);
+        } else {
+            ty_copy(b, &PyTuple_GET_ITEM(t, 0) + nb - 1, -1);
         }
         return ty_list_of(t, settle);
     }
@@ -312,13 +390,13 @@ cdef extern from *:
             case TY_PREPEND: /* head, tail */
             case TY_APPEND:
                 sp -= 2;
-                v = ty_concat(pc[0] == TY_PREPEND ? sp[0] : NULL, pc[0] == TY_APPEND ? sp[0] : NULL, sp[1], 0, a->settle);
+                v = pc[0] == TY_PREPEND ? ty_cons(sp[0], sp[1], a->settle) : ty_concat(sp[0], sp[1], a->settle);
                 Py_DECREF(sp[0]);
                 Py_DECREF(sp[1]);
                 break;
             case TY_REVERSE:
                 sp--;
-                v = ty_concat(NULL, NULL, *sp, 1, a->settle);
+                v = ty_concat(NULL, *sp, a->settle);
                 Py_DECREF(*sp);
                 break;
             default: /* TY_RETURN */
@@ -414,6 +492,9 @@ cdef extern from *:
     static int ty_layout_ok(PyTypeObject *t, int fields) {
         return t->tp_basicsize == (Py_ssize_t)(sizeof(PyObject) + fields * sizeof(PyObject *)) && t->tp_itemsize == 0;
     }
+    /* Cython sets the fields of a new object to None: make head NULL */
+    static void ty_no_head(PyObject *o) { Py_CLEAR(((ty_list *)o)->head); }
+
     static int ty_list_layout_ok(PyTypeObject *t) { return t->tp_basicsize == sizeof(ty_list); }
 
     /* Replace field i of a node */
@@ -503,8 +584,12 @@ cdef extern from *:
     object ty_list_of(PyObject*, int)
     object ty_node(int, PyObject**, int)
     Py_ssize_t ty_len(PyObject*)
-    PyObject** ty_elems(PyObject*)
-    object ty_concat(PyObject*, PyObject*, PyObject*, int, int)
+    object ty_cons(PyObject*, PyObject*, int)
+    int ty_flatten(PyObject*) except -1
+    object ty_at(PyObject*, Py_ssize_t)
+    object ty_rest(PyObject*, Py_ssize_t, int)
+    object ty_concat(PyObject*, PyObject*, int)
+    void ty_no_head(PyObject*)
     PyObject* ty_act_loc(ty_act*) except NULL
     PyObject* ty_sym_loc(ty_act*, int) except NULL
     object ty_range_loc(ty_act*, int, int, PyObject*)
@@ -628,22 +713,29 @@ cdef class Node:
 
 
 cdef inline tuple elems(FrozenList l):
-    return l.items[l.off :] if l.off else l.items
+    ty_flatten(<PyObject*>l)
+    return (<tuple>l.items)[l.off :] if l.off else <tuple>l.items
 
 
+# (No tp_clear, as for tuples: a cycle through an immutable list passes through a mutable object, which has one)
+@cython.no_gc_clear
 @cython.trashcan(True)
 cdef class FrozenList:
-    # The struct ty_list
-    cdef tuple items
+    # The struct ty_list. Cython code must not read head, which can be NULL, nor use items before ty_flatten
+    cdef object items
     cdef Py_ssize_t off
     cdef Py_hash_t h
+    cdef object head
 
     def __cinit__(self):
+        ty_no_head(<PyObject*>self)
         self.items = ()
         self.h = -1
 
     def __init__(self, items=()):
-        self.items = tuple(items)
+        t = tuple(items)
+        ty_flatten(<PyObject*>self)
+        self.items = t
         self.off = 0
         self.h = -1
 
@@ -654,10 +746,12 @@ cdef class FrozenList:
 
     @property
     def _items(self):
+        ty_flatten(<PyObject*>self)
         return self.items
 
     @property
     def _off(self):
+        ty_flatten(<PyObject*>self)
         return self.off
 
     def _tuple(self):
@@ -671,22 +765,21 @@ cdef class FrozenList:
         raise AttributeError("FrozenList is immutable")
 
     def __getitem__(self, i):
-        cdef Py_ssize_t start
+        cdef Py_ssize_t k, n = ty_len(<PyObject*>self)
         if isinstance(i, slice):
             if i.stop is None and i.step is None and type(i.start) is int and i.start >= 0:
                 # A tail: shared
-                start = min(self.off + i.start, len(self.items))
-                Py_INCREF(self.items)
-                return ty_new_list(<PyObject*>self.items, start, 0)
+                return ty_rest(<PyObject*>self, min(i.start, n), 0)
             t = elems(self)[i]
             Py_INCREF(t)
             return ty_new_list(<PyObject*>t, 0, 0)
-        if not self.off:
-            return (<object>self.items)[i]
-        return elems(self)[i] if i < 0 else (<object>self.items)[self.off + i]
+        if type(i) is int and 0 <= i < n:
+            k = i
+            return ty_at(<PyObject*>self, k)
+        return (<object>elems(self))[i]
 
     def __len__(self):
-        return len(self.items) - self.off
+        return ty_len(<PyObject*>self)
 
     def __iter__(self):
         return iter(elems(self))
@@ -703,6 +796,7 @@ cdef class FrozenList:
         return NotImplemented
 
     def __hash__(self):
+        ty_flatten(<PyObject*>self)
         if self.h == -1:
             Py_EnterRecursiveCall(" while hashing")
             try:
@@ -717,11 +811,11 @@ cdef class FrozenList:
     def __add__(self, other):
         if not isinstance(self, FrozenList) or not isinstance(other, FrozenList):
             return NotImplemented
-        return ty_concat(NULL, <PyObject*>self, <PyObject*>other, 0, 0)
+        return ty_concat(<PyObject*>self, <PyObject*>other, 0)
 
     def prepend(self, head):
-        """New list with an element prepended (``head : self`` in the spec)."""
-        return ty_concat(<PyObject*>head, NULL, <PyObject*>self, 0, 0)
+        """New list with an element prepended (``[head, ..self]`` in the spec), in constant time: it shares self."""
+        return ty_cons(<PyObject*>head, <PyObject*>self, 1)
 
     def __copy__(self):
         return self
@@ -731,6 +825,11 @@ cdef class FrozenList:
 
     def __reduce__(self):
         return FrozenList, (elems(self),)
+
+
+def rest_of(xs):
+    """The module's _rest."""
+    return ty_rest(lst(xs), min(1, ty_len(lst(xs))), 0)
 
 
 # ---------------- The grammar's types ----------------
@@ -781,16 +880,14 @@ cdef inline Py_ssize_t fl_len(object x) except -1:
     return ty_len(lst(x))
 
 
-cdef inline object fl_first(object x):
-    """The first element of a list that is not empty."""
-    return <object>ty_elems(<PyObject*>x)[0]
+cdef inline object fl_at(object x, Py_ssize_t i):
+    """Element i of a list, which is long enough."""
+    return ty_at(<PyObject*>x, i)
 
 
-cdef inline object fl_tail(ty_act* a, object x):
-    """The list x, which is not empty, without its first element."""
-    cdef FrozenList l = <FrozenList>x
-    Py_INCREF(l.items)
-    return ty_new_list(<PyObject*>l.items, l.off + 1, a.settle)
+cdef inline object fl_rest(ty_act* a, object x, Py_ssize_t k):
+    """The list x, which has at least k elements, without its first k."""
+    return ty_rest(<PyObject*>x, k, a.settle)
 
 
 cdef inline object item(object x, Py_ssize_t i):
@@ -808,15 +905,15 @@ cdef inline object fl_new(ty_act* a, object items):
 
 
 cdef inline object fl_prepend(ty_act* a, object x, object xs):
-    return ty_concat(<PyObject*>x, NULL, lst(xs), 0, a.settle)
+    return ty_cons(<PyObject*>x, lst(xs), a.settle)
 
 
 cdef inline object fl_append(ty_act* a, object xs, object ys):
-    return ty_concat(NULL, lst(xs), lst(ys), 0, a.settle)
+    return ty_concat(lst(xs), lst(ys), a.settle)
 
 
 cdef inline object fl_reverse(ty_act* a, object xs):
-    return ty_concat(NULL, NULL, lst(xs), 1, a.settle)
+    return ty_concat(NULL, lst(xs), a.settle)
 
 
 cdef inline object i64(object x):
@@ -985,6 +1082,7 @@ cdef class Runtime:
         ty_set_attr(ty_List, "__doc__", ns["FrozenList"].__doc__)
         seq.register(FrozenList)
         ns["FrozenList"] = FrozenList
+        ns["_rest"] = rest_of
         ns["_onew"] = new
 
     def classes(self):
@@ -1007,6 +1105,8 @@ cdef class Runtime:
                 add_type(t, TY_OWNED if ty_classes[c].closed else 0, c)
                 borrow(t, pure, ("__doc__", "__annotations__", "__match_args__", "__dataclass_fields__", "__dataclass_params__", "__slots__", "__replace__"))
                 ty_set_attr(<PyTypeObject*>t, "__signature__", Signature(pure))
+                if hasattr(pure, "_ctor_"):
+                    ty_set_attr(<PyTypeObject*>t, "_ctor_", t)
                 for i, f in enumerate(FIELD_NAMES[c]):
                     ty_add_field(<PyTypeObject*>t, f, i)
             else:
@@ -1218,8 +1318,9 @@ cdef class Lexer:
     """An iterator over the tokens of a text. The parsing loop reads the kind, value and location of
     each token from the lexer (advance) without building a Token."""
 
-    cdef bytes data
+    cdef bytes data, raw
     cdef const unsigned char* p
+    cdef const unsigned char* r
     cdef Py_ssize_t n
     cdef LexData d
     cdef object externs
@@ -1233,8 +1334,10 @@ cdef class Lexer:
     cdef bint done
 
     def __init__(self, LexData d not None, str text not None, externs):
-        self.data = text.encode("utf-8")
+        # (raw differs from data only where text has surrogates: see _encode in the module)
+        self.data, self.raw = NS["_encode"](text)
         self.p = self.data
+        self.r = self.raw
         self.n = len(self.data)
         self.d = d
         self.externs = externs
@@ -1267,9 +1370,16 @@ cdef class Lexer:
         Py_XDECREF(l)
         return o
 
+    cdef object text(self):
+        """The text of the token read last."""
+        # (A byte of U+FFFD, see _bad_char)
+        if self.kind == 1 and self.end == self.start + 1 and self.p[self.start] >= 0x80:
+            return "\ufffd"
+        return (<const char*>self.r)[self.start : self.end].decode("utf-8", "surrogatepass")
+
     cdef object token(self):
         """The token read last."""
-        tok = tuple.__new__(Token, (self.kind, self.value, self.loc(), (<const char*>self.p)[self.start : self.end].decode("utf-8", "replace")))
+        tok = tuple.__new__(Token, (self.kind, self.value, self.loc(), self.text()))
         # As for the values of actions: its Loc is untracked
         if not PyObject_IS_GC(<PyObject*>self.value):
             PyObject_GC_UnTrack(<void*>tok)
@@ -1335,8 +1445,7 @@ cdef class Lexer:
             if last_len < 0:
                 # Lexical error: skip one character and hand an error token to the parser
                 self.first = self.here()
-                ch = self.data[start : start + 4].decode("utf-8", "replace")[:1]
-                w = len(ch.encode("utf-8")) if ch != "\ufffd" else 1
+                ch, w = NS["_bad_char"](self.raw, start)
                 self.move(start + w)
                 self.last = self.here()
                 self.kind = 1
@@ -1365,7 +1474,7 @@ cdef class Lexer:
                 else:
                     self.value = num
                     return last_acc
-            lexeme = (<const char*>p)[start : start + last_len].decode("utf-8", "replace")
+            lexeme = (<const char*>self.r)[start : start + last_len].decode("utf-8", "surrogatepass")
             if conv is conv_str:
                 self.value = lexeme
                 return last_acc

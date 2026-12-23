@@ -71,10 +71,12 @@ class Diagnostic:
     file: str
     line: int
     col: int
+    code: str | None = None  # of the semantic checks (PC0101, ...: see SEMANTICS.md)
 
     def __str__(self) -> str:
         where = f"{self.file}:{self.line}:{self.col}" if self.col else f"{self.file}:{self.line}"
-        return f"{where}: {self.severity}: {self.message}"
+        severity = f"{self.severity}[{self.code}]" if self.code else self.severity
+        return f"{where}: {severity}: {self.message}"
 
 
 class PreprocessError(Exception):
