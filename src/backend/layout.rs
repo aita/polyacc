@@ -373,38 +373,53 @@ impl ParseLayout {
     }
 }
 
+/// The bytes of the narrowest signed type that holds all of `xs`
+pub fn signed_size(xs: &[i64]) -> usize {
+    [1, 2, 4].into_iter().find(|n| xs.iter().all(|x| x >> (8 * n - 1) == x >> 63)).expect("table entry out of range")
+}
+
 /// Tables one after the other as bytes, for the runtimes that decode them. A table is 32 bits,
 /// `length << 3 | signed << 2 | log2(bytes of a number)`, then its numbers, padded to a multiple of 4
 /// bytes. Everything is little-endian.
 #[derive(Default)]
-pub struct Sections(Vec<u8>);
+pub struct Sections {
+    out: Vec<u8>,
+    /// The least number of bytes of a number
+    min_size: usize,
+}
 
 impl Sections {
+    /// Without single bytes, for Java, where they are signed
+    pub fn without_bytes() -> Sections {
+        Sections { min_size: 2, ..Sections::default() }
+    }
+
     fn table(&mut self, len: usize, kind: u32, data: impl IntoIterator<Item = u8>) {
         let head = u32::try_from(len).ok().filter(|n| n >> 29 == 0).expect("table too long") << 3 | kind;
-        self.0.extend(head.to_le_bytes());
-        self.0.extend(data);
-        self.0.resize(self.0.len().next_multiple_of(4), 0);
+        self.out.extend(head.to_le_bytes());
+        self.out.extend(data);
+        self.out.resize(self.out.len().next_multiple_of(4), 0);
     }
 
     pub fn nums(&mut self, n: &Nums) {
-        self.table(n.values.len(), (n.bits / 8).ilog2(), n.bytes());
+        let size = (n.bits as usize / 8).max(self.min_size);
+        self.table(n.values.len(), size.ilog2(), n.values.iter().flat_map(|x| x.to_le_bytes().into_iter().take(size)));
     }
 
     /// Numbers in the narrowest signed type
     pub fn signed(&mut self, xs: impl IntoIterator<Item = i64>) {
         let xs: Vec<i64> = xs.into_iter().collect();
-        let size = [1, 2, 4].into_iter().find(|n| xs.iter().all(|x| x >> (8 * n - 1) == x >> 63)).expect("table entry out of range");
+        let size = signed_size(&xs).max(self.min_size);
         self.table(xs.len(), 4 | (size as u32).ilog2(), xs.iter().flat_map(|x| x.to_le_bytes().into_iter().take(size)));
     }
 
     pub fn bytes(&self) -> &[u8] {
-        &self.0
+        &self.out
     }
 
     /// base64 of the zlib-compressed bytes
     pub fn base64(&self) -> String {
-        base64(&zlib(&self.0))
+        base64(&zlib(&self.out))
     }
 }
 
@@ -452,12 +467,10 @@ pub fn lex_layout(c: &Checked) -> LexLayout {
 
 impl LexLayout {
     /// The tables `class`, `trans` and `accept`
-    pub fn sections(&self) -> Sections {
-        let mut out = Sections::default();
+    pub fn sections(&self, out: &mut Sections) {
         for t in [&self.class, &self.trans, &self.accept] {
             out.nums(t);
         }
-        out
     }
 
     pub fn widen(&mut self) {

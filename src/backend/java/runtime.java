@@ -488,14 +488,20 @@
 
     // ---------------- Tables ----------------
 
-    /** Reads the tables: base64 of zlib-compressed varints and strings. */
+    // The element types of the tables here (TyActCol, TyLexTrans, ...) stand for the narrowest that hold
+    // them: char, short or int.
+
+    /**
+     * Reads tables: zlib-compressed bytes, one per character, which are strings (their number, then the length and the
+     * UTF-8 bytes of each, numbers as varints) and arrays (see next).
+     */
     static final class TyReader {
         final byte[] b;
         int i;
         final String[] strs;
 
         TyReader(String[] chunks) {
-            byte[] z = java.util.Base64.getDecoder().decode(String.join("", chunks));
+            byte[] z = String.join("", chunks).getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
             java.util.zip.Inflater inf = new java.util.zip.Inflater();
             inf.setInput(z);
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(z.length * 4);
@@ -534,53 +540,122 @@
             }
         }
 
-        int sint() {
-            int v = nat();
-            return (v >>> 1) ^ -(v & 1);
+        /**
+         * The next array: 32 bits, length << 3 | signed << 2 | log2(bytes of a number), and its numbers in
+         * multiples of 4 bytes, little-endian. A char[], short[] or int[], copied without a loop here: this
+         * runs before it is compiled.
+         */
+        Object next() {
+            java.nio.ByteBuffer data = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            int head = data.getInt(i), n = head >>> 3;
+            data.position(i + 4);
+            i += 4 + ((n << (head & 3)) + 3 & ~3);
+            switch (head & 7) {
+                case 1 -> {
+                    char[] out = new char[n];
+                    data.asCharBuffer().get(out);
+                    return out;
+                }
+                case 5 -> {
+                    short[] out = new short[n];
+                    data.asShortBuffer().get(out);
+                    return out;
+                }
+                default -> {
+                    int[] out = new int[n];
+                    data.asIntBuffer().get(out);
+                    return out;
+                }
+            }
         }
 
+        /** The next array, whatever the size of its numbers. */
         int[] ints() {
-            int[] out = new int[nat()];
+            Object x = next();
+            if (x instanceof int[] v) {
+                return v;
+            }
+            int[] out = new int[java.lang.reflect.Array.getLength(x)];
             for (int k = 0; k < out.length; k++) {
-                out[k] = sint();
+                out[k] = x instanceof char[] c ? c[k] : ((short[]) x)[k];
             }
             return out;
         }
 
-        String str() {
-            return strs[nat()];
+        boolean[] bools() {
+            int[] x = ints();
+            boolean[] out = new boolean[x.length];
+            for (int k = 0; k < x.length; k++) {
+                out[k] = x[k] != 0;
+            }
+            return out;
         }
 
+        /** An array of strings, stored as indexes. */
         String[] strs() {
-            String[] out = new String[nat()];
-            for (int k = 0; k < out.length; k++) {
-                out[k] = str();
+            int[] x = ints();
+            String[] out = new String[x.length];
+            for (int k = 0; k < x.length; k++) {
+                out[k] = strs[x[k]];
             }
             return out;
         }
     }
 
-    /** What all the parse tables share: productions and names. */
+    /** What the parse tables of all configurations share. */
     static final class TyShared {
-        int[] prodLhs, prodLen;
-        boolean[] prefer;
-        String[] termNames, ntNames, prodLhsNames;
-        String[][] prodRhs;
+        final int[] prodLhs, prodLen;
+        final boolean[] prefer;
+        final String[] termNames, ntNames, prodLhsNames;
+        final String[][] prodRhs;
+        // The rows of the action and goto tables, packed by row displacement: the entry of column c in the
+        // row at b is in codes[b + c] if cols[b + c] == c. Actions: >= 0 shift, -1 accept, <= -2 reduce
+        // (production = -code - 2); the production one past the last stands for actDefault of the state
+        final TyActCol[] actCols;
+        final TyActCode[] actCodes;
+        final TyGotoCol[] gotoCols;
+        final TyGotoCode[] gotoCodes;
+        // The items of kernel k, (production, dot) pairs: kernelItems[2 * kernelOff[k]] .. kernelItems[2 * kernelOff[k + 1] - 1]
+        final TyKernelOff[] kernelOff;
+        final TyKernelItem[] kernelItems;
+        // Records for syntax error messages (see tySyntaxError)
+        final String[] errDesc, errCtx, errMessage;
+        final boolean[] errSingle;
+        final int[] errBracket;
+        // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
+        // of its value; nonterminals a repair may insert, with the production of their value
+        final int[] repairTerms;
+        final int[][] repairNts;
 
         TyShared(TyReader r) {
             prodLhs = r.ints();
             prodLen = r.ints();
-            int[] pf = r.ints();
-            prefer = new boolean[pf.length];
-            for (int k = 0; k < pf.length; k++) {
-                prefer[k] = pf[k] != 0;
-            }
+            prefer = r.bools();
             termNames = r.strs();
             ntNames = r.strs();
             prodLhsNames = r.strs();
+            String[] rhs = r.strs();
             prodRhs = new String[prodLhs.length][];
-            for (int k = 0; k < prodRhs.length; k++) {
-                prodRhs[k] = r.strs();
+            for (int k = 0, at = 0; k < prodRhs.length; k++) {
+                prodRhs[k] = Arrays.copyOfRange(rhs, at, at + prodLen[k]);
+                at += prodLen[k];
+            }
+            actCols = (TyActCol[]) r.next();
+            actCodes = (TyActCode[]) r.next();
+            gotoCols = (TyGotoCol[]) r.next();
+            gotoCodes = (TyGotoCode[]) r.next();
+            kernelOff = (TyKernelOff[]) r.next();
+            kernelItems = (TyKernelItem[]) r.next();
+            errDesc = r.strs();
+            errCtx = r.strs();
+            errMessage = r.strs();
+            errSingle = r.bools();
+            errBracket = r.ints();
+            repairTerms = r.ints();
+            int[] nts = r.ints();
+            repairNts = new int[nts.length / 2][];
+            for (int k = 0; k < repairNts.length; k++) {
+                repairNts[k] = new int[] {nts[2 * k], nts[2 * k + 1]};
             }
         }
     }
@@ -589,59 +664,36 @@
     static final class TyParseTables {
         final TyShared sh;
         final int nterms;
-        // The action and goto tables packed by row displacement: row s, column c is at base[s] + c
-        // if check[base[s] + c] == s. Actions: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2)
-        final int[] actBase, actCheck, actValue, gotoBase, gotoCheck, gotoValue;
-        final String[] stateSymbols;
-        final int[][] stateItems;
-        // Syntax error messages of each state (see tySyntaxError)
-        final String[] errDesc, errCtx;
-        final boolean[] errSingle;
-        final int[] errBracket;
-        final HashMap<Integer, String> errMessage = new HashMap<>();
+        // Of each state: where its rows are, its most frequent reduction, its kernel, its error record
+        final TyActBase[] actBase;
+        final TyActDefault[] actDefault;
+        final TyGotoBase[] gotoBase;
+        final TyStateKernel[] kernel;
+        final TyStateError[] error;
         // GLR: actions besides the one in the table, by state * nterms + terminal
         final HashMap<Long, int[]> extra = new HashMap<>();
-        // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
-        // of its value; nonterminals a repair may insert, with the production of their value
-        final int[] repairTerms;
-        final int[][] repairNts;
+        // Those of sh
+        final TyActCol[] actCols;
+        final TyActCode[] actCodes;
+        final TyGotoCol[] gotoCols;
+        final TyGotoCode[] gotoCodes;
 
         TyParseTables(TyShared sh, TyReader r) {
             this.sh = sh;
             nterms = sh.termNames.length;
-            actBase = r.ints();
-            actCheck = r.ints();
-            actValue = r.ints();
-            gotoBase = r.ints();
-            gotoCheck = r.ints();
-            gotoValue = r.ints();
-            stateSymbols = r.strs();
-            int n = stateSymbols.length;
-            stateItems = new int[n][];
-            for (int s = 0; s < n; s++) {
-                stateItems[s] = r.ints();
-            }
-            errDesc = r.strs();
-            int[] single = r.ints();
-            errSingle = new boolean[n];
-            for (int s = 0; s < n; s++) {
-                errSingle[s] = single[s] != 0;
-            }
-            errCtx = r.strs();
-            errBracket = r.ints();
-            for (int k = r.nat(); k > 0; k--) {
-                int s = r.nat();
-                errMessage.put(s, r.str());
-            }
-            for (int k = r.nat(); k > 0; k--) {
-                int s = r.nat();
-                int t = r.nat();
-                extra.put((long) s * nterms + t, r.ints());
-            }
-            repairTerms = r.ints();
-            repairNts = new int[r.nat()][];
-            for (int k = 0; k < repairNts.length; k++) {
-                repairNts[k] = new int[] {r.nat(), r.nat()};
+            actCols = sh.actCols;
+            actCodes = sh.actCodes;
+            gotoCols = sh.gotoCols;
+            gotoCodes = sh.gotoCodes;
+            actBase = (TyActBase[]) r.next();
+            actDefault = (TyActDefault[]) r.next();
+            gotoBase = (TyGotoBase[]) r.next();
+            kernel = (TyStateKernel[]) r.next();
+            error = (TyStateError[]) r.next();
+            // Groups of a state, a terminal, the number of codes and the codes
+            int[] x = r.ints();
+            for (int k = 0; k < x.length; k += 3 + x[k + 2]) {
+                extra.put((long) x[k] * nterms + x[k + 1], Arrays.copyOfRange(x, k + 3, k + 3 + x[k + 2]));
             }
         }
 
@@ -650,39 +702,55 @@
         /** The action of (state, term), or NONE. */
         int act(int state, int term) {
             int i = actBase[state] + term;
-            return actCheck[i] == state ? actValue[i] : NONE;
+            if (actCols[i] != term) {
+                return NONE;
+            }
+            int code = actCodes[i];
+            return -code - 2 == sh.prodLen.length ? -actDefault[state] - 2 : code;
         }
 
         /** The goto of (state, nonterminal), or -1. */
         int gotoOrNone(int state, int nt) {
             int i = gotoBase[state] + nt;
-            return gotoCheck[i] == state ? gotoValue[i] : -1;
+            return gotoCols[i] == nt ? gotoCodes[i] : -1;
         }
 
         int gotoOf(int state, int nt) {
             int i = gotoBase[state] + nt;
-            if (gotoCheck[i] != state) {
+            if (gotoCols[i] != nt) {
                 throw new IllegalStateException("polyacc: missing goto");
             }
-            return gotoValue[i];
+            return gotoCodes[i];
         }
 
         /** The terminals with an action in the state, in increasing order. */
         int[] row(int state) {
             int n = 0;
             for (int k = 0; k < nterms; k++) {
-                if (actCheck[actBase[state] + k] == state) {
+                if (actCols[actBase[state] + k] == k) {
                     n++;
                 }
             }
             int[] out = new int[n];
             n = 0;
             for (int k = 0; k < nterms; k++) {
-                if (actCheck[actBase[state] + k] == state) {
+                if (actCols[actBase[state] + k] == k) {
                     out[n++] = k;
                 }
             }
             return out;
+        }
+
+        /** The symbol the state is entered on, "" for a start state. */
+        String symbol(int state) {
+            int k = kernel[state];
+            for (int i = sh.kernelOff[k]; i < sh.kernelOff[k + 1]; i++) {
+                int dot = sh.kernelItems[2 * i + 1];
+                if (dot > 0) {
+                    return sh.prodRhs[sh.kernelItems[2 * i]][dot - 1];
+                }
+            }
+            return "";
         }
 
         int prodLen(int p) {
@@ -696,18 +764,34 @@
 
     // ---------------- Lexing ----------------
 
+    /** The lexers of all configurations, merged: they differ in the start state. */
     static final class TyLexTables {
-        final int[] byteClass;
+        final TyLexClass[] byteClass;
         final int numClasses;
-        final int[] trans;
-        // -1: not accepting, -2: skip, >= 0: terminal
-        final int[] accept;
+        // State 0 is dead
+        final TyLexTrans[] trans;
+        // 0: not accepting, 1: skip, else the terminal
+        final TyLexAccept[] accept;
+        final int start;
 
-        TyLexTables(TyReader r) {
-            byteClass = r.ints();
-            numClasses = r.nat();
-            trans = r.ints();
-            accept = r.ints();
+        private TyLexTables(TyLexClass[] byteClass, TyLexTrans[] trans, TyLexAccept[] accept, int start) {
+            this.byteClass = byteClass;
+            this.numClasses = trans.length / accept.length;
+            this.trans = trans;
+            this.accept = accept;
+            this.start = start;
+        }
+
+        static TyLexTables[] load(TyReader r) {
+            TyLexClass[] byteClass = (TyLexClass[]) r.next();
+            TyLexTrans[] trans = (TyLexTrans[]) r.next();
+            TyLexAccept[] accept = (TyLexAccept[]) r.next();
+            int[] starts = r.ints();
+            TyLexTables[] out = new TyLexTables[starts.length];
+            for (int k = 0; k < out.length; k++) {
+                out[k] = new TyLexTables(byteClass, trans, accept, starts[k]);
+            }
+            return out;
         }
     }
 
@@ -731,15 +815,17 @@
         ArrayList<Token> out = new ArrayList<>();
         int n = data.length;
         Pos pos = START_POS;
-        int[] accept = t.accept, trans = t.trans, byteClass = t.byteClass;
+        TyLexAccept[] accept = t.accept;
+        TyLexTrans[] trans = t.trans;
+        TyLexClass[] byteClass = t.byteClass;
         int nc = t.numClasses;
         while (pos.offset() < n) {
             int start = pos.offset();
-            int state = 0, i = start;
-            int lastLen = -1, lastAcc = -1;
+            int state = t.start, i = start;
+            int lastLen = -1, lastAcc = 0;
             while (true) {
                 int a = accept[state];
-                if (a != -1 && i > start) {
+                if (a != 0 && i > start) {
                     lastLen = i - start;
                     lastAcc = a;
                 }
@@ -747,7 +833,7 @@
                     break;
                 }
                 int nxt = trans[state * nc + byteClass[data[i] & 0xFF]];
-                if (nxt < 0) {
+                if (nxt == 0) {
                     break;
                 }
                 state = nxt;
@@ -768,7 +854,7 @@
                 continue;
             }
             Pos end = tyAdvance(data, pos, lastLen);
-            if (lastAcc >= 0) {
+            if (lastAcc > 1) {
                 String lexeme = new String(data, start, lastLen, java.nio.charset.StandardCharsets.UTF_8);
                 Loc loc = new Loc(pos, end);
                 Object value;
@@ -909,7 +995,7 @@
             if (top.below == null) {
                 return Optional.empty();
             }
-            return Optional.of(new Element(top.state, tables.stateSymbols[top.state], top.value, top.loc));
+            return Optional.of(new Element(top.state, tables.symbol(top.state), top.value, top.loc));
         }
 
         /** This state with the top stack entry removed, or empty if the stack holds only the start state. */
@@ -924,7 +1010,7 @@
         public List<Element> stack() {
             ArrayList<Element> out = new ArrayList<>();
             for (TyFrame f = top; f.below != null; f = f.below) {
-                out.add(new Element(f.state, tables.stateSymbols[f.state], f.value, f.loc));
+                out.add(new Element(f.state, tables.symbol(f.state), f.value, f.loc));
             }
             Collections.reverse(out);
             return Collections.unmodifiableList(out);
@@ -936,10 +1022,11 @@
                 state = top.state;
             }
             ArrayList<Item> out = new ArrayList<>();
-            int[] its = tables.stateItems[state];
-            for (int k = 0; k < its.length; k += 2) {
-                Item full = production(its[k]);
-                out.add(new Item(full.production(), its[k + 1], full.lhs(), full.rhs()));
+            int kernel = tables.kernel[state];
+            TyKernelItem[] its = tables.sh.kernelItems;
+            for (int k = tables.sh.kernelOff[kernel]; k < tables.sh.kernelOff[kernel + 1]; k++) {
+                Item full = production(its[2 * k]);
+                out.add(new Item(full.production(), its[2 * k + 1], full.lhs(), full.rhs()));
             }
             return Collections.unmodifiableList(out);
         }
@@ -1233,11 +1320,11 @@
     static SyntaxError tySyntaxError(Env env) {
         Token la = env.lookahead;
         TyParseTables t = env.tables;
-        int s = env.top.state;
+        int s = env.top.state, r = t.error[s];
         String found = la.kind() == 0 ? "end of input" : t.sh.termNames[la.kind()];
         List<String> expected = env.expectedTokens();
-        String m = t.errMessage.get(s);
-        if (m != null) {
+        String m = t.sh.errMessage[r];
+        if (!m.isEmpty()) {
             return new SyntaxError(la.loc(), m, expected, found);
         }
         // Tokens whose insertion would let the parser take the lookahead
@@ -1251,21 +1338,21 @@
             }
         }
         String msg = "";
-        if (!t.errSingle[s] && fits.size() == 1) {
+        if (!t.sh.errSingle[r] && fits.size() == 1) {
             String place = la.kind() == 0 ? "at end of input" : "before " + found;
             msg = "expected " + t.sh.termNames[fits.get(0)] + " " + place;
         }
         if (msg.isEmpty()) {
-            if (!t.errDesc[s].isEmpty()) {
-                msg = "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found;
+            if (!t.sh.errDesc[r].isEmpty()) {
+                msg = "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found;
             } else {
-                msg = "unexpected " + found + t.errCtx[s];
+                msg = "unexpected " + found + t.sh.errCtx[r];
             }
         }
         // The innermost unclosed bracket, if inserting its closing bracket would fix the error
         ArrayList<Integer> pending = new ArrayList<>();
         for (TyFrame fr = env.top; fr.below != null; fr = fr.below) {
-            int b = t.errBracket[fr.state];
+            int b = t.sh.errBracket[t.error[fr.state]];
             if (b < 0) {
                 pending.add(-b);
             } else if (b > 0) {
@@ -1278,7 +1365,7 @@
                 }
                 for (int k : fits) {
                     if (k == b) {
-                        msg += "; " + t.stateSymbols[fr.state] + " at " + fr.loc.start() + " has no matching " + t.sh.termNames[b];
+                        msg += "; " + t.symbol(fr.state) + " at " + fr.loc.start() + " has no matching " + t.sh.termNames[b];
                     }
                 }
                 break;
@@ -1320,7 +1407,10 @@
         int sp = 1;
         states[0] = state;
         locs[0] = NO_LOC;
-        int[] actBase = t.actBase, actCheck = t.actCheck, actValue = t.actValue;
+        TyActBase[] actBase = t.actBase;
+        TyActCol[] actCols = t.actCols;
+        TyActCode[] actCodes = t.actCodes;
+        int prods = t.sh.prodLen.length;
         while (true) {
             Token tok = c.next();
             int kind = tok.kind();
@@ -1331,11 +1421,11 @@
             }
             while (true) {
                 int ai = actBase[state] + kind;
-                if (actCheck[ai] != state) {
+                if (actCols[ai] != kind) {
                     c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
                     return null;
                 }
-                int code = actValue[ai];
+                int code = actCodes[ai];
                 if (code >= 0) {
                     if (sp == states.length) {
                         int cap = sp * 2;
@@ -1354,6 +1444,9 @@
                     return values[sp - 1];
                 }
                 int p = -code - 2;
+                if (p == prods) {
+                    p = t.actDefault[state];
+                }
                 int n = t.prodLen(p);
                 int base = sp - n;
                 Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
@@ -1452,7 +1545,7 @@
                 case AboutToReduce r -> cp = r.resume();
                 case HandlingError h -> {
                     Checkpoint rep = null;
-                    if (t.repairTerms.length > 0 && h.pop == 0 && !h.consume && pending.isEmpty()) {
+                    if (t.sh.repairTerms.length > 0 && h.pop == 0 && !h.consume && pending.isEmpty()) {
                         rep = tyTryRepair(h, pending, buf, c);
                     }
                     cp = rep != null ? rep : h.resume();
@@ -1510,11 +1603,11 @@
         TyRepairSearch(TyParseTables t, List<Token> toks) {
             this.t = t;
             this.toks = toks;
-            for (int[] nt : t.repairNts) {
+            for (int[] nt : t.sh.repairNts) {
                 cands.add(-nt[0] - 1);
             }
-            for (int k = 2; k < t.repairTerms.length; k++) {
-                if (t.repairTerms[k] != -1) {
+            for (int k = 2; k < t.sh.repairTerms.length; k++) {
+                if (t.sh.repairTerms[k] != -1) {
                     cands.add(k);
                 }
             }
@@ -1619,11 +1712,11 @@
         try {
             for (int c : seq) {
                 if (c >= 0) {
-                    int code = t.repairTerms[c];
+                    int code = t.sh.repairTerms[c];
                     Object v = code != -2 ? tyAction(code, null, null, 0, loc, e.externs) : null;
                     inserted.add(new TyInsert(-1, new Token(c, v, loc, "")));
                 } else {
-                    for (int[] nt : t.repairNts) {
+                    for (int[] nt : t.sh.repairNts) {
                         if (nt[0] == -c - 1) {
                             Object v = tyAction(nt[1], null, null, 0, loc, e.externs);
                             inserted.add(new TyInsert(-c - 1, new Token(0, v, loc, "")));
@@ -1871,7 +1964,7 @@
         if (dead.isEmpty()) {
             dead.addAll(frontier);
         }
-        int s = dead.get(0).state;
+        int r = t.error[dead.get(0).state];
         String found = kind == 0 ? "end of input" : t.sh.termNames[kind];
         boolean[] seen = new boolean[t.nterms];
         for (TyGNode n : dead) {
@@ -1887,9 +1980,9 @@
                 expected.add(t.sh.termNames[k]);
             }
         }
-        String msg = t.errMessage.get(s);
-        if (msg == null) {
-            msg = !t.errDesc[s].isEmpty() ? "expected " + t.errDesc[s] + t.errCtx[s] + ", found " + found : "unexpected " + found + t.errCtx[s];
+        String msg = t.sh.errMessage[r];
+        if (msg.isEmpty()) {
+            msg = !t.sh.errDesc[r].isEmpty() ? "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
         }
         return new SyntaxError(tok.loc(), msg, Collections.unmodifiableList(expected), found);
     }

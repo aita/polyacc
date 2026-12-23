@@ -7,13 +7,13 @@
 //! expression (runtime helpers go in `runtime.java`, named `ty...`), `FnGen::binary` each `BinOp`,
 //! and `FnGen::expr` (`TExprKind::Unary`) each `UnOp`.
 
+use super::layout::{self, LexLayout, Nums, ParseLayout, Sections};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::Tables;
+use crate::elab::{Checked, Convert};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -56,7 +56,20 @@ pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
-    let mut e = Emitter { c, g, v, n: &names, out: String::new(), tuples: BTreeSet::new() };
+    let tables = layout::parse_layout(c, g, v);
+    let mut e = Emitter {
+        c,
+        g,
+        v,
+        n: &names,
+        out: String::new(),
+        tuples: BTreeSet::new(),
+        // The state's most frequent reduction: the production after the last
+        act: (tables.act.columns(g.terminals.len()), tables.act.codes(-(g.prods.len() as i64) - 2)),
+        goto: (tables.goto.columns(g.nonterms.len()), tables.goto.codes(0)),
+        tables,
+        lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)),
+    };
     e.emit_all();
     OutputFile { path: format!("{}/{}.java", package_name(&c.name), names.class), contents: e.out }
 }
@@ -352,73 +365,75 @@ fn expr_tuple_arities(e: &TExpr, out: &mut BTreeSet<usize>) {
 
 // ---------------- Table encoding ----------------
 
-/// Ints as zigzag varints and strings as indexes into a string table, zlib-compressed and
-/// base64-encoded, as Java string constants of at most 65000 characters (`TyReader` decodes it).
-#[derive(Default)]
+/// Arrays and the strings they refer to, zlib-compressed, as Java string constants of a character per
+/// byte (`TyReader` decodes it).
 struct Blob {
-    body: Vec<u8>,
+    tables: Sections,
     strs: Vec<String>,
     index: HashMap<String, usize>,
 }
 
 impl Blob {
-    fn nat(&mut self, mut v: u64) {
-        loop {
-            let b = (v & 0x7f) as u8;
-            v >>= 7;
-            if v == 0 {
-                self.body.push(b);
-                return;
-            }
-            self.body.push(b | 0x80);
+    fn new() -> Blob {
+        Blob { tables: Sections::without_bytes(), strs: vec![], index: HashMap::new() }
+    }
+
+    fn str(&mut self, s: &str) -> usize {
+        if let Some(&k) = self.index.get(s) {
+            return k;
         }
+        self.strs.push(s.to_string());
+        self.index.insert(s.to_string(), self.strs.len() - 1);
+        self.strs.len() - 1
     }
 
-    fn sint(&mut self, v: i64) {
-        self.nat(((v << 1) ^ (v >> 63)) as u64);
+    fn nums(&mut self, xs: impl IntoIterator<Item = usize>) {
+        self.tables.nums(&Nums::of(xs));
     }
 
-    fn ints<I: IntoIterator<Item = i64>>(&mut self, xs: I) {
-        let xs: Vec<i64> = xs.into_iter().collect();
-        self.nat(xs.len() as u64);
-        for x in xs {
-            self.sint(x);
-        }
-    }
-
-    fn str(&mut self, s: &str) {
-        let k = match self.index.get(s) {
-            Some(&k) => k,
-            None => {
-                self.strs.push(s.to_string());
-                self.index.insert(s.to_string(), self.strs.len() - 1);
-                self.strs.len() - 1
-            }
-        };
-        self.nat(k as u64);
-    }
-
-    fn strs<'a, I: IntoIterator<Item = &'a String>>(&mut self, xs: I) {
-        let xs: Vec<&String> = xs.into_iter().collect();
-        self.nat(xs.len() as u64);
-        for x in xs {
-            self.str(x);
-        }
+    fn strs<'a>(&mut self, xs: impl IntoIterator<Item = &'a str>) {
+        let xs: Vec<usize> = xs.into_iter().map(|x| self.str(x)).collect();
+        self.nums(xs);
     }
 
     /// The Java expression of the encoded blob: `new String[] {"...", ...}`
     fn finish(self) -> String {
-        let mut head = Blob::default();
-        head.nat(self.strs.len() as u64);
+        let mut out = Vec::new();
+        varint(&mut out, self.strs.len());
         for s in &self.strs {
-            head.nat(s.len() as u64);
-            head.body.extend_from_slice(s.as_bytes());
+            varint(&mut out, s.len());
+            out.extend_from_slice(s.as_bytes());
         }
-        head.body.extend_from_slice(&self.body);
-        let b64 = crate::backend::python::deflate::base64(&crate::backend::python::deflate::zlib(&head.body));
-        let chunks: Vec<String> = b64.as_bytes().chunks(65000).map(|c| format!("\"{}\"", std::str::from_utf8(c).unwrap())).collect();
+        out.extend_from_slice(self.tables.bytes());
+        // A class file has at most 65535 bytes for a constant, and two for a zero or a byte above 127
+        let chunks: Vec<String> = crate::backend::python::deflate::zlib(&out).chunks(32767).map(latin1).collect();
         format!("new String[] {{\n            {}}}", chunks.join(",\n            "))
     }
+}
+
+/// A string literal of the characters with these codes. (Octal escapes are the shortest, and keep the source ASCII.)
+fn latin1(bytes: &[u8]) -> String {
+    let mut out = String::from("\"");
+    for (i, &b) in bytes.iter().enumerate() {
+        match b {
+            b'"' | b'\\' => out.extend(['\\', b as char]),
+            b' '..=b'~' => out.push(b as char),
+            // A digit would continue a short escape
+            _ if bytes.get(i + 1).is_some_and(u8::is_ascii_digit) => out.push_str(&format!("\\{:03o}", b)),
+            _ => out.push_str(&format!("\\{:o}", b)),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// 7 bits per byte, low first
+fn varint(out: &mut Vec<u8>, mut v: usize) {
+    while v >= 0x80 {
+        out.push(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
 }
 
 // ---------------- Whole file ----------------
@@ -430,6 +445,11 @@ struct Emitter<'a> {
     n: &'a Names,
     out: String,
     tuples: BTreeSet<usize>,
+    tables: ParseLayout,
+    /// The cells of the action and goto tables: the columns and the codes
+    act: (Nums, Vec<i64>),
+    goto: (Nums, Vec<i64>),
+    lex: Option<LexLayout>,
 }
 
 impl<'a> Emitter<'a> {
@@ -456,7 +476,17 @@ impl<'a> Emitter<'a> {
         self.out.push_str(&format!("public final class {} {{\n", class));
         self.line(format!("private {}() {{}}", class));
         self.line("");
-        self.out.push_str(RUNTIME);
+        // The runtime's names for the element types of the tables
+        let mut types: Vec<(&str, &str)> = layout::number_types(&self.tables, self.lex.as_ref()).into_iter().map(|(name, bits)| (name, if bits <= 16 { "char[]" } else { "int[]" })).collect();
+        for (col, code, cells) in [("TyActCol", "TyActCode", &self.act), ("TyGotoCol", "TyGotoCode", &self.goto)] {
+            types.push((col, if cells.0.bits <= 16 { "char[]" } else { "int[]" }));
+            types.push((code, if layout::signed_size(&cells.1) <= 2 { "short[]" } else { "int[]" }));
+        }
+        let mut runtime = RUNTIME.to_string();
+        for (name, ty) in types {
+            runtime = runtime.replace(&format!("{}[]", name), ty);
+        }
+        self.out.push_str(&runtime);
         self.line("");
         self.collect_tuples();
         self.token_kinds();
@@ -924,27 +954,39 @@ impl<'a> Emitter<'a> {
         let g = self.g;
         self.line("// ---------------- Tables (decoded when first used) ----------------");
         self.line("");
-        let mut b = Blob::default();
-        b.ints(g.prods.iter().map(|p| p.lhs as i64));
-        b.ints(g.prods.iter().map(|p| p.rhs.len() as i64));
-        b.ints(g.prods.iter().map(|p| p.prefer as i64));
-        let terms: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { "end of input".to_string() } else { g.terminals[i].name.clone() }).collect();
-        b.strs(&terms);
-        b.strs(&crate::backend::nonterm_names(c, g));
-        let lhs: Vec<String> = g.prods.iter().map(|pr| g.nonterms[pr.lhs].name.clone()).collect();
-        b.strs(&lhs);
-        for pr in &g.prods {
-            let rhs: Vec<String> = pr.rhs.iter().map(|&x| g.sym_name(x).to_string()).collect();
-            b.strs(&rhs);
+        let l = &self.tables;
+        let mut b = Blob::new();
+        b.nums(g.prods.iter().map(|p| p.lhs));
+        b.nums(g.prods.iter().map(|p| p.rhs.len()));
+        b.nums(g.prods.iter().map(|p| p.prefer as usize));
+        b.strs((0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { &g.terminals[i].name }));
+        b.strs(crate::backend::nonterm_names(c, g).iter().map(|x| x.as_str()));
+        b.strs(g.prods.iter().map(|p| g.nonterms[p.lhs].name.as_str()));
+        b.strs(g.prods.iter().flat_map(|p| &p.rhs).map(|&x| g.sym_name(x)));
+        for (cols, codes) in [&self.act, &self.goto] {
+            b.tables.nums(cols);
+            b.tables.signed(codes.iter().copied());
         }
+        let mut tables = std::mem::take(&mut b.tables);
+        l.record_sections(&mut tables, |x| b.str(x));
+        b.tables = tables;
+        let (terms, nts) = crate::backend::repair_tables(c, g);
+        b.tables.signed(terms);
+        b.nums(nts.into_iter().flat_map(|(n, p)| [n, p]));
         self.line("private static final class TySh {");
         self.line(format!("    static final TyShared S = new TyShared(new TyReader({}));", b.finish()));
         self.line("}");
         self.line("");
-        for (i, (rg, t)) in self.v.tables.iter().enumerate() {
-            let blob = self.parse_tables(rg, t);
+        for (i, (_, t)) in self.v.tables.iter().enumerate() {
+            let st = &self.tables.configs[i];
+            let mut b = Blob::new();
+            for x in [&st.act_base, &st.act_default, &st.goto_base, &st.kernel, &st.error] {
+                b.tables.nums(x);
+            }
+            let extra = crate::backend::glr_extra(c, t);
+            b.tables.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
             self.line(format!("private static final class TyTab{} {{", i));
-            self.line(format!("    static final TyParseTables T = new TyParseTables(TySh.S, new TyReader({}));", blob));
+            self.line(format!("    static final TyParseTables T = new TyParseTables(TySh.S, new TyReader({}));", b.finish()));
             self.line("}");
             self.line("");
         }
@@ -963,19 +1005,12 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
         }
-        for (i, l) in c.lexers.iter().enumerate() {
-            let d = &l.dfa;
-            let mut b = Blob::default();
-            b.ints(d.byte_class.iter().map(|&x| x as i64));
-            b.nat(d.num_classes as u64);
-            b.ints(d.trans.iter().flat_map(|row| row.iter().map(|t| t.map(|t| t as i64).unwrap_or(-1))));
-            b.ints(d.accept.iter().map(|a| match a.map(|p| l.targets[p]) {
-                None => -1,
-                Some(LexTarget::Skip(_)) => -2,
-                Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i64,
-            }));
-            self.line(format!("private static final class TyLex{} {{", i));
-            self.line(format!("    static final TyLexTables T = new TyLexTables(new TyReader({}));", b.finish()));
+        if let Some(l) = &self.lex {
+            let mut b = Blob::new();
+            l.sections(&mut b.tables);
+            b.nums(l.starts.iter().copied());
+            self.line("private static final class TyLex {");
+            self.line(format!("    static final TyLexTables[] T = TyLexTables.load(new TyReader({}));", b.finish()));
             self.line("}");
             self.line("");
         }
@@ -984,63 +1019,10 @@ impl<'a> Emitter<'a> {
             self.line(format!("private static final int[] TY_LEX_BY_CONFIG = {{{}}};", by.join(", ")));
             self.line("");
             self.line(format!("static TyLexTables tyLexerFor({} f) {{", self.n.features));
-            self.line("    return switch (TY_LEX_BY_CONFIG[tyConfig(f)]) {");
-            for i in 0..c.lexers.len() {
-                self.line(format!("        case {} -> TyLex{}.T;", i, i));
-            }
-            self.line("        default -> throw new IllegalStateException();");
-            self.line("    };");
+            self.line("    return TyLex.T[TY_LEX_BY_CONFIG[tyConfig(f)]];");
             self.line("}");
             self.line("");
         }
-    }
-
-    /// The tables of one configuration, encoded
-    fn parse_tables(&self, g: &Grammar, t: &Tables) -> String {
-        let mut b = Blob::default();
-        for cb in [crate::backend::action_comb(g, t), crate::backend::goto_comb(g, t)] {
-            b.ints(cb.base.iter().map(|&x| x as i64));
-            b.ints(cb.check.iter().copied());
-            b.ints(cb.value.iter().copied());
-        }
-        let syms: Vec<String> = t
-            .states
-            .iter()
-            .map(|st| match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => g.sym_name(g.prods[p].rhs[d - 1]).to_string(),
-                None => String::new(),
-            })
-            .collect();
-        b.strs(&syms);
-        for st in &t.states {
-            b.ints(st.kernel.iter().flat_map(|&(p, d)| [p as i64, d as i64]));
-        }
-        let ei = crate::backend::error_info(self.c, g, t);
-        b.strs(&ei.desc);
-        b.ints(ei.single.iter().map(|&x| x as i64));
-        b.strs(&ei.ctx);
-        b.ints(ei.bracket.iter().copied());
-        let msgs: Vec<(usize, &String)> = ei.message.iter().enumerate().filter(|(_, m)| !m.is_empty()).collect();
-        b.nat(msgs.len() as u64);
-        for (s, m) in msgs {
-            b.nat(s as u64);
-            b.str(m);
-        }
-        let extra = crate::backend::glr_extra(self.c, t);
-        b.nat(extra.len() as u64);
-        for ((s, k), codes) in extra {
-            b.nat(s as u64);
-            b.nat(k as u64);
-            b.ints(codes);
-        }
-        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
-        b.ints(terms);
-        b.nat(nts.len() as u64);
-        for (n, p) in nts {
-            b.nat(n as u64);
-            b.nat(p as u64);
-        }
-        b.finish()
     }
 
     // ---------------- S-expressions ----------------
@@ -1165,7 +1147,7 @@ impl<'a> Emitter<'a> {
         let has_ext = !c.externs.is_empty();
         let xarg = if has_ext { "x" } else { "null" };
         let multi = !c.features.is_empty();
-        let lex = if c.tokens_vary { "tyLexerFor(features)" } else { "TyLex0.T" };
+        let lex = if c.tokens_vary { "tyLexerFor(features)" } else { "TyLex.T[0]" };
         let tables = if multi { "tyTablesFor(features)" } else { "TyTab0.T" };
         let feats = &self.n.features;
         let levels = &self.n.levels;
