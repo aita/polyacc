@@ -236,6 +236,11 @@ CASES
     }
     out.push(strict);
     let toks: Vec<String> = m::tokenize(src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    let arena = m::Arena::new();
+    let toks_in: Vec<String> = m::tokenize_in(&arena, src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    if toks_in != toks {
+        out.push(format!("ARENA MISMATCH tokens {}", toks_in.join(" ")));
+    }
     out.push(format!("tokens {}", toks.join(" ")));
     println!("{}", out.join("\n"));
 }
@@ -1010,9 +1015,29 @@ fn run_spec(spec: &Spec) {
         );
         let _ = writeln!(
             cases_rs,
-            "            (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), r.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect(), strict)",
+            "            let res: (bool, Option<String>, Vec<String>, Vec<String>, String) = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), r.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect(), strict);",
             ds
         );
+        // The arena tier must give the same results: its values, and their owned copies
+        let _ = writeln!(cases_rs, "            let arena = m::Arena::new();");
+        let _ = writeln!(cases_rs, "            let ra = m::try_parse_{}_in(&arena, src{});", rule, fxarg);
+        let _ = writeln!(
+            cases_rs,
+            "            let sa = match m::parse_{}_in(&arena, src{}) {{ Ok(v) => format!(\"strict ok {{}}\", m::to_sexp(&v)), Err(e) => format!(\"strict error {{}}\", e) }};",
+            rule, fxarg
+        );
+        let _ = writeln!(cases_rs, "            let va = ra.value.as_ref().map(|v| m::to_sexp(v));");
+        let _ = writeln!(cases_rs, "            let vo = ra.value.as_ref().map(|v| m::to_sexp(&m::ToOwnedValue::to_owned_value(v)));");
+        let _ = writeln!(cases_rs, "            let ea: Vec<String> = ra.errors.iter().map(|e| m::to_sexp(e)).collect();");
+        let _ = writeln!(
+            cases_rs,
+            "            let da: Vec<String> = ra.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect();",
+            ds
+        );
+        let _ = writeln!(cases_rs, "            if (ra.accepted, &va, &ea, &da, &sa) != (res.0, &res.1, &res.2, &res.3, &res.4) || vo != va {{");
+        let _ = writeln!(cases_rs, "                println!(\"ARENA MISMATCH {{:?}} {{:?}} {{:?}} {{}}\", va, vo, ea, sa);");
+        let _ = writeln!(cases_rs, "            }}");
+        let _ = writeln!(cases_rs, "            res");
         let _ = writeln!(cases_rs, "        }}");
     }
     let (fdecl, fsetup) = if multi {
@@ -1033,7 +1058,8 @@ fn run_spec(spec: &Spec) {
         .replace(" XARG", xarg);
     std::fs::write(rdir.join("main.rs"), driver).unwrap();
     let r = Command::new("rustc")
-        .args(["--edition", "2021", "-D", "warnings", "-O", "main.rs", "-o", "driver"])
+        // Debug assertions check the types of the values on the stack
+        .args(["--edition", "2021", "-D", "warnings", "-O", "-C", "debug-assertions", "-C", "overflow-checks=off", "main.rs", "-o", "driver"])
         .current_dir(&rdir)
         .output()
         .unwrap();
