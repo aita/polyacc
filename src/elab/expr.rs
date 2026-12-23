@@ -447,7 +447,12 @@ impl<'a> ExprChecker<'a> {
                 let takes_arms = self.matches.last() == Some(&span.hi);
                 self.matches.push(span.hi);
                 for (ai, Arm { pat: p, guard, body }) in arms.iter().enumerate() {
-                    let alts = expand_or(p);
+                    let alts = if count_or(p) > MAX_ALTERNATIVES {
+                        self.diags.error(p.span, format!("this pattern stands for more than {} patterns without `|`", MAX_ALTERNATIVES));
+                        vec![Pat { kind: PatKind::Wild, span: p.span }]
+                    } else {
+                        expand_or(p)
+                    };
                     let mut first: Option<Vec<(String, Ty, Span)>> = None;
                     let mut tps = Vec::new();
                     for alt in &alts {
@@ -1136,6 +1141,22 @@ pub fn uses_var(e: &Expr, x: &str) -> bool {
 
 fn is_concat_list(args: &[TExpr]) -> bool {
     matches!(args, [TExpr { kind: TExprKind::List(_), .. }])
+}
+
+/// A pattern of more alternatives than this (`(1 | 2, 1 | 2)` has four) is an error
+const MAX_ALTERNATIVES: usize = 1000;
+
+/// How many alternatives `expand_or` gives
+pub fn count_or(p: &Pat) -> usize {
+    let product = |ps: &mut dyn Iterator<Item = &Pat>| ps.map(count_or).fold(1, usize::saturating_mul);
+    match &p.kind {
+        PatKind::Or(ps) => ps.iter().map(count_or).fold(0, usize::saturating_add),
+        PatKind::Ctor(_, ps) | PatKind::Tuple(ps) | PatKind::List(ps) => product(&mut ps.iter()),
+        PatKind::CtorRecord(_, fs, _) => product(&mut fs.iter().map(|(_, p)| p)),
+        PatKind::Cons(h, t) => count_or(h).saturating_mul(count_or(t)),
+        PatKind::As(_, p) => count_or(p),
+        _ => 1,
+    }
 }
 
 /// Expand or-patterns into a list of alternatives without `|` (cartesian product for nested ones).

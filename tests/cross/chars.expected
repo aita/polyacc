@@ -1,0 +1,2050 @@
+# 0
+accepted
+value [(Other "é") (Kana "あ") (Other "😀") (Other "a") (Han "値") (Other "x")]
+strict ok [(Other "é") (Kana "あ") (Other "😀") (Other "a") (Han "値") (Other "x")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 11:1:7-1:8 7:1:9-1:10 11:1:10-1:11 0:1:11-1:11
+# 1
+accepted
+value [(Quoted "'é'") (Quoted "'\\é'") (Quoted "'\\😀'") (Quoted "'あ'") (Other "'") (Other "a") (Other "b") (Quoted "' '") (Other "'")]
+strict ok [(Quoted "'é'") (Quoted "'\\é'") (Quoted "'\\😀'") (Quoted "'あ'") (Other "'") (Other "a") (Other "b") (Quoted "' '") (Other "'")]
+tokens 2:1:1-1:4 2:1:5-1:9 2:1:10-1:14 2:1:15-1:18 11:1:19-1:20 11:1:20-1:21 11:1:21-1:22 2:1:22-1:25 11:2:1-2:2 0:2:2-2:2
+# 2
+accepted
+value [(Str "\"é\\é\"") (Str "\"\\😀\"") (Str "\"あ\"") (Other "\"") (Other "\\")]
+strict ok [(Str "\"é\\é\"") (Str "\"\\😀\"") (Str "\"あ\"") (Other "\"") (Other "\\")]
+tokens 3:1:1-1:6 3:1:7-1:11 3:1:12-1:15 11:1:16-1:17 11:1:17-1:18 0:1:18-1:18
+# 3
+accepted
+value [(Pair "<éé>") (Pair "<あい>") (Pair "<😀a>") (Other "<") (Other "é") (Other ">") (Other "<") (Other "é") (Other "é") (Other "é") (Other ">") (Pair "<ab>")]
+strict ok [(Pair "<éé>") (Pair "<あい>") (Pair "<😀a>") (Other "<") (Other "é") (Other ">") (Other "<") (Other "é") (Other "é") (Other "é") (Other ">") (Pair "<ab>")]
+tokens 4:1:1-1:5 4:1:6-1:10 4:1:11-1:15 11:1:16-1:17 11:1:17-1:18 11:1:18-1:19 11:1:20-1:21 11:1:21-1:22 11:1:22-1:23 11:1:23-1:24 11:1:24-1:25 4:1:26-1:30 0:1:30-1:30
+# 4
+accepted
+value [(Kana "ひらカタ") (Shared "ー") (Han "漢字") (Greek "αβγ") (Kana "ひ") (Shared "ー") (Kana "カ") (Shared "、") (Shared "。")]
+strict ok [(Kana "ひらカタ") (Shared "ー") (Han "漢字") (Greek "αβγ") (Kana "ひ") (Shared "ー") (Kana "カ") (Shared "、") (Shared "。")]
+tokens 5:1:1-1:5 6:1:6-1:7 7:1:8-1:10 8:1:11-1:14 5:1:15-1:16 6:1:16-1:17 5:1:17-1:18 6:1:18-1:19 6:1:19-1:20 0:1:20-1:20
+# 5
+accepted
+value [(Sym "@é") (Other "@") (Other "a") (Sym "@😀") (Sym "#é") (Other "#") (Other "1") (Sym "#あ") (Sym "&é") (Other "&") (Sym "&　")]
+strict ok [(Sym "@é") (Other "@") (Other "a") (Sym "@😀") (Sym "#é") (Other "#") (Other "1") (Sym "#あ") (Sym "&é") (Other "&") (Sym "&　")]
+tokens 9:1:1-1:3 11:1:4-1:5 11:1:5-1:6 9:1:7-1:9 9:1:10-1:12 11:1:13-1:14 11:1:14-1:15 9:1:16-1:18 9:1:19-1:21 11:1:22-1:23 9:1:24-1:26 0:1:26-1:26
+# 6
+accepted
+value [Bom (Other "é") Bom]
+strict ok [Bom (Other "é") Bom]
+tokens 10:1:1-1:2 11:1:2-1:3 10:1:4-1:5 0:1:5-1:5
+# 7
+accepted
+value [(Other "é") (Other "'") (Other "é") (Other "\"") (Other "é") (Other "<") (Other "é")]
+strict ok [(Other "é") (Other "'") (Other "é") (Other "\"") (Other "é") (Other "<") (Other "é")]
+tokens 11:1:1-1:2 11:1:2-1:3 11:1:3-1:4 11:1:4-1:5 11:1:5-1:6 11:1:6-1:7 11:1:7-1:8 0:1:8-1:8
+# 8
+accepted
+value [(Other "é")]
+strict ok [(Other "é")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 9
+accepted
+value [(Other "'") (Other "\\") (Other "é")]
+strict ok [(Other "'") (Other "\\") (Other "é")]
+tokens 11:1:1-1:2 11:1:2-1:3 11:1:3-1:4 0:1:4-1:4
+# 10
+accepted
+value [(Other "a") (Other "😀")]
+strict ok [(Other "a") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 11
+accepted
+value []
+strict ok []
+tokens 0:1:7-1:7
+# 12
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 13
+accepted
+value [(Other "&") (Greek "α") (Shared "ー") (Other "a") (Other "😀") (Other "<") (Other "1") (Other "é") (Shared "ー") (Other "😀") Bom]
+strict ok [(Other "&") (Greek "α") (Shared "ー") (Other "a") (Other "😀") (Other "<") (Other "1") (Other "é") (Shared "ー") (Other "😀") Bom]
+tokens 11:1:1-1:2 8:1:3-1:4 6:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 6:1:17-1:18 11:1:19-1:20 10:1:21-1:22 0:1:25-1:25
+# 14
+accepted
+value [(Other "&") (Sym "@ ") (Other "a") (Other "'") (Other "@")]
+strict ok [(Other "&") (Sym "@ ") (Other "a") (Other "'") (Other "@")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 15
+accepted
+value [(Sym "@ ") (Shared "ー") (Other "<") (Other "1") (Other "😀") (Other "'")]
+strict ok [(Sym "@ ") (Shared "ー") (Other "<") (Other "1") (Other "😀") (Other "'")]
+tokens 9:2:2-2:4 6:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:2:16-2:16
+# 16
+accepted
+value [(Other "😀") (Other "\\") (Other "\"") (Other "\\") (Other "'") (Other "1") (Shared "ー") (Other "&") (Other "\\")]
+strict ok [(Other "😀") (Other "\\") (Other "\"") (Other "\\") (Other "'") (Other "1") (Shared "ー") (Other "&") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 6:1:13-1:14 11:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 17
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+# 18
+accepted
+value [(Kana "あ") (Other "&") (Sym "@ ") (Shared "ー")]
+strict ok [(Kana "あ") (Other "&") (Sym "@ ") (Shared "ー")]
+tokens 5:1:1-1:2 11:1:3-1:4 9:1:5-1:7 6:1:7-1:8 0:1:23-1:23
+# 19
+accepted
+value [(Other "'") (Other "😀") (Other "😀") (Shared "ー") (Sym "# ") (Other "\"") (Greek "α")]
+strict ok [(Other "'") (Other "😀") (Other "😀") (Shared "ー") (Sym "# ") (Other "\"") (Greek "α")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 6:1:7-1:8 9:1:9-1:11 11:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 20
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 21
+accepted
+value [(Sym "@ ") (Other "'") (Sym "# ") (Other "'")]
+strict ok [(Sym "@ ") (Other "'") (Sym "# ") (Other "'")]
+tokens 9:1:1-1:3 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 0:1:8-1:8
+# 22
+accepted
+value [(Other "😀") (Other "\"")]
+strict ok [(Other "😀") (Other "\"")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:17-1:17
+# 23
+accepted
+value [(Kana "あ") Bom (Other "😀") (Other ">") (Sym "# ") (Other "<") Bom (Other "a") (Other "&") (Shared "ー") Bom (Other "a") (Other ">") Bom (Other "\\")]
+strict ok [(Kana "あ") Bom (Other "😀") (Other ">") (Sym "# ") (Other "<") Bom (Other "a") (Other "&") (Shared "ー") Bom (Other "a") (Other ">") Bom (Other "\\")]
+tokens 5:1:1-1:2 10:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:1:9-1:11 11:1:11-1:12 10:1:13-1:14 11:1:15-1:16 11:1:17-1:18 6:1:19-1:20 10:1:21-1:22 11:1:23-1:24 11:1:25-1:26 10:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 24
+accepted
+value [(Other "1") (Other "a")]
+strict ok [(Other "1") (Other "a")]
+tokens 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 25
+accepted
+value [(Other ">")]
+strict ok [(Other ">")]
+tokens 11:1:1-1:2 0:1:5-1:5
+# 26
+accepted
+value [(Other "a") (Other "é") (Han "漢") (Other "😀") (Other "a") (Quoted "' '") (Other ">") (Other "\"") (Sym "@ ")]
+strict ok [(Other "a") (Other "é") (Han "漢") (Other "😀") (Other "a") (Quoted "' '") (Other ">") (Other "\"") (Sym "@ ")]
+tokens 11:1:1-1:2 11:1:3-1:4 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 2:2:2-2:5 11:2:6-2:7 11:2:8-2:9 9:2:10-2:12 0:3:4-3:4
+# 27
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 28
+accepted
+value [(Other ">") (Sym "# ") (Other "\\") (Sym "# ") (Other ">") (Other "a") (Other "<") (Greek "α") (Other "&") (Kana "あ")]
+strict ok [(Other ">") (Sym "# ") (Other "\\") (Sym "# ") (Other ">") (Other "a") (Other "<") (Greek "α") (Other "&") (Kana "あ")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 9:1:7-1:9 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 8:1:15-1:16 11:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 29
+accepted
+value [(Sym "@ ") Bom]
+strict ok [(Sym "@ ") Bom]
+tokens 9:1:1-1:3 10:1:3-1:4 0:1:4-1:4
+# 30
+accepted
+value [(Kana "あ") (Sym "@ ") (Sym "# ") (Other "\\") (Other "&") (Other ">") (Other "😀") (Sym "@ ") (Sym "@ ") (Other "1") (Other "😀") (Other ">") (Other "😀") Bom]
+strict ok [(Kana "あ") (Sym "@ ") (Sym "# ") (Other "\\") (Other "&") (Other ">") (Other "😀") (Sym "@ ") (Sym "@ ") (Other "1") (Other "😀") (Other ">") (Other "😀") Bom]
+tokens 5:1:1-1:2 9:1:3-1:5 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 9:1:15-1:17 9:1:17-1:19 11:1:19-1:20 11:1:21-1:22 11:1:23-1:24 11:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 31
+accepted
+value [(Other "'") (Sym "@ ") (Other "\\") (Han "漢") (Other "1") (Other "\\") (Other ">") (Greek "α") (Other "😀") (Greek "α") (Greek "α") (Other "'") (Sym "@ ") (Han "漢") (Other "'")]
+strict ok [(Other "'") (Sym "@ ") (Other "\\") (Han "漢") (Other "1") (Other "\\") (Other ">") (Greek "α") (Other "😀") (Greek "α") (Greek "α") (Other "'") (Sym "@ ") (Han "漢") (Other "'")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 7:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 8:1:15-1:16 11:1:17-1:18 8:1:19-1:20 8:1:21-1:22 11:1:23-1:24 9:1:25-1:27 7:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 32
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 33
+accepted
+value [(Kana "あ") (Other "a") (Other "&") (Other "<") (Other "<") (Other "'") (Str "\" \"")]
+strict ok [(Kana "あ") (Other "a") (Other "&") (Other "<") (Other "<") (Other "'") (Str "\" \"")]
+tokens 5:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 3:2:14-2:17 0:2:17-2:17
+# 34
+accepted
+value [Bom (Sym "@ ") (Greek "α") (Other "é") (Shared "ー") (Sym "@ ") (Other "\"") (Other "a") (Other "😀")]
+strict ok [Bom (Sym "@ ") (Greek "α") (Other "é") (Shared "ー") (Sym "@ ") (Other "\"") (Other "a") (Other "😀")]
+tokens 10:1:1-1:2 9:1:3-1:5 8:1:5-1:6 11:1:7-1:8 6:3:2-3:3 9:3:4-3:6 11:3:6-3:7 11:3:8-3:9 11:3:10-3:11 0:3:16-3:16
+# 35
+accepted
+value [(Other "1") (Greek "α") (Other "'") (Other "<") (Other "&") (Other "\"") (Quoted "' '") (Greek "α") (Other "é") (Other "😀") (Other "#")]
+strict ok [(Other "1") (Greek "α") (Other "'") (Other "<") (Other "&") (Other "\"") (Quoted "' '") (Greek "α") (Other "é") (Other "😀") (Other "#")]
+tokens 11:1:1-1:2 8:1:3-1:4 11:3:2-3:3 11:3:4-3:5 11:3:6-3:7 11:3:8-3:9 2:3:10-3:13 8:3:14-3:15 11:3:16-3:17 11:3:18-3:19 11:3:20-3:21 0:3:21-3:21
+# 36
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 37
+accepted
+value [(Other "é") (Greek "α") (Other "\\")]
+strict ok [(Other "é") (Greek "α") (Other "\\")]
+tokens 11:2:2-2:3 8:2:4-2:5 11:2:6-2:7 0:3:8-3:8
+# 38
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 39
+accepted
+value [(Other ">") (Other "a") (Other "a") (Other "é") (Other "1") (Kana "あ")]
+strict ok [(Other ">") (Other "a") (Other "a") (Other "é") (Other "1") (Kana "あ")]
+tokens 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 5:2:12-2:13 0:2:20-2:20
+# 40
+accepted
+value [Bom (Other "'") (Sym "@ ") (Han "漢")]
+strict ok [Bom (Other "'") (Sym "@ ") (Han "漢")]
+tokens 10:1:1-1:2 11:1:3-1:4 9:1:5-1:7 7:2:2-2:3 0:2:3-2:3
+# 41
+accepted
+value []
+strict ok []
+tokens 0:1:29-1:29
+# 42
+accepted
+value [(Other "\\") (Other "<") Bom (Shared "ー") (Other "😀") (Other "&")]
+strict ok [(Other "\\") (Other "<") Bom (Shared "ー") (Other "😀") (Other "&")]
+tokens 11:1:1-1:2 11:1:3-1:4 10:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:1:19-1:19
+# 43
+accepted
+value [(Sym "# ") (Other "1") (Greek "α") Bom (Other "😀")]
+strict ok [(Sym "# ") (Other "1") (Greek "α") Bom (Other "😀")]
+tokens 9:1:1-1:3 11:1:3-1:4 8:1:5-1:6 10:1:7-1:8 11:1:9-1:10 0:1:28-1:28
+# 44
+accepted
+value [(Other "é") (Greek "α") (Quoted "' '") Bom (Kana "あ") (Other "😀") (Shared "ー") (Other "\\")]
+strict ok [(Other "é") (Greek "α") (Quoted "' '") Bom (Kana "あ") (Other "😀") (Shared "ー") (Other "\\")]
+tokens 11:1:1-1:2 8:1:3-1:4 2:1:5-1:8 10:1:9-1:10 5:1:11-1:12 11:1:13-1:14 6:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 45
+accepted
+value [(Other "a") Bom (Sym "@ ") (Other "é") (Other "1") (Other "1") Bom (Other "1") (Other "<")]
+strict ok [(Other "a") Bom (Sym "@ ") (Other "é") (Other "1") (Other "1") Bom (Other "1") (Other "<")]
+tokens 11:1:1-1:2 10:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 10:1:13-1:14 11:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 46
+accepted
+value [(Other "1") (Other "<") (Other "\"") (Han "漢") (Shared "ー") (Other "😀") (Other "a") (Shared "ー") (Other "&") (Shared "ー") (Sym "@ ") (Greek "α") (Other "a") (Han "漢")]
+strict ok [(Other "1") (Other "<") (Other "\"") (Han "漢") (Shared "ー") (Other "😀") (Other "a") (Shared "ー") (Other "&") (Shared "ー") (Sym "@ ") (Greek "α") (Other "a") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 7:1:7-1:8 6:2:2-2:3 11:2:4-2:5 11:2:6-2:7 6:2:8-2:9 11:2:10-2:11 6:2:12-2:13 9:2:14-2:16 8:2:16-2:17 11:2:18-2:19 7:2:20-2:21 0:2:21-2:21
+# 47
+accepted
+value [(Other "'") (Other ">") (Other "\\") (Han "漢")]
+strict ok [(Other "'") (Other ">") (Other "\\") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 7:1:7-1:8 0:1:8-1:8
+# 48
+accepted
+value [(Other "a") (Other "é") (Other "1") Bom (Sym "# ") (Other "1") (Other "a") (Other "\\") (Other "é") (Other "&") (Other "é") (Han "漢")]
+strict ok [(Other "a") (Other "é") (Other "1") Bom (Sym "# ") (Other "1") (Other "a") (Other "\\") (Other "é") (Other "&") (Other "é") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 10:1:7-1:8 9:2:2-2:4 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 7:2:16-2:17 0:2:17-2:17
+# 49
+accepted
+value [(Other "1") (Sym "# ")]
+strict ok [(Other "1") (Sym "# ")]
+tokens 11:1:1-1:2 9:1:3-1:5 0:1:17-1:17
+# 50
+accepted
+value [(Kana "あ") Bom (Other "'") (Shared "ー") (Sym "# ") (Han "漢") (Shared "ー")]
+strict ok [(Kana "あ") Bom (Other "'") (Shared "ー") (Sym "# ") (Han "漢") (Shared "ー")]
+tokens 5:1:1-1:2 10:2:2-2:3 11:2:4-2:5 6:2:6-2:7 9:2:8-2:10 7:2:10-2:11 6:2:12-2:13 0:2:16-2:16
+# 51
+accepted
+value [(Other "'") (Other "<") (Other "é") (Other "&") (Other "\\") (Kana "あ") (Other "😀") (Kana "あ") (Other "é") (Kana "あ") (Shared "ー") (Greek "α")]
+strict ok [(Other "'") (Other "<") (Other "é") (Other "&") (Other "\\") (Kana "あ") (Other "😀") (Kana "あ") (Other "é") (Kana "あ") (Shared "ー") (Greek "α")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 5:1:11-1:12 11:1:13-1:14 5:1:15-1:16 11:1:17-1:18 5:1:19-1:20 6:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 52
+accepted
+value [(Other "a") (Other "é") (Kana "あ") Bom (Other "<")]
+strict ok [(Other "a") (Other "é") (Kana "あ") Bom (Other "<")]
+tokens 11:1:1-1:2 11:2:2-2:3 5:2:4-2:5 10:2:6-2:7 11:2:8-2:9 0:2:9-2:9
+# 53
+accepted
+value [(Other "1") (Other ">") (Kana "あ") (Shared "ー")]
+strict ok [(Other "1") (Other ">") (Kana "あ") (Shared "ー")]
+tokens 11:1:1-1:2 11:1:3-1:4 5:1:5-1:6 6:1:7-1:8 0:1:19-1:19
+# 54
+accepted
+value [(Other ">") Bom (Kana "あ") (Other "1") (Other "é") (Other "<") (Other "é") (Han "漢") (Other "'")]
+strict ok [(Other ">") Bom (Kana "あ") (Other "1") (Other "é") (Other "<") (Other "é") (Han "漢") (Other "'")]
+tokens 11:1:1-1:2 10:1:3-1:4 5:1:5-1:6 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:3:2-3:3 7:3:4-3:5 11:3:6-3:7 0:3:16-3:16
+# 55
+accepted
+value [(Sym "# ") (Other "'") (Kana "あ") (Han "漢")]
+strict ok [(Sym "# ") (Other "'") (Kana "あ") (Han "漢")]
+tokens 9:1:1-1:3 11:1:3-1:4 5:1:5-1:6 7:1:7-1:8 0:1:29-1:29
+# 56
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 57
+accepted
+value [(Other "@")]
+strict ok [(Other "@")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 58
+accepted
+value [(Sym "# ") (Other "\"")]
+strict ok [(Sym "# ") (Other "\"")]
+tokens 9:1:1-1:3 11:1:3-1:4 0:2:1-2:1
+# 59
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 60
+accepted
+value [(Other "&") Bom (Other "&")]
+strict ok [(Other "&") Bom (Other "&")]
+tokens 11:1:1-1:2 10:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 61
+accepted
+value [(Greek "α") Bom (Other "é") (Other "<") (Other "😀") (Sym "# ") (Other ">") (Han "漢")]
+strict ok [(Greek "α") Bom (Other "é") (Other "<") (Other "😀") (Sym "# ") (Other ">") (Han "漢")]
+tokens 8:1:1-1:2 10:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 7:1:15-1:16 0:1:30-1:30
+# 62
+accepted
+value [(Other "<") (Other "\\") (Sym "@ ") (Other "\\") (Other ">") (Other "@")]
+strict ok [(Other "<") (Other "\\") (Sym "@ ") (Other "\\") (Other ">") (Other "@")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 63
+accepted
+value [(Other "\\") (Other "\\")]
+strict ok [(Other "\\") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:2:1-2:1
+# 64
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 65
+accepted
+value [(Shared "ー") (Kana "あ") (Other "1") (Shared "ー") (Other "&") (Other "\\") (Other "\\") (Kana "あ") (Other "<") (Other ">") (Other "<")]
+strict ok [(Shared "ー") (Kana "あ") (Other "1") (Shared "ー") (Other "&") (Other "\\") (Other "\\") (Kana "あ") (Other "<") (Other ">") (Other "<")]
+tokens 6:1:1-1:2 5:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:2:2-2:3 11:2:4-2:5 5:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 66
+accepted
+value [(Other "é") (Sym "@ ") (Other ">") (Other ">") (Other ">") (Shared "ー") (Other "<")]
+strict ok [(Other "é") (Sym "@ ") (Other ">") (Other ">") (Other ">") (Shared "ー") (Other "<")]
+tokens 11:2:2-2:3 9:2:4-2:6 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 6:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 67
+accepted
+value [(Other "&") (Other "a")]
+strict ok [(Other "&") (Other "a")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:2:1-2:1
+# 68
+accepted
+value [(Other "a") (Other "<") (Other "\\") (Greek "α") (Han "漢")]
+strict ok [(Other "a") (Other "<") (Other "\\") (Greek "α") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 8:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 69
+accepted
+value [(Sym "# ") (Other "é") (Other "1") Bom (Shared "ー") (Shared "ー") (Other "<")]
+strict ok [(Sym "# ") (Other "é") (Other "1") Bom (Shared "ー") (Shared "ー") (Other "<")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 10:1:7-1:8 6:1:9-1:10 6:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 70
+accepted
+value [(Other "a") (Other "1")]
+strict ok [(Other "a") (Other "1")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 71
+accepted
+value [(Other "😀") (Shared "ー") (Other "😀") (Other "&") (Other "<") (Other "'") (Other "😀") (Han "漢") (Str "\" \"")]
+strict ok [(Other "😀") (Shared "ー") (Other "😀") (Other "&") (Other "<") (Other "'") (Other "😀") (Han "漢") (Str "\" \"")]
+tokens 11:1:1-1:2 6:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 7:1:15-1:16 3:1:17-1:20 0:1:20-1:20
+# 72
+accepted
+value [(Other "😀")]
+strict ok [(Other "😀")]
+tokens 11:1:1-1:2 0:1:9-1:9
+# 73
+accepted
+value []
+strict ok []
+tokens 0:1:27-1:27
+# 74
+accepted
+value [(Other "&") (Other "&") (Other "\"") (Other "1")]
+strict ok [(Other "&") (Other "&") (Other "\"") (Other "1")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 75
+accepted
+value [(Other "😀") Bom (Other "\"") (Other "1")]
+strict ok [(Other "😀") Bom (Other "\"") (Other "1")]
+tokens 11:1:1-1:2 10:1:3-1:4 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 76
+accepted
+value [(Greek "α") (Other "a") (Other "&") (Other "😀") (Other ">") Bom]
+strict ok [(Greek "α") (Other "a") (Other "&") (Other "😀") (Other ">") Bom]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 10:1:11-1:12 0:1:12-1:12
+# 77
+accepted
+value [(Other "1") (Kana "あ") (Other "😀") (Kana "あ") (Other "<") (Shared "ー") (Kana "あ") (Han "漢") (Han "漢") (Kana "あ") (Other "a")]
+strict ok [(Other "1") (Kana "あ") (Other "😀") (Kana "あ") (Other "<") (Shared "ー") (Kana "あ") (Han "漢") (Han "漢") (Kana "あ") (Other "a")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 5:1:7-1:8 11:1:9-1:10 6:1:11-1:12 5:1:13-1:14 7:1:15-1:16 7:1:17-1:18 5:1:19-1:20 11:1:21-1:22 0:1:22-1:22
+# 78
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 79
+accepted
+value [(Sym "@ ") (Other "'") (Sym "@ ") (Other "<") (Other "é") (Other "a")]
+strict ok [(Sym "@ ") (Other "'") (Sym "@ ") (Other "<") (Other "é") (Other "a")]
+tokens 9:2:2-2:4 11:2:4-2:5 9:2:6-2:8 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 80
+accepted
+value [(Other "'") (Other "a") Bom (Other "é") (Kana "あ") (Sym "# ") (Han "漢") (Other "\"") (Other ">")]
+strict ok [(Other "'") (Other "a") Bom (Other "é") (Kana "あ") (Sym "# ") (Han "漢") (Other "\"") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 10:1:5-1:6 11:1:7-1:8 5:1:9-1:10 9:1:11-1:13 7:1:13-1:14 11:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 81
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 82
+accepted
+value [(Other "\"")]
+strict ok [(Other "\"")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 83
+accepted
+value [(Kana "あ") (Other "\"") (Sym "@ ")]
+strict ok [(Kana "あ") (Other "\"") (Sym "@ ")]
+tokens 5:1:1-1:2 11:1:3-1:4 9:1:5-1:7 0:2:1-2:1
+# 84
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+# 85
+accepted
+value [(Other "a") (Other "a") (Other "&") (Shared "ー")]
+strict ok [(Other "a") (Other "a") (Other "&") (Shared "ー")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 6:2:2-2:3 0:2:3-2:3
+# 86
+accepted
+value [(Sym "@ ")]
+strict ok [(Sym "@ ")]
+tokens 9:1:1-1:3 0:1:7-1:7
+# 87
+accepted
+value []
+strict ok []
+tokens 0:1:26-1:26
+# 88
+accepted
+value [(Other "a") (Other "a") (Other "é") (Kana "あ") Bom (Shared "ー") (Other "😀")]
+strict ok [(Other "a") (Other "a") (Other "é") (Kana "あ") Bom (Shared "ー") (Other "😀")]
+tokens 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 5:2:8-2:9 10:2:10-2:11 6:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 89
+accepted
+value [(Other "<") (Other "a") (Other "\"") Bom]
+strict ok [(Other "<") (Other "a") (Other "\"") Bom]
+tokens 11:1:1-1:2 11:2:2-2:3 11:2:4-2:5 10:2:6-2:7 0:2:7-2:7
+# 90
+accepted
+value [Bom (Other "#")]
+strict ok [Bom (Other "#")]
+tokens 10:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 91
+accepted
+value [(Shared "ー") (Other "😀") (Other "\"") (Other "a") (Other "&") (Other ">")]
+strict ok [(Shared "ー") (Other "😀") (Other "\"") (Other "a") (Other "&") (Other ">")]
+tokens 6:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 92
+accepted
+value [(Other "😀") (Other "\\") (Other "\\") (Sym "# ") (Sym "# ") (Other "é") (Other "<") (Other ">") Bom (Other "\"") (Other "a") (Other "a") (Sym "# ") (Other "#")]
+strict ok [(Other "😀") (Other "\\") (Other "\\") (Sym "# ") (Sym "# ") (Other "é") (Other "<") (Other ">") Bom (Other "\"") (Other "a") (Other "a") (Sym "# ") (Other "#")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 9:1:9-1:11 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 11:1:19-1:20 11:1:21-1:22 11:1:23-1:24 9:1:25-1:27 11:1:27-1:28 0:1:28-1:28
+# 93
+accepted
+value [(Other "😀")]
+strict ok [(Other "😀")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 94
+accepted
+value [(Other "&") (Han "漢") (Han "漢") (Other "a") (Other "&")]
+strict ok [(Other "&") (Han "漢") (Han "漢") (Other "a") (Other "&")]
+tokens 11:1:1-1:2 7:1:3-1:4 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 95
+accepted
+value [(Han "漢") (Other "\\") (Sym "# ") (Kana "あ") (Other "\\") (Other "&") (Other "<") (Sym "# ") (Han "漢") (Other "a") (Kana "あ") (Kana "あ") Bom (Other "#")]
+strict ok [(Han "漢") (Other "\\") (Sym "# ") (Kana "あ") (Other "\\") (Other "&") (Other "<") (Sym "# ") (Han "漢") (Other "a") (Kana "あ") (Kana "あ") Bom (Other "#")]
+tokens 7:1:1-1:2 11:1:3-1:4 9:1:5-1:7 5:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 9:1:15-1:17 7:1:17-1:18 11:1:19-1:20 5:1:21-1:22 5:1:23-1:24 10:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 96
+accepted
+value [(Han "漢") (Other "1") (Other "&") (Other "1") (Other "a") (Han "漢") (Other "<") (Other "<") (Kana "あ") Bom (Other "😀") (Greek "α")]
+strict ok [(Han "漢") (Other "1") (Other "&") (Other "1") (Other "a") (Han "漢") (Other "<") (Other "<") (Kana "あ") Bom (Other "😀") (Greek "α")]
+tokens 7:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:2:2-2:3 7:2:4-2:5 11:2:6-2:7 11:2:8-2:9 5:2:10-2:11 10:3:2-3:3 11:3:4-3:5 8:3:6-3:7 0:3:10-3:10
+# 97
+accepted
+value [(Sym "@ ") (Other "1") (Other "é") (Other "1") (Other "&")]
+strict ok [(Sym "@ ") (Other "1") (Other "é") (Other "1") (Other "&")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:25-1:25
+# 98
+accepted
+value [(Other "&") (Other "a") (Sym "@ ") (Other ">") (Other "'") (Other "<") Bom (Other "&") (Other "'") (Other "😀") (Sym "@ ") (Other "@")]
+strict ok [(Other "&") (Other "a") (Sym "@ ") (Other ">") (Other "'") (Other "<") Bom (Other "&") (Other "'") (Other "😀") (Sym "@ ") (Other "@")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 10:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 9:1:21-1:23 11:1:23-1:24 0:1:24-1:24
+# 99
+accepted
+value [(Other "<") (Sym "@ ") (Greek "α") (Other "'") (Han "漢") (Other "\"") (Sym "@ ") (Han "漢") (Han "漢") (Kana "あ") (Kana "あ") (Shared "ー") (Sym "# ") (Sym "@ ") (Other "\\")]
+strict ok [(Other "<") (Sym "@ ") (Greek "α") (Other "'") (Han "漢") (Other "\"") (Sym "@ ") (Han "漢") (Han "漢") (Kana "あ") (Kana "あ") (Shared "ー") (Sym "# ") (Sym "@ ") (Other "\\")]
+tokens 11:1:1-1:2 9:1:3-1:5 8:1:5-1:6 11:1:7-1:8 7:1:9-1:10 11:1:11-1:12 9:1:13-1:15 7:1:15-1:16 7:1:17-1:18 5:1:19-1:20 5:1:21-1:22 6:1:23-1:24 9:1:25-1:27 9:1:27-1:29 11:1:29-1:30 0:1:30-1:30
+# 100
+accepted
+value [Bom (Quoted "' '") (Other "<") Bom (Sym "@ ") (Other "😀") (Sym "@ ") (Other "#")]
+strict ok [Bom (Quoted "' '") (Other "<") Bom (Sym "@ ") (Other "😀") (Sym "@ ") (Other "#")]
+tokens 10:1:1-1:2 2:1:3-1:6 11:1:7-1:8 10:1:9-1:10 9:1:11-1:13 11:1:13-1:14 9:1:15-1:17 11:2:2-2:3 0:2:3-2:3
+# 101
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 102
+accepted
+value []
+strict ok []
+tokens 0:1:23-1:23
+# 103
+accepted
+value [(Other "'") (Other "1") Bom (Other "<") (Other "😀") (Kana "あ") (Other ">") (Other "1")]
+strict ok [(Other "'") (Other "1") Bom (Other "<") (Other "😀") (Kana "あ") (Other ">") (Other "1")]
+tokens 11:2:2-2:3 11:2:4-2:5 10:2:6-2:7 11:2:8-2:9 11:2:10-2:11 5:2:12-2:13 11:2:14-2:15 11:2:16-2:17 0:2:17-2:17
+# 104
+accepted
+value [(Sym "@ ") (Sym "@ ") (Other "&") (Other ">") (Other "@")]
+strict ok [(Sym "@ ") (Sym "@ ") (Other "&") (Other ">") (Other "@")]
+tokens 9:1:1-1:3 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 105
+accepted
+value [(Sym "# ")]
+strict ok [(Sym "# ")]
+tokens 9:1:1-1:3 0:1:31-1:31
+# 106
+accepted
+value [(Other "&") (Other "<") (Sym "@ ") (Sym "# ") (Other "é") (Greek "α") Bom (Other "&") (Other "😀") (Other "\\") (Other "a")]
+strict ok [(Other "&") (Other "<") (Sym "@ ") (Sym "# ") (Other "é") (Greek "α") Bom (Other "&") (Other "😀") (Other "\\") (Other "a")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 9:1:7-1:9 11:1:9-1:10 8:2:2-2:3 10:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 107
+accepted
+value [(Other "\"") (Sym "@ ") (Other "😀") (Other "é") (Other "&") (Kana "あ") (Shared "ー") (Other ">")]
+strict ok [(Other "\"") (Sym "@ ") (Other "😀") (Other "é") (Other "&") (Kana "あ") (Shared "ー") (Other ">")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:2:2-2:3 5:2:4-2:5 6:2:6-2:7 11:2:8-2:9 0:2:9-2:9
+# 108
+accepted
+value [(Other "é") (Other "\\")]
+strict ok [(Other "é") (Other "\\")]
+tokens 11:2:2-2:3 11:2:4-2:5 0:2:18-2:18
+# 109
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 110
+accepted
+value [(Sym "@ ") (Han "漢") (Other "1") (Shared "ー") (Other ">")]
+strict ok [(Sym "@ ") (Han "漢") (Other "1") (Shared "ー") (Other ">")]
+tokens 9:1:1-1:3 7:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 0:1:23-1:23
+# 111
+accepted
+value [(Other "&") (Greek "α") (Other "\\") (Other "\"") (Other "\\") (Sym "@ ") (Other "'") (Other "1") (Sym "# ") Bom (Other "é") (Greek "α") Bom (Other "'") (Other "1")]
+strict ok [(Other "&") (Greek "α") (Other "\\") (Other "\"") (Other "\\") (Sym "@ ") (Other "'") (Other "1") (Sym "# ") Bom (Other "é") (Greek "α") Bom (Other "'") (Other "1")]
+tokens 11:1:1-1:2 8:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 11:1:15-1:16 9:1:17-1:19 10:1:19-1:20 11:1:21-1:22 8:1:23-1:24 10:1:25-1:26 11:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 112
+accepted
+value [(Other "'") (Other "&") (Greek "α") (Other "é") (Han "漢") (Kana "あ")]
+strict ok [(Other "'") (Other "&") (Greek "α") (Other "é") (Han "漢") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 7:1:9-1:10 5:1:11-1:12 0:2:1-2:1
+# 113
+accepted
+value [(Other "&") (Shared "ー") (Other "'")]
+strict ok [(Other "&") (Shared "ー") (Other "'")]
+tokens 11:1:1-1:2 6:1:3-1:4 11:1:5-1:6 0:1:18-1:18
+# 114
+accepted
+value [(Greek "α") (Other "\\") (Other "\\") (Other "1") (Quoted "' '") (Han "漢") (Other "a") (Other ">") (Other "&") (Other "\\") (Sym "@ ") (Han "漢") (Other ">") (Other "😀")]
+strict ok [(Greek "α") (Other "\\") (Other "\\") (Other "1") (Quoted "' '") (Han "漢") (Other "a") (Other ">") (Other "&") (Other "\\") (Sym "@ ") (Han "漢") (Other ">") (Other "😀")]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 2:1:9-1:12 7:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 11:1:21-1:22 9:1:23-1:25 7:1:25-1:26 11:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 115
+accepted
+value [(Han "漢") (Other "1") (Greek "α") Bom (Str "\" ' # \n \"") (Shared "ー") Bom Bom (Other "'")]
+strict ok [(Han "漢") (Other "1") (Greek "α") Bom (Str "\" ' # \n \"") (Shared "ー") Bom Bom (Other "'")]
+tokens 7:1:1-1:2 11:1:3-1:4 8:1:5-1:6 10:1:7-1:8 3:1:9-2:3 6:2:4-2:5 10:2:6-2:7 10:2:8-2:9 11:2:10-2:11 0:2:11-2:11
+# 116
+accepted
+value [(Other ">") (Other "😀") (Other "\\") (Other ">") (Other "<") (Sym "# ") (Other ">") Bom (Greek "α") (Other "é") (Other "😀") (Shared "ー") (Other "1")]
+strict ok [(Other ">") (Other "😀") (Other "\\") (Other ">") (Other "<") (Sym "# ") (Other ">") Bom (Greek "α") (Other "é") (Other "😀") (Shared "ー") (Other "1")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 10:1:15-1:16 8:1:17-1:18 11:1:19-1:20 11:1:21-1:22 6:3:2-3:3 11:3:4-3:5 0:3:5-3:5
+# 117
+accepted
+value [(Other "é") (Other "\\") (Kana "あ")]
+strict ok [(Other "é") (Other "\\") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 5:1:5-1:6 0:2:1-2:1
+# 118
+accepted
+value [(Other ">") (Other "'") (Other ">") (Other "'") (Other "\\") (Other "\"") (Shared "ー")]
+strict ok [(Other ">") (Other "'") (Other ">") (Other "'") (Other "\\") (Other "\"") (Shared "ー")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 6:1:13-1:14 0:1:14-1:14
+# 119
+accepted
+value [(Other "1") Bom (Sym "# ") (Other "a") (Other "😀") (Other "\\") (Other "1") (Other "\"") (Other "é") (Other "#")]
+strict ok [(Other "1") Bom (Sym "# ") (Other "a") (Other "😀") (Other "\\") (Other "1") (Other "\"") (Other "é") (Other "#")]
+tokens 11:1:1-1:2 10:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 120
+accepted
+value [(Other "é") (Other "é") (Other "😀") (Other "\\")]
+strict ok [(Other "é") (Other "é") (Other "😀") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:2:2-2:3 0:2:3-2:3
+# 121
+accepted
+value [(Other "1") (Sym "# ") (Sym "# ") (Other "\\") (Other "\"") (Other "#")]
+strict ok [(Other "1") (Sym "# ") (Sym "# ") (Other "\\") (Other "\"") (Other "#")]
+tokens 11:1:1-1:2 9:1:3-1:5 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 122
+accepted
+value [(Sym "# ") (Other "\\") (Other "&") (Shared "ー") (Other "&") (Sym "@ ") (Greek "α") (Han "漢") (Other "<") (Other ">") (Han "漢")]
+strict ok [(Sym "# ") (Other "\\") (Other "&") (Shared "ー") (Other "&") (Sym "@ ") (Greek "α") (Han "漢") (Other "<") (Other ">") (Han "漢")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:2:2-2:3 6:2:4-2:5 11:2:6-2:7 9:2:8-2:10 8:2:10-2:11 7:2:12-2:13 11:2:14-2:15 11:2:16-2:17 7:3:2-3:3 0:3:3-3:3
+# 123
+accepted
+value [(Sym "@ ") (Other "😀") (Other "😀") (Han "漢") (Sym "# ") Bom Bom (Han "漢") (Other "'") (Other "1")]
+strict ok [(Sym "@ ") (Other "😀") (Other "😀") (Han "漢") (Sym "# ") Bom Bom (Han "漢") (Other "'") (Other "1")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 7:1:7-1:8 9:1:9-1:11 10:1:11-1:12 10:1:13-1:14 7:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 124
+accepted
+value [(Other ">") (Kana "あ") (Other "\\") (Kana "あ") (Other "\"") (Other "a")]
+strict ok [(Other ">") (Kana "あ") (Other "\\") (Kana "あ") (Other "\"") (Other "a")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 5:2:2-2:3 11:2:4-2:5 11:2:6-2:7 0:2:7-2:7
+# 125
+accepted
+value [Bom (Other "1") Bom (Shared "ー") (Sym "@ ") (Other "😀") (Other "&")]
+strict ok [Bom (Other "1") Bom (Shared "ー") (Sym "@ ") (Other "😀") (Other "&")]
+tokens 10:2:2-2:3 11:2:4-2:5 10:2:6-2:7 6:2:8-2:9 9:2:10-2:12 11:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 126
+accepted
+value []
+strict ok []
+tokens 0:1:11-1:11
+# 127
+accepted
+value [(Kana "あ") (Other "<") (Other "'") (Other "\"") (Sym "# ") (Other "'") (Other "\\") (Other "\\")]
+strict ok [(Kana "あ") (Other "<") (Other "'") (Other "\"") (Sym "# ") (Other "'") (Other "\\") (Other "\\")]
+tokens 5:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:1:9-1:11 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 0:2:1-2:1
+# 128
+accepted
+value [(Kana "あ") (Han "漢") (Han "漢") (Other "&")]
+strict ok [(Kana "あ") (Han "漢") (Han "漢") (Other "&")]
+tokens 5:1:1-1:2 7:1:3-1:4 7:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 129
+accepted
+value [(Other "😀") (Other "<") (Other "\"") (Other "@")]
+strict ok [(Other "😀") (Other "<") (Other "\"") (Other "@")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 130
+accepted
+value [(Other "a") (Sym "# ") (Other ">") (Other "\\") (Other "\\") (Sym "@ ") (Sym "@ ") (Other "<")]
+strict ok [(Other "a") (Sym "# ") (Other ">") (Other "\\") (Other "\\") (Sym "@ ") (Sym "@ ") (Other "<")]
+tokens 11:1:1-1:2 9:2:2-2:4 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 9:2:10-2:12 9:2:12-2:14 11:2:14-2:15 0:2:20-2:20
+# 131
+accepted
+value [(Greek "α") (Kana "あ")]
+strict ok [(Greek "α") (Kana "あ")]
+tokens 8:1:1-1:2 5:1:3-1:4 0:1:7-1:7
+# 132
+accepted
+value [(Other "é") (Greek "α") (Other ">") (Shared "ー") (Kana "あ") (Other "\"") (Sym "# ") (Other "'") (Other "<") (Other "é") (Other "&") (Kana "あ") Bom (Other "1")]
+strict ok [(Other "é") (Greek "α") (Other ">") (Shared "ー") (Kana "あ") (Other "\"") (Sym "# ") (Other "'") (Other "<") (Other "é") (Other "&") (Kana "あ") Bom (Other "1")]
+tokens 11:1:1-1:2 8:1:3-1:4 11:1:5-1:6 6:1:7-1:8 5:1:9-1:10 11:1:11-1:12 9:1:13-1:15 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 11:1:21-1:22 5:1:23-1:24 10:1:25-1:26 11:1:27-1:28 0:1:28-1:28
+# 133
+accepted
+value [(Other "😀") (Other "a") (Greek "α")]
+strict ok [(Other "😀") (Other "a") (Greek "α")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 134
+accepted
+value [(Sym "@ ") (Other "\"") (Shared "ー") (Greek "α") (Other "é") (Other "a") (Other "😀") (Other "a") (Other "'") (Other "😀")]
+strict ok [(Sym "@ ") (Other "\"") (Shared "ー") (Greek "α") (Other "é") (Other "a") (Other "😀") (Other "a") (Other "'") (Other "😀")]
+tokens 9:1:1-1:3 11:1:3-1:4 6:1:5-1:6 8:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 135
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 136
+accepted
+value [(Sym "@ ") (Sym "@ ") (Other "a") Bom (Sym "# ") (Other "a") (Other "a")]
+strict ok [(Sym "@ ") (Sym "@ ") (Other "a") Bom (Sym "# ") (Other "a") (Other "a")]
+tokens 9:1:1-1:3 9:1:3-1:5 11:1:5-1:6 10:1:7-1:8 9:2:2-2:4 11:2:4-2:5 11:2:6-2:7 0:2:18-2:18
+# 137
+accepted
+value [(Other "1") (Other "'") (Other ">") (Sym "# ") (Str "\" \\ ' \"") (Other "a") (Other "&") (Sym "# ") (Other ">") (Kana "あ") (Greek "α") (Other "#")]
+strict ok [(Other "1") (Other "'") (Other ">") (Sym "# ") (Str "\" \\ ' \"") (Other "a") (Other "&") (Sym "# ") (Other ">") (Kana "あ") (Greek "α") (Other "#")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 3:1:9-1:16 11:1:17-1:18 11:1:19-1:20 9:1:21-1:23 11:1:23-1:24 5:1:25-1:26 8:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 138
+accepted
+value [(Sym "# ") (Greek "α") (Other "\"") (Han "漢")]
+strict ok [(Sym "# ") (Greek "α") (Other "\"") (Han "漢")]
+tokens 9:1:1-1:3 8:1:3-1:4 11:1:5-1:6 7:1:7-1:8 0:1:8-1:8
+# 139
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 140
+accepted
+value [Bom]
+strict ok [Bom]
+tokens 10:1:1-1:2 0:1:2-1:2
+# 141
+accepted
+value [(Other "😀") (Quoted "' '") (Other "\\") (Han "漢") (Sym "# ")]
+strict ok [(Other "😀") (Quoted "' '") (Other "\\") (Han "漢") (Sym "# ")]
+tokens 11:1:1-1:2 2:1:3-1:6 11:1:7-1:8 7:1:9-1:10 9:1:11-1:13 0:1:15-1:15
+# 142
+accepted
+value [(Other "\"") (Sym "@ ") (Shared "ー")]
+strict ok [(Other "\"") (Sym "@ ") (Shared "ー")]
+tokens 11:1:1-1:2 9:1:3-1:5 6:1:5-1:6 0:1:6-1:6
+# 143
+accepted
+value [(Other "1") (Sym "@ ") (Kana "あ")]
+strict ok [(Other "1") (Sym "@ ") (Kana "あ")]
+tokens 11:1:1-1:2 9:1:3-1:5 5:1:5-1:6 0:1:6-1:6
+# 144
+accepted
+value [(Other "é") (Other "<") (Greek "α") (Other "😀") (Kana "あ") (Other "<")]
+strict ok [(Other "é") (Other "<") (Greek "α") (Other "😀") (Kana "あ") (Other "<")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 5:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 145
+accepted
+value [(Sym "@ ") (Greek "α") (Other "\\") Bom (Other "1")]
+strict ok [(Sym "@ ") (Greek "α") (Other "\\") Bom (Other "1")]
+tokens 9:1:1-1:3 8:1:3-1:4 11:1:5-1:6 10:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 146
+accepted
+value [(Str "\" & \"") (Other "é") (Shared "ー") (Other ">") (Other "&") (Han "漢") (Other "é") (Sym "# ") (Other "a")]
+strict ok [(Str "\" & \"") (Other "é") (Shared "ー") (Other ">") (Other "&") (Han "漢") (Other "é") (Sym "# ") (Other "a")]
+tokens 3:1:1-1:6 11:1:7-1:8 6:1:9-1:10 11:1:11-1:12 11:1:13-1:14 7:1:15-1:16 11:1:17-1:18 9:1:19-1:21 11:1:21-1:22 0:1:22-1:22
+# 147
+accepted
+value [(Kana "あ") (Other "\"") (Greek "α") (Han "漢") (Han "漢") (Sym "# ") (Other "é") (Other "<")]
+strict ok [(Kana "あ") (Other "\"") (Greek "α") (Han "漢") (Han "漢") (Sym "# ") (Other "é") (Other "<")]
+tokens 5:1:1-1:2 11:1:3-1:4 8:2:2-2:3 7:2:4-2:5 7:2:6-2:7 9:2:8-2:10 11:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 148
+accepted
+value [(Other "a") (Han "漢") (Other "😀") (Other "\\") (Sym "@ ") (Other "é") (Shared "ー") (Greek "α") (Greek "α") (Kana "あ") (Greek "α") (Other "1")]
+strict ok [(Other "a") (Han "漢") (Other "😀") (Other "\\") (Sym "@ ") (Other "é") (Shared "ー") (Greek "α") (Greek "α") (Kana "あ") (Greek "α") (Other "1")]
+tokens 11:1:1-1:2 7:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:2:2-2:4 11:2:4-2:5 6:2:6-2:7 8:2:8-2:9 8:2:10-2:11 5:2:12-2:13 8:2:14-2:15 11:2:16-2:17 0:2:17-2:17
+# 149
+accepted
+value [(Other "#")]
+strict ok [(Other "#")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 150
+accepted
+value [Bom (Other "\\") (Han "漢") (Other "😀") (Other "\"")]
+strict ok [Bom (Other "\\") (Han "漢") (Other "😀") (Other "\"")]
+tokens 10:1:1-1:2 11:1:3-1:4 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:15-1:15
+# 151
+accepted
+value [(Greek "α") (Greek "α") Bom (Han "漢") (Other "<") Bom (Other "a") (Other "'") Bom (Other "\\") (Kana "あ")]
+strict ok [(Greek "α") (Greek "α") Bom (Han "漢") (Other "<") Bom (Other "a") (Other "'") Bom (Other "\\") (Kana "あ")]
+tokens 8:1:1-1:2 8:1:3-1:4 10:1:5-1:6 7:1:7-1:8 11:1:9-1:10 10:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 11:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 152
+accepted
+value [(Other "1") (Other ">")]
+strict ok [(Other "1") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:13-1:13
+# 153
+accepted
+value [(Other "\"")]
+strict ok [(Other "\"")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 154
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 155
+accepted
+value [(Greek "α") (Shared "ー") (Other "'") (Shared "ー") (Han "漢")]
+strict ok [(Greek "α") (Shared "ー") (Other "'") (Shared "ー") (Han "漢")]
+tokens 8:2:2-2:3 6:2:4-2:5 11:2:6-2:7 6:3:2-3:3 7:3:4-3:5 0:3:5-3:5
+# 156
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 157
+accepted
+value [(Other "😀") (Other ">") (Other "é") (Other "<") (Kana "あ") (Other "<")]
+strict ok [(Other "😀") (Other ">") (Other "é") (Other "<") (Kana "あ") (Other "<")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 5:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 158
+accepted
+value [(Shared "ー") (Other "\"")]
+strict ok [(Shared "ー") (Other "\"")]
+tokens 6:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 159
+accepted
+value [(Greek "α") (Sym "# ") (Other "\"") (Other "😀") (Shared "ー") (Other "'") (Other "1") (Other "é")]
+strict ok [(Greek "α") (Sym "# ") (Other "\"") (Other "😀") (Shared "ー") (Other "'") (Other "1") (Other "é")]
+tokens 8:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 6:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 160
+accepted
+value [(Other "😀") (Other "&") (Shared "ー") (Sym "@ ") (Other ">")]
+strict ok [(Other "😀") (Other "&") (Shared "ー") (Sym "@ ") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 6:1:5-1:6 9:1:7-1:9 11:1:9-1:10 0:1:10-1:10
+# 161
+accepted
+value [(Kana "あ") Bom (Other "é") (Other "<") (Other ">") (Sym "@ ") (Greek "α") (Han "漢") (Other "\"")]
+strict ok [(Kana "あ") Bom (Other "é") (Other "<") (Other ">") (Sym "@ ") (Greek "α") (Han "漢") (Other "\"")]
+tokens 5:2:2-2:3 10:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 9:2:12-2:14 8:2:14-2:15 7:2:16-2:17 11:2:18-2:19 0:2:22-2:22
+# 162
+accepted
+value [Bom (Sym "@ ") (Han "漢") (Other ">") (Other "'")]
+strict ok [Bom (Sym "@ ") (Han "漢") (Other ">") (Other "'")]
+tokens 10:1:1-1:2 9:1:3-1:5 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:2:6-2:6
+# 163
+accepted
+value [(Sym "@ ") (Other "😀") (Other "1") (Other "a") (Kana "あ") (Other "1") (Other "\\") (Other "\\")]
+strict ok [(Sym "@ ") (Other "😀") (Other "1") (Other "a") (Kana "あ") (Other "1") (Other "\\") (Other "\\")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 5:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 0:1:30-1:30
+# 164
+accepted
+value [Bom (Sym "# ") (Sym "# ") (Shared "ー") (Han "漢") (Other "&") (Other "\\") (Other "'") Bom (Other "😀") (Kana "あ") (Other "<")]
+strict ok [Bom (Sym "# ") (Sym "# ") (Shared "ー") (Han "漢") (Other "&") (Other "\\") (Other "'") Bom (Other "😀") (Kana "あ") (Other "<")]
+tokens 10:1:1-1:2 9:1:3-1:5 9:1:5-1:7 6:1:7-1:8 7:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 11:2:2-2:3 5:2:4-2:5 11:2:6-2:7 0:2:7-2:7
+# 165
+accepted
+value [(Sym "@ ") (Other "\"") (Sym "# ") (Other "a") (Shared "ー") (Other "1") (Kana "あ") (Other "\\")]
+strict ok [(Sym "@ ") (Other "\"") (Sym "# ") (Other "a") (Shared "ー") (Other "1") (Kana "あ") (Other "\\")]
+tokens 9:1:1-1:3 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 6:1:9-1:10 11:1:11-1:12 5:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 166
+accepted
+value [Bom (Han "漢") (Other "a") (Shared "ー") (Other "<") (Other "'") (Shared "ー") (Other "a") (Other "a") (Other "\\") (Other "a") (Other "<")]
+strict ok [Bom (Han "漢") (Other "a") (Shared "ー") (Other "<") (Other "'") (Shared "ー") (Other "a") (Other "a") (Other "\\") (Other "a") (Other "<")]
+tokens 10:1:1-1:2 7:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:1:11-1:12 6:1:13-1:14 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:3:2-3:3 11:3:4-3:5 0:3:5-3:5
+# 167
+accepted
+value [(Other "\\") (Other "\"")]
+strict ok [(Other "\\") (Other "\"")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:25-1:25
+# 168
+accepted
+value [(Other "a") (Other "&") (Other "&") (Other ">") (Sym "# ") (Kana "あ")]
+strict ok [(Other "a") (Other "&") (Other "&") (Other ">") (Sym "# ") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:1:9-1:11 5:1:11-1:12 0:1:12-1:12
+# 169
+accepted
+value [(Other "&") (Kana "あ") (Other ">") (Other "&") (Greek "α") (Other "\"") (Other "😀") (Sym "# ") (Other "a")]
+strict ok [(Other "&") (Kana "あ") (Other ">") (Other "&") (Greek "α") (Other "\"") (Other "😀") (Sym "# ") (Other "a")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 11:1:7-1:8 8:1:9-1:10 11:1:11-1:12 11:1:13-1:14 9:1:15-1:17 11:1:17-1:18 0:1:18-1:18
+# 170
+accepted
+value [(Other "<") (Shared "ー") (Kana "あ") (Other ">") (Han "漢") (Greek "α") (Other "a") (Other ">") (Str "\" ー \"")]
+strict ok [(Other "<") (Shared "ー") (Kana "あ") (Other ">") (Han "漢") (Greek "α") (Other "a") (Other ">") (Str "\" ー \"")]
+tokens 11:1:1-1:2 6:2:2-2:3 5:2:4-2:5 11:2:6-2:7 7:2:8-2:9 8:2:10-2:11 11:2:12-2:13 11:2:14-2:15 3:3:2-3:7 0:3:7-3:7
+# 171
+accepted
+value [(Sym "@ ") (Other "&") (Other "<") (Other ">") (Other "\\") (Other "\"") (Other ">") (Other "<")]
+strict ok [(Sym "@ ") (Other "&") (Other "<") (Other ">") (Other "\\") (Other "\"") (Other ">") (Other "<")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 172
+accepted
+value [(Other "'") (Other "&") (Other "1") (Other "<") (Other "\"") (Other ">")]
+strict ok [(Other "'") (Other "&") (Other "1") (Other "<") (Other "\"") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:2:2-2:3 0:2:3-2:3
+# 173
+accepted
+value [(Han "漢") (Other "a") Bom (Other "&")]
+strict ok [(Han "漢") (Other "a") Bom (Other "&")]
+tokens 7:1:1-1:2 11:1:3-1:4 10:1:5-1:6 11:1:7-1:8 0:1:15-1:15
+# 174
+accepted
+value [(Other "\\") Bom (Sym "# ") (Other "a") (Other "'") (Other "\\") (Other "a") (Other "<")]
+strict ok [(Other "\\") Bom (Sym "# ") (Other "a") (Other "'") (Other "\\") (Other "a") (Other "<")]
+tokens 11:2:2-2:3 10:2:4-2:5 9:2:6-2:8 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 11:2:16-2:17 0:2:24-2:24
+# 175
+accepted
+value [(Other "<") (Other "é") (Greek "α") (Other "😀") (Other "😀") (Other ">") (Other "\"") (Other "'") (Han "漢") (Sym "@ ") (Other "😀")]
+strict ok [(Other "<") (Other "é") (Greek "α") (Other "😀") (Other "😀") (Other ">") (Other "\"") (Other "'") (Han "漢") (Sym "@ ") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 7:1:17-1:18 9:1:19-1:21 11:1:21-1:22 0:1:22-1:22
+# 176
+accepted
+value [(Greek "α")]
+strict ok [(Greek "α")]
+tokens 8:1:1-1:2 0:1:5-1:5
+# 177
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 178
+accepted
+value [(Sym "# ") (Other "'") (Shared "ー")]
+strict ok [(Sym "# ") (Other "'") (Shared "ー")]
+tokens 9:1:1-1:3 11:1:3-1:4 6:1:5-1:6 0:1:27-1:27
+# 179
+accepted
+value [(Sym "@ ") (Other "é") (Other "1") (Other "<") (Sym "# ") (Other "<") Bom]
+strict ok [(Sym "@ ") (Other "é") (Other "1") (Other "<") (Sym "# ") (Other "<") Bom]
+tokens 9:1:1-1:3 11:1:3-1:4 11:2:2-2:3 11:2:4-2:5 9:2:6-2:8 11:2:8-2:9 10:2:10-2:11 0:2:11-2:11
+# 180
+accepted
+value [(Other "&")]
+strict ok [(Other "&")]
+tokens 11:1:1-1:2 0:1:7-1:7
+# 181
+accepted
+value [(Sym "# ") (Other "1") (Sym "# ") (Sym "# ") (Shared "ー") (Sym "# ")]
+strict ok [(Sym "# ") (Other "1") (Sym "# ") (Sym "# ") (Shared "ー") (Sym "# ")]
+tokens 9:1:1-1:3 11:1:3-1:4 9:1:5-1:7 9:1:7-1:9 6:1:9-1:10 9:1:11-1:13 0:1:33-1:33
+# 182
+accepted
+value [(Other "é") (Str "\" 漢 @ > @ \"") (Other ">")]
+strict ok [(Other "é") (Str "\" 漢 @ > @ \"") (Other ">")]
+tokens 11:1:1-1:2 3:1:3-1:14 11:1:15-1:16 0:1:16-1:16
+# 183
+accepted
+value [(Sym "@ ") (Other "<") (Other "\\") (Other "😀") (Other "\\") (Other "😀") (Other "1") (Other "&") (Other "'") Bom (Han "漢") (Other "&")]
+strict ok [(Sym "@ ") (Other "<") (Other "\\") (Other "😀") (Other "\\") (Other "😀") (Other "1") (Other "&") (Other "'") Bom (Han "漢") (Other "&")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 10:2:16-2:17 7:2:18-2:19 11:2:20-2:21 0:2:21-2:21
+# 184
+accepted
+value [(Shared "ー") (Other "\\")]
+strict ok [(Shared "ー") (Other "\\")]
+tokens 6:1:1-1:2 11:1:3-1:4 0:1:13-1:13
+# 185
+accepted
+value [(Other "1") (Kana "あ") (Han "漢") (Other "&") (Str "\" 漢 > \"") Bom (Other "<") Bom (Other "'")]
+strict ok [(Other "1") (Kana "あ") (Han "漢") (Other "&") (Str "\" 漢 > \"") Bom (Other "<") Bom (Other "'")]
+tokens 11:1:1-1:2 5:1:3-1:4 7:1:5-1:6 11:1:7-1:8 3:1:9-1:16 10:1:17-1:18 11:1:19-1:20 10:1:21-1:22 11:1:23-1:24 0:1:27-1:27
+# 186
+accepted
+value [Bom (Other "\\") (Han "漢") (Other ">") (Other "'") (Other "&")]
+strict ok [Bom (Other "\\") (Han "漢") (Other ">") (Other "'") (Other "&")]
+tokens 10:1:1-1:2 11:1:3-1:4 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:1:22-1:22
+# 187
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 188
+accepted
+value [(Other "\"") (Sym "@ ") (Sym "@ ") (Other ">") (Other "<") (Other "\\") (Han "漢") (Other ">") (Other "😀") (Kana "あ") (Other "<") (Other "'")]
+strict ok [(Other "\"") (Sym "@ ") (Sym "@ ") (Other ">") (Other "<") (Other "\\") (Han "漢") (Other ">") (Other "😀") (Kana "あ") (Other "<") (Other "'")]
+tokens 11:1:1-1:2 9:1:3-1:5 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 7:1:13-1:14 11:2:2-2:3 11:2:4-2:5 5:2:6-2:7 11:2:8-2:9 11:2:10-2:11 0:2:11-2:11
+# 189
+accepted
+value [(Other ">") (Sym "# ") (Han "漢") Bom (Sym "# ") (Other "@")]
+strict ok [(Other ">") (Sym "# ") (Han "漢") Bom (Sym "# ") (Other "@")]
+tokens 11:1:1-1:2 9:1:3-1:5 7:1:5-1:6 10:1:7-1:8 9:2:2-2:4 11:2:4-2:5 0:2:5-2:5
+# 190
+accepted
+value [(Other ">") (Shared "ー")]
+strict ok [(Other ">") (Shared "ー")]
+tokens 11:1:1-1:2 6:1:3-1:4 0:2:17-2:17
+# 191
+accepted
+value [(Han "漢") (Other "😀") (Other "1") (Greek "α") (Other "<") (Other "\"") (Sym "@ ") Bom (Sym "# ") Bom (Han "漢") (Other ">")]
+strict ok [(Han "漢") (Other "😀") (Other "1") (Greek "α") (Other "<") (Other "\"") (Sym "@ ") Bom (Sym "# ") Bom (Han "漢") (Other ">")]
+tokens 7:1:1-1:2 11:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 11:1:11-1:12 9:1:13-1:15 10:1:15-1:16 9:1:17-1:19 10:1:19-1:20 7:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 192
+accepted
+value [(Other "'") (Other "\"") (Other "a") Bom (Greek "α") (Other "\\") (Shared "ー") (Other "😀") (Other "\\") (Other "<")]
+strict ok [(Other "'") (Other "\"") (Other "a") Bom (Greek "α") (Other "\\") (Shared "ー") (Other "😀") (Other "\\") (Other "<")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 10:1:7-1:8 8:1:9-1:10 11:1:11-1:12 6:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 193
+accepted
+value [(Other "a") (Sym "@ ") (Other "a") (Sym "# ") (Greek "α") (Str "\" \"") (Other "<") (Other ">")]
+strict ok [(Other "a") (Sym "@ ") (Other "a") (Sym "# ") (Greek "α") (Str "\" \"") (Other "<") (Other ">")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 9:1:7-1:9 8:1:9-1:10 3:1:11-1:14 11:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 194
+accepted
+value [Bom]
+strict ok [Bom]
+tokens 10:1:1-1:2 0:1:15-1:15
+# 195
+accepted
+value [(Other "\"") (Other "é") (Kana "あ") (Other "a") (Other "@")]
+strict ok [(Other "\"") (Other "é") (Kana "あ") (Other "a") (Other "@")]
+tokens 11:1:1-1:2 11:1:3-1:4 5:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 196
+accepted
+value [(Kana "あ") Bom (Sym "@ ") (Other "1") (Other "1") (Sym "# ") (Other "a") (Other "\"") (Kana "あ") (Other "'") (Shared "ー") (Other "a") (Other "<")]
+strict ok [(Kana "あ") Bom (Sym "@ ") (Other "1") (Other "1") (Sym "# ") (Other "a") (Other "\"") (Kana "あ") (Other "'") (Shared "ー") (Other "a") (Other "<")]
+tokens 5:1:1-1:2 10:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 11:1:15-1:16 5:1:17-1:18 11:1:19-1:20 6:1:21-1:22 11:1:23-1:24 11:1:25-1:26 0:1:26-1:26
+# 197
+accepted
+value [(Greek "α") (Other ">") (Kana "あ") (Other "é") Bom (Sym "# ") (Other "'") (Other "<") (Other "\\") (Other "\"") (Shared "ー")]
+strict ok [(Greek "α") (Other ">") (Kana "あ") (Other "é") Bom (Sym "# ") (Other "'") (Other "<") (Other "\\") (Other "\"") (Shared "ー")]
+tokens 8:1:1-1:2 11:1:3-1:4 5:1:5-1:6 11:1:7-1:8 10:1:9-1:10 9:1:11-1:13 11:2:2-2:3 11:2:4-2:5 11:3:2-3:3 11:3:4-3:5 6:4:2-4:3 0:4:3-4:3
+# 198
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 199
+accepted
+value [(Other ">") (Other "😀")]
+strict ok [(Other ">") (Other "😀")]
+tokens 11:1:1-1:2 11:3:2-3:3 0:3:3-3:3
+# 200
+accepted
+value [(Other "\"") (Sym "# ")]
+strict ok [(Other "\"") (Sym "# ")]
+tokens 11:1:1-1:2 9:1:3-1:5 0:2:1-2:1
+# 201
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 202
+accepted
+value [(Han "漢") (Other "1") (Other "\\")]
+strict ok [(Han "漢") (Other "1") (Other "\\")]
+tokens 7:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:11-1:11
+# 203
+accepted
+value [(Shared "ー") (Greek "α") Bom (Other ">") (Han "漢") (Other "<") Bom (Other "\"") (Shared "ー") (Other "\\") (Sym "# ") (Other "a")]
+strict ok [(Shared "ー") (Greek "α") Bom (Other ">") (Han "漢") (Other "<") Bom (Other "\"") (Shared "ー") (Other "\\") (Sym "# ") (Other "a")]
+tokens 6:1:1-1:2 8:2:2-2:3 10:3:2-3:3 11:3:4-3:5 7:3:6-3:7 11:3:8-3:9 10:3:10-3:11 11:3:12-3:13 6:3:14-3:15 11:3:16-3:17 9:3:18-3:20 11:3:20-3:21 0:3:21-3:21
+# 204
+accepted
+value [(Other "é") (Other "é") (Other "a") (Shared "ー") (Sym "# ") (Other "😀") (Other "\"")]
+strict ok [(Other "é") (Other "é") (Other "a") (Shared "ー") (Sym "# ") (Other "😀") (Other "\"")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 6:1:7-1:8 9:1:9-1:11 11:1:11-1:12 11:1:13-1:14 0:2:1-2:1
+# 205
+accepted
+value [(Han "漢") (Han "漢") (Other "'") (Greek "α") (Other ">") (Other ">")]
+strict ok [(Han "漢") (Han "漢") (Other "'") (Greek "α") (Other ">") (Other ">")]
+tokens 7:1:1-1:2 7:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 206
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 207
+accepted
+value [(Other ">") (Other "&") (Greek "α") Bom (Other "&") (Other "<") Bom (Sym "@ ") (Other ">") (Other "'") (Other ">") (Other "a") Bom]
+strict ok [(Other ">") (Other "&") (Greek "α") Bom (Other "&") (Other "<") Bom (Sym "@ ") (Other ">") (Other "'") (Other ">") (Other "a") Bom]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 10:1:7-1:8 11:1:9-1:10 11:1:11-1:12 10:1:13-1:14 9:1:15-1:17 11:1:17-1:18 11:1:19-1:20 11:1:21-1:22 11:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 208
+accepted
+value [(Other "&") (Other "é") (Other "😀") (Shared "ー") (Other "é") (Other "<") (Other "é") Bom (Other "&") (Other "<") (Other "'")]
+strict ok [(Other "&") (Other "é") (Other "😀") (Shared "ー") (Other "é") (Other "<") (Other "é") Bom (Other "&") (Other "<") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:2:2-2:3 6:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 10:3:2-3:3 11:3:4-3:5 11:3:6-3:7 11:3:8-3:9 0:3:9-3:9
+# 209
+accepted
+value [(Other "1") (Other ">") (Shared "ー") (Sym "# ") (Other "&") (Other "a")]
+strict ok [(Other "1") (Other ">") (Shared "ー") (Sym "# ") (Other "&") (Other "a")]
+tokens 11:1:1-1:2 11:1:3-1:4 6:1:5-1:6 9:1:7-1:9 11:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 210
+accepted
+value [Bom (Other ">") (Other "\\") (Sym "@ ") (Other "&") (Sym "# ")]
+strict ok [Bom (Other ">") (Other "\\") (Sym "@ ") (Other "&") (Sym "# ")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:2:2-2:4 11:2:4-2:5 9:2:6-2:8 0:2:16-2:16
+# 211
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 212
+accepted
+value [Bom (Greek "α") (Other "<") (Other "😀") (Other "a") (Other "<") Bom (Shared "ー") (Other "'") (Other "<") (Kana "あ") (Other "&")]
+strict ok [Bom (Greek "α") (Other "<") (Other "😀") (Other "a") (Other "<") Bom (Shared "ー") (Other "'") (Other "<") (Kana "あ") (Other "&")]
+tokens 10:1:1-1:2 8:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 10:1:13-1:14 6:1:15-1:16 11:1:17-1:18 11:1:19-1:20 5:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 213
+accepted
+value [(Other "#")]
+strict ok [(Other "#")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 214
+accepted
+value [(Other "1")]
+strict ok [(Other "1")]
+tokens 11:1:1-1:2 0:1:16-1:16
+# 215
+accepted
+value [Bom (Other "\\") (Other "a") (Other "<") (Other "'") (Str "\" @ 1 ー \n a \"") (Other "é") (Han "漢") (Other "😀")]
+strict ok [Bom (Other "\\") (Other "a") (Other "<") (Other "'") (Str "\" @ 1 ー \n a \"") (Other "é") (Han "漢") (Other "😀")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 3:1:11-2:5 11:2:6-2:7 7:2:8-2:9 11:2:10-2:11 0:2:11-2:11
+# 216
+accepted
+value [(Other ">") (Han "漢") (Other "&") (Other "a") (Shared "ー") (Sym "@ ") Bom (Other "é")]
+strict ok [(Other ">") (Han "漢") (Other "&") (Other "a") (Shared "ー") (Sym "@ ") Bom (Other "é")]
+tokens 11:1:1-1:2 7:1:3-1:4 11:1:5-1:6 11:1:7-1:8 6:1:9-1:10 9:1:11-1:13 10:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 217
+accepted
+value [(Other "é") (Han "漢") (Shared "ー") (Kana "あ")]
+strict ok [(Other "é") (Han "漢") (Shared "ー") (Kana "あ")]
+tokens 11:1:1-1:2 7:1:3-1:4 6:1:5-1:6 5:1:7-1:8 0:1:15-1:15
+# 218
+accepted
+value [(Other "\"") (Other "a") (Kana "あ") (Shared "ー")]
+strict ok [(Other "\"") (Other "a") (Kana "あ") (Shared "ー")]
+tokens 11:1:1-1:2 11:1:3-1:4 5:1:5-1:6 6:1:7-1:8 0:1:17-1:17
+# 219
+accepted
+value [(Other "\"") (Kana "あ") (Other "<") (Other "1")]
+strict ok [(Other "\"") (Kana "あ") (Other "<") (Other "1")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 220
+accepted
+value [(Other "@")]
+strict ok [(Other "@")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 221
+accepted
+value [(Other "😀") (Sym "@ ") (Other "😀") (Other "<") (Other "1") (Other "é")]
+strict ok [(Other "😀") (Sym "@ ") (Other "😀") (Other "<") (Other "1") (Other "é")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:1:12-1:12
+# 222
+accepted
+value [Bom (Sym "# ") (Other "'") (Shared "ー") (Other "\\") (Sym "@ ") (Other "é") (Kana "あ") (Sym "# ") (Han "漢") (Other "é") (Han "漢") (Han "漢") (Other "a") (Other "a")]
+strict ok [Bom (Sym "# ") (Other "'") (Shared "ー") (Other "\\") (Sym "@ ") (Other "é") (Kana "あ") (Sym "# ") (Han "漢") (Other "é") (Han "漢") (Han "漢") (Other "a") (Other "a")]
+tokens 10:1:1-1:2 9:1:3-1:5 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 5:1:15-1:16 9:1:17-1:19 7:1:19-1:20 11:1:21-1:22 7:1:23-1:24 7:1:25-1:26 11:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 223
+accepted
+value [(Kana "あ") (Other "&") (Other "\"") (Sym "# ") (Other "é")]
+strict ok [(Kana "あ") (Other "&") (Other "\"") (Sym "# ") (Other "é")]
+tokens 5:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 11:1:9-1:10 0:2:8-2:8
+# 224
+accepted
+value [(Sym "# ") (Sym "# ")]
+strict ok [(Sym "# ") (Sym "# ")]
+tokens 9:1:1-1:3 9:1:3-1:5 0:1:27-1:27
+# 225
+accepted
+value [(Other "'")]
+strict ok [(Other "'")]
+tokens 11:1:1-1:2 0:1:20-1:20
+# 226
+accepted
+value [(Shared "ー") (Other "a") (Other ">") Bom (Other "'") (Shared "ー") (Other ">") (Other "\"") (Other "<")]
+strict ok [(Shared "ー") (Other "a") (Other ">") Bom (Other "'") (Shared "ー") (Other ">") (Other "\"") (Other "<")]
+tokens 6:1:1-1:2 11:1:3-1:4 11:1:5-1:6 10:1:7-1:8 11:1:9-1:10 6:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 227
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 228
+accepted
+value [(Other "1") (Other "1") (Greek "α") (Other "é") (Other "<") (Greek "α") (Other "a") (Other "\\") Bom (Han "漢") (Sym "# ") (Other "'")]
+strict ok [(Other "1") (Other "1") (Greek "α") (Other "é") (Other "<") (Greek "α") (Other "a") (Other "\\") Bom (Han "漢") (Sym "# ") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 11:1:9-1:10 8:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 7:1:19-1:20 9:1:21-1:23 11:1:23-1:24 0:1:24-1:24
+# 229
+accepted
+value []
+strict ok []
+tokens 0:3:1-3:1
+# 230
+accepted
+value [(Str "\" あ \"") (Greek "α") (Other "&") (Sym "# ") (Greek "α") (Shared "ー") (Kana "あ") Bom Bom (Other "😀")]
+strict ok [(Str "\" あ \"") (Greek "α") (Other "&") (Sym "# ") (Greek "α") (Shared "ー") (Kana "あ") Bom Bom (Other "😀")]
+tokens 3:1:1-1:6 8:1:7-1:8 11:1:9-1:10 9:2:2-2:4 8:2:4-2:5 6:2:6-2:7 5:2:8-2:9 10:2:10-2:11 10:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 231
+accepted
+value [(Other "é") (Han "漢") (Sym "# ") (Han "漢")]
+strict ok [(Other "é") (Han "漢") (Sym "# ") (Han "漢")]
+tokens 11:1:1-1:2 7:1:3-1:4 9:1:5-1:7 7:1:7-1:8 0:1:19-1:19
+# 232
+accepted
+value [(Greek "α") (Sym "# ") (Other "a")]
+strict ok [(Greek "α") (Sym "# ") (Other "a")]
+tokens 8:1:1-1:2 9:1:3-1:5 11:1:5-1:6 0:1:6-1:6
+# 233
+accepted
+value [(Other "'") (Shared "ー") (Shared "ー") (Other "a") (Other "1") (Other ">") (Shared "ー") (Sym "@ ") (Other "a") (Other "é") Bom (Sym "@ ") (Other "é") (Greek "α") (Han "漢")]
+strict ok [(Other "'") (Shared "ー") (Shared "ー") (Other "a") (Other "1") (Other ">") (Shared "ー") (Sym "@ ") (Other "a") (Other "é") Bom (Sym "@ ") (Other "é") (Greek "α") (Han "漢")]
+tokens 11:1:1-1:2 6:1:3-1:4 6:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 6:1:13-1:14 9:1:15-1:17 11:1:17-1:18 11:1:19-1:20 10:1:21-1:22 9:1:23-1:25 11:1:25-1:26 8:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 234
+accepted
+value [(Other "é") (Other ">") (Other "😀") (Other "a") (Sym "@ ") (Other "'") (Sym "# ") (Kana "あ") (Other "'") Bom]
+strict ok [(Other "é") (Other ">") (Other "😀") (Other "a") (Sym "@ ") (Other "'") (Sym "# ") (Kana "あ") (Other "'") Bom]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:1:9-1:11 11:1:11-1:12 9:1:13-1:15 5:1:15-1:16 11:1:17-1:18 10:1:19-1:20 0:1:27-1:27
+# 235
+accepted
+value [(Other "1") (Other "😀") Bom (Sym "@ ") (Other "'") (Str "\" < あ 😀 ' ー 漢 \"") (Other "<") (Kana "あ")]
+strict ok [(Other "1") (Other "😀") Bom (Sym "@ ") (Other "'") (Str "\" < あ 😀 ' ー 漢 \"") (Other "<") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 10:1:5-1:6 9:1:7-1:9 11:1:9-1:10 3:1:11-1:26 11:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 236
+accepted
+value [(Kana "あ") (Han "漢") (Other "'") (Greek "α") (Other "é") (Kana "あ") (Other "<") (Str "\" # < > 漢 \n \"")]
+strict ok [(Kana "あ") (Han "漢") (Other "'") (Greek "α") (Other "é") (Kana "あ") (Other "<") (Str "\" # < > 漢 \n \"")]
+tokens 5:1:1-1:2 7:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 5:1:11-1:12 11:1:13-1:14 3:1:15-2:3 0:2:3-2:3
+# 237
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:2:1-2:1
+# 238
+accepted
+value [(Other "1")]
+strict ok [(Other "1")]
+tokens 11:1:1-1:2 0:1:15-1:15
+# 239
+accepted
+value [Bom (Other "\\") (Other "\\") (Other "&") (Other "é") (Sym "# ") (Other "\"") (Shared "ー") (Other "&") (Other "<") (Han "漢")]
+strict ok [Bom (Other "\\") (Other "\\") (Other "&") (Other "é") (Sym "# ") (Other "\"") (Shared "ー") (Other "&") (Other "<") (Han "漢")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 9:1:11-1:13 11:1:13-1:14 6:1:15-1:16 11:1:17-1:18 11:1:19-1:20 7:1:21-1:22 0:1:29-1:29
+# 240
+accepted
+value [(Other "é")]
+strict ok [(Other "é")]
+tokens 11:1:1-1:2 0:1:31-1:31
+# 241
+accepted
+value [(Other "\"")]
+strict ok [(Other "\"")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 242
+accepted
+value [(Sym "# ") (Other "&") (Other "é") (Other ">")]
+strict ok [(Sym "# ") (Other "&") (Other "é") (Other ">")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:29-1:29
+# 243
+accepted
+value [(Other "<") (Sym "@ ")]
+strict ok [(Other "<") (Sym "@ ")]
+tokens 11:1:1-1:2 9:1:3-1:5 0:1:7-1:7
+# 244
+accepted
+value [(Other "\\") (Shared "ー") (Other "\\") (Shared "ー") (Other "1") (Other "1") (Other "'") (Sym "# ") (Other "a") (Kana "あ")]
+strict ok [(Other "\\") (Shared "ー") (Other "\\") (Shared "ー") (Other "1") (Other "1") (Other "'") (Sym "# ") (Other "a") (Kana "あ")]
+tokens 11:1:1-1:2 6:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:2:2-2:3 11:2:4-2:5 9:2:6-2:8 11:2:8-2:9 5:2:10-2:11 0:2:11-2:11
+# 245
+accepted
+value [(Other "😀") (Sym "# ") (Other "&")]
+strict ok [(Other "😀") (Sym "# ") (Other "&")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 0:1:28-1:28
+# 246
+accepted
+value [(Other "<") (Other "é") (Greek "α") (Other "😀")]
+strict ok [(Other "<") (Other "é") (Greek "α") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 0:2:14-2:14
+# 247
+accepted
+value [(Other "\\") (Han "漢") (Greek "α") (Han "漢") (Other ">")]
+strict ok [(Other "\\") (Han "漢") (Greek "α") (Han "漢") (Other ">")]
+tokens 11:1:1-1:2 7:1:3-1:4 8:1:5-1:6 7:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 248
+accepted
+value [(Shared "ー") (Sym "# ") (Sym "# ") (Other "&") (Other "'") (Han "漢")]
+strict ok [(Shared "ー") (Sym "# ") (Sym "# ") (Other "&") (Other "'") (Han "漢")]
+tokens 6:1:1-1:2 9:1:3-1:5 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 7:1:11-1:12 0:1:15-1:15
+# 249
+accepted
+value [Bom (Other "é") (Other ">") (Other "\"") Bom (Other "&") (Other "<") (Other "'") (Sym "# ") (Kana "あ")]
+strict ok [Bom (Other "é") (Other ">") (Other "\"") Bom (Other "&") (Other "<") (Other "'") (Sym "# ") (Kana "あ")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 10:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 9:1:17-1:19 5:1:19-1:20 0:1:20-1:20
+# 250
+accepted
+value [(Greek "α") (Other "\\") (Other "<") (Other "\"")]
+strict ok [(Greek "α") (Other "\\") (Other "<") (Other "\"")]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 251
+accepted
+value [(Sym "# ") (Other "<") Bom (Other "1") (Other "1") (Other "😀") (Other "\"")]
+strict ok [(Sym "# ") (Other "<") Bom (Other "1") (Other "1") (Other "😀") (Other "\"")]
+tokens 9:1:1-1:3 11:1:3-1:4 10:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 252
+accepted
+value [(Other "1") (Sym "@ ") (Other "1") (Other ">") (Other "😀") Bom (Greek "α")]
+strict ok [(Other "1") (Sym "@ ") (Other "1") (Other ">") (Other "😀") Bom (Greek "α")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 253
+accepted
+value [(Other "é")]
+strict ok [(Other "é")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 254
+accepted
+value [(Kana "あ") (Other "\\") (Sym "# ") (Other "é") (Other "\"") (Other "a")]
+strict ok [(Kana "あ") (Other "\\") (Sym "# ") (Other "é") (Other "\"") (Other "a")]
+tokens 5:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 0:2:1-2:1
+# 255
+accepted
+value [(Greek "α")]
+strict ok [(Greek "α")]
+tokens 8:1:1-1:2 0:1:2-1:2
+# 256
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 257
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 258
+accepted
+value [(Other "😀") (Other "a") (Kana "あ") (Other "a")]
+strict ok [(Other "😀") (Other "a") (Kana "あ") (Other "a")]
+tokens 11:1:1-1:2 11:2:2-2:3 5:2:4-2:5 11:2:6-2:7 0:2:7-2:7
+# 259
+accepted
+value [(Other "\\") (Other "<") (Str "\" ' \"")]
+strict ok [(Other "\\") (Other "<") (Str "\" ' \"")]
+tokens 11:1:1-1:2 11:1:3-1:4 3:1:5-1:10 0:1:10-1:10
+# 260
+accepted
+value [(Sym "# ") (Shared "ー")]
+strict ok [(Sym "# ") (Shared "ー")]
+tokens 9:1:1-1:3 6:1:3-1:4 0:1:4-1:4
+# 261
+accepted
+value [(Sym "# ") (Other "😀") (Other "&") (Sym "@ ") (Other "1") (Other "<") (Other "\\") (Other "<") (Other "\"") (Other "😀") (Sym "@ ") (Kana "あ")]
+strict ok [(Sym "# ") (Other "😀") (Other "&") (Sym "@ ") (Other "1") (Other "<") (Other "\\") (Other "<") (Other "\"") (Other "😀") (Sym "@ ") (Kana "あ")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 9:2:14-2:16 5:2:16-2:17 0:2:17-2:17
+# 262
+accepted
+value [Bom (Greek "α")]
+strict ok [Bom (Greek "α")]
+tokens 10:1:1-1:2 8:1:3-1:4 0:1:19-1:19
+# 263
+accepted
+value [Bom (Other "&") (Other "'") (Kana "あ")]
+strict ok [Bom (Other "&") (Other "'") (Kana "あ")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 264
+accepted
+value [Bom (Other "1") (Other ">") (Sym "@ ") (Greek "α") (Other "\\") (Other "é") (Other "\\") (Other "a") (Kana "あ") (Other "\"")]
+strict ok [Bom (Other "1") (Other ">") (Sym "@ ") (Greek "α") (Other "\\") (Other "é") (Other "\\") (Other "a") (Kana "あ") (Other "\"")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 8:1:9-1:10 11:3:2-3:3 11:3:4-3:5 11:3:6-3:7 11:4:2-4:3 5:4:4-4:5 11:4:6-4:7 0:4:7-4:7
+# 265
+accepted
+value [(Sym "@ ") (Sym "# ") (Other ">")]
+strict ok [(Sym "@ ") (Sym "# ") (Other ">")]
+tokens 9:1:1-1:3 9:1:3-1:5 11:1:5-1:6 0:1:6-1:6
+# 266
+accepted
+value [(Sym "# ") (Other "é") (Other "\"") (Other "é")]
+strict ok [(Sym "# ") (Other "é") (Other "\"") (Other "é")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 267
+accepted
+value [(Sym "# ") (Other "1") (Other "'")]
+strict ok [(Sym "# ") (Other "1") (Other "'")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 0:1:11-1:11
+# 268
+accepted
+value [(Other "'") (Other "é") (Other ">") (Other "'") (Other ">") (Other "é") (Other ">") Bom]
+strict ok [(Other "'") (Other "é") (Other ">") (Other "'") (Other ">") (Other "é") (Other ">") Bom]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 269
+accepted
+value [(Other ">") (Other ">") (Str "\" a \\ & \"") (Kana "あ") (Kana "あ") (Sym "@ ") (Kana "あ") (Other "&") (Other "'") (Other "\\")]
+strict ok [(Other ">") (Other ">") (Str "\" a \\ & \"") (Kana "あ") (Kana "あ") (Sym "@ ") (Kana "あ") (Other "&") (Other "'") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 3:1:5-1:14 5:1:15-1:16 5:1:17-1:18 9:1:19-1:21 5:1:21-1:22 11:1:23-1:24 11:1:25-1:26 11:1:27-1:28 0:1:28-1:28
+# 270
+accepted
+value [(Other "é") (Other "<") (Sym "# ") (Sym "# ") (Other "😀") (Other "\\")]
+strict ok [(Other "é") (Other "<") (Sym "# ") (Sym "# ") (Other "😀") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 9:1:7-1:9 11:1:9-1:10 11:1:11-1:12 0:1:17-1:17
+# 271
+accepted
+value [(Other "<")]
+strict ok [(Other "<")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 272
+accepted
+value [(Sym "# ") (Other "\\") (Kana "あ") (Other "&") (Greek "α") (Other "\\") (Other "a") (Han "漢")]
+strict ok [(Sym "# ") (Other "\\") (Kana "あ") (Other "&") (Greek "α") (Other "\\") (Other "a") (Han "漢")]
+tokens 9:1:1-1:3 11:1:3-1:4 5:1:5-1:6 11:1:7-1:8 8:1:9-1:10 11:1:11-1:12 11:1:13-1:14 7:1:15-1:16 0:1:16-1:16
+# 273
+accepted
+value [(Other ">") (Other "&") (Shared "ー") (Other "&") (Other "é") (Greek "α") (Han "漢")]
+strict ok [(Other ">") (Other "&") (Shared "ー") (Other "&") (Other "é") (Greek "α") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 6:1:5-1:6 11:1:7-1:8 11:1:9-1:10 8:1:11-1:12 7:1:13-1:14 0:1:14-1:14
+# 274
+accepted
+value [(Other "&")]
+strict ok [(Other "&")]
+tokens 11:1:1-1:2 0:1:7-1:7
+# 275
+accepted
+value [(Other "a") (Han "漢") (Sym "@ ") (Han "漢") (Kana "あ") (Other "\\")]
+strict ok [(Other "a") (Han "漢") (Sym "@ ") (Han "漢") (Kana "あ") (Other "\\")]
+tokens 11:1:1-1:2 7:2:2-2:3 9:2:4-2:6 7:2:6-2:7 5:2:8-2:9 11:2:10-2:11 0:2:11-2:11
+# 276
+accepted
+value []
+strict ok []
+tokens 0:1:3-1:3
+# 277
+accepted
+value [(Other "é")]
+strict ok [(Other "é")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 278
+accepted
+value [(Kana "あ") (Other "é") (Kana "あ")]
+strict ok [(Kana "あ") (Other "é") (Kana "あ")]
+tokens 5:1:1-1:2 11:1:3-1:4 5:1:5-1:6 0:1:17-1:17
+# 279
+accepted
+value [(Other "é") (Other ">") (Other "&") (Shared "ー") (Other "\"") (Other "<") (Sym "# ") (Sym "# ") (Sym "# ") (Other "<")]
+strict ok [(Other "é") (Other ">") (Other "&") (Shared "ー") (Other "\"") (Other "<") (Sym "# ") (Sym "# ") (Sym "# ") (Other "<")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:2:2-2:3 9:2:4-2:6 9:2:6-2:8 9:2:8-2:10 11:2:10-2:11 0:2:11-2:11
+# 280
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 281
+accepted
+value [(Other "\\") (Greek "α") (Other ">") (Other "&") (Han "漢")]
+strict ok [(Other "\\") (Greek "α") (Other ">") (Other "&") (Han "漢")]
+tokens 11:1:1-1:2 8:1:3-1:4 11:2:2-2:3 11:2:4-2:5 7:2:6-2:7 0:2:7-2:7
+# 282
+accepted
+value [(Kana "あ") (Greek "α") (Other "\\") (Other "1") (Other "<") (Other "😀") (Other "\\") (Other "&") (Other "a") (Other "1") (Other "\"") (Kana "あ") (Other "😀") (Kana "あ")]
+strict ok [(Kana "あ") (Greek "α") (Other "\\") (Other "1") (Other "<") (Other "😀") (Other "\\") (Other "&") (Other "a") (Other "1") (Other "\"") (Kana "あ") (Other "😀") (Kana "あ")]
+tokens 5:1:1-1:2 8:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 11:1:21-1:22 5:1:23-1:24 11:1:25-1:26 5:1:27-1:28 0:1:28-1:28
+# 283
+accepted
+value [(Sym "# ") (Other "😀") (Other ">")]
+strict ok [(Sym "# ") (Other "😀") (Other ">")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 284
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 285
+accepted
+value [(Sym "# ") (Han "漢") (Other "\\") (Other "a")]
+strict ok [(Sym "# ") (Han "漢") (Other "\\") (Other "a")]
+tokens 9:1:1-1:3 7:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 286
+accepted
+value [(Other "'") (Other "1") (Other "<") (Greek "α") (Other "<") Bom (Other "1") (Greek "α") (Other ">") (Other "😀") Bom (Other ">") (Han "漢")]
+strict ok [(Other "'") (Other "1") (Other "<") (Greek "α") (Other "<") Bom (Other "1") (Greek "α") (Other ">") (Other "😀") Bom (Other ">") (Han "漢")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 10:2:2-2:3 11:2:4-2:5 8:2:6-2:7 11:2:8-2:9 11:2:10-2:11 10:2:12-2:13 11:2:14-2:15 7:3:2-3:3 0:3:3-3:3
+# 287
+accepted
+value [(Other "é")]
+strict ok [(Other "é")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 288
+accepted
+value []
+strict ok []
+tokens 0:1:20-1:20
+# 289
+accepted
+value [(Sym "@ ") (Shared "ー") (Shared "ー") (Other "1") (Kana "あ") (Other "&") (Greek "α") (Shared "ー")]
+strict ok [(Sym "@ ") (Shared "ー") (Shared "ー") (Other "1") (Kana "あ") (Other "&") (Greek "α") (Shared "ー")]
+tokens 9:1:1-1:3 6:1:3-1:4 6:1:5-1:6 11:1:7-1:8 5:1:9-1:10 11:1:11-1:12 8:1:13-1:14 6:1:15-1:16 0:1:16-1:16
+# 290
+accepted
+value [(Han "漢") (Other ">") (Sym "@ ") (Other "\\") (Greek "α") (Kana "あ") (Sym "# ") (Han "漢")]
+strict ok [(Han "漢") (Other ">") (Sym "@ ") (Other "\\") (Greek "α") (Kana "あ") (Sym "# ") (Han "漢")]
+tokens 7:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 8:1:9-1:10 5:2:2-2:3 9:2:4-2:6 7:2:6-2:7 0:2:7-2:7
+# 291
+accepted
+value [(Greek "α") (Greek "α")]
+strict ok [(Greek "α") (Greek "α")]
+tokens 8:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 292
+accepted
+value [(Other "a") (Shared "ー") (Str "\" \"") (Other "<") (Other "1") (Other "&") (Kana "あ") (Other "é") (Other "😀") (Other "\\")]
+strict ok [(Other "a") (Shared "ー") (Str "\" \"") (Other "<") (Other "1") (Other "&") (Kana "あ") (Other "é") (Other "😀") (Other "\\")]
+tokens 11:1:1-1:2 6:1:3-1:4 3:1:5-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 5:1:15-1:16 11:1:17-1:18 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 293
+accepted
+value [(Other "\"") (Other "&") (Greek "α") (Other "😀") (Sym "# ") (Other "'") (Shared "ー") (Other "1") (Sym "# ") (Other "é") (Other "\\")]
+strict ok [(Other "\"") (Other "&") (Greek "α") (Other "😀") (Sym "# ") (Other "'") (Shared "ー") (Other "1") (Sym "# ") (Other "é") (Other "\\")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 11:1:7-1:8 9:1:9-1:11 11:1:11-1:12 6:1:13-1:14 11:1:15-1:16 9:1:17-1:19 11:1:19-1:20 11:1:21-1:22 0:1:22-1:22
+# 294
+accepted
+value [(Other "'") (Greek "α")]
+strict ok [(Other "'") (Greek "α")]
+tokens 11:2:2-2:3 8:2:4-2:5 0:2:10-2:10
+# 295
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 296
+accepted
+value [(Other "<") (Sym "# ") (Other "\"") (Other "&") (Other "😀") (Other "😀") (Kana "あ") (Other "😀")]
+strict ok [(Other "<") (Sym "# ") (Other "\"") (Other "&") (Other "😀") (Other "😀") (Kana "あ") (Other "😀")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:2:2-2:3 11:3:2-3:3 5:3:4-3:5 11:3:6-3:7 0:3:7-3:7
+# 297
+accepted
+value [(Other "1") (Other "&")]
+strict ok [(Other "1") (Other "&")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:2:11-2:11
+# 298
+accepted
+value [(Kana "あ") (Other "#")]
+strict ok [(Kana "あ") (Other "#")]
+tokens 5:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 299
+accepted
+value [(Shared "ー") (Other "é") (Other "é") (Other "<") (Other "&") (Other "é") (Other ">") (Han "漢") (Other "&") (Sym "@ ") (Other "\\") (Other "a") (Other "\"") (Other ">") (Other "&")]
+strict ok [(Shared "ー") (Other "é") (Other "é") (Other "<") (Other "&") (Other "é") (Other ">") (Han "漢") (Other "&") (Sym "@ ") (Other "\\") (Other "a") (Other "\"") (Other ">") (Other "&")]
+tokens 6:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 7:1:15-1:16 11:1:17-1:18 9:1:19-1:21 11:1:21-1:22 11:1:23-1:24 11:1:25-1:26 11:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 300
+accepted
+value [(Str "\" > 1 a < & \"") (Han "漢") (Other "\"") (Other "<") (Other "1") Bom (Other "<") (Other "'")]
+strict ok [(Str "\" > 1 a < & \"") (Han "漢") (Other "\"") (Other "<") (Other "1") Bom (Other "<") (Other "'")]
+tokens 3:1:1-1:14 7:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 10:2:10-2:11 11:2:12-2:13 11:2:14-2:15 0:2:15-2:15
+# 301
+accepted
+value [(Sym "# ") (Other "😀") (Other "1") (Han "漢") (Other "1") (Other "😀") (Other "\"") (Other "é") (Greek "α") (Other "&") (Other "😀") (Other "<") (Han "漢") (Other "@")]
+strict ok [(Sym "# ") (Other "😀") (Other "1") (Han "漢") (Other "1") (Other "😀") (Other "\"") (Other "é") (Greek "α") (Other "&") (Other "😀") (Other "<") (Han "漢") (Other "@")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 7:1:7-1:8 11:1:9-1:10 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 8:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 7:2:16-2:17 11:2:18-2:19 0:2:19-2:19
+# 302
+accepted
+value [(Str "\" @ 😀 > \"")]
+strict ok [(Str "\" @ 😀 > \"")]
+tokens 3:1:1-1:10 0:1:10-1:10
+# 303
+accepted
+value [(Other "&") (Other ">")]
+strict ok [(Other "&") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 304
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 305
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 306
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 307
+accepted
+value []
+strict ok []
+tokens 0:2:33-2:33
+# 308
+accepted
+value [(Other "\\") (Other "a") (Other "&") (Other "\"") Bom (Other "'") (Other "😀") (Other "'") (Other ">") (Shared "ー") (Greek "α") (Sym "# ")]
+strict ok [(Other "\\") (Other "a") (Other "&") (Other "\"") Bom (Other "'") (Other "😀") (Other "'") (Other ">") (Shared "ー") (Greek "α") (Sym "# ")]
+tokens 11:1:1-1:2 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 10:2:8-2:9 11:2:10-2:11 11:2:12-2:13 11:2:14-2:15 11:2:16-2:17 6:2:18-2:19 8:2:20-2:21 9:2:22-2:24 0:2:29-2:29
+# 309
+accepted
+value [(Han "漢") (Other "<") (Kana "あ")]
+strict ok [(Han "漢") (Other "<") (Kana "あ")]
+tokens 7:1:1-1:2 11:1:3-1:4 5:1:5-1:6 0:1:24-1:24
+# 310
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 311
+accepted
+value [(Other "<") (Kana "あ") (Sym "@ ") (Other "&")]
+strict ok [(Other "<") (Kana "あ") (Sym "@ ") (Other "&")]
+tokens 11:1:1-1:2 5:1:3-1:4 9:1:5-1:7 11:1:7-1:8 0:1:11-1:11
+# 312
+accepted
+value [(Kana "あ") (Other "a") (Kana "あ") (Other ">") (Other "a") Bom Bom (Other "\\") (Other "&") (Shared "ー") Bom]
+strict ok [(Kana "あ") (Other "a") (Kana "あ") (Other ">") (Other "a") Bom Bom (Other "\\") (Other "&") (Shared "ー") Bom]
+tokens 5:1:1-1:2 11:1:3-1:4 5:1:5-1:6 11:1:7-1:8 11:2:2-2:3 10:2:4-2:5 10:2:6-2:7 11:2:8-2:9 11:2:10-2:11 6:2:12-2:13 10:2:14-2:15 0:2:15-2:15
+# 313
+accepted
+value [(Other "é") (Other "a") (Shared "ー") (Other ">") (Greek "α") (Sym "# ") (Other "\\") (Greek "α") (Other "\\") (Sym "@ ") (Sym "@ ") (Other "'")]
+strict ok [(Other "é") (Other "a") (Shared "ー") (Other ">") (Greek "α") (Sym "# ") (Other "\\") (Greek "α") (Other "\\") (Sym "@ ") (Sym "@ ") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 6:1:5-1:6 11:1:7-1:8 8:1:9-1:10 9:1:11-1:13 11:2:2-2:3 8:2:4-2:5 11:2:6-2:7 9:2:8-2:10 9:2:10-2:12 11:2:12-2:13 0:2:13-2:13
+# 314
+accepted
+value [(Greek "α")]
+strict ok [(Greek "α")]
+tokens 8:1:1-1:2 0:1:2-1:2
+# 315
+accepted
+value [(Other "@")]
+strict ok [(Other "@")]
+tokens 11:2:2-2:3 0:2:3-2:3
+# 316
+accepted
+value [(Other "a") (Other "'") (Other "1") (Greek "α") (Other "\\") (Other ">") (Other "<") (Other "#")]
+strict ok [(Other "a") (Other "'") (Other "1") (Greek "α") (Other "\\") (Other ">") (Other "<") (Other "#")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 317
+accepted
+value [(Kana "あ")]
+strict ok [(Kana "あ")]
+tokens 5:1:1-1:2 0:1:2-1:2
+# 318
+accepted
+value [(Other "é") (Kana "あ") (Kana "あ") (Other "<") (Sym "# ") (Other "'") (Kana "あ") (Other "😀") (Other "\\") (Sym "@ ") Bom (Other "&") (Greek "α") (Other "😀") (Other ">")]
+strict ok [(Other "é") (Kana "あ") (Kana "あ") (Other "<") (Sym "# ") (Other "'") (Kana "あ") (Other "😀") (Other "\\") (Sym "@ ") Bom (Other "&") (Greek "α") (Other "😀") (Other ">")]
+tokens 11:1:1-1:2 5:1:3-1:4 5:1:5-1:6 11:1:7-1:8 9:1:9-1:11 11:1:11-1:12 5:1:13-1:14 11:1:15-1:16 11:1:17-1:18 9:1:19-1:21 10:1:21-1:22 11:1:23-1:24 8:1:25-1:26 11:1:27-1:28 11:1:29-1:30 0:1:30-1:30
+# 319
+accepted
+value [(Other "<") (Han "漢") (Other ">") Bom]
+strict ok [(Other "<") (Han "漢") (Other ">") Bom]
+tokens 11:1:1-1:2 7:1:3-1:4 11:1:5-1:6 10:2:2-2:3 0:2:3-2:3
+# 320
+accepted
+value []
+strict ok []
+tokens 0:1:16-1:16
+# 321
+accepted
+value [(Other ">") (Other "😀") (Other "<") Bom]
+strict ok [(Other ">") (Other "😀") (Other "<") Bom]
+tokens 11:2:2-2:3 11:2:4-2:5 11:3:2-3:3 10:3:4-3:5 0:3:5-3:5
+# 322
+accepted
+value [(Other "<") (Other "1") (Sym "# ") Bom (Other "é") (Other ">") (Other "&") Bom]
+strict ok [(Other "<") (Other "1") (Sym "# ") Bom (Other "é") (Other ">") (Other "&") Bom]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 10:1:7-1:8 11:1:9-1:10 11:2:2-2:3 11:2:4-2:5 10:2:6-2:7 0:2:20-2:20
+# 323
+accepted
+value [(Other "é") Bom (Other "\\") (Other "'") (Sym "# ") (Other "'") (Other "<")]
+strict ok [(Other "é") Bom (Other "\\") (Other "'") (Sym "# ") (Other "'") (Other "<")]
+tokens 11:1:1-1:2 10:1:3-1:4 11:1:5-1:6 11:1:7-1:8 9:2:2-2:4 11:2:4-2:5 11:2:6-2:7 0:2:7-2:7
+# 324
+accepted
+value [(Other "<")]
+strict ok [(Other "<")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 325
+accepted
+value [(Other "\"") (Other "a") (Other "&") (Sym "@ ") (Other "1") (Other "a") (Other "&") (Other "😀") (Other "😀") (Greek "α")]
+strict ok [(Other "\"") (Other "a") (Other "&") (Sym "@ ") (Other "1") (Other "a") (Other "&") (Other "😀") (Other "😀") (Greek "α")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 9:1:7-1:9 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 11:2:2-2:3 11:2:4-2:5 8:2:6-2:7 0:2:7-2:7
+# 326
+accepted
+value [Bom (Sym "@ ") (Other "<") (Other "a") (Other ">") (Other "\"") (Sym "@ ") (Shared "ー") (Other "😀") (Han "漢")]
+strict ok [Bom (Sym "@ ") (Other "<") (Other "a") (Other ">") (Other "\"") (Sym "@ ") (Shared "ー") (Other "😀") (Han "漢")]
+tokens 10:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:1:11-1:12 9:1:13-1:15 6:1:15-1:16 11:1:17-1:18 7:1:19-1:20 0:1:20-1:20
+# 327
+accepted
+value [(Other "&") (Kana "あ") (Other "&") (Kana "あ") (Greek "α") (Other "&")]
+strict ok [(Other "&") (Kana "あ") (Other "&") (Kana "あ") (Greek "α") (Other "&")]
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 5:1:7-1:8 8:1:9-1:10 11:1:11-1:12 0:1:21-1:21
+# 328
+accepted
+value [(Other ">") (Other ">") (Other ">") Bom (Sym "@ ") (Other "'") (Han "漢") (Other "'")]
+strict ok [(Other ">") (Other ">") (Other ">") Bom (Sym "@ ") (Other "'") (Han "漢") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:2:2-2:3 10:2:4-2:5 9:2:6-2:8 11:2:8-2:9 7:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 329
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 330
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 331
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 332
+accepted
+value []
+strict ok []
+tokens 0:1:22-1:22
+# 333
+accepted
+value [(Han "漢") (Sym "# ") (Other "&")]
+strict ok [(Han "漢") (Sym "# ") (Other "&")]
+tokens 7:1:1-1:2 9:1:3-1:5 11:1:5-1:6 0:1:6-1:6
+# 334
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 335
+accepted
+value [(Kana "あ") (Shared "ー") (Other "'")]
+strict ok [(Kana "あ") (Shared "ー") (Other "'")]
+tokens 5:1:1-1:2 6:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 336
+accepted
+value [(Greek "α") (Other "é") (Other ">") (Other "é") (Other "1")]
+strict ok [(Greek "α") (Other "é") (Other ">") (Other "é") (Other "1")]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 337
+accepted
+value [(Other "a") (Other "&") (Other "\\") (Other "&") (Greek "α") (Other "1") (Other "<") (Other "&")]
+strict ok [(Other "a") (Other "&") (Other "\\") (Other "&") (Greek "α") (Other "1") (Other "<") (Other "&")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 8:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 0:2:9-2:9
+# 338
+accepted
+value [(Other ">") (Other "\\") (Other ">") (Sym "# ") (Other "a") (Other "&") (Other "é") (Shared "ー") (Greek "α")]
+strict ok [(Other ">") (Other "\\") (Other ">") (Sym "# ") (Other "a") (Other "&") (Other "é") (Shared "ー") (Greek "α")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:2:2-2:3 9:2:4-2:6 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 6:2:12-2:13 8:2:14-2:15 0:2:15-2:15
+# 339
+accepted
+value [(Sym "# ") (Other "'") (Sym "# ")]
+strict ok [(Sym "# ") (Other "'") (Sym "# ")]
+tokens 9:1:1-1:3 11:1:3-1:4 9:1:5-1:7 0:2:1-2:1
+# 340
+accepted
+value [(Other "&") (Other "é") (Sym "@ ") (Other "&") (Shared "ー") (Other ">")]
+strict ok [(Other "&") (Other "é") (Sym "@ ") (Other "&") (Shared "ー") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:2:2-2:4 11:2:4-2:5 6:2:6-2:7 11:2:8-2:9 0:2:9-2:9
+# 341
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 342
+accepted
+value [(Greek "α")]
+strict ok [(Greek "α")]
+tokens 8:1:1-1:2 0:1:19-1:19
+# 343
+accepted
+value []
+strict ok []
+tokens 0:1:30-1:30
+# 344
+accepted
+value [(Other "é") (Other "é") (Other "a") (Other "'") Bom (Other "'") (Other "\"") (Shared "ー") (Other "a") (Other "é")]
+strict ok [(Other "é") (Other "é") (Other "a") (Other "'") Bom (Other "'") (Other "\"") (Shared "ー") (Other "a") (Other "é")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 10:1:9-1:10 11:1:11-1:12 11:1:13-1:14 6:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 345
+accepted
+value [(Other "😀") (Other "'") (Other "&") (Other "<") (Other "'") (Other "a") (Han "漢") (Shared "ー") (Other "\\") Bom (Other ">")]
+strict ok [(Other "😀") (Other "'") (Other "&") (Other "<") (Other "'") (Other "a") (Han "漢") (Shared "ー") (Other "\\") Bom (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 11:2:2-2:3 7:2:4-2:5 6:2:6-2:7 11:2:8-2:9 10:2:10-2:11 11:2:12-2:13 0:2:13-2:13
+# 346
+accepted
+value [(Han "漢")]
+strict ok [(Han "漢")]
+tokens 7:1:1-1:2 0:1:27-1:27
+# 347
+accepted
+value [(Sym "@ ") (Other ">") (Other "\\") (Other "\\") (Kana "あ") (Kana "あ") (Other ">") (Other "1") Bom (Han "漢")]
+strict ok [(Sym "@ ") (Other ">") (Other "\\") (Other "\\") (Kana "あ") (Kana "あ") (Other ">") (Other "1") Bom (Han "漢")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 5:1:9-1:10 5:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 7:1:19-1:20 0:1:20-1:20
+# 348
+accepted
+value [(Other "\"") (Other ">") (Sym "# ") (Other "'") (Other ">")]
+strict ok [(Other "\"") (Other ">") (Sym "# ") (Other "'") (Other ">")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 349
+accepted
+value [(Other "\"") (Other ">") (Other "😀") (Sym "@ ") (Other "&") (Other "<") (Other "é")]
+strict ok [(Other "\"") (Other ">") (Other "😀") (Sym "@ ") (Other "&") (Other "<") (Other "é")]
+tokens 11:1:1-1:2 11:2:2-2:3 11:2:4-2:5 9:2:6-2:8 11:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:3:1-3:1
+# 350
+accepted
+value [(Other "é") (Other "'") (Other "é")]
+strict ok [(Other "é") (Other "'") (Other "é")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 351
+accepted
+value [(Other "a") (Greek "α") (Other "1") Bom (Sym "@ ") (Other "\"") (Other "a") (Other "\\") (Other "'") (Han "漢") (Other "é") (Shared "ー") (Other "é") (Other "&")]
+strict ok [(Other "a") (Greek "α") (Other "1") Bom (Sym "@ ") (Other "\"") (Other "a") (Other "\\") (Other "'") (Han "漢") (Other "é") (Shared "ー") (Other "é") (Other "&")]
+tokens 11:1:1-1:2 8:1:3-1:4 11:1:5-1:6 10:1:7-1:8 9:1:9-1:11 11:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 7:1:19-1:20 11:1:21-1:22 6:1:23-1:24 11:1:25-1:26 11:1:27-1:28 0:1:28-1:28
+# 352
+accepted
+value [(Other "<") (Other "'") (Sym "@ ") (Sym "@ ") Bom (Other "a") (Other "'")]
+strict ok [(Other "<") (Other "'") (Sym "@ ") (Sym "@ ") Bom (Other "a") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 9:1:7-1:9 10:1:9-1:10 11:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 353
+accepted
+value [(Sym "# ") (Other "&") (Other "&") (Other "😀") (Greek "α") (Shared "ー") (Other "'")]
+strict ok [(Sym "# ") (Other "&") (Other "&") (Other "😀") (Greek "α") (Shared "ー") (Other "'")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 8:1:9-1:10 6:1:11-1:12 11:1:13-1:14 0:1:14-1:14
+# 354
+accepted
+value [Bom (Other "&") (Other "'")]
+strict ok [Bom (Other "&") (Other "'")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 355
+accepted
+value [(Other "😀") (Other "&") (Other "&") (Kana "あ")]
+strict ok [(Other "😀") (Other "&") (Other "&") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 5:1:7-1:8 0:2:1-2:1
+# 356
+accepted
+value [(Other "😀") (Other "\"")]
+strict ok [(Other "😀") (Other "\"")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 357
+accepted
+value [(Greek "α") (Sym "@ ") (Other "'") (Other "&") (Other "é")]
+strict ok [(Greek "α") (Sym "@ ") (Other "'") (Other "&") (Other "é")]
+tokens 8:2:2-2:3 9:2:4-2:6 11:2:6-2:7 11:2:8-2:9 11:2:10-2:11 0:2:11-2:11
+# 358
+accepted
+value [(Other "<") (Sym "@ ") (Han "漢") (Other "\\") (Other "é") (Shared "ー") (Other "\"") (Other ">") (Other "\\") (Other "'") (Greek "α") (Kana "あ") (Other "'")]
+strict ok [(Other "<") (Sym "@ ") (Han "漢") (Other "\\") (Other "é") (Shared "ー") (Other "\"") (Other ">") (Other "\\") (Other "'") (Greek "α") (Kana "あ") (Other "'")]
+tokens 11:1:1-1:2 9:1:3-1:5 7:1:5-1:6 11:1:7-1:8 11:1:9-1:10 6:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 11:1:19-1:20 8:1:21-1:22 5:1:23-1:24 11:1:25-1:26 0:1:26-1:26
+# 359
+accepted
+value [(Other "@")]
+strict ok [(Other "@")]
+tokens 11:2:2-2:3 0:2:3-2:3
+# 360
+accepted
+value []
+strict ok []
+tokens 0:1:3-1:3
+# 361
+accepted
+value [Bom (Other "a") (Other "1") (Other "😀") (Kana "あ") (Kana "あ") (Other ">") (Other "\\") (Other "😀") (Kana "あ") (Other "1") (Other "😀")]
+strict ok [Bom (Other "a") (Other "1") (Other "😀") (Kana "あ") (Kana "あ") (Other ">") (Other "\\") (Other "😀") (Kana "あ") (Other "1") (Other "😀")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 5:1:9-1:10 5:1:11-1:12 11:1:13-1:14 11:1:15-1:16 11:1:17-1:18 5:1:19-1:20 11:1:21-1:22 11:1:23-1:24 0:1:30-1:30
+# 362
+accepted
+value [(Greek "α") (Other "a") (Other "\\")]
+strict ok [(Greek "α") (Other "a") (Other "\\")]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 363
+accepted
+value [(Han "漢") (Shared "ー") (Han "漢") (Other ">") (Han "漢") (Sym "@ ") Bom (Other "a") (Other "<") (Sym "@ ") (Shared "ー") (Other "1") (Other "😀") (Other "\"")]
+strict ok [(Han "漢") (Shared "ー") (Han "漢") (Other ">") (Han "漢") (Sym "@ ") Bom (Other "a") (Other "<") (Sym "@ ") (Shared "ー") (Other "1") (Other "😀") (Other "\"")]
+tokens 7:1:1-1:2 6:1:3-1:4 7:1:5-1:6 11:1:7-1:8 7:1:9-1:10 9:1:11-1:13 10:1:13-1:14 11:1:15-1:16 11:1:17-1:18 9:1:19-1:21 6:1:21-1:22 11:1:23-1:24 11:1:25-1:26 11:1:27-1:28 0:1:28-1:28
+# 364
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 365
+accepted
+value [(Other "<") (Other "\"") (Other "😀")]
+strict ok [(Other "<") (Other "\"") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 366
+accepted
+value [(Other "é") (Other "&")]
+strict ok [(Other "é") (Other "&")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:15-1:15
+# 367
+accepted
+value [(Other "1")]
+strict ok [(Other "1")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 368
+accepted
+value [(Other "\\") (Other "&") (Kana "あ") (Other "&") (Other "&") (Other "&") (Shared "ー") (Other "\"") (Other "😀")]
+strict ok [(Other "\\") (Other "&") (Kana "あ") (Other "&") (Other "&") (Other "&") (Shared "ー") (Other "\"") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 5:1:5-1:6 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 6:2:8-2:9 11:2:10-2:11 11:2:12-2:13 0:2:22-2:22
+# 369
+accepted
+value [(Str "\" 漢 a > // é # > \"") (Other "😀")]
+strict ok [(Str "\" 漢 a > // é # > \"") (Other "😀")]
+tokens 3:1:1-1:19 11:1:20-1:21 0:1:21-1:21
+# 370
+accepted
+value [(Str "\" é é a @ 漢 # a あ 1 \"") (Kana "あ") (Other "<")]
+strict ok [(Str "\" é é a @ 漢 # a あ 1 \"") (Kana "あ") (Other "<")]
+tokens 3:1:1-1:22 5:1:23-1:24 11:1:25-1:26 0:1:26-1:26
+# 371
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 372
+accepted
+value [(Other "1") (Shared "ー") (Shared "ー") (Other "\"")]
+strict ok [(Other "1") (Shared "ー") (Shared "ー") (Other "\"")]
+tokens 11:1:1-1:2 6:1:3-1:4 6:1:5-1:6 11:2:2-2:3 0:2:3-2:3
+# 373
+accepted
+value [(Other "'")]
+strict ok [(Other "'")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 374
+accepted
+value [(Other "<") (Other "é") (Greek "α") (Quoted "' '") (Other "&") (Other ">") (Quoted "' '")]
+strict ok [(Other "<") (Other "é") (Greek "α") (Quoted "' '") (Other "&") (Other ">") (Quoted "' '")]
+tokens 11:1:1-1:2 11:1:3-1:4 8:1:5-1:6 2:1:7-1:10 11:1:11-1:12 11:1:13-1:14 2:1:15-1:18 0:1:18-1:18
+# 375
+accepted
+value [(Other "a") Bom]
+strict ok [(Other "a") Bom]
+tokens 11:1:1-1:2 10:1:3-1:4 0:1:13-1:13
+# 376
+accepted
+value [(Other "'")]
+strict ok [(Other "'")]
+tokens 11:1:1-1:2 0:1:2-1:2
+# 377
+accepted
+value [(Shared "ー") (Greek "α")]
+strict ok [(Shared "ー") (Greek "α")]
+tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 378
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 379
+accepted
+value [(Other "&") (Other ">") (Sym "# ") (Sym "@ ") (Other "1") Bom (Sym "@ ") (Han "漢") (Han "漢") (Other "<") (Other "😀")]
+strict ok [(Other "&") (Other ">") (Sym "# ") (Sym "@ ") (Other "1") Bom (Sym "@ ") (Han "漢") (Han "漢") (Other "<") (Other "😀")]
+tokens 11:1:1-1:2 11:1:3-1:4 9:1:5-1:7 9:1:7-1:9 11:1:9-1:10 10:1:11-1:12 9:1:13-1:15 7:1:15-1:16 7:1:17-1:18 11:1:19-1:20 11:2:2-2:3 0:2:3-2:3
+# 380
+accepted
+value [(Other "&") (Sym "@ ") (Kana "あ")]
+strict ok [(Other "&") (Sym "@ ") (Kana "あ")]
+tokens 11:1:1-1:2 9:1:3-1:5 5:1:5-1:6 0:1:6-1:6
+# 381
+accepted
+value [(Greek "α") (Other "é") (Sym "# ") (Other "a") (Other "#")]
+strict ok [(Greek "α") (Other "é") (Sym "# ") (Other "a") (Other "#")]
+tokens 8:1:1-1:2 11:1:3-1:4 9:1:5-1:7 11:2:2-2:3 11:3:2-3:3 0:3:3-3:3
+# 382
+accepted
+value [(Kana "あ") (Shared "ー") (Greek "α") (Greek "α") (Other "<") (Other "&") (Han "漢") (Shared "ー") Bom (Sym "@ ") (Other "1") (Other "1")]
+strict ok [(Kana "あ") (Shared "ー") (Greek "α") (Greek "α") (Other "<") (Other "&") (Han "漢") (Shared "ー") Bom (Sym "@ ") (Other "1") (Other "1")]
+tokens 5:1:1-1:2 6:1:3-1:4 8:1:5-1:6 8:1:7-1:8 11:1:9-1:10 11:1:11-1:12 7:1:13-1:14 6:1:15-1:16 10:1:17-1:18 9:1:19-1:21 11:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 383
+accepted
+value [(Shared "ー") (Other "&") (Other "é") (Shared "ー") (Other "&") (Other "<") (Other "a") (Kana "あ") (Other "😀") (Other "@")]
+strict ok [(Shared "ー") (Other "&") (Other "é") (Shared "ー") (Other "&") (Other "<") (Other "a") (Kana "あ") (Other "😀") (Other "@")]
+tokens 6:1:1-1:2 11:1:3-1:4 11:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 5:1:15-1:16 11:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 384
+accepted
+value [(Other "é") (Other "é") (Other ">") (Kana "あ") (Kana "あ") (Other "😀") (Kana "あ")]
+strict ok [(Other "é") (Other "é") (Other ">") (Kana "あ") (Kana "あ") (Other "😀") (Kana "あ")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 5:1:7-1:8 5:1:9-1:10 11:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 385
+accepted
+value [(Other ">") (Other "'")]
+strict ok [(Other ">") (Other "'")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 386
+accepted
+value []
+strict ok []
+tokens 0:1:19-1:19
+# 387
+accepted
+value [(Other "é") (Kana "あ")]
+strict ok [(Other "é") (Kana "あ")]
+tokens 11:1:1-1:2 5:1:3-1:4 0:2:1-2:1
+# 388
+accepted
+value [(Other "1") (Han "漢")]
+strict ok [(Other "1") (Han "漢")]
+tokens 11:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 389
+accepted
+value [(Greek "α") (Other "&") (Other "😀") (Kana "あ") (Sym "# ") (Sym "# ") (Other "1")]
+strict ok [(Greek "α") (Other "&") (Other "😀") (Kana "あ") (Sym "# ") (Sym "# ") (Other "1")]
+tokens 8:1:1-1:2 11:1:3-1:4 11:1:5-1:6 5:1:7-1:8 9:1:9-1:11 9:1:11-1:13 11:1:13-1:14 0:2:1-2:1
+# 390
+accepted
+value [(Other "<")]
+strict ok [(Other "<")]
+tokens 11:1:1-1:2 0:1:25-1:25
+# 391
+accepted
+value [Bom (Other ">") (Han "漢") (Shared "ー") (Other ">") (Other ">") (Sym "@ ") (Other ">") (Other "a") (Other "&")]
+strict ok [Bom (Other ">") (Han "漢") (Shared "ー") (Other ">") (Other ">") (Sym "@ ") (Other ">") (Other "a") (Other "&")]
+tokens 10:1:1-1:2 11:1:3-1:4 7:1:5-1:6 6:1:7-1:8 11:1:9-1:10 11:1:11-1:12 9:1:13-1:15 11:1:15-1:16 11:1:17-1:18 11:2:2-2:3 0:2:3-2:3
+# 392
+accepted
+value [(Other "é") (Sym "@ ") (Other "a") (Other "'") (Other "\\") (Sym "# ") (Other "\"")]
+strict ok [(Other "é") (Sym "@ ") (Other "a") (Other "'") (Other "\\") (Sym "# ") (Other "\"")]
+tokens 11:1:1-1:2 9:1:3-1:5 11:1:5-1:6 11:1:7-1:8 11:2:2-2:3 9:2:4-2:6 11:2:6-2:7 0:2:7-2:7
+# 393
+accepted
+value [(Other "<") (Han "漢") (Sym "# ") Bom (Other "é") (Other "😀") (Other "\"") (Han "漢") (Greek "α") (Other "&") (Han "漢") (Other "\\")]
+strict ok [(Other "<") (Han "漢") (Sym "# ") Bom (Other "é") (Other "😀") (Other "\"") (Han "漢") (Greek "α") (Other "&") (Han "漢") (Other "\\")]
+tokens 11:1:1-1:2 7:1:3-1:4 9:1:5-1:7 10:1:7-1:8 11:1:9-1:10 11:1:11-1:12 11:1:13-1:14 7:1:15-1:16 8:1:17-1:18 11:1:19-1:20 7:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 394
+accepted
+value [Bom (Other "a") (Other "\\") (Other "1") (Other "a")]
+strict ok [Bom (Other "a") (Other "\\") (Other "1") (Other "a")]
+tokens 10:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 11:1:9-1:10 0:1:10-1:10
+# 395
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 396
+accepted
+value [(Other "&") (Other "1") (Other "é")]
+strict ok [(Other "&") (Other "1") (Other "é")]
+tokens 11:1:1-1:2 11:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 397
+accepted
+value [(Str "\" \"")]
+strict ok [(Str "\" \"")]
+tokens 3:1:1-1:4 0:1:26-1:26
+# 398
+accepted
+value [(Sym "@ ") (Kana "あ") Bom Bom (Sym "@ ") (Sym "@ ") (Other "\"") (Other ">")]
+strict ok [(Sym "@ ") (Kana "あ") Bom Bom (Sym "@ ") (Sym "@ ") (Other "\"") (Other ">")]
+tokens 9:1:1-1:3 5:1:3-1:4 10:1:5-1:6 10:1:7-1:8 9:1:9-1:11 9:1:11-1:13 11:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 399
+accepted
+value []
+strict ok []
+tokens 0:1:7-1:7
+# 400
+accepted
+value [(Other "&") (Other "\"") (Other ">") (Other "é") (Kana "あ") (Other "a") (Sym "# ") (Other ">") (Other "é") (Sym "@ ") (Other "@")]
+strict ok [(Other "&") (Other "\"") (Other ">") (Other "é") (Kana "あ") (Other "a") (Sym "# ") (Other ">") (Other "é") (Sym "@ ") (Other "@")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 5:1:9-1:10 11:1:11-1:12 9:1:13-1:15 11:1:15-1:16 11:1:17-1:18 9:1:19-1:21 11:1:21-1:22 0:1:22-1:22
+# 401
+accepted
+value [(Other "😀") (Other "😀") (Other "&") (Other "a")]
+strict ok [(Other "😀") (Other "😀") (Other "&") (Other "a")]
+tokens 11:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 0:1:15-1:15
+# 402
+accepted
+value [Bom (Other "\\")]
+strict ok [Bom (Other "\\")]
+tokens 10:2:2-2:3 11:2:4-2:5 0:2:5-2:5
+# 403
+accepted
+value [(Greek "α") (Sym "# ")]
+strict ok [(Greek "α") (Sym "# ")]
+tokens 8:1:1-1:2 9:1:3-1:5 0:1:26-1:26
+# 404
+accepted
+value [(Str "\" @ < 漢 \\ < \n ﻿ 漢 α ー \"") (Other "1")]
+strict ok [(Str "\" @ < 漢 \\ < \n ﻿ 漢 α ー \"") (Other "1")]
+tokens 3:2:2-3:11 11:3:12-3:13 0:3:13-3:13
+# 405
+accepted
+value [(Other "1") (Other "é")]
+strict ok [(Other "1") (Other "é")]
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 406
+accepted
+value [(Sym "# ") (Other "'") (Other "é") (Other "\\") (Other ">") (Other ">") (Other "\"") (Greek "α")]
+strict ok [(Sym "# ") (Other "'") (Other "é") (Other "\\") (Other ">") (Other ">") (Other "\"") (Greek "α")]
+tokens 9:1:1-1:3 11:1:3-1:4 11:1:5-1:6 11:2:2-2:3 11:2:4-2:5 11:2:6-2:7 11:2:8-2:9 8:2:10-2:11 0:2:11-2:11
+# 407
+accepted
+value []
+strict ok []
+tokens 0:1:21-1:21
+# 408
+accepted
+value [(Other "<") (Shared "ー") (Shared "ー")]
+strict ok [(Other "<") (Shared "ー") (Shared "ー")]
+tokens 11:1:1-1:2 6:1:3-1:4 6:1:5-1:6 0:1:19-1:19
+# 409
+accepted
+value [(Sym "# ") (Shared "ー") (Other "<") (Other "\"") (Greek "α") (Other "<") (Kana "あ") (Shared "ー") (Other "#")]
+strict ok [(Sym "# ") (Shared "ー") (Other "<") (Other "\"") (Greek "α") (Other "<") (Kana "あ") (Shared "ー") (Other "#")]
+tokens 9:1:1-1:3 6:1:3-1:4 11:1:5-1:6 11:1:7-1:8 8:1:9-1:10 11:1:11-1:12 5:1:13-1:14 6:1:15-1:16 11:1:17-1:18 0:1:18-1:18

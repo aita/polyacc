@@ -843,6 +843,13 @@ impl<'d> Elab<'d> {
 
     fn parse_regex(&mut self, src: &str, span: Span) -> Option<Re> {
         match lexgen::regex::parse(src) {
+            Ok(r) if r.size() > lexgen::MAX_PATTERN => {
+                self.diags.push(
+                    Diagnostic::error(span, format!("this regex is too large: written out, it has more than {} parts", lexgen::MAX_PATTERN))
+                        .note("a repetition `{n}` stands for n copies of what it repeats"),
+                );
+                None
+            }
             Ok(r) => Some(r),
             Err(e) => {
                 // Offset by the leading `/`
@@ -1752,7 +1759,8 @@ impl<'d> Elab<'d> {
                 Some(i) => by_config.push(i),
                 None => {
                     by_config.push(lexers.len());
-                    lexers.push(self.build_lexer(&set));
+                    let Some(l) = self.build_lexer(&set) else { return (vec![], vec![0; configs.len()]) };
+                    lexers.push(l);
                     members.push(set);
                 }
             }
@@ -1768,7 +1776,7 @@ impl<'d> Elab<'d> {
         (lexers, by_config)
     }
 
-    fn build_lexer(&mut self, set: &[LexTarget]) -> LexerInfo {
+    fn build_lexer(&mut self, set: &[LexTarget]) -> Option<LexerInfo> {
         let mut specs = Vec::new();
         for (i, t) in set.iter().enumerate() {
             let (re, is_lit) = match *t {
@@ -1778,7 +1786,13 @@ impl<'d> Elab<'d> {
             // On equal-length matches: literals first, then declaration order
             specs.push(PatternSpec { re, priority: if is_lit { 0 } else { 1 }, id: i });
         }
-        let b = lexgen::build(&specs);
+        let b = match lexgen::build(&specs) {
+            Ok(b) => b,
+            Err(lexgen::TooLarge) => {
+                self.lexer_too_large(set, &specs);
+                return None;
+            }
+        };
         let desc = |s: &Self, t: LexTarget| match t {
             LexTarget::Token(k) => (format!("token `{}`", s.tokens[k].display()), s.tokens[k].span),
             LexTarget::Skip(k) => ("this `skip` pattern".to_string(), s.skips[k].span),
@@ -1795,7 +1809,42 @@ impl<'d> Elab<'d> {
                 .note("for the same match length, literal tokens win, then the token declared first");
             self.diags.push(d);
         }
-        LexerInfo { dfa: b.dfa, targets: set.to_vec() }
+        for k in b.splits {
+            let (_, sp) = desc(self, set[k]);
+            self.diags.push(
+                Diagnostic::error(sp, "a match of this pattern may end inside a UTF-8 character")
+                    .note("`\\xHH` above `\\x7F` is one byte of a character; write the character itself, `\\u{...}`, or `[^\\x00-\\x7F]` for any that is not ASCII"),
+            );
+        }
+        Some(LexerInfo { dfa: b.dfa, targets: set.to_vec() })
+    }
+
+    /// Reports that a lexer has too many states: at a pattern that has too many on its own, or
+    /// at the one with which the lexer gets too large.
+    fn lexer_too_large(&mut self, set: &[LexTarget], specs: &[PatternSpec]) {
+        let alone = (0..specs.len()).find(|&k| lexgen::build(&specs[k..k + 1]).is_err());
+        let k = alone.unwrap_or_else(|| {
+            // `build` fails for the first n patterns from some n on
+            let (mut ok, mut bad) = (1, specs.len());
+            while bad - ok > 1 {
+                let mid = (ok + bad) / 2;
+                if lexgen::build(&specs[..mid]).is_ok() {
+                    ok = mid;
+                } else {
+                    bad = mid;
+                }
+            }
+            bad - 1
+        });
+        let span = match set[k] {
+            LexTarget::Token(k) => self.tokens[k].span,
+            LexTarget::Skip(k) => self.skips[k].span,
+        };
+        let what = if alone.is_some() { "this pattern needs" } else { "with this pattern, the lexer needs" };
+        self.diags.push(
+            Diagnostic::error(span, format!("{} too many states (more than {})", what, lexgen::MAX_STATES))
+                .note("a repetition `{n}` after something that may start at many places, as in `(a|b)*a(a|b){20}`, doubles them n times"),
+        );
     }
 }
 

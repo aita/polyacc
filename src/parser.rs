@@ -26,16 +26,25 @@ pub struct Parser<'d> {
     /// In a guard (outside brackets), where `{` after a constructor starts the action instead of
     /// its fields: `n=IDENT if kind(n) == Type { n }`
     no_brace: bool,
+    /// Expressions, patterns, types, ... open at the cursor
+    depth: usize,
+    /// The height of the tree of what was read last inside the innermost of them
+    height: usize,
 }
 
+/// Expressions, patterns, types, symbols and conditions nested deeper than this are an error: the
+/// passes over them recurse. (The deepest expression of the C grammar has 33 levels; each `else if`
+/// and each operator of `a + b + c` is one.)
+pub const MAX_NESTING: usize = 500;
+
 pub fn parse(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false };
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, depth: 0, height: 0 };
     p.spec().ok()
 }
 
 /// Parse one expression (`polyacc run --init`).
 pub fn parse_expr(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Expr> {
-    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false };
+    let mut p = Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, depth: 0, height: 0 };
     let e = p.expr().ok()?;
     p.expect(&Tok::Eof, "the end of the expression").ok()?;
     Some(e)
@@ -155,6 +164,31 @@ impl<'d> Parser<'d> {
         } else {
             self.err(what)
         }
+    }
+
+    /// Reads something inside what is being read, unless that nests too deeply.
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        let outer = std::mem::take(&mut self.height);
+        self.wrap(0)?;
+        self.depth += 1;
+        let r = read(self);
+        self.depth -= 1;
+        self.wrap(1)?;
+        self.height = self.height.max(outer);
+        r
+    }
+
+    /// Counts `n` more levels around what was just read.
+    fn wrap(&mut self, n: usize) -> PResult<()> {
+        self.height += n;
+        if self.depth + self.height > MAX_NESTING {
+            // Once: the levels outside would say it again
+            let sp = self.span();
+            self.height = 0;
+            self.diags.error(sp, format!("this is nested too deeply (more than {} levels)", MAX_NESTING));
+            return Err(Reported);
+        }
+        Ok(())
     }
 
     fn lident(&mut self, what: &str) -> PResult<Name> {
@@ -478,6 +512,10 @@ impl<'d> Parser<'d> {
 
     /// A type: `int`, `Expr`, `List<Expr>`, `Option<T>`, `(int, string)`, `()`.
     fn type_expr(&mut self) -> PResult<TypeExpr> {
+        self.nested(Self::type_expr_inner)
+    }
+
+    fn type_expr_inner(&mut self) -> PResult<TypeExpr> {
         let lo = self.span();
         match self.peek().clone() {
             Tok::UIdent(s) | Tok::LIdent(s) => {
@@ -962,6 +1000,10 @@ impl<'d> Parser<'d> {
 
     /// `gnu`, `std >= c17`, `all(...)`, `any(...)`, `not(...)`
     fn cond(&mut self) -> PResult<Cond> {
+        self.nested(Self::cond_inner)
+    }
+
+    fn cond_inner(&mut self) -> PResult<Cond> {
         let lo = self.span();
         let name = self.lident("a feature name, `all(...)`, `any(...)` or `not(...)`")?;
         if self.at(&Tok::LParen) && matches!(name.node.as_str(), "all" | "any" | "not") {
@@ -1118,6 +1160,10 @@ impl<'d> Parser<'d> {
     }
 
     fn symbol(&mut self) -> PResult<Symbol> {
+        self.nested(Self::symbol_inner)
+    }
+
+    fn symbol_inner(&mut self) -> PResult<Symbol> {
         match self.peek().clone() {
             Tok::Kw(Kw::Error) => {
                 let sp = self.bump().span;
@@ -1178,7 +1224,7 @@ impl<'d> Parser<'d> {
         // `e1; e2` binds loosest of all
         let e = self.binary(0)?;
         if self.eat(&Tok::Semi) {
-            let rest = self.expr()?;
+            let rest = self.nested(Self::expr)?;
             let span = e.span.to(rest.span);
             return Ok(Expr { kind: ExprKind::Seq(Box::new(e), Box::new(rest)), span });
         }
@@ -1261,6 +1307,8 @@ impl<'d> Parser<'d> {
     }
 
     fn binary(&mut self, min: u8) -> PResult<Expr> {
+        // The operators of this chain do not nest inside those of the expression before it
+        let outer = std::mem::take(&mut self.height);
         let mut l = self.unary()?;
         while let Some((op, ntoks, prec)) = self.op_info() {
             if prec < min {
@@ -1270,7 +1318,8 @@ impl<'d> Parser<'d> {
                 self.bump();
             }
             // `++` is right-associative
-            let r = self.binary(if op.is_none() { prec } else { prec + 1 })?;
+            let r = self.nested(|p| p.binary(if op.is_none() { prec } else { prec + 1 }))?;
+            self.wrap(1)?;
             let span = l.span.to(r.span);
             let kind = match op {
                 Some(op) => ExprKind::Binary(op, Box::new(l), Box::new(r)),
@@ -1291,10 +1340,15 @@ impl<'d> Parser<'d> {
                 }
             }
         }
+        self.height = self.height.max(outer);
         Ok(l)
     }
 
     fn unary(&mut self) -> PResult<Expr> {
+        self.nested(Self::unary_inner)
+    }
+
+    fn unary_inner(&mut self) -> PResult<Expr> {
         if self.at(&Tok::Bang) {
             let lo = self.bump().span;
             let e = self.unary()?;
@@ -1311,6 +1365,7 @@ impl<'d> Parser<'d> {
         let mut e = self.primary()?;
         while self.eat(&Tok::Dot) {
             let f = self.lident("a field name after `.`")?;
+            self.wrap(1)?;
             let span = e.span.to(f.span);
             e = Expr { kind: ExprKind::Field(Box::new(e), f), span };
         }
@@ -1545,6 +1600,7 @@ impl<'d> Parser<'d> {
             self.diags.error(span, "`[..xs]` needs at least one element before `..`");
             return Err(Reported);
         }
+        self.wrap(es.len())?;
         for e in es.into_iter().rev() {
             tail = Expr { kind: ExprKind::Cons(Box::new(e), Box::new(tail)), span };
         }
@@ -1571,6 +1627,10 @@ impl<'d> Parser<'d> {
     }
 
     fn single_pat(&mut self) -> PResult<Pat> {
+        self.nested(Self::single_pat_inner)
+    }
+
+    fn single_pat_inner(&mut self) -> PResult<Pat> {
         let lo = self.span();
         let mk = |kind, span| Ok(Pat { kind, span });
         match self.peek().clone() {
@@ -1688,12 +1748,44 @@ impl<'d> Parser<'d> {
                 let Some(mut tail) = rest else {
                     return mk(PatKind::List(ps), span);
                 };
+                self.wrap(ps.len())?;
                 for p in ps.into_iter().rev() {
                     tail = Pat { kind: PatKind::Cons(Box::new(p), Box::new(tail)), span };
                 }
                 Ok(tail)
             }
             _ => self.err("a pattern"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The deepest expressions, types and symbols the parser takes go through every pass on the
+    /// stack of a test's thread (2 MB); the generators too.
+    #[test]
+    fn nesting_fits_the_stack() {
+        let n = MAX_NESTING - 5;
+        let fns = [
+            format!("fn f(x: int) -> int = {}x{}", "(".repeat(n), ")".repeat(n)),
+            format!("fn f(x: int) -> int = {}x", "-".repeat(n)),
+            format!("fn f(x: int) -> int = x{}", " + 1".repeat(n)),
+            format!("fn f(x: ()) -> int = {}1", "x; ".repeat(n)),
+            format!("fn f(x: int) -> int = {}x", "if x == 1 then 2 else ".repeat(n / 2)),
+            format!("fn f(x: int) -> int = {}x", "let x = x + 1 in ".repeat(n / 2)),
+            format!("fn f(x: List<int>) -> int = match x with [{}..r] -> 1 | _ -> 0", "_, ".repeat(n)),
+            format!("fn f(x: {}int{}) -> int = 0", "List<".repeat(n), ">".repeat(n)),
+        ];
+        for f in fns {
+            let spec = format!("grammar G\ntoken A = /a/\n{}\nstart s\nrule s = | A {{ 1 }}\n", f);
+            let out = crate::check("t", &spec);
+            assert!(!out.diags.has_errors(), "{}: {:?}", &f[..60], out.diags);
+            #[cfg(not(debug_assertions))]
+            for t in ["python", "go", "rust", "java", "c", "cpp", "ocaml", "ts"] {
+                crate::compile_with_messages(t, "t", &spec, None).unwrap();
+            }
         }
     }
 }

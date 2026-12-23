@@ -1038,13 +1038,13 @@ pub fn command(c: &Checked, g: &Grammar, mut v: Variants, messages: Option<&str>
         let msrc = match std::fs::read_to_string(mp) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("error: cannot read {}: {}", mp, e);
+                crate::report!("error: cannot read {}: {}", mp, e);
                 return ExitCode::from(2);
             }
         };
         let (warnings, errors) = crate::apply_messages(c, g, &mut v, mp, &msrc);
         for w in warnings.iter().chain(&errors) {
-            eprintln!("{}", w);
+            crate::report!("{}", w);
         }
         if !errors.is_empty() {
             return ExitCode::from(1);
@@ -1059,10 +1059,10 @@ pub fn command(c: &Checked, g: &Grammar, mut v: Variants, messages: Option<&str>
             print!("{}", text);
             ExitCode::SUCCESS
         }
-        Some(path) => match std::fs::write(path, text) {
+        Some(path) => match crate::files::write_named(std::path::Path::new(path), text) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("error: cannot write {}: {}", path, e);
+                crate::report!("error: cannot write {}: {}", path, e);
                 ExitCode::from(2)
             }
         },

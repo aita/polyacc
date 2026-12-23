@@ -1,0 +1,46 @@
+// `.`, negated classes and `\D \W \S` match whole characters, so that no token starts or ends
+// inside one; scripts.
+grammar Chars
+
+type T =
+  | Quoted(string)
+  | Str(string)
+  | Pair(string)
+  | Kana(string)
+  | Shared(string)
+  | Han(string)
+  | Greek(string)
+  | Sym(string)
+  | Bom
+  | Other(string)
+
+token QUOTED(string) = /'\\.'|'[^\\']'/
+token STR(string)    = /"([^"\\]|\\.)*"/
+token PAIR(string)   = /<.{2}>/
+token KANA(string)   = /[\p{Script=Hiragana}\p{sc=Kana}]+/
+// Shared by several scripts: not in `sc`, but in `scx`
+token SHARED(string) = /[\p{scx=Hira}\p{Script_Extensions=Katakana}]/
+token HAN(string)    = /\p{sc=Hani}+/
+token GREEK(string)  = /\p{Script=Greek}+/
+token SYM(string)    = /@\W|#\D|&\S/
+// The bytes of U+FEFF by name
+token BOM            = /\xEF\xBB\xBF/
+token OTHER(string)  = /[^ \n]/
+skip /[ \n]+/
+skip /\/\/[^\n]*/
+
+start main
+
+rule main = | xs=list(item) { xs }
+
+rule item =
+  | x=QUOTED { Quoted(x) }
+  | x=STR    { Str(x) }
+  | x=PAIR   { Pair(x) }
+  | x=KANA   { Kana(x) }
+  | x=SHARED { Shared(x) }
+  | x=HAN    { Han(x) }
+  | x=GREEK  { Greek(x) }
+  | x=SYM    { Sym(x) }
+  | BOM      { Bom }
+  | x=OTHER  { Other(x) }

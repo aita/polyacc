@@ -75,12 +75,11 @@ assert errors("#define F(x) x\n" + "F(" * 300 + "1" + ")" * 300 + "\n") == []
 assert errors("#define F(x) x\n" + "F(" * 5000 + "1" + ")" * 5000 + "\n") == ["2: macro arguments nested deeper than 400"]
 assert sys.getrecursionlimit() < 10_000
 
-for junk, where in (("\u20ac\n", (1, 1)), ("int \u00e9; /* \u20ac\n */ // \u20ac\n  \udfff\n", (3, 3)), ("a \U0010ffff b\n", (1, 3))):
-    try:
-        polycparser.parse_directives(junk)
-        raise AssertionError("expected an error")
-    except polycparser.c_pp.ParseError as e:
-        assert (e.loc.start.line, e.loc.start.col) == where and e.message.startswith("unexpected character"), str(e)
+# Any character may be in a text line
+for line, tokens in (("\u20ac\n", ["\u20ac"]), ("int \u00e9; /* \u20ac\n */ \udfff // \u20ac\n", ["int", "\u00e9", ";", "\udfff"]),
+                     ("a \U0010ffff b\n", ["a", "\U0010ffff", "b"])):
+    [part] = polycparser.parse_directives(line).parts
+    assert isinstance(part, polycparser.c_pp.Text) and list(part.tokens) == tokens, ascii(part)
 
 # Beyond Unicode, but in the UCS once: a warning, as in GCC
 for constant, value in ((r"L'\U00110000'", "0x110000"), (r"U'\u{7fffffff}'", "0x7fffffff"),

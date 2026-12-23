@@ -113,7 +113,7 @@ fn json_output() {
 /// Until the built-in backends support effects and guards, they refuse them and write nothing.
 #[test]
 fn backends_refuse() {
-    let dir = std::env::temp_dir().join(format!("polyacc-effects-test-{}", std::process::id()));
+    let dir = polyacc::files::temp_dir(&format!("polyacc-effects-test-{}", std::process::id())).unwrap();
     let guards = dir.join("g.polyacc");
     let effects = dir.join("e.polyacc");
     std::fs::create_dir_all(&dir).unwrap();

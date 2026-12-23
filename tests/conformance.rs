@@ -90,8 +90,7 @@ fn conformance_of_the_interpreter() {
 #[test]
 fn conformance_reports_differences() {
     // A spec whose expected output is wrong fails with the first differing case
-    let dir = std::env::temp_dir().join(format!("polyacc-conformance-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-conformance-test-{}", std::process::id())).unwrap();
     let expected = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/glr.expected")).unwrap();
     std::fs::write(dir.join("glr.expected"), expected.replacen("accepted", "rejected", 1)).unwrap();
     let manifest = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/conformance.manifest")).unwrap();
@@ -139,7 +138,7 @@ fn reference_backend() {
     assert!(text.ends_with(" passed; 0 failed; 3 skipped\n") && text.contains("PASS funs ("), "{}", text);
     assert!(text.contains("SKIP effects: effects and guarded terminals are not supported by the pyref backend yet\n"), "{}", text);
     // `build -t pyref` writes a module that parses on its own
-    let dir = std::env::temp_dir().join(format!("polyacc-pyref-test-{}", std::process::id()));
+    let dir = polyacc::files::temp_dir(&format!("polyacc-pyref-test-{}", std::process::id())).unwrap();
     let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
     assert!(out.status.success(), "{:?}", out);
     // --opt: checked by the backend before generating (one mechanism for every target)
@@ -159,7 +158,7 @@ fn reference_backend() {
 #[test]
 fn options_of_built_in_targets() {
     // The built-in targets go through the same `--opt` parsing: only OCaml has options
-    let dir = std::env::temp_dir().join(format!("polyacc-opt-test-{}", std::process::id()));
+    let dir = polyacc::files::temp_dir(&format!("polyacc-opt-test-{}", std::process::id())).unwrap();
     let d = dir.to_str().unwrap();
     let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "python", "-o", d, "--opt", "int=int64"]);
     assert_eq!((code, err.trim()), (2, "error: unknown option `int` for --target python"));

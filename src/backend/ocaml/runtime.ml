@@ -438,11 +438,14 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
     done;
     if !last_len < 0 then begin
       (* Lexical error: skip one character and hand an error token to the parser *)
-      let len = min (Uchar.utf_decode_length (String.get_utf_8_uchar text start)) (n - start) in
+      let d = String.get_utf_8_uchar text start in
+      (* An invalid byte is reported as U+FFFD (as the other targets do) *)
+      let valid = Uchar.utf_decode_is_valid d in
+      let len = if valid then Uchar.utf_decode_length d else 1 in
       let ch = String.sub text start len in
       let e = ty_advance text p len in
       let loc = { start = p; end_ = e } in
-      let r = ty_py_repr ch in
+      let r = ty_py_repr (if valid then ch else "\xEF\xBF\xBD") in
       let info : syntax_error = { loc; message = "unexpected character " ^ r; expected = []; found = r } in
       out := ({ kind = 1; value = Obj.repr info; loc; text = ch } : token) :: !out;
       pos := e

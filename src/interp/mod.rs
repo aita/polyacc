@@ -586,7 +586,7 @@ impl Model {
                 let line = format!("{}: {}", loc, s);
                 match self.log.borrow_mut().as_mut() {
                     Some(log) => log.push(line),
-                    None => eprintln!("trace {}", line),
+                    None => crate::report!("trace {}", line),
                 }
                 a[0].clone()
             }

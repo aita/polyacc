@@ -187,8 +187,7 @@ fn widths_and_indents() {
 
 #[test]
 fn lex_prints_tokens() {
-    let dir = std::env::temp_dir().join(format!("polyacc-run-lex-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-run-lex-{}", std::process::id())).unwrap();
     let input = dir.join("in.txt");
     std::fs::write(&input, "1 + $").unwrap();
     let path = input.to_str().unwrap();
@@ -465,4 +464,67 @@ fn closed_output_pipe_is_quiet() {
     drop(child.stdout.take());
     let out = child.wait_with_output().unwrap();
     assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+}
+
+/// Control and bidirectional characters of an input or a spec do not reach the terminal: they are
+/// escaped, in the message and in the line shown, with the caret under the right column.
+#[test]
+fn messages_are_escaped() {
+    let (code, _, err) = polyacc(&["run", "examples/calc.polyacc", "-e", "1 + \u{1b}"], None);
+    assert_eq!(code, 1);
+    assert!(!err.contains('\u{1b}'), "{:?}", err);
+    let dir = polyacc::files::temp_dir("polyacc-escape-test").unwrap();
+    let spec = dir.join("s.polyacc");
+    std::fs::write(&spec, "grammar G\nrule s = | \"\u{1b}[2J\u{202e}あ\" oops { 1 }\nstart s\n").unwrap();
+    let (code, out, err) = polyacc(&["check", spec.to_str().unwrap()], None);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(!err.contains(['\u{1b}', '\u{202e}']), "{:?}", err);
+    let line = "2 | rule s = | \"\\x1b[2J\\u{202e}あ\" oops { 1 }\n";
+    assert!(err.contains(line), "{}", err);
+    let caret = err.lines().rfind(|l| l.contains('^')).unwrap();
+    // `あ` is two columns wide
+    assert_eq!(caret.find('^').unwrap(), line.split("oops").next().unwrap().chars().count() + 1, "{}", err);
+    // JSON keeps the text, escaped as JSON
+    std::fs::write(&spec, "grammar G\ntoken A(string) = /[^x]+/\nrule s = | a=A { a }\nstart s\n").unwrap();
+    let (code, out, _) = polyacc(&["run", spec.to_str().unwrap(), "--json", "-e", "\u{1b}[2J\u{85}"], None);
+    assert_eq!((code, out.as_str()), (0, "\"\\u001b[2J\u{85}\"\n"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A symbolic link in the output directory is replaced by the generated file, not followed.
+#[cfg(unix)]
+#[test]
+fn output_does_not_follow_links() {
+    let dir = polyacc::files::temp_dir("polyacc-link-test").unwrap();
+    let (victim, out) = (dir.join("victim"), dir.join("out"));
+    std::fs::write(&victim, "keep").unwrap();
+    std::fs::create_dir(&out).unwrap();
+    std::os::unix::fs::symlink(&victim, out.join("calc.ts")).unwrap();
+    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "ts", "-o", out.to_str().unwrap()], None);
+    assert_eq!(code, 0, "{}", err);
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+    assert!(!std::fs::symlink_metadata(out.join("calc.ts")).unwrap().is_symlink());
+    // Nothing else is left there
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The code for a list pattern grows with its length, not twofold with each element.
+#[test]
+fn long_list_patterns_stay_small() {
+    let dir = polyacc::files::temp_dir("polyacc-pattern-test").unwrap();
+    let spec = dir.join("s.polyacc");
+    let size = |n: usize, target: &str| {
+        let src = format!("grammar G\ntoken N(int) = /[0-9]/\nstart s\nrule s = | xs=list(N) {{ match xs with [{}, ..r] -> len(r) | _ -> 0 }}\n", vec!["1"; n].join(", "));
+        std::fs::write(&spec, src).unwrap();
+        let out = dir.join(format!("{}{}", target, n));
+        let (code, _, err) = polyacc(&["build", spec.to_str().unwrap(), "-t", target, "-o", out.to_str().unwrap()], None);
+        assert_eq!(code, 0, "{}", err);
+        std::fs::read_dir(out).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum::<u64>()
+    };
+    for target in ["c", "cpp", "rust", "go", "ocaml", "ts", "java", "python"] {
+        let (short, long) = (size(1, target), size(41, target));
+        assert!(long < short + 40 * 400, "{}: {} bytes, {} with 40 more elements", target, short, long);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

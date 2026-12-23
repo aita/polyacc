@@ -1,7 +1,51 @@
 //! Collecting and rendering diagnostics (errors and warnings).
 
 use crate::span::{SourceFile, Span};
+use std::borrow::Cow;
 use std::fmt::Write;
+
+/// How a character is shown if it cannot go to a terminal as it is: control characters (C0 but
+/// tab and newline, DEL, C1), which a terminal obeys, and those that change the order or the lines
+/// of the text around them.
+fn escape(c: char) -> Option<String> {
+    match c {
+        '\t' | '\n' => None,
+        '\0'..='\x1F' | '\x7F' => Some(format!("\\x{:02x}", c as u32)),
+        '\u{80}'..='\u{9F}' | '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => Some(format!("\\u{{{:x}}}", c as u32)),
+        _ => None,
+    }
+}
+
+/// Text from a spec or an input as it may be printed in a message: see `escape`.
+pub fn visible(s: &str) -> Cow<'_, str> {
+    if s.chars().all(|c| escape(c).is_none()) {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(s.chars().map(|c| escape(c).unwrap_or_else(|| c.to_string())).collect())
+}
+
+/// `eprintln!` for the messages of the command line, with text from specs and inputs in them
+#[doc(hidden)]
+#[macro_export]
+macro_rules! report {
+    ($($arg:tt)*) => { eprintln!("{}", $crate::diag::visible(&format!($($arg)*))) };
+}
+
+/// The columns a character takes in a terminal
+fn columns(c: char) -> usize {
+    if let Some(e) = escape(c) {
+        return e.len();
+    }
+    if c.is_ascii() {
+        return 1;
+    }
+    let is = |p: &str| crate::lexgen::regex::CharSet::property(p).unwrap().contains(c as u32);
+    match c as u32 {
+        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE6F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE6 | 0x1F300..=0x1F64F | 0x1F900..=0x1F9FF | 0x20000..=0x3FFFD => 2,
+        _ if is("Mn") || is("Me") => 0,
+        _ => 1,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -101,7 +145,7 @@ pub fn render_short(file: &SourceFile, d: &Diagnostic) -> String {
     for n in &d.notes {
         let _ = write!(s, "\n  note: {}", n);
     }
-    s
+    visible(&s).into_owned()
 }
 
 /// Human-readable format (with the source line excerpt and a caret).
@@ -115,7 +159,7 @@ pub fn render(file: &SourceFile, d: &Diagnostic) -> String {
     for n in &d.notes {
         let _ = writeln!(out, "   = note: {}", n);
     }
-    out
+    visible(&out).into_owned()
 }
 
 fn snippet(out: &mut String, file: &SourceFile, span: Span, label: Option<&String>) {
@@ -124,17 +168,46 @@ fn snippet(out: &mut String, file: &SourceFile, span: Span, label: Option<&Strin
     let _ = writeln!(out, "  --> {}:{}:{}", file.name, line, col);
     let text = file.line_text(line);
     let gutter = line.to_string().len();
-    let width = if eline == line { (ecol.saturating_sub(col)).max(1) } else { (text.chars().count() + 1 - col).max(1) };
+    let end = if eline == line { ecol } else { usize::MAX };
+    let width = text.chars().take(end - 1).skip(col - 1).map(columns).sum::<usize>().max(1);
     let _ = writeln!(out, "{:>g$} |", "", g = gutter);
     let _ = writeln!(out, "{} | {}", line, text);
     let prefix: String = text
         .chars()
         .take(col - 1)
-        .map(|ch| if ch == '\t' { '\t' } else { ' ' })
+        .map(|ch| if ch == '\t' { "\t".to_string() } else { " ".repeat(columns(ch)) })
         .collect();
     let _ = write!(out, "{:>g$} | {}{}", "", prefix, "^".repeat(width), g = gutter);
     if let Some(l) = label {
         let _ = write!(out, " {}", l);
     }
     out.push('\n');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes() {
+        assert!(matches!(visible("a\tb\n é"), Cow::Borrowed(_)));
+        assert_eq!(visible("\x1b[31m\r\x7f\u{9b}\u{202e}\u{2066}x"), "\\x1b[31m\\x0d\\x7f\\u{9b}\\u{202e}\\u{2066}x");
+    }
+
+    /// The caret stays under the text it points at, whatever is before it
+    #[test]
+    fn carets() {
+        let caret = |before: &str, at: &str| {
+            let src = format!("{}{} rest", before, at);
+            let file = SourceFile::new("f", src.as_str());
+            let text = render(&file, &Diagnostic::error(Span::new(before.len(), before.len() + at.len()), "m\u{1b}"));
+            assert!(!text.contains(|c| escape(c).is_some()));
+            let lines: Vec<&str> = text.lines().collect();
+            (lines[3].to_string(), lines[4].to_string())
+        };
+        assert_eq!(caret("ab ", "cd"), ("1 | ab cd rest".into(), "  |    ^^".into()));
+        assert_eq!(caret("\x1b[1m\t", "cd"), ("1 | \\x1b[1m\tcd rest".into(), "  |        \t^^".into()));
+        assert_eq!(caret("\u{202e}", "\u{7}"), ("1 | \\u{202e}\\x07 rest".into(), "  |         ^^^^".into()));
+        assert_eq!(caret("変数 e\u{301}", "値x"), ("1 | 変数 e\u{301}値x rest".into(), "  |       ^^^".into()));
+    }
 }
