@@ -9,6 +9,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The entry of a row, as the runtimes look it up: the biased code
@@ -194,8 +196,7 @@ fn wide_tables() {
     let last = 7 + 2 * WIDE_XS - 2;
     let want = format!("1\n221\n3601\n1:{}: expected N after `s r{}`, found \"x\"\n1:3: unexpected \"x\" after `a`\n", last, " x".repeat(WIDE_XS));
     let build = |target: &str, main: &str, text: &str, cmd: &[&str]| {
-        if Command::new(cmd[0]).arg("version").output().is_err() {
-            eprintln!("{} not found; skipping", cmd[0]);
+        if !common::have(target) {
             return;
         }
         let (files, _) = polyacc::compile_with_messages(target, "wide.polyacc", &src, None).unwrap_or_else(|e| panic!("{}", e.join("\n")));

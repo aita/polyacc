@@ -24,6 +24,9 @@
    `>>` is two `>` tokens, so it closes two template argument lists, and the shift operators
    `>>` and `>>=` are written `">" ">"` and `">" ">="`: `a > > b` is accepted as a shift.
 
+   Without name lookup, a parameter `T(x)` may be named x or be a function that takes an x: that
+   is an error (`ambiguous input`), as nothing here says which one is meant.
+
    Not covered: the preprocessor (lines starting with `#` are skipped, with their `\` line
    continuations, so run `cpp` first), digraphs and alternative tokens (`and`, `<:`, ...), raw
    string literals with a delimiter (`R"x(...)x"`; `R"(...)"` works), keywords as attribute names
@@ -33,7 +36,7 @@
 */
 
 #[glr]
-#[expect(81)]
+#[expect(79)]
 grammar Cpp17
 
 // ---------- AST: names ----------
@@ -1059,7 +1062,12 @@ rule abstract_declarator =
   | p=ptr_operator                       { DPtr(p, DAbstract) }
   | p=ptr_operator d=abstract_declarator { DPtr(p, d) }
   | d=noptr_abstract                     { d }
-  | "..."                                { DAbstractPack }
+
+// `Ts...`, `Ts&&...`: only parameters have it. The `...` of a template argument or an `alignas`
+// expands the type (PackArg)
+rule abstract_pack =
+  | "..."                          { DAbstractPack }
+  | p=ptr_operator d=abstract_pack { DPtr(p, d) }
 
 rule noptr_abstract =
   | "(" ps=parameter_clause ")" q=func_quals       { DFunc(DAbstract, ps, q) }
@@ -1092,6 +1100,7 @@ rule parameter_body =
                                       { Param { attrs: [], specs: s, decl: d, init: i } }
   | s=decl_specifiers d=abstract_declarator i=param_default
                                       { Param { attrs: [], specs: s, decl: d, init: i } }
+  | s=decl_specifiers d=abstract_pack { Param { attrs: [], specs: s, decl: d, init: None } }
 
 #[inline]
 rule param_default = | { None } | "=" c=initializer_clause { Some(c) }

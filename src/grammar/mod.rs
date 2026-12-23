@@ -10,6 +10,8 @@ pub mod errors;
 pub mod dot;
 pub mod ielr;
 pub mod lalr;
+#[cfg(test)]
+mod table_tests;
 
 use crate::ast::Assoc;
 use crate::elab::types::Ty;

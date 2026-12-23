@@ -46,6 +46,18 @@ usage:
                  [--werror]                Report warnings as errors
                  [--init <handler>=<expr>] Start with this state of an effect handler, a Pact
                                            expression, instead of its declared one (repeatable)
+  polyacc generate <spec.polyacc>          Print random valid inputs, one per line: test data, or
+                                           examples of what the grammar takes. They parse, but an
+                                           action may still reject one (`fail`)
+                 [--start <rule>]          Start rule (default: the first)
+                 [--count <n>]             How many (default: enough to use every alternative of
+                                           the grammar once, which the first ones aim at anyway)
+                 [--seed <n>]              Other inputs (default 1; the same seed, the same inputs)
+                 [--depth <n>]             How deep rules nest in them (default 5)
+                 [-F <feature>[=<value>]]  The language of that configuration
+                 [--json]                  Each input as a JSON string (an input may have line
+                                           breaks, if the grammar has them)
+                 [-o <dir>]                Write each input to a file of its own (1.txt, 2.txt ...)
   polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
@@ -130,7 +142,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--init"];
+        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -203,7 +215,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         }
     };
     let need = match cmd {
-        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" | "ir" => 1,
+        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" | "ir" | "generate" => 1,
         "lex" => 2,
         "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
@@ -235,7 +247,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     };
     let out = polyacc::check(path, &src);
     for d in &out.diags.items {
-        if matches!(cmd, "run" | "test" | "graph" | "ir") && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -324,6 +336,25 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 print!("{}", polyacc::grammar::dot::lr(rg, t, from, depth));
             }
             ExitCode::SUCCESS
+        }
+        "generate" => {
+            let num = |name: &str| match opt(name).as_deref().map(str::parse::<u64>) {
+                None => Ok(None),
+                Some(Ok(n)) => Ok(Some(n)),
+                Some(Err(_)) => Err(format!("{} takes a number", name)),
+            };
+            let settings = (|| Ok::<_, String>((num("--count")?, num("--seed")?, num("--depth")?, polyacc::interp::config(&checked, &features)?)))();
+            let (count, seed, depth, config) = match settings {
+                Ok(x) => x,
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    return ExitCode::from(2);
+                }
+            };
+            let start = start.unwrap_or_else(|| checked.rules[checked.starts[0]].name.clone());
+            let mut o = polyacc::generate::Options { plain: true, seed: seed.unwrap_or(1), ..Default::default() };
+            o.depth = depth.map_or(o.depth, |d| d as usize);
+            generate(&checked, &g, &tables, (config, &start), count, o, run_flags.json, out_path.as_deref())
         }
         "test" => {
             let n = checked.tests.len();
@@ -541,6 +572,89 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             }
         }
         _ => unreachable!(),
+    }
+}
+
+/// `polyacc generate`: the inputs go to standard output or to files in `dir`, the coverage to
+/// standard error.
+#[allow(clippy::too_many_arguments)]
+fn generate(
+    c: &Checked,
+    g: &polyacc::grammar::Grammar,
+    v: &polyacc::grammar::Variants,
+    (config, start): (usize, &str),
+    count: Option<u64>,
+    opts: polyacc::generate::Options,
+    json: bool,
+    dir: Option<&str>,
+) -> ExitCode {
+    use polyacc::generate::{Generator, Unused};
+    let mut gen = match Generator::new(c, v, config, start, opts) {
+        Ok(x) => x,
+        Err(e) => {
+            eprintln!("error: {}", e);
+            return ExitCode::from(2);
+        }
+    };
+    let out = match count {
+        Some(n) => (0..n).map_while(|_| gen.sentence()).collect(),
+        None => gen.cover(),
+    };
+    let show = |s: &str| if json { polyacc::interp::Json::Str(s.to_string()).compact() } else { s.to_string() };
+    match dir {
+        None => {
+            for s in &out {
+                println!("{}", show(&s.text));
+            }
+        }
+        Some(dir) => {
+            let write = || -> std::io::Result<()> {
+                std::fs::create_dir_all(dir)?;
+                for (i, s) in out.iter().enumerate() {
+                    let ext = if json { "json" } else { "txt" };
+                    std::fs::write(std::path::Path::new(dir).join(format!("{}.{}", i + 1, ext)), show(&s.text))?;
+                }
+                Ok(())
+            };
+            if let Err(e) = write() {
+                eprintln!("error: cannot write to {}: {}", dir, e);
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let (used, all) = gen.coverage();
+    eprintln!("{} input(s) of `{}`, using {} of its {} productions", out.len(), start, used, all);
+    if count.is_none() {
+        // What no input can use, by reason
+        let unused = gen.unused();
+        let list = |why: String, ps: Vec<usize>| {
+            if ps.is_empty() {
+                return;
+            }
+            eprintln!("not used, as {}:", why);
+            for p in ps.iter().take(20) {
+                eprintln!("  {}", g.show_prod(*p, None));
+            }
+            if ps.len() > 20 {
+                eprintln!("  ... and {} more", ps.len() - 20);
+            }
+        };
+        let of = |w: &Unused| unused.iter().filter(|(_, u)| u == w).map(|x| x.0).collect::<Vec<_>>();
+        list("a conflict or a precedence always decides against them".into(), of(&Unused::Resolved));
+        let mut tokens: Vec<usize> = unused.iter().filter_map(|(_, u)| if let Unused::Token(t) = u { Some(*t) } else { None }).collect();
+        tokens.sort();
+        tokens.dedup();
+        for t in tokens {
+            list(format!("the lexer never produces {}", g.terminals[t].name), of(&Unused::Token(t)));
+        }
+    }
+    for p in gen.problems() {
+        eprintln!("internal error: {}", p);
+    }
+    if gen.problems().next().is_none() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(101)
     }
 }
 

@@ -10,10 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-
-fn has(cmd: &str, arg: &str) -> bool {
-    Command::new(cmd).arg(arg).output().map(|o| o.status.success()).unwrap_or(false)
-}
+use common::{build, cxx, have, java_stderr, Run as _, SANITIZE};
 
 /// Deterministic pseudo-random numbers (no external crates).
 struct Lcg(u64);
@@ -466,19 +463,19 @@ declare const process: { readonly argv: readonly string[]; readonly stdout: { wr
 
 /// Type-check generated TypeScript (and a driver) with tsc: strict, no unchecked indexing, erasable
 /// syntax only (so Node runs it with --experimental-strip-types), against the ES2022 library alone.
+const TSC: [&str; 12] = [
+    "tsc", "--strict", "--noUncheckedIndexedAccess", "--erasableSyntaxOnly", "--noEmit", "--allowImportingTsExtensions", "--target", "es2022",
+    "--module", "nodenext", "--lib", "es2022",
+];
+
 fn tsc(dir: &Path, files: &[&str]) {
-    let mut args = vec![
-        "--strict", "--noUncheckedIndexedAccess", "--erasableSyntaxOnly", "--noEmit", "--allowImportingTsExtensions", "--target", "es2022",
-        "--module", "nodenext", "--lib", "es2022",
-    ];
-    args.extend(files);
-    let r = Command::new("tsc").args(&args).current_dir(dir).output().unwrap();
+    let r = Command::new(TSC[0]).args(&TSC[1..]).args(files).current_dir(dir).run();
     assert!(r.status.success(), "tsc failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
 /// Run a TypeScript file with Node (type annotations stripped)
 fn node_ts(dir: &Path, args: &[&str]) -> std::process::Output {
-    Command::new("node").args(["--experimental-strip-types", "--no-warnings"]).args(args).current_dir(dir).output().unwrap()
+    Command::new("node").args(["--experimental-strip-types", "--no-warnings"]).args(args).current_dir(dir).run()
 }
 
 /// The TypeScript externs of the specs that have some, as in the other drivers' EXTERNS
@@ -853,17 +850,17 @@ fn cpp_features(f: &str) -> String {
     out
 }
 
-/// Compare another language's output with Python's.
-fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
-    if py_out == other {
+/// Compare a language's output with the interpreter's.
+fn compare(name: &str, lang: &str, cases: &[(String, String)], want: &str, other: &str) {
+    if want == other {
         return;
     }
-    let (pl, gl): (Vec<&str>, Vec<&str>) = (py_out.lines().collect(), other.lines().collect());
+    let (pl, gl): (Vec<&str>, Vec<&str>) = (want.lines().collect(), other.lines().collect());
     let i = pl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(pl.len().min(gl.len()));
     let case = pl[..i].iter().rev().find(|l| l.starts_with("# ")).copied().unwrap_or("?");
     let idx: usize = case.trim_start_matches("# ").parse().unwrap_or(0);
     panic!(
-        "{}: Python and {} disagree on case {} {:?}\n  python: {}\n  {}: {}",
+        "{}: the interpreter and {} disagree on case {} {:?}\n  interpreter: {}\n  {}: {}",
         name,
         lang,
         case,
@@ -901,19 +898,21 @@ fn mentions_wide_int(text: &str) -> bool {
     false
 }
 
-/// Compare the output of OCaml with the default 63-bit `int` with Python's, case by case. A case
-/// must be identical, with two exceptions where the 64-bit targets compute with a value that
+/// Compare the output of OCaml with the default 63-bit `int` with the interpreter's, case by case. A case
+/// must be identical, with three exceptions where the 64-bit targets compute with a value that
 /// OCaml's `int` cannot hold, so OCaml reports an error instead:
-/// 1. The case's input or Python output mentions an integer outside [-2^62, 2^62)
+/// 1. The case's input or expected output mentions an integer outside [-2^62, 2^62)
 ///    (`mentions_wide_int`), and OCaml's output for the case contains "integer overflow" or
 ///    "integer out of range" (from an operator or parse_int).
 /// 2. The outputs are identical once "integer overflow in division" is read as "integer
-///    overflow": the 64-bit targets' error for `min / -1` where OCaml found the overflow already
-///    in computing the 64-bit minimum (`-9223372036854775807 - 1` in tests/cross/funs.polyacc).
+///    overflow": the 64-bit targets' error for `min / -1`, where OCaml cannot compute the minimum.
+/// 3. OCaml's output contains "integer overflow", and the spec is known to compute a wide value
+///    that is not printed (`hidden`): `ar` of tests/cross/funs.polyacc, in the input or added by a
+///    repair, computes the 64-bit minimum (`-9223372036854775807 - 1`) whatever its operands are,
+///    and `order` of tests/cross/tail.polyacc computes `1 << (x - 1)`.
 ///
-/// Other intermediate results beyond 63 bits that are never printed are not covered; the cross
-/// specs compute none.
-fn compare_native(name: &str, cases: &[(String, String)], py_out: &str, other: &str) {
+/// Other intermediate results beyond 63 bits that are never printed are not covered.
+fn compare_native(name: &str, cases: &[(String, String)], want: &str, other: &str) {
     fn split(out: &str) -> Vec<String> {
         let mut v: Vec<String> = Vec::new();
         for l in out.lines() {
@@ -926,8 +925,8 @@ fn compare_native(name: &str, cases: &[(String, String)], py_out: &str, other: &
         }
         v
     }
-    let (p, o) = (split(py_out), split(other));
-    assert_eq!(p.len(), o.len(), "{}: Python and OCaml (int) print different numbers of cases", name);
+    let (p, o) = (split(want), split(other));
+    assert_eq!(p.len(), o.len(), "{}: the interpreter and OCaml (int) print different numbers of cases", name);
     let mut wide = 0;
     for (i, (a, b)) in p.iter().zip(&o).enumerate() {
         if a == b {
@@ -936,15 +935,27 @@ fn compare_native(name: &str, cases: &[(String, String)], py_out: &str, other: &
         // The blocks start with `# <index>`
         let idx: usize = a.lines().next().and_then(|l| l.strip_prefix("# ")).and_then(|n| n.parse().ok()).unwrap_or(i);
         let input = cases.get(idx).map(|c| c.1.as_str()).unwrap_or("");
-        let norm = |t: &str| t.replace("integer overflow in division", "integer overflow");
-        let excused = norm(a) == norm(b)
+        let word = |w: &str| input.split(|c: char| !c.is_ascii_lowercase()).any(|x| x == w);
+        let number = |n: &str| input.split(|c: char| !c.is_ascii_digit()).any(|x| x.trim_start_matches('0') == n);
+        let hidden = match name {
+            "funs" => word("ar") || repaired_by(a, "\\\"ar\\\""),
+            "tail" => number("63") || number("64"),
+            _ => false,
+        };
+        let excused = a.replace("integer overflow in division", "integer overflow") == *b
+            || hidden && b.contains("integer overflow")
             || (mentions_wide_int(input) || mentions_wide_int(a)) && (b.contains("integer overflow") || b.contains("integer out of range"));
-        assert!(excused, "{}: Python and OCaml (int) disagree on case {:?}\n--- python\n{}--- ocaml\n{}", name, cases.get(idx), a, b);
+        assert!(excused, "{}: the interpreter and OCaml (int) disagree on case {:?}\n--- interpreter\n{}--- ocaml\n{}", name, cases.get(idx), a, b);
         wide += 1;
     }
     if wide > 0 {
         eprintln!("{}: OCaml (int) reports an integer overflow in {} case(s) beyond 63 bits", name, wide);
     }
+}
+
+/// Whether the output has a repair with the token (as the output spells it)
+fn repaired_by(out: &str, token: &str) -> bool {
+    out.split("(repaired by ").skip(1).any(|r| r.split(" :expected").next().unwrap().contains(token))
 }
 
 /// The settings (`name=value`) of a Rust `Features` value such as
@@ -965,68 +976,6 @@ fn rust_features(f: &str) -> Vec<String> {
             Some(format!("{}={}", k.trim(), v))
         })
         .collect()
-}
-
-/// Run the cases with the interpreter and compare with the generated parsers.
-fn interp_check(spec: &Spec, name: &str, src: &str, messages: Option<&str>, cases: &[(String, String)], py_out: &str) {
-    use polyacc::interp::{Interp, Val};
-    use std::rc::Rc;
-    let out = polyacc::check(spec.path, src);
-    let (c, (g, mut v)) = (out.checked.unwrap(), out.grammar.unwrap());
-    if let Some(m) = messages {
-        let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, "messages", m);
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
-    if c.lexers.is_empty() {
-        return;
-    }
-    let it = Interp::new(c, g, v);
-    // The externs of the specs that have some, as in the drivers' EXTERNS
-    let s = |v: &Val| match v {
-        Val::Str(s) => s.to_string(),
-        _ => panic!("expected a string"),
-    };
-    match name {
-        "strs" => it.set_extern(
-            "unescape",
-            Box::new(move |a: &[Val]| {
-                let a0 = s(&a[0]);
-                let mut out = String::new();
-                let mut chars = a0[1..a0.len() - 1].chars();
-                while let Some(c) = chars.next() {
-                    if c != '\\' {
-                        out.push(c);
-                        continue;
-                    }
-                    match chars.next() {
-                        Some('n') => out.push('\n'),
-                        Some('t') => out.push('\t'),
-                        Some('r') => out.push('\r'),
-                        Some(d @ ('"' | '\\')) => out.push(d),
-                        _ => return Err("invalid escape sequence".to_string()),
-                    }
-                }
-                Ok(Val::Str(Rc::from(out.as_str())))
-            }),
-        ),
-        "feat" => {
-            it.set_extern("hex", Box::new(move |a: &[Val]| i64::from_str_radix(&s(&a[0])[2..], 16).map(Val::Int).map_err(|e| e.to_string())));
-            let [vs, vi, vp] = ["S", "I", "P"].map(|n| it.ctor(n).unwrap());
-            let node = |(ty, ctor): (polyacc::elab::types::TypeId, usize), args: Vec<Val>| Val::Ctor { ty, ctor, args: Rc::from(args), loc: polyacc::interp::NO_LOC };
-            it.set_extern(
-                "mk",
-                Box::new(move |a: &[Val]| Ok(node(vp, vec![node(vs, vec![a[0].clone()]), node(vi, vec![a[1].clone()])]))),
-            );
-        }
-        _ => {}
-    }
-    let configs: Vec<usize> = spec.features.iter().map(|f| it.config(&rust_features(f[2])).unwrap()).collect();
-    let config_of = |st: &str| match st.split_once('@') {
-        Some((st, k)) => (st.to_string(), configs[k.parse::<usize>().unwrap()]),
-        None => (st.to_string(), 0),
-    };
-    let out = polyacc::interp::cross_output(&it, &config_of, cases);
-    compare(name, "polyacc run", cases, py_out, &out);
 }
 
 /// Inputs too long for the `.inputs` files, which every language must agree on. tail: self tail calls
@@ -1052,6 +1001,98 @@ fn long_cases(name: &str) -> Vec<(String, String)> {
         let _ = write!(text, " {}", if n == 13 { 14 } else { n });
     }
     vec![("main".to_string(), text)]
+}
+
+/// Random sentences of the grammar for one configuration (settings as for `polyacc run -F`): of
+/// each start rule, for each seed, as many as use every production, and some more. All of them
+/// parse (tests/generate.rs checks that too), though actions may fail. A third is added once more
+/// with a mistake or two, for errors and recovery deep in the input.
+fn sentences(spec: &Spec, settings: &[String], src: &str) -> Vec<(String, String)> {
+    use polyacc::generate::{Generator, Options};
+    let out = polyacc::check(spec.path, src);
+    let (c, (_, v)) = (out.checked.unwrap(), out.grammar.unwrap());
+    let config = polyacc::interp::config(&c, settings).unwrap();
+    let mut all = Vec::new();
+    for seed in common::seeds() {
+        for (start, _) in spec.starts {
+            let words = spec.vocab.iter().map(|w| w.to_string()).collect();
+            let mut gen = Generator::new(&c, &v, config, start, Options { seed, words, depth: [10, 5, 3][seed as usize % 3], ..Default::default() }).unwrap();
+            let mut some = gen.cover();
+            some.extend((0..SENTENCES / spec.starts.len()).filter_map(|_| gen.sentence()));
+            assert_eq!(gen.problems().collect::<Vec<_>>(), Vec::<&str>::new(), "{}", spec.path);
+            let broken: Vec<String> = some.iter().step_by(3).enumerate().filter_map(|(i, s)| damage(&s.text, spec.vocab, seed * 1000 + i as u64)).collect();
+            all.extend(some.into_iter().map(|s| s.text).chain(broken).map(|text| (start.to_string(), text)));
+        }
+    }
+    all
+}
+
+/// The text with one or two of its words deleted, repeated, exchanged or replaced
+fn damage(text: &str, vocab: &[&str], seed: u64) -> Option<String> {
+    let mut rng = Lcg(seed);
+    let mut below = |n: usize| rng.next(n);
+    let mut words: Vec<&str> = text.split(' ').collect();
+    for _ in 0..1 + below(2) {
+        if words.len() < 2 {
+            return None;
+        }
+        let (i, j) = (below(words.len()), below(words.len()));
+        match below(4) {
+            0 => drop(words.remove(i)),
+            1 => words.insert(j, words[i]),
+            2 => words.swap(i, j),
+            _ => words[i] = vocab[below(vocab.len())],
+        }
+    }
+    Some(words.join(" "))
+}
+
+/// Sentences per configuration and seed beyond those that cover the grammar
+const SENTENCES: usize = 60;
+
+/// What the check of each language needs
+struct Cx<'a> {
+    spec: &'a Spec,
+    name: &'a str,
+    src: &'a str,
+    /// The spec's `.messages` file, as (name, contents)
+    messages: Option<(&'a str, &'a str)>,
+    cases: &'a [(String, String)],
+    /// The file of the cases, for the drivers
+    inputs: &'a Path,
+    /// What the drivers must print: the interpreter's output
+    want: &'a str,
+    /// The spec has features: the start rule of a case ends in `@` and a configuration
+    multi: bool,
+    /// The spec has `diagnostic` declarations: its parse functions take the levels too
+    diags: bool,
+    /// `tokenize` takes the features too
+    vary: bool,
+}
+
+impl Cx<'_> {
+    fn gen(&self, target: &str) -> Vec<polyacc::backend::OutputFile> {
+        let (files, warnings) = polyacc::compile_with_messages(target, self.spec.path, self.src, self.messages).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
+        files
+    }
+
+    /// The configurations, in one of the languages of `Spec::features`
+    fn feats(&self, lang: usize) -> Vec<&str> {
+        self.spec.features.iter().map(|f| f[lang]).collect()
+    }
+
+    /// Run a driver on the cases.
+    fn output(&self, lang: &str, driver: &mut Command) -> String {
+        let r = driver.arg(self.inputs).run();
+        assert!(r.status.success(), "{}: the {} driver failed:\n{}", self.name, lang, java_stderr(&r.stderr));
+        String::from_utf8(r.stdout).unwrap()
+    }
+
+    /// Run a driver on the cases and compare what it prints.
+    fn check(&self, lang: &str, driver: &mut Command) {
+        compare(self.name, lang, self.cases, self.want, &self.output(lang, driver));
+    }
 }
 
 fn run_spec(spec: &Spec) {
@@ -1080,93 +1121,142 @@ fn run_spec(spec: &Spec) {
         let words: Vec<&str> = (0..n).map(|_| spec.vocab[rng.next(spec.vocab.len())]).collect();
         cases.push((start.to_string(), words.join(" ")));
     }
-    // The cases that are not in the expected output come last
+    // The cases that are not in the expected output come last: long ones, and generated sentences
     let n_expected = cases.len() * spec.features.len().max(1);
     cases.extend(long_cases(&name));
-    if !spec.features.is_empty() {
-        cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
-    }
     let multi = !spec.features.is_empty();
-    // A spec with `diagnostic` declarations: its parse functions take the levels too
-    let diags = src.lines().any(|l| l.starts_with("diagnostic"));
+    if multi {
+        cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
+        for (k, f) in spec.features.iter().enumerate() {
+            cases.extend(sentences(spec, &rust_features(f[2]), &src).into_iter().map(|(s, t)| (format!("{}@{}", s, k), t)));
+        }
+    } else {
+        cases.extend(sentences(spec, &[], &src));
+    }
     // Hand-written syntax error messages, if the spec has a .messages file
-    let messages_path = root.join(spec.path).with_extension("messages");
-    let messages = std::fs::read_to_string(&messages_path).ok();
-    let gen = |target: &str| -> Vec<polyacc::backend::OutputFile> {
-        let (files, warnings) = polyacc::compile_with_messages(target, spec.path, &src, messages.as_deref().map(|m| ("messages", m)))
-            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
-        files
-    };
-    // Whether `tokenize` takes the features too
-    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
-    let feats = |lang: usize| -> Vec<&str> { spec.features.iter().map(|f| f[lang]).collect() };
+    let messages = std::fs::read_to_string(root.join(spec.path).with_extension("messages")).ok();
+    let messages = messages.as_deref().map(|m| ("messages", m));
     let mut lines = String::new();
     for (s, t) in &cases {
         let _ = writeln!(lines, "[{}, {}]", json_str(s), json_str(t));
     }
-    std::fs::write(dir.join("inputs.jsonl"), &lines).unwrap();
-    // The interpreter copies the list at each `[x, ..xs]`: not for the case with 100000 of them
-    let n_short = if name == "stacks" { cases.len() - 1 } else { cases.len() };
+    let inputs = dir.join("inputs.jsonl");
+    std::fs::write(&inputs, lines).unwrap();
 
-    // Python
-    let py = gen("python").pop().unwrap();
+    // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions, on a
+    // thread with a stack as large as `polyacc`'s, for functions that recurse deeply. It needs no
+    // tools, so its output is what the languages are compared with
+    let want = std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 30);
+        t.spawn_scoped(s, || interpret(spec, &src, messages, &cases)).unwrap().join().unwrap()
+    });
+    let n = want.lines().filter(|l| l.starts_with("# ")).count();
+    assert_eq!(n, cases.len());
+    let expected_path = root.join("tests/cross").join(format!("{}.expected", name));
+    let short = match want.find(&format!("\n# {}\n", n_expected)) {
+        Some(i) => &want[..i + 1],
+        None => &want[..],
+    };
+    if std::env::var("BLESS").is_ok() {
+        std::fs::write(&expected_path, short).unwrap();
+    } else {
+        let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
+        compare(&name, "the expected output", &cases, short, &expected);
+    }
+
+    // Each language on a thread of its own (`Run` limits how many programs run at a time)
+    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
+    let diags = src.lines().any(|l| l.starts_with("diagnostic"));
+    let cx = Cx { spec, name: &name, src: &src, messages, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary };
+    type Check = fn(&Cx);
+    let checks: [(&str, Check); 9] = [
+        ("cpp", check_cpp),
+        ("rust", check_rust),
+        ("c", check_c),
+        ("python", check_python),
+        ("java", check_java),
+        ("ts", check_ts),
+        ("ocaml", |cx| check_ocaml(cx, true)),
+        ("ocaml", |cx| check_ocaml(cx, false)),
+        ("go", check_go),
+    ];
+    let mut ran = 0;
+    let failures: Vec<String> = std::thread::scope(|s| {
+        let threads: Vec<_> = checks
+            .iter()
+            .map(|(tool, check)| {
+                let cx = &cx;
+                s.spawn(move || have(tool).then(|| check(cx)).is_some())
+            })
+            .collect();
+        threads
+            .into_iter()
+            .filter_map(|t| match t.join() {
+                Ok(done) => {
+                    ran += done as usize;
+                    None
+                }
+                Err(e) => Some(e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
+            })
+            .collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    eprintln!("{}: {} cases agree in {} languages", name, n, ran);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The interpreter's output for the cases.
+fn interpret(spec: &Spec, src: &str, messages: Option<(&str, &str)>, cases: &[(String, String)]) -> String {
+    let out = polyacc::check(spec.path, src);
+    let (c, (g, mut v)) = (out.checked.unwrap(), out.grammar.unwrap());
+    if let Some((name, m)) = messages {
+        let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, name, m);
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+    let it = polyacc::interp::Interp::new(c, g, v);
+    // The externs of the specs that have some, as in the drivers' EXTERNS
+    polyacc::conformance::set_conformance_externs(&it);
+    let configs: Vec<usize> = spec.features.iter().map(|f| it.config(&rust_features(f[2])).unwrap()).collect();
+    let config_of = |st: &str| match st.split_once('@') {
+        Some((st, k)) => (st.to_string(), configs[k.parse::<usize>().unwrap()]),
+        None => (st.to_string(), 0),
+    };
+    polyacc::interp::cross_output(&it, &config_of, cases)
+}
+
+/// Python, plain and with the extension built by Cython
+fn check_python(cx: &Cx) {
+    let py = cx.gen("python").pop().unwrap();
+    let dir = cx.inputs.parent().unwrap();
     std::fs::write(dir.join(&py.path), &py.contents).unwrap();
     let module = py.path.trim_end_matches(".py");
     let driver = PY_DRIVER
         .replace("MODULE", module)
-        .replace("EXTERNS", spec.py_externs)
-        .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", feats(0).join(", "), if vary { "True" } else { "False" }));
+        .replace("EXTERNS", cx.spec.py_externs)
+        .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", cx.feats(0).join(", "), if cx.vary { "True" } else { "False" }));
     std::fs::write(dir.join("driver.py"), driver).unwrap();
-    let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
-    assert!(r.status.success(), "python driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let py_out = String::from_utf8(r.stdout).unwrap();
-    let expected_path = root.join("tests/cross").join(format!("{}.expected", name));
-    let short_out = match py_out.find(&format!("\n# {}\n", n_expected)) {
-        Some(i) => &py_out[..i + 1],
-        None => &py_out[..],
-    };
-    if std::env::var("BLESS").is_ok() {
-        std::fs::write(&expected_path, short_out).unwrap();
-    } else {
-        let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
-        compare(&name, "the expected output", &cases, short_out, &expected);
+    cx.check("Python", Command::new("python3").arg("driver.py").current_dir(dir));
+    if common::install_extension(Path::new(cx.spec.path), module, dir) {
+        cx.check("Python with Cython", Command::new("python3").arg("driver.py").current_dir(dir));
     }
-    let py_short = py_out.find(&format!("\n# {}\n", n_short)).map_or(&py_out[..], |i| &py_out[..i + 1]);
-    // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions
-    // (on a thread with a stack as large as `polyacc`'s, for functions that recurse deeply)
-    std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(1 << 30);
-        t.spawn_scoped(s, || interp_check(spec, &name, &src, messages.as_deref(), &cases[..n_short], py_short)).unwrap().join().unwrap();
-    });
+}
 
-    // Python again, with the extension built by Cython
-    if common::install_extension(&spec_path, module, &dir) {
-        let r = Command::new("python3").args(["driver.py", "inputs.jsonl"]).current_dir(&dir).output().unwrap();
-        assert!(r.status.success(), "python driver with the extension failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        compare(&name, "Python with Cython", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
-    }
-
-    // Go
-    let go = gen("go").pop().unwrap();
+fn check_go(cx: &Cx) {
+    let go = cx.gen("go").pop().unwrap();
     let pkg = go.path.trim_end_matches(".go").to_string();
-    let gdir = dir.join("go");
-    std::fs::create_dir_all(gdir.join(&pkg)).unwrap();
-    std::fs::write(gdir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
-    std::fs::write(gdir.join(&pkg).join(&go.path), &go.contents).unwrap();
-    let has_ext = !spec.go_externs.is_empty();
+    let has_ext = !cx.spec.go_externs.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", nil" } else { "" });
+    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", nil" } else { "" });
     let mut cases_go = String::new();
-    for (rule, gname) in spec.starts {
+    for (rule, gname) in cx.spec.starts {
         let _ = writeln!(cases_go, "\tcase {:?}:", rule);
         let _ = writeln!(cases_go, "\t\tr := m.TryParse{}(src{})", gname, fxarg);
         let _ = writeln!(cases_go, "\t\taccepted, value, errs, diags = r.Accepted, r.Value, r.Errors, r.Diagnostics");
         let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{})", gname, fxarg);
     }
-    let (fdecl, fsetup) = if multi {
+    let (fdecl, fsetup) = if cx.multi {
         (
-            format!("var feats = []m.Features{{{}}}", feats(1).join(", ")),
+            format!("var feats = []m.Features{{{}}}", cx.feats(1).join(", ")),
             "\tstart, kk, _ := strings.Cut(start, \"@\")\n\tvar k int\n\tfmt.Sscan(kk, &k)\n\tF := feats[k]".to_string(),
         )
     } else {
@@ -1176,31 +1266,28 @@ fn run_spec(spec: &Spec) {
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("PKG", &pkg)
-        .replace("EXTERNS", spec.go_externs)
+        .replace("EXTERNS", cx.spec.go_externs)
         .replace("CASES\n", &cases_go)
-        .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
         .replace(" XARG", xarg);
-    std::fs::write(gdir.join("main.go"), driver).unwrap();
-    let r = Command::new("go").args(["vet", "./..."]).current_dir(&gdir).output().unwrap();
-    assert!(r.status.success(), "go vet failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new("go").args(["run", ".", "../inputs.jsonl"]).current_dir(&gdir).output().unwrap();
-    assert!(r.status.success(), "go driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let go_out = String::from_utf8(r.stdout).unwrap();
+    let source = format!("{}/{}", pkg, go.path);
+    let dir = build(
+        &format!("{}-go", cx.name),
+        &[("go.mod", "module gotest\n\ngo 1.21\n"), (&source, &go.contents), ("main.go", &driver)],
+        &[vec!["go", "vet", "./..."], vec!["go", "build", "-o", "driver", "."]],
+    );
+    cx.check("Go", &mut Command::new(dir.join("driver")));
+}
 
-    compare(&name, "Go", &cases, &py_out, &go_out);
-
-    // Rust
-    let rs = gen("rust").pop().unwrap();
+fn check_rust(cx: &Cx) {
+    let rs = cx.gen("rust").pop().unwrap();
     let module = rs.path.trim_end_matches(".rs").to_string();
-    let rdir = dir.join("rust");
-    std::fs::create_dir_all(&rdir).unwrap();
-    std::fs::write(rdir.join(&rs.path), &rs.contents).unwrap();
-    let has_ext = !spec.rs_externs.is_empty();
+    let has_ext = !cx.spec.rs_externs.is_empty();
     let xarg = if has_ext { ", &Ext" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if multi { ", f" } else { "" }, if diags { ", &m::Levels::default()" } else { "" });
-    let ds = if diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
+    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", f" } else { "" }, if cx.diags { ", &m::Levels::default()" } else { "" });
+    let ds = if cx.diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
     let mut cases_rs = String::new();
-    for (rule, _) in spec.starts {
+    for (rule, _) in cx.spec.starts {
         let _ = writeln!(cases_rs, "        {:?} => {{", rule);
         let _ = writeln!(cases_rs, "            let r = m::try_parse_{}(src{});", rule, fxarg);
         let _ = writeln!(
@@ -1235,9 +1322,9 @@ fn run_spec(spec: &Spec) {
         let _ = writeln!(cases_rs, "            res");
         let _ = writeln!(cases_rs, "        }}");
     }
-    let (fdecl, fsetup) = if multi {
+    let (fdecl, fsetup) = if cx.multi {
         (
-            format!("fn feats() -> Vec<m::Features> {{\n    vec![{}]\n}}", feats(2).join(", ")),
+            format!("fn feats() -> Vec<m::Features> {{\n    vec![{}]\n}}", cx.feats(2).join(", ")),
             "    let (start, k) = start.split_once('@').unwrap();\n    let f = feats()[k.parse::<usize>().unwrap()];".to_string(),
         )
     } else {
@@ -1247,360 +1334,297 @@ fn run_spec(spec: &Spec) {
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
-        .replace("EXTERNS", spec.rs_externs)
+        .replace("EXTERNS", cx.spec.rs_externs)
         .replace("CASES\n", &cases_rs)
-        .replace(" TXARG", &format!("{}{}", xarg, if vary { ", f" } else { "" }))
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", f" } else { "" }))
         .replace(" XARG", xarg);
-    std::fs::write(rdir.join("main.rs"), driver).unwrap();
-    let r = Command::new("rustc")
-        // Debug assertions check the types of the values on the stack
-        .args(["--edition", "2021", "-D", "warnings", "-O", "-C", "debug-assertions", "-C", "overflow-checks=off", "main.rs", "-o", "driver"])
-        .current_dir(&rdir)
-        .output()
-        .unwrap();
-    assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(rdir.join("driver")).arg("../inputs.jsonl").current_dir(&rdir).output().unwrap();
-    assert!(r.status.success(), "rust driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let rs_out = String::from_utf8(r.stdout).unwrap();
-    compare(&name, "Rust", &cases, &py_out, &rs_out);
+    // Debug assertions check the types of the values on the stack
+    let rustc = vec!["rustc", "--edition", "2021", "-D", "warnings", "-O", "-C", "debug-assertions", "-C", "overflow-checks=off", "main.rs", "-o", "driver"];
+    let dir = build(&format!("{}-rust", cx.name), &[(&rs.path, &rs.contents), ("main.rs", &driver)], &[rustc]);
+    cx.check("Rust", &mut Command::new(dir.join("driver")));
+}
 
-    // C
-    if has("gcc", "--version") {
-        let files = gen("c");
-        let cdir = dir.join("c");
-        std::fs::create_dir_all(&cdir).unwrap();
-        for f in &files {
-            std::fs::write(cdir.join(&f.path), &f.contents).unwrap();
-        }
-        let module = files[0].path.trim_end_matches(".h").to_string();
-        let lower = format!("{}_", module);
-        // The C backend's prefix: c_pp -> CPp
-        let camel: String = module.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
-        let has_ext = !spec.c_externs.is_empty();
-        let xarg = if has_ext { ", &X" } else { "" };
-        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", NULL" } else { "" });
-        let ds = if diags { format!("d->diagnostic ? {}sexp_diagnostic(a, d->diagnostic) : \"-\"", lower) } else { "\"-\"".to_string() };
-        let mut cases_c = String::new();
-        for (rule, _) in spec.starts {
-            // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
-            let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
-            let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
-            let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, fxarg);
-            let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
-            let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
-            let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
-            let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
-            let _ = writeln!(cases_c, "            const {}Report *d = &r.diagnostics.items[i];", camel);
-            let _ = writeln!(
-                cases_c,
-                "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message);",
-                lower, ds
-            );
-            let _ = writeln!(cases_c, "        }}");
-            let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
-            let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
-            let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, fxarg, lower, rule);
-            let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}error_string(a, e));", lower);
-            let _ = writeln!(cases_c, "    }}");
-        }
-        let (fdecl, fsetup) = if multi {
-            (
-                format!("static const PFeatures feats[] = {{{}}};", feats(3).join(", ")),
-                "    char name[64];\n    const char *at = strchr(start, '@');\n    memcpy(name, start, (size_t)(at - start));\n    name[at - start] = 0;\n    PFeatures F = feats[atoi(at + 1)];\n    start = name;".to_string(),
-            )
-        } else {
-            (String::new(), String::new())
-        };
-        let driver = C_DRIVER
-            .replace("FEATSETUP", &fsetup)
-            .replace("FEATS", &fdecl)
-            .replace("PFeatures", &format!("{}Features", camel))
-            .replace("MODULE", &module)
-            .replace("EXTERNS", spec.c_externs)
-            .replace("CASES\n", &cases_c)
-            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
-            .replace(" XARG", xarg)
-            .replace("PArena", &format!("{}Arena", camel))
-            .replace("PTokens", &format!("{}Tokens", camel))
-            .replace("P_", &lower);
-        std::fs::write(cdir.join("main.c"), driver).unwrap();
-        let gcc = |more: &[&str]| {
-            let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", &files[1].path, "-o", "driver"];
-            Command::new("gcc").args(base).args(more).current_dir(&cdir).output().unwrap()
-        };
-        // With the sanitizers if they are available. The one that reads long inputs is built as users
-        // build it: the test is about the stack
-        let sanitized = long_cases(&name).is_empty().then(|| gcc(&["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]));
-        let r = sanitized.filter(|r| r.status.success()).unwrap_or_else(|| gcc(&["-O2"]));
-        assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let r = Command::new(cdir.join("driver")).arg("../inputs.jsonl").current_dir(&cdir).output().unwrap();
-        assert!(r.status.success(), "C driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let c_out = String::from_utf8(r.stdout).unwrap();
-        compare(&name, "C", &cases, &py_out, &c_out);
+fn check_c(cx: &Cx) {
+    let files = cx.gen("c");
+    let module = files[0].path.trim_end_matches(".h").to_string();
+    let lower = format!("{}_", module);
+    // The C backend's prefix: c_pp -> CPp
+    let camel: String = module.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
+    let has_ext = !cx.spec.c_externs.is_empty();
+    let xarg = if has_ext { ", &X" } else { "" };
+    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", NULL" } else { "" });
+    let ds = if cx.diags { format!("d->diagnostic ? {}sexp_diagnostic(a, d->diagnostic) : \"-\"", lower) } else { "\"-\"".to_string() };
+    let mut cases_c = String::new();
+    for (rule, _) in cx.spec.starts {
+        // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
+        let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
+        let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
+        let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, fxarg);
+        let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
+        let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
+        let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
+        let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
+        let _ = writeln!(cases_c, "            const {}Report *d = &r.diagnostics.items[i];", camel);
+        let _ = writeln!(
+            cases_c,
+            "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message);",
+            lower, ds
+        );
+        let _ = writeln!(cases_c, "        }}");
+        let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
+        let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
+        let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, fxarg, lower, rule);
+        let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}error_string(a, e));", lower);
+        let _ = writeln!(cases_c, "    }}");
+    }
+    let (fdecl, fsetup) = if cx.multi {
+        (
+            format!("static const PFeatures feats[] = {{{}}};", cx.feats(3).join(", ")),
+            "    char name[64];\n    const char *at = strchr(start, '@');\n    memcpy(name, start, (size_t)(at - start));\n    name[at - start] = 0;\n    PFeatures F = feats[atoi(at + 1)];\n    start = name;".to_string(),
+        )
     } else {
-        eprintln!("gcc not found; skipping C");
-    }
-
-    // OCaml, twice: with `int64` (bit-identical) and with the default 63-bit `int` (see
-    // `compare_native`)
-    for int64 in [true, false] {
-        if !has("ocamlopt", "-version") {
-            eprintln!("ocamlopt not found; skipping OCaml");
-            break;
-        }
-        let opts = polyacc::backend::ocaml::OcamlOptions { int64 };
-        let (ml, warnings) = polyacc::compile_ocaml_with_messages(spec.path, &src, messages.as_deref().map(|m| ("messages", m)), opts)
-            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
-        let module = ml.path.trim_end_matches(".ml").to_string();
-        let mdir = dir.join(if int64 { "ocaml-int64" } else { "ocaml" });
-        std::fs::create_dir_all(&mdir).unwrap();
-        std::fs::write(mdir.join(&ml.path), &ml.contents).unwrap();
-        let has_ext = !spec.ml_externs.is_empty();
-        let xarg = if has_ext { " ~externs:x" } else { "" };
-        let fxarg = format!("{}{}", xarg, if multi { " ~features:f" } else { "" });
-        let ds = if diags { "(match d.diagnostic with None -> \"-\" | Some x -> sexp_diagnostic x)" } else { "\"-\"" };
-        let mut cases_ml = String::new();
-        for (rule, _) in spec.starts {
-            let _ = writeln!(cases_ml, "  | {:?} ->", rule);
-            let _ = writeln!(cases_ml, "      let r = try_parse_{}{} src in", rule, fxarg);
-            let _ = writeln!(cases_ml, "      (match r.value with Some v when r.accepted -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | _ -> add \"rejected\");", rule);
-            let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) r.errors;");
-            let _ = writeln!(
-                cases_ml,
-                "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) r.diagnostics;",
-                ds
-            );
-            let _ = writeln!(
-                cases_ml,
-                "      (match parse_{}{} src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_syntax_error e))",
-                rule, fxarg, rule
-            );
-        }
-        let module_cap = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
-        let (fdecl, fsetup) = if multi {
-            (
-                format!("let feats : features array = [|\n  {};\n|]", spec.ml_features.join(";\n  ")),
-                "  let start, f = match String.index_opt start '@' with\n    | Some k -> (String.sub start 0 k, feats.(int_of_string (String.sub start (k + 1) (String.length start - k - 1))))\n    | None -> (start, default_features) in".to_string(),
-            )
-        } else {
-            (String::new(), String::new())
-        };
-        let driver = ML_DRIVER
-            .replace("FEATSETUP", &fsetup)
-            .replace("FEATS", &fdecl)
-            .replace("MODULE", &module_cap)
-            .replace("EXTERNS", &spec.ml_externs.replace("INT_OF_STRING", if int64 { "Int64.of_string" } else { "int_of_string" }))
-            .replace("CASES\n", &cases_ml)
-            .replace(" TXARG", &format!("{}{}", xarg, if vary { " ~features:f" } else { "" }));
-        std::fs::write(mdir.join("main.ml"), driver).unwrap();
-        let r = Command::new("ocamlopt")
-            .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "-O3", &ml.path, "main.ml", "-o", "driver"])
-            .current_dir(&mdir)
-            .output()
-            .unwrap();
-        assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let r = Command::new(mdir.join("driver")).arg("../inputs.jsonl").current_dir(&mdir).output().unwrap();
-        assert!(r.status.success(), "OCaml driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let out = String::from_utf8(r.stdout).unwrap();
-        if int64 {
-            compare(&name, "OCaml (int64)", &cases, &py_out, &out);
-        } else {
-            compare_native(&name, &cases, &py_out, &out);
-        }
-    }
-    // TypeScript
-    if has("node", "--version") && has("tsc", "--version") {
-        let ts = gen("ts").pop().unwrap();
-        let module = ts.path.trim_end_matches(".ts").to_string();
-        let tdir = dir.join("ts");
-        std::fs::create_dir_all(&tdir).unwrap();
-        std::fs::write(tdir.join(&ts.path), &ts.contents).unwrap();
-        std::fs::write(tdir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
-        std::fs::write(tdir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
-        let externs = ts_externs(&name);
-        let xarg = if externs.is_empty() { "" } else { ", X" };
-        let fxarg = format!("{}{}", xarg, if multi { ", { features: F }" } else { "" });
-        let mut cases_ts = String::new();
-        for (rule, _) in spec.starts {
-            let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
-            let _ = writeln!(cases_ts, "    case {:?}: {{", rule);
-            let _ = writeln!(cases_ts, "      const res = m.tryParse{}(src{});", gname, fxarg);
-            let _ = writeln!(cases_ts, "      accepted = res.accepted;");
-            let _ = writeln!(cases_ts, "      value = res.accepted ? m.toSexp{0}(res.value as Parameters<typeof m.toSexp{0}>[0]) : \"\";", gname);
-            let _ = writeln!(cases_ts, "      errors = res.errors;");
-            let _ = writeln!(cases_ts, "      diags = res.diagnostics;");
-            let _ = writeln!(cases_ts, "      try {{");
-            let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}));", gname, gname, fxarg);
-            let _ = writeln!(cases_ts, "      }} catch (e) {{");
-            let _ = writeln!(cases_ts, "        if (!(e instanceof m.ParseError)) throw e;");
-            let _ = writeln!(cases_ts, "        strict = \"strict error \" + e.message;");
-            let _ = writeln!(cases_ts, "      }}");
-            let _ = writeln!(cases_ts, "      break;");
-            let _ = writeln!(cases_ts, "    }}");
-        }
-        let (fdecl, fsetup) = if multi {
-            let fs: Vec<String> = spec.features.iter().map(|f| ts_features(f[2])).collect();
-            (
-                format!("const FEATS: readonly m.Features[] = [{}];", fs.join(", ")),
-                "  const at = start.indexOf(\"@\");\n  const F = FEATS[Number(start.slice(at + 1))]!;\n  start = start.slice(0, at);".to_string(),
-            )
-        } else {
-            (String::new(), String::new())
-        };
-        let driver = TS_DRIVER
-            .replace("FEATSETUP", &fsetup)
-            .replace("FEATS\n", &format!("{}\n", fdecl))
-            .replace("MODULE", &module)
-            .replace("EXTERNS", externs)
-            .replace("CASES\n", &cases_ts)
-            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", { features: F }" } else { "" }));
-        std::fs::write(tdir.join("driver.ts"), driver).unwrap();
-        tsc(&tdir, &["driver.ts", "node.d.ts"]);
-        let r = node_ts(&tdir, &["driver.ts", "../inputs.jsonl"]);
-        assert!(r.status.success(), "TypeScript driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        compare(&name, "TypeScript", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+        (String::new(), String::new())
+    };
+    let driver = C_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
+        .replace("PFeatures", &format!("{}Features", camel))
+        .replace("MODULE", &module)
+        .replace("EXTERNS", cx.spec.c_externs)
+        .replace("CASES\n", &cases_c)
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
+        .replace(" XARG", xarg)
+        .replace("PArena", &format!("{}Arena", camel))
+        .replace("PTokens", &format!("{}Tokens", camel))
+        .replace("P_", &lower);
+    // With the sanitizers if they are available. The one that reads long inputs is built as users
+    // build it: the test is about the stack
+    let mut gcc = vec!["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", &files[1].path, "-o", "driver"];
+    if long_cases(cx.name).is_empty() && have("c-sanitizers") {
+        gcc.push("-O1");
+        gcc.extend(SANITIZE);
     } else {
-        eprintln!("node or tsc not found; skipping TypeScript");
+        gcc.push("-O2");
     }
+    let dir = build(&format!("{}-c", cx.name), &[(&files[0].path, &files[0].contents), (&files[1].path, &files[1].contents), ("main.c", &driver)], &[gcc]);
+    cx.check("C", &mut Command::new(dir.join("driver")));
+}
 
-    // Java
-    if has("javac", "-version") && has("java", "-version") {
-        let jf = gen("java").pop().unwrap();
-        let jdir = dir.join("java");
-        let (pkg, file) = jf.path.split_once('/').unwrap();
-        let class = file.trim_end_matches(".java");
-        std::fs::create_dir_all(jdir.join(pkg)).unwrap();
-        std::fs::write(jdir.join(&jf.path), &jf.contents).unwrap();
-        let java_x = java_externs(&name);
-        let has_ext = !java_x.is_empty();
-        let xarg = if has_ext { ", X" } else { "" };
-        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", null" } else { "" });
-        let mut cases_java = String::new();
-        for (rule, _) in spec.starts {
-            let base = polyacc::backend::camel_case(rule);
-            let _ = writeln!(cases_java, "            case {:?} -> {{", rule);
-            let _ = writeln!(cases_java, "                var r = CLASS.tryParse{}(src{});", base, fxarg);
-            let _ = writeln!(cases_java, "                accepted = r.accepted();");
-            let _ = writeln!(cases_java, "                value = r.value().orElse(null);");
-            let _ = writeln!(cases_java, "                errs = r.errors();");
-            let _ = writeln!(cases_java, "                diags = r.diagnostics();");
-            let _ = writeln!(cases_java, "                String s;");
-            let _ = writeln!(cases_java, "                try {{");
-            let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}));", base, fxarg);
-            let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
-            let _ = writeln!(cases_java, "                    s = \"strict error \" + e.getMessage();");
-            let _ = writeln!(cases_java, "                }}");
-            let _ = writeln!(cases_java, "                strict = s;");
-            let _ = writeln!(cases_java, "            }}");
-        }
-        let (fdecl, fsetup) = if multi {
-            (
-                format!("    static final Features[] FEATURES = {{{}}};", spec.features.iter().map(|f| java_features(f[2])).collect::<Vec<_>>().join(", ")),
-                "        int at = start.indexOf('@');\n        Features F = FEATURES[Integer.parseInt(start.substring(at + 1))];\n        start = start.substring(0, at);".to_string(),
-            )
-        } else {
-            (String::new(), String::new())
-        };
-        let driver = JAVA_DRIVER
-            .replace("FEATSETUP", &fsetup)
-            .replace("FEATS", &fdecl)
-            .replace("EXTERNS", java_x)
-            .replace("CASES\n", &cases_java)
-            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }))
-            .replace("PKG", pkg)
-            .replace("CLASS", class);
-        std::fs::write(jdir.join("Main.java"), driver).unwrap();
-        let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", "Main.java", &jf.path]).current_dir(&jdir).output().unwrap();
-        assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
-        let r = Command::new("java").args(["-cp", "classes", "Main", "../inputs.jsonl"]).current_dir(&jdir).output().unwrap();
-        assert!(r.status.success(), "java driver failed:\n{}", java_stderr(&r.stderr));
-        compare(&name, "Java", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+/// OCaml with `int64` (bit-identical), or with the default 63-bit `int` (see `compare_native`)
+fn check_ocaml(cx: &Cx, int64: bool) {
+    let opts = polyacc::backend::ocaml::OcamlOptions { int64 };
+    let (ml, warnings) = polyacc::compile_ocaml_with_messages(cx.spec.path, cx.src, cx.messages, opts)
+        .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    assert!(warnings.is_empty(), "{}", warnings.join("\n"));
+    let module = ml.path.trim_end_matches(".ml").to_string();
+    let has_ext = !cx.spec.ml_externs.is_empty();
+    let xarg = if has_ext { " ~externs:x" } else { "" };
+    let fxarg = format!("{}{}", xarg, if cx.multi { " ~features:f" } else { "" });
+    let ds = if cx.diags { "(match d.diagnostic with None -> \"-\" | Some x -> sexp_diagnostic x)" } else { "\"-\"" };
+    let mut cases_ml = String::new();
+    for (rule, _) in cx.spec.starts {
+        let _ = writeln!(cases_ml, "  | {:?} ->", rule);
+        let _ = writeln!(cases_ml, "      let r = try_parse_{}{} src in", rule, fxarg);
+        let _ = writeln!(cases_ml, "      (match r.value with Some v when r.accepted -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | _ -> add \"rejected\");", rule);
+        let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) r.errors;");
+        let _ = writeln!(
+            cases_ml,
+            "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) r.diagnostics;",
+            ds
+        );
+        let _ = writeln!(
+            cases_ml,
+            "      (match parse_{}{} src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_syntax_error e))",
+            rule, fxarg, rule
+        );
+    }
+    let module_cap = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
+    let (fdecl, fsetup) = if cx.multi {
+        (
+            format!("let feats : features array = [|\n  {};\n|]", cx.spec.ml_features.join(";\n  ")),
+            "  let start, f = match String.index_opt start '@' with\n    | Some k -> (String.sub start 0 k, feats.(int_of_string (String.sub start (k + 1) (String.length start - k - 1))))\n    | None -> (start, default_features) in".to_string(),
+        )
     } else {
-        eprintln!("javac or java not found; skipping Java");
-    }
-
-    // C++, with the sanitizers (CXX selects the compiler; g++ by default)
-    let cxx = std::env::var("CXX").unwrap_or_else(|_| "g++".to_string());
-    if has(&cxx, "--version") {
-        let files = gen("cpp");
-        let pdir = dir.join("cpp");
-        std::fs::create_dir_all(&pdir).unwrap();
-        for f in &files {
-            std::fs::write(pdir.join(&f.path), &f.contents).unwrap();
-        }
-        let module = files[0].path.trim_end_matches(".hpp").to_string();
-        let cpp_x = cpp_externs(&name);
-        let has_ext = !cpp_x.is_empty();
-        let xarg = if has_ext { ", X" } else { "" };
-        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", m::Levels()" } else { "" });
-        let ds = if diags { "(d.diagnostic ? m::to_sexp(*d.diagnostic) : std::string(\"-\"))" } else { "\"-\"" };
-        let mut cases_cpp = String::new();
-        for (rule, _) in spec.starts {
-            let _ = writeln!(cases_cpp, "    else if (start == {:?}) {{", rule);
-            let _ = writeln!(cases_cpp, "        auto r = m::try_parse_{}(arena, src{});", rule, fxarg);
-            let _ = writeln!(cases_cpp, "        std::string sx;");
-            let _ = writeln!(cases_cpp, "        if (r.accepted) {{");
-            let _ = writeln!(cases_cpp, "            sx = m::to_sexp(*r.value);");
-            let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
-            let _ = writeln!(cases_cpp, "        }}");
-            let _ = writeln!(cases_cpp, "        else std::cout << \"rejected\\n\";");
-            let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) std::cout << \"error \" << m::to_sexp(e) << \"\\n\";");
-            let _ = writeln!(
-                cases_cpp,
-                "        for (const auto& d : r.diagnostics) std::cout << \"report \" << d.level << \" \" << d.loc.start << \" \" << {} << \" \" << d.message << \"\\n\";",
-                ds
-            );
-            // The owned tier: a copy that outlives the arena prints the same
-            let _ = writeln!(cases_cpp, "        if (r.accepted) owned_check(m::to_owned(*r.value), sx);");
-            let _ = writeln!(cases_cpp, "        auto s = m::parse_{}(arena, src{});", rule, fxarg);
-            let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
-            let _ = writeln!(cases_cpp, "        else std::cout << \"strict error \" << s.error().to_string() << \"\\n\";");
-            let _ = writeln!(cases_cpp, "    }}");
-        }
-        let (fdecl, fsetup) = if multi {
-            (
-                format!("static std::vector<m::Features> feats() {{\n    return {{{}}};\n}}", spec.features.iter().map(|f| cpp_features(f[2])).collect::<Vec<_>>().join(", ")),
-                "    size_t at = start.find('@');\n    m::Features F = feats()[(size_t)std::stoi(start.substr(at + 1))];\n    start = start.substr(0, at);".to_string(),
-            )
-        } else {
-            (String::new(), String::new())
-        };
-        let driver = CPP_DRIVER
-            .replace("FEATSETUP", &fsetup)
-            .replace("FEATS", &fdecl)
-            .replace("MODULE", &module)
-            .replace("NAMESPACE", &module)
-            .replace("EXTERNS", cpp_x)
-            .replace("CASES\n", &cases_cpp)
-            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }));
-        std::fs::write(pdir.join("main.cpp"), driver).unwrap();
-        let r = Command::new(&cxx)
-            .args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-O1", "-g"])
-            .args(cxx_sanitizers(&cxx))
-            .args(["main.cpp", &files[1].path, "-o", "driver"])
-            .current_dir(&pdir)
-            .output()
-            .unwrap();
-        assert!(r.status.success(), "{} failed:\n{}", cxx, String::from_utf8_lossy(&r.stderr));
-        let r = Command::new(pdir.join("driver")).arg("../inputs.jsonl").current_dir(&pdir).output().unwrap();
-        assert!(r.status.success(), "C++ driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let cpp_out = String::from_utf8(r.stdout).unwrap();
-        compare(&name, "C++", &cases, &py_out, &cpp_out);
+        (String::new(), String::new())
+    };
+    let driver = ML_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
+        .replace("MODULE", &module_cap)
+        .replace("EXTERNS", &cx.spec.ml_externs.replace("INT_OF_STRING", if int64 { "Int64.of_string" } else { "int_of_string" }))
+        .replace("CASES\n", &cases_ml)
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { " ~features:f" } else { "" }));
+    let ocamlopt = vec!["ocamlopt", "-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "-O3", &ml.path, "main.ml", "-o", "driver"];
+    let dir = build(&format!("{}-ocaml{}", cx.name, if int64 { "-int64" } else { "" }), &[(&ml.path, &ml.contents), ("main.ml", &driver)], &[ocamlopt]);
+    let mut cmd = Command::new(dir.join("driver"));
+    if int64 {
+        cx.check("OCaml (int64)", &mut cmd);
     } else {
-        eprintln!("{} not found; skipping C++", cxx);
+        compare_native(cx.name, cx.cases, cx.want, &cx.output("OCaml", &mut cmd));
     }
+}
 
-    let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
-    assert_eq!(n, cases.len());
-    eprintln!("{}: {} cases agree", name, n);
+fn check_ts(cx: &Cx) {
+    let ts = cx.gen("ts").pop().unwrap();
+    let module = ts.path.trim_end_matches(".ts").to_string();
+    let externs = ts_externs(cx.name);
+    let xarg = if externs.is_empty() { "" } else { ", X" };
+    let fxarg = format!("{}{}", xarg, if cx.multi { ", { features: F }" } else { "" });
+    let mut cases_ts = String::new();
+    for (rule, _) in cx.spec.starts {
+        let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
+        let _ = writeln!(cases_ts, "    case {:?}: {{", rule);
+        let _ = writeln!(cases_ts, "      const res = m.tryParse{}(src{});", gname, fxarg);
+        let _ = writeln!(cases_ts, "      accepted = res.accepted;");
+        let _ = writeln!(cases_ts, "      value = res.accepted ? m.toSexp{0}(res.value as Parameters<typeof m.toSexp{0}>[0]) : \"\";", gname);
+        let _ = writeln!(cases_ts, "      errors = res.errors;");
+        let _ = writeln!(cases_ts, "      diags = res.diagnostics;");
+        let _ = writeln!(cases_ts, "      try {{");
+        let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}));", gname, gname, fxarg);
+        let _ = writeln!(cases_ts, "      }} catch (e) {{");
+        let _ = writeln!(cases_ts, "        if (!(e instanceof m.ParseError)) throw e;");
+        let _ = writeln!(cases_ts, "        strict = \"strict error \" + e.message;");
+        let _ = writeln!(cases_ts, "      }}");
+        let _ = writeln!(cases_ts, "      break;");
+        let _ = writeln!(cases_ts, "    }}");
+    }
+    let (fdecl, fsetup) = if cx.multi {
+        let fs: Vec<String> = cx.spec.features.iter().map(|f| ts_features(f[2])).collect();
+        (
+            format!("const FEATS: readonly m.Features[] = [{}];", fs.join(", ")),
+            "  const at = start.indexOf(\"@\");\n  const F = FEATS[Number(start.slice(at + 1))]!;\n  start = start.slice(0, at);".to_string(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    let driver = TS_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS\n", &format!("{}\n", fdecl))
+        .replace("MODULE", &module)
+        .replace("EXTERNS", externs)
+        .replace("CASES\n", &cases_ts)
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", { features: F }" } else { "" }));
+    let files = [(ts.path.as_str(), ts.contents.as_str()), ("package.json", "{\"type\": \"module\"}\n"), ("node.d.ts", TS_NODE_DECLS), ("driver.ts", &driver)];
+    let dir = build(&format!("{}-ts", cx.name), &files, &[[&TSC[..], &["driver.ts", "node.d.ts"]].concat()]);
+    cx.check("TypeScript", Command::new("node").args(["--experimental-strip-types", "--no-warnings"]).arg(dir.join("driver.ts")));
+}
+
+fn check_java(cx: &Cx) {
+    let jf = cx.gen("java").pop().unwrap();
+    let (pkg, file) = jf.path.split_once('/').unwrap();
+    let class = file.trim_end_matches(".java");
+    let java_x = java_externs(cx.name);
+    let has_ext = !java_x.is_empty();
+    let xarg = if has_ext { ", X" } else { "" };
+    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", null" } else { "" });
+    let mut cases_java = String::new();
+    for (rule, _) in cx.spec.starts {
+        let base = polyacc::backend::camel_case(rule);
+        let _ = writeln!(cases_java, "            case {:?} -> {{", rule);
+        let _ = writeln!(cases_java, "                var r = CLASS.tryParse{}(src{});", base, fxarg);
+        let _ = writeln!(cases_java, "                accepted = r.accepted();");
+        let _ = writeln!(cases_java, "                value = r.value().orElse(null);");
+        let _ = writeln!(cases_java, "                errs = r.errors();");
+        let _ = writeln!(cases_java, "                diags = r.diagnostics();");
+        let _ = writeln!(cases_java, "                String s;");
+        let _ = writeln!(cases_java, "                try {{");
+        let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}));", base, fxarg);
+        let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
+        let _ = writeln!(cases_java, "                    s = \"strict error \" + e.getMessage();");
+        let _ = writeln!(cases_java, "                }}");
+        let _ = writeln!(cases_java, "                strict = s;");
+        let _ = writeln!(cases_java, "            }}");
+    }
+    let (fdecl, fsetup) = if cx.multi {
+        (
+            format!("    static final Features[] FEATURES = {{{}}};", cx.spec.features.iter().map(|f| java_features(f[2])).collect::<Vec<_>>().join(", ")),
+            "        int at = start.indexOf('@');\n        Features F = FEATURES[Integer.parseInt(start.substring(at + 1))];\n        start = start.substring(0, at);".to_string(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    let driver = JAVA_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
+        .replace("EXTERNS", java_x)
+        .replace("CASES\n", &cases_java)
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
+        .replace("PKG", pkg)
+        .replace("CLASS", class);
+    let javac = vec!["javac", "-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", "Main.java", &jf.path];
+    let dir = build(&format!("{}-java", cx.name), &[(&jf.path, &jf.contents), ("Main.java", &driver)], &[javac]);
+    cx.check("Java", Command::new("java").arg("-cp").arg(dir.join("classes")).arg("Main"));
+}
+
+/// C++, with the sanitizers (CXX selects the compiler; g++ by default)
+fn check_cpp(cx: &Cx) {
+    let files = cx.gen("cpp");
+    let module = files[0].path.trim_end_matches(".hpp").to_string();
+    let cpp_x = cpp_externs(cx.name);
+    let has_ext = !cpp_x.is_empty();
+    let xarg = if has_ext { ", X" } else { "" };
+    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", m::Levels()" } else { "" });
+    let ds = if cx.diags { "(d.diagnostic ? m::to_sexp(*d.diagnostic) : std::string(\"-\"))" } else { "\"-\"" };
+    let mut cases_cpp = String::new();
+    for (rule, _) in cx.spec.starts {
+        let _ = writeln!(cases_cpp, "    else if (start == {:?}) {{", rule);
+        let _ = writeln!(cases_cpp, "        auto r = m::try_parse_{}(arena, src{});", rule, fxarg);
+        let _ = writeln!(cases_cpp, "        std::string sx;");
+        let _ = writeln!(cases_cpp, "        if (r.accepted) {{");
+        let _ = writeln!(cases_cpp, "            sx = m::to_sexp(*r.value);");
+        let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
+        let _ = writeln!(cases_cpp, "        }}");
+        let _ = writeln!(cases_cpp, "        else std::cout << \"rejected\\n\";");
+        let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) std::cout << \"error \" << m::to_sexp(e) << \"\\n\";");
+        let _ = writeln!(
+            cases_cpp,
+            "        for (const auto& d : r.diagnostics) std::cout << \"report \" << d.level << \" \" << d.loc.start << \" \" << {} << \" \" << d.message << \"\\n\";",
+            ds
+        );
+        // The owned tier: a copy that outlives the arena prints the same
+        let _ = writeln!(cases_cpp, "        if (r.accepted) owned_check(m::to_owned(*r.value), sx);");
+        let _ = writeln!(cases_cpp, "        auto s = m::parse_{}(arena, src{});", rule, fxarg);
+        let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
+        let _ = writeln!(cases_cpp, "        else std::cout << \"strict error \" << s.error().to_string() << \"\\n\";");
+        let _ = writeln!(cases_cpp, "    }}");
+    }
+    let (fdecl, fsetup) = if cx.multi {
+        (
+            format!("static std::vector<m::Features> feats() {{\n    return {{{}}};\n}}", cx.spec.features.iter().map(|f| cpp_features(f[2])).collect::<Vec<_>>().join(", ")),
+            "    size_t at = start.find('@');\n    m::Features F = feats()[(size_t)std::stoi(start.substr(at + 1))];\n    start = start.substr(0, at);".to_string(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    let driver = CPP_DRIVER
+        .replace("FEATSETUP", &fsetup)
+        .replace("FEATS", &fdecl)
+        .replace("MODULE", &module)
+        .replace("NAMESPACE", &module)
+        .replace("EXTERNS", cpp_x)
+        .replace("CASES\n", &cases_cpp)
+        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }));
+    let cxx = cxx();
+    let warnings = [cxx.as_str(), "-std=c++17", "-Wall", "-Wextra", "-Werror", "-O1"];
+    let mut commands = Vec::new();
+    let mut args = warnings.to_vec();
+    if have("cpp-sanitizers") {
+        args.extend(SANITIZE);
+        // With both, GCC takes a quarter of an hour and 4.6 GB for the C grammar: there the warnings of the
+        // optimizer come from a build of their own
+        if files[1].contents.len() > 1_000_000 {
+            args[5] = "-O0";
+            commands.push([&warnings[..], &["-c", &files[1].path, "-o", "warnings.o"]].concat());
+        }
+    }
+    args.extend(["-g1", "main.cpp", &files[1].path, "-o", "driver"]);
+    commands.push(args);
+    let dir = build(&format!("{}-cpp", cx.name), &[(&files[0].path, &files[0].contents), (&files[1].path, &files[1].contents), ("main.cpp", &driver)], &commands);
+    cx.check("C++", &mut Command::new(dir.join("driver")));
 }
 
 #[test]
 fn cross_glr() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/glr.polyacc",
         starts: &[("program", "Program")],
@@ -1617,9 +1641,6 @@ fn cross_glr() {
 
 #[test]
 fn cross_dialects() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/dialects.polyacc",
         starts: &[("prog", "Prog")],
@@ -1646,25 +1667,8 @@ fn cross_dialects() {
     });
 }
 
-/// The JVM's standard error without the line it prints when JAVA_TOOL_OPTIONS is set.
-fn java_stderr(err: &[u8]) -> String {
-    String::from_utf8_lossy(err).lines().filter(|l| !l.starts_with("Picked up ")).collect::<Vec<_>>().join("\n")
-}
-
-
-fn available() -> bool {
-    if !has("python3", "--version") || !has("go", "version") {
-        eprintln!("python3 or go not found; skipping");
-        return false;
-    }
-    true
-}
-
 #[test]
 fn cross_calc() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "examples/calc.polyacc",
         starts: &[("program", "Program")],
@@ -1681,9 +1685,6 @@ fn cross_calc() {
 
 #[test]
 fn cross_feat() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/python/feat.polyacc",
         starts: &[("top", "Top"), ("one", "One")],
@@ -1758,9 +1759,6 @@ let x : externs = {
 
 #[test]
 fn cross_recover() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/python/recover.polyacc",
         starts: &[("prog", "Prog")],
@@ -1777,9 +1775,6 @@ fn cross_recover() {
 
 #[test]
 fn cross_shapes() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/shapes.polyacc",
         starts: &[("shape", "Shape"), ("pair", "Pair"), ("opt", "Opt"), ("pos", "Pos_")],
@@ -1796,9 +1791,6 @@ fn cross_shapes() {
 
 #[test]
 fn cross_c() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "examples/c.polyacc",
         starts: &[("translation_unit", "TranslationUnit")],
@@ -1833,9 +1825,6 @@ fn cross_c() {
 
 #[test]
 fn cross_c_pp() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "examples/c_pp.polyacc",
         starts: &[("source", "Source"), ("if_expression", "IfExpression")],
@@ -1855,9 +1844,6 @@ fn cross_c_pp() {
 
 #[test]
 fn cross_cpp17() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "examples/cpp17.polyacc",
         starts: &[("translation_unit", "TranslationUnit")],
@@ -1879,9 +1865,6 @@ fn cross_cpp17() {
 
 #[test]
 fn cross_floats() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/floats.polyacc",
         starts: &[("main", "Main")],
@@ -1898,9 +1881,6 @@ fn cross_floats() {
 
 #[test]
 fn cross_maps() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/maps.polyacc",
         starts: &[("main", "Main")],
@@ -1917,9 +1897,6 @@ fn cross_maps() {
 
 #[test]
 fn cross_locs() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/locs.polyacc",
         starts: &[("main", "Main")],
@@ -1936,9 +1913,6 @@ fn cross_locs() {
 
 #[test]
 fn cross_unicode() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/unicode.polyacc",
         starts: &[("main", "Main")],
@@ -1955,9 +1929,6 @@ fn cross_unicode() {
 
 #[test]
 fn cross_lexdialects() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/lexdialects.polyacc",
         starts: &[("prog", "Prog")],
@@ -1984,9 +1955,6 @@ fn cross_lexdialects() {
 
 #[test]
 fn cross_params() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/params.polyacc",
         starts: &[("main", "Main")],
@@ -2004,9 +1972,6 @@ fn cross_params() {
 /// A grammar whose tables need split states (LR(1), not LALR(1))
 #[test]
 fn cross_lr1() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/lr1.polyacc",
         starts: &[("main", "Main"), ("other", "Other")],
@@ -2023,9 +1988,6 @@ fn cross_lr1() {
 
 #[test]
 fn cross_repair() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/repair.polyacc",
         starts: &[("prog", "Prog")],
@@ -2042,9 +2004,6 @@ fn cross_repair() {
 
 #[test]
 fn cross_funs() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/funs.polyacc",
         starts: &[("prog", "Prog")],
@@ -2064,9 +2023,6 @@ fn cross_funs() {
 
 #[test]
 fn cross_tail() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/tail.polyacc",
         starts: &[("main", "Main")],
@@ -2086,9 +2042,6 @@ fn cross_tail() {
 
 #[test]
 fn cross_stacks() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/stacks.polyacc",
         starts: &[("main", "Main")],
@@ -2108,9 +2061,6 @@ fn cross_stacks() {
 
 #[test]
 fn cross_strs() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/strs.polyacc",
         starts: &[("items", "Items")],
@@ -2253,8 +2203,7 @@ let x : externs = {
 /// Go-specific API tests (`go test`) against the generated calc package.
 #[test]
 fn go_calc_api() {
-    if !has("go", "version") {
-        eprintln!("go not found; skipping");
+    if !have("go") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2266,13 +2215,16 @@ fn go_calc_api() {
     std::fs::write(dir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
     std::fs::write(dir.join("calc").join(&go.path), &go.contents).unwrap();
     std::fs::copy(root.join("tests/go/calc_test.go"), dir.join("calc/calc_test.go")).unwrap();
-    let r = Command::new("go").args(["test", "./..."]).current_dir(&dir).output().unwrap();
+    let r = Command::new("go").args(["test", "./..."]).current_dir(&dir).run();
     assert!(r.status.success(), "go test failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
 /// Rust-specific API tests (`rustc --test`) against the generated calc module.
 #[test]
 fn rust_calc_api() {
+    if !have("rust") {
+        return;
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-calc", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -2281,17 +2233,16 @@ fn rust_calc_api() {
     let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
     std::fs::copy(root.join("tests/rust/calc_api.rs"), dir.join("main.rs")).unwrap();
-    let r = Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "--test", "main.rs", "-o", "t"]).current_dir(&dir).output().unwrap();
+    let r = Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "--test", "main.rs", "-o", "t"]).current_dir(&dir).run();
     assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    let r = Command::new(dir.join("t")).current_dir(&dir).run();
     assert!(r.status.success(), "rust API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
 /// OCaml-specific API tests against the generated calc module (tests/ocaml/calc_api.ml).
 #[test]
 fn ocaml_calc_api() {
-    if !has("ocamlopt", "-version") {
-        eprintln!("ocamlopt not found; skipping");
+    if !have("ocaml") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2305,10 +2256,9 @@ fn ocaml_calc_api() {
     let r = Command::new("ocamlopt")
         .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "calc.ml", "main.ml", "-o", "t"])
         .current_dir(&dir)
-        .output()
-        .unwrap();
+        .run();
     assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    let r = Command::new(dir.join("t")).current_dir(&dir).run();
     assert!(r.status.success(), "OCaml API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2316,8 +2266,7 @@ fn ocaml_calc_api() {
 /// TypeScript-specific API tests (tests/ts/calc_api.ts) against the generated calc module.
 #[test]
 fn ts_calc_api() {
-    if !has("node", "--version") || !has("tsc", "--version") {
-        eprintln!("node or tsc not found; skipping");
+    if !have("ts") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2338,8 +2287,7 @@ fn ts_calc_api() {
 /// TypeScript maps whose values are options, key order and persistence (tests/ts/map_options.ts).
 #[test]
 fn ts_map_options() {
-    if !has("node", "--version") || !has("tsc", "--version") {
-        eprintln!("node or tsc not found; skipping");
+    if !have("ts") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2363,8 +2311,7 @@ fn ts_map_options() {
 /// the 64-bit ones of the other targets.
 #[test]
 fn ocaml_ints() {
-    if !has("ocamlopt", "-version") {
-        eprintln!("ocamlopt not found; skipping");
+    if !have("ocaml") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2380,10 +2327,9 @@ fn ocaml_ints() {
         let r = Command::new("ocamlopt")
             .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "ints.ml", "main.ml", "-o", "t"])
             .current_dir(&dir)
-            .output()
-            .unwrap();
+            .run();
         assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+        let r = Command::new(dir.join("t")).current_dir(&dir).run();
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
         let expected = std::fs::read_to_string(root.join(format!("tests/ocaml/ints.{}.expected", mode))).unwrap();
         assert_eq!(String::from_utf8(r.stdout).unwrap(), expected, "OCaml ints, int={}", mode);
@@ -2393,22 +2339,22 @@ fn ocaml_ints() {
 
 /// Compile the C files and run the program in `dir`, with sanitizers when available.
 fn run_c(dir: &Path, files: &[&str]) {
-    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "-o", "t"];
-    let gcc = |more: &[&str]| Command::new("gcc").args(base).args(more).args(files).args(["-lm"]).current_dir(dir).output().unwrap();
-    let mut r = gcc(&["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]);
-    if !r.status.success() {
-        // Sanitizers may be unavailable; build without them
-        r = gcc(&[]);
-    }
+    let san: &[&str] = if have("c-sanitizers") { &SANITIZE } else { &[] };
+    let r = Command::new("gcc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "-o", "t"])
+        .args(san)
+        .args(files)
+        .arg("-lm")
+        .current_dir(dir)
+        .run();
     assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(dir).output().unwrap();
+    let r = Command::new(dir.join("t")).current_dir(dir).run();
     assert!(r.status.success(), "C tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
 /// Build the C parser of `spec` in a new directory with `main` as `main.c`, and run it there.
 fn c_test(spec: &str, main: &str) {
-    if !has("gcc", "--version") {
-        eprintln!("gcc not found; skipping");
+    if !have("c") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2445,9 +2391,6 @@ fn c_prepend() {
 
 #[test]
 fn cross_pact() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/pact.polyacc",
         starts: &[("prog", "Prog"), ("top", "Top"), ("opt", "Opt"), ("optt", "Optt")],
@@ -2464,9 +2407,6 @@ fn cross_pact() {
 
 #[test]
 fn cross_pact_glr() {
-    if !available() {
-        return;
-    }
     run_spec(&Spec {
         path: "tests/cross/pact_glr.polyacc",
         starts: &[("prog", "Prog")],
@@ -2487,8 +2427,7 @@ fn cross_pact_glr() {
 /// Java-specific API tests (tests/java/CalcApi.java) against the generated calc parser.
 #[test]
 fn java_calc_api() {
-    if !has("javac", "-version") || !has("java", "-version") {
-        eprintln!("javac or java not found; skipping");
+    if !have("java") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2499,44 +2438,27 @@ fn java_calc_api() {
     let jf = polyacc::compile_java("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
     std::fs::copy(root.join("tests/java/CalcApi.java"), dir.join("CalcApi.java")).unwrap();
-    let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "CalcApi.java", &jf.path]).current_dir(&dir).output().unwrap();
+    let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "CalcApi.java", &jf.path]).current_dir(&dir).run();
     assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
-    let r = Command::new("java").args(["-cp", "classes", "CalcApi"]).current_dir(&dir).output().unwrap();
+    let r = Command::new("java").args(["-cp", "classes", "CalcApi"]).current_dir(&dir).run();
     assert!(r.status.success(), "Java API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 
-/// The sanitizer flags for a C++ compiler, if it can link with them (clang may lack the runtimes).
-fn cxx_sanitizers(cxx: &str) -> Vec<&'static str> {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
-    let flags = vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"];
-    let mut cache = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
-    let ok = *cache.entry(cxx.to_string()).or_insert_with(|| {
-        let dir = std::env::temp_dir().join(format!("polyacc-cxxprobe-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        std::fs::write(dir.join("p.cpp"), "int main() { return 0; }\n").unwrap();
-        let ok = Command::new(cxx).args(&flags).args(["p.cpp", "-o", "p"]).current_dir(&dir).output().map(|o| o.status.success()).unwrap_or(false);
-        let _ = std::fs::remove_dir_all(&dir);
-        if !ok {
-            eprintln!("{} cannot link with the sanitizers; building C++ without them", cxx);
-        }
-        ok
-    });
-    if ok {
-        flags
+/// The sanitizer flags for the C++ compiler, if it can link with them
+fn cxx_sanitizers() -> &'static [&'static str] {
+    if have("cpp-sanitizers") {
+        &SANITIZE
     } else {
-        vec![]
+        &[]
     }
 }
 
 /// C++-specific API tests against the generated calc parser, built with the sanitizers.
 #[test]
 fn cpp_calc_api() {
-    if !has("g++", "--version") {
-        eprintln!("g++ not found; skipping");
+    if !have("cpp") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2550,28 +2472,26 @@ fn cpp_calc_api() {
     }
     std::fs::copy(root.join("tests/cpp/calc_api.cpp"), dir.join("main.cpp")).unwrap();
     let flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-g"];
-    let r = Command::new("g++").args(flags).args(cxx_sanitizers("g++")).args(["main.cpp", "calc.cpp", "-o", "t"]).current_dir(&dir).output().unwrap();
+    let r = Command::new(cxx()).args(flags).args(cxx_sanitizers()).args(["main.cpp", "calc.cpp", "-o", "t"]).current_dir(&dir).run();
     assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    let r = Command::new(dir.join("t")).current_dir(&dir).run();
     assert!(r.status.success(), "C++ API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
     // Without exceptions, the parse functions still work (the throwing variants are left out)
-    let r = Command::new("g++").args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-fno-exceptions", "-c", "calc.cpp", "-o", "calc.o"]).current_dir(&dir).output().unwrap();
+    let r = Command::new(cxx()).args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-fno-exceptions", "-c", "calc.cpp", "-o", "calc.o"]).current_dir(&dir).run();
     assert!(r.status.success(), "g++ -fno-exceptions failed:\n{}", String::from_utf8_lossy(&r.stderr));
     // The lifetime rule: AddressSanitizer reports a value read after its arena was reset or
     // destroyed (tests/cpp/calc_misuse.cpp)
-    let san = cxx_sanitizers("g++");
-    if san.iter().any(|f| f.contains("address")) {
+    let san = cxx_sanitizers();
+    if !san.is_empty() {
         std::fs::copy(root.join("tests/cpp/calc_misuse.cpp"), dir.join("misuse.cpp")).unwrap();
-        let r = Command::new("g++").args(flags).args(&san).args(["misuse.cpp", "calc.cpp", "-o", "misuse"]).current_dir(&dir).output().unwrap();
+        let r = Command::new(cxx()).args(flags).args(san).args(["misuse.cpp", "calc.cpp", "-o", "misuse"]).current_dir(&dir).run();
         assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
         for how in ["reset", "destroy"] {
-            let r = Command::new(dir.join("misuse")).arg(how).current_dir(&dir).output().unwrap();
+            let r = Command::new(dir.join("misuse")).arg(how).current_dir(&dir).run();
             let err = String::from_utf8_lossy(&r.stderr);
             assert!(!r.status.success() && err.contains("ERROR: AddressSanitizer"), "use after {} not caught:\n{}", how, err);
             assert!(err.contains(if how == "reset" { "use-after-poison" } else { "use-after-free" }), "use after {}:\n{}", how, err);
         }
-    } else {
-        eprintln!("no AddressSanitizer; skipping the lifetime misuse test");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2582,9 +2502,6 @@ fn cpp_calc_api() {
 /// (tests/cross/funs.polyacc).
 #[test]
 fn check_api() {
-    if !available() {
-        return;
-    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = std::env::temp_dir().join(format!("polyacc-api-{}-funs", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -2604,15 +2521,16 @@ error 1:24 FN02 zero zero leaf
 strict 1:24: zero leaf
 ";
     let run = |cmd: &mut Command, what: &str| -> String {
-        let r = cmd.output().unwrap();
+        let r = cmd.run();
         assert!(r.status.success(), "{} failed:\n{}{}", what, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
         String::from_utf8(r.stdout).unwrap()
     };
 
-    let py = polyacc::compile_python(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    std::fs::write(dir.join(&py.path), &py.contents).unwrap();
-    let driver = format!(
-        r#"import funs as m
+    if have("python") {
+        let py = polyacc::compile_python(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::write(dir.join(&py.path), &py.contents).unwrap();
+        let driver = format!(
+            r#"import funs as m
 INPUT = {:?}
 def show(rs):
     for r in rs:
@@ -2632,20 +2550,22 @@ try:
 except m.ParseError as e:
     print("strict", e)
 "#,
-        input
-    );
-    std::fs::write(dir.join("api.py"), driver).unwrap();
-    assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python");
-    if common::install_extension(Path::new(path), "funs", &dir) {
-        assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python with Cython");
+            input
+        );
+        std::fs::write(dir.join("api.py"), driver).unwrap();
+        assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python");
+        if common::install_extension(Path::new(path), "funs", &dir) {
+            assert_eq!(run(Command::new("python3").arg("api.py").current_dir(&dir), "python"), expected, "Python with Cython");
+        }
     }
 
-    let go = polyacc::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    std::fs::create_dir_all(dir.join("go/funs")).unwrap();
-    std::fs::write(dir.join("go/go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
-    std::fs::write(dir.join("go/funs").join(&go.path), &go.contents).unwrap();
-    let driver = format!(
-        r#"package main
+    if have("go") {
+        let go = polyacc::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::create_dir_all(dir.join("go/funs")).unwrap();
+        std::fs::write(dir.join("go/go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
+        std::fs::write(dir.join("go/funs").join(&go.path), &go.contents).unwrap();
+        let driver = format!(
+            r#"package main
 
 import (
 	"fmt"
@@ -2681,15 +2601,17 @@ func main() {{
 	}}
 }}
 "#,
-        input
-    );
-    std::fs::write(dir.join("go/main.go"), driver).unwrap();
-    assert_eq!(run(Command::new("go").args(["run", "."]).current_dir(dir.join("go")), "go"), expected, "Go");
+            input
+        );
+        std::fs::write(dir.join("go/main.go"), driver).unwrap();
+        assert_eq!(run(Command::new("go").args(["run", "."]).current_dir(dir.join("go")), "go"), expected, "Go");
+    }
 
-    let rs = polyacc::compile_rust(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
-    let driver = format!(
-        r#"mod funs;
+    if have("rust") {
+        let rs = polyacc::compile_rust(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
+        let driver = format!(
+            r#"mod funs;
 fn show(rs: &[funs::Report<funs::Diagnostic>]) {{
     for r in rs {{
         let (code, name) = match &r.diagnostic {{
@@ -2712,13 +2634,14 @@ fn main() {{
     }}
 }}
 "#,
-        input
-    );
-    std::fs::write(dir.join("main.rs"), driver).unwrap();
-    run(Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "main.rs", "-o", "rs_api"]).current_dir(&dir), "rustc");
-    assert_eq!(run(&mut Command::new(dir.join("rs_api")), "rust"), expected, "Rust");
+            input
+        );
+        std::fs::write(dir.join("main.rs"), driver).unwrap();
+        run(Command::new("rustc").args(["--edition", "2021", "-D", "warnings", "main.rs", "-o", "rs_api"]).current_dir(&dir), "rustc");
+        assert_eq!(run(&mut Command::new(dir.join("rs_api")), "rust"), expected, "Rust");
+    }
 
-    if has("gcc", "--version") {
+    if have("c") {
         let files = polyacc::compile_c(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         for f in &files {
             std::fs::write(dir.join(&f.path), &f.contents).unwrap();
@@ -2764,7 +2687,7 @@ int main(void) {{
         run(Command::new("gcc").args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", "funs.c", "-o", "c_api"]).current_dir(&dir), "gcc");
         assert_eq!(run(&mut Command::new(dir.join("c_api")), "c"), expected, "C");
     }
-    if has("ocamlopt", "-version") {
+    if have("ocaml") {
         let ml = polyacc::compile_ocaml(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::create_dir_all(dir.join("ocaml")).unwrap();
         std::fs::write(dir.join("ocaml").join(&ml.path), &ml.contents).unwrap();
@@ -2798,7 +2721,7 @@ let () =
         run(Command::new("ocamlopt").args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "funs.ml", "main.ml", "-o", "ml_api"]).current_dir(dir.join("ocaml")), "ocamlopt");
         assert_eq!(run(&mut Command::new(dir.join("ocaml/ml_api")), "ocaml"), expected, "OCaml");
     }
-    if has("node", "--version") && has("tsc", "--version") {
+    if have("ts") {
         let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         let tdir = dir.join("ts");
         std::fs::create_dir_all(&tdir).unwrap();
@@ -2842,7 +2765,7 @@ try {{
         tsc(&tdir, &["api.ts", "node.d.ts"]);
         assert_eq!(run(Command::new("node").args(["--experimental-strip-types", "--no-warnings", "api.ts"]).current_dir(&tdir), "node"), expected, "TypeScript");
     }
-    if has("javac", "-version") && has("java", "-version") {
+    if have("java") {
         let jf = polyacc::compile_java(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::create_dir_all(dir.join("java/funs")).unwrap();
         std::fs::write(dir.join("java").join(&jf.path), &jf.contents).unwrap();
@@ -2887,11 +2810,11 @@ public class Api {{
         );
         std::fs::write(dir.join("java/Api.java"), driver).unwrap();
         let jdir = dir.join("java");
-        let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "Api.java", &jf.path]).current_dir(&jdir).output().unwrap();
+        let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "Api.java", &jf.path]).current_dir(&jdir).run();
         assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
         assert_eq!(run(Command::new("java").args(["-cp", "classes", "Api"]).current_dir(&jdir), "java"), expected, "Java");
     }
-    if has("g++", "--version") {
+    if have("cpp") {
         let files = polyacc::compile_cpp(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         for f in &files {
             std::fs::write(dir.join(&f.path), &f.contents).unwrap();
@@ -2931,7 +2854,7 @@ int main() {{
         );
         std::fs::write(dir.join("main.cpp"), driver).unwrap();
         run(
-            Command::new("g++").args(["-std=c++17", "-Wall", "-Wextra", "-Werror"]).args(cxx_sanitizers("g++")).args(["main.cpp", "funs.cpp", "-o", "cpp_api"]).current_dir(&dir),
+            Command::new(cxx()).args(["-std=c++17", "-Wall", "-Wextra", "-Werror"]).args(cxx_sanitizers()).args(["main.cpp", "funs.cpp", "-o", "cpp_api"]).current_dir(&dir),
             "g++",
         );
         assert_eq!(run(&mut Command::new(dir.join("cpp_api")), "c++"), expected, "C++");
@@ -2969,8 +2892,7 @@ int main() {{
 /// when available.
 #[test]
 fn c_empty_reduction_on_full_stack() {
-    if !has("gcc", "--version") {
-        eprintln!("gcc not found; skipping");
+    if !have("c") {
         return;
     }
     let dir = std::env::temp_dir().join(format!("polyacc-c-{}-nest", std::process::id()));
@@ -3006,15 +2928,6 @@ int main(void) {
 }
 "#;
     std::fs::write(dir.join("main.c"), main).unwrap();
-    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "main.c", "nest.c", "-o", "t"];
-    let mut args: Vec<&str> = base.to_vec();
-    args.push("-fsanitize=address,undefined");
-    let mut r = Command::new("gcc").args(&args).current_dir(&dir).output().unwrap();
-    if !r.status.success() {
-        r = Command::new("gcc").args(base).current_dir(&dir).output().unwrap();
-    }
-    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
-    assert!(r.status.success(), "nested parse failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    run_c(&dir, &["main.c", "nest.c"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
