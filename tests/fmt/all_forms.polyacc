@@ -1,0 +1,111 @@
+/* Every syntax form of the spec language, for the formatter's tests (tests/fmt.rs formats it,
+   and mutates it with comments and line breaks) /* nested */ */
+#[glr]
+#[expect(0)]
+grammar AllForms // the name
+
+feature gnu
+feature std = | c89 | c99 | c11
+
+type Kind = KInt | KStr
+type Pair = { first: int, second: V }
+type V =
+  | I(int)
+  | S(string) | Nil
+  | L(List<V>)
+  | P(V, V)
+  | R { k: Kind, items: List<V>, tag: Option<string>, at: loc } // a record constructor
+type Info = { name: string, label: string, size: int }
+type Tables = { names: Map<string, int>, nested: Map<Kind, Map<int, List<float>>> }
+
+diagnostic(PC0101) TooBig(int)
+diagnostic Odd
+diagnostic(PC0102) Named { what: string, n: int }
+
+#[missing = 0]
+token N(int) = /[0-9]+/ => parse_int
+token W(string) = /[a-z]+/ // words
+token Q(string) = /"[^"\n]*"/
+token RE = /a\/\/b{2,3}/
+token "," "(" ")" "[" "]" "?" "!" "*" "#" "//" "{"
+skip /\s+/
+skip /\/\/[^\n]*/
+
+precedence =
+  | left "," // loosest
+  | right "!"
+  | nonassoc "?"
+
+extern mk(string, int) -> V
+extern lookup(Map<string, Map<int, int>>, string) -> int
+extern pick((int, string), List<Option<V>>) -> Pair
+
+start top item
+
+fn twice(x: int) -> bool = x == x && true || false != (x == 0)
+fn first(xs: List<V>) -> V =
+  match xs with
+  | [] -> Nil
+  | [x] | [x, _] -> x
+  | [y @ I(n), ..rest] if n == 0 && !(len(rest) == 0) -> y
+  | [_, ..] -> Nil
+fn check_v(v: V, at: loc) -> () =
+  match v with
+  | I(n) if n == 3 -> error(TooBig(n), "too big", loc: at); ()
+  | S(s) -> warning(Odd, "odd: " ++ s)
+  | _ -> ()
+fn seqs(b: bool, v: V, at: loc) -> int = if b then check_v(v, at) else check_v(v, at); 1
+fn seq_paren(b: bool, v: V, at: loc) -> int = if b then (check_v(v, at); 1) else 2
+fn check_top(v: V) -> () =
+  match v with
+  | Nil -> error(Named { what: "x", n: 1 }, "nil") // a comment
+  | _ -> ()
+// Integer operators with C precedence (`++` between the comparisons and the shifts)
+fn arith(a: int, b: int) -> int = -a + b * 3 - (a - b) / 2 % 7 << 1 >> 2 & ~b ^ a | 1
+fn compare(a: int, b: int) -> bool = a + 1 < b * 2 && a <= b || a >= -b && a > b != (a == b)
+fn chains(a: int, b: int) -> int = a - -b - (a - b) - - - a + a/b + (a)/b % (b)
+fn bits(x: int, k: Kind) -> int =
+  match k with
+  | KInt -> (x | 1) & (x ^ 2)
+  | KStr -> x | x2 if true -> (x | 2)
+fn x2(x: int) -> int = x
+fn appends(xs: List<int>) -> List<int> = xs ++ [1 + 2 << 1] ++ [-1] ++ xs
+fn halves(f: float) -> List<float> = [f, 2.5, 0.125]
+fn maps(m: Map<string, int>) -> Option<int> = map_get(map_set(map_remove(m, "a"), "b", 1 + 2), "b")
+fn empty() -> Map<Kind, Map<int, List<float>>> = map_empty()
+fn upd(p: Info) -> Info = { p with name: "n", size: 1 }
+fn upd2(p: Info) -> Info = let size = 3 in { p with size }
+
+#[check(check_top)]
+#[name = "the top"]
+rule top =
+  | xs=separated_nonempty_list(",", item) { L(xs) }
+  | { Nil }
+
+#[inline]
+rule sign = | "?" { 1 } | "!" { 0 }
+
+rule item =
+  | n=N                       { I(n) }
+  | w=W                       { if w == "x" && !(w != "y") then S(w) else mk(w, len([1, 2])) }
+  | "(" a=item "," b=item ")" { P(a, b) }
+  | "[" xs=list(item) "]"     { L(xs) }
+  | #[when(gnu)] "?" w=W o=option(N) "!"
+                              { R { k: KInt, items: [], tag: (match o with Some(_) -> Some(w) | None -> None), at: $loc(w) } }
+  | #[when(std >= c99)]
+    #[prefer]
+    "#" q=Q                   { S(q) }
+  | #[prec("!")] "!" a=item   { match a with
+                                | I(x) -> I(x)
+                                | R { k: KStr, items, .. } -> L(items)
+                                | P(I(x), _) | P(_, I(x)) -> I(x)
+                                | _ -> fail("no") }
+  | "*" s=sign                { I(((s))) }
+  | "//" { S("a // b /* c */") } | "{" { S("{") }
+  | RE                        { let (a, b) = (1, "2") in P(I(a), S(b)) }
+
+test top "1, 2" = L([I(1), I(2)])
+#[features(gnu, std = c99)]
+test item "? abc 3 !" = R { k: KInt, items: [], tag: Some("abc"), at: $loc }
+test item "(" fails
+test item "(" fails "expected"

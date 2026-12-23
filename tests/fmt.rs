@@ -100,6 +100,57 @@ fn same(a: &str, b: &str, what: String) {
     panic!("{}:\n--- before:\n{}\n--- after:\n{}", what, ctx(a), ctx(b));
 }
 
+/// `l` without the arguments of generic types (`Map<...>`: a `<` right after a name; the
+/// operators are printed with spaces around them)
+fn strip_type_args(l: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    let mut prev = ' ';
+    for c in l.chars() {
+        if c == '<' && (depth > 0 || prev.is_alphanumeric()) {
+            depth += 1;
+        } else if c == '>' && depth > 0 {
+            depth -= 1;
+        } else if depth == 0 {
+            out.push(c);
+        }
+        prev = c;
+    }
+    out
+}
+
+/// The lines longer than `width` that could be shorter. Allowed: comments, lines with a string
+/// or a regex, lines of one item that cannot break (a symbol, a field and its type), and types
+/// (which do not break).
+fn overlong(out: &str, width: usize) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut depth = 0i32;
+    for l in out.lines() {
+        let in_comment = depth > 0;
+        depth += l.matches("/*").count() as i32 - l.matches("*/").count() as i32;
+        if l.chars().count() <= width || in_comment || l.contains("//") || l.contains("/*") || l.contains('"') {
+            continue;
+        }
+        let t = l.trim().trim_start_matches("| ").trim_end_matches(',');
+        // Types do not break: the result type of a broken `fn` or `extern` head, and the
+        // arguments of a generic type
+        let without_type_args = strip_type_args(l);
+        if t.starts_with(") -> ") || without_type_args.chars().count() <= width {
+            continue;
+        }
+        let t = match t.split_once(": ") {
+            Some((f, ty)) if f.chars().all(|c| c.is_alphanumeric() || c == '_') => ty,
+            _ => t,
+        };
+        // A regex: after `=` or `skip`, or on a line of its own
+        let regex = t.starts_with('/') || t.contains("= /") || t.contains("skip /");
+        if t.contains(' ') && !regex {
+            v.push(l.to_string());
+        }
+    }
+    v
+}
+
 #[test]
 fn formatting_keeps_comments_and_meaning_and_is_idempotent() {
     let mut checked = 0;
@@ -112,22 +163,225 @@ fn formatting_keeps_comments_and_meaning_and_is_idempotent() {
             continue;
         };
         checked += 1;
-        assert_eq!(comments(&src), comments(&once), "{}: the comments changed", name);
-        same(&ast(&src).unwrap(), &ast(&once).unwrap(), format!("{}: the AST changed", name));
-        same(&elaborated(&src, "a"), &elaborated(&once, "b"), format!("{}: the elaborated spec changed", name));
-        let twice = polyacc::fmt::format(&once, polyacc::fmt::DEFAULT_WIDTH).unwrap();
-        same(&once, &twice, format!("{}: formatting twice changes the output", name));
-        for (i, l) in once.lines().enumerate() {
-            assert!(!l.ends_with(' ') && !l.ends_with('\t'), "{}:{}: trailing whitespace", name, i + 1);
-        }
-        assert!(!once.contains("\n\n\n"), "{}: two blank lines in a row", name);
-        // Narrow widths too: still the same meaning, and idempotent
-        for w in [40, 60] {
-            let narrow = polyacc::fmt::format(&src, w).unwrap();
-            assert_eq!(comments(&src), comments(&narrow), "{} (width {}): the comments changed", name, w);
-            same(&ast(&src).unwrap(), &ast(&narrow).unwrap(), format!("{} (width {}): the AST changed", name, w));
-            same(&narrow, &polyacc::fmt::format(&narrow, w).unwrap(), format!("{} (width {}): not idempotent", name, w));
+        let (src_ast, src_elab) = (ast(&src).unwrap(), elaborated(&src, "a"));
+        // At every width: the same comments and meaning, idempotent, clean lines
+        for w in [polyacc::fmt::DEFAULT_WIDTH, 60, 40] {
+            let out = if w == polyacc::fmt::DEFAULT_WIDTH { once.clone() } else { polyacc::fmt::format(&src, w).unwrap() };
+            let name = format!("{} (width {})", name, w);
+            assert_eq!(comments(&src), comments(&out), "{}: the comments changed", name);
+            same(&src_ast, &ast(&out).unwrap(), format!("{}: the AST changed", name));
+            same(&src_elab, &elaborated(&out, "b"), format!("{}: the elaborated spec changed", name));
+            same(&out, &polyacc::fmt::format(&out, w).unwrap(), format!("{}: formatting twice changes the output", name));
+            for (i, l) in out.lines().enumerate() {
+                assert!(!l.ends_with(' ') && !l.ends_with('\t'), "{}:{}: trailing whitespace", name, i + 1);
+            }
+            assert!(!out.contains("\n\n\n"), "{}: two blank lines in a row", name);
+            let long = overlong(&out, w);
+            assert!(long.is_empty(), "{}: lines longer than the width:\n{}", name, long.join("\n"));
         }
     }
     assert!(checked > 20);
+}
+
+// ---------- Fuzzing ----------
+
+/// A small deterministic generator (xorshift64*)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}
+
+/// `src` with comments inserted between tokens (with probability `comment` %) and the
+/// whitespace between tokens changed (with probability `space` %; to a single space if `flat`).
+/// Gaps that hold comments are kept.
+fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> String {
+    let mut diags = polyacc::diag::Diagnostics::new();
+    let toks = polyacc::lexer::lex(src, &mut diags);
+    let mut out = String::new();
+    let mut lo = 0;
+    let mut n = 0;
+    for t in &toks {
+        let hi = t.span.lo as usize;
+        let gap = &src[lo..hi];
+        let has_comment = gap.contains("//") || gap.contains("/*");
+        if !has_comment && !gap.is_empty() && rng.chance(space) {
+            out.push_str(if flat { " " } else { ["\n", " ", "\n\n", "   ", "\n    ", " \n  "][rng.below(6)] });
+        } else {
+            out.push_str(gap);
+        }
+        if rng.chance(comment) {
+            n += 1;
+            let c = match rng.below(7) {
+                0 => format!(" // c{}\n", n),
+                1 => format!("\n// c{} line\n", n),
+                2 => format!(" /* b{} */ ", n),
+                3 => format!("/* b{} */", n),
+                4 => format!("\n/* m{}\n   second line */\n", n),
+                5 => format!(" // ü日本語 c{} \"str\" /* x */\n", n),
+                _ => format!("\n\n// c{} after a blank line\n\n", n),
+            };
+            out.push_str(&c);
+        }
+        out.push_str(&src[hi..t.span.hi as usize]);
+        lo = t.span.hi as usize;
+    }
+    out.push_str(&src[lo..]);
+    out
+}
+
+/// The diagnostics' messages of the checked spec, without locations
+fn messages(src: &str) -> Vec<String> {
+    let out = polyacc::check("spec.polyacc", src);
+    let mut v: Vec<String> = out.diags.items.iter().map(|d| format!("{:?}: {} {:?}", d.severity, d.message, d.notes)).collect();
+    v.sort();
+    v
+}
+
+/// The invariants of formatting `src` at `width`; an error message if one does not hold
+fn check_invariants(src: &str, width: usize) -> Result<(), String> {
+    let Some(src_ast) = ast(src) else { return Ok(()) };
+    let out = std::panic::catch_unwind(|| polyacc::fmt::format(src, width)).map_err(|_| "panic".to_string())?;
+    let out = out.map_err(|d| format!("not formatted: {:?}", d.items.first().map(|d| &d.message)))?;
+    let Some(out_ast) = ast(&out) else { return Err(format!("the output does not parse:\n{}", out)) };
+    if out_ast != src_ast {
+        return Err(format!("the AST changed:\n{}", out));
+    }
+    if comments(src) != comments(&out) {
+        return Err(format!("the comments changed:\n{}", out));
+    }
+    if messages(src) != messages(&out) {
+        return Err(format!("the diagnostics changed: {:?} -> {:?}\n{}", messages(src), messages(&out), out));
+    }
+    let twice = std::panic::catch_unwind(|| polyacc::fmt::format(&out, width)).map_err(|_| "panic on the output".to_string())?;
+    if twice.as_deref().ok() != Some(out.as_str()) {
+        let twice = twice.unwrap_or_default();
+        let i = out.lines().zip(twice.lines()).take_while(|(a, b)| a == b).count();
+        return Err(format!(
+            "not idempotent, at line {}:\n{}\n--- formatted again:\n{}",
+            i + 1,
+            out.lines().skip(i.saturating_sub(3)).take(8).collect::<Vec<_>>().join("\n"),
+            twice.lines().skip(i.saturating_sub(3)).take(8).collect::<Vec<_>>().join("\n")
+        ));
+    }
+    let tabs = |s: &str| comments(s).iter().map(|c| c.matches('\t').count()).sum::<usize>();
+    if out.matches('\t').count() > tabs(src) {
+        return Err(format!("tabs introduced:\n{}", out));
+    }
+    for (i, l) in out.lines().enumerate() {
+        if l.ends_with(' ') || l.ends_with('\t') {
+            return Err(format!("trailing whitespace on line {}:\n{}", i + 1, out));
+        }
+    }
+    // Below 50 columns, attributes and rule heads alone may not fit
+    let long = if width >= 50 { overlong(&out, width) } else { Vec::new() };
+    if !long.is_empty() {
+        return Err(format!("lines longer than the width:\n{}", long.join("\n")));
+    }
+    if !out.ends_with('\n') || out.contains("\n\n\n") || out.starts_with('\n') {
+        return Err(format!("blank lines at the start or end, or two in a row:\n{}", out));
+    }
+    Ok(())
+}
+
+/// Mutated specs: comments between the tokens, other whitespace (or everything on one line),
+/// widths from 20 to 200.
+/// `POLYACC_FMT_FUZZ=<n>` runs n rounds (default 1) with seeds from `POLYACC_FMT_FUZZ_SEED`.
+#[test]
+fn fuzz_formatting_mutated_specs() {
+    let rounds: u64 = std::env::var("POLYACC_FMT_FUZZ").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let seed0: u64 = std::env::var("POLYACC_FMT_FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let mut corpus: Vec<(String, String)> = Vec::new();
+    for p in specs() {
+        let src = std::fs::read_to_string(&p).unwrap();
+        // The big grammars only in longer runs: they take seconds each
+        if ast(&src).is_some() && (src.len() < 20_000 || rounds > 1) {
+            corpus.push((p.strip_prefix(root()).unwrap().display().to_string(), src));
+        }
+    }
+    let mut failures = Vec::new();
+    for round in 0..rounds {
+        for (k, (name, src)) in corpus.iter().enumerate() {
+            let seed = (seed0 + round) * 1_000_003 + k as u64 + 1;
+            let mut rng = Rng(seed);
+            let (comment, space, flat) = [(0, 0, false), (5, 20, false), (30, 50, false), (100, 100, false), (15, 0, false), (3, 100, true)][rng.below(6)];
+            let m = mutate(src, &mut rng, comment, space, flat);
+            let width = 20 + rng.below(181);
+            if let Err(e) = check_invariants(&m, width) {
+                let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-fuzz-{}.polyacc", seed));
+                std::fs::write(&path, &m).unwrap();
+                let e: String = e.chars().take(3000).collect();
+                failures.push(format!("{} (seed {}, width {}, input {}): {}", name, seed, width, path.display(), e));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} failure(s):\n\n{}", failures.len(), failures.join("\n\n"));
+}
+
+/// `polyacc fmt` on files and standard input: exit codes, `--check`, files left untouched
+#[test]
+fn cli() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str, src: &str| {
+        let p = dir.join(name);
+        std::fs::write(&p, src).unwrap();
+        p
+    };
+    let ok = file("ok.polyacc", "grammar G\nstart s\n");
+    let changed = file("changed.polyacc", "grammar  G\nstart s");
+    let bad = file("bad.polyacc", "grammar G\nrule = \n");
+    let missing = dir.join("missing.polyacc");
+    let run = |args: &[&str], stdin: &str| {
+        use std::io::Write;
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc"))
+            .arg("fmt")
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The process may exit before reading (bad options)
+        child.stdin.take().unwrap().write_all(stdin.as_bytes()).ok();
+        let out = child.wait_with_output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    let s = |p: &Path| p.to_str().unwrap().to_string();
+    // --check: 0 if formatted, else 1 and the files that would change; nothing written
+    assert_eq!(run(&["--check", &s(&ok)], "").0, 0);
+    let (code, out, _) = run(&["--check", &s(&ok), &s(&changed)], "");
+    assert_eq!((code, out), (1, format!("{}\n", s(&changed))));
+    assert_eq!(std::fs::read_to_string(&changed).unwrap(), "grammar  G\nstart s");
+    // Syntax errors and unreadable files: 2, the others are still formatted, the bad one is
+    // left as it is
+    let (code, _, err) = run(&[&s(&changed), &s(&bad), &s(&missing)], "");
+    assert_eq!(code, 2);
+    assert!(err.contains("not formatted: 1 error(s)") && err.contains("cannot read"), "{}", err);
+    assert_eq!(std::fs::read_to_string(&changed).unwrap(), "grammar G\nstart s\n");
+    assert_eq!(std::fs::read_to_string(&bad).unwrap(), "grammar G\nrule = \n");
+    // Standard input to standard output
+    assert_eq!(run(&["-"], "grammar  G"), (0, "grammar G\n".to_string(), String::new()));
+    assert_eq!(run(&["--check", "-"], "grammar  G").0, 1);
+    assert_eq!(run(&["-"], "grammar").0, 2);
+    // Widths
+    assert_eq!(run(&["--width", "30", "-"], "grammar G").0, 0);
+    for w in ["0", "-1", "x", "99999999999999999999999"] {
+        assert_eq!(run(&["--width", w, "-"], "grammar G").0, 2, "--width {}", w);
+    }
+    assert_eq!(run(&["-"], "grammar G\r\nstart s").1, "grammar G\nstart s\n");
+    std::fs::remove_dir_all(&dir).ok();
 }
