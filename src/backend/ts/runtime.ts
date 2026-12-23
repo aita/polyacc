@@ -1,0 +1,2092 @@
+// ---------------------------------------------------------------------------
+// polyacc runtime (TypeScript). Generated code; do not edit.
+// Internal names start with `$`, which Pact identifiers cannot contain.
+// ---------------------------------------------------------------------------
+
+/** A source position. `offset` is a UTF-8 byte offset; `line` / `col` are 1-based (`col` counts characters). */
+export class Pos {
+  readonly offset: number;
+  readonly line: number;
+  readonly col: number;
+
+  constructor(offset: number, line: number, col: number) {
+    this.offset = offset;
+    this.line = line;
+    this.col = col;
+  }
+
+  toString(): string {
+    return `${this.line}:${this.col}`;
+  }
+}
+
+/** A half-open range [start, end). */
+export class Loc {
+  readonly start: Pos;
+  readonly end: Pos;
+
+  constructor(start: Pos, end: Pos) {
+    this.start = start;
+    this.end = end;
+  }
+
+  toString(): string {
+    return `${this.start}-${this.end}`;
+  }
+}
+
+/** The position of the first character. */
+export const START_POS: Pos = new Pos(0, 1, 1);
+/** The empty location at the start of the input. */
+export const NO_LOC: Loc = new Loc(START_POS, START_POS);
+
+/** The value of `()`. */
+export type Unit = undefined;
+
+/** `Some(x)` of an option whose value may itself be `null` (`Option<Option<T>>`); other options are `T | null`. */
+export interface Some<T> {
+  readonly some: T;
+}
+
+/**
+ * One lexical, syntax, or semantic-action error. Also the value of the `error` symbol in actions
+ * (the spec type `SyntaxError`). `found` is the display name of the offending token ("" for action errors).
+ */
+export interface SyntaxErrorInfo {
+  readonly tag: "SyntaxError";
+  readonly loc: Loc;
+  readonly message: string;
+  readonly expected: readonly string[];
+  readonly found: string;
+}
+
+function $syntaxError(loc: Loc, message: string, expected: readonly string[], found: string): SyntaxErrorInfo {
+  return { tag: "SyntaxError", loc, message, expected, found };
+}
+
+/** Thrown by the non-recovering entry points at the first error. `message` is `"line:col: text"`; `info.message` is the text. */
+export class ParseError extends Error {
+  readonly info: SyntaxErrorInfo;
+
+  constructor(info: SyntaxErrorInfo) {
+    super(`${info.loc.start}: ${info.message}`);
+    this.name = "ParseError";
+    this.info = info;
+  }
+
+  get loc(): Loc {
+    return this.info.loc;
+  }
+
+  get expected(): readonly string[] {
+    return this.info.expected;
+  }
+
+  get found(): string {
+    return this.info.found;
+  }
+}
+
+/** Thrown by extern implementations to report an error at the rule being reduced (or at the token, for a token conversion). */
+export class ActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ActionError";
+  }
+}
+
+/** An error raised by an action, located (not an Error: it never escapes the runtime). */
+class $ActionError {
+  readonly message: string;
+  readonly loc: Loc;
+
+  constructor(message: string, loc: Loc) {
+    this.message = message;
+    this.loc = loc;
+  }
+}
+
+function $fail(message: string, loc: Loc): never {
+  throw new $ActionError(message, loc);
+}
+
+/** Calls of generated `match` code that no arm matched (exhaustiveness makes this impossible). */
+function $unreachable(): never {
+  throw new Error("polyacc: unreachable");
+}
+
+/** The level of a report of a `#[check]` function. */
+export type Level = "none" | "warning" | "error";
+
+/** A `diagnostic` declaration: its code (null if it has none) and its name in kebab-case (`duplicate-case`). */
+export interface DiagnosticInfo {
+  readonly code: string | null;
+  readonly name: string;
+}
+
+/**
+ * What a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never "none"), the
+ * diagnostic if one was given (else null), the message and where.
+ */
+export interface Report<D = unknown> {
+  readonly level: Level;
+  readonly diagnostic: D | null;
+  readonly message: string;
+  readonly loc: Loc;
+}
+
+/** The collector of the reports of a check function. `levelOf` gives the level a diagnostic is overridden to, or null. */
+class $Reporter {
+  readonly levelOf: ((d: unknown) => Level | null) | null;
+  readonly out: Report[] = [];
+
+  constructor(levelOf: ((d: unknown) => Level | null) | null) {
+    this.levelOf = levelOf;
+  }
+
+  /** The level of a report of d at `level`: the override, if any ("none": dropped). */
+  level(level: Level, d: unknown): Level {
+    if (d !== null && this.levelOf !== null) {
+      return this.levelOf(d) ?? level;
+    }
+    return level;
+  }
+
+  /** Record a report at the level `level()` gave (the message is built only then). */
+  add(level: Level, d: unknown, message: string, loc: Loc): Unit {
+    this.out.push({ level, diagnostic: d, message, loc });
+    return undefined;
+  }
+}
+
+/** Result of a recovering parse. */
+export interface ParseResult<T, D = unknown> {
+  /** The value; null when recovery failed (`accepted` is then false). */
+  readonly value: T | null;
+  /** Every reported error, in input order. */
+  readonly errors: readonly SyntaxErrorInfo[];
+  readonly accepted: boolean;
+  /** What the start rule's `#[check]` function reported, in order (empty without one). */
+  readonly diagnostics: readonly Report<D>[];
+  /** Accepted without any error or error-level report. */
+  readonly ok: boolean;
+}
+
+function $result<T, D>(value: T | null, errors: readonly SyntaxErrorInfo[], accepted: boolean, diagnostics: readonly Report<D>[]): ParseResult<T, D> {
+  const ok = accepted && errors.length === 0 && diagnostics.every((r) => r.level !== "error");
+  return { value, errors, accepted, diagnostics, ok };
+}
+
+type $CheckFn = (x: unknown, loc: Loc, r: $Reporter, v: never) => Unit;
+
+/** The reports of the check function f on v; an error raised in f (`fail`) is the last. */
+function $runCheck<D>(f: $CheckFn, x: unknown, v: unknown, levelOf: ((d: unknown) => Level | null) | null): readonly Report<D>[] {
+  const r = new $Reporter(levelOf);
+  try {
+    f(x, NO_LOC, r, v as never);
+  } catch (e) {
+    if (e instanceof $ActionError) {
+      r.out.push({ level: "error", diagnostic: null, message: e.message, loc: e.loc });
+    } else if (e instanceof ActionError) {
+      r.out.push({ level: "error", diagnostic: null, message: e.message, loc: NO_LOC });
+    } else {
+      throw e;
+    }
+  }
+  return r.out as Report<D>[];
+}
+
+/** `#[check(f)]` on a non-recovering parse: the first error-level report fails it. */
+function $check<T>(f: $CheckFn, x: unknown, v: T, levelOf: ((d: unknown) => Level | null) | null): T {
+  for (const r of $runCheck(f, x, v, levelOf)) {
+    if (r.level === "error") {
+      throw new ParseError($syntaxError(r.loc, r.message, [], ""));
+    }
+  }
+  return v;
+}
+
+/** `#[check(f)]` on a recovering parse: its reports. */
+function $checkResult<T, D>(f: $CheckFn, x: unknown, res: ParseResult<T, D>, levelOf: ((d: unknown) => Level | null) | null): ParseResult<T, D> {
+  if (res.value === null) {
+    return res;
+  }
+  return $result(res.value, res.errors, res.accepted, $runCheck<D>(f, x, res.value, levelOf));
+}
+
+// ---------------- Persistent maps ----------------
+
+/** A change kept by an older version of a map: the key, its value there (or absent), and the next newer version. */
+interface $MapDiff<K, V> {
+  readonly key: K;
+  readonly has: boolean;
+  readonly value: V | undefined;
+  readonly next: PersistentMap<K, V>;
+}
+
+/**
+ * Persistent map (`Map<K, V>` in the spec): `set` and `remove` return a new map and leave this one
+ * unchanged. The versions of a map share one JS Map: the newest holds it, and each older one holds
+ * the change that turns it back into that version. Using an older version moves the table back to it
+ * (rerooting, Baker's trick), so the usual use, where only the newest version is used, costs one
+ * table operation. Keys are bigint, string or boolean (enum values are strings).
+ */
+export class PersistentMap<K, V> {
+  $d: Map<K, V> | $MapDiff<K, V>;
+
+  constructor() {
+    this.$d = new Map<K, V>();
+  }
+
+  $root(): Map<K, V> {
+    const d = this.$d;
+    if (d instanceof Map) return d;
+    const path: PersistentMap<K, V>[] = [];
+    let m: PersistentMap<K, V> = this;
+    for (;;) {
+      const x = m.$d;
+      if (x instanceof Map) break;
+      path.push(m);
+      m = x.next;
+    }
+    const t = m.$d as Map<K, V>;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const v = path[i]!;
+      const diff = v.$d as $MapDiff<K, V>;
+      const has = t.has(diff.key);
+      const cur = t.get(diff.key);
+      if (diff.has) t.set(diff.key, diff.value as V);
+      else t.delete(diff.key);
+      diff.next.$d = { key: diff.key, has, value: cur, next: v };
+      v.$d = t;
+    }
+    return t;
+  }
+
+  /** Whether the map has the key. */
+  has(k: K): boolean {
+    return this.$root().has(k);
+  }
+
+  /** The value of the key, or undefined. Use `has` when values may be undefined (`Map<K, ()>`). */
+  get(k: K): V | undefined {
+    return this.$root().get(k);
+  }
+
+  $with(k: K, has: boolean, v: V | undefined): PersistentMap<K, V> {
+    const t = this.$root();
+    const oldHas = t.has(k);
+    const old = t.get(k);
+    if (has) t.set(k, v as V);
+    else t.delete(k);
+    const n = new PersistentMap<K, V>();
+    n.$d = t;
+    this.$d = { key: k, has: oldHas, value: old, next: n };
+    return n;
+  }
+
+  /** This map with k bound to v. */
+  set(k: K, v: V): PersistentMap<K, V> {
+    return this.$with(k, true, v);
+  }
+
+  /** This map without k. */
+  remove(k: K): PersistentMap<K, V> {
+    return this.has(k) ? this.$with(k, false, undefined) : this;
+  }
+
+  get size(): number {
+    return this.$root().size;
+  }
+
+  /** The entries, in the order `cmp` gives their keys (the generated code passes the key type's order). */
+  entries(cmp: (a: K, b: K) => number = $cmpKey as (a: K, b: K) => number): [K, V][] {
+    return [...this.$root().entries()].sort((a, b) => cmp(a[0], b[0]));
+  }
+}
+
+/** `map_get`: the value, or null. For a map of options the value is wrapped (`{ some: v }`). */
+function $mapGet<K, V>(m: PersistentMap<K, V>, k: K): V | null {
+  const t = m.$root();
+  return t.has(k) ? (t.get(k) as V) : null;
+}
+
+function $mapGetW<K, V>(m: PersistentMap<K, V>, k: K): Some<V> | null {
+  const t = m.$root();
+  return t.has(k) ? { some: t.get(k) as V } : null;
+}
+
+/** Strings in code point order, which is the byte order of their UTF-8 (JS's `<` compares UTF-16 units). */
+function $cmpStr(a: string, b: string): number {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    if (x !== y) {
+      // A surrogate (a code point above U+FFFF) sorts after every other unit
+      const sx = x >= 0xd800 && x <= 0xdfff;
+      const sy = y >= 0xd800 && y <= 0xdfff;
+      if (sx !== sy) return sx ? 1 : -1;
+      return x - y;
+    }
+  }
+  return a.length - b.length;
+}
+
+function $cmpInt(a: bigint, b: bigint): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function $cmpBool(a: boolean, b: boolean): number {
+  return Number(a) - Number(b);
+}
+
+/** Key order when the key type is not known (`toSexp`): enum values are strings to it */
+function $cmpKey(a: unknown, b: unknown): number {
+  if (typeof a === "bigint" && typeof b === "bigint") return $cmpInt(a, b);
+  if (typeof a === "boolean" && typeof b === "boolean") return $cmpBool(a, b);
+  return $cmpStr(String(a), String(b));
+}
+
+function $sexpMap<K, V>(m: PersistentMap<K, V>, cmp: (a: K, b: K) => number, fk: (k: K) => string, fv: (v: V) => string): string {
+  return "(" + ["Map", ...m.entries(cmp).map(([k, v]) => "(" + fk(k) + " " + fv(v) + ")")].join(" ") + ")";
+}
+
+// ---------------- Built-in functions ----------------
+
+/** x as a 64-bit two's complement integer (the integer built-ins wrap around). */
+function $i64(x: bigint): bigint {
+  return BigInt.asIntN(64, x);
+}
+
+// `/` truncates and `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a
+// shift count outside 0..63 are errors (reported at `loc`).
+function $intDiv(a: bigint, b: bigint, loc: Loc): bigint {
+  if (b === 0n) return $fail("division by zero", loc);
+  if (b === -1n && a === -0x8000000000000000n) return $fail("integer overflow in division", loc);
+  return a / b;
+}
+
+function $intRem(a: bigint, b: bigint, loc: Loc): bigint {
+  if (b === 0n) return $fail("division by zero", loc);
+  return a % b;
+}
+
+function $intShl(a: bigint, b: bigint, loc: Loc): bigint {
+  if (!(0n <= b && b < 64n)) return $fail(`shift count out of range: ${b}`, loc);
+  return BigInt.asIntN(64, a << b);
+}
+
+function $intShr(a: bigint, b: bigint, loc: Loc): bigint {
+  if (!(0n <= b && b < 64n)) return $fail(`shift count out of range: ${b}`, loc);
+  return a >> b;
+}
+
+function $charCode(s: string): bigint {
+  const c = s.codePointAt(0);
+  return c === undefined ? -1n : BigInt(c);
+}
+
+function $charOf(n: bigint): string {
+  return 0n <= n && n <= 0x10ffffn && !(0xd800n <= n && n <= 0xdfffn) ? String.fromCodePoint(Number(n)) : "\ufffd";
+}
+
+function $chars(s: string): readonly string[] {
+  return Array.from(s);
+}
+
+/** Quote a string like Python's repr() does for printable text (only ASCII control characters are escaped). */
+function $pyRepr(s: string): string {
+  const q = s.includes("'") && !s.includes('"') ? '"' : "'";
+  let out = q;
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (ch === "\\") {
+      out += "\\\\";
+    } else if (ch === q) {
+      out += "\\" + ch;
+    } else if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\t") {
+      out += "\\t";
+    } else if (ch === "\r") {
+      out += "\\r";
+    } else if (c < 0x20 || c === 0x7f) {
+      out += "\\x" + c.toString(16).padStart(2, "0");
+    } else {
+      out += ch;
+    }
+  }
+  return out + q;
+}
+
+const $INT_RE = /^-?[0-9]+$/;
+const $FLOAT_RE = /^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/;
+const $I64_MIN = -(2n ** 63n);
+const $I64_MAX = 2n ** 63n - 1n;
+
+function $intOfString(s: string, loc: Loc): bigint {
+  if (!$INT_RE.test(s)) {
+    throw new $ActionError(`parse_int: invalid integer ${$pyRepr(s)}`, loc);
+  }
+  const v = BigInt(s);
+  if (v < $I64_MIN || v > $I64_MAX) {
+    throw new $ActionError(`parse_int: integer out of range ${$pyRepr(s)}`, loc);
+  }
+  return v;
+}
+
+function $floatOfString(s: string, loc: Loc): number {
+  if (!$FLOAT_RE.test(s)) {
+    throw new $ActionError(`parse_float: invalid float ${$pyRepr(s)}`, loc);
+  }
+  return Number(s);
+}
+
+/** Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol. */
+function $rangeLoc(locs: readonly Loc[], lo: number, hi: number, loc: Loc): Loc {
+  if (lo < hi) {
+    return new Loc(locs[lo]!.start, locs[hi - 1]!.end);
+  }
+  const p = lo > 0 ? locs[lo - 1]!.end : loc.start;
+  return new Loc(p, p);
+}
+
+// ---------------- UTF-8 ----------------
+
+/** The UTF-8 encoding of a string (a lone surrogate becomes U+FFFD). */
+function $utf8(s: string): Uint8Array {
+  const n = s.length;
+  const out = new Uint8Array(n * 3);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    let c = s.charCodeAt(i);
+    if (c < 0x80) {
+      out[j++] = c;
+      continue;
+    }
+    if (c >= 0xd800 && c <= 0xdfff) {
+      const d = i + 1 < n ? s.charCodeAt(i + 1) : 0;
+      if (c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+        i++;
+        out[j++] = 0xf0 | (c >> 18);
+        out[j++] = 0x80 | ((c >> 12) & 0x3f);
+        out[j++] = 0x80 | ((c >> 6) & 0x3f);
+        out[j++] = 0x80 | (c & 0x3f);
+        continue;
+      }
+      c = 0xfffd;
+    }
+    if (c < 0x800) {
+      out[j++] = 0xc0 | (c >> 6);
+      out[j++] = 0x80 | (c & 0x3f);
+    } else {
+      out[j++] = 0xe0 | (c >> 12);
+      out[j++] = 0x80 | ((c >> 6) & 0x3f);
+      out[j++] = 0x80 | (c & 0x3f);
+    }
+  }
+  return out.subarray(0, j);
+}
+
+/**
+ * The code point at d[i] and the length of its encoding; an invalid sequence gives U+FFFD over its
+ * maximal subpart (at least one byte), as Python's and the WHATWG decoders do.
+ */
+function $utf8At(d: Uint8Array, i: number, end: number): [number, number] {
+  const b = d[i]!;
+  if (b < 0x80) {
+    return [b, 1];
+  }
+  let need: number;
+  let cp: number;
+  let lo = 0x80;
+  let hi = 0xbf;
+  if (b >= 0xc2 && b <= 0xdf) {
+    need = 1;
+    cp = b & 0x1f;
+  } else if (b >= 0xe0 && b <= 0xef) {
+    need = 2;
+    cp = b & 0x0f;
+    if (b === 0xe0) lo = 0xa0;
+    if (b === 0xed) hi = 0x9f;
+  } else if (b >= 0xf0 && b <= 0xf4) {
+    need = 3;
+    cp = b & 0x07;
+    if (b === 0xf0) lo = 0x90;
+    if (b === 0xf4) hi = 0x8f;
+  } else {
+    return [0xfffd, 1];
+  }
+  let k = 1;
+  for (; k <= need; k++) {
+    if (i + k >= end) {
+      return [0xfffd, k];
+    }
+    const c = d[i + k]!;
+    if (c < lo || c > hi) {
+      return [0xfffd, k];
+    }
+    lo = 0x80;
+    hi = 0xbf;
+    cp = (cp << 6) | (c & 0x3f);
+  }
+  return [cp, k];
+}
+
+/** Decode d[start:end] as UTF-8, replacing invalid sequences with U+FFFD. */
+function $decode(d: Uint8Array, start: number, end: number): string {
+  let out = "";
+  let i = start;
+  while (i < end) {
+    const b = d[i]!;
+    if (b < 0x80) {
+      let j = i + 1;
+      while (j < end && d[j]! < 0x80) j++;
+      out += String.fromCharCode(...d.subarray(i, j));
+      i = j;
+      continue;
+    }
+    const [cp, n] = $utf8At(d, i, end);
+    out += String.fromCodePoint(cp);
+    i += n;
+  }
+  return out;
+}
+
+// ---------------- Compressed tables ----------------
+
+const $B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function $base64(s: string): Uint8Array {
+  const val = new Int16Array(128).fill(-1);
+  for (let i = 0; i < 64; i++) val[$B64.charCodeAt(i)] = i;
+  const out = new Uint8Array(Math.floor((s.length * 3) / 4));
+  let acc = 0;
+  let bits = 0;
+  let j = 0;
+  for (let i = 0; i < s.length; i++) {
+    const v = val[s.charCodeAt(i)] ?? -1;
+    if (v < 0) continue;
+    acc = (acc << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[j++] = (acc >> bits) & 0xff;
+    }
+  }
+  return out.subarray(0, j);
+}
+
+/** zlib (RFC 1950 / 1951) decompression of stored and fixed-Huffman blocks, which is what polyacc writes. */
+function $inflate(z: Uint8Array): Uint8Array {
+  let out = new Uint8Array(z.length * 4 + 64);
+  let n = 0;
+  let pos = 2 * 8; // after the zlib header
+  const bit = (): number => {
+    const b = (z[pos >> 3]! >> (pos & 7)) & 1;
+    pos++;
+    return b;
+  };
+  const bits = (k: number): number => {
+    let v = 0;
+    for (let i = 0; i < k; i++) v |= bit() << i;
+    return v;
+  };
+  const put = (b: number): void => {
+    if (n === out.length) {
+      const o = new Uint8Array(out.length * 2);
+      o.set(out);
+      out = o;
+    }
+    out[n++] = b;
+  };
+  const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  // A fixed-Huffman literal/length symbol: codes are read most significant bit first
+  const sym = (): number => {
+    let c = 0;
+    for (let i = 0; i < 7; i++) c = (c << 1) | bit();
+    if (c <= 0x17) return 256 + c;
+    c = (c << 1) | bit();
+    if (c >= 0x30 && c <= 0xbf) return c - 0x30;
+    if (c >= 0xc0 && c <= 0xc7) return 280 + c - 0xc0;
+    c = (c << 1) | bit();
+    return 144 + c - 0x190;
+  };
+  for (;;) {
+    const last = bit();
+    const type = bits(2);
+    if (type === 0) {
+      pos = (pos + 7) & ~7;
+      const len = bits(16);
+      bits(16);
+      for (let i = 0; i < len; i++) put(bits(8));
+    } else if (type === 1) {
+      for (;;) {
+        const s = sym();
+        if (s < 256) {
+          put(s);
+        } else if (s === 256) {
+          break;
+        } else {
+          const li = s - 257;
+          const len = LEN_BASE[li]! + bits(LEN_EXTRA[li]!);
+          let dc = 0;
+          for (let i = 0; i < 5; i++) dc = (dc << 1) | bit();
+          const dist = DIST_BASE[dc]! + bits(DIST_EXTRA[dc]!);
+          for (let i = 0; i < len; i++) put(out[n - dist]!);
+        }
+      }
+    } else {
+      throw new Error("polyacc: unsupported compressed table");
+    }
+    if (last) break;
+  }
+  return out.subarray(0, n);
+}
+
+/** Decode a table of ints: base64 of the zlib-compressed little-endian 32-bit values. */
+function $ints(s: string): Int32Array {
+  const b = $inflate($base64(s));
+  const out = new Int32Array(b.length >> 2);
+  for (let i = 0; i < out.length; i++) {
+    const k = i * 4;
+    out[i] = b[k]! | (b[k + 1]! << 8) | (b[k + 2]! << 16) | (b[k + 3]! << 24);
+  }
+  return out;
+}
+
+/** Reads a decoded table in order. */
+class $Reader {
+  readonly d: Int32Array;
+  at: number = 0;
+
+  constructor(d: Int32Array) {
+    this.d = d;
+  }
+
+  take(k: number): Int32Array {
+    this.at += k;
+    return this.d.subarray(this.at - k, this.at);
+  }
+
+  one(): number {
+    return this.d[this.at++]!;
+  }
+}
+
+// ---------------- Lexing ----------------
+
+/** A token. `value` is the token's value (the SyntaxErrorInfo for an ERROR token). */
+export interface Token {
+  readonly kind: number;
+  readonly value: unknown;
+  readonly loc: Loc;
+  readonly text: string;
+}
+
+type $Converter = (s: string, loc: Loc, x: unknown) => unknown;
+
+interface $LexTables {
+  // Next state by state * 256 + byte (-1: none)
+  readonly rows: Int32Array;
+  // -1: not accepting, -2: skip, >= 0: terminal
+  readonly accept: Int32Array;
+  readonly convert: readonly ($Converter | undefined)[];
+}
+
+/** The lexer stored in d: the class of each byte, the transitions by class, the accept code of each state. */
+function $loadLexer(d: Int32Array, states: number, classes: number, convert: { readonly [k: number]: $Converter }): $LexTables {
+  const cls = d.subarray(0, 256);
+  const trans = d.subarray(256, 256 + states * classes);
+  const accept = d.slice(256 + states * classes, 256 + states * classes + states);
+  const rows = new Int32Array(states * 256);
+  for (let s = 0; s < states; s++) {
+    for (let b = 0; b < 256; b++) {
+      rows[s * 256 + b] = trans[s * classes + cls[b]!]!;
+    }
+  }
+  const conv: ($Converter | undefined)[] = [];
+  for (const k of Object.keys(convert)) {
+    conv[Number(k)] = convert[Number(k)];
+  }
+  return { rows, accept, convert: conv };
+}
+
+function $advance(data: Uint8Array, pos: Pos, n: number): Pos {
+  let line = pos.line;
+  let col = pos.col;
+  const end = pos.offset + n;
+  for (let i = pos.offset; i < end; i++) {
+    const b = data[i]!;
+    if (b === 10) {
+      line++;
+      col = 1;
+    } else if ((b & 0xc0) !== 0x80) {
+      col++;
+    }
+  }
+  return new Pos(end, line, col);
+}
+
+/** The tokens of text. The last token is EOF. */
+function $lex(t: $LexTables, text: string, x: unknown): Token[] {
+  const data = $utf8(text);
+  const n = data.length;
+  const ascii = n === text.length;
+  const rows = t.rows;
+  const accept = t.accept;
+  const out: Token[] = [];
+  let pos = START_POS;
+  while (pos.offset < n) {
+    const start = pos.offset;
+    let state = 0;
+    let i = start;
+    let lastLen = -1;
+    let lastAcc = -1;
+    while (i < n) {
+      state = rows[state * 256 + data[i]!]!;
+      if (state < 0) break;
+      i++;
+      const a = accept[state]!;
+      if (a !== -1) {
+        lastLen = i - start;
+        lastAcc = a;
+      }
+    }
+    if (lastLen < 0) {
+      // Lexical error: skip one character and hand an error token to the parser
+      const [cp, w0] = $utf8At(data, start, n);
+      const w = cp === 0xfffd ? 1 : w0;
+      const ch = String.fromCodePoint(cp);
+      const end = $advance(data, pos, w);
+      const loc = new Loc(pos, end);
+      const info = $syntaxError(loc, `unexpected character ${$pyRepr(ch)}`, [], $pyRepr(ch));
+      out.push({ kind: 1, value: info, loc, text: $decode(data, start, end.offset) });
+      pos = end;
+      continue;
+    }
+    const end = $advance(data, pos, lastLen);
+    if (lastAcc >= 0) {
+      const lexeme = ascii ? text.slice(start, end.offset) : $decode(data, start, end.offset);
+      const loc = new Loc(pos, end);
+      const conv = t.convert[lastAcc];
+      let value: unknown = null;
+      if (conv !== undefined) {
+        try {
+          value = conv(lexeme, loc, x);
+        } catch (e) {
+          let err: $ActionError;
+          if (e instanceof $ActionError) {
+            err = e;
+          } else if (e instanceof ActionError) {
+            err = new $ActionError(e.message, loc);
+          } else {
+            throw e;
+          }
+          out.push({ kind: 1, value: $syntaxError(err.loc, err.message, [], $pyRepr(lexeme)), loc, text: lexeme });
+          pos = end;
+          continue;
+        }
+      }
+      out.push({ kind: lastAcc, value, loc, text: lexeme });
+    }
+    pos = end;
+  }
+  out.push({ kind: 0, value: null, loc: new Loc(pos, pos), text: "" });
+  return out;
+}
+
+/** A source of tokens: an iterator that must end with EOF (kind 0). */
+function $source(tokens: Iterable<Token>): () => Token {
+  if (Array.isArray(tokens)) {
+    const a = tokens as readonly Token[];
+    let i = 0;
+    return () => {
+      const t = a[i++];
+      if (t === undefined) throw new Error("polyacc: the tokens must end with EOF (kind 0)");
+      return t;
+    };
+  }
+  const it = tokens[Symbol.iterator]();
+  return () => {
+    const r = it.next();
+    if (r.done) throw new Error("polyacc: the tokens must end with EOF (kind 0)");
+    return r.value;
+  };
+}
+
+// ---------------- Parsing (checkpoint style) ----------------
+
+type $ActionFn = (v: readonly unknown[], l: readonly Loc[], loc: Loc, x: unknown) => unknown;
+
+/** A production: left-hand side, right-hand side length, action. */
+type $Prod = readonly [number, number, $ActionFn];
+
+/** Shared by every configuration: the productions and the names of the symbols. */
+interface $Shared {
+  readonly prods: readonly $Prod[];
+  readonly termNames: readonly string[];
+  readonly ntNames: readonly string[];
+  readonly prodLhs: readonly string[];
+  readonly prodRhs: readonly (readonly string[])[];
+  readonly prefer: readonly boolean[];
+  // #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it is
+  // inserted without a value, else the production computing its value (#[missing]); and the
+  // nonterminals a repair may insert, with the production computing their value
+  readonly repairTerms: readonly number[];
+  readonly repairNts: readonly (readonly [number, number])[];
+}
+
+interface $Tables extends $Shared {
+  readonly nTerms: number;
+  // Packed by row displacement: entry (s, c) is at base[s] + c if check[base[s] + c] === s.
+  // Actions: >= 0 shift target, -1 accept, <= -2 reduce (production = -code - 2)
+  readonly actBase: Int32Array;
+  readonly actCheck: Int32Array;
+  readonly actValue: Int32Array;
+  readonly gotoBase: Int32Array;
+  readonly gotoCheck: Int32Array;
+  readonly gotoValue: Int32Array;
+  // Accessing symbol of each state (for Env.top / Env.stack)
+  readonly stateSymbols: readonly string[];
+  // Kernel items of state s: (production, dot) pairs at itemPtr[s] * 2 .. itemPtr[s + 1] * 2
+  readonly itemPtr: Int32Array;
+  readonly items: Int32Array;
+  // Syntax error messages of each state (see $syntaxErrorOf): what it expects, whether that is a single
+  // category, what was just read, +close / -close for bracket states, and a hand-written message
+  readonly errDesc: readonly string[];
+  readonly errSingle: Int32Array;
+  readonly errCtx: readonly string[];
+  readonly errBracket: Int32Array;
+  readonly errMessage: readonly string[];
+  // GLR (empty unless #[glr]): actions besides the one in the table, by state * nTerms + terminal
+  readonly extra: ReadonlyMap<number, readonly number[]>;
+}
+
+/** No action. */
+const $NONE = -0x80000000;
+
+function $act(t: $Tables, s: number, k: number): number {
+  const i = t.actBase[s]! + k;
+  return t.actCheck[i] === s ? t.actValue[i]! : $NONE;
+}
+
+/** The goto of state s on nonterminal n, or -1. */
+function $goto(t: $Tables, s: number, n: number): number {
+  const i = t.gotoBase[s]! + n;
+  return t.gotoCheck[i] === s ? t.gotoValue[i]! : -1;
+}
+
+function $loadShared(d: Int32Array, strs: readonly string[], fns: readonly $ActionFn[], nTerms: number, nNts: number, repairTerms: readonly number[], repairNts: readonly (readonly [number, number])[]): $Shared {
+  const r = new $Reader(d);
+  const np = fns.length;
+  const lhs = r.take(np);
+  const lens = r.take(np);
+  const prefer = Array.from(r.take(np), (b) => b !== 0);
+  const prods: $Prod[] = [];
+  for (let p = 0; p < np; p++) prods.push([lhs[p]!, lens[p]!, fns[p]!]);
+  const termNames = Array.from(r.take(nTerms), (k) => strs[k]!);
+  const ntNames = Array.from(r.take(nNts), (k) => strs[k]!);
+  const prodLhs = Array.from(r.take(np), (k) => strs[k]!);
+  const prodRhs: string[][] = [];
+  for (let p = 0; p < np; p++) prodRhs.push(Array.from(r.take(lens[p]!), (k) => strs[k]!));
+  return { prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts };
+}
+
+/** The tables of a configuration (see the TypeScript backend for the layout). */
+function $loadTables(d: Int32Array, strs: readonly string[], sh: $Shared): $Tables {
+  const r = new $Reader(d);
+  const n = r.one();
+  const str = (a: Int32Array): string[] => Array.from(a, (k) => strs[k]!);
+  const actBase = r.take(n);
+  const actCheck = r.take(r.one());
+  const actValue = r.take(actCheck.length);
+  const gotoBase = r.take(n);
+  const gotoCheck = r.take(r.one());
+  const gotoValue = r.take(gotoCheck.length);
+  const stateSymbols = str(r.take(n));
+  const itemPtr = r.take(n + 1);
+  const items = r.take(2 * itemPtr[n]!);
+  const errDesc = str(r.take(n));
+  const errSingle = r.take(n);
+  const errCtx = str(r.take(n));
+  const errBracket = r.take(n);
+  const errMessage = str(r.take(n));
+  const nTerms = sh.termNames.length;
+  const extra = new Map<number, readonly number[]>();
+  for (let i = r.one(); i > 0; i--) {
+    const s = r.one();
+    const k = r.one();
+    extra.set(s * nTerms + k, Array.from(r.take(r.one())));
+  }
+  return { ...sh, nTerms, actBase, actCheck, actValue, gotoBase, gotoCheck, gotoValue, stateSymbols, itemPtr, items, errDesc, errSingle, errCtx, errBracket, errMessage, extra };
+}
+
+class $Frame {
+  readonly state: number;
+  readonly value: unknown;
+  readonly loc: Loc;
+  readonly below: $Frame | null;
+
+  constructor(state: number, value: unknown, loc: Loc, below: $Frame | null) {
+    this.state = state;
+    this.value = value;
+    this.loc = loc;
+    this.below = below;
+  }
+}
+
+/** Number of tokens that must be shifted after an error before a new error is reported (as in yacc). */
+const $ERR_SHIFTS = 3;
+
+/** Recorded errors, newest first. */
+type $ErrList = { readonly head: SyntaxErrorInfo; readonly rest: $ErrList } | null;
+
+function $errsList(e: $ErrList): SyntaxErrorInfo[] {
+  const out: SyntaxErrorInfo[] = [];
+  for (; e !== null; e = e.rest) out.push(e.head);
+  return out.reverse();
+}
+
+/** One stack entry: the LR state, the grammar symbol it was entered on, its value and location. */
+export interface Element {
+  readonly state: number;
+  readonly symbol: string;
+  readonly value: unknown;
+  readonly loc: Loc;
+}
+
+/** An LR(0) item: production number and dot position. `String(item)` prints `expr -> "(" . expr ")"`. */
+export class Item {
+  readonly production: number;
+  readonly dot: number;
+  readonly lhs: string;
+  readonly rhs: readonly string[];
+
+  constructor(production: number, dot: number, lhs: string, rhs: readonly string[]) {
+    this.production = production;
+    this.dot = dot;
+    this.lhs = lhs;
+    this.rhs = rhs;
+  }
+
+  toString(): string {
+    const rhs = [...this.rhs];
+    rhs.splice(this.dot, 0, ".");
+    return `${this.lhs} -> ${rhs.join(" ")}`;
+  }
+}
+
+/** Parser state. It is persistent, so a saved state can be resumed at any time. */
+export class Env {
+  readonly $t: $Tables;
+  readonly $top: $Frame;
+  readonly $la: Token | null;
+  readonly $x: unknown;
+  readonly $errShifts: number;
+  readonly $errors: $ErrList;
+
+  constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, errors: $ErrList) {
+    this.$t = t;
+    this.$top = top;
+    this.$la = la;
+    this.$x = x;
+    this.$errShifts = errShifts;
+    this.$errors = errors;
+  }
+
+  get state(): number {
+    return this.$top.state;
+  }
+
+  get lookahead(): Token | null {
+    return this.$la;
+  }
+
+  /** Errors reported so far, in input order. */
+  get errors(): readonly SyntaxErrorInfo[] {
+    return $errsList(this.$errors);
+  }
+
+  /** Names of the terminals acceptable in this state (excluding error). */
+  expectedTokens(): string[] {
+    const t = this.$t;
+    const out: string[] = [];
+    for (let k = 0; k < t.nTerms; k++) {
+      if (k !== 1 && $act(t, this.$top.state, k) !== $NONE) out.push(t.termNames[k]!);
+    }
+    return out;
+  }
+
+  /** Whether feeding terminal kind next leads to at least one shift (or accept). */
+  acceptable(kind: number): boolean {
+    return $feed(this.$t, this.$top, kind) !== null;
+  }
+
+  /** Top of the stack, or null if the stack holds only the start state. */
+  top(): Element | null {
+    const f = this.$top;
+    if (f.below === null) return null;
+    return { state: f.state, symbol: this.$t.stateSymbols[f.state]!, value: f.value, loc: f.loc };
+  }
+
+  /** This state with the top stack entry removed, or null if the stack holds only the start state. */
+  pop(): Env | null {
+    const below = this.$top.below;
+    if (below === null) return null;
+    return new Env(this.$t, below, this.$la, this.$x, this.$errShifts, this.$errors);
+  }
+
+  /** Stack entries from bottom to top (the start state is not included). */
+  stack(): Element[] {
+    const out: Element[] = [];
+    for (let f = this.$top; f.below !== null; f = f.below) {
+      out.push({ state: f.state, symbol: this.$t.stateSymbols[f.state]!, value: f.value, loc: f.loc });
+    }
+    return out.reverse();
+  }
+
+  /** Kernel LR(0) items of a state (the current state by default). */
+  items(state?: number): Item[] {
+    const t = this.$t;
+    const s = state ?? this.$top.state;
+    const out: Item[] = [];
+    for (let i = t.itemPtr[s]!; i < t.itemPtr[s + 1]!; i++) {
+      const p = t.items[2 * i]!;
+      out.push(new Item(p, t.items[2 * i + 1]!, t.prodLhs[p]!, t.prodRhs[p]!));
+    }
+    return out;
+  }
+
+  /** A production as a completed item (the dot at the end), e.g. that of AboutToReduce. */
+  production(production: number): Item {
+    const rhs = this.$t.prodRhs[production]!;
+    return new Item(production, rhs.length, this.$t.prodLhs[production]!, rhs);
+  }
+}
+
+/** A step of the checkpoint API (§8 of polyacc's design). `T` is the type of the start rule's value. */
+export type Checkpoint<T> = InputNeeded<T> | Shifting<T> | AboutToReduce<T> | HandlingError<T> | Accepted<T> | Rejected;
+
+/** The parser needs the next token: `offer` it. */
+export class InputNeeded<T> {
+  readonly kind = "InputNeeded";
+  readonly env: Env;
+  declare readonly $value?: T;
+
+  constructor(env: Env) {
+    this.env = env;
+  }
+
+  /** Feed the next token. */
+  offer(token: Token): Checkpoint<T> {
+    const e = this.env;
+    let errs = e.$errors;
+    if (token.kind === 1) {
+      // An error token from the lexer has already been diagnosed: record it as is
+      errs = { head: $tokenError(token), rest: errs };
+    }
+    return $decide(new Env(e.$t, e.$top, token, e.$x, e.$errShifts, errs)) as Checkpoint<T>;
+  }
+}
+
+/** The parser is about to shift the lookahead (an observation point). */
+export class Shifting<T> {
+  readonly kind = "Shifting";
+  readonly before: Env;
+  readonly after: Env;
+  declare readonly $value?: T;
+
+  constructor(before: Env, after: Env) {
+    this.before = before;
+    this.after = after;
+  }
+
+  resume(): Checkpoint<T> {
+    return $decide(this.after) as Checkpoint<T>;
+  }
+}
+
+/** The parser is about to reduce by `production` (an observation point). */
+export class AboutToReduce<T> {
+  readonly kind = "AboutToReduce";
+  readonly env: Env;
+  readonly production: number;
+  declare readonly $value?: T;
+
+  constructor(env: Env, production: number) {
+    this.env = env;
+    this.production = production;
+  }
+
+  /** Perform the reduction and continue. */
+  resume(): Checkpoint<T> {
+    try {
+      return $decide($reduce(this.env, this.production)) as Checkpoint<T>;
+    } catch (e) {
+      const ae = $asActionError(e, NO_LOC);
+      const info = $syntaxError(ae.loc, ae.message, [], "");
+      return new HandlingError<T>(this.env, info, info, this.env.$t.prods[this.production]![1], false);
+    }
+  }
+}
+
+/**
+ * An error was detected; `resume()` performs yacc-style recovery. `error` is the error this step
+ * reports, or null when the report is suppressed (fewer than 3 tokens shifted since the previous
+ * error) or was already made by the lexer.
+ */
+export class HandlingError<T> {
+  readonly kind = "HandlingError";
+  readonly env: Env;
+  readonly error: SyntaxErrorInfo | null;
+  /** Value of the error symbol to shift */
+  readonly $info: SyntaxErrorInfo;
+  /** Number of stack entries to drop first (the right-hand side of a failed action) */
+  readonly $pop: number;
+  /** The lookahead is a lexer error token: consume it rather than keep it */
+  readonly $consume: boolean;
+  declare readonly $value?: T;
+
+  constructor(env: Env, error: SyntaxErrorInfo | null, info: SyntaxErrorInfo, pop: number, consume: boolean) {
+    this.env = env;
+    this.error = error;
+    this.$info = info;
+    this.$pop = pop;
+    this.$consume = consume;
+  }
+
+  resume(): Checkpoint<T> {
+    return $recover(this) as Checkpoint<T>;
+  }
+}
+
+/** The input was accepted. */
+export class Accepted<T> {
+  readonly kind = "Accepted";
+  readonly value: T;
+  readonly errors: readonly SyntaxErrorInfo[];
+
+  constructor(value: T, errors: readonly SyntaxErrorInfo[]) {
+    this.value = value;
+    this.errors = errors;
+  }
+}
+
+/** Recovery failed. `error` is the first reported error. */
+export class Rejected {
+  readonly kind = "Rejected";
+  readonly error: ParseError;
+  readonly errors: readonly SyntaxErrorInfo[];
+
+  constructor(error: ParseError, errors: readonly SyntaxErrorInfo[]) {
+    this.error = error;
+    this.errors = errors;
+  }
+}
+
+type $Cp = Checkpoint<unknown>;
+
+/** An error thrown by an action or extern, located at loc if it carries no location. */
+function $asActionError(e: unknown, loc: Loc): $ActionError {
+  if (e instanceof $ActionError) return e;
+  if (e instanceof ActionError) return new $ActionError(e.message, loc);
+  throw e;
+}
+
+function $start<T>(t: $Tables, state: number, x: unknown): InputNeeded<T> {
+  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, null));
+}
+
+function $tokenError(tok: Token): SyntaxErrorInfo {
+  const v = tok.value as { tag?: unknown } | null;
+  if (v !== null && typeof v === "object" && v.tag === "SyntaxError") return v as SyntaxErrorInfo;
+  return $syntaxError(tok.loc, "invalid token", [], $pyRepr(tok.text));
+}
+
+function $decide(env: Env): $Cp {
+  const la = env.$la;
+  if (la === null) return new InputNeeded(env);
+  const t = env.$t;
+  const code = $act(t, env.$top.state, la.kind);
+  if (code === $NONE) {
+    if (la.kind === 1) return new HandlingError(env, null, $tokenError(la), 0, true);
+    const info = $syntaxErrorOf(env);
+    if (env.$errShifts === 0) return new HandlingError(env, info, info, 0, false);
+    // Suppressed: the error symbol keeps carrying the most recently reported error
+    const last = env.$errors !== null ? env.$errors.head : info;
+    return new HandlingError(env, null, last, 0, false);
+  }
+  if (code >= 0) {
+    let value: unknown;
+    let n: number;
+    if (la.kind === 1) {
+      value = $tokenError(la);
+      n = $ERR_SHIFTS;
+    } else {
+      value = la.value;
+      n = Math.max(env.$errShifts - 1, 0);
+    }
+    return new Shifting(env, new Env(t, new $Frame(code, value, la.loc, env.$top), null, env.$x, n, env.$errors));
+  }
+  if (code === -1) return new Accepted(env.$top.value, env.errors);
+  return new AboutToReduce(env, -code - 2);
+}
+
+/** The production if every action of the state reduces by it, else -1. */
+function $onlyReduction(t: $Tables, s: number): number {
+  let prod = -1;
+  for (let k = 0; k < t.nTerms; k++) {
+    const code = $act(t, s, k);
+    if (code === $NONE) continue;
+    if (code > -2 || (prod >= 0 && -code - 2 !== prod)) return -1;
+    prod = -code - 2;
+  }
+  return prod;
+}
+
+/**
+ * yacc-style recovery: pop to a state that can shift error, then shift it. The location of the shifted
+ * error symbol spans the popped entries and the lookahead. The lookahead is discarded when no token
+ * has been shifted since the last recovery. Before anything is popped, states that can only reduce
+ * are reduced (default reductions), so phrases completed just before the error are kept.
+ */
+function $recover(h: HandlingError<unknown>): $Cp {
+  const e = h.env;
+  const t = e.$t;
+  let errors = e.$errors;
+  if (h.error !== null) errors = { head: h.error, rest: errors };
+  let lo: Pos | null = null;
+  let hi: Pos | null = null;
+  const cover = (loc: Loc): void => {
+    if (lo === null || loc.start.offset < lo.offset) lo = loc.start;
+    if (hi === null || loc.end.offset > hi.offset) hi = loc.end;
+  };
+  const reject = (): Rejected => {
+    const errs = $errsList(errors);
+    return new Rejected(new ParseError(errs[0] ?? h.$info), errs);
+  };
+  let top = e.$top;
+  for (let i = 0; i < h.$pop; i++) {
+    cover(top.loc);
+    top = top.below!;
+  }
+  let la = e.$la;
+  if (la !== null) {
+    cover(la.loc);
+    if (h.$consume) {
+      la = null;
+    } else if (e.$errShifts === $ERR_SHIFTS) {
+      // Recovery just happened and this token still does not fit: discard it
+      if (la.kind === 0) return reject();
+      la = null;
+    }
+  }
+  let popped = false;
+  let code: number;
+  for (;;) {
+    code = $act(t, top.state, 1);
+    if (code !== $NONE && code >= 0) break;
+    const red = popped ? -1 : $onlyReduction(t, top.state);
+    if (red >= 0) {
+      // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
+      try {
+        top = $reduceFrame(t, top, red, e.$x);
+      } catch (ex) {
+        const ae = $asActionError(ex, NO_LOC);
+        errors = { head: $syntaxError(ae.loc, ae.message, [], ""), rest: errors };
+        for (let i = 0; i < t.prods[red]![1]; i++) {
+          cover(top.loc);
+          top = top.below!;
+        }
+        popped = true;
+      }
+      continue;
+    }
+    if (top.below === null) return reject();
+    cover(top.loc);
+    top = top.below;
+    popped = true;
+  }
+  const loc = lo !== null && hi !== null ? new Loc(lo, hi) : new Loc(top.loc.end, top.loc.end);
+  return new Shifting(e, new Env(t, new $Frame(code, h.$info, loc, top), la, e.$x, $ERR_SHIFTS, errors));
+}
+
+function $reduce(env: Env, prod: number): Env {
+  return new Env(env.$t, $reduceFrame(env.$t, env.$top, prod, env.$x), env.$la, env.$x, env.$errShifts, env.$errors);
+}
+
+function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
+  const [lhs, n, fn] = t.prods[prod]!;
+  if (fn === $mFirst && n === 1) {
+    // The production renames its one symbol: the value and location stay
+    const below = f.below!;
+    return new $Frame($goto(t, below.state, lhs), f.value, f.loc, below);
+  }
+  const vals: unknown[] = new Array(n);
+  const locs: Loc[] = new Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    vals[i] = f.value;
+    locs[i] = f.loc;
+    f = f.below!;
+  }
+  const loc = n > 0 ? new Loc(locs[0]!.start, locs[n - 1]!.end) : new Loc(f.loc.end, f.loc.end);
+  let value: unknown;
+  try {
+    value = fn(vals, locs, loc, x);
+  } catch (e) {
+    throw $asActionError(e, loc);
+  }
+  return new $Frame($goto(t, f.state, lhs), value, loc, f);
+}
+
+/**
+ * Run the reductions terminal kind causes and shift it, on states only (no values). Null if kind is an
+ * error there. Accepting returns the frame unchanged.
+ */
+function $feed(t: $Tables, top: $Frame, kind: number): $Frame | null {
+  for (;;) {
+    const code = $act(t, top.state, kind);
+    if (code === $NONE) return null;
+    if (code === -1) return top;
+    if (code >= 0) return new $Frame(code, null, top.loc, top);
+    const [lhs, n] = t.prods[-code - 2]!;
+    let f = top;
+    for (let i = 0; i < n; i++) f = f.below!;
+    top = new $Frame($goto(t, f.state, lhs), null, f.loc, f);
+  }
+}
+
+function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
+  const la = env.$la!;
+  const t = env.$t;
+  const s = env.$top.state;
+  const found = la.kind === 0 ? "end of input" : t.termNames[la.kind]!;
+  const expected = env.expectedTokens();
+  // Tokens whose insertion would let the parser take the lookahead
+  const fits: number[] = [];
+  for (let k = 2; k < t.nTerms; k++) {
+    if ($act(t, s, k) === $NONE) continue;
+    const f = $feed(t, env.$top, k);
+    if (f !== null && $feed(t, f, la.kind) !== null) fits.push(k);
+  }
+  if (t.errMessage[s]) return $syntaxError(la.loc, t.errMessage[s]!, expected, found);
+  let msg = "";
+  if (!t.errSingle[s] && fits.length === 1) {
+    const where = la.kind === 0 ? "at end of input" : "before " + found;
+    msg = `expected ${t.termNames[fits[0]!]} ${where}`;
+  }
+  if (!msg) {
+    msg = t.errDesc[s] ? `expected ${t.errDesc[s]}${t.errCtx[s]}, found ${found}` : `unexpected ${found}${t.errCtx[s]}`;
+  }
+  // The innermost unclosed bracket, if inserting its closing bracket would fix the error
+  const pending: number[] = [];
+  for (let fr: $Frame | null = env.$top; fr !== null && fr.below !== null; fr = fr.below) {
+    const b = t.errBracket[fr.state]!;
+    if (b < 0) {
+      pending.push(-b);
+    } else if (b > 0) {
+      if (pending.length === 0) {
+        if (fits.includes(b)) {
+          const p = fr.loc.start;
+          msg += `; ${t.stateSymbols[fr.state]} at ${p.line}:${p.col} has no matching ${t.termNames[b]}`;
+        }
+        break;
+      }
+      if (pending.pop() !== b) break;
+    }
+  }
+  return $syntaxError(la.loc, msg, expected, found);
+}
+
+/** The result of the fast loop: the value, or the checkpoint at the first error (and a lexer error token still to offer). */
+type $FastResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly cp: $Cp; readonly tok: Token | null };
+
+/**
+ * The parsing loop without checkpoints: a mutable stack, no intermediate objects. At the first error
+ * it returns the checkpoint the checkpoint API would have reached there, so recovery and messages are
+ * unchanged. For an error token from the lexer the checkpoint is InputNeeded and the token is returned.
+ */
+function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastResult {
+  const actBase = t.actBase;
+  const actCheck = t.actCheck;
+  const actValue = t.actValue;
+  const gotoBase = t.gotoBase;
+  const gotoValue = t.gotoValue;
+  const prods = t.prods;
+  const states: number[] = [state];
+  const values: unknown[] = [null];
+  const locs: Loc[] = [NO_LOC];
+  for (;;) {
+    const tok = next();
+    const kind = tok.kind;
+    if (kind === 1) {
+      return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
+    }
+    for (;;) {
+      const ai = actBase[state]! + kind;
+      if (actCheck[ai] !== state) {
+        return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
+      }
+      const code = actValue[ai]!;
+      if (code >= 0) {
+        state = code;
+        states.push(code);
+        values.push(tok.value);
+        locs.push(tok.loc);
+        break;
+      }
+      if (code === -1) {
+        return { ok: true, value: values[values.length - 1] };
+      }
+      const [lhs, n, fn] = prods[-code - 2]!;
+      if (fn === $mFirst && n === 1) {
+        // The production renames its one symbol: the value and location stay
+        state = gotoValue[gotoBase[states[states.length - 2]!]! + lhs]!;
+        states[states.length - 1] = state;
+        continue;
+      }
+      let sts: number[];
+      let vals: unknown[];
+      let ls: Loc[];
+      let loc: Loc;
+      if (n > 0) {
+        const m = states.length - n;
+        sts = states.splice(m, n);
+        vals = values.splice(m, n);
+        ls = locs.splice(m, n);
+        loc = n === 1 ? ls[0]! : new Loc(ls[0]!.start, ls[n - 1]!.end);
+      } else {
+        sts = [];
+        vals = [];
+        ls = [];
+        const end = locs[locs.length - 1]!.end;
+        loc = new Loc(end, end);
+      }
+      let value: unknown;
+      try {
+        value = fn(vals, ls, loc, x);
+      } catch (e) {
+        const ae = $asActionError(e, loc);
+        const info = $syntaxError(ae.loc, ae.message, [], "");
+        const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
+        return { ok: false, cp: new HandlingError(env, info, info, n, false), tok: null };
+      }
+      state = gotoValue[gotoBase[states[states.length - 1]!]! + lhs]!;
+      states.push(state);
+      values.push(value);
+      locs.push(loc);
+    }
+  }
+}
+
+/** The persistent Env of a mutable stack. */
+function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, x: unknown): Env {
+  let f: $Frame | null = null;
+  for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f);
+  return new Env(t, f!, la, x, 0, null);
+}
+
+/** Parse without recovery: throw ParseError at the first error. */
+function $run(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
+  const r = $fast(t, state, $source(tokens), x);
+  if (r.ok) return r.value;
+  if (r.tok !== null) throw new ParseError($tokenError(r.tok));
+  const cp = r.cp;
+  if (cp instanceof HandlingError) throw new ParseError(cp.error ?? cp.$info);
+  return $unreachable();
+}
+
+/** A nonterminal a repair inserts: pushed onto the stack with its #[missing] value. */
+interface $Insert {
+  readonly nt: number;
+  readonly value: unknown;
+  readonly loc: Loc;
+}
+
+/** Parse with error recovery; never throws ParseError. */
+function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): ParseResult<T, D> {
+  const next = $source(tokens);
+  const r = $fast(t, state, next, x);
+  if (r.ok) return $result(r.value as T, [], true, []);
+  let cp = r.cp;
+  if (r.tok !== null) cp = (cp as InputNeeded<unknown>).offer(r.tok);
+  // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+  const pending: (Token | $Insert)[] = [];
+  const buf: Token[] = [];
+  for (;;) {
+    switch (cp.kind) {
+      case "InputNeeded": {
+        const nxt = pending.shift() ?? buf.shift() ?? next();
+        if ("nt" in nxt) {
+          const e = cp.env;
+          const fr = new $Frame($goto(t, e.$top.state, nxt.nt), nxt.value, nxt.loc, e.$top);
+          cp = new InputNeeded(new Env(e.$t, fr, e.$la, e.$x, e.$errShifts, e.$errors));
+        } else {
+          cp = cp.offer(nxt);
+        }
+        break;
+      }
+      case "HandlingError":
+        if (t.repairTerms.length > 0 && cp.$pop === 0 && !cp.$consume && pending.length === 0) {
+          cp = $tryRepair(cp, pending, buf, next) ?? cp.resume();
+        } else {
+          cp = cp.resume();
+        }
+        break;
+      case "Shifting":
+      case "AboutToReduce":
+        cp = cp.resume();
+        break;
+      case "Accepted":
+        return $result(cp.value as T, cp.errors, true, []);
+      case "Rejected":
+        return $result<T, D>(null, cp.errors, false, []);
+    }
+  }
+}
+
+// ---------------- Repairs (#[repair]) ----------------
+//
+// At a syntax error, before yacc-style recovery, look for the cheapest edit at the error point: delete
+// some of the next tokens, then insert symbols, so that the next $REPAIR_CHECK tokens are shifted (or the
+// input is accepted). Costs 1 to $REPAIR_COST are tried in turn, and for each the number of deletions from
+// 0 up; insertions are enumerated depth-first in symbol order (nonterminals with #[missing] first, then
+// terminals, each by number). Each simulated step costs one unit of $REPAIR_BUDGET, so every language
+// stops at the same point and finds the same repair.
+
+const $REPAIR_COST = 3;
+const $REPAIR_CHECK = 3;
+const $REPAIR_BUDGET = 4000;
+
+/** Feed a terminal on states only: [0, frame] after a shift, [1, frame] on accept, [2, frame] on an error. */
+function $repairStep(t: $Tables, top: $Frame, kind: number): [number, $Frame] {
+  for (;;) {
+    const code = $act(t, top.state, kind);
+    if (code === $NONE) return [2, top];
+    if (code === -1) return [1, top];
+    if (code >= 0) return [0, new $Frame(code, null, top.loc, top)];
+    const [lhs, n] = t.prods[-code - 2]!;
+    let f = top;
+    for (let i = 0; i < n; i++) f = f.below!;
+    top = new $Frame($goto(t, f.state, lhs), null, f.loc, f);
+  }
+}
+
+/**
+ * The repair at the error: [number of tokens deleted, symbols inserted: a terminal k as k, a
+ * nonterminal n as -n - 1], or null. toks are the erroneous token and the ones after it.
+ */
+function $repairSearch(t: $Tables, top: $Frame, toks: readonly Token[]): [number, number[]] | null {
+  const cands: number[] = t.repairNts.map(([n]) => -n - 1);
+  for (let k = 2; k < t.repairTerms.length; k++) {
+    if (t.repairTerms[k] !== -1) cands.push(k);
+  }
+  let budget = $REPAIR_BUDGET;
+  const check = (fr: $Frame, d: number): boolean => {
+    for (const tok of toks.slice(d, d + $REPAIR_CHECK)) {
+      budget--;
+      const [st, nf] = $repairStep(t, fr, tok.kind);
+      if (st === 2) return false;
+      if (st === 1) return true;
+      fr = nf;
+    }
+    return true;
+  };
+  const dfs = (fr: $Frame, n: number, seq: number[], d: number): number[] | null => {
+    if (n === 0) return check(fr, d) ? seq : null;
+    for (const c of cands) {
+      if (budget <= 0) return null;
+      budget--;
+      let nf: $Frame;
+      if (c >= 0) {
+        const [st, f2] = $repairStep(t, fr, c);
+        if (st !== 0) continue;
+        nf = f2;
+      } else {
+        const to = $goto(t, fr.state, -c - 1);
+        if (to < 0) continue;
+        nf = new $Frame(to, null, fr.loc, fr);
+      }
+      const r = dfs(nf, n - 1, [...seq, c], d);
+      if (r !== null) return r;
+    }
+    return null;
+  };
+  for (let cost = 1; cost <= $REPAIR_COST; cost++) {
+    for (let d = 0; d <= cost; d++) {
+      if (d > 0 && (d >= toks.length || toks[d - 1]!.kind === 0)) break;
+      const r = dfs(top, cost - d, [], d);
+      if (r !== null) return [d, r];
+      if (budget <= 0) return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the first
+ * ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending. Null if there
+ * is no repair (then yacc-style recovery takes over). The tokens looked at end at the end of input or
+ * before a lexer error token.
+ */
+function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf: Token[], next: () => Token): $Cp | null {
+  const e = h.env;
+  const t = e.$t;
+  const la = e.$la!;
+  const toks: Token[] = [la];
+  while (toks.length < $REPAIR_COST + $REPAIR_CHECK && toks[toks.length - 1]!.kind !== 0) {
+    const k = toks.length - 1;
+    if (k === buf.length) buf.push(next());
+    if (buf[k]!.kind === 1) break;
+    toks.push(buf[k]!);
+  }
+  const found = $repairSearch(t, e.$top, toks);
+  if (found === null) return null;
+  const [d, seq] = found;
+  const at = toks[d]!.loc.start;
+  const loc = new Loc(at, at);
+  const inserted: (Token | $Insert)[] = [];
+  try {
+    for (const c of seq) {
+      if (c >= 0) {
+        const code = t.repairTerms[c]!;
+        const v = code === -2 ? null : t.prods[code]![2]([], [], loc, e.$x);
+        inserted.push({ kind: c, value: v, loc, text: "" });
+      } else {
+        const p = t.repairNts.find(([n]) => n === -c - 1)![1];
+        inserted.push({ nt: -c - 1, value: t.prods[p]![2]([], [], loc, e.$x), loc });
+      }
+    }
+  } catch (ex) {
+    if (ex instanceof $ActionError || ex instanceof ActionError) return null;
+    throw ex;
+  }
+  const names = seq.map((c) => (c >= 0 ? t.termNames[c]! : t.ntNames[-c - 1]!));
+  const deleted = toks.slice(0, d).map((tok) => (tok.kind !== 0 ? t.termNames[tok.kind]! : "end of input"));
+  let how: string;
+  if (deleted.length === 0) {
+    how = "inserting " + names.join(" ");
+  } else if (names.length === 0) {
+    how = "deleting " + deleted.join(" ");
+  } else {
+    how = "replacing " + deleted.join(" ") + " with " + names.join(" ");
+  }
+  let errors = e.$errors;
+  if (h.error !== null) {
+    const er = h.error;
+    errors = { head: $syntaxError(er.loc, `${er.message} (repaired by ${how})`, er.expected, er.found), rest: errors };
+  }
+  // The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
+  if (d > 0) {
+    buf.splice(0, d - 1);
+  } else {
+    buf.unshift(la);
+  }
+  pending.push(...inserted);
+  return new InputNeeded(new Env(t, e.$top, null, e.$x, e.$errShifts, errors));
+}
+
+// ---------------- GLR ----------------
+//
+// A graph-structured stack (GSS): a node per (position, state), an edge per stack entry. Reductions are
+// recorded as derivations on edges and evaluated once the parse is complete, so that a reading that
+// turns out to be ambiguous can be resolved (#[prefer]) before any action runs. Every language runs
+// exactly this algorithm, so results and errors are identical.
+
+class $GNode {
+  readonly state: number;
+  /** End of the input read when the node was reached (where empty right-hand sides are) */
+  readonly end: Pos;
+  readonly edges: $GEdge[] = [];
+
+  constructor(state: number, end: Pos) {
+    this.state = state;
+    this.end = end;
+  }
+}
+
+interface $GDeriv {
+  readonly prod: number;
+  readonly kids: readonly $GEdge[];
+  /** End position of the node the derivation starts from */
+  readonly end: Pos;
+}
+
+class $GEdge {
+  readonly to: $GNode;
+  readonly leaf: Token | null;
+  readonly derivs: $GDeriv[];
+  /** Number of #[prefer] productions in the best reading (-1: not computed yet) */
+  score: number = -1;
+  done: boolean = false;
+  value: unknown = null;
+  loc: Loc = NO_LOC;
+
+  constructor(to: $GNode, leaf: Token | null, derivs: $GDeriv[]) {
+    this.to = to;
+    this.leaf = leaf;
+    this.derivs = derivs;
+  }
+}
+
+class $GlrFail {
+  readonly info: SyntaxErrorInfo;
+
+  constructor(info: SyntaxErrorInfo) {
+    this.info = info;
+  }
+}
+
+function $glrActions(t: $Tables, state: number, kind: number): readonly number[] {
+  const code = $act(t, state, kind);
+  if (code === $NONE) return [];
+  const more = t.extra.get(state * t.nTerms + kind);
+  return more === undefined ? [code] : [code, ...more];
+}
+
+/**
+ * Every path of k edges down from n (in edge order), with the node it ends at and its edges left to
+ * right. With via, only the paths through that edge.
+ */
+function $glrPaths(n: $GNode, k: number, via: $GEdge | null): [$GNode, $GEdge[]][] {
+  const out: [$GNode, $GEdge[]][] = [];
+  const kids: $GEdge[] = [];
+  const go = (node: $GNode, k: number, used: boolean): void => {
+    if (k === 0) {
+      if (via === null || used) out.push([node, [...kids].reverse()]);
+      return;
+    }
+    for (const e of node.edges) {
+      kids.push(e);
+      go(e.to, k - 1, used || e === via);
+      kids.pop();
+    }
+  };
+  go(n, k, false);
+  return out;
+}
+
+function $sameDeriv(a: $GDeriv, b: $GDeriv): boolean {
+  if (a.prod !== b.prod || a.kids.length !== b.kids.length || a.end.offset !== b.end.offset || a.end.line !== b.end.line || a.end.col !== b.end.col) {
+    return false;
+  }
+  return a.kids.every((k, i) => k === b.kids[i]);
+}
+
+/** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
+function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
+  const next = $source(tokens);
+  let frontier: $GNode[] = [new $GNode(state, NO_LOC.end)];
+  let end = NO_LOC.end;
+  for (;;) {
+    const tok = next();
+    const kind = tok.kind;
+    if (kind === 1) throw new $GlrFail($tokenError(tok));
+    // Reductions, until no node at this position can reduce any more
+    const queue: [$GNode, number, $GEdge | null][] = [];
+    for (const n of frontier) {
+      for (const code of $glrActions(t, n.state, kind)) {
+        if (code <= -2) queue.push([n, -code - 2, null]);
+      }
+    }
+    for (let qi = 0; qi < queue.length; qi++) {
+      const [n, p, via] = queue[qi]!;
+      const [lhs, size] = t.prods[p]!;
+      for (const [pred, kids] of $glrPaths(n, size, via)) {
+        const s2 = $goto(t, pred.state, lhs);
+        const d: $GDeriv = { prod: p, kids, end: pred.end };
+        const m = frontier.find((y) => y.state === s2);
+        if (m === undefined) {
+          const nm = new $GNode(s2, end);
+          nm.edges.push(new $GEdge(pred, null, [d]));
+          frontier.push(nm);
+          for (const code of $glrActions(t, s2, kind)) {
+            if (code <= -2) queue.push([nm, -code - 2, null]);
+          }
+          continue;
+        }
+        const old = m.edges.find((e) => e.to === pred);
+        if (old !== undefined) {
+          // Another reading of the same symbol over the same input
+          if (!old.derivs.some((o) => $sameDeriv(o, d))) old.derivs.push(d);
+          continue;
+        }
+        const e = new $GEdge(pred, null, [d]);
+        m.edges.push(e);
+        // Paths through the new edge may allow reductions already done elsewhere
+        for (const y of frontier) {
+          for (const code of $glrActions(t, y.state, kind)) {
+            if (code <= -2 && t.prods[-code - 2]![1] > 0) queue.push([y, -code - 2, e]);
+          }
+        }
+      }
+    }
+    if (kind === 0) {
+      for (const n of frontier) {
+        if ($glrActions(t, n.state, 0).includes(-1)) return $glrEval(t, n.edges[0]!, x);
+      }
+    }
+    // Shift
+    const nxt: $GNode[] = [];
+    for (const n of frontier) {
+      for (const code of $glrActions(t, n.state, kind)) {
+        if (code >= 0) {
+          let m = nxt.find((y) => y.state === code);
+          if (m === undefined) {
+            m = new $GNode(code, tok.loc.end);
+            nxt.push(m);
+          }
+          m.edges.push(new $GEdge(n, tok, []));
+        }
+      }
+    }
+    if (nxt.length === 0) throw new $GlrFail($glrSyntaxError(t, frontier, tok));
+    frontier = nxt;
+    end = tok.loc.end;
+  }
+}
+
+function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], tok: Token): SyntaxErrorInfo {
+  const kind = tok.kind;
+  let dead = frontier.filter((n) => $glrActions(t, n.state, kind).length === 0);
+  if (dead.length === 0) dead = [...frontier];
+  const s = dead[0]!.state;
+  const found = kind === 0 ? "end of input" : t.termNames[kind]!;
+  const kinds: string[] = [];
+  for (let k = 0; k < t.nTerms; k++) {
+    if (k !== 1 && dead.some((n) => $act(t, n.state, k) !== $NONE)) kinds.push(t.termNames[k]!);
+  }
+  let msg: string;
+  if (t.errMessage[s]) {
+    msg = t.errMessage[s]!;
+  } else if (t.errDesc[s]) {
+    msg = `expected ${t.errDesc[s]}${t.errCtx[s]}, found ${found}`;
+  } else {
+    msg = `unexpected ${found}${t.errCtx[s]}`;
+  }
+  return $syntaxError(tok.loc, msg, kinds, found);
+}
+
+/** The input an edge covers, following its first reading (for ambiguity reports). */
+function $glrSpan(e: $GEdge): Loc {
+  const edge = (e: $GEdge, last: boolean): Pos => {
+    for (;;) {
+      if (e.leaf !== null) return last ? e.leaf.loc.end : e.leaf.loc.start;
+      const d = e.derivs[0]!;
+      if (d.kids.length === 0) return d.end;
+      e = last ? d.kids[d.kids.length - 1]! : d.kids[0]!;
+    }
+  };
+  return new Loc(edge(e, false), edge(e, true));
+}
+
+/** Score every edge below root: the most #[prefer] productions any of its readings contains. */
+function $glrScores(t: $Tables, root: $GEdge): void {
+  const stack: [$GEdge, boolean][] = [[root, false]];
+  while (stack.length > 0) {
+    const [e, ready] = stack.pop()!;
+    if (e.score >= 0) continue;
+    if (e.leaf !== null) {
+      e.score = 0;
+      continue;
+    }
+    if (!ready) {
+      stack.push([e, true]);
+      for (const d of e.derivs) {
+        for (const k of d.kids) {
+          if (k.score < 0) stack.push([k, false]);
+        }
+      }
+      continue;
+    }
+    e.score = Math.max(...e.derivs.map((d) => $glrDerivScore(t, d)));
+  }
+}
+
+function $glrDerivScore(t: $Tables, d: $GDeriv): number {
+  let s = t.prefer[d.prod] ? 1 : 0;
+  for (const k of d.kids) s += k.score;
+  return s;
+}
+
+function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
+  const ds = e.derivs;
+  if (ds.length === 1) return ds[0]!;
+  const cands = ds.filter((d) => $glrDerivScore(t, d) === e.score);
+  if (cands.length === 1) return cands[0]!;
+  const name = t.ntNames[t.prods[ds[0]!.prod]![0]];
+  throw new $GlrFail($syntaxError($glrSpan(e), `ambiguous input: ${cands.length} ways to read this as ${name}`, [], ""));
+}
+
+/** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */
+function $glrEval(t: $Tables, root: $GEdge, x: unknown): unknown {
+  $glrScores(t, root);
+  const stack: $GEdge[] = [root];
+  while (stack.length > 0) {
+    const e = stack[stack.length - 1]!;
+    if (e.done) {
+      stack.pop();
+      continue;
+    }
+    if (e.leaf !== null) {
+      e.value = e.leaf.value;
+      e.loc = e.leaf.loc;
+      e.done = true;
+      stack.pop();
+      continue;
+    }
+    const d = $glrChoose(t, e);
+    const pending = d.kids.filter((k) => !k.done);
+    if (pending.length > 0) {
+      stack.push(...pending.reverse());
+      continue;
+    }
+    const vals = d.kids.map((k) => k.value);
+    const locs = d.kids.map((k) => k.loc);
+    const loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
+    try {
+      e.value = t.prods[d.prod]![2](vals, locs, loc, x);
+    } catch (ex) {
+      const ae = $asActionError(ex, loc);
+      throw new $GlrFail($syntaxError(ae.loc, ae.message, [], ""));
+    }
+    e.loc = loc;
+    e.done = true;
+    stack.pop();
+  }
+  return root.value;
+}
+
+/** Parse with the GLR parser: throw ParseError on a syntax error or an unresolved ambiguity. */
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
+  try {
+    return $glrParse(t, state, tokens, x);
+  } catch (e) {
+    if (e instanceof $GlrFail) throw new ParseError(e.info);
+    throw e;
+  }
+}
+
+/** The GLR parser does not recover from errors: the result holds the first error. */
+function $glrRunRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): ParseResult<T, D> {
+  try {
+    return $result($glrParse(t, state, tokens, x) as T, [], true, []);
+  } catch (e) {
+    if (e instanceof $GlrFail) return $result<T, D>(null, [e.info], false, []);
+    throw e;
+  }
+}
+
+// ---------------- Actions for EBNF expansions ----------------
+
+/** A list under construction: a reversed linked list. */
+type $Builder = readonly [unknown, $Builder] | null;
+
+function $mNone(): unknown {
+  return null;
+}
+
+function $mFirst(v: readonly unknown[]): unknown {
+  return v[0];
+}
+
+/** `Some(x)` of an option of options. */
+function $mSome(v: readonly unknown[]): unknown {
+  return { some: v[0] };
+}
+
+function $mEmpty(): unknown {
+  return [];
+}
+
+function $mSingle(v: readonly unknown[]): unknown {
+  return [v[0], null];
+}
+
+function $mCons(li: number, ei: number): $ActionFn {
+  return (v) => [v[ei], v[li]];
+}
+
+function $mFreeze(v: readonly unknown[]): unknown {
+  const items: unknown[] = [];
+  for (let b = v[0] as $Builder; b !== null; b = b[1]) items.push(b[0]);
+  return items.reverse();
+}
+
+// ---------------- S-expressions (canonical form for cross-language tests) ----------------
+
+function $sexpStr(s: string): string {
+  let out = '"';
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (ch === '"') {
+      out += '\\"';
+    } else if (ch === "\\") {
+      out += "\\\\";
+    } else if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\t") {
+      out += "\\t";
+    } else if (ch === "\r") {
+      out += "\\r";
+    } else if (c < 0x20 || c === 0x7f) {
+      out += `\\u{${c.toString(16)}}`;
+    } else {
+      out += ch;
+    }
+  }
+  return out + '"';
+}
+
+/** A float as Python's repr() writes it (shortest round-trip digits; exponent below 1e-4 and from 1e16). */
+function $sexpFloat(f: number): string {
+  if (Number.isNaN(f)) return "nan";
+  if (f === Infinity) return "inf";
+  if (f === -Infinity) return "-inf";
+  if (f === 0) return Object.is(f, -0) ? "-0.0" : "0.0";
+  const sign = f < 0 ? "-" : "";
+  // The shortest digits and the decimal exponent of the first one, from JavaScript's own shortest form
+  const s = String(Math.abs(f));
+  const [mant, ex] = s.split("e") as [string, string | undefined];
+  let exp = ex === undefined ? 0 : Number(ex);
+  const dot = mant.indexOf(".");
+  let digits = dot < 0 ? mant : mant.slice(0, dot) + mant.slice(dot + 1);
+  exp += (dot < 0 ? mant.length : dot) - 1;
+  const lead = digits.length - digits.replace(/^0+/, "").length;
+  digits = digits.slice(lead).replace(/0+$/, "");
+  exp -= lead;
+  const decpt = exp + 1;
+  if (-4 < decpt && decpt <= 16) {
+    if (decpt <= 0) return `${sign}0.${"0".repeat(-decpt)}${digits}`;
+    if (decpt >= digits.length) return `${sign}${digits}${"0".repeat(decpt - digits.length)}.0`;
+    return `${sign}${digits.slice(0, decpt)}.${digits.slice(decpt)}`;
+  }
+  const m = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
+  return `${sign}${m}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+}
+
+function $sexpLoc(l: Loc): string {
+  return `@${l.start.line}:${l.start.col}-${l.end.line}:${l.end.col}`;
+}
+
+function $sexpList<T>(xs: readonly T[], f: (x: T) => string): string {
+  return "[" + xs.map(f).join(" ") + "]";
+}
+
+function $sexpNode(parts: readonly string[]): string {
+  return parts.length === 1 ? parts[0]! : "(" + parts.join(" ") + ")";
+}
+
+function $sexpSyntaxError(e: SyntaxErrorInfo): string {
+  return `{SyntaxError :loc ${$sexpLoc(e.loc)} :message ${$sexpStr(e.message)} :expected ${$sexpList(e.expected, $sexpStr)} :found ${$sexpStr(e.found)}}`;
+}
+
+// ---------------------------------------------------------------------------
+// end of polyacc runtime
+// ---------------------------------------------------------------------------

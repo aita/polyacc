@@ -1,4 +1,4 @@
-//! Cross-language conformance tests: the same inputs are parsed by the generated Python, Go, Rust and C parsers,
+//! Cross-language conformance tests: the same inputs are parsed by the generated Python, Go, Rust, C and TypeScript parsers,
 //! and the outputs (S-expressions of the results, error lists, and first-error messages) must be identical.
 //!
 //! Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus random token sequences.
@@ -406,6 +406,129 @@ let () =
    with End_of_file -> ());
   close_in ic
 "##;
+
+const TS_DRIVER: &str = r##"import * as m from "./MODULE.ts";
+import { readFileSync } from "node:fs";
+
+EXTERNS
+
+FEATS
+
+function emit(start: string, src: string): string {
+FEATSETUP
+  const out: string[] = [];
+  let accepted: boolean;
+  let value: string;
+  let errors: readonly m.SyntaxErrorInfo[];
+  let diags: readonly m.Report[];
+  let strict: string;
+  switch (start) {
+CASES
+    default:
+      throw new Error("unknown start " + start);
+  }
+  if (accepted) {
+    out.push("accepted", "value " + value);
+  } else {
+    out.push("rejected");
+  }
+  for (const e of errors) out.push("error " + m.toSexp(e));
+  for (const d of diags) {
+    const ds = d.diagnostic === null ? "-" : m.toSexp(d.diagnostic);
+    out.push(`report ${d.level} ${d.loc.start} ${ds} ${d.message}`);
+  }
+  out.push(strict);
+  out.push("tokens " + m.tokenize(src TXARG).map((t) => `${t.kind}:${t.loc}`).join(" "));
+  return out.join("\n");
+}
+
+const lines = readFileSync(process.argv[2]!, "utf8").split("\n");
+const outs: string[] = [];
+for (let i = 0; i < lines.length; i++) {
+  if (lines[i] === "") continue;
+  const [start, src] = JSON.parse(lines[i]!) as [string, string];
+  outs.push(`# ${i}`, emit(start, src));
+}
+process.stdout.write(outs.join("\n") + "\n");
+"##;
+
+/// What the TypeScript drivers need of Node, which has no type declarations without @types/node
+const TS_NODE_DECLS: &str = r#"declare module "node:fs" {
+  export function readFileSync(path: string, encoding: "utf8"): string;
+}
+declare const process: { readonly argv: readonly string[]; readonly stdout: { write(s: string): boolean } };
+"#;
+
+/// Type-check generated TypeScript (and a driver) with tsc: strict, no unchecked indexing, erasable
+/// syntax only (so Node runs it with --experimental-strip-types), against the ES2022 library alone.
+fn tsc(dir: &Path, files: &[&str]) {
+    let mut args = vec![
+        "--strict", "--noUncheckedIndexedAccess", "--erasableSyntaxOnly", "--noEmit", "--allowImportingTsExtensions", "--target", "es2022",
+        "--module", "nodenext", "--lib", "es2022",
+    ];
+    args.extend(files);
+    let r = Command::new("tsc").args(&args).current_dir(dir).output().unwrap();
+    assert!(r.status.success(), "tsc failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// Run a TypeScript file with Node (type annotations stripped)
+fn node_ts(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::new("node").args(["--experimental-strip-types", "--no-warnings"]).args(args).current_dir(dir).output().unwrap()
+}
+
+/// The TypeScript externs of the specs that have some, as in the other drivers' EXTERNS
+fn ts_externs(name: &str) -> &'static str {
+    match name {
+        "feat" => {
+            r#"const X: m.Externs = {
+  hex(a0: string): bigint {
+    return BigInt.asIntN(64, BigInt(a0));
+  },
+  mk(a0: string, a1: bigint): m.V {
+    return m.P(m.S(a0), m.I(a1));
+  },
+};"#
+        }
+        "strs" => {
+            r#"const X: m.Externs = {
+  unescape(a0: string): string {
+    let out = "";
+    for (let i = 1; i < a0.length - 1; i++) {
+      const c = a0[i]!;
+      if (c !== "\\") {
+        out += c;
+        continue;
+      }
+      const d = a0[++i]!;
+      if (d === "n") out += "\n";
+      else if (d === "t") out += "\t";
+      else if (d === "r") out += "\r";
+      else if (d === '"' || d === "\\") out += d;
+      else throw new m.ActionError("invalid escape sequence");
+    }
+    return out;
+  },
+};"#
+        }
+        _ => "",
+    }
+}
+
+/// A TypeScript `Features` value from the settings of a Rust one (`std=c17`, `gnu=true`)
+fn ts_features(f: &str) -> String {
+    let parts: Vec<String> = rust_features(f)
+        .iter()
+        .map(|s| {
+            let (k, v) = s.split_once('=').unwrap();
+            if v == "true" || v == "false" {
+                format!("{}: {}", k, v)
+            } else {
+                format!("{}: {:?}", k, v)
+            }
+        })
+        .collect();
+    format!("{{ {} }}", parts.join(", "))
+}
 
 /// Compare another language's output with Python's.
 fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
@@ -819,6 +942,60 @@ fn run_spec(spec: &Spec) {
         compare(&name, "OCaml", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
     } else {
         eprintln!("ocamlopt not found; skipping OCaml");
+    }
+    // TypeScript
+    if has("node", "--version") && has("tsc", "--version") {
+        let ts = gen("ts").pop().unwrap();
+        let module = ts.path.trim_end_matches(".ts").to_string();
+        let tdir = dir.join("ts");
+        std::fs::create_dir_all(&tdir).unwrap();
+        std::fs::write(tdir.join(&ts.path), &ts.contents).unwrap();
+        std::fs::write(tdir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+        std::fs::write(tdir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
+        let externs = ts_externs(&name);
+        let xarg = if externs.is_empty() { "" } else { ", X" };
+        let fxarg = format!("{}{}", xarg, if multi { ", { features: F }" } else { "" });
+        let mut cases_ts = String::new();
+        for (rule, _) in spec.starts {
+            let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
+            let _ = writeln!(cases_ts, "    case {:?}: {{", rule);
+            let _ = writeln!(cases_ts, "      const res = m.tryParse{}(src{});", gname, fxarg);
+            let _ = writeln!(cases_ts, "      accepted = res.accepted;");
+            let _ = writeln!(cases_ts, "      value = res.accepted ? m.toSexp{0}(res.value as Parameters<typeof m.toSexp{0}>[0]) : \"\";", gname);
+            let _ = writeln!(cases_ts, "      errors = res.errors;");
+            let _ = writeln!(cases_ts, "      diags = res.diagnostics;");
+            let _ = writeln!(cases_ts, "      try {{");
+            let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}));", gname, gname, fxarg);
+            let _ = writeln!(cases_ts, "      }} catch (e) {{");
+            let _ = writeln!(cases_ts, "        if (!(e instanceof m.ParseError)) throw e;");
+            let _ = writeln!(cases_ts, "        strict = \"strict error \" + e.message;");
+            let _ = writeln!(cases_ts, "      }}");
+            let _ = writeln!(cases_ts, "      break;");
+            let _ = writeln!(cases_ts, "    }}");
+        }
+        let (fdecl, fsetup) = if multi {
+            let fs: Vec<String> = spec.features.iter().map(|f| ts_features(f[2])).collect();
+            (
+                format!("const FEATS: readonly m.Features[] = [{}];", fs.join(", ")),
+                "  const at = start.indexOf(\"@\");\n  const F = FEATS[Number(start.slice(at + 1))]!;\n  start = start.slice(0, at);".to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+        let driver = TS_DRIVER
+            .replace("FEATSETUP", &fsetup)
+            .replace("FEATS\n", &format!("{}\n", fdecl))
+            .replace("MODULE", &module)
+            .replace("EXTERNS", externs)
+            .replace("CASES\n", &cases_ts)
+            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", { features: F }" } else { "" }));
+        std::fs::write(tdir.join("driver.ts"), driver).unwrap();
+        tsc(&tdir, &["driver.ts", "node.d.ts"]);
+        let r = node_ts(&tdir, &["driver.ts", "../inputs.jsonl"]);
+        assert!(r.status.success(), "TypeScript driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        compare(&name, "TypeScript", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
+    } else {
+        eprintln!("node or tsc not found; skipping TypeScript");
     }
 
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
@@ -1473,6 +1650,51 @@ fn ocaml_calc_api() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// TypeScript-specific API tests (tests/ts/calc_api.ts) against the generated calc module.
+#[test]
+fn ts_calc_api() {
+    if !has("node", "--version") || !has("tsc", "--version") {
+        eprintln!("node or tsc not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-ts-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let ts = polyacc::compile_ts("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
+    std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+    std::fs::write(dir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
+    std::fs::copy(root.join("tests/ts/calc_api.ts"), dir.join("main.ts")).unwrap();
+    tsc(&dir, &["main.ts", "node.d.ts"]);
+    let r = node_ts(&dir, &["main.ts"]);
+    assert!(r.status.success(), "TypeScript API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// TypeScript maps whose values are options, key order and persistence (tests/ts/map_options.ts).
+#[test]
+fn ts_map_options() {
+    if !has("node", "--version") || !has("tsc", "--version") {
+        eprintln!("node or tsc not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-ts-{}-maps", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = "tests/ts/map_options.polyacc";
+    let src = std::fs::read_to_string(root.join(path)).unwrap();
+    let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
+    std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+    std::fs::write(dir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
+    std::fs::copy(root.join("tests/ts/map_options.ts"), dir.join("main.ts")).unwrap();
+    tsc(&dir, &["main.ts", "node.d.ts"]);
+    let r = node_ts(&dir, &["main.ts"]);
+    assert!(r.status.success(), "TypeScript map tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
 /// C-specific API tests against the generated calc parser, built with sanitizers when available.
 #[test]
 fn c_calc_api() {
@@ -1721,6 +1943,50 @@ let () =
         std::fs::write(dir.join("ocaml/main.ml"), driver).unwrap();
         run(Command::new("ocamlopt").args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "funs.ml", "main.ml", "-o", "ml_api"]).current_dir(dir.join("ocaml")), "ocamlopt");
         assert_eq!(run(&mut Command::new(dir.join("ocaml/ml_api")), "ocaml"), expected, "OCaml");
+    }
+    if has("node", "--version") && has("tsc", "--version") {
+        let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let tdir = dir.join("ts");
+        std::fs::create_dir_all(&tdir).unwrap();
+        std::fs::write(tdir.join(&ts.path), &ts.contents).unwrap();
+        std::fs::write(tdir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+        std::fs::write(tdir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
+        let driver = format!(
+            r#"import * as m from "./funs.ts";
+
+function show(rs: readonly m.Report<m.Diagnostic>[]): void {{
+  for (const r of rs) {{
+    let code = "-";
+    let name = "-";
+    if (r.diagnostic !== null) {{
+      const info = m.diagnosticInfo(r.diagnostic);
+      code = info.code ?? "-";
+      name = info.name;
+    }}
+    process.stdout.write(`${{r.level}} ${{r.loc.start}} ${{code}} ${{name}} ${{r.message}}\n`);
+  }}
+}}
+
+const input = {:?};
+const v = m.tryParseProg(input).value!;
+show(m.checkProg(v));
+const lv = new m.Levels();
+if (!lv.set("FN01", "warning") || !lv.set("lucky", "none") || !lv.set("zero", "error") || lv.set("FN09", "none") || m.DIAGNOSTICS.length !== 3) {{
+  throw new Error("Levels.set");
+}}
+show(m.checkProg(v, lv));
+try {{
+  m.parseProg(input, {{ levels: lv }});
+}} catch (e) {{
+  if (!(e instanceof m.ParseError)) throw e;
+  process.stdout.write(`strict ${{e.message}}\n`);
+}}
+"#,
+            input
+        );
+        std::fs::write(tdir.join("api.ts"), driver).unwrap();
+        tsc(&tdir, &["api.ts", "node.d.ts"]);
+        assert_eq!(run(Command::new("node").args(["--experimental-strip-types", "--no-warnings", "api.ts"]).current_dir(&tdir), "node"), expected, "TypeScript");
     }
     // The interpreter, as `polyacc run` uses it
     {

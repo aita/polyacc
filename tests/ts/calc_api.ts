@@ -1,0 +1,112 @@
+// TypeScript API tests against the generated calc module (type-checked with tsc, run with Node).
+import * as m from "./calc.ts";
+
+function check(cond: boolean, what: string): void {
+  if (!cond) throw new Error("failed: " + what);
+}
+
+function eq<T>(got: T, want: T, what: string): void {
+  if (got !== want) throw new Error(`${what}: got ${String(got)}, want ${String(want)}`);
+}
+
+// Typed results: discriminated unions and readonly records
+{
+  const p = m.parseProgram("def f(x) = x * 2; f(1 + 2)");
+  eq(p.defs.length, 1, "defs");
+  const d = p.defs[0]!;
+  eq(d.name, "f", "name");
+  eq(d.params.join(","), "x", "params");
+  eq(d.loc.toString(), "1:1-1:18", "def loc");
+  const main: m.Expr = p.main;
+  if (main.tag !== "Call") throw new Error("not a call: " + m.toSexp(main));
+  eq(main.fn, "f", "fn");
+  const arg = main.args[0]!;
+  if (arg.tag !== "Binop") throw new Error("not a binop");
+  eq<m.Binop>(arg.op, "Add", "op");
+  eq(arg.loc.toString(), "1:21-1:26", "arg loc");
+  // Constructors build values; toSexp leaves locations out
+  eq(m.toSexp(m.Binop_("Add", m.Num(1n), m.Num(2n))), m.toSexp(m.parseProgram(" 1 + 2").main), "constructors");
+  eq(m.toSexpProgram(p), m.toSexp(p), "toSexp");
+}
+
+// Errors
+{
+  try {
+    m.parseProgram("1 + * 2");
+    throw new Error("no error");
+  } catch (e) {
+    if (!(e instanceof m.ParseError)) throw e;
+    eq(e.found, '"*"', "found");
+    eq(e.message, '1:5: expected an expression after `+`, found "*"', "message");
+    eq(e.loc.start.offset, 4, "offset");
+  }
+  const r = m.tryParseProgram("1 + * 2");
+  check(!r.accepted && !r.ok && r.value === null && r.errors.length === 1, "tryParse error");
+  const ok = m.tryParseProgram("1 + 2");
+  check(ok.ok, "ok");
+  eq(m.toSexpProgram(ok.value!), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "sexp");
+  // int is a bigint: exact 64-bit values
+  eq(m.toSexp(m.parseProgram("9223372036854775807").main), "(Num 9223372036854775807)", "int64");
+}
+
+// Tokens from another lexer
+{
+  const toks = m.tokenize("1 + 2");
+  eq(toks.map((t) => t.kind).join(","), [m.TokenKind.NUM, m.TokenKind.PLUS, m.TokenKind.NUM, m.TokenKind.EOF].join(","), "kinds");
+  eq(toks[0]!.value, 1n, "token value");
+  eq(m.toSexpProgram(m.parseProgramTokens(toks)), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "tokens");
+  // An iterator is consumed lazily
+  function* gen(): Generator<m.Token> {
+    yield* m.tokenize("3 * 4");
+  }
+  eq(m.toSexp(m.parseProgramTokens(gen()).main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))", "generator");
+}
+
+// Checkpoints are persistent
+function drive(cp: m.Checkpoint<m.Program>, src: string): m.Checkpoint<m.Program> {
+  const toks = m.tokenize(src)[Symbol.iterator]();
+  for (;;) {
+    switch (cp.kind) {
+      case "InputNeeded":
+        cp = cp.offer(toks.next().value!);
+        break;
+      case "Accepted":
+      case "Rejected":
+        return cp;
+      default:
+        cp = cp.resume();
+    }
+  }
+}
+
+{
+  let cp: m.Checkpoint<m.Program> = m.startProgram();
+  for (const tok of m.tokenize("1")) {
+    if (tok.kind === m.TokenKind.EOF) break;
+    if (cp.kind !== "InputNeeded") throw new Error("not InputNeeded");
+    cp = cp.offer(tok);
+    while (cp.kind === "Shifting" || cp.kind === "AboutToReduce") cp = cp.resume();
+  }
+  const saved = cp;
+  const a = drive(saved, "* 3");
+  if (a.kind !== "Accepted") throw new Error(a.kind);
+  eq(m.toSexpProgram(a.value), "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}", "branch 1");
+  const b = drive(saved, "- 4");
+  if (b.kind !== "Accepted") throw new Error(b.kind);
+  eq(m.toSexpProgram(b.value), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}", "branch 2");
+  const c = drive(saved, ")");
+  if (c.kind !== "Rejected") throw new Error(c.kind);
+  eq(c.error.found, '")"', "rejected");
+  if (saved.kind !== "InputNeeded") throw new Error(saved.kind);
+  const env = saved.env;
+  eq(env.expectedTokens()[0], "end of input", "expected");
+  check(env.acceptable(m.TokenKind.PLUS) && !env.acceptable(m.TokenKind.NUM), "acceptable");
+  const top = env.top()!;
+  eq(top.symbol, "NUM", "top symbol");
+  eq(top.value, 1n, "top value");
+  eq(env.items().map(String).join("; "), "expr -> NUM .", "items");
+  eq(env.pop()!.top()!.symbol, "list(def)", "pop");
+  eq(m.startProgram().env.top(), null, "empty stack");
+}
+
+process.stdout.write("ok\n");
