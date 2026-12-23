@@ -24,6 +24,8 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+pub mod style;
+
 const RUNTIME: &str = include_str!("runtime.ts");
 
 /// Stands for the string table `$S` in the output until it is complete

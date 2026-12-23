@@ -1,16 +1,20 @@
 //! What backends share to print the action IR (`ir::code`) in their languages, beyond the IR itself:
 //! which operations go into expressions (`nest`), three ways to print a `match` (`matching`), the
-//! assignments of a jump (`moves`).
+//! assignments of a jump (`moves`) and the public names (`names`).
 //!
 //! No backend uses it yet; docs/DESIGN.md §5 tells how far the change to it is.
 
 pub mod matching;
 pub mod moves;
+pub mod names;
+#[cfg(test)]
+pub mod names_tests;
 pub mod nest;
 #[cfg(test)]
 mod tests;
 
 pub use moves::{moves, Move};
+pub use names::{names, Names, Style};
 pub use nest::{nest, Def, EffectsInExpr, NestPolicy, Place, Plan};
 
 /// The first lines of every generated file, without the marks of a comment. There is no version and

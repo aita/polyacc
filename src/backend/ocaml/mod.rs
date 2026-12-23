@@ -20,6 +20,8 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+pub mod style;
+
 const RUNTIME: &str = include_str!("runtime.ml");
 const INT_NATIVE: &str = include_str!("native.ml");
 const INT_INT64: &str = include_str!("int64.ml");

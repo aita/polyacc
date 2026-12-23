@@ -28,6 +28,7 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+pub mod style;
 
 const RUNTIME_HPP: &str = include_str!("runtime.hpp");
 const RUNTIME_API_HPP: &str = include_str!("runtime_api.hpp");
