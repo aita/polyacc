@@ -679,7 +679,7 @@ cythonize -i pkg/_polyacc_c.pyx      # or cythonize() in setup.py; needs a C com
 - **Actions.** Most actions only pick, build a node, a tuple or a list, or make a `Some`; these are bytecode in a table that one C loop runs (`ty_run`), so they add no C code. The others (20 of the C grammar's, 41 of the C++ grammar's) and all Pact functions become Cython functions, written by the generator that writes the Python ones. Compiled functions keep the plain module's semantics (integers, errors, order of evaluation). They recurse on the C stack only 400 deep (the rounds of a self tail loop count as one call); below that the Python version of the function takes over, so deep values do not overflow it. On an input that spends its time in functions, compiling them makes the parse 1.6 to 1.9 times as fast as calling the Python ones.
 - **The lexer and the loop.** The lexer reads the input through a C pointer and a flat transition table indexed by `(state << 8) | byte`. The parser keeps its states in a C array, looks actions and gotos up in dense `int` tables, and reads token kind, value and location from the lexer without building `Token`s. A `Loc` is made only when a node, an action or an error needs it. `tokenize`, the lexer behind `parse_*` / `try_parse_*`, the loop up to the first error (`_fast`), and the reductions the checkpoint API performs on its own under `watch` (§8.1) are compiled; error recovery and the rest of the checkpoint API are the plain module's Python. The GLR parser uses the compiled lexer, nodes, actions and functions.
 - **Garbage collection.** CPython's collector visits every tracked container again and again while a parse allocates, which took half of the time with the C grammar. The values a parse builds are immutable and built bottom-up, so only an object from an extern can close a reference cycle. The compiled code therefore untracks each value an action built (`ty_settle`) if it consists only of types that cannot hold what an extern returned (computed from the types, `OpenTypes`), and everything below it is a plain value or untracked by the same rule; objects made by externs, and all that refers to them, stay tracked. The plain Python parser cannot do this (there is no Python API for it) and does not touch the collector's settings, which belong to the caller; a caller who parses large inputs can use `gc.disable()` or `gc.freeze()` around the call.
-- **Build cost** (Cython and gcc, one core; Python 3.13): calc 10 s and 256 MB of memory for 31k lines of C, the C grammar 26 s and 377 MB for 74k, the C++17 grammar 26 s and 370 MB for 77k. The extensions are 1.7, 4.0 and 4.4 MB. Compiling the generated `.py` itself instead is not practical for large grammars: every class, action and table entry becomes C, 360k lines for the C grammar, which gcc does not compile within ten minutes.
+- **Build cost** (Cython and gcc, one core; Python 3.13): calc 10 s and 256 MB of memory for 31k lines of C, the C++17 grammar 26 s and 370 MB for 77k. The extensions are 1.7 and 4.4 MB. The C grammar, with its 190 functions of semantic checks, takes 121 s and 1 GB for 174k lines, and its extension is 15 MB; most of that is debug information, which Python's own compiler flags ask for: with `-g0`, gcc takes 70 s instead of 97 and 570 MB instead of 950, and the extension is 3.4 MB. Compiling the generated `.py` itself instead is not practical for large grammars: every class, action and table entry becomes C, 360k lines for the C grammar, which gcc does not compile within ten minutes.
 - Tested by `cargo test --test python` and `cargo test --test cross` (§10), when `python3 -m Cython.Build.Cythonize`, setuptools and `cc` are available.
 
 ### 6.4 Go output (implemented in M3)
@@ -882,20 +882,20 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
-All targets measured together (same input; best of three rounds of three, one program at a time on a shared 4-core machine with a load of 3 to 6, so read the ratios, not the times; the `--cython` row was measured later, when C took 0.127, and plain Python earlier):
+All targets measured together (same input; best of two rounds of three, one program at a time on a quiet 4-core machine). Parsing includes the grammar's `#[check]`, the C semantic checks, which are about 190 Pact functions; the measurements elsewhere in this section are from before the grammar had them:
 
-| Language | Tokenize | Parse | Parse, relative to C |
+| Language | Tokenize | Parse and check | Relative to C |
 |---|---|---|---|
-| Rust, arena tier (§6.5) | 0.022 | 0.066 | 0.6 |
-| C++ (§6.13) | 0.026 | 0.078 | 0.7 |
-| C | 0.037 | 0.117 | 1.0 |
-| Java (warmed up; the first parse takes 0.3) | 0.015 | 0.117 | 1.0 |
-| Rust, owned tier | 0.057 | 0.134 | 1.1 |
-| Go | 0.061 | 0.154 | 1.3 |
-| OCaml | 0.096 | 0.196 | 1.7 |
-| TypeScript (Node 22) | 0.065 | 0.217 | 1.9 |
-| Python with `--cython` (§6.3) | 0.141 | 0.169 | 1.3 |
-| Python | 1.096 | 3.187 | 28 |
+| Rust, arena tier (§6.5) | 0.024 | 0.121 | 0.7 |
+| C++ (§6.13) | 0.034 | 0.164 | 0.9 |
+| Java (warmed up; the first parse takes 0.6) | 0.016 | 0.174 | 1.0 |
+| C | 0.035 | 0.180 | 1.0 |
+| Rust, owned tier | 0.064 | 0.219 | 1.2 |
+| OCaml | 0.114 | 0.252 | 1.4 |
+| Go | 0.082 | 0.260 | 1.4 |
+| TypeScript (Node 22) | 0.077 | 0.301 | 1.7 |
+| Python with `--cython` (§6.3) | 0.172 | 0.379 | 2.1 |
+| Python | 1.405 | 4.457 | 25 |
 
 **Rust: the arena tier (§6.5).** Before it, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
 

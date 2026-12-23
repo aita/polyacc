@@ -209,6 +209,10 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   At the top level `Some(x)` prints as `x`. `SyntaxError` records print their fields in the
   order loc, message, expected, found.
 
+### Self tail calls
+
+Pact has no loops: a function walks a list by calling itself on the rest of it. A backend for a language without tail calls should turn a function's calls to itself in tail position into jumps to its start, or a list as long as the input overflows the stack. The built-in targets do. The body of a function is in tail position, and so are, in an expression that is: the branches of an `if`, the arms of a `match`, the body of a `let`, the last expression of a sequence, and the right operand of `&&` and `||`. Arguments, operands, conditions, scrutinees and what `at` or `trace` wraps are not. Evaluate all the arguments, from left to right, before assigning any parameter (`f(b, a)`). The IR does not mark these calls.
+
 ## The dumps: `polyacc ir`
 
 `polyacc ir spec.polyacc` writes the `Ir` of a spec. It is meant for reading and debugging and
