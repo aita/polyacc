@@ -23,14 +23,14 @@ import datetime
 import threading
 import typing as t
 
-from . import c, c_pp, driver, preprocessor
+from . import c, c_pp, driver, preprocessor, semantics
 from .c import Std, TranslationUnit
 from .preprocessor import Diagnostic, Preprocessed, PreprocessError, Preprocessor, parse_std
 
 __all__ = [
-    "CSyntaxError", "Diagnostic", "Preprocessed", "PreprocessError", "Preprocessor", "Std",
+    "CSemanticError", "CSyntaxError", "Diagnostic", "Preprocessed", "PreprocessError", "Preprocessor", "Std",
     "TranslationUnit", "c", "c_pp", "driver", "features", "parse", "parse_directives",
-    "parse_file", "parse_std", "preprocess", "preprocess_file", "preprocessor", "read_source",
+    "parse_file", "parse_std", "preprocess", "preprocess_file", "preprocessor", "read_source", "semantics",
 ]
 
 
@@ -44,6 +44,21 @@ class CSyntaxError(Exception):
         self.line = line
         self.col = col
         self.expected = expected
+
+
+class CSemanticError(CSyntaxError):
+    """Errors of the semantic checks (polycparser.semantics): constraints of C that the grammar
+    does not express, as GCC reports them. diagnostics holds them all, located in the source
+    files; message, file, line and col are those of the first."""
+
+    def __init__(self, diagnostics: list[Diagnostic]) -> None:
+        first = diagnostics[0]
+        super().__init__(first.message, first.file, first.line, first.col)
+        self.diagnostics = diagnostics
+        self.args = ("\n".join(f"{d.file}:{d.line}:{d.col}: {d.message}" for d in diagnostics),)
+
+    def __str__(self) -> str:
+        return str(self.args[0])
 
 
 def features(std: str) -> c.Features:
@@ -113,39 +128,49 @@ def preprocess_file(path: str, *, std: str = "gnu17", compiler: str | None = Non
 
 
 def _parse_preprocessed(pre: Preprocessed | None, text: str, filename: str, std: str,
-                        typedefs: abc.Iterable[str]) -> TranslationUnit:
+                        typedefs: abc.Iterable[str], check: bool = True) -> TranslationUnit:
+    feats = features(std)
     try:
-        return driver.Driver(features(std), typedefs).run(text)
+        unit = driver.Driver(feats, typedefs).run(text)
     except c.ParseError as e:
         line, col = e.loc.start.line, e.loc.start.col
         file = filename
         if pre is not None:
             file, line = pre.origin(line)
         raise CSyntaxError(e.message, file, line, col, tuple(e.expected)) from None
+    if check:
+        errors = semantics.check(unit, feats, text=text, filename=filename,
+                                 origin=pre.origin if pre is not None else None)
+        if errors:
+            raise CSemanticError(errors)
+    return unit
 
 
 def parse(source: str, *, std: str = "gnu17", filename: str = "<stdin>", preprocess: bool = True,
-          compiler: str | None = None, typedefs: abc.Iterable[str] = (), **options: t.Any) -> TranslationUnit:
+          compiler: str | None = None, typedefs: abc.Iterable[str] = (), check: bool = True,
+          **options: t.Any) -> TranslationUnit:
     """Parse a C translation unit from source text.
 
     With preprocess (the default), the text is preprocessed first (options as for preprocess);
     without, it must be preprocessed already (linemarkers and #pragma lines may remain).
-    typedefs: typedef names declared beforehand. Raises CSyntaxError or PreprocessError."""
+    typedefs: typedef names declared beforehand. With check (the default), the semantic checks of
+    polycparser.semantics run on the result. Raises CSyntaxError (CSemanticError for the
+    semantic checks) or PreprocessError."""
     if not preprocess:
-        return _parse_preprocessed(None, source, filename, std, typedefs)
+        return _parse_preprocessed(None, source, filename, std, typedefs, check)
     options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess(source, filename)
-    return _parse_preprocessed(pre, pre.text, filename, std, typedefs)
+    return _parse_preprocessed(pre, pre.text, filename, std, typedefs, check)
 
 
 def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compiler: str | None = None,
-               typedefs: abc.Iterable[str] = (), **options: t.Any) -> TranslationUnit:
+               typedefs: abc.Iterable[str] = (), check: bool = True, **options: t.Any) -> TranslationUnit:
     """Parse a C file (see parse)."""
     if not preprocess:
-        return _parse_preprocessed(None, read_source(path), path, std, typedefs)
+        return _parse_preprocessed(None, read_source(path), path, std, typedefs, check)
     options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess_file(path)
-    return _parse_preprocessed(pre, pre.text, path, std, typedefs)
+    return _parse_preprocessed(pre, pre.text, path, std, typedefs, check)
 
 
 def parse_directives(source: str) -> c_pp.File:
