@@ -291,6 +291,15 @@ mod tests {
     }
 
     #[test]
+    fn effects_handlers_and_guards() {
+        let src = "grammar G\neffect E = | a(int)->() | b()->int\neffect F =\n | c(int)->() // c\n | d()->int\nhandler H:E\n state s:int=0 // zero\n | a(n)->((),n)\n | b()->(s,s+1)\nrule r = | n=X if f(n)&&n>1 /* why */ \"x\" { n } | Y { 0 }\n";
+        assert_eq!(
+            fmt(src),
+            "grammar G\neffect E = | a(int) -> () | b() -> int\neffect F =\n  | c(int) -> ()  // c\n  | d() -> int\nhandler H : E\n  state s: int = 0  // zero\n  | a(n) -> ((), n)\n  | b()  -> (s, s + 1)\nrule r =\n  /* why */\n  | n=X if f(n) && n > 1 \"x\" { n } | Y { 0 }\n"
+        );
+    }
+
+    #[test]
     fn syntax_errors_are_reported() {
         assert!(format("grammar G\nrule e = | { 1\n", DEFAULT_WIDTH).is_err());
     }

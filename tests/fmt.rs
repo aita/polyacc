@@ -120,7 +120,7 @@ fn strip_type_args(l: &str) -> String {
 }
 
 /// The lines longer than `width` that could be shorter. Allowed: comments, lines with a string
-/// or a regex, lines of one item that cannot break (a symbol, a field and its type), and types
+/// or a regex, lines of one item that cannot break (a symbol with its guard, a field and its type), and types
 /// (which do not break).
 fn overlong(out: &str, width: usize) -> Vec<String> {
     let mut v = Vec::new();
@@ -148,6 +148,10 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
             Some((f, ty)) if f.chars().all(|c| c.is_alphanumeric() || c == '_') => ty,
             _ => t,
         };
+        // Nor does a guarded terminal, `n=IDENT if is_typedef(n)`
+        if t.split_once(" if ").is_some_and(|(sym, _)| sym.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '=')) {
+            continue;
+        }
         // A regex: after `=` or `skip`, or on a line of its own
         let regex = t.starts_with('/') || t.contains("= /") || t.contains("skip /");
         if t.contains(' ') && !regex {

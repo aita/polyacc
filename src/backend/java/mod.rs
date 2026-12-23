@@ -48,8 +48,8 @@ const FIELD_RESERVED: &[&str] = &[
 ];
 
 /// Every construct can be represented in Java.
-pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
-    vec![]
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "Java")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -1578,6 +1578,7 @@ impl<'a> FnGen<'a> {
                         if c.funs[*i].reports { ", r_" } else { "" },
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist calls into statements so they are evaluated left to right in every language

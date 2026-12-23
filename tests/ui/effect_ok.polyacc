@@ -1,0 +1,23 @@
+// `effect`, `handler` and `state` are still names, and guards can be calls, records and matches
+grammar EffectOk
+
+type P = { state: int, effect: int }
+
+effect Count = | next() -> int
+
+handler Counter : Count
+  state state: int = 0
+  | next() -> (state, state + 1)
+
+token NUM(int) = /[0-9]+/
+token ";"
+skip / +/
+start effect
+
+fn handler(state: int) -> bool = state > 1
+
+rule effect =
+  | state=handler_ ";"                     { state }
+  | n=NUM if (match n with | 0 -> true | _ -> handler(n)) ";"  { n }
+
+rule handler_ = | effect=NUM { P { state: effect, effect: next() }.state }

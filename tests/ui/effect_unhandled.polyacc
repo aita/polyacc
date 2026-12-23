@@ -1,0 +1,16 @@
+// An effect that is used needs a handler; unused effects and operations are warned about
+grammar EffectUnhandled
+
+effect A = | get() -> int | put(int) -> ()
+effect B = | tick() -> int | tock() -> int
+effect C = | never() -> ()
+
+handler Hb : B
+  state n: int = 0
+  | tick() -> (n, n + 1)
+  | tock() -> (n, n)
+
+token NUM(int) = /[0-9]+/
+skip / +/
+start s
+rule s = | n=NUM { put(n); n + get() + tick() }

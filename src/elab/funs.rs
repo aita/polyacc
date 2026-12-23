@@ -42,6 +42,11 @@ impl<'d> Elab<'d> {
             self.diags.push(d);
             return None;
         }
+        if let Some(o) = self.effects.iter().flat_map(|e| &e.ops).find(|o| &o.name == n) {
+            let d = Diagnostic::error(f.name.span, format!("`{}` is already declared as an operation", n)).label(o.span, "declared here");
+            self.diags.push(d);
+            return None;
+        }
         let mut params: Vec<(String, Ty)> = Vec::new();
         for (p, t) in &f.params {
             let ty = self.resolve_type(t);
@@ -64,6 +69,8 @@ impl<'d> Elab<'d> {
             let (params, ret) = (self.funs[id].params.clone(), self.funs[id].ret.clone());
             let body = {
                 let mut ck = ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
+                ck.effects = &self.effects;
+                ck.no_ops = Some(super::effects::NO_OPS_IN_FUN);
                 ck.check_fun(&f.body, &ret, &params)
             };
             for (p, _) in &f.params {

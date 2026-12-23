@@ -147,6 +147,7 @@ pub fn expr(e: &Expr) -> Tree {
                 Callee::Builtin(n) => var("Builtin", vec![("name", s(n))]),
                 Callee::Extern(i) => var("Extern", vec![("id", int(*i))]),
                 Callee::Function(i) => var("Function", vec![("id", int(*i))]),
+                Callee::Operation { effect, op } => var("Operation", vec![("effect", int(*effect)), ("op", int(*op))]),
                 Callee::Report(l) => var("Report", vec![("level", s(l))]),
             };
             ("Call", vec![("callee", callee), ("args", many(args))])
@@ -225,6 +226,18 @@ fn table(t: &Table) -> Tree {
                         ("message", strs(&t.errors.message)),
                     ],
                 ),
+            ),
+            (
+                "classify",
+                list(&t.classify, |row| {
+                    list(row, |(k, step)| {
+                        let step = match step {
+                            Classify::Reduce(p) => var("Reduce", vec![("production", int(*p))]),
+                            Classify::Guards(ys) => var("Guards", vec![("tries", list(ys, |y| rec("Try", vec![("terminal", int(y.terminal)), ("probe", Tree::Bool(y.probe))])))]),
+                        };
+                        Tree::List(vec![int(*k), step])
+                    })
+                }),
             ),
         ],
     )
@@ -307,6 +320,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
                                 }),
                             ),
                             ("external", Tree::Bool(t.external)),
+                            ("guard", opt(&t.guard, |k| int(*k))),
                         ],
                     )
                 }),
@@ -339,7 +353,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
                             ("display", opt(&r.display, |d| s(d))),
                             ("ty", ty(&r.ty)),
                             ("inline", Tree::Bool(r.inline)),
-                            ("alts", list(&r.alts, |a| rec("Alt", vec![("action", expr(&a.action))]))),
+                            ("alts", list(&r.alts, |a| rec("Alt", vec![("action", expr(&a.action)), ("effects", ints(&a.effects))]))),
                             ("check", opt(&r.check, |f| int(*f))),
                         ],
                     )
@@ -379,6 +393,34 @@ pub fn to_tree(ir: &Ir) -> Tree {
                         ],
                     )
                 }),
+            ),
+            (
+                "effects",
+                list(&ir.effects, |e| {
+                    let op = |o: &Operation| rec("Operation", vec![("name", s(&o.name)), ("params", list(&o.params, ty)), ("ret", ty(&o.ret))]);
+                    rec("Effect", vec![("name", s(&e.name)), ("operations", list(&e.operations, op)), ("handler", opt(&e.handler, |h| int(*h)))])
+                }),
+            ),
+            (
+                "handlers",
+                list(&ir.handlers, |h| {
+                    let clause = |c: &Clause| rec("Clause", vec![("params", strs(&c.params)), ("body", expr(&c.body)), ("keeps_state", Tree::Bool(c.keeps_state))]);
+                    rec(
+                        "Handler",
+                        vec![
+                            ("name", s(&h.name)),
+                            ("effect", int(h.effect)),
+                            ("state", s(&h.state)),
+                            ("ty", ty(&h.ty)),
+                            ("init", expr(&h.init)),
+                            ("clauses", list(&h.clauses, clause)),
+                        ],
+                    )
+                }),
+            ),
+            (
+                "guards",
+                list(&ir.guards, |g| rec("Guard", vec![("terminal", int(g.terminal)), ("token", int(g.token)), ("expr", expr(&g.expr)), ("effects", ints(&g.effects))])),
             ),
         ],
     )

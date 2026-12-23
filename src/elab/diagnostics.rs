@@ -131,6 +131,9 @@ impl<'d> Elab<'d> {
                 walk(&a.action, ty, &mut used);
             }
         }
+        for (e, _) in self.effect_exprs() {
+            walk(e, ty, &mut used);
+        }
         for d in &self.diagnostics {
             if !used.contains(&d.ctor) {
                 self.diags.warning(d.span, format!("diagnostic `{}` is never reported", d.name));
@@ -141,7 +144,7 @@ impl<'d> Elab<'d> {
 
 /// Whether `e` reports: calls a function that reports (`reports[f]`), or, with `direct`, a report
 /// operation; and where (the first such call).
-fn reporting_call(e: &TExpr, reports: &[bool], direct: bool) -> Option<Span> {
+pub(super) fn reporting_call(e: &TExpr, reports: &[bool], direct: bool) -> Option<Span> {
     if let TExprKind::Call(c, _) = &e.kind {
         match c {
             Callee::Report(_) if direct => return Some(e.span),
@@ -215,6 +218,7 @@ impl<'d> Elab<'d> {
                 bad.extend(reporting_call(&a.action, &reports, false).map(|sp| (sp, "this calls a function that reports diagnostics")));
             }
         }
+        self.effect_reports(&reports, &mut bad);
         for t in &self.tests {
             if let super::TestExpectInfo::Value(e) = &t.expect {
                 bad.extend(reporting_call(e, &reports, false).map(|sp| (sp, "this calls a function that reports diagnostics")));

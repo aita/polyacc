@@ -17,8 +17,8 @@ fn polyacc(args: &[&str]) -> (i32, String, String) {
     (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
 
-/// Specs with tables, GLR, features and configurations, repairs, functions and externs
-const SPECS: &[&str] = &["examples/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/python/feat.polyacc"];
+/// Specs with tables, GLR, features and configurations, repairs, functions, effects and externs
+const SPECS: &[&str] = &["examples/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
 
 #[test]
 fn ir_dumps_agree() {
@@ -134,7 +134,9 @@ fn reference_backend() {
     let out = run(&exe, &["conformance", "--target", "pyref", "--jobs", "2"], root);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}{}", text, String::from_utf8_lossy(&out.stderr));
-    assert!(text.ends_with(" passed; 0 failed; 0 skipped\n") && text.contains("PASS funs ("), "{}", text);
+    // It has no effects and guarded terminals, so polyacc skips the specs that use them
+    assert!(text.ends_with(" passed; 0 failed; 3 skipped\n") && text.contains("PASS funs ("), "{}", text);
+    assert!(text.contains("SKIP effects: effects and guarded terminals are not supported by the pyref backend yet\n"), "{}", text);
     // `build -t pyref` writes a module that parses on its own
     let dir = std::env::temp_dir().join(format!("polyacc-pyref-test-{}", std::process::id()));
     let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);

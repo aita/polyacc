@@ -1,0 +1,21 @@
+// What a guard may be, and where
+grammar GuardErrors
+
+token NUM(int) = /[0-9]+/
+token IDENT(string) = /[a-z]+/
+token "," ";"
+skip / +/
+start s
+
+type R = { a: int }
+
+rule s =
+  | a=IDENT ";" b=x                  { b }
+  | n=x if n > 1                     { n }
+  | ns=list(NUM) if true             { 1 }
+  | "," n=NUM if n                   { n }
+  | ";" n=NUM if m > 1 ";"           { n }
+  | ";" m=NUM n=NUM if m > 1         { n + m }
+  | error if true                    { 0 }
+
+rule x = | n=NUM { n }

@@ -34,9 +34,10 @@ const MAX_ALTERNATIVES: usize = 8;
 
 /// `rule_name(i)` gives the display name of user rule `i` (e.g. "an initializer");
 /// `literals[t]` is the text of terminal `t` if it is a literal token (named or not).
-pub fn compute(g: &Grammar, t: &Tables, rule_name: &dyn Fn(usize) -> String, literals: &[Option<String>]) -> ErrorInfo {
+pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_name: &dyn Fn(usize) -> String, literals: &[Option<String>]) -> ErrorInfo {
     let first = first_sets(g);
     let pairs = bracket_pairs(g);
+    let marker = markers(g, performs);
     // Display name of a nonterminal used as a category, if it can be one
     let category: Vec<Option<String>> = g
         .nonterms
@@ -58,10 +59,13 @@ pub fn compute(g: &Grammar, t: &Tables, rule_name: &dyn Fn(usize) -> String, lit
     let mut info = ErrorInfo { desc: vec![], single: vec![], ctx: vec![], bracket: vec![], message: t.messages.clone() };
     for (s, st) in t.states.iter().enumerate() {
         let expected: Vec<usize> = t.action[s].keys().copied().filter(|&k| k != T_ERROR).collect();
+        // A hidden terminal adds nothing to its token
+        let covered = |x: &usize| g.terminals[*x].guarded.is_some_and(|(base, _)| expected.contains(&base));
 
         // Categories, nearest to the kernel first (closure items are in breadth-first order)
         let mut chosen: Vec<usize> = Vec::new();
-        for &(p, d) in &st.items {
+        let seen = through_markers(g, &st.items, &marker);
+        for &(p, d) in seen.as_deref().unwrap_or(&st.items) {
             let Some(&GSym::N(n)) = g.prods[p].rhs.get(d) else { continue };
             if category[n].is_none() || chosen.contains(&n) || first[n].len() < 2 {
                 continue;
@@ -85,17 +89,56 @@ pub fn compute(g: &Grammar, t: &Tables, rule_name: &dyn Fn(usize) -> String, lit
                 names.push(name);
             }
         }
-        let rest: Vec<usize> = expected.iter().copied().filter(|x| !chosen.iter().any(|&c| first[c].contains(x))).collect();
+        let rest: Vec<usize> = expected.iter().copied().filter(|x| !covered(x) && !chosen.iter().any(|&c| first[c].contains(x))).collect();
         let single = names.len() == 1 && rest.is_empty();
-        names.extend(rest.iter().map(|&x| if x == 0 { "end of input".to_string() } else { g.terminals[x].name.clone() }));
+        names.extend(rest.iter().map(|&x| if x == 0 { "end of input".to_string() } else { g.terminals[x].shown().to_string() }));
         let desc = if names.is_empty() || names.len() > MAX_ALTERNATIVES { String::new() } else { join_or(&names) };
 
         info.desc.push(desc);
         info.single.push(single);
-        info.ctx.push(context(g, st.kernel.as_slice(), literals));
+        info.ctx.push(context(g, st.kernel.as_slice(), &marker, literals));
         info.bracket.push(bracket(g, st.kernel.as_slice(), &pairs));
     }
     info
+}
+
+/// The markers: rules that are always empty, written for the effects of their actions (`performs`
+/// says whether a rule has any). A message does not see them.
+fn markers(g: &Grammar, performs: &dyn Fn(usize) -> bool) -> Vec<bool> {
+    let mut m: Vec<bool> = g.nonterms.iter().map(|n| matches!(n.kind, NontermKind::Rule(r) if performs(r))).collect();
+    let mut any = vec![false; m.len()];
+    for p in g.live_prods().map(|p| &g.prods[p]) {
+        any[p.lhs] = true;
+        m[p.lhs] &= p.rhs.is_empty();
+    }
+    m.iter().zip(any).map(|(&m, any)| m && any).collect()
+}
+
+/// The items of a state as they are once the markers it is at have been reduced: `"(" . open e` is
+/// `"(" open . e`, with the items that e adds. None if the state is at no marker.
+fn through_markers(g: &Grammar, items: &[(usize, usize)], marker: &[bool]) -> Option<Vec<(usize, usize)>> {
+    let at = |p: usize, d: usize| match g.prods[p].rhs.get(d) {
+        Some(&GSym::N(n)) => Some(n),
+        _ => None,
+    };
+    if !items.iter().any(|&(p, d)| at(p, d).is_some_and(|n| marker[n])) {
+        return None;
+    }
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut todo: std::collections::VecDeque<(usize, usize)> = items.iter().copied().collect();
+    while let Some((p, mut d)) = todo.pop_front() {
+        while at(p, d).is_some_and(|n| marker[n]) {
+            d += 1;
+        }
+        if out.contains(&(p, d)) {
+            continue;
+        }
+        out.push((p, d));
+        if let Some(n) = at(p, d) {
+            todo.extend(g.live_prods().filter(|&q| g.prods[q].lhs == n).map(|q| (q, 0)));
+        }
+    }
+    Some(out)
 }
 
 /// FIRST set of every nonterminal (terminal numbers, sorted).
@@ -143,12 +186,15 @@ fn join_or(xs: &[String]) -> String {
 /// What the parser just read, rendered from the kernel item with the longest prefix:
 /// literal tokens as their text, everything else as `...`. " after `if (...)`", or "" if that
 /// shows nothing but `...`.
-fn context(g: &Grammar, kernel: &[(usize, usize)], literals: &[Option<String>]) -> String {
+fn context(g: &Grammar, kernel: &[(usize, usize)], marker: &[bool], literals: &[Option<String>]) -> String {
     let Some(&(p, d)) = kernel.iter().filter(|&&(p, _)| matches!(g.nonterms[g.prods[p].lhs].kind, NontermKind::Rule(_) | NontermKind::Macro(..) | NontermKind::Builder { .. })).max_by_key(|&&(_, d)| d) else {
         return String::new();
     };
     let mut words: Vec<String> = Vec::new();
     for &x in &g.prods[p].rhs[..d] {
+        if matches!(x, GSym::N(n) if marker[n]) {
+            continue;
+        }
         let w = match x {
             GSym::T(t) => literals.get(t).cloned().flatten().unwrap_or_else(|| "...".to_string()),
             GSym::N(_) => "...".to_string(),

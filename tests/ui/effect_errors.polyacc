@@ -1,0 +1,41 @@
+// The declarations of effects and handlers are checked
+grammar EffectErrors
+
+effect A = | get() -> int | put(int) -> () | get() -> int
+effect A = | other() -> int
+effect B = | put(string) -> ()
+effect C = | f(int) -> int
+effect D = | unhandled(Missing) -> int
+effect E = | ask() -> int
+
+handler H : A
+  state n: int = "x"
+  | get()    -> (n, n)
+  | get()    -> (n, n)
+  | put(a, b) -> ((), a)
+  | reset()  -> ((), 0)
+
+handler H2 : A
+  state n: int = 0
+  | get() -> (n, n)
+  | put(a) -> a
+
+handler H : E
+  state n: string = ""
+  | ask() -> (n, n)
+
+handler Z : Nothing
+  state n: int = 0
+  | f(x) -> (x, n)
+
+handler Hc : C
+  state n: int = 0
+  | f(x) -> (g(get()), n)
+
+fn f(x: int) -> int = x
+fn g(x: int) -> int = x + get()
+
+token NUM(int) = /[0-9]+/
+skip / +/
+start s
+rule s = | n=NUM { put(n, n); put("a"); get() + ask() }

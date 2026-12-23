@@ -1,0 +1,13 @@
+// Conflicts name the guarded occurrences; an equal guard is the same terminal
+grammar GuardConflict
+
+token IDENT(string) = /[a-z]+/
+token ";"
+skip / +/
+start s
+
+rule s = | n=a ";" { n } | n=b ";" { n } | n=c ";" { n }
+rule a = | n=IDENT if n == "a" { n }
+rule b = | n=IDENT if n == "a" { n }
+#[name = "the letter c"]
+rule c = | n=IDENT if n == "c" { n } | m=IDENT if m == "c" { m }

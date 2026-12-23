@@ -44,6 +44,25 @@ pub fn analyze(types: &TypeTable, ty: &Ty, arms: &[TPat], guarded: &[bool]) -> A
     Analysis { missing, redundant }
 }
 
+/// Whether the pattern has the type, all the way down
+pub fn fits(types: &TypeTable, ty: &Ty, p: &TPat) -> bool {
+    let all = |tys: &[Ty], ps: &[TPat]| tys.len() == ps.len() && tys.iter().zip(ps).all(|(t, p)| fits(types, t, p));
+    match (p, ty) {
+        (TPat::Wild | TPat::Var(_), _) => true,
+        (TPat::As(_, p), _) => fits(types, ty, p),
+        (TPat::Int(_), Ty::Int) | (TPat::Str(_), Ty::String) | (TPat::Bool(_), Ty::Bool) | (TPat::Unit, Ty::Unit) => true,
+        (TPat::Tuple(ps), Ty::Tuple(ts)) => all(ts, ps),
+        (TPat::Ctor { ty: id, ctor, args }, Ty::Named(n)) => id == n && all(&types.ctor(*id, *ctor).payload.tys(), args),
+        (TPat::Record { ty: id, fields }, Ty::Named(n)) => {
+            id == n && all(&types.record_fields(*id).unwrap().iter().map(|f| f.ty.clone()).collect::<Vec<_>>(), fields)
+        }
+        (TPat::Nil, Ty::List(_)) | (TPat::None, Ty::Option(_)) => true,
+        (TPat::Cons(h, t), Ty::List(a)) => fits(types, a, h) && fits(types, ty, t),
+        (TPat::Some(p), Ty::Option(a)) => fits(types, a, p),
+        _ => false,
+    }
+}
+
 struct Cx<'a> {
     types: &'a TypeTable,
 }

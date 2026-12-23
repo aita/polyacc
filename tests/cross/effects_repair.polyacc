@@ -1,0 +1,61 @@
+// Error repair (DESIGN §7.3) with effects and guarded terminals. A repair is searched for on the
+// states of the parser, without running actions or evaluating guards: a token after the repair may
+// be taken in any of its readings. The parse that follows runs the guards as always.
+#[repair]
+grammar EffectsRepair
+
+type Item = Var(string, string, int) | Type(string) | Expr(Expr) | Block(List<Item>)
+type Expr = Name(string) | Num(int) | Call(string, List<Expr>) | Missing
+
+effect Scope =
+  | declare(string, bool) -> ()
+  | enter() -> ()
+  | leave() -> ()
+  | is_type(string) -> bool
+  | tick() -> int
+
+type State = { scopes: List<Map<string, bool>>, ticks: int }
+
+handler Scopes : Scope
+  state s: State = State { scopes: [map_set(map_empty(), "T", true)], ticks: 0 }
+  | declare(n, t) ->
+      (
+        (),
+        (match s.scopes with [top, ..up] -> { s with scopes: [map_set(top, n, t), ..up] } | [] -> s)
+      )
+  | enter()       -> ((), { s with scopes: [map_empty(), ..s.scopes] })
+  | leave()       -> ((), (match s.scopes with [_, ..up] -> { s with scopes: up } | [] -> s))
+  | is_type(n)    -> (lookup(s.scopes, n), s)
+  | tick()        -> (s.ticks, { s with ticks: s.ticks + 1 })
+
+fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
+  match scopes with
+  | [s, ..up] -> (match map_get(s, n) with Some(t) -> t | None -> lookup(up, n))
+  | [] -> false
+
+#[missing = "_"]
+token IDENT(string) = /[A-Za-z]+/
+token NUM(int)      = /[0-9]+/
+token ";" "," "=" "(" ")" "{" "}" "var" "type"
+skip /[ \n]+/
+
+start prog
+
+rule prog = | xs=list(item) { xs }
+
+rule item =
+  | "var" t=ty n=IDENT ";"     { declare(n, false); Var(t, n, tick()) }
+  | "type" n=IDENT "=" ty ";"  { declare(n, true); Type(n) }
+  | e=expr ";"                 { Expr(e) }
+  | "{" open xs=list(item) "}" { leave(); Block(xs) }
+
+rule open = | { enter() }
+
+#[name = "a type"]
+rule ty = | n=IDENT if is_type(n) { n }
+
+#[missing = Missing]
+rule expr =
+  | n=IDENT                                      { Name(n) }
+  | n=NUM                                        { Num(n) }
+  | n=IDENT "(" xs=separated_list(",", expr) ")" { Call(n, xs) }

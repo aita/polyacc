@@ -54,6 +54,10 @@ const LOCALS: &[&str] = &["cx", "v_", "l_", "loc_", "out", "r_", "x_"];
 /// Constructs that cannot be represented in C++: records that contain themselves by value
 /// (through options or tuples; through lists and variants is fine).
 pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    let effects = super::effects_unsupported(c, "C++");
+    if !effects.is_empty() {
+        return effects;
+    }
     match record_order(c) {
         Ok(_) => vec![],
         Err(cycle) => vec![format!(
@@ -1885,6 +1889,7 @@ impl<'a> FnGen<'a> {
                 let _ = args;
                 self.declare("c", &e.ty, &format!("{}.with_loc(*cx.a, {})", paren(&a[1]), a[0]))
             }
+            Callee::Op { .. } => unreachable!("refused by `unsupported`"),
             Callee::Report(_) => unreachable!("reports are generated in expr"),
             Callee::Fun(i) => {
                 let rp = if c.funs[*i].reports { ", r_" } else { "" };

@@ -4,6 +4,7 @@ pub mod exhaust;
 pub mod expr;
 pub mod features;
 mod diagnostics;
+pub mod effects;
 mod funs;
 pub mod params;
 pub mod tail;
@@ -15,6 +16,7 @@ use crate::diag::{Diagnostic, Diagnostics};
 use crate::lexgen::{self, regex::Re, Dfa, PatternSpec};
 use crate::span::Span;
 use std::collections::{HashMap, HashSet};
+use effects::{EffectInfo, GuardInfo, HandlerInfo};
 use features::{FeatureInfo, When};
 use texpr::TExpr;
 use types::*;
@@ -69,11 +71,18 @@ pub struct TokenInfo {
     pub convert: Option<Convert>,
     /// `#[when(...)]`: the configurations where the token exists
     pub when: Option<When>,
+    /// A hidden token, which stands for the occurrences of a token with one guard: the guard
+    /// (index into `Checked::guards`) and the token's name in the grammar, `IDENT (type_name)`.
+    /// The lexer never produces it. Hidden tokens follow the declared ones.
+    pub guarded: Option<(usize, String)>,
     pub span: Span,
 }
 
 impl TokenInfo {
     pub fn display(&self) -> String {
+        if let Some((_, name)) = &self.guarded {
+            return name.clone();
+        }
         // A literal is how rules spell the token, so it is shown even when the token also has a name
         match (&self.name, &self.literal) {
             (_, Some(l)) => format!("{:?}", l),
@@ -172,6 +181,8 @@ pub struct AltInfo {
     /// `#[prefer]`: with `#[glr]`, this alternative wins when the input can be read in several ways
     pub prefer: bool,
     pub action: TExpr,
+    /// The effects the action performs (indexes into `Checked::effects`, sorted)
+    pub effects: Vec<usize>,
     pub span: Span,
 }
 
@@ -245,6 +256,11 @@ pub struct Checked {
     pub externs: Vec<ExternInfo>,
     /// `fn` declarations; a function may call any other, and recursion is structural
     pub funs: Vec<FunInfo>,
+    /// `effect` and `handler` declarations, in order
+    pub effects: Vec<EffectInfo>,
+    pub handlers: Vec<HandlerInfo>,
+    /// The distinct guarded occurrences of tokens, in the order of the spec
+    pub guards: Vec<GuardInfo>,
     pub rules: Vec<RuleInfo>,
     /// `feature` declarations, in order
     pub features: Vec<FeatureInfo>,
@@ -272,6 +288,13 @@ pub struct Checked {
     /// The built-in variant type `Diagnostic`, whose constructors are the `diagnostic`
     /// declarations, when the spec has some
     pub diagnostic_type: Option<TypeId>,
+}
+
+impl Checked {
+    /// Whether the spec declares effects or guards terminals
+    pub fn has_effects(&self) -> bool {
+        !self.effects.is_empty() || !self.guards.is_empty()
+    }
 }
 
 /// The level of a report: `error(...)`, `warning(...)` or `none(...)` (SARIF's levels; `note`
@@ -341,6 +364,11 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         starts: vec![],
         externs: vec![],
         funs: vec![],
+        effects: vec![],
+        handlers: vec![],
+        guards: vec![],
+        raw_guards: vec![],
+        first_guard: None,
         rules: vec![],
         rule_by_name: HashMap::new(),
         features: vec![],
@@ -378,6 +406,9 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         starts: e.starts,
         externs: e.externs,
         funs: e.funs,
+        effects: e.effects,
+        handlers: e.handlers,
+        guards: e.guards,
         rules: e.rules,
         features: e.features,
         glr: e.glr.is_some(),
@@ -408,6 +439,12 @@ struct Elab<'d> {
     starts: Vec<usize>,
     externs: Vec<ExternInfo>,
     funs: Vec<FunInfo>,
+    effects: Vec<EffectInfo>,
+    handlers: Vec<HandlerInfo>,
+    guards: Vec<GuardInfo>,
+    /// Guards as written, until they become `guards`
+    raw_guards: Vec<effects::RawGuard>,
+    first_guard: Option<Span>,
     rules: Vec<RuleInfo>,
     rule_by_name: HashMap<String, usize>,
     features: Vec<FeatureInfo>,
@@ -470,10 +507,21 @@ impl<'d> Elab<'d> {
                 self.declare_extern(x);
             }
         }
+        // Operations share the functions' namespace
+        for d in &spec.decls {
+            if let Decl::Effect(e) = d {
+                self.declare_effect(e);
+            }
+        }
         // 3b. fn: signatures first (functions may call each other), then bodies
         let fun_decls: Vec<&ast::FunDecl> = spec.decls.iter().filter_map(|d| if let Decl::Fun(f) = d { Some(f) } else { None }).collect();
         let fun_ids = self.declare_funs(&fun_decls);
         self.define_funs(&fun_decls, &fun_ids);
+        for d in &spec.decls {
+            if let Decl::Handler(h) = d {
+                self.declare_handler(h);
+            }
+        }
         // 4. Tokens and skips (preserving declaration order). Their attributes are read once the
         //    features are known.
         let mut lexical_attrs: Vec<(LexTarget, &Vec<ast::Annotation>)> = Vec::new();
@@ -620,6 +668,7 @@ impl<'d> Elab<'d> {
         self.resolve_checks();
         self.report_effects();
         self.unused_diagnostics();
+        self.infer_effects(spec);
         // Features no `#[when]` uses (each multiplies the number of tables for nothing)
         for d in &spec.decls {
             if let Decl::Feature(f) = d {
@@ -652,6 +701,7 @@ impl<'d> Elab<'d> {
         }
         // 9. Whole-grammar checks
         if !self.diags.has_errors() {
+            self.hide_guarded();
             self.grammar_checks();
         }
     }
@@ -875,6 +925,7 @@ impl<'d> Elab<'d> {
             pattern_is_literal: is_lit,
             convert,
             when: None,
+            guarded: None,
             span: t.span,
         });
         if has_pattern {
@@ -1325,6 +1376,7 @@ impl<'d> Elab<'d> {
                                 self.diags.push(d);
                             }
                         }
+                        self.declare_guard(it, &sym, id, alts.len(), items.len());
                         items.push(ItemInfo { binder: it.binder.as_ref().map(|b| b.node.clone()), sym, ty, span: it.span })
                     }
                     None => ok = false,
@@ -1378,17 +1430,19 @@ impl<'d> Elab<'d> {
             let slots: Vec<(Option<String>, Ty)> = items.iter().map(|i| (i.binder.clone(), i.ty.clone())).collect();
             let action = {
                 let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
+                ck.effects = &self.effects;
+                ck.no_ops = r.name.node.starts_with('%').then_some(effects::NO_OPS_IN_MISSING);
                 ck.check_action(&alt.action, &rule_ty, &slots)
             };
             // Warn about unused bindings (except `_x`)
             for it in &alt.items {
                 if let Some(b) = &it.binder {
-                    if !b.node.starts_with('_') && !expr::uses_var(&alt.action, &b.node) {
+                    if !b.node.starts_with('_') && !expr::uses_var(&alt.action, &b.node) && !it.guard.as_ref().is_some_and(|g| expr::uses_var(g, &b.node)) {
                         self.diags.warning(b.span, format!("`{}` is bound but never used", b.node));
                     }
                 }
             }
-            alts.push(AltInfo { items, prec, when, prefer, action, span: alt.span });
+            alts.push(AltInfo { items, prec, when, prefer, action, effects: vec![], span: alt.span });
         }
         self.rules[id].alts = alts;
     }
@@ -1434,6 +1488,7 @@ impl<'d> Elab<'d> {
             expr::zonk_expr(&self.u, &self.types, self.diags, &mut body, &mut reported);
             self.funs[f].body = body;
         }
+        self.zonk_effects(had_errors || any_unresolved);
         for d in std::mem::take(&mut self.deferred) {
             expr::run_deferred(&self.types, &self.u, self.diags, d);
         }
@@ -1516,6 +1571,8 @@ impl<'d> Elab<'d> {
             ast::TestExpect::Value(e) => {
                 let ty = self.rules[rule].ty.clone();
                 let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
+                ck.effects = &self.effects;
+                ck.no_ops = Some(effects::NO_OPS_IN_TEST);
                 TestExpectInfo::Value(ck.check_action(e, &ty, &[]))
             }
             ast::TestExpect::Fails(m) => TestExpectInfo::Fails(m.as_ref().map(|m| m.node.clone())),
@@ -1631,7 +1688,9 @@ impl<'d> Elab<'d> {
             }
         }
         for (i, t) in self.tokens.iter().enumerate() {
-            if !used_tokens[i] {
+            // A guarded occurrence uses its token
+            let guarded = self.guards.iter().any(|g| g.token == i && used_tokens[g.hidden]);
+            if !used_tokens[i] && !guarded && t.guarded.is_none() {
                 self.diags.warning(t.span, format!("token `{}` is never used in the grammar", t.display()));
             }
         }
@@ -1698,7 +1757,7 @@ impl<'d> Elab<'d> {
         }
         // Tokens without a pattern are never produced by the generated lexer
         for t in &self.tokens {
-            if t.pattern.is_none() {
+            if t.pattern.is_none() && t.guarded.is_none() {
                 let d = Diagnostic::warning(t.span, format!("token `{}` has no pattern, so the generated lexer never produces it", t.display()))
                     .note("this is fine only if you feed tokens from an external lexer");
                 self.diags.push(d);

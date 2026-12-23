@@ -1,0 +1,27 @@
+// Mistakes in the syntax of effects, handlers and guards; the parser goes on with the next declaration
+grammar EffectSyntax
+
+effect A : | get() -> int
+
+effect B = | put(n: int) -> ()
+
+handler Hb : B
+  | put(n) -> ((), n)
+
+handler Hc : B
+  state s: int = 0
+  state t: int = 0
+  | put(n) -> ((), n)
+
+handler Hd : B
+  state s: int = 0
+
+handler He : B
+  state s: int = 0
+  | put(n) -> match n with | 0 -> ((), s) | _ -> ((), n)
+  | get() -> (s, s)
+
+token NUM(int) = /[0-9]+/
+skip / +/
+start s
+rule s = | n=separated_list(",", NUM if true) { n }

@@ -1,0 +1,21 @@
+// A guard that asks a handler before the reduction that changes its state
+grammar GuardEarly
+
+effect Seen = | see(string) -> () | seen(string) -> bool
+
+handler Names : Seen
+  state names: List<string> = []
+  | see(n)  -> ((), [n, ..names])
+  | seen(n) -> (has(names, n), names)
+
+fn has(ns: List<string>, n: string) -> bool =
+  match ns with | [] -> false | [m, ..r] -> m == n || has(r, n)
+
+token IDENT(string) = /[a-z]+/
+token ";" "let"
+skip / +/
+start s
+
+rule s = | "let" n=decl k=key ";" { n ++ k } | "let" n=IDENT m=IDENT ";" { n ++ m }
+rule decl = | n=IDENT { see(n); n }
+rule key = | n=IDENT if seen(n) { n }

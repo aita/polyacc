@@ -29,7 +29,8 @@ usage:
                  [--table]                 With --tokens: one token per line, tab-separated
                                            (location, kind, text)
                  [--trace]                 Print each step: tokens read, shifts, reductions with
-                                           the values they compute, errors and recovery
+                                           the values they compute, errors and recovery, the
+                                           guards evaluated and the handlers' states they change
                  [--trace-items]           Also print the LR(0) items of each state entered
                  [--compact]               Print the value on one line
                  [--width <n>]             Lay the value (S-expression or JSON) out in n
@@ -43,6 +44,8 @@ usage:
                                            name, as in `duplicate-case`, or its code) at level
                                            none, warning or error instead (repeatable)
                  [--werror]                Report warnings as errors
+                 [--init <handler>=<expr>] Start with this state of an effect handler, a Pact
+                                           expression, instead of its declared one (repeatable)
   polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
@@ -127,7 +130,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width"];
+        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--init"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -191,6 +194,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let graph_depth = opt("--depth");
     let features = all_of(&["-F"]);
     let levels = all_of(&["-W"]);
+    let inits = all_of(&["--init"]);
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
@@ -394,6 +398,12 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     None => Err(format!("-W takes <diagnostic>=<level>, not `{}`", w)),
                 };
                 if let Err(e) = set {
+                    eprintln!("error: {}", e);
+                    return ExitCode::from(2);
+                }
+            }
+            for s in &inits {
+                if let Err(e) = it.init(s) {
                     eprintln!("error: {}", e);
                     return ExitCode::from(2);
                 }
@@ -664,16 +674,42 @@ fn dump(c: &Checked) {
         }
     }
     println!("\n# tokens");
-    for t in &c.tokens {
+    for t in c.tokens.iter().filter(|t| t.guarded.is_none()) {
         let ty = if t.has_value { format!("({})", c.types.show(&t.ty)) } else { String::new() };
         let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
         println!("  {}{}{}", t.display(), ty, src);
+    }
+    let types = |ts: &[polyacc::elab::types::Ty]| ts.iter().map(|t| c.types.show(t)).collect::<Vec<_>>().join(", ");
+    let effects = |es: &[usize]| format!("{{{}}}", es.iter().map(|&e| c.effects[e].name.clone()).collect::<Vec<_>>().join(", "));
+    if !c.effects.is_empty() {
+        println!("\n# effects");
+        for e in &c.effects {
+            let handler = e.handler.map_or(String::new(), |h| format!("  (handler {})", c.handlers[h].name));
+            println!("  {}{}", e.name, handler);
+            for o in &e.ops {
+                println!("    | {}({}) -> {}", o.name, types(&o.params), c.types.show(&o.ret));
+            }
+        }
+        println!("\n# handlers");
+        for h in &c.handlers {
+            println!("  {} : {}  state {}: {}", h.name, c.effects[h.effect].name, h.state, c.types.show(&h.ty));
+        }
+    }
+    if !c.guards.is_empty() {
+        println!("\n# guarded terminals");
+        for x in &c.guards {
+            let display = if x.display == c.tokens[x.hidden].display() { String::new() } else { format!("  \"{}\"", x.display) };
+            println!("  {}{}  effects {}", c.tokens[x.hidden].display(), display, effects(&x.effects));
+        }
     }
     println!("\n# rules");
     for r in &c.rules {
         let inline = if r.inline { "#[inline] " } else { "" };
         let start = if c.starts.iter().any(|&s| c.rules[s].name == r.name) { "  [start]" } else { "" };
         println!("  {}{}: {}  ({} alternative(s)){}", inline, r.name, c.types.show(&r.ty), r.alts.len(), start);
+        for (i, a) in r.alts.iter().enumerate().filter(|(_, a)| !a.effects.is_empty()) {
+            println!("    alternative {}: effects {}", i + 1, effects(&a.effects));
+        }
     }
     if !c.lexers.is_empty() {
         println!("\n# lexer");

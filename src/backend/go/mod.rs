@@ -33,6 +33,10 @@ const RESERVED: &[&str] = &[
 
 /// Constructs that cannot be represented in Go.
 pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
+    let effects = super::effects_unsupported(c, "Go");
+    if !effects.is_empty() {
+        return effects;
+    }
     fn nested_option(t: &Ty) -> bool {
         match t {
             Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
@@ -1410,6 +1414,7 @@ impl<'a> FnGen<'a> {
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
                     Callee::Builtin(Builtin::At) => format!("({}).tyAt({})", a[1], a[0]),
+                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist calls into statements so they are evaluated left to right in every language

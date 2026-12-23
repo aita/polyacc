@@ -1,0 +1,60 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline. A start rule with a
+// `!` starts with the initial states of the manifest. Each runs without and with `ext`.
+// Typedef names, and guards in several orders
+T a;
+T + 1; T;
+typedef T let; let x; let let; let y = # + #;
+let y = # + #; let let = 1; let + 1;
+print print; typedef T print; print print; print + 1;
+int T; T a; T + T;
+int T; typedef int T; T a;
+(T) 1; (T) (T) x; (x) + 1; (x) 1;
+typedef x y;
+typedef T x; typedef x y; y z; (y) z;
+// Scopes: markers after a token, and states per frame
+{ }
+{ int T; T; T + 1; } T a; { }
+{ typedef T u; u u; u; } u;
+{ { { typedef T a; a b; } a; } # ; } # ;
+{ typedef T u; { int u; u; { typedef T u; u v; } u; } u w; }
+// Deferred classification: the scope of `for` closes before its follower is classified
+for (int T;) ; T x;
+for (int T;) x; T x;
+for (int T;) T; T b;
+for (int T;) for (T T;) T; T b;
+for (int T;) for (int x;) T; T b;
+for (int T;) { T; } T d; #;
+{ for (int T;) T; T b; } T c;
+// Guards that fail to an error, and that raise one
+x: goto x; goto y; # ;
+{ x: goto boom; } goto x;
+{ x: { y: } goto y; } goto z;
+// Recovery undoes effects
+{ typedef T u; u u; (u; } T u; (u) 1; (T) u;
+for (int T; T; ) ; T x;
+for (int T;) ( ; T x; #;
+{ int T; { typedef T x; + ; T y; } T; } T z;
+{ int T; } } ; T x; { int T; ) ; T; T T; }
+print # + # + ; #;
+typedef T x x; x y; typedef T x; x y;
+// Errors in handlers
+int nameless; #; leave; { leave; T x; leave; #; }
+expr	#
+typedef T nameless; x;
+// Several effects and handlers in one input
+{ x: typedef T u; #; { goto x; int u; # + #; } u y; # ; } goto x; #;
+// A guard that depends on a feature and on another effect
+#; #; async T a; async async T b; async + 1; typedef T async; async z;
+#; #; # ; async { int T; async T; } async T x;
+async + 1; #; async;
+// The start rule `expr`
+expr	(T) x + (y) + # + #
+expr	T
+expr	(T
+expr	
+// Initial states
+prog!	x a; T a; #;
+prog!	(x) T; (T) x; #; { }
+prog!	{ typedef x T; T a; } T a; async x z;
+prog!	leave; T a; x b; leave; T a;
+expr!	(x) # + (T) #

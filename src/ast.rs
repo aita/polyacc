@@ -23,6 +23,10 @@ pub enum Decl {
     Fun(FunDecl),
     /// `diagnostic(CODE) Name(T, ...)`
     Diagnostic(DiagnosticDecl),
+    /// `effect E = | op(T, ...) -> R | ...`
+    Effect(EffectDecl),
+    /// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+    Handler(HandlerDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
     /// `#[glr]`: generate a GLR parser
@@ -185,6 +189,48 @@ pub struct DiagnosticDecl {
     pub span: Span,
 }
 
+// ---------- Effects ----------
+
+/// `effect Scope = | declare(string, bool) -> () | ...`: operations that actions and guards
+/// may call
+#[derive(Debug, Clone)]
+pub struct EffectDecl {
+    pub name: Name,
+    pub ops: Vec<OpDecl>,
+    pub span: Span,
+}
+
+/// `declare(string, bool) -> ()`
+#[derive(Debug, Clone)]
+pub struct OpDecl {
+    pub name: Name,
+    pub params: Vec<TypeExpr>,
+    pub ret: TypeExpr,
+    pub span: Span,
+}
+
+/// `handler Scopes : Scope state scopes: T = e | declare(n, t) -> (r, s) | ...`: the meaning of
+/// an effect's operations, as functions from their arguments and the state to a pair of their
+/// result and the new state
+#[derive(Debug, Clone)]
+pub struct HandlerDecl {
+    pub name: Name,
+    pub effect: Name,
+    /// The state's name, type and initial value
+    pub state: (Name, TypeExpr, Expr),
+    pub clauses: Vec<ClauseDecl>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClauseDecl {
+    pub op: Name,
+    /// `_` is an argument the clause does not use
+    pub params: Vec<Name>,
+    pub body: Expr,
+    pub span: Span,
+}
+
 // ---------- Rules ----------
 
 #[derive(Debug, Clone)]
@@ -266,6 +312,8 @@ pub struct Alt {
 pub struct Item {
     pub binder: Option<Name>,
     pub sym: Symbol,
+    /// `IDENT if guard`: the rule takes the terminal only if this holds
+    pub guard: Option<Expr>,
     pub span: Span,
 }
 
