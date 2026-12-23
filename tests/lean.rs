@@ -21,7 +21,7 @@ use polyacc::elab::texpr::{Callee, TExpr, TExprKind, VarRef};
 use polyacc::elab::types::{Payload, Ty, TypeKind, TypeTable};
 use polyacc::elab::{exhaust, Checked};
 use polyacc::grammar::{Grammar, Variants};
-use polyacc::interp::{Code, Interp, Json, Layout, Level, Loc, MapKey, Pos, Val};
+use polyacc::interp::{Interp, Json, Layout, Level, Loc, MapKey, Piece, Pos, Val};
 use random::{Rng, TEXTS};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -391,9 +391,9 @@ fn runs(it: &Interp, times: usize, rng: &mut Rng) -> (Vec<String>, Vec<String>) 
             outcomes[sum % outcomes.len()].clone()
         }));
     }
-    let mut what: Vec<(Code, String, Vec<Ty>)> = vec![];
+    let mut what: Vec<(Piece, String, Vec<Ty>)> = vec![];
     for (i, f) in c.funs.iter().enumerate() {
-        what.push((Code::Function(i), format!("{{\"k\":\"Function\",\"id\":{}}}", i), f.params.iter().map(|p| p.1.clone()).collect()));
+        what.push((Piece::Function(i), format!("{{\"k\":\"Function\",\"id\":{}}}", i), f.params.iter().map(|p| p.1.clone()).collect()));
     }
     let slots = |e: &TExpr| {
         let mut ts = vec![];
@@ -402,21 +402,23 @@ fn runs(it: &Interp, times: usize, rng: &mut Rng) -> (Vec<String>, Vec<String>) 
     };
     for (rule, r) in c.rules.iter().enumerate() {
         for (alt, a) in r.alts.iter().enumerate() {
-            what.push((Code::Action { rule, alt }, format!("{{\"k\":\"Action\",\"rule\":{},\"alt\":{}}}", rule, alt), slots(&a.action)));
+            what.push((Piece::Action { rule, alt }, format!("{{\"k\":\"Action\",\"rule\":{},\"alt\":{}}}", rule, alt), slots(&a.action)));
         }
     }
     for (i, g) in c.guards.iter().enumerate() {
-        what.push((Code::Guard(i), format!("{{\"k\":\"Guard\",\"id\":{}}}", i), slots(&g.expr)));
+        what.push((Piece::Guard(i), format!("{{\"k\":\"Guard\",\"id\":{}}}", i), slots(&g.expr)));
     }
     for i in 0..c.handlers.len() {
-        what.push((Code::Initial(i), format!("{{\"k\":\"Initial\",\"id\":{}}}", i), vec![]));
+        what.push((Piece::Initial(i), format!("{{\"k\":\"Initial\",\"id\":{}}}", i), vec![]));
     }
     let (mut asked, mut answers) = (vec![], vec![]);
     for (code, name, tys) in &what {
         for k in 0..if tys.is_empty() { 1 } else { times } {
             let args: Vec<Val> = tys.iter().map(|t| values.random(t, 1 + k % 4, rng)).collect();
-            let locs: Vec<Loc> = tys.iter().map(|_| Values::loc(rng)).collect();
             let here = Values::loc(rng);
+            // (`$loc` in a guard is the token's location)
+            let guard = matches!(code, Piece::Guard(_));
+            let locs: Vec<Loc> = tys.iter().map(|_| if guard { here } else { Values::loc(rng) }).collect();
             let states: Vec<Val> = c.handlers.iter().map(|h| values.random(&h.ty, 2, rng)).collect();
             let show = |vs: &[Val]| vs.iter().map(|v| text(&c.types, v)).collect::<Vec<_>>().join(",");
             asked.push(format!(
@@ -625,7 +627,7 @@ fn floats() {
         .iter()
         .map(|t| format!("{{\"code\":{{\"k\":\"Function\",\"id\":0}},\"args\":[\"{}\"],\"locs\":[],\"here\":{},\"states\":[],\"levels\":[],\"werror\":false,\"externs\":[]}}", t, none))
         .collect();
-    let value = |t: &String| match it.eval(Code::Function(0), &[Val::Str(Rc::from(t.as_str()))], &[], polyacc::interp::NO_LOC, vec![]).value {
+    let value = |t: &String| match it.eval(Piece::Function(0), &[Val::Str(Rc::from(t.as_str()))], &[], polyacc::interp::NO_LOC, vec![]).value {
         Ok(Val::Float(f)) => format!("ok [\"f\",{}] states ", f.to_bits()),
         _ => panic!("{}", t),
     };

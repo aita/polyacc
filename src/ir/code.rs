@@ -404,6 +404,8 @@ pub enum Lit {
     /// Of this option, list or map type
     None(TyId),
     Nil(TyId),
+    /// Each use must make a new map, not take a shared constant: the versions of a map share its
+    /// table, and using old ones is slow
     MapEmpty(TyId),
 }
 
