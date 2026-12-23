@@ -586,7 +586,7 @@ class Env:
         below = self._top.below
         if below is None:
             return None
-        return _dc.replace(self, _top=below)
+        return Env(self._tables, below, self._lookahead, self._externs, self._err_shifts, self._errors)
 
     def stack(self) -> list[Element]:
         """Stack entries from bottom to top (the start state is not included)."""
@@ -621,13 +621,16 @@ class Checkpoint:
 class InputNeeded(Checkpoint):
     env: Env
 
-    def offer(self, token: Token) -> Checkpoint:
+    def offer(self, token: Token, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
+        """Feed the next token. With ``watch`` (production numbers), the parser stops at
+        AboutToReduce only for those productions and performs other reductions on its own."""
         e = self.env
         errs = e._errors
         if token.kind == 1:
             # An error token from the lexer has already been diagnosed: record it as is
             errs = (_token_error(e._tables, token), errs)
-        return _decide(_dc.replace(e, _lookahead=token, _errors=errs))
+        env = Env(e._tables, e._top, token, e._externs, e._err_shifts, errs)
+        return _decide(env) if watch is None else _decide_watching(env, watch)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -635,8 +638,9 @@ class Shifting(Checkpoint):
     before: Env
     after: Env
 
-    def resume(self) -> Checkpoint:
-        return _decide(self.after)
+    def resume(self, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
+        """Continue; ``watch`` as for InputNeeded.offer."""
+        return _decide(self.after) if watch is None else _decide_watching(self.after, watch)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -644,9 +648,11 @@ class AboutToReduce(Checkpoint):
     env: Env
     production: int
 
-    def resume(self) -> Checkpoint:
+    def resume(self, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
+        """Perform the reduction and continue; ``watch`` as for InputNeeded.offer."""
         try:
-            return _decide(_reduce(self.env, self.production))
+            env = _reduce(self.env, self.production)
+            return _decide(env) if watch is None else _decide_watching(env, watch)
         except _ActionError as e:
             info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), "")
             n = self.env._tables.prods[self.production][1]
@@ -779,7 +785,7 @@ def _recover(h: HandlingError) -> Checkpoint:
         if red is not None:
             # Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             try:
-                top = _reduce(_dc.replace(e, _top=top), red)._top
+                top = _reduce(Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors), red)._top
                 continue
             except _ActionError as ex:
                 errors = (SyntaxErrorInfo(ex.loc, ex.message, FrozenList(), ""), errors)
@@ -810,12 +816,55 @@ def _only_reduction(row: dict[int, int]) -> int | None:
     return prod
 
 
-def _reduce(env: Env, prod: int) -> Env:
+def _decide_watching(env: Env, watch: "_abc.Container[int]") -> Checkpoint:
+    """_decide, after performing the reductions of productions not in watch."""
+    la = env._lookahead
+    if la is None:
+        return InputNeeded(env)
     t = env._tables
+    kind = la.kind
+    top = env._top
+    if _SPEEDUPS is not None:
+        top, p, err = _SPEEDUPS.reduce_unwatched(t, top, kind, watch, env._externs)
+    else:
+        action = t.action
+        err = None
+        while True:
+            code = action[top.state].get(kind)
+            if code is None or code >= -1:
+                break
+            p = -code - 2
+            if p in watch:
+                break
+            try:
+                top = _reduce_frame(t, top, p, env._externs)
+            except _ActionError as e:
+                err = e
+                break
+    if err is not None:
+        env = Env(t, top, la, env._externs, env._err_shifts, env._errors)
+        info = SyntaxErrorInfo(err.loc, err.message, FrozenList(), "")
+        return HandlingError(env, info, info, t.prods[p][1], False)
+    if top is not env._top:
+        env = Env(t, top, la, env._externs, env._err_shifts, env._errors)
+    return _decide(env)
+
+
+def _reduce(env: Env, prod: int) -> Env:
+    # Built directly: dataclasses.replace costs several times as much on this hot path
+    return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs), env._lookahead, env._externs,
+               env._err_shifts, env._errors)
+
+
+def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Frame:
     lhs, n, fn = t.prods[prod]
+    if fn is _m_first and n == 1:
+        # The production renames its one symbol: the value and location stay
+        below = f.below
+        assert below is not None
+        return _Frame(t.goto[below.state][lhs], f.value, f.loc, below)
     vals: list[_t.Any] = [None] * n
     locs: list[Loc] = [NO_LOC] * n
-    f = env._top
     for i in range(n - 1, -1, -1):
         vals[i] = f.value
         locs[i] = f.loc
@@ -823,10 +872,10 @@ def _reduce(env: Env, prod: int) -> Env:
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
     try:
-        value = fn(vals, locs, loc, env._externs)
+        value = fn(vals, locs, loc, externs)
     except ActionError as e:
         raise _ActionError(e.message, loc) from None
-    return _dc.replace(env, _top=_Frame(t.goto[f.state][lhs], value, loc, f))
+    return _Frame(t.goto[f.state][lhs], value, loc, f)
 
 
 def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":

@@ -290,7 +290,7 @@ _Builtin = abc.Callable[[Token, "_Reader"], "list[Token] | None"]
 
 
 class Macro:
-    __slots__ = ("name", "params", "variadic", "body", "builtin", "file", "line")
+    __slots__ = ("name", "params", "variadic", "body", "builtin", "file", "line", "_slots")
 
     def __init__(self, name: str, params: list[str] | None, variadic: bool, body: list[Token],
                  file: str = "<built-in>", line: int = 0, builtin: _Builtin | None = None) -> None:
@@ -301,6 +301,23 @@ class Macro:
         self.builtin = builtin
         self.file = file
         self.line = line
+        self._slots: list[int] | None | bool = False  # see slots()
+
+    def slots(self) -> list[int] | None:
+        """For a body without `#`, `##` or `__VA_OPT__` operators, the index of the parameter each
+        body token names (-1 for none), so that substitution is a plain copy; else None."""
+        if self._slots is False:
+            ops = ("##", "%:%:") if self.params is None else ("##", "%:%:", "#", "%:")
+            params = self.params or []
+            slots: list[int] | None = []
+            for tk in self.body:
+                if tk.text in ops or (self.variadic and tk.text == "__VA_OPT__"):
+                    slots = None
+                    break
+                assert slots is not None
+                slots.append(params.index(tk.text) if tk.kind == IDENT and tk.text in params else -1)
+            self._slots = slots
+        return self._slots  # type: ignore[return-value]
 
     def definition(self) -> str:
         """The macro as a #define line would give it (without "#define ")."""
@@ -1046,6 +1063,9 @@ class Preprocessor:
                absent: bool = False) -> list[Token]:
         """The replacement of a macro invocation, before rescanning (absent: the variable
         arguments were left out)."""
+        slots = m.slots()
+        if slots is not None:
+            return self._subst_plain(m, slots, args, hs, inv)
         params = m.params or []
         expanded: dict[int, list[Token]] = {}
 
@@ -1213,6 +1233,37 @@ class Preprocessor:
             tk.line = inv.line
             tk.col = inv.col
             result.append(tk)
+        if result:
+            result[0].space = inv.space
+        return result
+
+    def _subst_plain(self, m: Macro, slots: list[int], args: list[list[Token]] | None, hs: frozenset[str],
+                     inv: Token) -> list[Token]:
+        """_subst for a body without operators: tokens and fully expanded arguments, copied."""
+        result: list[Token] = []
+        add = result.append
+        file, line, col = inv.file, inv.line, inv.col
+        expanded: dict[int, list[Token]] = {}
+        for tk, p in zip(m.body, slots, strict=True):
+            if p < 0:
+                src = [tk]
+            else:
+                assert args is not None
+                e = expanded.get(p)
+                if e is None:
+                    e = expanded[p] = self._expand_list(args[p])
+                if not e:
+                    continue
+                src = e
+            first = True
+            for x in src:
+                h = x.hideset
+                # The first token takes the space of the body token it replaces
+                y = Token(x.kind, x.text, file, line, col, x.off, tk.space if first else x.space, False,
+                          h | hs if h else hs, True)
+                y.spelling = x.spelling
+                add(y)
+                first = False
         if result:
             result[0].space = inv.space
         return result

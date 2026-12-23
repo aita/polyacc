@@ -124,7 +124,7 @@ cdef class ParseData:
 cdef class Runtime:
     """The compiled lexer and parsing loop of one generated module, with the runtime objects it uses."""
 
-    cdef type Pos, Loc, Token
+    cdef type Pos, Loc, Token, Frame
     cdef object SyntaxErrorInfo, FrozenList, ActionError, ActionError_, py_repr, InputNeeded, HandlingError
     cdef object decide, env_of, Unreachable, conv_str, fl_wrap, NO_LOC, START_POS
     cdef dict ns
@@ -135,6 +135,7 @@ cdef class Runtime:
         self.Pos = ns["Pos"]
         self.Loc = ns["Loc"]
         self.Token = ns["Token"]
+        self.Frame = ns["_Frame"]
         self.SyntaxErrorInfo = ns["SyntaxErrorInfo"]
         self.FrozenList = ns["FrozenList"]
         self.ActionError = ns["ActionError"]
@@ -176,6 +177,12 @@ cdef class Runtime:
     def parse(self, tables, int state, it, externs):
         """The module's _fast."""
         return parse(self, tables, self.tables_data(tables), state, it, externs)
+
+    def reduce_unwatched(self, tables, top, int kind, watch, externs):
+        """The loop of the module's _decide_watching: the reductions before terminal kind of the
+        productions not in watch, on the stack of _Frames top. Returns (top, -1, None), or (top, p,
+        error) when the action of production p raised an ActionError."""
+        return reduce_unwatched(self, self.tables_data(tables), top, kind, watch, externs)
 
 
 cdef class Lexer:
@@ -469,3 +476,84 @@ cdef tuple parse(Runtime rt, tables, ParseData d, int state, it, externs):
                     break
     finally:
         PyMem_Free(st)
+
+
+cdef tuple reduce_unwatched(Runtime rt, ParseData d, top, int kind, watch, externs):
+    cdef int[::1] action = d.action
+    cdef int[::1] goto = d.goto
+    cdef int[::1] plhs = d.lhs
+    cdef int[::1] plen = d.length
+    cdef int[::1] pkind = d.kind
+    cdef int[::1] cons_list = d.cons_list
+    cdef int[::1] cons_elem = d.cons_elem
+    cdef Py_ssize_t nterms = d.nterms, nnts = d.nnts, n, i
+    cdef int code, p, k, state
+    cdef type Frame = rt.Frame, Loc = rt.Loc
+    cdef tuple f
+    cdef list vals, ls, items
+    if not 0 <= kind < nterms:
+        return top, -1, None
+    errors = (rt.ActionError, rt.ActionError_)
+    while True:
+        f = <tuple>top
+        code = action[<int>f[0] * nterms + kind]
+        if code == NO_ACTION or code >= -1:
+            return top, -1, None
+        p = -code - 2
+        if p in watch:
+            return top, -1, None
+        k = pkind[p]
+        if k == UNIT:
+            below = <tuple>f[3]
+            state = goto[<int>(<tuple>below)[0] * nnts + plhs[p]]
+            if state < 0:
+                raise rt.Unreachable()
+            top = new_tuple(Frame, (state, f[1], f[2], below))
+            continue
+        n = plen[p]
+        # The values and locations of the right-hand side, the first at index 0
+        vals = [None] * n
+        ls = [None] * n
+        below = top
+        for i in range(n - 1, -1, -1):
+            vals[i] = (<tuple>below)[1]
+            ls[i] = (<tuple>below)[2]
+            below = (<tuple>below)[3]
+        if n == 1:
+            rloc = ls[0]
+        elif n:
+            rloc = new_pos(Loc, ((<tuple>ls[0])[0], (<tuple>ls[n - 1])[1]))
+        else:
+            e = (<tuple>(<tuple>below)[2])[1]
+            rloc = new_pos(Loc, (e, e))
+        if k == CALL:
+            try:
+                rval = d.fns[p](vals, ls, rloc, externs)
+            except errors as ex:
+                if not isinstance(ex, rt.ActionError_):
+                    ex = rt.ActionError_(ex.message, rloc)
+                return top, p, ex
+        elif k == NONE:
+            rval = None
+        elif k == FIRST:
+            rval = vals[0]
+        elif k == PICK:
+            rval = vals[cons_elem[p]]
+        elif k == CONS:
+            rval = (vals[cons_elem[p]], vals[cons_list[p]])
+        elif k == SINGLE:
+            rval = (vals[0], None)
+        elif k == FREEZE:
+            items = []
+            b = vals[0]
+            while b is not None:
+                items.append((<tuple>b)[0])
+                b = (<tuple>b)[1]
+            items.reverse()
+            rval = rt.fl_wrap(tuple(items))
+        else:
+            rval = rt.fl_wrap(())
+        state = goto[<int>(<tuple>below)[0] * nnts + plhs[p]]
+        if state < 0:
+            raise rt.Unreachable()
+        top = new_tuple(Frame, (state, rval, rloc, below))

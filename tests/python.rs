@@ -105,25 +105,43 @@ fn python_recover_cython() {
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", true);
 }
 
-/// The polycparser package (python/polycparser): the parsers generated from examples/c.polyacc
-/// and examples/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
-/// checks the package).
 #[test]
 fn python_polycparser() {
+    run_polycparser(false);
+}
+
+#[test]
+fn python_polycparser_cython() {
+    run_polycparser(true);
+}
+
+/// The polycparser package (python/polycparser): the parsers generated from examples/c.polyacc
+/// and examples/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
+/// checks the package). With `cython`, the parsers use the compiled speedups.
+fn run_polycparser(cython: bool) {
     if !has("python3") {
         eprintln!("python3 not found; skipping");
         return;
     }
+    let so = if cython {
+        match speedups() {
+            Some(so) => Some(so),
+            None => return,
+        }
+    } else {
+        None
+    };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let pkg_src = root.join("python/polycparser/src/polycparser");
-    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-polycparser", std::process::id()));
+    let dir: PathBuf =
+        std::env::temp_dir().join(format!("polyacc-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" }));
     let pkg = dir.join("polycparser");
     std::fs::create_dir_all(&pkg).unwrap();
     for entry in std::fs::read_dir(&pkg_src).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().to_string();
-        // Generated modules of a development checkout are made afresh below
-        if path.is_file() && name != "c.py" && name != "c_pp.py" {
+        // Generated and built modules of a development checkout are made afresh below
+        if path.extension().is_some_and(|e| e == "py") && name != "c.py" && name != "c_pp.py" || name == "py.typed" {
             std::fs::copy(&path, pkg.join(&name)).unwrap();
         }
     }
@@ -133,12 +151,22 @@ fn python_polycparser() {
         let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(pkg.join(&out.path), &out.contents).unwrap();
     }
+    if let Some(so) = &so {
+        std::fs::copy(so, pkg.join(so.file_name().unwrap())).unwrap();
+        let check = "import polycparser.c as c, polycparser.c_pp as p; assert c._SPEEDUPS is not None and p._SPEEDUPS is not None";
+        let r = Command::new("python3").args(["-W", "error", "-c", check]).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    }
     let tests = root.join("python/polycparser/tests");
     let mut names: Vec<_> = std::fs::read_dir(&tests).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     for t in names.iter().filter(|p| p.extension().is_some_and(|e| e == "py")) {
         let r = Command::new("python3").arg(t).env("PYTHONPATH", &dir).current_dir(&dir).output().expect("python3");
         assert!(r.status.success(), "{} failed:\n{}{}", t.display(), String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    }
+    if cython {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
     }
     if has("mypy") {
         let r = Command::new("mypy").args(["--strict", "--no-incremental", "polycparser"]).current_dir(&dir).output().unwrap();

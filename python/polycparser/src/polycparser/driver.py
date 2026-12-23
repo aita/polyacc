@@ -122,6 +122,13 @@ class Driver:
         self.pending: list[str] | None = None
         # Number of `for` statements being parsed (each has a scope)
         self.fors = 0
+        # The productions whose reductions reduced() acts on: production -> (lhs, rhs)
+        self.watched: dict[int, tuple[str, tuple[str, ...]]] = {}
+
+    @staticmethod
+    def watches(lhs: str, rhs: tuple[str, ...]) -> bool:
+        return (lhs in ("declarator_varname", "parameter_declaration", "enumerator") or lhs in FUNCTION_HEADS
+                or bool(rhs) and rhs[0] == '"for"')
 
     def classify(self, env: Env, tok: Token, next_tok: Token) -> Token:
         if tok.kind != TokenKind.IDENT or not self.scopes.is_typedef(tok.text):
@@ -217,21 +224,39 @@ class Driver:
         tokens = c.tokenize(text, features=self.features)
         tok = next(tokens)
         cp: Checkpoint = c.start_translation_unit(features=self.features)
+        assert isinstance(cp, InputNeeded)
+        # The parser stops only at the reductions the driver watches and performs the others itself
+        watched = self.watched
+        p = 0
         while True:
-            if isinstance(cp, InputNeeded):
+            try:
+                prod = cp.env.production(p)
+            except IndexError:
+                break
+            if self.watches(prod.lhs, prod.rhs):
+                watched[p] = (prod.lhs, prod.rhs)
+            p += 1
+        brackets = (TokenKind.LBRACE, TokenKind.RBRACE, TokenKind.LPAREN, TokenKind.RPAREN)
+        while True:
+            if isinstance(cp, Shifting):
+                la = cp.before.lookahead
+                if la is not None and la.kind in brackets:
+                    self.shifted(cp)
+                cp = cp.resume(watched)
+            elif isinstance(cp, InputNeeded):
                 nxt = next(tokens) if tok.kind != TokenKind.EOF else tok
-                cp = cp.offer(self.classify(cp.env, tok, nxt))
+                cp = cp.offer(self.classify(cp.env, tok, nxt), watched)
                 tok = nxt
-            elif isinstance(cp, Shifting):
-                self.shifted(cp)
-                cp = cp.resume()
             elif isinstance(cp, AboutToReduce):
-                prod = cp.env.production(cp.production)
-                lhs, rhs = prod.lhs, prod.rhs
+                w = watched.get(cp.production)
+                if w is None:  # right after a watched reduction
+                    cp = cp.resume(watched)
+                    continue
+                # Without watch, so that the next checkpoint shows the state right after it
                 cp = cp.resume()
                 env = env_of(cp)
                 if env is not None:
-                    self.reduced(lhs, rhs, env)
+                    self.reduced(w[0], w[1], env)
             elif isinstance(cp, HandlingError):
                 info = cp.error if cp.error is not None else cp.env.errors[-1]
                 raise ParseError.of(info)
