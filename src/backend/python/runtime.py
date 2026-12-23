@@ -675,28 +675,45 @@ _Converter = _abc.Callable[[str, Loc, _t.Any], object]
 
 
 class _LexTables(_t.NamedTuple):
+    """A lexer. Those of all configurations are merged: they differ in the start state."""
+
     byte_class: bytes
-    num_classes: int
-    # Next state by state * num_classes + class (-1: none)
-    trans: _abc.Sequence[int]
-    # -1: not accepting, -2: skip, >= 0: terminal
+    # Next state by state * number of classes + class. State 0 is dead
+    trans: "_array.array[int]"
+    # Of each state, 0: not accepting, 1: skip, else the terminal
     accept: tuple[int, ...]
     convert: dict[int, _Converter]
+    start: int
+    # Transitions of a state by byte, _NO_ROW until the lexer first comes to it (see _lex_row)
+    rows: list[tuple[int, ...]]
 
 
-def _ints(s: str) -> "_array.array[int]":
-    """Decode a table of ints: base64 of the zlib-compressed little-endian 32-bit values."""
-    a = _array.array("i")
-    a.frombytes(_zlib.decompress(_binascii.a2b_base64(s)))
-    if _sys.byteorder == "big":
-        a.byteswap()
-    return a
+def _arrays(s: str) -> "list[_array.array[int]]":
+    """Decode tables: base64 of zlib-compressed bytes. Each table is 32 bits, length << 3 | signed << 2 |
+    log2(bytes of a number), then its numbers in multiples of 4 bytes, all little-endian."""
+    b = _zlib.decompress(_binascii.a2b_base64(s))
+    out: list[_array.array[int]] = []
+    at = 0
+    while at < len(b):
+        head = int.from_bytes(b[at : at + 4], "little")
+        size = (head >> 3) << (head & 3)
+        a: _array.array[int] = _array.array("BHI?bhi"[head & 7])
+        a.frombytes(b[at + 4 : at + 4 + size])
+        if _sys.byteorder == "big":
+            a.byteswap()
+        out.append(a)
+        at += 4 + (size + 3 & ~3)
+    return out
 
 
-def _load_lexer(d: "_array.array[int]", at: int, states: int, classes: int, convert: dict[int, _Converter]) -> _LexTables:
-    """The lexer stored at d[at:]: the class of each byte, the transitions, the accept code of each state."""
-    m = states * classes
-    return _LexTables(bytes(d[at : at + 256].tolist()), classes, d[at + 256 : at + 256 + m], tuple(d[at + 256 + m : at + 256 + m + states]), convert)
+_NO_ROW: tuple[int, ...] = (-1,) * 256
+
+
+def _load_lexers(data: str, convert: dict[int, _Converter]) -> tuple[_LexTables, ...]:
+    """The lexers of all configurations: the class of each byte, the transitions, the accept codes, the start states."""
+    classes, trans, accept, starts = _arrays(data)
+    rows = [_NO_ROW] * len(accept)
+    return tuple(_LexTables(bytes(classes.tolist()), trans, tuple(accept), convert, start, rows) for start in starts)
 
 
 def _advance(data: bytes, pos: Pos, n: int) -> Pos:
@@ -721,19 +738,10 @@ def _advance_ascii(data: bytes, pos: Pos, n: int) -> Pos:
     return Pos(end, line + nl, end - data.rfind(10, off, end))
 
 
-# Per-state transition rows indexed by byte (byte classes folded in), built once per lexer
-_LEX_ROWS: dict[int, tuple[object, tuple[tuple[int, ...], ...]]] = {}
-
-
-def _lex_rows(t: "_LexTables") -> tuple[tuple[int, ...], ...]:
-    hit = _LEX_ROWS.get(id(t))
-    if hit is not None and hit[0] is t:
-        return hit[1]
-    nc = t.num_classes
-    bc = t.byte_class
-    rows = tuple(tuple(t.trans[s * nc + bc[b]] for b in range(256)) for s in range(len(t.accept)))
-    _LEX_ROWS[id(t)] = (t, rows)
-    return rows
+def _lex_row(t: _LexTables, state: int) -> None:
+    """Make the transitions of a state by byte. (Two threads may do this at once, with equal results.)"""
+    n = len(t.trans) // len(t.accept)
+    t.rows[state] = tuple(map(t.trans[state * n : (state + 1) * n].__getitem__, t.byte_class))
 
 
 def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
@@ -767,22 +775,27 @@ def _bad_char(raw: bytes, i: int) -> tuple[str, int]:
 def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     data, raw = _encode(text)
     n = len(data)
-    rows, accept = _lex_rows(t), t.accept
+    rows, accept = t.rows, t.accept
     advance = _advance_ascii if data.isascii() else _advance
     pos = START_POS
     while pos.offset < n:
         start = pos.offset
-        state = 0
+        state = t.start
         i = start
         last_len = -1
-        last_acc = -1
+        last_acc = 0
         while i < n:
-            state = rows[state][data[i]]
-            if state < 0:
+            nxt = rows[state][data[i]]
+            if nxt <= 0:
+                if nxt:
+                    # No row yet
+                    _lex_row(t, state)
+                    continue
                 break
+            state = nxt
             i += 1
             a = accept[state]
-            if a != -1:
+            if a:
                 last_len = i - start
                 last_acc = a
         if last_len < 0:
@@ -795,7 +808,7 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             pos = end
             continue
         end = advance(data, pos, last_len)
-        if last_acc >= 0:
+        if last_acc > 1:
             lexeme = raw[start : end.offset].decode("utf-8", "surrogatepass")
             loc = Loc(pos, end)
             conv = t.convert.get(last_acc)
@@ -829,30 +842,56 @@ def _conv_int(s: str, loc: Loc, x: object) -> object:
 _ActionFn = _abc.Callable[[list[_t.Any], list[Loc], Loc, _t.Any], object]
 
 
+class _Shared(_t.NamedTuple):
+    """What the parse tables of all configurations share. Rows and records are numbered."""
+
+    # Rows of the action table: row r has the columns act_defaults[act_default_ptr[r] : act_default_ptr[r + 1]],
+    # whose action is the state's most frequent reduction, and act_cols[act_ptr[r] : act_ptr[r + 1]] with
+    # the codes at the same places
+    act_default_ptr: "_array.array[int]"
+    act_defaults: "_array.array[int]"
+    act_ptr: "_array.array[int]"
+    act_cols: "_array.array[int]"
+    act_codes: "_array.array[int]"
+    # Rows of the goto table
+    goto_ptr: "_array.array[int]"
+    goto_cols: "_array.array[int]"
+    goto_codes: "_array.array[int]"
+    # The kernel items of kernel k: (production, dot) pairs kernel_ptr[k] .. kernel_ptr[k + 1] - 1
+    kernel_ptr: "_array.array[int]"
+    kernel_items: "_array.array[int]"
+    # Records for syntax error messages (see _syntax_error): what a state expects, what was just read, a
+    # hand-written message from a .messages file ("": none), all as indexes into strs; whether it expects a
+    # single category, and +close / -close for bracket states
+    err_desc: "_array.array[int]"
+    err_ctx: "_array.array[int]"
+    err_message: "_array.array[int]"
+    err_single: "_array.array[int]"
+    err_bracket: "_array.array[int]"
+
+
 class _ParseTables(_t.NamedTuple):
+    # The rows of the states, _PENDING until a parse first comes to the state (see _fill). The parsing
+    # loops read them directly, everything else calls _row and _goto_row.
     # >= 0: shift target, -1: accept, <= -2: reduce (production = -code - 2)
-    action: tuple[dict[int, int], ...]
-    goto: tuple[dict[int, int], ...]
+    action: list[dict[int, int]]
+    goto: list[dict[int, int]]
+    shared: _Shared
+    # Of each state: the numbers of its rows, its most frequent reduction, its kernel and its error record
+    act_row: "_array.array[int]"
+    act_default: "_array.array[int]"
+    goto_row: "_array.array[int]"
+    kernel: "_array.array[int]"
+    error: "_array.array[int]"
+    # GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal)
+    extra: dict[tuple[int, int], tuple[int, ...]]
+    strs: tuple[str, ...]
     # (lhs, rhs length, action)
     prods: tuple[tuple[int, int, _ActionFn], ...]
     term_names: tuple[str, ...]
-    # Accessing symbol of each state (for Env.top / Env.stack)
-    state_symbols: tuple[str, ...]
-    # Kernel items of each state: ((production, dot), ...)
-    state_items: tuple[tuple[tuple[int, int], ...], ...]
     # (lhs name, rhs symbol names) of each production
     prod_syms: tuple[tuple[str, tuple[str, ...]], ...]
-    # Syntax error messages of each state (see _syntax_error): what it expects, whether that is
-    # a single category, what was just read, and +close / -close for bracket states
-    err_desc: tuple[str, ...]
-    err_single: tuple[bool, ...]
-    err_ctx: tuple[str, ...]
-    err_bracket: tuple[int, ...]
-    # Hand-written message of each state, from a .messages file ("": none)
-    err_message: tuple[str, ...]
-    # GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal);
-    # #[prefer] of each production; display name of each nonterminal
-    extra: dict[tuple[int, int], tuple[int, ...]]
+    # GLR: #[prefer] of each production; display name of each nonterminal
     prefer: tuple[bool, ...]
     nt_names: tuple[str, ...]
     # #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
@@ -862,29 +901,70 @@ class _ParseTables(_t.NamedTuple):
     repair_nts: tuple[tuple[int, int], ...]
 
 
-def _load_rows(d: "_array.array[int]", at: int, n: int) -> tuple[tuple[dict[int, int], ...], int]:
-    """n sparse rows stored at d[at:]: n + 1 row starts, the columns, the values. Also returns where they end."""
-    ptr = d[at : at + n + 1].tolist()
-    m = ptr[n]
-    at += n + 1
-    keys = d[at : at + m].tolist()
-    vals = d[at + m : at + 2 * m].tolist()
-    return tuple(dict(zip(keys[ptr[i] : ptr[i + 1]], vals[ptr[i] : ptr[i + 1]])) for i in range(n)), at + 2 * m
+_PENDING: dict[int, int] = {}
 
 
-def _load_prod_syms(d: "_array.array[int]", at: int, n: int, strs: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """The symbol names of n productions stored at d[at:]: n + 1 starts of right-hand sides, left-hand
-    sides, right-hand sides, as indexes into strs."""
-    ptr = d[at : at + n + 1].tolist()
-    lhs = d[at + n + 1 : at + 2 * n + 1].tolist()
-    rhs = [strs[k] for k in d[at + 2 * n + 1 : at + 2 * n + 1 + ptr[n]]]
-    return tuple((strs[lhs[i]], tuple(rhs[ptr[i] : ptr[i + 1]])) for i in range(n))
+def _fill(t: _ParseTables, s: int) -> None:
+    """Make the rows of state s. (Two threads may do this at once, with equal results. Whoever finds the
+    action row also finds the goto row, which is stored first.)"""
+    sh = t.shared
+    r = t.goto_row[s]
+    i, j = sh.goto_ptr[r], sh.goto_ptr[r + 1]
+    t.goto[s] = dict(zip(sh.goto_cols[i:j], sh.goto_codes[i:j]))
+    r = t.act_row[s]
+    row = dict.fromkeys(sh.act_defaults[sh.act_default_ptr[r] : sh.act_default_ptr[r + 1]], -t.act_default[s] - 2)
+    i, j = sh.act_ptr[r], sh.act_ptr[r + 1]
+    row.update(zip(sh.act_cols[i:j], sh.act_codes[i:j]))
+    t.action[s] = row
+
+
+def _row(t: _ParseTables, s: int) -> dict[int, int]:
+    """The actions of state s."""
+    if t.action[s] is _PENDING:
+        _fill(t, s)
+    return t.action[s]
+
+
+def _goto_row(t: _ParseTables, s: int) -> dict[int, int]:
+    """The gotos of state s."""
+    if t.goto[s] is _PENDING:
+        _fill(t, s)
+    return t.goto[s]
+
+
+def _items(t: _ParseTables, s: int) -> list[tuple[int, int]]:
+    """The kernel items of state s: (production, dot)."""
+    k, sh = t.kernel[s], t.shared
+    it = iter(sh.kernel_items[2 * sh.kernel_ptr[k] : 2 * sh.kernel_ptr[k + 1]])
+    return list(zip(it, it))
+
+
+def _symbol(t: _ParseTables, s: int) -> str:
+    """The symbol state s is entered on, "" for a start state."""
+    return next((t.prod_syms[p][1][dot - 1] for p, dot in _items(t, s) if dot), "")
+
+
+def _message(t: _ParseTables, s: int) -> tuple[str, str, str]:
+    """For syntax errors in state s: what it expects, what was just read, the hand-written message."""
+    r, sh = t.error[s], t.shared
+    return t.strs[sh.err_desc[r]], t.strs[sh.err_ctx[r]], t.strs[sh.err_message[r]]
+
+
+def _load_prod_syms(data: str, strs: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The symbol names of the productions: the lengths of the right-hand sides, the left-hand sides and
+    the right-hand sides, as indexes into strs."""
+    lens, lhs, rhs = _arrays(data)
+    syms = iter([strs[k] for k in rhs])
+    return tuple((strs[k], tuple([next(syms) for _ in range(n)])) for k, n in zip(lhs, lens))
+
+
+def _load_shared(data: str) -> _Shared:
+    return _Shared(*_arrays(data))
 
 
 def _load_tables(
-    d: "_array.array[int]",
-    at: int,
-    n: int,
+    data: str,
+    shared: _Shared,
     strs: tuple[str, ...],
     prods: tuple[tuple[int, int, _ActionFn], ...],
     term_names: tuple[str, ...],
@@ -894,42 +974,29 @@ def _load_tables(
     repair_terms: tuple[int, ...],
     repair_nts: tuple[tuple[int, int], ...],
 ) -> _ParseTables:
-    """The tables of a configuration with n states, stored at d[at:] (see the Python backend)."""
-    action, at = _load_rows(d, at, n)
-    goto, at = _load_rows(d, at, n)
-
-    def take(k: int) -> list[int]:
-        nonlocal at
-        at += k
-        return d[at - k : at].tolist()
-
-    state_symbols = tuple(strs[k] for k in take(n))
-    ptr = take(n + 1)
-    flat = take(2 * ptr[n])
-    state_items = tuple(tuple((flat[j], flat[j + 1]) for j in range(2 * ptr[i], 2 * ptr[i + 1], 2)) for i in range(n))
-    err_desc = tuple(strs[k] for k in take(n))
-    err_single = tuple(k != 0 for k in take(n))
-    err_ctx = tuple(strs[k] for k in take(n))
-    err_bracket = tuple(take(n))
-    err_message = tuple(strs[k] for k in take(n))
+    """The tables of a configuration."""
+    act_row, act_default, goto_row, kernel, error, more = _arrays(data)
+    # Groups of a state, a terminal, the number of codes and the codes
     extra: dict[tuple[int, int], tuple[int, ...]] = {}
-    for _ in range(take(1)[0]):
-        s, k, m = take(3)
-        extra[(s, k)] = tuple(take(m))
+    i = 0
+    while i < len(more):
+        n = more[i + 2]
+        extra[(more[i], more[i + 1])] = tuple(more[i + 3 : i + 3 + n])
+        i += 3 + n
     return _ParseTables(
-        action,
-        goto,
+        [_PENDING] * len(act_row),
+        [_PENDING] * len(act_row),
+        shared,
+        act_row,
+        act_default,
+        goto_row,
+        kernel,
+        error,
+        extra,
+        strs,
         prods,
         term_names,
-        state_symbols,
-        state_items,
         prod_syms,
-        err_desc,
-        err_single,
-        err_ctx,
-        err_bracket,
-        err_message,
-        extra,
         prefer,
         nt_names,
         repair_terms,
@@ -1010,7 +1077,7 @@ class Env:
     def expected_tokens(self) -> list[str]:
         """Names of the terminals acceptable in this state (excluding error)."""
         t = self._tables
-        return [t.term_names[k] for k in sorted(t.action[self._top.state]) if k != 1]
+        return [t.term_names[k] for k in sorted(_row(t, self._top.state)) if k != 1]
 
     def acceptable(self, kind: int) -> bool:
         """Whether feeding terminal kind next leads to at least one shift (or accept)."""
@@ -1021,7 +1088,7 @@ class Env:
         f = self._top
         if f.below is None:
             return None
-        return Element(f.state, self._tables.state_symbols[f.state], f.value, f.loc)
+        return Element(f.state, _symbol(self._tables, f.state), f.value, f.loc)
 
     def pop(self) -> "Env | None":
         """This state with the top stack entry removed, or None if the stack holds only the start state."""
@@ -1035,7 +1102,7 @@ class Env:
         out: list[Element] = []
         f = self._top
         while f.below is not None:
-            out.append(Element(f.state, self._tables.state_symbols[f.state], f.value, f.loc))
+            out.append(Element(f.state, _symbol(self._tables, f.state), f.value, f.loc))
             f = f.below
         out.reverse()
         return out
@@ -1044,7 +1111,7 @@ class Env:
         """Kernel LR(0) items of a state (the current state by default)."""
         t = self._tables
         out = []
-        for p, dot in t.state_items[self._top.state if state is None else state]:
+        for p, dot in _items(t, self._top.state if state is None else state):
             lhs, rhs = t.prod_syms[p]
             out.append(Item(p, dot, lhs, rhs))
         return out
@@ -1151,7 +1218,7 @@ def _decide(env: Env) -> Checkpoint:
     if la is None:
         return InputNeeded(env)
     t = env._tables
-    code = t.action[env._top.state].get(la.kind)
+    code = _row(t, env._top.state).get(la.kind)
     if code is None:
         if la.kind == 1:
             return HandlingError(env, None, _token_error(t, la), 0, True)
@@ -1219,7 +1286,7 @@ def _recover(h: HandlingError) -> Checkpoint:
             la = None
     popped = False
     while True:
-        row = t.action[top.state]
+        row = _row(t, top.state)
         code = row.get(1)
         if code is not None and code >= 0:
             break
@@ -1269,10 +1336,9 @@ def _decide_watching(env: Env, watch: "_abc.Container[int]") -> Checkpoint:
     if _SPEEDUPS is not None:
         top, p, err = _SPEEDUPS.reduce_unwatched(t, top, kind, watch, env._externs)
     else:
-        action = t.action
         err = None
         while True:
-            code = action[top.state].get(kind)
+            code = _row(t, top.state).get(kind)
             if code is None or code >= -1:
                 break
             p = -code - 2
@@ -1304,7 +1370,7 @@ def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Fr
         # The production renames its one symbol: the value and location stay
         below = f.below
         assert below is not None
-        return _Frame(t.goto[below.state][lhs], f.value, f.loc, below)
+        return _Frame(_goto_row(t, below.state)[lhs], f.value, f.loc, below)
     vals: list[_t.Any] = [None] * n
     locs: list[Loc] = [NO_LOC] * n
     for i in range(n - 1, -1, -1):
@@ -1317,14 +1383,14 @@ def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Fr
         value = fn(vals, locs, loc, externs)
     except ActionError as e:
         raise _ActionError(e.message, loc) from None
-    return _Frame(t.goto[f.state][lhs], value, loc, f)
+    return _Frame(_goto_row(t, f.state)[lhs], value, loc, f)
 
 
 def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
     """Run the reductions terminal kind causes and shift it, on states only (no values).
     None if kind is an error there. Accepting returns the frame unchanged."""
     while True:
-        code = t.action[top.state].get(kind)
+        code = _row(t, top.state).get(kind)
         if code is None:
             return None
         if code == -1:
@@ -1337,7 +1403,7 @@ def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
             assert f is not None
             f = f.below
         assert f is not None
-        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+        top = _Frame(_goto_row(t, f.state)[lhs], None, f.loc, f)
 
 
 def _syntax_error(env: Env) -> SyntaxErrorInfo:
@@ -1349,35 +1415,33 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
     expected = env.expected_tokens()
     # Tokens whose insertion would let the parser take the lookahead
     fits = []
-    for k in sorted(t.action[s]):
+    for k in sorted(_row(t, s)):
         if k > 1:
             f = _feed(t, env._top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    if t.err_message[s]:
-        return SyntaxErrorInfo(la.loc, t.err_message[s], FrozenList(expected), found)
+    desc, ctx, message = _message(t, s)
+    if message:
+        return SyntaxErrorInfo(la.loc, message, FrozenList(expected), found)
     msg = ""
-    if not t.err_single[s]:
+    if not t.shared.err_single[t.error[s]]:
         if len(fits) == 1:
             where = "at end of input" if la.kind == 0 else "before " + found
             msg = f"expected {t.term_names[fits[0]]} {where}"
     if not msg:
-        if t.err_desc[s]:
-            msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
-        else:
-            msg = f"unexpected {found}{t.err_ctx[s]}"
+        msg = f"expected {desc}{ctx}, found {found}" if desc else f"unexpected {found}{ctx}"
     # The innermost unclosed bracket, if inserting its closing bracket would fix the error
     pending: list[int] = []
     fr: _Frame | None = env._top
     while fr is not None and fr.below is not None:
-        b = t.err_bracket[fr.state]
+        b = t.shared.err_bracket[t.error[fr.state]]
         if b < 0:
             pending.append(-b)
         elif b > 0:
             if not pending:
                 if b in fits:
                     p = fr.loc.start
-                    msg += f"; {t.state_symbols[fr.state]} at {p.line}:{p.col} has no matching {t.term_names[b]}"
+                    msg += f"; {_symbol(t, fr.state)} at {p.line}:{p.col} has no matching {t.term_names[b]}"
                 break
             if pending.pop() != b:
                 break
@@ -1406,7 +1470,10 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
         while True:
             code = action[state].get(kind)
             if code is None:
-                return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
+                # The row may have been _PENDING, even if another thread has made it since
+                code = _row(tables, state).get(kind)
+                if code is None:
+                    return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
             if code >= 0:
                 state = code
                 push_s(code)
@@ -1487,7 +1554,7 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
             nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
             if isinstance(nxt, _Insert):
                 e = cp.env
-                fr = _Frame(tables.goto[e._top.state][nxt.nt], nxt.value, nxt.loc, e._top)
+                fr = _Frame(_goto_row(tables, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top)
                 cp = InputNeeded(_dc.replace(e, _top=fr))
             else:
                 cp = cp.offer(nxt)
@@ -1529,7 +1596,7 @@ class _Insert(_t.NamedTuple):
 def _repair_step(t: _ParseTables, top: _Frame, kind: int) -> "tuple[int, _Frame]":
     """Feed a terminal on states only: (0, frame) after a shift, (1, frame) on accept, (2, frame) on an error."""
     while True:
-        code = t.action[top.state].get(kind)
+        code = _row(t, top.state).get(kind)
         if code is None:
             return 2, top
         if code == -1:
@@ -1542,7 +1609,7 @@ def _repair_step(t: _ParseTables, top: _Frame, kind: int) -> "tuple[int, _Frame]
             assert f is not None
             f = f.below
         assert f is not None
-        top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
+        top = _Frame(_goto_row(t, f.state)[lhs], None, f.loc, f)
 
 
 def _repair_search(t: _ParseTables, top: _Frame, toks: list[Token]) -> "tuple[int, list[int]] | None":
@@ -1575,7 +1642,7 @@ def _repair_search(t: _ParseTables, top: _Frame, toks: list[Token]) -> "tuple[in
                 if st != 0:
                     continue
             else:
-                to = t.goto[fr.state].get(-c - 1)
+                to = _goto_row(t, fr.state).get(-c - 1)
                 if to is None:
                     continue
                 nf = _Frame(to, None, fr.loc, fr)
@@ -1698,7 +1765,7 @@ class _GlrFail(Exception):
 
 
 def _glr_actions(t: _ParseTables, state: int, kind: int) -> tuple[int, ...]:
-    code = t.action[state].get(kind)
+    code = _row(t, state).get(kind)
     if code is None:
         return ()
     return (code,) + t.extra.get((state, kind), ())
@@ -1744,7 +1811,7 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], extern
             qi += 1
             lhs, size, _ = t.prods[p]
             for pred, kids in _glr_paths(n, size, via):
-                s2 = t.goto[pred.state][lhs]
+                s2 = _goto_row(t, pred.state)[lhs]
                 d = _GDeriv(p, kids, pred.end)
                 m = None
                 for x in frontier:
@@ -1806,13 +1873,9 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], tok: Token) -> Sy
     dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
-    kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
-    if t.err_message[s]:
-        msg = t.err_message[s]
-    elif t.err_desc[s]:
-        msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
-    else:
-        msg = f"unexpected {found}{t.err_ctx[s]}"
+    kinds = sorted({k for n in dead for k in _row(t, n.state) if k != 1})
+    desc, ctx, message = _message(t, s)
+    msg = message or (f"expected {desc}{ctx}, found {found}" if desc else f"unexpected {found}{ctx}")
     return SyntaxErrorInfo(tok.loc, msg, FrozenList([t.term_names[k] for k in kinds]), found)
 
 

@@ -1,4 +1,7 @@
 """Runtime tests for the parser generated from calc.polyacc (parsing and the checkpoint API)."""
+import sys
+import threading
+
 import calc
 from calc import (AboutToReduce, Accepted, HandlingError, InputNeeded, ParseError, Rejected, Shifting, TokenKind, to_sexp)
 
@@ -94,4 +97,28 @@ assert not res.accepted and res.value is None
 assert [(str(e.loc.start), e.found) for e in res.errors] == [("1:5", '"*"')], res.errors
 ok = calc.try_parse_program("1 + 2")
 assert ok.ok and to_sexp(ok.value) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"
+
+# The rows of the tables are made when a parse first needs them, also by several threads at once
+src = "def f(a, b) = if a then -b else a * 2;\nlet x = f(1, 2 + 3) in x - (1 + 2)"
+want = to_sexp(calc.parse_program(src))
+tables, lexer = calc._TABLES, calc._LEX
+interval = sys.getswitchinterval()
+sys.setswitchinterval(1e-6)
+for _ in range(100):
+    tables.action[:] = tables.goto[:] = [calc._PENDING] * len(tables.action)
+    lexer.rows[:] = [calc._NO_ROW] * len(lexer.rows)
+    got: list[str] = []
+    start = threading.Barrier(4)
+
+    def work() -> None:
+        start.wait()
+        got.append(to_sexp(calc.parse_program(src)))
+
+    threads = [threading.Thread(target=work) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert got == [want] * 4, got
+sys.setswitchinterval(interval)
 print("calc: ok")
