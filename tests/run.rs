@@ -196,7 +196,9 @@ fn deep_recursion_in_functions() {
 fn list_tails_are_shared() {
     // Matching `[x, ..rest]` down a list copies no tail: 100000 elements (a copy per step would
     // take 40 GB, as all the tails stay alive in the recursion)
-    let input = format!("i {}", "0 ".repeat(100000));
+    // A debug build's stack frames are too large for that depth
+    let n = if cfg!(debug_assertions) { 20000 } else { 100000 };
+    let input = format!("i {}", "0 ".repeat(n));
     let (code, out, err) = polyacc(&["run", "tests/cross/pact.polyacc", "--compact"], Some(&input));
     assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 0)]\n"));
 }

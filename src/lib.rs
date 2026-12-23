@@ -197,12 +197,17 @@ pub fn compile_c(name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<
     compile(name, src, backend::c::unsupported, backend::c::generate)
 }
 
+/// Generate a C++ parser (`<name>.hpp` and `<name>.cpp`) from a spec. On error, return the diagnostics in one-line format.
+pub fn compile_cpp(name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<String>> {
+    compile(name, src, backend::cpp::unsupported, backend::cpp::generate)
+}
+
 /// Generate a TypeScript parser module from a spec. On error, return the diagnostics in one-line format.
 pub fn compile_ts(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
     compile(name, src, backend::ts::unsupported, backend::ts::generate)
 }
 
-/// Generate a parser for `target` (python, go, rust, c, ocaml, ts or java), with the hand-written syntax error
+/// Generate a parser for `target` (python, go, rust, c, cpp, ocaml, ts or java), with the hand-written syntax error
 /// messages of a `.messages` file given as (file name, contents). On error, return the diagnostics
 /// in one-line format; warnings about the messages file are returned with the output.
 pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Option<(&str, &str)>) -> Result<(Vec<backend::OutputFile>, Vec<String>), Vec<String>> {
@@ -219,6 +224,7 @@ pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Opti
         "rust" => compile_inner(name, src, backend::rust::unsupported, |c, g, v| vec![backend::rust::generate(c, g, v)], &mut set),
         "java" => compile_inner(name, src, backend::java::unsupported, |c, g, v| vec![backend::java::generate(c, g, v)], &mut set),
         "c" => compile_inner(name, src, backend::c::unsupported, backend::c::generate, &mut set),
+        "cpp" => compile_inner(name, src, backend::cpp::unsupported, backend::cpp::generate, &mut set),
         "ocaml" => return compile_ocaml_with_messages(name, src, messages, Default::default()).map(|(f, w)| (vec![f], w)),
         "ts" | "typescript" => compile_inner(name, src, backend::ts::unsupported, |c, g, v| vec![backend::ts::generate(c, g, v)], &mut set),
         _ => Err(vec![format!("unknown target `{}`", target)]),

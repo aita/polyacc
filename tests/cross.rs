@@ -689,6 +689,170 @@ fn java_features(f: &str) -> String {
     out
 }
 
+const CPP_DRIVER: &str = r##"#include "MODULE.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace m = NAMESPACE;
+
+EXTERNS
+
+// Parse a JSON string starting at *p (just after the opening quote).
+static std::string json_str(const char** p) {
+    const char* s = *p;
+    std::string out;
+    while (*s != '"') {
+        if (*s != '\\') {
+            out += *s++;
+            continue;
+        }
+        s++;
+        switch (*s++) {
+        case 'n': out += '\n'; break;
+        case 't': out += '\t'; break;
+        case 'r': out += '\r'; break;
+        case 'u': {
+            unsigned c = (unsigned)std::stoul(std::string(s, 4), nullptr, 16);
+            s += 4;
+            if (c < 0x80) {
+                out += (char)c;
+            } else if (c < 0x800) {
+                out += (char)(0xC0 | (c >> 6));
+                out += (char)(0x80 | (c & 0x3F));
+            } else {
+                out += (char)(0xE0 | (c >> 12));
+                out += (char)(0x80 | ((c >> 6) & 0x3F));
+                out += (char)(0x80 | (c & 0x3F));
+            }
+            break;
+        }
+        default: out += s[-1]; break;
+        }
+    }
+    *p = s + 1;
+    return out;
+}
+
+FEATS
+
+// The owned copy prints the same once the arena it came from is gone
+static m::Arena arena;
+
+template <class T>
+static void owned_check(const m::Owned<T>& o, const std::string& sx) {
+    m::Arena scratch;
+    std::swap(arena, scratch);
+    scratch.reset();
+    if (m::to_sexp(o.get()) != sx) {
+        std::cerr << "to_owned differs: " << m::to_sexp(o.get()) << " vs " << sx << "\n";
+        std::abort();
+    }
+}
+
+static void emit(std::string start, const std::string& src) {
+    arena.reset();
+FEATSETUP
+    if (false) {
+    }
+CASES
+    else {
+        std::abort();
+    }
+    std::vector<m::Token> toks = m::tokenize(arena, src TXARG);
+    std::cout << "tokens";
+    for (const m::Token& t : toks) std::cout << " " << t.kind << ":" << t.loc;
+    std::cout << "\n";
+}
+
+int main(int argc, char** argv) {
+    (void)argc;
+    std::ifstream f(argv[1], std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    std::string data = ss.str();
+    int i = 0;
+    size_t pos = 0;
+    while (pos < data.size()) {
+        size_t nl = data.find('\n', pos);
+        std::string line = data.substr(pos, nl - pos);
+        pos = nl + 1;
+        const char* p = std::strchr(line.c_str(), '"') + 1;
+        std::string start = json_str(&p);
+        p = std::strchr(p, '"') + 1;
+        std::string src = json_str(&p);
+        std::cout << "# " << i++ << "\n";
+        emit(start, src);
+    }
+    return 0;
+}
+"##;
+
+/// The C++ externs of the specs that have some, as in the other drivers' EXTERNS (`X`)
+fn cpp_externs(name: &str) -> &'static str {
+    match name {
+        "feat" => {
+            r#"
+struct Ext : m::Externs {
+    m::Result<int64_t, std::string> hex(m::Arena&, std::string_view a0) const override {
+        return (int64_t)std::strtoll(std::string(a0.substr(2)).c_str(), nullptr, 16);
+    }
+
+    m::Result<m::V, std::string> mk(m::Arena& a, std::string_view a0, int64_t a1) const override {
+        return m::V(a, m::V::P{m::V(a, m::V::S{a0}), m::V(a, m::V::I{a1})});
+    }
+};
+
+static const Ext X;
+"#
+        }
+        "strs" => {
+            r#"
+struct Ext : m::Externs {
+    m::Result<std::string_view, std::string> unescape(m::Arena& a, std::string_view a0) const override {
+        std::string out;
+        for (size_t i = 1; i + 1 < a0.size(); i++) {
+            char c = a0[i];
+            if (c != '\\') {
+                out += c;
+                continue;
+            }
+            switch (a0[++i]) {
+            case 'n': out += '\n'; break;
+            case 't': out += '\t'; break;
+            case 'r': out += '\r'; break;
+            case '"': case '\\': out += a0[i]; break;
+            default: return m::err("invalid escape sequence");
+            }
+        }
+        return a.str(out);
+    }
+};
+
+static const Ext X;
+"#
+        }
+        _ => "",
+    }
+}
+
+/// A C++ `Features` value from the settings of a Rust one (`std=c17`, `gnu=true`), set by name
+fn cpp_features(f: &str) -> String {
+    let mut out = "[] {\n        m::Features f;\n".to_string();
+    for s in rust_features(f) {
+        let (k, v) = s.split_once('=').unwrap();
+        let _ = writeln!(out, "        if (!f.set({:?}, {:?})) std::abort();", k, v);
+    }
+    out.push_str("        return f;\n    }()");
+    out
+}
+
 /// Compare another language's output with Python's.
 fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, other: &str) {
     if py_out == other {
@@ -1320,6 +1484,77 @@ fn run_spec(spec: &Spec) {
         compare(&name, "Java", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
     } else {
         eprintln!("javac or java not found; skipping Java");
+    }
+
+    // C++, with the sanitizers (CXX selects the compiler; g++ by default)
+    let cxx = std::env::var("CXX").unwrap_or_else(|_| "g++".to_string());
+    if has(&cxx, "--version") {
+        let files = gen("cpp");
+        let pdir = dir.join("cpp");
+        std::fs::create_dir_all(&pdir).unwrap();
+        for f in &files {
+            std::fs::write(pdir.join(&f.path), &f.contents).unwrap();
+        }
+        let module = files[0].path.trim_end_matches(".hpp").to_string();
+        let cpp_x = cpp_externs(&name);
+        let has_ext = !cpp_x.is_empty();
+        let xarg = if has_ext { ", X" } else { "" };
+        let fxarg = format!("{}{}{}", xarg, if multi { ", F" } else { "" }, if diags { ", m::Levels()" } else { "" });
+        let ds = if diags { "(d.diagnostic ? m::to_sexp(*d.diagnostic) : std::string(\"-\"))" } else { "\"-\"" };
+        let mut cases_cpp = String::new();
+        for (rule, _) in spec.starts {
+            let _ = writeln!(cases_cpp, "    else if (start == {:?}) {{", rule);
+            let _ = writeln!(cases_cpp, "        auto r = m::try_parse_{}(arena, src{});", rule, fxarg);
+            let _ = writeln!(cases_cpp, "        std::string sx;");
+            let _ = writeln!(cases_cpp, "        if (r.accepted) {{");
+            let _ = writeln!(cases_cpp, "            sx = m::to_sexp(*r.value);");
+            let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
+            let _ = writeln!(cases_cpp, "        }}");
+            let _ = writeln!(cases_cpp, "        else std::cout << \"rejected\\n\";");
+            let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) std::cout << \"error \" << m::to_sexp(e) << \"\\n\";");
+            let _ = writeln!(
+                cases_cpp,
+                "        for (const auto& d : r.diagnostics) std::cout << \"report \" << d.level << \" \" << d.loc.start << \" \" << {} << \" \" << d.message << \"\\n\";",
+                ds
+            );
+            // The owned tier: a copy that outlives the arena prints the same
+            let _ = writeln!(cases_cpp, "        if (r.accepted) owned_check(m::to_owned(*r.value), sx);");
+            let _ = writeln!(cases_cpp, "        auto s = m::parse_{}(arena, src{});", rule, fxarg);
+            let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
+            let _ = writeln!(cases_cpp, "        else std::cout << \"strict error \" << s.error().to_string() << \"\\n\";");
+            let _ = writeln!(cases_cpp, "    }}");
+        }
+        let (fdecl, fsetup) = if multi {
+            (
+                format!("static std::vector<m::Features> feats() {{\n    return {{{}}};\n}}", spec.features.iter().map(|f| cpp_features(f[2])).collect::<Vec<_>>().join(", ")),
+                "    size_t at = start.find('@');\n    m::Features F = feats()[(size_t)std::stoi(start.substr(at + 1))];\n    start = start.substr(0, at);".to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+        let driver = CPP_DRIVER
+            .replace("FEATSETUP", &fsetup)
+            .replace("FEATS", &fdecl)
+            .replace("MODULE", &module)
+            .replace("NAMESPACE", &module)
+            .replace("EXTERNS", cpp_x)
+            .replace("CASES\n", &cases_cpp)
+            .replace(" TXARG", &format!("{}{}", xarg, if vary { ", F" } else { "" }));
+        std::fs::write(pdir.join("main.cpp"), driver).unwrap();
+        let r = Command::new(&cxx)
+            .args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-O1", "-g"])
+            .args(cxx_sanitizers(&cxx))
+            .args(["main.cpp", &files[1].path, "-o", "driver"])
+            .current_dir(&pdir)
+            .output()
+            .unwrap();
+        assert!(r.status.success(), "{} failed:\n{}", cxx, String::from_utf8_lossy(&r.stderr));
+        let r = Command::new(pdir.join("driver")).arg("../inputs.jsonl").current_dir(&pdir).output().unwrap();
+        assert!(r.status.success(), "C++ driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        let cpp_out = String::from_utf8(r.stdout).unwrap();
+        compare(&name, "C++", &cases, &py_out, &cpp_out);
+    } else {
+        eprintln!("{} not found; skipping C++", cxx);
     }
 
     let n = py_out.lines().filter(|l| l.starts_with("# ")).count();
@@ -2152,6 +2387,75 @@ fn java_calc_api() {
 }
 
 
+/// The sanitizer flags for a C++ compiler, if it can link with them (clang may lack the runtimes).
+fn cxx_sanitizers(cxx: &str) -> Vec<&'static str> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
+    let flags = vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"];
+    let mut cache = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    let ok = *cache.entry(cxx.to_string()).or_insert_with(|| {
+        let dir = std::env::temp_dir().join(format!("polyacc-cxxprobe-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("p.cpp"), "int main() { return 0; }\n").unwrap();
+        let ok = Command::new(cxx).args(&flags).args(["p.cpp", "-o", "p"]).current_dir(&dir).output().map(|o| o.status.success()).unwrap_or(false);
+        let _ = std::fs::remove_dir_all(&dir);
+        if !ok {
+            eprintln!("{} cannot link with the sanitizers; building C++ without them", cxx);
+        }
+        ok
+    });
+    if ok {
+        flags
+    } else {
+        vec![]
+    }
+}
+
+/// C++-specific API tests against the generated calc parser, built with the sanitizers.
+#[test]
+fn cpp_calc_api() {
+    if !has("g++", "--version") {
+        eprintln!("g++ not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-cpp-{}-calc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let files = polyacc::compile_cpp("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    for f in &files {
+        std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+    }
+    std::fs::copy(root.join("tests/cpp/calc_api.cpp"), dir.join("main.cpp")).unwrap();
+    let flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-g"];
+    let r = Command::new("g++").args(flags).args(cxx_sanitizers("g++")).args(["main.cpp", "calc.cpp", "-o", "t"]).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "C++ API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    // Without exceptions, the parse functions still work (the throwing variants are left out)
+    let r = Command::new("g++").args(["-std=c++17", "-Wall", "-Wextra", "-Werror", "-fno-exceptions", "-c", "calc.cpp", "-o", "calc.o"]).current_dir(&dir).output().unwrap();
+    assert!(r.status.success(), "g++ -fno-exceptions failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    // The lifetime rule: AddressSanitizer reports a value read after its arena was reset or
+    // destroyed (tests/cpp/calc_misuse.cpp)
+    let san = cxx_sanitizers("g++");
+    if san.iter().any(|f| f.contains("address")) {
+        std::fs::copy(root.join("tests/cpp/calc_misuse.cpp"), dir.join("misuse.cpp")).unwrap();
+        let r = Command::new("g++").args(flags).args(&san).args(["misuse.cpp", "calc.cpp", "-o", "misuse"]).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        for how in ["reset", "destroy"] {
+            let r = Command::new(dir.join("misuse")).arg(how).current_dir(&dir).output().unwrap();
+            let err = String::from_utf8_lossy(&r.stderr);
+            assert!(!r.status.success() && err.contains("ERROR: AddressSanitizer"), "use after {} not caught:\n{}", how, err);
+            assert!(err.contains(if how == "reset" { "use-after-poison" } else { "use-after-free" }), "use after {}:\n{}", how, err);
+        }
+    } else {
+        eprintln!("no AddressSanitizer; skipping the lifetime misuse test");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `check_<rule>` (`Check<Rule>`, `<prefix>check_<rule>`, ...): a start rule's `#[check]` function
 /// on a value, with the declared levels and with others (`Levels`, set by code and by name), the
 /// table of the diagnostics, and a strict parse with those levels, in every language
@@ -2463,6 +2767,51 @@ public class Api {{
         let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "Api.java", &jf.path]).current_dir(&jdir).output().unwrap();
         assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
         assert_eq!(run(Command::new("java").args(["-cp", "classes", "Api"]).current_dir(&jdir), "java"), expected, "Java");
+    }
+    if has("g++", "--version") {
+        let files = polyacc::compile_cpp(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        for f in &files {
+            std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+        }
+        let driver = format!(
+            r#"#include <cstdlib>
+#include <iostream>
+#include "funs.hpp"
+
+static void show(const std::vector<funs::Report<funs::Diagnostic>>& rs) {{
+    for (const auto& r : rs) {{
+        std::string code = "-", name = "-";
+        if (r.diagnostic) {{
+            const funs::DiagnosticInfo& info = funs::diagnostic_info(*r.diagnostic);
+            name = info.name;
+            if (*info.code) code = info.code;
+        }}
+        std::cout << r.level << " " << r.loc.start << " " << code << " " << name << " " << r.message << "\n";
+    }}
+}}
+
+int main() {{
+    std::string src = {:?};
+    funs::Arena arena;
+    auto r = funs::try_parse_prog(arena, src);
+    show(funs::check_prog(arena, *r.value));
+    funs::Levels lv;
+    if (!lv.set("FN01", funs::Level::Warning) || !lv.set("lucky", funs::Level::None) || !lv.set("zero", funs::Level::Error) || lv.set("FN09", funs::Level::None)) std::abort();
+    if (sizeof funs::DIAGNOSTICS / sizeof funs::DIAGNOSTICS[0] != 3) std::abort();
+    show(funs::check_prog(arena, *r.value, lv));
+    auto s = funs::parse_prog(arena, src, lv);
+    if (!s) std::cout << "strict " << s.error() << "\n";
+    return 0;
+}}
+"#,
+            input
+        );
+        std::fs::write(dir.join("main.cpp"), driver).unwrap();
+        run(
+            Command::new("g++").args(["-std=c++17", "-Wall", "-Wextra", "-Werror"]).args(cxx_sanitizers("g++")).args(["main.cpp", "funs.cpp", "-o", "cpp_api"]).current_dir(&dir),
+            "g++",
+        );
+        assert_eq!(run(&mut Command::new(dir.join("cpp_api")), "c++"), expected, "C++");
     }
     // The interpreter, as `polyacc run` uses it
     {
