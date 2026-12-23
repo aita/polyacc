@@ -396,16 +396,17 @@ let ty_unpack (s : string) : int array =
   done;
   out
 
-(* Numbers in a string, read in place: the [i]th of 8, 16 or 32 bits, little-endian. [bias] was added
-   to those of 8 and 16 bits, which makes most of their bytes printable: the source is shorter. *)
-let ty_u8 (bias : int) (s : string) (i : int) : int = (Char.code (String.get s i) - bias) land 0xFF
-let ty_u16 (bias : int) (s : string) (i : int) : int = (String.get_uint16_le s (2 * i) - bias) land 0xFFFF
-(* Without a bounds check, for the lexer *)
-external ty_unsafe_get16 : string -> int -> int = "%caml_string_get16u"
-let ty_u8_unsafe (bias : int) (s : string) (i : int) : int = (Char.code (String.unsafe_get s i) - bias) land 0xFF
-let ty_u16_unsafe (bias : int) (s : string) (i : int) : int =
-  if Sys.big_endian then ty_u16 bias s i else (ty_unsafe_get16 s (2 * i) - bias) land 0xFFFF
-let ty_u32 (s : string) (i : int) : int = String.get_uint16_le s (4 * i) lor (String.get_uint16_le s ((4 * i) + 2) lsl 16)
+(* Numbers in a string, read in place: the [i]th of 8, 16 or 32 bits, little-endian. [ty_at*] do not
+   check [i]. *)
+external ty_get16_ne : string -> int -> int = "%caml_string_get16"
+external ty_at16_ne : string -> int -> int = "%caml_string_get16u"
+external ty_swap16 : int -> int = "%bswap16"
+let ty_get8 (s : string) (i : int) : int = Char.code (String.get s i)
+let ty_at8 (s : string) (i : int) : int = Char.code (String.unsafe_get s i)
+let ty_get16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_get16_ne s (2 * i)) else ty_get16_ne s (2 * i)
+let ty_at16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_at16_ne s (2 * i)) else ty_at16_ne s (2 * i)
+let ty_get32 (s : string) (i : int) : int = ty_get16 s (2 * i) lor (ty_get16 s ((2 * i) + 1) lsl 16)
+let ty_at32 (s : string) (i : int) : int = ty_at16 s (2 * i) lor (ty_at16 s ((2 * i) + 1) lsl 16)
 (*@@NUMBERS@@*)
 (*@@ENGINE@@*)
 (* ---------------- Lexing ---------------- *)
@@ -534,22 +535,22 @@ type ty_tables = {
 
 let ty_none = min_int
 
-(* A cell with the code 0 stands for act_default of the state *)
+(* The code ty_act_default_code stands for act_default of the state *)
 let ty_action (t : ty_tables) (state : int) (term : int) : int =
   let i = ty_act_base t.act_base state + term in
   if ty_act_col t.act_cells i <> term then ty_none
   else
     let code = ty_act_code t.act_cells i in
-    if code = 0 then -ty_act_default t.act_default state - 2 else code - ty_act_bias
+    if code = ty_act_default_code then -ty_act_default t.act_default state - 2 else code
 
 let ty_goto_opt (t : ty_tables) (state : int) (nt : int) : int option =
   let i = ty_goto_base t.goto_base state + nt in
-  if ty_goto_col t.goto_cells i = nt then Some (ty_goto_code t.goto_cells i - ty_goto_bias) else None
+  if ty_goto_col t.goto_cells i = nt then Some (ty_goto_code t.goto_cells i) else None
 
 let ty_goto (t : ty_tables) (state : int) (nt : int) : int =
   let i = ty_goto_base t.goto_base state + nt in
   if ty_goto_col t.goto_cells i <> nt then failwith "polyacc: missing goto";
-  ty_goto_code t.goto_cells i - ty_goto_bias
+  ty_goto_code t.goto_cells i
 
 (* The terminals with an action in the state, in increasing order *)
 let ty_terms (t : ty_tables) (state : int) : int list =
