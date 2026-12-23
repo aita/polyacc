@@ -768,6 +768,19 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
+All targets measured together (same input; best of two rounds of three, one program at a time on a shared 4-core machine with a load of 6 to 9, so read the ratios, not the times):
+
+| Language | Tokenize | Parse | Parse, relative to C |
+|---|---|---|---|
+| Java (warmed up; the first parse takes 0.41) | 0.015 | 0.112 | 1.0 |
+| C | 0.038 | 0.115 | 1.0 |
+| Rust | 0.041 | 0.180 | 1.6 |
+| Go | 0.074 | 0.182 | 1.6 |
+| OCaml (`int64`) | 0.103 | 0.195 | 1.7 |
+| TypeScript (Node 22) | 0.096 | 0.246 | 2.1 |
+| Python + Cython speedups (§6.3) | 0.224 | 0.865 | 7.5 |
+| Python | 1.096 | 3.187 | 28 |
+
 ### 6.8 GLR parsing
 
 `#[glr]` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.

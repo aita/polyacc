@@ -2,10 +2,11 @@
 """Parser runtime benchmark: the C parser (examples/c.polyacc with std = c11) on a generated input,
 in every target language.
 
-Usage: python3 bench/bench.py [--size N] [--only python,go,rust,c,java]
+Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,java,ocaml,ts]
 
 Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
+`cython` is the Python parser with the compiled `_polyacc_speedups` extension (`--cython`).
 Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
 first, cold parse (class loading, table decoding, interpreted code) is printed after them.
 """
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import textwrap
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -47,6 +49,8 @@ sys.setrecursionlimit(100000)
 import c as m
 F = m.Features(std=m.Std.C11)
 src = open(sys.argv[1]).read()
+if (m._SPEEDUPS is not None) != (sys.argv[2] == "cython"):
+    sys.exit("the speedups extension is " + ("not used" if m._SPEEDUPS is None else "used"))
 def best(f):
     ts = []
     for _ in range(3):
@@ -165,15 +169,17 @@ import java.nio.file.Path;
 public class Bench {
     static final C.Features F = new C.Features().withStd(C.Std.C11);
 
-    static double time(Runnable f) {
+    static volatile Object sink; // so that the JIT cannot drop the work
+
+    static double time(java.util.function.Supplier<Object> f) {
         long t = System.nanoTime();
-        f.run();
+        sink = f.get();
         return (System.nanoTime() - t) / 1e9;
     }
 
-    static double best(Runnable f) {
+    static double best(java.util.function.Supplier<Object> f) {
         for (int i = 0; i < 5; i++) {
-            f.run();
+            sink = f.get();
         }
         double b = 1e9;
         for (int i = 0; i < 3; i++) {
@@ -192,6 +198,40 @@ public class Bench {
 }
 """
 
+OCAML = """let read p = let ic = open_in_bin p in let s = really_input_string ic (in_channel_length ic) in close_in ic; s
+let best f =
+  let b = ref infinity in
+  for _ = 1 to 3 do
+    let t = Unix.gettimeofday () in
+    f ();
+    b := min !b (Unix.gettimeofday () -. t)
+  done;
+  !b
+let () =
+  let src = read Sys.argv.(1) in
+  let features = { C.default_features with C.std = `C11 } in
+  let lex = best (fun () -> ignore (Sys.opaque_identity (C.tokenize ~features src))) in
+  let parse = best (fun () -> ignore (Sys.opaque_identity (C.parse_translation_unit ~features src))) in
+  Printf.printf "%.4f %.4f\\n" lex parse
+"""
+
+TS = """import * as m from "./c.ts";
+import { readFileSync } from "node:fs";
+const src = readFileSync(process.argv[2], "utf8");
+const o = { features: { std: "c11" } };
+function best(f) {
+  let b = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t = performance.now();
+    f();
+    b = Math.min(b, (performance.now() - t) / 1000);
+  }
+  return b;
+}
+const lex = best(() => m.tokenize(src, o));
+console.log(lex.toFixed(4), best(() => m.parseTranslationUnit(src, o)).toFixed(4));
+"""
+
 
 def run(cmd, cwd):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
@@ -203,56 +243,86 @@ def run(cmd, cwd):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", type=int, default=2000, help="number of generated functions")
-    ap.add_argument("--only", default="python,go,rust,c,java")
+    ap.add_argument("--only", default="python,cython,go,rust,c,java,ocaml,ts")
+    ap.add_argument("--rounds", type=int, default=2, help="times to run each language's program")
+    ap.add_argument("--jobs", type=int, default=2, help="parsers to build at the same time")
     args = ap.parse_args()
     langs = args.only.split(",")
     run(["cargo", "build", "--release", "-q"], ROOT)
-    exe = os.path.join(ROOT, "target", "release", "polyacc")
-    spec = os.path.join(ROOT, "examples", "c.polyacc")
     tmp = tempfile.mkdtemp(prefix="polyacc-bench-")
     try:
         src = make_input(args.size)
         inp = os.path.join(tmp, "input.c")
         with open(inp, "w") as f:
             f.write(src)
-        print(f"input: {len(src) // 1024} KiB, {src.count(chr(10))} lines")
+        print(f"input: {len(src) // 1024} KiB, {src.count(chr(10))} lines", flush=True)
+        # Build side by side; then measure one program at a time, in rounds, so that a busy moment
+        # of the machine does not hit one language only
+        with ThreadPoolExecutor(args.jobs) as pool:
+            cmds = dict(zip(langs, pool.map(lambda lang: build(lang, tmp, inp), langs)))
+        times = {lang: [] for lang in langs}
+        for _ in range(args.rounds):
+            for lang in langs:
+                times[lang].append([float(x) for x in run(cmds[lang], os.path.join(tmp, lang)).split()])
         print(f"{'language':<8} {'tokenize':>9} {'parse':>9}  (seconds, parse includes tokenizing)")
         for lang in langs:
-            d = os.path.join(tmp, lang)
-            os.makedirs(d)
-            if lang == "python":
-                run([exe, "build", spec, "--target", "python", "-o", d], ROOT)
-                open(os.path.join(d, "bench.py"), "w").write(PY)
-                out = run([sys.executable, "bench.py", inp], d)
-            elif lang == "go":
-                os.makedirs(os.path.join(d, "c"))
-                run([exe, "build", spec, "--target", "go", "-o", os.path.join(d, "c")], ROOT)
-                open(os.path.join(d, "go.mod"), "w").write("module bench\n\ngo 1.21\n")
-                open(os.path.join(d, "main.go"), "w").write(GO)
-                run(["go", "build", "-o", "bench", "."], d)
-                out = run(["./bench", inp], d)
-            elif lang == "rust":
-                run([exe, "build", spec, "--target", "rust", "-o", d], ROOT)
-                open(os.path.join(d, "main.rs"), "w").write(RS)
-                run(["rustc", "--edition", "2021", "-O", "main.rs", "-o", "bench"], d)
-                out = run(["./bench", inp], d)
-            elif lang == "c":
-                run([exe, "build", spec, "--target", "c", "-o", d], ROOT)
-                open(os.path.join(d, "main.c"), "w").write(C)
-                run(["gcc", "-std=c11", "-O2", "main.c", "c.c", "-o", "bench"], d)
-                out = run(["./bench", inp], d)
-            elif lang == "java":
-                run([exe, "build", spec, "--target", "java", "-o", d], ROOT)
-                open(os.path.join(d, "Bench.java"), "w").write(JAVA)
-                run(["javac", "-d", "classes", "Bench.java", "c/C.java"], d)
-                out = run(["java", "-cp", "classes", "Bench", inp], d)
-            else:
-                sys.exit(f"unknown language {lang}")
-            lex, parse, *cold = out.split()
-            note = f"  (first parse, cold: {float(cold[0]):.3f})" if cold else ""
-            print(f"{lang:<8} {float(lex):>9.3f} {float(parse):>9.3f}{note}")
+            lex, parse, *cold = map(min, zip(*times[lang]))
+            note = f"  (first parse, cold: {cold[0]:.3f})" if cold else ""
+            print(f"{lang:<8} {lex:>9.3f} {parse:>9.3f}{note}")
     finally:
         shutil.rmtree(tmp)
+
+
+def build(lang: str, tmp: str, inp: str) -> list[str]:
+    """Generate and compile the parser and its driver in tmp/lang; the command that measures it."""
+    d = os.path.join(tmp, lang)
+    os.makedirs(d)
+
+    def gen(target, out=d, *flags):
+        exe = os.path.join(ROOT, "target", "release", "polyacc")
+        run([exe, "build", os.path.join(ROOT, "examples", "c.polyacc"), "--target", target, "-o", out, *flags], ROOT)
+
+    def write(name, text):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+
+    if lang in ("python", "cython"):
+        gen("python", d, *["--cython"] * (lang == "cython"))
+        if lang == "cython":
+            run([sys.executable, "-m", "Cython.Build.Cythonize", "-i", "-3", "_polyacc_speedups.pyx"], d)
+        write("bench.py", PY)
+        return [sys.executable, "bench.py", inp, lang]
+    if lang == "go":
+        os.makedirs(os.path.join(d, "c"))
+        gen("go", os.path.join(d, "c"))
+        write("go.mod", "module bench\n\ngo 1.21\n")
+        write("main.go", GO)
+        run(["go", "build", "-o", "bench", "."], d)
+    elif lang == "rust":
+        gen("rust")
+        write("main.rs", RS)
+        run(["rustc", "--edition", "2021", "-O", "main.rs", "-o", "bench"], d)
+    elif lang == "c":
+        gen("c")
+        write("main.c", C)
+        run(["gcc", "-std=c11", "-O2", "main.c", "c.c", "-o", "bench"], d)
+    elif lang == "java":
+        gen("java")
+        write("Bench.java", JAVA)
+        run(["javac", "-d", "classes", "Bench.java", "c/C.java"], d)
+        return ["java", "-cp", "classes", "Bench", inp]
+    elif lang == "ocaml":
+        gen("ocaml")
+        write("main.ml", OCAML)
+        run(["ocamlopt", "-w", "-a", "-I", "+unix", "unix.cmxa", "c.ml", "main.ml", "-o", "bench"], d)
+    elif lang == "ts":
+        gen("ts")
+        write("package.json", '{"type": "module"}\n')
+        write("bench.mjs", TS)
+        return ["node", "--experimental-strip-types", "--no-warnings", "bench.mjs", inp]
+    else:
+        sys.exit(f"unknown language {lang}")
+    return ["./bench", inp]
 
 
 if __name__ == "__main__":
