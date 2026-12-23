@@ -48,7 +48,9 @@ calc.polyacc ──► polyacc ──┬─► calc.py          (types + lexer +
 
 Backends **only see the Core IR**. Adding a language means writing an emitter and a small runtime.
 
-## 3. Specification language (.polyacc)
+## 3. Specification language: Pact (.polyacc)
+
+The specification language is called **Pact** (*parser actions*): a yacc-style grammar whose actions are written in a small **pure functional language**. Pact has no side effects. Information that flows from earlier to later parts of the input (C's typedef names, scopes) is expressed with **algebraic effects** whose handlers are written in Pact too (§3.8), so parsers stay deterministic, and checkpoints, error recovery and every target language agree on what happens. Spec files keep the extension `.polyacc`.
 
 The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like and use no braces: `let x = e in ...`, `if c then a else b`, `match e with | p -> e | ...`. Braces only delimit actions and records. Rules carry no type annotation: their result types are **inferred** from the actions.
 
@@ -74,13 +76,16 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
 | Precedence | `%left "+" "-"` / `%right UMINUS` | Same as yacc; later lines bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
-| Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language |
+| Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language; must be pure (deterministic, no observable effects) |
+| Functions | `fn lookup(m: Map<string, bool>, n: string) -> bool = ...` | Pure functions in Pact, structurally recursive (§3.5) — planned (M7) |
+| Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions may call (§3.8) — planned (M7) |
+| Handlers | `handler Scopes : Scope ...` | The meaning of an effect's operations, as a state machine in Pact (§3.8) — planned (M7) |
 | Rules | `rule expr = \| ... { action }` | The result type is inferred. `%inline rule` also exists |
 | Features | `feature gnu` / `feature std = \| c11 \| c17` | Grammar variants chosen when parsing (§3.7) |
 | Parser kind | `%glr` | Generate a GLR parser (§6.8) |
 | Conflict count | `%expect 2` | The grammar has exactly 2 conflicts (§4.1) |
 
-Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false`.
+Comments are `// ...` to the end of the line and `/* ... */`, which nest. Keywords: `grammar type token skip start rule extern feature let in if then else match with error true false` (M7 adds `fn effect handler state`).
 
 ### 3.2 Types
 
@@ -148,7 +153,7 @@ rule stmt =
 
 ### 3.5 Action language
 
-A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions. No recursive functions, no lambdas, no statements.
+A **pure, always-terminating** expression language: Rust-like constructors and records, ML-like control expressions. No lambdas, no statements. M7 adds top-level functions, sequencing, persistent maps and effect operations (below).
 
 ```
 e ::= x | 123 | 1.5 | "s" | true | false | ()
@@ -183,6 +188,13 @@ p ::= x | _ | 123 | "s" | true | false | ()
 
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
+**Planned for M7** (with effects, §3.8):
+
+- **Functions.** `fn name<T, ...>(x: A, ...) -> B = e` at top level, with explicit parameter and result types (type parameters optional). Calls are written like built-ins, `name(e, ...)`, fully applied; functions are not values. A function may call itself only **structurally**: some argument of the recursive call must be a variable bound by a pattern strictly inside the corresponding parameter (`| [x, ..rest] -> f(rest)`), so every call terminates and Pact stays always-terminating. Mutual recursion is not allowed in v1.
+- **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`. It binds loosest of all (`{ declare(n, t); d }`), and is how an action performs an effect operation and then returns its value.
+- **Persistent maps.** `Map<K, V>` for `K` among `int`, `string`, `bool` and enum types, with `map_empty() -> Map<K, V>`, `map_get(Map<K, V>, K) -> Option<V>`, `map_set(Map<K, V>, K, V) -> Map<K, V>`, `map_remove(Map<K, V>, K) -> Map<K, V>`. They are values: `map_set` returns a new map and leaves the old one as it was.
+- **Effect operations** are called like functions (`declare(n, true)`) and may appear in rule actions and guards (§3.6), not in functions or handlers. Functions, built-ins, externs and operations share one namespace.
+
 ### 3.6 Lexing (implemented in M0)
 
 ```rust
@@ -211,6 +223,26 @@ skip /#[^\n]*/
   - Conversion functions must have type `(string) -> T`; types without a default conversion need one.
 - Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
 - `polyacc lex spec.polyacc input` runs the DFA directly. It is the reference implementation for cross-language tests.
+
+#### Guarded terminals (planned, M7)
+
+A terminal in a rule may carry a condition, a **guard**, written after it with `if`. The rule then takes the token only if the guard holds. This is how a parser classifies tokens by context, without a token for each class:
+
+```rust
+rule type_name =
+  | n=IDENT if is_typedef(n)          { n }
+
+rule type_specifier =
+  | n=type_name                       { TNamed(n) }
+  | "int"                             { TInt }
+  | ...
+```
+
+- The guard is a Pact expression of type `bool`. It sees the binders of the terminal it guards (here `n`, the token's value) and `$loc`, and may call functions and effect operations (§3.8) — typically a query of a handler's state.
+- **When it runs.** When a token becomes the parser's lookahead and the state could take it either plainly or through a guarded occurrence (`IDENT` as an expression and `IDENT if is_typedef(..)` as a type name), the parser evaluates the guards of the guarded occurrences it could take there, in the order they appear in the spec; the first that holds decides, and if none holds the token is taken plainly. In a state that can take the token only plainly, no guard runs; in one that can take it only through a guard that fails, the token is a syntax error there. So a guard never needs to ask whether the parser could take the token: C's "a typedef name is an identifier where no type can stand" comes for free.
+- **Deferred classification.** Before evaluating guards, the parser performs the reductions that the token would cause whichever way it is taken (computed from the tables: while the action of the state is "reduce by p" for every reading, it reduces). In C, `for (int T;;) ; T x;` reduces the `for` statement — whose scope declares `T` a variable — before the guard asks about `T`, so `T` is classified with that scope closed. These reductions are the same in every reading, so this never changes how the input parses; it only lets the guard see their effects. (Jourdan and Leroy get the same with a second token after each name; polycparser's driver ran the parser ahead.)
+- **How it is generated.** Each distinct guarded occurrence becomes a hidden terminal (`IDENT if is_typedef(n)` in all rules that write it is one terminal), so the LALR construction, conflicts and the tables are as with a declared token (`TYPE_NAME`). The tokens of the lexer (and of an external lexer) are the declared ones; the parser maps a token to a hidden terminal by its guards as above. Syntax errors name the hidden terminal by its rule's `#[name]`, else as `IDENT (type_name)`.
+- Guards are allowed on terminals only, and not in GLR parsers (§6.8) in v1. Value conversions stay with the token (`token HEX(int) = /0x[0-9a-f]+/ => parse_hex`).
 
 ### 3.7 Features
 
@@ -245,6 +277,55 @@ rule stmt =
   Where the condition fails, the lexer does not have the pattern at all: `asm` lexes as an IDENT, `**` as two `*` tokens, and `#` starts no comment. Alternatives that use the token are left out, as with a disabled rule. Each distinct set of patterns gets its own lexer DFA (configurations with the same set share one), chosen by the features like the parse tables; then `tokenize` takes the features as well. Without `#[when]` on tokens and skips, there is one lexer and `tokenize` does not take them. `#[when]` is the only attribute tokens and skips take.
 - The generated code has a `Features` type (one field per feature; enumerated features get an enum type named after the feature), taken by every parse and `start_*` function: Python `parse_unit(text, features=Features(gnu=True, std=Std.C17))` (keyword-only, defaults to `Features()`), Go `ParseUnit(text, Features{Gnu: true, Std: StdC17})`, Rust `parse_unit(text, Features { gnu: true, std: Std::C17 })` (`Features` implements `Default`), C `p_parse_unit(a, text, len, (PFeatures){.gnu = true, .std = P_STD_C17}, &out, &err)` (zero-initialized means the defaults). Specs without features generate the same API as before.
 - `polyacc states` prints each table with the configurations that use it, and `polyacc dump` each lexer. `polyacc lex` runs the lexer of the default configuration. The cross-language tests run every case of `tests/cross/dialects.polyacc` in five configurations, and of `tests/cross/lexdialects.polyacc` (tokens and skips with `#[when]`) in four.
+
+### 3.8 Effects and handlers (planned, M7)
+
+Some languages cannot be parsed without information from earlier parts of the input: in C, whether `T * x;` declares `x` depends on whether `T` was declared a typedef name in a scope still open. Pact expresses this without side effects, with **algebraic effects**: an **effect** declares operations; rule actions and guards (§3.6) call them; a **handler**, written in Pact, gives them their meaning as a state machine over a state value.
+
+```rust
+effect Scope =
+  | declare(string, bool) -> ()       // a name, and whether it is a typedef name
+  | enter() -> ()                     // open a scope
+  | leave() -> ()                     // close the innermost scope
+  | is_typedef(string) -> bool
+
+handler Scopes : Scope
+  state scopes: List<Map<string, bool>> = [map_empty()]
+  | declare(n, t) -> ((), match scopes with | [s, ..up] -> [map_set(s, n, t), ..up] | [] -> [])
+  | enter()       -> ((), [map_empty(), ..scopes])
+  | leave()       -> ((), match scopes with | [_, ..up] -> up | [] -> [])
+  | is_typedef(n) -> (lookup(scopes, n) == Some(true), scopes)
+
+fn lookup(scopes: List<Map<string, bool>>, n: string) -> Option<bool> =
+  match scopes with
+  | [] -> None
+  | [s, ..up] -> (match map_get(s, n) with | None -> lookup(up, n) | v -> v)
+
+rule open_scope  = | { enter() }                   // empty rules as markers, reduced where they stand
+rule close_scope = | { leave() }
+rule compound_statement = | "{" open_scope items=list(block_item) close_scope "}" { Compound(items) }
+rule declarator_varname = | d=declarator { declare(declared_name(d), typedef_here(d)); d }
+rule type_name = | n=IDENT if is_typedef(n) { n }
+```
+
+- **Effects.** `effect E = | op(A, ...) -> B | ...` declares operations with their types. An operation is called like a function, fully applied. Each action's **effect set** (the effects it may perform, through operations it calls) is inferred; `polyacc dump` prints it. Rules need no annotation, as with result types.
+- **Handlers.** `handler H : E` declares the one handler of effect E, its state (`state x: T = initial`, the initial value a Pact expression) and one clause per operation. A clause's body sees the operation's arguments and the state (by its name) and returns a pair: the operation's result and the new state. Handler bodies are pure: they may call functions, built-ins and externs, but no operations. Every effect used must have exactly one handler.
+- **Only state.** An operation returns to its caller at once with its result (handlers are *tail-resumptive*): there are no captured continuations, so an effect cannot abort, backtrack or resume twice. That is all context-dependent parsing needs, and it keeps an operation call an ordinary function call in every target language. Errors still go through `error(...)`.
+- **Order.** Effects happen in parse order, which is deterministic: rule actions when their production is reduced, guards when their token becomes the lookahead (§3.6), left to right inside an action (§3.5). Every target language performs the same operations in the same order with the same states. An effect that should happen when a token is *shifted* is written as an empty marker rule after it (`open_scope` above), which is reduced when the next token arrives, after the shift.
+- **Initial states.** The parse functions and `start_*` take the initial state of each handler as an optional argument (defaulting to its `state` declaration): Python `parse_translation_unit(text, scopes=...)`, Go and Rust a `States` struct, C a `PStates` value. `Accepted`, `ParseResult` and `env` give the states as they are at that point (`env.state(Scopes)` / `result.states`). polycparser passes the typedef names GCC predefines this way.
+
+#### Semantics with checkpoints, recovery and GLR
+
+- **States are part of the parser configuration.** Each stack frame keeps the handlers' states as they were after its shift or reduction (a pointer to a persistent value), and `env` the current ones. A checkpoint is a value as before: resuming an old one resumes its states, so backtracking and speculative parsing need no undo.
+- **Error recovery** (§7.2) pops frames; the states then become those of the frame left on top, so the effects of the discarded input are undone. Error repair (§7.3) simulates without running actions or effects, as now.
+- **GLR** parsers (§6.8) run actions after choosing among the derivations, so effects could not influence parsing there: specs with `%glr` may not use effects or guards in v1.
+
+#### Implementation
+
+- **Values.** `Map` is a persistent map in each runtime (Python: a small HAMT or a sorted-array map in `runtime.py`, compiled in the Cython speedups; Go and Rust: a HAMT in the generated runtime; C: arena-allocated, persistent, never freed before the arena). A state is shared, never copied, so storing it on every frame costs one pointer.
+- **Linear mode.** In `parse_<start>` (no recovery, no checkpoints) no state is ever used twice: each operation consumes the state and the parser keeps only the new one. The backends then run handlers **in place** (a mutable dict / map and a list of scopes), without persistent structures; this is the linear-types view of the same program, decided by the runtime and not written by the user. `try_parse_*` and the checkpoint API use persistent states. The two must give the same results; the cross-language tests run both.
+- **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with the Cython speedups), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
+- **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `%glr`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
 
 ## 4. Static checks (elaboration)
 
@@ -698,7 +779,7 @@ offer(checkpoint, token) -> Checkpoint   -- only on InputNeeded
 resume(checkpoint) -> Checkpoint
 ```
 
-- **`watch` (Python).** `offer(token, watch)` and `resume(watch)` on `Shifting` and `AboutToReduce` take an optional container of production numbers: the parser then stops at `AboutToReduce` only for those, and performs the other reductions itself, without building the intermediate checkpoints and environments. A driver that acts on a few reductions (as polycparser's, which watches declarators, parameters, enumerators, function heads and `for`) runs about three times as fast, and the Cython speedups run those reductions in compiled code. The checkpoint after `resume()` of a watched `AboutToReduce` without `watch` shows the state right after that reduction. Results, errors and recovery are the same as without `watch`.
+- **`watch` (Python) — to be removed in M7.** Menhir has no such thing, and effects (§3.8) make it unnecessary: polycparser's driver, its only user, becomes part of the grammar. M7 also adds Menhir's loops: `loop(supplier, checkpoint)` runs to the end and returns the value (raising `ParseError` at the first error), `loop_handle(succeed, fail, supplier, checkpoint)` calls `succeed(value)` on `Accepted` or `fail(checkpoint)` on the first `HandlingError`, where `supplier()` returns the next token (Python: `tokenize(text).__next__`). Until then: `offer(token, watch)` and `resume(watch)` on `Shifting` and `AboutToReduce` take an optional container of production numbers: the parser then stops at `AboutToReduce` only for those, and performs the other reductions itself, without building the intermediate checkpoints and environments. A driver that acts on a few reductions (as polycparser's, which watches declarators, parameters, enumerators, function heads and `for`) runs about three times as fast, and the Cython speedups run those reductions in compiled code. The checkpoint after `resume()` of a watched `AboutToReduce` without `watch` shows the state right after that reduction. Results, errors and recovery are the same as without `watch`.
 
 - **`env` is persistent.** The stack is a linked list with shared tails, so a saved `env` lets you return to that point in O(1) (backtracking, speculative parsing).
   - Python: linked list of tuples (implemented)
@@ -818,6 +899,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `%missing`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
+| M7 | **Pact**: functions, sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | planned |
 
 ## 12. Open questions
 
