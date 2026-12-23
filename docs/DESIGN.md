@@ -1,19 +1,20 @@
 # polyacc design document (v0.4)
 
 > **polyacc**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polyacc`.
-> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C, OCaml, TypeScript and Java** code generation with cross-language conformance tests). See §11.
+> Status: **M4 done** (spec checking, lexer DFA, LALR(1), yacc-style error recovery, inspection API; **Python, Go, Rust, C, OCaml, TypeScript, Java and C++** code generation with cross-language conformance tests). See §11.
 
 ## 1. Goals
 
 polyacc is a yacc-style LR parser generator with two additions:
 
 1. **The AST is defined as algebraic data types** (`type` declarations with Rust-like constructors). Types are defined once, and type definitions for each target language are generated.
-2. **Semantic actions are written in a small expression language inside the DSL, not in the target language.** One specification therefore yields parsers and lexers for **Python / Go / C / Rust**. Actions are type-checked, so mistakes are caught before any code is generated.
+2. **Semantic actions are written in a small expression language inside the DSL, not in the target language.** One specification therefore yields parsers and lexers for **Python / Go / C / C++ / Rust**. Actions are type-checked, so mistakes are caught before any code is generated.
 
 ```
 calc.polyacc ──► polyacc ──┬─► calc.py          (types + lexer + parser + runtime)
                            ├─► calc.go
                            ├─► calc.h / calc.c
+                           ├─► calc.hpp / calc.cpp
                            └─► calc.rs
 ```
 
@@ -43,7 +44,7 @@ calc.polyacc ──► polyacc ──┬─► calc.py          (types + lexer +
                                        │  LR items per state (§8)   │
                                        └──┬──────┬──────┬──────┬───┘
                                           ▼      ▼      ▼      ▼
-                                        Python   Go     C     Rust    ← emitter + embedded runtime
+                                        Python   Go    C/C++  Rust    ← emitter + embedded runtime
 ```
 
 Backends **only see the Core IR**. Adding a language means writing an emitter and a small runtime.
@@ -219,7 +220,7 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **Integers.** The operators work on 64-bit two's complement values in every target. `+`, `-`, `*` and prefix `-` wrap around; `&`, `|`, `^`, `~` are bitwise; `/` truncates toward zero and `%` has the sign of the dividend (`a == a / b * b + a % b`); `<<` is a logical and `>>` an arithmetic shift. Errors (like `fail`, a syntax error in an action, the last report in a check), with the same message in every target: a zero divisor of `/` or `%` (`division by zero`), the smallest integer divided by -1 (`integer overflow in division`; the smallest integer `% -1` is 0), and a shift count outside 0..63 (`shift count out of range: 64`): shift counts are checked rather than masked, so that a bad count is found where it happens. `<`, `<=`, `>`, `>=` compare integers only (other types: `==` and `!=`). There are no negative literals: `-1` is `-` applied to `1`, and the smallest integer is `-9223372036854775807 - 1`. One exception to the 64-bit rule: OCaml's default `int` has 63 bits (§6.10), and there every result that does not fit, of `parse_int` or of an operator, is an error instead (`parse_int: integer out of range '...'`, `integer overflow`); results are never wrapped, so an output that OCaml gives is the one the other targets give.
 - **`|` in `match` arms.** In an arm, a `|` that is not inside brackets starts the next arm, so the bitwise or is parenthesized there: `| A -> (a | b) | B -> ...`. Inside `( )`, `[ ]`, `{ }`, call arguments and the parts of `let`, `if` and `match` that end with a keyword, `|` is the operator again.
 - **Lexing.** `/` after an operand (a name, a literal, `)`, `]`, `}`) is division, elsewhere it starts a regex (`skip /.../`, `token X = /.../`); `%` after an operand is the remainder, and `%name` at the start of a line or `%prec` is a yacc directive (reported with a hint). `<<`, `>>`, `<=` and `>=` are two adjacent tokens (so that `List<List<int>>` still closes two type arguments).
-- **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`; Java `long` arithmetic wraps), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, Java `tyIntDiv(a, b, loc)` (throws the internal `TyActionFailure`), C `ty_int_op(cx, op, a, b, loc, &out)` (op `'/'`, `'%'`, `'<'`, `'>'`), TypeScript `$intDiv/$intRem/$intShl/$intShr(a, b, loc)` on `bigint` (with `$i64` = `BigInt.asIntN(64, ...)` around `+ - *` and unary `-`), hoisted like a failing call. OCaml with `int=int64` uses `Int64.add/sub/mul/logand/...` inline (`Int64` wraps) and `ty_int_div/ty_int_rem/ty_int_shl/ty_int_shr a b loc`, which raise the action error; with the default `int`, `land lor lxor lnot` and comparisons are inline and exact, and `ty_int_add/sub/mul/neg/div/rem/shl/shr` (in `src/backend/ocaml/native.ml`) raise `integer overflow` when the exact result needs more than 63 bits: sign tests for `+ -` (`(a lxor s) land (b lxor s) < 0`), a range test then a division for `*`, shifting back for `<<`; `>>` is exact. A literal beyond 63 bits is `integer overflow` where it is evaluated, and a `match` arm with such a literal pattern is left out (no `int` equals it). Operands that can fail are `let`-bound in source order (§6.10). The interpreter shares the Rust runtime's helpers.
+- **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`; Java `long` arithmetic wraps), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, Java `tyIntDiv(a, b, loc)` (throws the internal `TyActionFailure`), C and C++ `ty_int_op(cx, op, a, b, loc, &out)` (C++: `out` by reference; op `'/'`, `'%'`, `'<'`, `'>'`; C++ wraps `+ - *` through `uint64_t` like C), TypeScript `$intDiv/$intRem/$intShl/$intShr(a, b, loc)` on `bigint` (with `$i64` = `BigInt.asIntN(64, ...)` around `+ - *` and unary `-`), hoisted like a failing call. OCaml with `int=int64` uses `Int64.add/sub/mul/logand/...` inline (`Int64` wraps) and `ty_int_div/ty_int_rem/ty_int_shl/ty_int_shr a b loc`, which raise the action error; with the default `int`, `land lor lxor lnot` and comparisons are inline and exact, and `ty_int_add/sub/mul/neg/div/rem/shl/shr` (in `src/backend/ocaml/native.ml`) raise `integer overflow` when the exact result needs more than 63 bits: sign tests for `+ -` (`(a lxor s) land (b lxor s) < 0`), a range test then a division for `*`, shifting back for `<<`; `>>` is exact. A literal beyond 63 bits is `integer overflow` where it is evaluated, and a `match` arm with such a literal pattern is left out (no `int` equals it). Operands that can fail are `let`-bound in source order (§6.10). The interpreter shares the Rust runtime's helpers.
 - `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. As in OCaml, a `match` inside an arm takes all the arms that follow, so parenthesize a nested `match`: `| A -> (match y with ...) | B -> ...`.
 - **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`, whose value it has. It binds loosest of all and associates to the right, so a `let` body, a `match` arm and the `then` branch of an `if` take a whole sequence (`| N(a, b) -> visit(a); visit(b)`). The `else` branch does not, as in OCaml: `if c then a else b; d` is `(if c then a else b); d`, so `d` runs either way; parenthesize to put a sequence there (`else (b; d)`). A sequence is a `let _ = e1 in e2`, so the targets need nothing new. It is how a check function reports several things; M7's effect operations will use it in actions too (`{ declare(n, t); d }`).
 - **Keyword arguments.** A call may end with `name: e` arguments, after the positional ones. Only the report operations take one (`loc:`); any other function given one is an error.
@@ -249,6 +250,7 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
   - Java: `public static final class Map<K, V>` nested in the generated class (it hides `java.util.Map` there), around a `HashMap` (keys `Long`, `String`, `Boolean` or the enum): `Map.empty()`, `m.get(k) -> Optional<V>` (so `Map<K, Option<V>>` works), `m.set(k, v)`, `m.remove(k)`, `m.containsKey(k)`, `m.size()`, `m.keys()` (key order; strings compared by code point with `tyCompareCodePoints`, not `String.compareTo`, which compares UTF-16 units), `equals` by contents. Not thread-safe: reading an old version reroots the shared table.
   - OCaml is the exception: `('k, 'v) Pmap.t` in the runtime is a persistent AVL tree (the standard library's `Map` algorithm, made polymorphic and ordered by `Stdlib.compare`) with `Pmap.empty`, `Pmap.find_opt k m`, `Pmap.add k v m`, `Pmap.remove k m`, `Pmap.bindings m` (key order) and `Pmap.cardinal m`. A tree is persistent by itself, costs O(log n) per operation whichever versions are used, and is what OCaml programmers expect; `Stdlib.compare` orders every allowed key type as `to_sexp` requires (`int64` by value, strings by bytes, `false` < `true`, constant constructors by declaration), so one polymorphic map serves every key type. `Map.Make` would need a functor application per key type, and an enum key type is declared in the same recursive group as the types that hold such maps, before any module could be applied to it.
   - TypeScript: `class PersistentMap<K, V>` in the runtime (a public name; `Map` is JavaScript's), around a JS `Map` (keys `bigint`, `string`, `boolean`, and enum values as strings, all compared by value): `new PersistentMap<K, V>()`, `$mapGet(m, k)` (the value or null) or `$mapGetW(m, k)` (`{ some: v }` or null, for values that are options, so `Map<K, Option<V>>` is supported), `m.set(k, v)`, `m.remove(k)`, `m.has(k)`, `m.get(k)`, `m.size`, `m.entries(cmp)`; `toSexp` passes `$cmpInt`, `$cmpBool`, `$cmpStr` (code point order) or the enum's `$cmpEnum_<n>` (declaration order).
+  - C++: `template <class K, class V> class Map` in the runtime (public): `Map()` is the empty map, `m.get(k) -> std::optional<V>`, `m.set(arena, k, v)`, `m.remove(arena, k)`, `size()`, `contains(k)`, `entries()` (key order: `operator<`, which is declaration order for the enum classes), around a `std::unordered_map` (the one object in the arena with a destructor) owned by the newest version, with older versions as diff nodes in the arena pointing toward it; `ty_sexp` is a template.
   - The interpreter uses the Rust runtime's `Map` with keys `MapKey` (`Int`, `Str`, `Bool`, `Enum(type, constructor)`); `--json` prints a map as an array of `[key, value]` pairs in key order.
 
 **Planned for M7** (with effects, §3.8):
@@ -498,7 +500,7 @@ ActionIR    = the typed action (elab::texpr::TExpr) in A-normal form (ANF)
 
 ANF lets Go and C, which cannot put statements inside expressions, emit actions as straightforward sequences of temporaries.
 
-**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust, C and OCaml emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
+**As of M4**: the grammar IR (`grammar/mod.rs`) and LALR tables (`grammar/lalr.rs`) are language-neutral. ANF is not yet a separate pass; the Python, Go, Rust, C, OCaml and C++ emitters each lift statements directly from the typed actions, following the same rules (calls and `error` are always hoisted, in left-to-right order). Extracting a shared pass is left for later.
 
 Grammar IR essentials:
 - Terminal numbers: 0 = EOF, 1 = `error`, 2.. = tokens in declaration order.
@@ -510,22 +512,22 @@ Grammar IR essentials:
 
 ### 6.1 Types
 
-| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) | OCaml (4.14+) | TypeScript (§6.11) | Java (21, §6.12) |
-|---|---|---|---|---|---|------|
-| `int` | `int` | `int64` | `int64_t` | `i64` | `int` (63-bit; `int64` with `--opt int=int64`) | `bigint` (64-bit) | `long` (`Long` as a type argument) |
-| `float` | `float` | `float64` | `double` | `f64` | `float` | `number` | `double` (`Double`) |
-| `bool` | `bool` | `bool` | `bool` | `bool` | `bool` | `boolean` | `boolean` (`Boolean`) |
-| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String`; arena tier (§6.5) `&'a str` | `string` (UTF-8 bytes) | `string` | `String` |
-| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>`; arena tier `&'a [T]` | `t list` | `readonly T[]` | `List<T>`, unmodifiable |
-| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<K, V>`; arena tier `arena::Map<'a, K, V>` | `(k, v) Pmap.t` | `PersistentMap<K, V>` | `Map<K, V>` (runtime class) |
-| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` | `T \| null`; `Some<T> \| null` (`{ some: T }`) when `T` is an option | `Optional<T>` (nested options work) |
-| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` | `readonly [A, B]` | `Tuple2<A, B>` (generic record, `f0()`, `f1()`) |
-| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` | `Unit` (`undefined`) | `Unit` (enum, `Unit.UNIT`) |
-| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` | union of string literals (`"Add" \| "Sub"`) | `enum` (constants in UPPER_SNAKE_CASE) |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc`; arena tier `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`) | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) | union of readonly interfaces discriminated by `tag`, a constructor function each | `sealed interface` + one `record` per constructor nested in it (`Expr.Num`), with the location `loc` last |
-| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields); arena tier `struct Def<'a>(&'a DefData<'a>)` | record type | readonly interface with `tag`, and a constructor function | `record` |
-| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError`; as a value in the arena tier `arena::SyntaxError<'a>` | `syntax_error` | `SyntaxErrorInfo` | `SyntaxError` (record) |
-| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) | `Loc` class | `Loc` (record) |
+| polyacc | Python (3.10+) | Go (1.21+) | C (C11) | Rust (2021) | OCaml (4.14+) | TypeScript (§6.11) | Java (21, §6.12) | C++ (C++17, §6.13) |
+|---|---|---|---|---|---|---|---|---|
+| `int` | `int` | `int64` | `int64_t` | `i64` | `int` (63-bit; `int64` with `--opt int=int64`) | `bigint` (64-bit) | `long` (`Long` as a type argument) | `int64_t` |
+| `float` | `float` | `float64` | `double` | `f64` | `float` | `number` | `double` (`Double`) | `double` |
+| `bool` | `bool` | `bool` | `bool` | `bool` | `bool` | `boolean` | `boolean` (`Boolean`) | `bool` |
+| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String`; arena tier (§6.5) `&'a str` | `string` (UTF-8 bytes) | `string` | `String` | `std::string_view` (in the arena) |
+| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>`; arena tier `&'a [T]` | `t list` | `readonly T[]` | `List<T>`, unmodifiable | `List<T>`: an immutable slice of an array in the arena (O(1) copies and tails) |
+| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<K, V>`; arena tier `arena::Map<'a, K, V>` | `(k, v) Pmap.t` | `PersistentMap<K, V>` | `Map<K, V>` (runtime class) | `Map<K, V>` (runtime class template) |
+| `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` | `T \| null`; `Some<T> \| null` (`{ some: T }`) when `T` is an option | `Optional<T>` (nested options work) | `std::optional<T>` |
+| `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` | `readonly [A, B]` | `Tuple2<A, B>` (generic record, `f0()`, `f1()`) | `std::tuple<A, B>` |
+| `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` | `Unit` (`undefined`) | `Unit` (enum, `Unit.UNIT`) | `Unit` (`std::monostate`) |
+| enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` | union of string literals (`"Add" \| "Sub"`) | `enum` (constants in UPPER_SNAKE_CASE) | `enum class` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc`; arena tier `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`) | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) | union of readonly interfaces discriminated by `tag`, a constructor function each | `sealed interface` + one `record` per constructor nested in it (`Expr.Num`), with the location `loc` last | class `Expr` holding a pointer to a node in the arena: `std::variant` of one struct per constructor (`Expr::Binop`) and `loc` |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields); arena tier `struct Def<'a>(&'a DefData<'a>)` | record type | readonly interface with `tag`, and a constructor function | `record` | `struct` (held by value) |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError`; as a value in the arena tier `arena::SyntaxError<'a>` | `syntax_error` | `SyntaxErrorInfo` | `SyntaxError` (record) | `SyntaxError` |
+| `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) | `Loc` class | `Loc` (record) | `Loc` struct |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
 
@@ -585,7 +587,21 @@ pub enum ExprKind {
 }
 ```
 
-**Name clashes**: each language's reserved words and naming conventions (exported names are capitalized in Go, C needs prefixes, Rust has `type`, `fn`, ...) are handled by each emitter's namer, which appends `_` on a clash (Rust `fn` → `fn_`, C `main` → `main_`, a C type `Pos` → `CalcPos_` because the runtime defines `CalcPos`). In Python, a clash appends `_` (e.g. if both a type `Binop` and a constructor `Binop` exist, the constructor class becomes `Binop_`).
+```cpp
+// C++ (in namespace calc)
+class Expr {                            // a handle: copies share the immutable node (in an arena)
+public:
+    struct Num; struct Binop; struct If; /* ... */
+    using Kind = std::variant<Num, Binop, If /* ... */>;
+    Expr(Arena& a, Binop c, Loc loc = NO_LOC);  // one constructor per constructor struct
+    const Kind& kind() const;           // std::visit(f, e.kind())
+    Loc loc() const;
+    template <class C> bool is() const; // e.is<Expr::Binop>(), e.as<Expr::Binop>().lhs, e.get_if<...>()
+};
+struct Expr::Binop { ::calc::Binop op; ::calc::Expr lhs; ::calc::Expr rhs; };
+```
+
+**Name clashes**: each language's reserved words and naming conventions (exported names are capitalized in Go, C needs prefixes, Rust has `type`, `fn`, ...) are handled by each emitter's namer, which appends `_` on a clash (Rust `fn` → `fn_`, C `main` → `main_`, a C type `Pos` → `CalcPos_` because the runtime defines `CalcPos`; in C++ a type `Item` → `Item_` because the runtime defines `Item`, and a constructor named like its type → `Pos::Pos_`). In Python, a clash appends `_` (e.g. if both a type `Binop` and a constructor `Binop` exist, the constructor class becomes `Binop_`).
 
 ### 6.2 Python `FrozenList`
 
@@ -819,17 +835,19 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
-All targets measured together (same input; best of two rounds of three, one program at a time on a shared 4-core machine with a load of 6 to 9, so read the ratios, not the times):
+All targets measured together (same input; best of three rounds of three, one program at a time on a shared 4-core machine with a load of 3 to 6, so read the ratios, not the times; plain Python was measured in an earlier run):
 
 | Language | Tokenize | Parse | Parse, relative to C |
 |---|---|---|---|
-| Java (warmed up; the first parse takes 0.41) | 0.015 | 0.112 | 1.0 |
-| C | 0.038 | 0.115 | 1.0 |
-| Rust | 0.041 | 0.180 | 1.6 |
-| Go | 0.074 | 0.182 | 1.6 |
-| OCaml (`int64`) | 0.103 | 0.195 | 1.7 |
-| TypeScript (Node 22) | 0.096 | 0.246 | 2.1 |
-| Python + Cython speedups (§6.3) | 0.224 | 0.865 | 7.5 |
+| Rust, arena tier (§6.5) | 0.022 | 0.066 | 0.6 |
+| C++ (§6.13) | 0.026 | 0.078 | 0.7 |
+| C | 0.037 | 0.117 | 1.0 |
+| Java (warmed up; the first parse takes 0.3) | 0.015 | 0.117 | 1.0 |
+| Rust, owned tier | 0.057 | 0.134 | 1.1 |
+| Go | 0.061 | 0.154 | 1.3 |
+| OCaml | 0.096 | 0.196 | 1.7 |
+| TypeScript (Node 22) | 0.065 | 0.217 | 1.9 |
+| Python + Cython speedups (§6.3) | 0.230 | 0.996 | 8.5 |
 | Python | 1.096 | 3.187 | 28 |
 
 **Rust: the arena tier (§6.5).** Before it, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
@@ -855,6 +873,8 @@ Wall clock, the same benchmark (905 KiB, best of 5, run back to back on a loaded
 
 The owned tier stays faster than before, so it is the arena parse plus the generated deep copy rather than a second, direct owned parser. Owned `tokenize` is slower than before (it lexes into an arena and copies each token out, with the same `String` and `Rc` per token as before); the parse functions do not go through it.
 
+The C++ parser (§6.13) uses the same fast loop. Measured later, back to back on the same machine (best of 5, `examples/c.polyacc` on a 905 KiB input, load average ~2–3), C took 0.113 s to parse and 0.036 s to tokenize, Rust 0.178 s and 0.038 s, and C++ 0.077 s and 0.025 s. C++ started at 0.333 s and 0.094 s with `shared_ptr` nodes and `std::string`s; most of the gain is memory: the caller's arena (§6.13), no reference counts, values of a few words (those over 32 bytes boxed in the arena) and an in-place stack, so a reduction copies no values.
+
 ### 6.8 GLR parsing
 
 `#[glr]` makes the generated parsers GLR parsers, for grammars that are not LALR(1) — C++ above all, where `T(x);` is a declaration or an expression depending on what `T` is.
@@ -876,7 +896,7 @@ rule stmt =
 - **Errors.** The first error stops the parse: there is no error recovery (`error` is rejected with `#[glr]`), and `try_parse` returns that error with `accepted` false. Action errors are reported once the input has been read. A syntax error is described from the first stack that died on the token: `expected ...` / `unexpected ...` with its category and context (§7.4), but without the missing-token and unclosed-bracket checks; `expected` lists what any of the dead stacks would have taken.
 - **API.** `parse_*` and `try_parse_*` as for LR; there is no checkpoint API (§8), which steps through a single stack.
 - `examples/cpp17.polyacc` shows how far this goes: a C++17 grammar with 81 conflicts that parses C++ without name lookup (§3).
-- All four runtimes run exactly the same algorithm in the same order, so results, ambiguity reports and errors are identical across languages (`tests/cross/glr.polyacc`).
+- All the runtimes run exactly the same algorithm in the same order, so results, ambiguity reports and errors are identical across languages (`tests/cross/glr.polyacc`).
 - Cost: linear on deterministic input, but every token and reduction is kept until the end, and the number of stacks grows with the ambiguity of the grammar.
 
 ### 6.9 Interpreter: `polyacc run`
@@ -896,7 +916,7 @@ polyacc run spec.polyacc input --trace
 - **JSON.** `--json` prints the value — the AST — as JSON in place of the S-expression, for tools that consume the tree; errors are still reported on standard error, and the exit code is as without it. `()` and `None` are `null` and `Some(x)` is `x` (`{"some": null}` for `Some(None)`); lists and tuples are arrays and records objects of their fields; an enum value is its constructor's name as a string, any other constructor `{"ctor": "Add", "args": [...], "loc": ...}`, or with named fields `{"ctor": "Binop", "fields": {...}, "loc": ...}`; a location is `{"start": {"line", "col", "offset"}, "end": {...}}`, with 1-based lines and columns and 0-based byte offsets. `--no-locs` leaves out the constructors' locations, `--compact` the indentation. Infinite and NaN floats, which JSON lacks, are the strings `"inf"`, `"-inf"` and `"nan"`. With `--tokens`, `--json` prints the tokens as an array of `{"kind", "text", "value", "loc"}`: `kind` is the token's display name (`NUM`, `"+"`, `end of input`), `value` is present for tokens that carry one, and an ERROR token's value is its error, `{"loc", "message", "expected", "found"}`. `--json` cannot be combined with `--trace`.
 - **Implementation.** The interpreter is not a second parser: it builds the Rust backend's runtime (`backend/rust/runtime.rs`) into polyacc with `include!`, so lexing, LR parsing, recovery, repairs, GLR and error messages are the code the generated parsers run. The tables are built at run time with the same functions as the Rust emitter and leaked to get the `'static` lifetime the runtime expects. Only the actions differ. The runtime calls actions and token conversions through `TyActionFn` / `TyConvertFn`, which the includer defines: a `fn` pointer in a generated parser, a closure here that evaluates the checked action (`TExpr`) over dynamic values (`interp::Val`). Values are compared structurally, ignoring the locations of constructors, like `==` in the generated code.
 - **Externs** cannot run, since they are written in the target languages: calling one is an action error. A host embedding the interpreter as a library (`polyacc::interp::Interp`) can implement them with `set_extern`, as the conformance tests do.
-- **Conformance.** The cross-language tests run every case with the interpreter as a fifth implementation and compare its output with the generated parsers' (§10).
+- **Conformance.** The cross-language tests run every case with the interpreter as one more implementation and compare its output with the generated parsers' (§10).
 
 ### 6.10 OCaml output
 
@@ -1009,6 +1029,51 @@ Performance (`examples/c.polyacc` with `std: "c11"` on `bench/bench.py`'s genera
 - **Recursion.** Pact functions are compiled to Java methods, so a structurally recursive function on a very long list can overflow the thread's stack (the JVM's default is about 1 MB; run with `-Xss` or in a thread with a larger stack). Parsing itself is not recursive.
 - The runtime lives in `src/backend/java/runtime.java` (members of the class, embedded verbatim). Adding a built-in function means a case in `FnGen::builtin` of `src/backend/java/mod.rs` (helpers go in the runtime, named `ty...`); a binary operator, a case in `FnGen::binary`.
 
+### 6.13 C++ output
+
+`polyacc build calc.polyacc --target cpp -o out/` writes `out/calc.hpp` and `out/calc.cpp`: C++17, the standard library only, clean with `g++` and `clang++ -std=c++17 -Wall -Wextra -Werror`, and with or without exceptions (`-fno-exceptions` leaves out only the throwing `parse_*_or_throw`). Everything, the runtime included, is in `namespace calc` (the file name, `_` appended to a C++ keyword), so several parsers link into one program; internal names are `static` and start with `ty`/`Ty`. It is a native C++ backend, not a wrapper of the C one.
+
+**Memory: two tiers.** The primary API takes an `Arena&` from the caller, and everything a parse makes lives in it:
+
+```cpp
+calc::Arena arena;                                 // owned by the caller
+auto r = calc::parse_program(arena, text);         // Result<calc::Program, calc::SyntaxError>
+if (r) use(r->main_);                              // nodes point at each other with plain pointers
+arena.reset();                                     // drops everything; keeps the memory for the next parse
+```
+
+- `Arena` is a bump allocator (blocks from 64 KiB doubling to 64 MiB). It is movable (values stay valid: the memory does not move) and not copyable; `reset()` drops everything but keeps its largest block; one arena may hold the results of several parses, tokenizations and checkpoints. Destructors run only for the few objects that have one (`Map` tables), registered by `make`.
+- The input text is copied into the arena once; tokens' texts, strings (`std::string_view`), lists (`List<T>`: pointer and length), variant nodes (`const TyNode*` in the handle) and the messages of errors and reports all point into it. Nothing is reference-counted, so copying a value is copying a few words, and freeing a parse is freeing a few blocks.
+- **Lifetime rule: a value is valid until its arena is reset or destroyed, and no longer.** Under AddressSanitizer the memory an arena keeps at `reset()` is poisoned until reused, so reading a value after a reset is reported (`use-after-poison`) like reading one after the arena was destroyed (`heap-use-after-free`); `tests/cpp/calc_misuse.cpp` checks both.
+- **The owned tier**: `to_owned(v)` copies a value (deeply, into a fresh arena of its own) and returns an `Owned<T>`: `*o`, `o->`, `o.get()`, copyable with a non-atomic intrusive reference count on that arena (not thread-safe, like `Rc`), freed with its last copy; `o.sub(part)` shares it for a part of the value. Use it for values that must outlive the arena (`ty_copy(Arena&, const T&)`, generated for every type, does the copy).
+- Constructing values in user code takes the arena too: `Expr(arena, Expr::Num{1})`, `e.with_loc(arena, l)`, `List<Expr>::of(arena, {a, b})`, `m.set(arena, k, v)`, `arena.str(s)`.
+- Differences from the Rust backend's arena design (§6.5, branch `rs-arena`, not merged at the time of writing): C++ returns plain values pointing into the arena (no borrow ties them to it, hence the ASan check), and `Owned<T>` plays the part of Rust's owned conversion.
+
+| Public name | Purpose |
+|---|---|
+| `Result<T, SyntaxError> parse_<start>(arena, text[, x][, features][, levels])` | Parse the whole input (`std::string_view`, copied into the arena); stops at the first error. `Result` holds a value or an `Err<E>`: `ok()` / `operator bool`, `*r`, `r->`, `r.error()`. No exceptions |
+| `T parse_<start>_or_throw(...)` | The same, throwing `ParseError` (a `std::runtime_error` with `error()`); only when exceptions are enabled |
+| `parse_<start>_tokens(arena, const std::vector<Token>&[, ...])` | Parse a token sequence produced by an external lexer |
+| `ParseResult<T, D> try_parse_<start>(arena, text[, ...])` / `..._tokens` | Parse with error recovery (§7.2): `value` (`std::optional<T>`), `errors`, `accepted`, `diagnostics` (`std::vector<Report<D>>`; `D` is `Diagnostic`, or `Unit` without `diagnostic` declarations), `ok()` |
+| `check_<start>(arena, const T&[, x][, levels]) -> std::vector<Report<D>>` | Only with `#[check]` (§3.5) |
+| `Level`, `Report<D>`, `DiagnosticInfo`, `level_name` | `enum class Level { None, Warning, Error }` (printable with `<<`); `Report { level, diagnostic (std::optional<D>), message, loc }` |
+| `Levels`, `DIAGNOSTICS`, `diagnostic_index(d)`, `diagnostic_info(d)` | With `diagnostic` declarations: the levels (`std::optional<Level>` fields, `get(index)`, `set(name_or_code, level) -> bool`), passed after the features (default: none set); the table; a diagnostic's index and entry |
+| `std::vector<Token> tokenize(arena, text[, x][, features])` | Run the generated lexer; `Token { kind, value, loc, text }` |
+| `Checkpoint start_<start>(arena[, x][, features])` | Checkpoint API (§8): `Checkpoint` wraps a `std::variant<InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted, Rejected>` (`is<C>()`, `get_if<C>()`, `variant()`), with `offer(token)` and `resume()`; `Env` is persistent (`expected_tokens`, `acceptable`, `top`, `pop`, `stack`, `items`, `production`, `errors`, `lookahead`) |
+| `to_sexp(v)` | Canonical S-expression of any generated or built-in type (a top-level option shows its value). It calls the `ty_sexp(std::string&, const T&)` overloads, found by argument-dependent lookup |
+| `TOK_EOF`, `TOK_NUM`, ... | Terminal numbers (`Token::kind`), `inline constexpr int` |
+| `Externs` | Abstract class of the `extern` declarations: `virtual Result<T, std::string> name(Arena& a, args) const = 0` (scalars and strings by value, others by `const&`); a value returned must live in `a` or be static (`a.str(s)`); `return err("message");` reports an error at the current rule. `x` is a `const Externs&`, which must outlive the checkpoints started with it. Without externs the parameter is absent |
+| `Features` | The spec's `feature` declarations: a struct with the defaults, `enum class`es for enumerated features (`Std::C11`), chainable setters (`Features().with_std_(Std::C11).with_gnu()`; C++17 has no designated initializers), and `set(name, value) -> bool` by the spec's names (`f.set("std", "c11")`). A field named after a keyword gets `_` |
+| `Value`, `value_as<T>(v)` | Semantic values on the stack and in tokens: a `std::variant` of the grammar's value types, those over 32 bytes held by pointer into the arena (`value_as` returns a pointer, null for another type) |
+| `Arena`, `Owned<T>`, `to_owned(v)` | The memory of the primary tier and the self-contained copies (above) |
+
+- **Variants** are handle classes holding a `const TyNode*` into the arena; the node holds `Kind`, a `std::variant` of one struct per constructor (`Expr::Num { int64_t f0; }`, `Expr::Binop { Binop op; Expr lhs; Expr rhs; }`), and the location. Constructing a node: `Expr(arena, Expr::Binop{op, l, r}, loc)` (the location defaults to `NO_LOC`); a constructor with its own `loc: loc` field takes its location from it, and `with_loc` (`at`) replaces that field too. Inspection is type-safe: `e.is<Expr::Num>()`, `e.as<Expr::Num>().f0`, `e.get_if<...>()`, `std::visit(f, e.kind())`, `e.index()`; `e.with_loc(arena, l)` is the `at` built-in. A default-constructed handle is empty (a placeholder). Constructor structs whose name would clash with the class or its members (`Kind`, `kind`, `loc`, ...) get `_`. Field types inside the class scope are fully qualified (`::calc::Binop`), since a constructor struct named like a type (`Expr::Binop`) hides it there.
+- Types with only nullary constructors are `enum class`es. **Records** are plain structs held by value, defined after the records they contain; a record cannot contain itself through options or tuples (`unsupported` reports it; through a list or a variant is fine). **Lists** are `List<T>`: an immutable slice (pointer, length) of an array in the arena, so copying and taking the tail of `[x, ..rest]` are O(1); `List<T>::of(arena, {a, b})`, iteration, `size()`, `operator[]`, `tail(k)`, `to_vector()`. Strings are `std::string_view`s.
+- **Actions** are generated like the C backend's (§6.6): functions returning `bool` that store their value in a `Value&` and leave the error in the context; calls are lifted into statements in source order, `match` compiles to `is<>()` tests and `as<>()` accesses bound by `const&` (no copies of matched subtrees; scalars and parts of list tails are copied), and guarded matches to `do { ... break; } while (false)`. Pact functions are `static bool ty_fn_<name>(TyCtx&, Loc, [TyReporter<D>&,] params..., T& out)`. Integer operators (§3.5) wrap through unsigned arithmetic (no undefined behavior); `/`, `%`, `<<` and `>>` call `ty_int_op`, which reports division by zero, overflow and shift counts out of range like the other languages.
+- **Where to add an operator or a built-in**: a binary or unary operator is one arm of `FnGen::expr`'s `TExprKind::Binary` / `TExprKind::Unary` case in `src/backend/cpp/mod.rs`; a built-in function is one arm of `FnGen::call`, usually a call to a `ty_*` helper added to `runtime.cpp`. A new built-in type needs a case in `Names::ct_q` (its C++ type), `Names::scalar`, and a `ty_sexp` overload in `runtime.hpp`, as `Map` has (§3.5).
+- **Runtime.** `runtime.hpp` (public types: `Pos`, `Loc`, `List`, `SyntaxError`, `Result`, `Level`, `Report`, `ParseResult`, the `ty_sexp` templates), `runtime_api.hpp` (included after the generated `Value`: `Token`, `Env`, the checkpoints) and `runtime.cpp` (lexer, LR driver with the fast loop of §6.7, recovery, repairs, GLR, EBNF actions, S-expressions). It is a port of the C runtime's algorithms with the same flat tables (row-displacement lookups), so messages, expected sets, recovery and S-expressions (floats included: shortest round-trip digits, Python's repr) are identical. The fast loop keeps states, values and locations in three parallel arrays and passes the action pointers into them, so no value is moved or copied per reduction; values are a few words (large ones are boxed in the arena), so the stack is cheap. The persistent `Env` of the checkpoint API is a `shared_ptr` linked list whose values point into the arena. No exceptions are thrown on any path.
+- **Tests.** Every conformance case of every spec runs through a C++ driver built with `-fsanitize=address,undefined -fno-sanitize-recover=all` when the compiler can link them (`CXX=clang++` selects clang), plus `tests/cpp/calc_api.cpp` (typed results, `std::visit`, errors, constructors, checkpoints, several parses in one arena, `reset`, moving an arena, `to_owned` outliving its arena), `tests/cpp/calc_misuse.cpp` (the lifetime rule under ASan) and the `check_api` test. The conformance driver also checks the owned tier: for each accepted value, `to_owned` is taken, the arena is destroyed, and the copy must print the same S-expression.
+
 ## 7. Error recovery
 
 Principle: **recovery results must not depend on the language.** Cross-language tests guarantee that all the languages return **the same error list and the same AST** for the same input. Only deterministic recovery algorithms are used, and they live entirely in the runtime.
@@ -1082,7 +1147,7 @@ rule expr = ...
 
 ### 7.4 Automatic error messages
 
-`SyntaxError.message` is built from the LR automaton, so a parser gets readable messages without any extra input. Everything that depends only on the state is computed at generation time (`grammar::errors`) and embedded as per-state tables; the runtime adds two checks that need the actual stack. All four runtimes compose the message the same way, so messages are identical across languages.
+`SyntaxError.message` is built from the LR automaton, so a parser gets readable messages without any extra input. Everything that depends only on the state is computed at generation time (`grammar::errors`) and embedded as per-state tables; the runtime adds two checks that need the actual stack. All the runtimes compose the message the same way, so messages are identical across languages.
 
 | Input (C11) | Message |
 |---|---|
@@ -1146,6 +1211,7 @@ resume(checkpoint) -> Checkpoint
   - Go: immutable linked list
   - C: linked stack allocated in an arena, freed with the arena
   - Rust: `Rc` linked list of frames whose values live in the arena the checkpoint borrows (`Checkpoint<'a>`, §6.5)
+  - C++: `shared_ptr` linked list (the values in it point into the caller's arena)
 - The ordinary `parse()` is the loop "on `InputNeeded` offer the next token from the lexer, otherwise `resume`". L1 recovery is implemented as a handler of `HandlingError`: `HandlingError.resume()` performs one L1 recovery round (§7.2) and returns `Shifting` (of `error`) or `Rejected`. A caller that wants to stop at the first error simply does not resume it.
 - `env.errors` is the list of errors reported so far; it is part of the persistent state.
 
@@ -1231,6 +1297,9 @@ polyacc/
       ts/runtime.ts       TypeScript runtime (embedded in the output)
       java/mod.rs         Java emitter (§6.12)
       java/runtime.java   Java runtime (members of the generated class, embedded in the output)
+      cpp/mod.rs          C++ emitter
+      cpp/runtime.hpp, runtime_api.hpp, runtime.cpp
+                          C++ runtime (embedded in the output, in the grammar's namespace)
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
@@ -1243,12 +1312,12 @@ polyacc/
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
-  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript, Java and `polyacc run`) and per-language API tests
+  tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript, Java, C++ and `polyacc run`) and per-language API tests
   tests/run.rs            the `polyacc run` command line
   tests/fmt.rs            `polyacc fmt` keeps comments and meaning, is idempotent, and the specs are formatted
   tests/cross/            hand-written inputs (*.inputs) and specs used only by the conformance tests
-  tests/go/, tests/rust/, tests/c/, tests/ocaml/, tests/ts/
-                          API tests for the generated calc parser (go test, rustc --test, gcc with ASan/UBSan, ocamlopt, tsc + node); tests/ts/ also has TypeScript map tests; tests/ocaml/ also has the integer-mode test (ints.polyacc)
+  tests/go/, tests/rust/, tests/c/, tests/ocaml/, tests/ts/, tests/cpp/
+                          API tests for the generated calc parser (go test, rustc --test, gcc / g++ with ASan/UBSan, ocamlopt, tsc + node); tests/ts/ also has TypeScript map tests; tests/ocaml/ also has the integer-mode test (ints.polyacc); tests/cpp/ also has the arena lifetime misuse test
 ```
 
 Still a single crate with no external crates. Splitting it into `polyacc-core` and `polyacc-backend-*` is deferred until the crate gets hard to navigate.
@@ -1257,7 +1326,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 
 - Unit tests: regexes, DFA (state count after minimization, longest match, shadowed-token detection), lexing
 - UI tests: one `.polyacc` per diagnostic scenario paired with the expected `.stderr`
-- Cross-language conformance tests (`tests/cross.rs`; OCaml runs twice per spec, with `int=int64` compared exactly and with its default 63-bit `int` compared case by case by `compare_native`, which lets a case differ only by an overflow error where an integer beyond 63 bits is involved, and `ocaml_ints` checks the overflow errors of the default mode; Python and Go since M3, Rust and C since M4, OCaml, TypeScript and Java since then; a language whose compiler is missing is skipped):
+- Cross-language conformance tests (`tests/cross.rs`; OCaml runs twice per spec, with `int=int64` compared exactly and with its default 63-bit `int` compared case by case by `compare_native`, which lets a case differ only by an overflow error where an integer beyond 63 bits is involved, and `ocaml_ints` checks the overflow errors of the default mode; Python and Go since M3, Rust and C since M4, OCaml, TypeScript, Java and C++ since then; a language whose compiler is missing is skipped):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs` plus 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery. The shared output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
@@ -1266,10 +1335,10 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   6. Java runs when `javac` and `java` are on the `PATH` (otherwise it is skipped, as C is without `gcc`); the driver and the generated parser are compiled with `javac -Xlint:all -Werror`.
   7. Not yet: generating random *valid* sentences from the grammar.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
-- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`
+- Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.
 - Java runs only when `javac` and `java` (21+) are on the PATH; otherwise it is skipped with a message.
-- The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available.
+- The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available. The C++ conformance drivers and API tests do too (`-fsanitize=address,undefined -fno-sanitize-recover=all`, whenever the compiler can link them), so every case of every spec is also a memory-safety and UB check of the C++ runtime and the generated actions.
 - The Rust API test (`tests/rust/calc_api.rs`, `rustc --test`) covers both tiers: typed values, `to_owned()` and `to_arena`, values that borrow the input, an arena holding several parses and `reset`, the checkpoint API on an arena (persistence, `Value::get`, a token of the wrong type), and the persistence of `arena::Map`.
 
 ## 11. Milestones
@@ -1283,7 +1352,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 | **M4** | **C** backend (arena) and **Rust** backend | **done** (no shared ANF pass yet: each emitter lifts statements itself) |
 | M5 | L2 automatic repair and `#[missing]`, `.messages`, conflict counterexamples, user-defined parameterized rules, Unicode character classes, feature-dependent tokens | **done** |
 | M6 | Features (§3.7), faster runtimes (§6.7), **GLR** (§6.8) | **done** |
-| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all five backends, `tests/cross/funs.polyacc`, `tests/cross/maps.polyacc`); polymorphic functions and the rest planned |
+| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6), linear-mode handlers; Menhir's `loop` / `loop_handle`, `watch` removed; `c.polyacc` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all backends, `tests/cross/funs.polyacc`, `tests/cross/maps.polyacc`); polymorphic functions and the rest planned |
 
 ## 12. Open questions
 

@@ -2,7 +2,7 @@
 """Parser runtime benchmark: the C parser (examples/c.polyacc with std = c11) on a generated input,
 in every target language.
 
-Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,java,ocaml,ts]
+Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,java,ocaml,ts]
 
 Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
@@ -144,6 +144,7 @@ int main(int argc, char **argv) {
     char *src = malloc((size_t)n + 1);
     if (fread(src, 1, (size_t)n, f) != (size_t)n) return 1;
     src[n] = 0;
+    CFeatures F = {.std = C_STD_C11};
     double lex = 1e9, parse = 1e9;
     for (int i = 0; i < 3; i++) {
         CArena *a = c_arena_new();
@@ -164,6 +165,47 @@ int main(int argc, char **argv) {
         c_arena_free(a);
     }
     printf("%.4f %.4f\\n", lex, parse);
+    return 0;
+}
+"""
+
+CPP = """#include "c.hpp"
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+
+static double now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+int main(int argc, char** argv) {
+    (void)argc;
+    std::ifstream f(argv[1], std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    std::string src = ss.str();
+    c::Features F = c::Features().with_std_(c::Std::C11);
+    double lex = 1e9, parse = 1e9;
+    for (int i = 0; i < 3; i++) {
+        double t = now();
+        c::Arena arena;  // timed with its release, like the other languages' drops
+        auto toks = c::tokenize(arena, src, F);
+        double d = now() - t;
+        if (d < lex) lex = d;
+    }
+    for (int i = 0; i < 3; i++) {
+        double t = now();
+        bool ok;
+        {
+            c::Arena arena;
+            ok = c::parse_translation_unit(arena, src, F).ok();
+        }
+        double d = now() - t;
+        if (!ok) return 2;
+        if (d < parse) parse = d;
+    }
+    std::printf("%.4f %.4f\\n", lex, parse);
     return 0;
 }
 """
@@ -249,7 +291,7 @@ def run(cmd, cwd):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", type=int, default=2000, help="number of generated functions")
-    ap.add_argument("--only", default="python,cython,go,rust,c,java,ocaml,ts")
+    ap.add_argument("--only", default="python,cython,go,rust,c,cpp,java,ocaml,ts")
     ap.add_argument("--rounds", type=int, default=2, help="times to run each language's program")
     ap.add_argument("--jobs", type=int, default=2, help="parsers to build at the same time")
     args = ap.parse_args()
@@ -316,6 +358,10 @@ def build(lang: str, tmp: str, inp: str) -> list[str]:
         gen("c")
         write("main.c", C)
         run(["gcc", "-std=c11", "-O2", "main.c", "c.c", "-o", "bench"], d)
+    elif lang == "cpp":
+        gen("cpp")
+        write("main.cpp", CPP)
+        run(["g++", "-std=c++17", "-O2", "main.cpp", "c.cpp", "-o", "bench"], d)
     elif lang == "java":
         gen("java")
         write("Bench.java", JAVA)

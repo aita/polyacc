@@ -46,7 +46,7 @@ usage:
                  [--check]                 Write nothing; list the files that would change and
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
-  polyacc build  <spec.polyacc> --target python|go|rust|c|ocaml|ts|java [-o <dir>]
+  polyacc build  <spec.polyacc> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
                                            Generate a parser
                  [--messages <file>]       with the syntax error messages of a .messages file
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
@@ -355,12 +355,13 @@ fn cli() -> ExitCode {
         }
         "build" => {
             match target.as_deref() {
-                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "ocaml" | "ml" | "ts" | "typescript" | "java")) => {
+                Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "cpp" | "c++" | "ocaml" | "ml" | "ts" | "typescript" | "java")) => {
                     type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::Variants) -> Vec<polyacc::backend::OutputFile>;
                     let (problems, f): (Vec<String>, Gen) = match tgt {
                         "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
                         "rust" | "rs" => (polyacc::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::rust::generate(c, g, t)]),
                         "c" => (polyacc::backend::c::unsupported(&checked, &g), polyacc::backend::c::generate),
+                        "cpp" | "c++" => (polyacc::backend::cpp::unsupported(&checked, &g), polyacc::backend::cpp::generate),
                         "ocaml" | "ml" => (polyacc::backend::ocaml::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ocaml::generate(c, g, t)]),
                         "ts" | "typescript" => (polyacc::backend::ts::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ts::generate(c, g, t)]),
                         "java" => (polyacc::backend::java::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::java::generate(c, g, t)]),
@@ -431,7 +432,7 @@ fn cli() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Some(other) => {
-                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, ocaml, ts, java)", other);
+                    eprintln!("error: unknown target `{}` (available: python, go, rust, c, cpp, ocaml, ts, java)", other);
                     ExitCode::from(2)
                 }
                 None => {

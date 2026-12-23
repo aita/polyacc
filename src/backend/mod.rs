@@ -1,6 +1,7 @@
 //! Code generation: per-language emitters and naming shared across languages.
 
 pub mod c;
+pub mod cpp;
 pub mod go;
 pub mod java;
 pub mod ocaml;
