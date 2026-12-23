@@ -985,7 +985,7 @@ impl<'a> Emitter<'a> {
                         let fields = Names::ctor_fields(c, id, k);
                         let a = helper_param("a", &fields);
                         self.line(format!("{} {{", sig));
-                        self.line(format!("    {} *ty_n = {}arena_alloc({}, sizeof *ty_n);", n.ty[i], n.lower, a));
+                        self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", n.ty[i], a));
                         self.line(format!("    ty_n->tag = {};", n.ctor_const[&(id, k)]));
                         match Names::ctor_user_loc(c, id, k) {
                             Some(j) => self.line(format!("    ty_n->loc = {};", fields[j])),
@@ -1004,7 +1004,7 @@ impl<'a> Emitter<'a> {
                     let sig = self.record_sig(id);
                     let fields = Names::record_fields(c, id);
                     self.line(format!("{} {{", sig));
-                    self.line(format!("    {} *ty_n = {}arena_alloc({}, sizeof *ty_n);", n.ty[i], n.lower, helper_param("a", &fields)));
+                    self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", n.ty[i], helper_param("a", &fields)));
                     for f in &fields {
                         self.line(format!("    ty_n->{} = {};", f, f));
                     }
@@ -1023,9 +1023,10 @@ impl<'a> Emitter<'a> {
         let arena = format!("{}Arena *a", n.camel);
         for cp in comps {
             let (l, m) = (&cp.name, &cp.mangled);
-            self.line(format!("static TY_UNUSED bool ty_zero_{}(TyCtx *cx, void **v, const {}Loc *l, {}Loc loc, void **out) {{", m, n.camel, n.camel));
-            self.line("    (void)v, (void)l, (void)loc;");
-            self.line(format!("    *out = {}arena_alloc(cx->arena, sizeof({}));", n.lower, l));
+            self.line(format!("static TY_UNUSED bool ty_zero_{}(TyCtx *cx, void **v, const {}Loc *l, const {}Loc *loc, void **out) {{", m, n.camel, n.camel));
+            self.line("    (void)cx, (void)v, (void)l, (void)loc;");
+            self.line(format!("    static {};", decl(l, "zero")));
+            self.line("    *out = &zero;");
             self.line("    return true;");
             self.line("}");
             match &cp.ty {
@@ -1034,23 +1035,21 @@ impl<'a> Emitter<'a> {
                     self.line(format!("static TY_UNUSED {} ty_list_{}({}, size_t n, {}) {{", l, m, arena, decl(&ptr(&e), "xs")));
                     self.line(format!("    {} r = {{n, NULL}};", l));
                     self.line("    if (n) {");
-                    self.line(format!("        r.items = {}arena_alloc(a, n * sizeof *r.items);", n.lower));
+                    self.line("        r.items = ty_alloc(a, n * sizeof *r.items);");
                     self.line("        memcpy(r.items, xs, n * sizeof *r.items);");
                     self.line("    }");
                     self.line("    return r;");
                     self.line("}");
                     self.line(format!("static TY_UNUSED {} ty_cons_{}({}, {}, {} t) {{", l, m, arena, decl(&e, "h"), l));
-                    self.line(format!("    {} r = {{t.len + 1, NULL}};", l));
-                    self.line(format!("    r.items = {}arena_alloc(a, r.len * sizeof *r.items);", n.lower));
+                    self.line(format!("    {} r = {{t.len + 1, ty_prepend(a, t.items, t.len, sizeof *t.items)}};", l));
                     self.line("    r.items[0] = h;");
-                    self.line("    if (t.len) memcpy(r.items + 1, t.items, t.len * sizeof *r.items);");
                     self.line("    return r;");
                     self.line("}");
                     self.line(format!("static TY_UNUSED {} ty_append_{}({}, {} x, {} y) {{", l, m, arena, l, l));
                     self.line("    if (!x.len) return y;");
                     self.line("    if (!y.len) return x;");
                     self.line(format!("    {} r = {{x.len + y.len, NULL}};", l));
-                    self.line(format!("    r.items = {}arena_alloc(a, r.len * sizeof *r.items);", n.lower));
+                    self.line("    r.items = ty_alloc(a, r.len * sizeof *r.items);");
                     self.line("    memcpy(r.items, x.items, x.len * sizeof *r.items);");
                     self.line("    memcpy(r.items + x.len, y.items, y.len * sizeof *r.items);");
                     self.line("    return r;");
@@ -1058,16 +1057,16 @@ impl<'a> Emitter<'a> {
                     self.line(format!("static TY_UNUSED {} ty_rev_{}({}, {} x) {{", l, m, arena, l));
                     self.line(format!("    {} r = {{x.len, NULL}};", l));
                     self.line("    if (!x.len) return r;");
-                    self.line(format!("    r.items = {}arena_alloc(a, r.len * sizeof *r.items);", n.lower));
+                    self.line("    r.items = ty_alloc(a, r.len * sizeof *r.items);");
                     self.line("    for (size_t i = 0; i < x.len; i++) r.items[i] = x.items[x.len - 1 - i];");
                     self.line("    return r;");
                     self.line("}");
-                    self.line(format!("static TY_UNUSED bool ty_freeze_{}(TyCtx *cx, void **v, const {}Loc *l, {}Loc loc, void **out) {{", m, n.camel, n.camel));
+                    self.line(format!("static TY_UNUSED bool ty_freeze_{}(TyCtx *cx, void **v, const {}Loc *l, const {}Loc *loc, void **out) {{", m, n.camel, n.camel));
                     self.line("    (void)l, (void)loc;");
-                    self.line("    const TyBuilder *b = *(const TyBuilder **)v[0];");
-                    self.line(format!("    {} r = {{ty_builder_len(b), NULL}};", l));
+                    self.line("    const TyBuilder *b = v[0];");
+                    self.line(format!("    {} r = {{b ? b->len : 0, NULL}};", l));
                     self.line("    if (r.len) {");
-                    self.line(format!("        r.items = {}arena_alloc(cx->arena, r.len * sizeof *r.items);", n.lower));
+                    self.line("        r.items = ty_alloc(cx->arena, r.len * sizeof *r.items);");
                     if matches!(**x, Ty::Unit) {
                         // Tokens without a value carry NULL
                         self.line("        for (size_t i = r.len; b; b = b->tail) r.items[--i] = 0;");
@@ -1081,7 +1080,7 @@ impl<'a> Emitter<'a> {
                 }
                 Ty::Option(x) => {
                     let e = self.ct(x);
-                    self.line(format!("static TY_UNUSED bool ty_some_{}(TyCtx *cx, void **v, const {}Loc *l, {}Loc loc, void **out) {{", m, n.camel, n.camel));
+                    self.line(format!("static TY_UNUSED bool ty_some_{}(TyCtx *cx, void **v, const {}Loc *l, const {}Loc *loc, void **out) {{", m, n.camel, n.camel));
                     self.line("    (void)l, (void)loc;");
                     self.line(format!("    {} r = {{true, *({})v[0]}};", l, ptr(&e)));
                     self.line("    *out = ty_box(cx->arena, &r, sizeof r);");
@@ -1115,7 +1114,7 @@ impl<'a> Emitter<'a> {
                         decl(&kt, "k"),
                         decl(&vt, "v")
                     ));
-                    self.line(format!("    {} = {}arena_alloc(a, sizeof *b);", decl(&ptr(&vt), "b"), n.lower));
+                    self.line(format!("    {} = ty_alloc(a, sizeof *b);", decl(&ptr(&vt), "b")));
                     self.line("    *b = v;");
                     self.line(format!("    return ty_map_with(a, m, {}, {}, (void *)b);", str_, key));
                     self.line("}");
@@ -1127,9 +1126,10 @@ impl<'a> Emitter<'a> {
             }
         }
         // Options of pointers and other types (None as an EBNF action) are all zero
-        self.line(format!("static TY_UNUSED bool ty_zero_ptr(TyCtx *cx, void **v, const {}Loc *l, {}Loc loc, void **out) {{", n.camel, n.camel));
-        self.line("    (void)v, (void)l, (void)loc;");
-        self.line(format!("    *out = {}arena_alloc(cx->arena, sizeof(void *));", n.lower));
+        self.line(format!("static TY_UNUSED bool ty_zero_ptr(TyCtx *cx, void **v, const {}Loc *l, const {}Loc *loc, void **out) {{", n.camel, n.camel));
+        self.line("    (void)cx, (void)v, (void)l, (void)loc;");
+        self.line("    static void *zero;");
+        self.line("    *out = &zero;");
         self.line("    return true;");
         self.line("}");
         self.line("");
@@ -1151,7 +1151,7 @@ impl<'a> Emitter<'a> {
                 f.params.push(v.clone());
                 f.scope.push((p.clone(), v));
             }
-            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
+            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "(*loc_)".into() };
             match &fd.looped {
                 Some(l) => {
                     f.emit("for (;;) {");
@@ -1167,7 +1167,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             let rt = self.ct(&fd.ret);
-            let head = format!("static TY_UNUSED bool ty_fn_{}(TyCtx *cx, {}Loc loc_{}, {})", fd.name, camel, params.concat(), decl(&ptr(&rt), "out"));
+            let head = format!("static TY_UNUSED bool ty_fn_{}(TyCtx *cx, const {}Loc *loc_{}, {})", fd.name, camel, params.concat(), decl(&ptr(&rt), "out"));
             self.line(format!("{};", head));
             defs.push((head, voids, f.lines));
         }
@@ -1197,7 +1197,8 @@ impl<'a> Emitter<'a> {
         self.line("static const TyProd ty_prods[] = {");
         for (p, f) in fns.iter().enumerate() {
             let pr = &g.prods[p];
-            self.line(format!("    {{{}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), f, comment(&g.show_prod(p, None))));
+            let pick = self.pick(p).map_or(-1, |j| j as i64);
+            self.line(format!("    {{{}, {}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), pick, f, comment(&g.show_prod(p, None))));
         }
         self.line("};");
         let names: Vec<String> =
@@ -1327,8 +1328,33 @@ impl<'a> Emitter<'a> {
         self.line("};");
     }
 
+    /// The symbol of the right-hand side whose value (the pointer to it, on the stack) is that of
+    /// production `p`: such a production needs no function.
+    fn pick(&self, p: usize) -> Option<usize> {
+        let lhs_ty = &self.g.nonterms[self.g.prods[p].lhs].ty;
+        match &self.g.prods[p].action {
+            ProdAction::Identity => Some(0),
+            ProdAction::OptSome => matches!(lhs_ty, Ty::Option(x) if self.n.nilable(x)).then_some(0),
+            ProdAction::User(ua) => {
+                // Evaluating inlined rules may have effects (errors)
+                if ua.slots.iter().any(|s| matches!(s, SlotSrc::Inline(_))) {
+                    return None;
+                }
+                let alt = &self.c.rules[ua.rule].alts[ua.alt];
+                let TExprKind::Var(VarRef::Slot(i)) = &alt.action.kind else { return None };
+                let SlotSrc::Rhs(j) = &ua.slots[*i] else { return None };
+                // (A token without a value is NULL)
+                (*lhs_ty != Ty::Unit && self.ct(&alt.items[*i].ty) == self.ct(lhs_ty)).then_some(*j)
+            }
+            _ => None,
+        }
+    }
+
     /// Emit the action function for a production and return its name.
     fn production_fn(&mut self, p: usize) -> String {
+        if self.pick(p).is_some() {
+            return "NULL".into();
+        }
         let pr = &self.g.prods[p];
         let lhs_ty = &self.g.nonterms[pr.lhs].ty;
         let elem = |t: &Ty| match t {
@@ -1336,8 +1362,7 @@ impl<'a> Emitter<'a> {
             _ => unreachable!("macro nonterminal of unexpected type"),
         };
         match &pr.action {
-            ProdAction::Accept => "ty_m_null".into(),
-            ProdAction::BuilderNil => "ty_m_nil".into(),
+            ProdAction::Accept | ProdAction::BuilderNil => "ty_m_null".into(),
             ProdAction::OptNone => {
                 if self.n.nilable(&elem(lhs_ty)) {
                     "ty_zero_ptr".into()
@@ -1345,14 +1370,8 @@ impl<'a> Emitter<'a> {
                     format!("ty_zero_{}", self.mangle(lhs_ty))
                 }
             }
-            ProdAction::Identity => "ty_m_first".into(),
-            ProdAction::OptSome => {
-                if self.n.nilable(&elem(lhs_ty)) {
-                    "ty_m_first".into()
-                } else {
-                    format!("ty_some_{}", self.mangle(lhs_ty))
-                }
-            }
+            ProdAction::Identity => unreachable!("see pick"),
+            ProdAction::OptSome => format!("ty_some_{}", self.mangle(lhs_ty)),
             ProdAction::ListEmpty => format!("ty_zero_{}", self.mangle(lhs_ty)),
             ProdAction::ListFreeze => format!("ty_freeze_{}", self.mangle(lhs_ty)),
             ProdAction::BuilderSingle => "ty_m_single".into(),
@@ -1360,7 +1379,7 @@ impl<'a> Emitter<'a> {
                 let name = format!("ty_a{}", p);
                 let camel = &self.n.camel;
                 self.line(format!("/* {} */", comment(&self.g.show_prod(p, None))));
-                self.line(format!("static bool {}(TyCtx *cx, void **v, const {}Loc *l, {}Loc loc, void **out) {{", name, camel, camel));
+                self.line(format!("static bool {}(TyCtx *cx, void **v, const {}Loc *l, const {}Loc *loc, void **out) {{", name, camel, camel));
                 self.line("    (void)l, (void)loc;");
                 self.line(format!("    return ty_m_cons_(cx, v, {}, {}, out);", list, elem));
                 self.line("}");
@@ -1370,11 +1389,11 @@ impl<'a> Emitter<'a> {
             ProdAction::User(ua) => {
                 let name = format!("ty_a{}", p);
                 let mut f = FnGen::new(self.c, self.n);
-                let r = f.user_action(ua, "loc_".into());
+                let r = f.user_action(ua, "(*loc_)".into());
                 let rt = self.ct(lhs_ty);
                 let camel = &self.n.camel;
                 let _ = writeln!(self.out, "/* {} */", comment(&self.g.show_prod(p, None)));
-                let _ = writeln!(self.out, "static bool {}(TyCtx *cx, void **v_, const {}Loc *l_, {}Loc loc_, void **out) {{", name, camel, camel);
+                let _ = writeln!(self.out, "static bool {}(TyCtx *cx, void **v_, const {}Loc *l_, const {}Loc *loc_, void **out) {{", name, camel, camel);
                 self.line("    (void)cx, (void)v_, (void)l_, (void)loc_;");
                 for l in &f.lines {
                     self.out.push_str(l);
@@ -1396,6 +1415,10 @@ impl<'a> Emitter<'a> {
             return;
         }
         self.convert_fn();
+        let has_value: Vec<String> = (0..self.g.terminals.len())
+            .map(|t| (t >= FIRST_TOKEN && c.tokens.get(t - FIRST_TOKEN).is_some_and(|tok| tok.convert.is_some())).to_string())
+            .collect();
+        self.table("bool", "ty_has_value", &has_value);
         for (elem, name, items) in self.tables.lex_arrays() {
             self.table(&elem, &name, &items);
         }
@@ -1421,7 +1444,7 @@ impl<'a> Emitter<'a> {
     /// `ty_lexer{suffix}`: lexer `i`
     fn lexer_tables(&mut self, suffix: &str, i: usize) {
         let l = self.tables.lex.as_ref().unwrap();
-        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_convert}};", suffix, l.num_classes, l.starts[i]);
+        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_has_value, ty_convert}};", suffix, l.num_classes, l.starts[i]);
         self.line(s);
     }
 
@@ -1686,6 +1709,10 @@ impl<'a> Emitter<'a> {
             let f_sexp = claim(format!("{}sexp_start_{}", lo, snake));
             let f_check = r.check.map(|_| claim(format!("{}check_{}", lo, snake)));
             let out_p = decl(&ptr(&rt), "out");
+            // The parse functions from a text and from tokens differ in their source
+            let from_text = format!("ty_from_text({}, a, text, len, {})", lex, ext_arg);
+            let run_params = format!("({}Arena *a, TySource *src{}{}", cm, ext_param, pparam);
+            let run_args = format!("(a, &src{}{}", if has_ext { ", x" } else { "" }, ppass);
             self.hl(format!("/* Result of {} (with error recovery). value is meaningful only if accepted. */", f_try));
             self.hl("typedef struct {");
             self.hl(format!("    {};", decl(&rt, "value")));
@@ -1694,31 +1721,9 @@ impl<'a> Emitter<'a> {
             self.hl(format!("    {}Reports diagnostics; /* what the `#[check]` function reported (empty without one) */", cm));
             self.hl(format!("}} {};", res));
             self.hl("");
-            if !c.lexers.is_empty() {
-                self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
-                let sig = format!(
-                    "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
-                    f_parse, cm, ext_param, pparam, out_p, cm
-                );
-                self.hl(format!("{};", sig));
-                self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{}, out, err);", f_parse_t, lex, ext_arg, if has_ext { ", x" } else { "" }, ppass));
-                self.line("}");
-                self.line("");
-                self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
-                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, pparam);
-                self.hl(format!("{};", sig));
-                self.line(format!("{} {{", sig));
-                self.line(format!("    return {}(a, ty_lex({}, a, text, len, {}){}{});", f_try_t, lex, ext_arg, if has_ext { ", x" } else { "" }, ppass));
-                self.line("}");
-                self.line("");
-            }
-            self.hl("/* Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
-            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, pparam, out_p, cm);
-            self.hl(format!("{};", sig));
-            self.line(format!("{} {{", sig));
+            self.line(format!("static bool ty_parse_{}{}, {}, {}SyntaxError **err) {{", k, run_params, out_p, cm));
             self.line(format!("    {}SyntaxError *e = NULL;", cm));
-            self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &e);", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
+            self.line(format!("    void *v = {}({}, {}, a, src, {}, &e);", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
             self.line("    if (e) {");
             self.line("        if (err) *err = e;");
             self.line("        return false;");
@@ -1726,7 +1731,7 @@ impl<'a> Emitter<'a> {
             // `#[check(f)]`: its reports, in the block `run_check` opens (`rs`)
             let run_check = |f: usize, v: &str, lv: &str| {
                 format!(
-                    "TyReporter rep = {{{}, {}, NULL, 0, 0}};\n        TyCtx cx = {{a, {}, NULL, ty_no_loc, &rep}};\n        char u;\n        {}Reports rs = ty_reports_done(&cx, ty_fn_{}(&cx, ty_no_loc, {}, &u));",
+                    "TyReporter rep = {{{}, {}, NULL, 0, 0}};\n        TyCtx cx = {{a, {}, NULL, ty_no_loc, &rep}};\n        char u;\n        {}Reports rs = ty_reports_done(&cx, ty_fn_{}(&cx, &ty_no_loc, {}, &u));",
                     level_of, lv, ext_arg, cm, c.funs[f].name, v
                 )
             };
@@ -1744,13 +1749,10 @@ impl<'a> Emitter<'a> {
             self.line("    return true;");
             self.line("}");
             self.line("");
-            self.hl("/* Parse a token sequence with error recovery. ERROR tokens are reported as errors. */");
-            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, pparam);
-            self.hl(format!("{};", sig));
-            self.line(format!("{} {{", sig));
+            self.line(format!("static {} ty_try_parse_{}{}) {{", res, k, run_params));
             self.line(format!("    {} r;", res));
             self.line("    memset(&r, 0, sizeof r);");
-            self.line(format!("    void *v = {}({}, {}, a, tokens, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
+            self.line(format!("    void *v = {}({}, {}, a, src, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
             self.line(format!("    if (r.accepted) r.value = *({})v;", ptr(&rt)));
             if let Some(f) = r.check {
                 self.line("    if (r.accepted) {");
@@ -1759,6 +1761,43 @@ impl<'a> Emitter<'a> {
                 self.line("    }");
             }
             self.line("    return r;");
+            self.line("}");
+            self.line("");
+            if !c.lexers.is_empty() {
+                self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
+                let sig = format!(
+                    "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
+                    f_parse, cm, ext_param, pparam, out_p, cm
+                );
+                self.hl(format!("{};", sig));
+                self.line(format!("{} {{", sig));
+                self.line(format!("    TySource src = {};", from_text));
+                self.line(format!("    return ty_parse_{}{}, out, err);", k, run_args));
+                self.line("}");
+                self.line("");
+                self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
+                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, pparam);
+                self.hl(format!("{};", sig));
+                self.line(format!("{} {{", sig));
+                self.line(format!("    TySource src = {};", from_text));
+                self.line(format!("    return ty_try_parse_{}{});", k, run_args));
+                self.line("}");
+                self.line("");
+            }
+            self.hl("/* Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
+            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, pparam, out_p, cm);
+            self.hl(format!("{};", sig));
+            self.line(format!("{} {{", sig));
+            self.line("    TySource src = ty_from_tokens(tokens);");
+            self.line(format!("    return ty_parse_{}{}, out, err);", k, run_args));
+            self.line("}");
+            self.line("");
+            self.hl("/* Parse a token sequence with error recovery. ERROR tokens are reported as errors. */");
+            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, pparam);
+            self.hl(format!("{};", sig));
+            self.line(format!("{} {{", sig));
+            self.line("    TySource src = ty_from_tokens(tokens);");
+            self.line(format!("    return ty_try_parse_{}{});", k, run_args));
             self.line("}");
             self.line("");
             // `<prefix>check_<rule>`: the check function on a value of the rule
@@ -1913,7 +1952,7 @@ impl<'a> FnGen<'a> {
                 SlotSrc::Inline(inner) => {
                     let lv = self.fresh("loc");
                     let camel = self.n.camel.clone();
-                    self.emit(format!("{}Loc {} = ty_range_loc(l_, {}, {}, loc_);", camel, lv, inner.range.0, inner.range.1));
+                    self.emit(format!("{}Loc {} = ty_range_loc(l_, {}, {}, *loc_);", camel, lv, inner.range.0, inner.range.1));
                     self.emit(format!("(void){};", lv));
                     let r = self.user_action(inner, lv.clone());
                     let v = self.declare(item.binder.as_deref().unwrap_or("inl"), &item.ty, &r);
@@ -2066,7 +2105,7 @@ impl<'a> FnGen<'a> {
                         // A copy of the node with the location replaced
                         let Ty::Named(id) = &args[1].ty else { unreachable!("`at` takes a variant") };
                         let tn = &n.ty[id.0 as usize];
-                        let v = self.declare("c", &e.ty, &format!("{}arena_alloc(cx->arena, sizeof(struct {}))", n.lower, tn));
+                        let v = self.declare("c", &e.ty, &format!("ty_alloc(cx->arena, sizeof(struct {}))", tn));
                         self.emit(format!("*{} = *{};", v, paren(&a[1])));
                         self.emit(format!("{}->loc = {};", v, a[0]));
                         // A constructor's own `loc: loc` field is its location: replaced too
@@ -2084,7 +2123,7 @@ impl<'a> FnGen<'a> {
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);
                         let args: String = a.iter().map(|x| format!(", {}", x)).collect();
-                        self.emit(format!("if (!ty_fn_{}(cx, {}{}, &{})) return false;", c.funs[*i].name, cx.loc, args, v));
+                        self.emit(format!("if (!ty_fn_{}(cx, &{}{}, &{})) return false;", c.funs[*i].name, cx.loc, args, v));
                         v
                     }
                     Callee::Extern(i) => {
@@ -2095,7 +2134,7 @@ impl<'a> FnGen<'a> {
                         ps.push(format!("&{}", v));
                         self.emit(format!("const char *{} = cx->x->{}({});", m, n.externs[*i], ps.join(", ")));
                         // Extern errors are reported at the whole rule (as in the other languages)
-                        self.emit(format!("if ({}) return ty_fail(cx, {}, loc_);", m, m));
+                        self.emit(format!("if ({}) return ty_fail(cx, {}, (*loc_));", m, m));
                         v
                     }
                 }

@@ -17,6 +17,55 @@ static int failures = 0;
 
 #define STREQ(a, b) (strcmp((a), (b)) == 0)
 
+/* What the header promises of the arena: zeroed memory, aligned for any type */
+static void test_arena(void) {
+    CalcArena *a = calc_arena_new();
+    for (size_t i = 0; i < 3000; i++) {
+        size_t n = i % 100 == 99 ? 100000 : i % 70;
+        const char *s = calc_arena_strdup(a, "abc");
+        unsigned char *p = calc_arena_alloc(a, n);
+        CHECK(p != NULL && (size_t)p % _Alignof(max_align_t) == 0);
+        for (size_t k = 0; k < n; k++) CHECK(p[k] == 0);
+        if (n) memset(p, 0xff, n);
+        CHECK(STREQ(s, "abc"));
+    }
+    calc_arena_free(a);
+}
+
+/* Parsing a text, which makes tokens as they are needed, and parsing its tokens give the same */
+static void test_text_and_tokens(void) {
+    static const char *const texts[] = {"", "1", "1 + 2", "1 +", "$", "1 $ + 2 $", "def f(x) = x $ 2; f(1", "99999999999999999999 + 1",
+                                        "def f( = 1; def g(x) = ) ; g(1) $"};
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++) {
+        CalcArena *a = calc_arena_new();
+        size_t n = strlen(texts[i]);
+        char *text = malloc(n + 1);
+        memcpy(text, texts[i], n);
+        CalcTokens toks = calc_tokenize(a, text, n);
+        CalcProgram *p = NULL, *q = NULL;
+        CalcSyntaxError *e = NULL, *f = NULL;
+        bool ok = calc_parse_program(a, text, n, &p, &e);
+        CHECK(calc_parse_program_tokens(a, toks, &q, &f) == ok);
+        CalcProgramResult r = calc_try_parse_program(a, text, n), s = calc_try_parse_program_tokens(a, toks);
+        /* Nothing points into the text, and the tokens' texts are strings */
+        memset(text, '?', n);
+        free(text);
+        CHECK(toks.items[toks.len - 1].kind == CALC_TOK_EOF);
+        for (size_t k = 0; k < toks.len; k++) {
+            const CalcToken *t = &toks.items[k];
+            CHECK(strlen(t->text) == t->loc.end.offset - t->loc.start.offset);
+            CHECK(memcmp(t->text, texts[i] + t->loc.start.offset, strlen(t->text)) == 0);
+        }
+        if (ok) CHECK(STREQ(calc_sexp_start_program(a, p), calc_sexp_start_program(a, q)));
+        else CHECK(STREQ(calc_sexp_syntax_error(a, e), calc_sexp_syntax_error(a, f)));
+        CHECK(r.accepted == s.accepted && r.errors.len == s.errors.len);
+        for (size_t k = 0; k < r.errors.len && k < s.errors.len; k++)
+            CHECK(STREQ(calc_sexp_syntax_error(a, r.errors.items[k]), calc_sexp_syntax_error(a, s.errors.items[k])));
+        if (r.accepted && s.accepted) CHECK(STREQ(calc_sexp_start_program(a, r.value), calc_sexp_start_program(a, s.value)));
+        calc_arena_free(a);
+    }
+}
+
 static void test_typed_result(void) {
     CalcArena *a = calc_arena_new();
     const char *src = "def f(x) = x * 2; f(1 + 2)";
@@ -118,6 +167,8 @@ static void test_checkpoints_are_persistent(void) {
 }
 
 int main(void) {
+    test_arena();
+    test_text_and_tokens();
     test_typed_result();
     test_errors();
     test_constructors();

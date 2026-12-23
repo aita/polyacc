@@ -1316,11 +1316,14 @@ fn run_spec(spec: &Spec) {
             .replace("PTokens", &format!("{}Tokens", camel))
             .replace("P_", &lower);
         std::fs::write(cdir.join("main.c"), driver).unwrap();
-        let r = Command::new("gcc")
-            .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", "main.c", &files[1].path, "-o", "driver"])
-            .current_dir(&cdir)
-            .output()
-            .unwrap();
+        let gcc = |more: &[&str]| {
+            let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", &files[1].path, "-o", "driver"];
+            Command::new("gcc").args(base).args(more).current_dir(&cdir).output().unwrap()
+        };
+        // With the sanitizers if they are available. The one that reads long inputs is built as users
+        // build it: the test is about the stack
+        let sanitized = long_cases(&name).is_empty().then(|| gcc(&["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]));
+        let r = sanitized.filter(|r| r.status.success()).unwrap_or_else(|| gcc(&["-O2"]));
         assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
         let r = Command::new(cdir.join("driver")).arg("../inputs.jsonl").current_dir(&cdir).output().unwrap();
         assert!(r.status.success(), "C driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
@@ -2338,34 +2341,56 @@ fn ocaml_ints() {
     }
 }
 
-/// C-specific API tests against the generated calc parser, built with sanitizers when available.
-#[test]
-fn c_calc_api() {
+/// Compile the C files and run the program in `dir`, with sanitizers when available.
+fn run_c(dir: &Path, files: &[&str]) {
+    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "-o", "t"];
+    let gcc = |more: &[&str]| Command::new("gcc").args(base).args(more).args(files).args(["-lm"]).current_dir(dir).output().unwrap();
+    let mut r = gcc(&["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]);
+    if !r.status.success() {
+        // Sanitizers may be unavailable; build without them
+        r = gcc(&[]);
+    }
+    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(dir).output().unwrap();
+    assert!(r.status.success(), "C tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// Build the C parser of `spec` in a new directory with `main` as `main.c`, and run it there.
+fn c_test(spec: &str, main: &str) {
     if !has("gcc", "--version") {
         eprintln!("gcc not found; skipping");
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-calc", std::process::id()));
+    let stem = Path::new(main).file_stem().unwrap().to_str().unwrap();
+    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-{}", std::process::id(), stem));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let files = polyacc::compile_c("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join(spec)).unwrap();
+    let files = polyacc::compile_c(spec, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
-    std::fs::copy(root.join("tests/c/calc_api.c"), dir.join("main.c")).unwrap();
-    let base = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-g", "main.c", "calc.c", "-o", "t"];
-    let mut args: Vec<&str> = base.to_vec();
-    args.push("-fsanitize=address,undefined");
-    let mut r = Command::new("gcc").args(&args).current_dir(&dir).output().unwrap();
-    if !r.status.success() {
-        // Sanitizers may be unavailable; build without them
-        r = Command::new("gcc").args(base).current_dir(&dir).output().unwrap();
-    }
-    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
-    let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
-    assert!(r.status.success(), "C API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    let text = std::fs::read_to_string(root.join(main)).unwrap();
+    std::fs::write(dir.join("main.c"), &text).unwrap();
+    let source = files[1].path.as_str();
+    // (A test may include the parser's source to reach its internal functions)
+    let included = text.contains(&format!("#include \"{}\"", source));
+    let sources = ["main.c", source];
+    run_c(&dir, if included { &sources[..1] } else { &sources });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// C-specific API tests against the generated calc parser.
+#[test]
+fn c_calc_api() {
+    c_test("examples/calc.polyacc", "tests/c/calc_api.c");
+}
+
+/// `[x, ..xs]` in C: what shares a buffer does not change, and memory stays linear.
+#[test]
+fn c_prepend() {
+    c_test("tests/c/prepend.polyacc", "tests/c/prepend.c");
 }
 
 #[test]
