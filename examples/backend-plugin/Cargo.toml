@@ -2,6 +2,7 @@
 name = "polyacc-pyref"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "A reference external backend for polyacc: a Python module that interprets the IR"
 publish = false
 
