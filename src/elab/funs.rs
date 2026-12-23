@@ -293,11 +293,25 @@ fn check_termination(funs: &[FunInfo], diags: &mut Diagnostics) {
     }
 }
 
-/// Find a decreasing parameter for each function of the cycle, by backtracking.
+/// Find a decreasing parameter for each function of the cycle, by backtracking: after each choice,
+/// the calls between functions that have a parameter must agree. The result is in the order of `scc`.
 fn assign(scc: &[usize], rec: &[(usize, &Call)], funs: &[FunInfo]) -> Option<Vec<usize>> {
+    // Each function after one that it calls or that calls it, so that a wrong choice shows at once
+    let mut order = vec![scc[0]];
+    let mut k = 0;
+    while k < order.len() {
+        for (from, c) in rec {
+            for (a, b) in [(*from, c.callee), (c.callee, *from)] {
+                if a == order[k] && !order.contains(&b) {
+                    order.push(b);
+                }
+            }
+        }
+        k += 1;
+    }
     // Candidates of each function: parameters that every recursive call from it, and every recursive
     // call to it, can use
-    let cands: Vec<Vec<usize>> = scc
+    let cands: Vec<Vec<usize>> = order
         .iter()
         .map(|&f| {
             (0..funs[f].params.len())
@@ -308,10 +322,17 @@ fn assign(scc: &[usize], rec: &[(usize, &Call)], funs: &[FunInfo]) -> Option<Vec
                 .collect()
         })
         .collect();
-    fn go(k: usize, scc: &[usize], cands: &[Vec<usize>], rec: &[(usize, &Call)], d: &mut Vec<usize>, budget: &mut usize) -> bool {
-        if k == scc.len() {
-            let pos = |f: usize| scc.iter().position(|&g| g == f).unwrap();
-            return rec.iter().all(|(from, c)| c.smaller.contains(&(d[pos(*from)], d[pos(c.callee)])));
+    // The calls to check once function k of the order has a parameter: (caller, callee, call), as positions
+    let pos = |f: usize| order.iter().position(|&g| g == f).unwrap();
+    let mut checks: Vec<Vec<(usize, usize, &Call)>> = vec![Vec::new(); order.len()];
+    for (from, c) in rec {
+        let (a, b) = (pos(*from), pos(c.callee));
+        checks[a.max(b)].push((a, b, *c));
+    }
+    fn go(cands: &[Vec<usize>], checks: &[Vec<(usize, usize, &Call)>], d: &mut Vec<usize>, budget: &mut usize) -> bool {
+        let k = d.len();
+        if k == cands.len() {
+            return true;
         }
         for &i in &cands[k] {
             if *budget == 0 {
@@ -319,7 +340,7 @@ fn assign(scc: &[usize], rec: &[(usize, &Call)], funs: &[FunInfo]) -> Option<Vec
             }
             *budget -= 1;
             d.push(i);
-            if go(k + 1, scc, cands, rec, d, budget) {
+            if checks[k].iter().all(|&(a, b, c)| c.smaller.contains(&(d[a], d[b]))) && go(cands, checks, d, budget) {
                 return true;
             }
             d.pop();
@@ -328,5 +349,5 @@ fn assign(scc: &[usize], rec: &[(usize, &Call)], funs: &[FunInfo]) -> Option<Vec
     }
     let mut d = Vec::new();
     let mut budget = 100_000;
-    go(0, scc, &cands, rec, &mut d, &mut budget).then_some(d)
+    go(&cands, &checks, &mut d, &mut budget).then(|| scc.iter().map(|&f| d[pos(f)]).collect())
 }
