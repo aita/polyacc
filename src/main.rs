@@ -90,10 +90,29 @@ pub fn main_with(backends: Vec<Box<dyn polyacc::plugin::Backend>>) -> ExitCode {
     // Values nest as deeply as the input (`- - - 1`), and printing, comparing and dropping them
     // recurses: run on a large stack (only the part used is committed)
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `conformance` writes to the drivers it runs, and reports those that die
+    if args.first().is_none_or(|a| a != "conformance") {
+        die_of_broken_pipe();
+    }
     let cli = move || run_with(args, &backends);
     match std::thread::Builder::new().stack_size(1 << 30).spawn(cli) {
         Ok(t) => t.join().unwrap_or(ExitCode::from(101)),
         Err(_) => ExitCode::from(101),
+    }
+}
+
+/// End quietly when the reader of our output goes away (`polyacc ir x | head`), as other
+/// command-line tools do. Rust ignores SIGPIPE, and `println!` then panics.
+fn die_of_broken_pipe() {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn signal(signum: i32, handler: usize) -> usize;
+        }
+        const SIGPIPE: i32 = 13;
+        const SIG_DFL: usize = 0;
+        // SAFETY: the C library's signal(), with the default action, before any other thread starts
+        unsafe { signal(SIGPIPE, SIG_DFL) };
     }
 }
 
