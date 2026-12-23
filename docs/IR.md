@@ -313,6 +313,14 @@ Rust types and changes with them, and only `IR_VERSION` says which shape it has.
 - `tests/conformance.rs` checks that the two formats are the same tree: it parses the
   S-expression back at several layouts and compares it with the JSON.
 
+### `polyacc ir --code`
+
+This prints the actions in the form that the interpreter runs, as text for reading: the *action
+IR* (DESIGN §5.1). In it the order of evaluation is written out, matches are checked and self tail
+calls are jumps. It is **in progress** and not part of `Ir` yet: version 4 will have it in place of
+the expressions, for all backends, and the helpers of `polyacc::emit` to print it. Until then its
+types may change with any version of the crate, and backends should use the expressions.
+
 ## The conformance kit: `polyacc conformance`
 
 `polyacc conformance --target <name>` runs the cross-language test cases (tests/cross.rs)

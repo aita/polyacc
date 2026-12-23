@@ -445,6 +445,7 @@ tables. It is for debugging, and for tools and backends of your own. [IR.md](../
 | Option | |
 |---|---|
 | `--json` | JSON instead of an S-expression |
+| `--code` | Writes the actions alone, translated into simple steps ([what they mean](../DESIGN.md#51-the-action-ir)), for debugging polyacc |
 | `-o <file>` | Write to a file |
 | `--width <n>`, `--indent <n>`, `--compact` | As for [`polyacc run`](#polyacc-run) |
 
