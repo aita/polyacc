@@ -169,6 +169,29 @@ pub fn compile_ocaml(name: &str, src: &str) -> Result<backend::OutputFile, Vec<S
     compile(name, src, backend::ocaml::unsupported, backend::ocaml::generate)
 }
 
+/// Generate an OCaml parser module with generator options (`int64`). On error, return the
+/// diagnostics in one-line format.
+pub fn compile_ocaml_with(name: &str, src: &str, opts: backend::ocaml::OcamlOptions) -> Result<backend::OutputFile, Vec<String>> {
+    compile_ocaml_with_messages(name, src, None, opts).map(|(f, _)| f)
+}
+
+/// [`compile_with_messages`] for OCaml with generator options.
+pub fn compile_ocaml_with_messages(
+    name: &str,
+    src: &str,
+    messages: Option<(&str, &str)>,
+    opts: backend::ocaml::OcamlOptions,
+) -> Result<(backend::OutputFile, Vec<String>), Vec<String>> {
+    let mut warnings = Vec::new();
+    let mut set = |c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants| -> Vec<String> {
+        let Some((mname, msrc)) = messages else { return vec![] };
+        let (problems, errors) = apply_messages(c, g, v, mname, msrc);
+        warnings = problems;
+        errors
+    };
+    compile_inner(name, src, backend::ocaml::unsupported, |c, g, v| backend::ocaml::generate_with(c, g, v, &opts), &mut set).map(|f| (f, warnings))
+}
+
 /// Generate a C parser (`<name>.h` and `<name>.c`) from a spec. On error, return the diagnostics in one-line format.
 pub fn compile_c(name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<String>> {
     compile(name, src, backend::c::unsupported, backend::c::generate)
@@ -196,7 +219,7 @@ pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Opti
         "rust" => compile_inner(name, src, backend::rust::unsupported, |c, g, v| vec![backend::rust::generate(c, g, v)], &mut set),
         "java" => compile_inner(name, src, backend::java::unsupported, |c, g, v| vec![backend::java::generate(c, g, v)], &mut set),
         "c" => compile_inner(name, src, backend::c::unsupported, backend::c::generate, &mut set),
-        "ocaml" => compile_inner(name, src, backend::ocaml::unsupported, |c, g, v| vec![backend::ocaml::generate(c, g, v)], &mut set),
+        "ocaml" => return compile_ocaml_with_messages(name, src, messages, Default::default()).map(|(f, w)| (vec![f], w)),
         "ts" | "typescript" => compile_inner(name, src, backend::ts::unsupported, |c, g, v| vec![backend::ts::generate(c, g, v)], &mut set),
         _ => Err(vec![format!("unknown target `{}`", target)]),
     }
@@ -222,7 +245,7 @@ fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generat
 
 type SetMessages<'a> = dyn FnMut(&elab::Checked, &grammar::Grammar, &mut grammar::Variants) -> Vec<String> + 'a;
 
-fn compile_inner<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generate<T>, set: &mut SetMessages) -> Result<T, Vec<String>> {
+fn compile_inner<T>(name: &str, src: &str, unsupported: Unsupported, generate: impl FnOnce(&elab::Checked, &grammar::Grammar, &grammar::Variants) -> T, set: &mut SetMessages) -> Result<T, Vec<String>> {
     let out = check(name, src);
     let errors: Vec<String> = out
         .diags

@@ -705,6 +705,79 @@ fn compare(name: &str, lang: &str, cases: &[(String, String)], py_out: &str, oth
     );
 }
 
+/// Whether `text` mentions an integer outside OCaml's 63-bit `int` range [-2^62, 2^62): a maximal
+/// run of ASCII digits, with the `-` right before it if there is one, whose value is beyond it.
+fn mentions_wide_int(text: &str) -> bool {
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        let neg = start > 0 && b[start - 1] == b'-';
+        let digits = text[start..i].trim_start_matches('0');
+        let wide = match digits.parse::<u128>() {
+            Ok(v) => if neg { v > 1 << 62 } else { v >= 1 << 62 },
+            Err(_) => !digits.is_empty(),
+        };
+        if wide {
+            return true;
+        }
+    }
+    false
+}
+
+/// Compare the output of OCaml with the default 63-bit `int` with Python's, case by case. A case
+/// must be identical, with two exceptions where the 64-bit targets compute with a value that
+/// OCaml's `int` cannot hold, so OCaml reports an error instead:
+/// 1. The case's input or Python output mentions an integer outside [-2^62, 2^62)
+///    (`mentions_wide_int`), and OCaml's output for the case contains "integer overflow" or
+///    "integer out of range" (from an operator or parse_int).
+/// 2. The outputs are identical once "integer overflow in division" is read as "integer
+///    overflow": the 64-bit targets' error for `min / -1` where OCaml found the overflow already
+///    in computing the 64-bit minimum (`-9223372036854775807 - 1` in tests/cross/funs.polyacc).
+///
+/// Other intermediate results beyond 63 bits that are never printed are not covered; the cross
+/// specs compute none.
+fn compare_native(name: &str, cases: &[(String, String)], py_out: &str, other: &str) {
+    fn split(out: &str) -> Vec<String> {
+        let mut v: Vec<String> = Vec::new();
+        for l in out.lines() {
+            if l.starts_with("# ") || v.is_empty() {
+                v.push(String::new());
+            }
+            let last = v.last_mut().unwrap();
+            last.push_str(l);
+            last.push('\n');
+        }
+        v
+    }
+    let (p, o) = (split(py_out), split(other));
+    assert_eq!(p.len(), o.len(), "{}: Python and OCaml (int) print different numbers of cases", name);
+    let mut wide = 0;
+    for (i, (a, b)) in p.iter().zip(&o).enumerate() {
+        if a == b {
+            continue;
+        }
+        // The blocks start with `# <index>`
+        let idx: usize = a.lines().next().and_then(|l| l.strip_prefix("# ")).and_then(|n| n.parse().ok()).unwrap_or(i);
+        let input = cases.get(idx).map(|c| c.1.as_str()).unwrap_or("");
+        let norm = |t: &str| t.replace("integer overflow in division", "integer overflow");
+        let excused = norm(a) == norm(b)
+            || (mentions_wide_int(input) || mentions_wide_int(a)) && (b.contains("integer overflow") || b.contains("integer out of range"));
+        assert!(excused, "{}: Python and OCaml (int) disagree on case {:?}\n--- python\n{}--- ocaml\n{}", name, cases.get(idx), a, b);
+        wide += 1;
+    }
+    if wide > 0 {
+        eprintln!("{}: OCaml (int) reports an integer overflow in {} case(s) beyond 63 bits", name, wide);
+    }
+}
+
 /// The settings (`name=value`) of a Rust `Features` value such as
 /// `m::Features { std: m::Std::C17, gnu: true }` or `m::Features { ext: true, ..Default::default() }`.
 fn rust_features(f: &str) -> Vec<String> {
@@ -1044,11 +1117,19 @@ fn run_spec(spec: &Spec) {
         eprintln!("gcc not found; skipping C");
     }
 
-    // OCaml
-    if has("ocamlopt", "-version") {
-        let ml = gen("ocaml").pop().unwrap();
+    // OCaml, twice: with `int64` (bit-identical) and with the default 63-bit `int` (see
+    // `compare_native`)
+    for int64 in [true, false] {
+        if !has("ocamlopt", "-version") {
+            eprintln!("ocamlopt not found; skipping OCaml");
+            break;
+        }
+        let opts = polyacc::backend::ocaml::OcamlOptions { int64 };
+        let (ml, warnings) = polyacc::compile_ocaml_with_messages(spec.path, &src, messages.as_deref().map(|m| ("messages", m)), opts)
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
         let module = ml.path.trim_end_matches(".ml").to_string();
-        let mdir = dir.join("ocaml");
+        let mdir = dir.join(if int64 { "ocaml-int64" } else { "ocaml" });
         std::fs::create_dir_all(&mdir).unwrap();
         std::fs::write(mdir.join(&ml.path), &ml.contents).unwrap();
         let has_ext = !spec.ml_externs.is_empty();
@@ -1085,7 +1166,7 @@ fn run_spec(spec: &Spec) {
             .replace("FEATSETUP", &fsetup)
             .replace("FEATS", &fdecl)
             .replace("MODULE", &module_cap)
-            .replace("EXTERNS", spec.ml_externs)
+            .replace("EXTERNS", &spec.ml_externs.replace("INT_OF_STRING", if int64 { "Int64.of_string" } else { "int_of_string" }))
             .replace("CASES\n", &cases_ml)
             .replace(" TXARG", &format!("{}{}", xarg, if vary { " ~features:f" } else { "" }));
         std::fs::write(mdir.join("main.ml"), driver).unwrap();
@@ -1097,9 +1178,12 @@ fn run_spec(spec: &Spec) {
         assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
         let r = Command::new(mdir.join("driver")).arg("../inputs.jsonl").current_dir(&mdir).output().unwrap();
         assert!(r.status.success(), "OCaml driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
-        compare(&name, "OCaml", &cases, &py_out, &String::from_utf8(r.stdout).unwrap());
-    } else {
-        eprintln!("ocamlopt not found; skipping OCaml");
+        let out = String::from_utf8(r.stdout).unwrap();
+        if int64 {
+            compare(&name, "OCaml (int64)", &cases, &py_out, &out);
+        } else {
+            compare_native(&name, &cases, &py_out, &out);
+        }
     }
     // TypeScript
     if has("node", "--version") && has("tsc", "--version") {
@@ -1368,7 +1452,7 @@ static const FeatExterns X = {NULL, ext_hex, ext_mk};
 "#,
         ml_externs: r#"
 let x : externs = {
-  hex = (fun a0 -> Int64.of_string a0);
+  hex = (fun a0 -> INT_OF_STRING a0);
   mk = (fun a0 a1 -> ({ kind = P (({ kind = S a0; loc = no_loc } : v), ({ kind = I a1; loc = no_loc } : v)); loc = no_loc } : v));
 }
 "#,
@@ -1913,6 +1997,39 @@ fn ts_map_options() {
     tsc(&dir, &["main.ts", "node.d.ts"]);
     let r = node_ts(&dir, &["main.ts"]);
     assert!(r.status.success(), "TypeScript map tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// OCaml's integer modes (tests/ocaml/ints.polyacc): with the default 63-bit `int`, parse_int and
+/// every operator report a result that does not fit as an error; with `int=int64` the values are
+/// the 64-bit ones of the other targets.
+#[test]
+fn ocaml_ints() {
+    if !has("ocamlopt", "-version") {
+        eprintln!("ocamlopt not found; skipping");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let src = std::fs::read_to_string(root.join("tests/ocaml/ints.polyacc")).unwrap();
+    for (mode, int64) in [("int", false), ("int64", true)] {
+        let dir = std::env::temp_dir().join(format!("polyacc-ml-{}-ints-{}", std::process::id(), mode));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ml = polyacc::compile_ocaml_with("tests/ocaml/ints.polyacc", &src, polyacc::backend::ocaml::OcamlOptions { int64 })
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
+        std::fs::copy(root.join("tests/ocaml/ints_test.ml"), dir.join("main.ml")).unwrap();
+        let r = Command::new("ocamlopt")
+            .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "ints.ml", "main.ml", "-o", "t"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
+        let r = Command::new(dir.join("t")).current_dir(&dir).output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let expected = std::fs::read_to_string(root.join(format!("tests/ocaml/ints.{}.expected", mode))).unwrap();
+        assert_eq!(String::from_utf8(r.stdout).unwrap(), expected, "OCaml ints, int={}", mode);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// C-specific API tests against the generated calc parser, built with sanitizers when available.
