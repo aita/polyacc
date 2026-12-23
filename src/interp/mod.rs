@@ -79,6 +79,8 @@ struct Model {
     externs: RefCell<HashMap<String, ExternFn>>,
     /// Field names of `SyntaxError`, in declaration order
     error_fields: Vec<String>,
+    /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
+    log: RefCell<Option<Vec<String>>>,
 }
 
 /// What an action sees: its slots, their locations and `$loc`.
@@ -289,6 +291,16 @@ impl Model {
             Callee::Builtin(Builtin::StringConcat) => Val::str(&list(&a[0]).iter().map(s).collect::<Vec<_>>().concat()),
             Callee::Builtin(Builtin::ListRev) => Val::List(list(&a[0]).iter().rev().cloned().collect()),
             Callee::Builtin(Builtin::ListLength) => Val::Int(list(&a[0]).len() as i64),
+            Callee::Builtin(Builtin::Trace) => {
+                let mut s = String::new();
+                self.sexp(&a[0], &mut s);
+                let line = format!("{}: {}", loc, s);
+                match self.log.borrow_mut().as_mut() {
+                    Some(log) => log.push(line),
+                    None => eprintln!("trace {}", line),
+                }
+                a[0].clone()
+            }
             Callee::Extern(i) => self.call_extern(i, a, loc)?,
             Callee::Fun(f) => {
                 // A function sees its parameters only; errors are reported at the caller's `$loc`
@@ -489,7 +501,7 @@ impl Interp {
     pub fn new(c: Checked, g: Grammar, v: Variants) -> Interp {
         let error_fields = c.types.record_fields(c.syntax_error_type).unwrap_or(&[]).iter().map(|f| f.name.clone()).collect();
         let starts = g.starts.iter().enumerate().map(|(k, &(rule, _))| (c.rules[rule].name.clone(), v.tables[0].1.start_states[k])).collect();
-        let m = Rc::new(Model { c, g, externs: RefCell::new(HashMap::new()), error_fields });
+        let m = Rc::new(Model { c, g, externs: RefCell::new(HashMap::new()), error_fields, log: RefCell::new(None) });
         let actions = (0..m.g.prods.len())
             .map(|p| {
                 let m = m.clone();
@@ -604,6 +616,13 @@ impl Interp {
     /// LR(0) kernel items of each state entered are written too. Returns whether the input was
     /// accepted without errors. Not available for GLR parsers.
     pub fn trace(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
+        *self.m.log.borrow_mut() = Some(Vec::new());
+        let r = self.trace_steps(config, start, text, items, out);
+        *self.m.log.borrow_mut() = None;
+        r
+    }
+
+    fn trace_steps(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
         if self.m.c.glr {
             return Err("tracing is not available for GLR parsers".into());
         }
@@ -637,6 +656,10 @@ impl Interp {
                 Checkpoint::AboutToReduce { env, production } => {
                     let item = env.production(*production);
                     let next = cp.resume();
+                    // `trace(e)` in the action
+                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
+                        let _ = writeln!(out, "trace   {}", line);
+                    }
                     let after = match &next {
                         Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
                         _ => None,

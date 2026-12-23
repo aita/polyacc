@@ -135,3 +135,14 @@ fn graphviz() {
     assert_eq!(code, 2);
     assert!(err.starts_with("error: the automaton has "), "{}", err);
 }
+
+#[test]
+fn trace_builtin() {
+    let (code, out, err) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1 + 2", "--compact"], None);
+    assert_eq!(code, 0);
+    assert_eq!(out, "(Add (N 1) (N 2))\n");
+    assert_eq!(err, "trace 1:1-1:2: (N 1)\ntrace 1:5-1:6: (N 2)\ntrace 1:1-1:6: (N 2)\n");
+    let (_, out, err) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1 + 2", "--trace"], None);
+    assert_eq!(err, "");
+    assert!(out.contains("trace   1:5-1:6: (N 2)\nreduce  e -> NUM  => (N 2)\n"), "{}", out);
+}

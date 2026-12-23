@@ -1865,6 +1865,7 @@ impl<'a> FnGen<'a> {
                         self.declare("c", &e.ty, &call)
                     }
                     Callee::Builtin(Builtin::ListLength) => self.declare("c", &e.ty, &format!("(int64_t){}.len", paren(&a[0]))),
+                    Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Fun(i) => {
                         let v = self.declare_zero("c", &e.ty);
                         let args: String = a.iter().map(|x| format!(", {}", x)).collect();

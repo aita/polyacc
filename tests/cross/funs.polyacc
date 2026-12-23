@@ -111,7 +111,7 @@ fn classify(xs: List<Item>) -> string =
 rule prog = | ss=separated_list(";", stmt) { ss }
 
 rule stmt =
-  | "tree" t=tree                 { Text(join(show_ints(leaves(t)), ",")) }
+  | "tree" t=tree                 { Text(join(show_ints(leaves(trace(t))), ",")) }
   | "mirror" t=tree               { Tr(mirror(t)) }
   | "evens" "(" xs=separated_list(",", NUM) ")"
                                   { Ints(evens(xs)) }

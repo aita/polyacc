@@ -288,6 +288,8 @@ pub enum Builtin {
     StringConcat,
     ListRev,
     ListLength,
+    /// `trace(e)`: `e`; `polyacc run` also prints it (a debugging aid)
+    Trace,
 }
 
 impl Builtin {
@@ -298,6 +300,7 @@ impl Builtin {
         Builtin::StringConcat,
         Builtin::ListRev,
         Builtin::ListLength,
+        Builtin::Trace,
     ];
 
     pub fn name(self) -> &'static str {
@@ -308,6 +311,7 @@ impl Builtin {
             Builtin::StringConcat => "concat",
             Builtin::ListRev => "reverse",
             Builtin::ListLength => "len",
+            Builtin::Trace => "trace",
         }
     }
 
@@ -329,6 +333,10 @@ impl Builtin {
             Builtin::ListLength => {
                 let a = u.fresh();
                 (vec![Ty::list(a)], Ty::Int)
+            }
+            Builtin::Trace => {
+                let a = u.fresh();
+                (vec![a.clone()], a)
             }
         }
     }
