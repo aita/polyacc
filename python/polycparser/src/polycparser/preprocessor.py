@@ -21,6 +21,10 @@ start symbol) once macros are expanded, and evaluated in intmax_t / uintmax_t (6
 `defined`, `__has_include`, `__has_include_next`, `__has_embed`, `__has_c_attribute`,
 `__has_attribute`, `__has_cpp_attribute`, `__has_builtin`, `__has_feature`,
 `__has_extension` and GNU assertions (`#machine(x86_64)`).
+
+A source that is not trusted is held by limits (Limits) and, with include_roots, reads only the
+files of the directories it may read. Text made by expansion is charged before it is built
+(_charge, _charge_text, _join).
 """
 
 from __future__ import annotations
@@ -33,10 +37,12 @@ import os
 import re
 import bisect
 import subprocess
+import sys
 import typing as t
 import unicodedata
 
 from . import c_pp
+from ._safety import UNRESTRICTED, IncludeRoots, Limits, Roots, default_roots, read_regular, recursion_limit
 
 # ---------------------------------------------------------------- Dialects
 
@@ -66,6 +72,9 @@ def parse_std(std: str) -> tuple[str, bool]:
 
 @dataclasses.dataclass(frozen=True)
 class Diagnostic:
+    """A message about a source. Its strings are raw: file and message can hold any character of the
+    source, so pass them through polycparser.printable before writing them to a terminal."""
+
     severity: str  # "error" or "warning"
     message: str
     file: str
@@ -94,9 +103,7 @@ class _Fatal(Exception):
 
 # ---------------------------------------------------------------- Tokens
 
-IDENT, NUMBER, CHAR, STRING, PUNCT, OTHER, EOF, PLACEMARKER, LINE = range(9)
-
-_EMPTY: frozenset[str] = frozenset()
+IDENT, NUMBER, CHAR, STRING, PUNCT, OTHER, EOF, PLACEMARKER, LINE, BYTES = range(10)
 
 
 class _File:
@@ -124,7 +131,7 @@ class Token:
     __slots__ = ("kind", "text", "space", "bol", "file", "line", "col", "off", "hideset", "from_macro", "spelling")
 
     def __init__(self, kind: int, text: str, file: _File, line: int, col: int, off: int = -1,
-                 space: bool = False, bol: bool = False, hideset: frozenset[str] = _EMPTY,
+                 space: bool = False, bol: bool = False, hideset: int = 0,
                  from_macro: bool = False) -> None:
         self.kind = kind
         self.text = text
@@ -134,7 +141,7 @@ class Token:
         self.line = line  # physical line
         self.col = col
         self.off = off  # offset in file.text (-1: made by expansion)
-        self.hideset = hideset
+        self.hideset = hideset  # a bit for each macro (Preprocessor.hide)
         self.from_macro = from_macro
         self.spelling: str | None = None  # how an identifier with UCNs was written (text decodes them)
 
@@ -202,17 +209,47 @@ def _ident_ok(c: int, first: bool) -> bool:
     return not (first and _in_ranges(c, _C11_NOT_START))
 
 
+@functools.lru_cache(maxsize=None)
+def _not_ident_class() -> str:
+    """The characters outside ASCII that _ident_ok rejects, for a regex class (without surrogates)."""
+    gaps: list[tuple[int, int]] = []
+    start = 0x80
+    for lo, hi in sorted(_C11_ID):
+        if start < lo:
+            gaps.append((start, lo - 1))
+        start = hi + 1
+    bad = [c for lo, hi in gaps for c in range(lo, min(hi, 0xFFFF) + 1) if not 0xD800 <= c <= 0xDFFF and not _ident_ok(c, False)]
+    ranges = [(lo, hi) for lo, hi in gaps if lo > 0xFFFF] + [(start, 0x10FFFF)]
+    for c in bad:
+        if ranges and ranges[-1][1] == c - 1:
+            ranges[-1] = (ranges[-1][0], c)
+        else:
+            ranges.append((c, c))
+    return "".join(f"\\U{lo:08x}-\\U{hi:08x}" for lo, hi in ranges)
+
+
+@functools.lru_cache(maxsize=None)
+def _ident_rest() -> re.Pattern[str]:
+    """What may follow the start of an identifier, but \\N{...}."""
+    return re.compile(r"(?:[A-Za-z0-9_$]|[^\x00-\x7f\ud800-\udfff" + _not_ident_class() + "]|" + _UCN + r"|\\u\{[0-9a-fA-F]+\})*")
+
+
+@functools.lru_cache(maxsize=256)
 def _token_regex(line_comments: bool, digit_separators: bool, scope: bool, c99: bool = True,
                  digraphs: bool = True, ucn_ext: bool = False, edition: str = "c17",
-                 raw: bool = False) -> re.Pattern[str]:
+                 raw: bool = False, strings: bool = True, chars: bool = True,
+                 exact: bool = False) -> re.Pattern[str]:
     """c99: pp-numbers with `p+`, extended identifiers; digraphs: `<:` and the like (strict C89
-    has neither); ucn_ext: \\u{...} and \\N{...} in identifiers. (_lex ends an identifier
-    before a character outside ASCII that may not be in one, and _check_ident reports UCNs that
-    may not.)"""
+    has neither); ucn_ext: \\u{...} in identifiers (_lex adds \\N{...} to them, and _check_ident
+    reports UCNs that may not be there); exact: characters outside ASCII that may not be in an
+    identifier end it (else _lex must look for them); strings, chars: whether there are string
+    literals and character constants (_lex turns them off after a `"` or `'` without its match)."""
     ucn = _UCN_EXT if ucn_ext else _UCN
+    bad = _not_ident_class() if exact else ""
+    ident_ucn = _UCN + r"|\\u\{[0-9a-fA-F]+\}" if ucn_ext else _UCN
     if c99:
-        ident_start = r"(?:[A-Za-z_$]|[^\x00-\x7f\ud800-\udfff]|" + ucn + ")"
-        ident_cont = r"(?:[A-Za-z0-9_$]|[^\x00-\x7f\ud800-\udfff]|" + ucn + ")"
+        ident_start = r"(?:[A-Za-z_$]|[^\x00-\x7f\ud800-\udfff" + bad + "]|" + ident_ucn + ")"
+        ident_cont = r"(?:[A-Za-z0-9_$]|[^\x00-\x7f\ud800-\udfff" + bad + "]|" + ident_ucn + ")"
     else:
         ident_start = r"[A-Za-z_$]"  # C89 has no extended identifiers
         ident_cont = r"[A-Za-z0-9_$]"
@@ -230,9 +267,9 @@ def _token_regex(line_comments: bool, digit_separators: bool, scope: bool, c99: 
         + (r"|(?P<lc>//[^\n]*)" if line_comments else "")
         + r"|(?P<num>" + num + ")"
         + (r"|(?P<raw>(?:u8|[uUL])?R\"[^ ()\\\t\v\f\n]{0,16}\()|(?P<rawbad>(?:u8|[uUL])?R\")" if raw else "")
-        + r"|(?P<chr>(?:u8|[uUL])?'(?:[^'\\\n]|\\.)+')"
-        r"|(?P<str>(?:u8|[uUL])?\"(?:[^\"\\\n]|\\.)*\")"
-        r"|(?P<id>" + ident_start + ident_cont + r"*)"
+        + (r"|(?P<chr>(?:u8|[uUL])?'(?:[^'\\\n]|\\.)+')" if chars else "")
+        + (r"|(?P<str>(?:u8|[uUL])?\"(?:[^\"\\\n]|\\.)*\")" if strings else "")
+        + r"|(?P<id>" + ident_start + ident_cont + r"*)"
         r"|(?P<punct>" + punct + r"|[\[\](){}.&*+\-~!/%<>^|?:;=,#])"
         r"|(?P<other>.)",
         re.S,
@@ -243,6 +280,7 @@ _KIND = {"num": NUMBER, "chr": CHAR, "str": STRING, "id": IDENT, "punct": PUNCT,
 _TRIGRAPH = re.compile(r"\?\?([=/'()!<>\-])")
 _TRIGRAPHS = {"=": "#", "/": "\\", "'": "^", "(": "[", ")": "]", "!": "|", "<": "{", ">": "}", "-": "~"}
 _IDENT_UNIT = re.compile(r"\\u\{[0-9a-fA-F]+\}|\\N\{[A-Z0-9 -]+\}|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}|.", re.S)
+_NAMED_UCN = re.compile(r"\\N\{([A-Z0-9 -]+)\}")
 _SPLICE = re.compile(r"\\[ \t\f\v]*\n")
 
 # ---------------------------------------------------------------- Feature tests
@@ -345,12 +383,13 @@ _Builtin = abc.Callable[[Token, "_Reader"], "list[Token] | None"]
 
 
 class Macro:
-    __slots__ = ("name", "params", "variadic", "body", "builtin", "file", "line", "_slots")
+    __slots__ = ("name", "params", "variadic", "body", "builtin", "file", "line", "index", "_slots")
 
     def __init__(self, name: str, params: list[str] | None, variadic: bool, body: list[Token],
                  file: str = "<built-in>", line: int = 0, builtin: _Builtin | None = None) -> None:
         self.name = name
         self.params = params  # None: object-like
+        self.index = {p: i for i, p in enumerate(params)} if params else {}
         self.variadic = variadic  # the last parameter takes the variable arguments
         self.body = body
         self.builtin = builtin
@@ -363,14 +402,14 @@ class Macro:
         body token names (-1 for none), so that substitution is a plain copy; else None."""
         if self._slots is False:
             ops = ("##", "%:%:") if self.params is None else ("##", "%:%:", "#", "%:")
-            params = self.params or []
+            index = self.index
             slots: list[int] | None = []
             for tk in self.body:
                 if tk.text in ops or (self.variadic and tk.text == "__VA_OPT__"):
                     slots = None
                     break
                 assert slots is not None
-                slots.append(params.index(tk.text) if tk.kind == IDENT and tk.text in params else -1)
+                slots.append(index.get(tk.text, -1) if tk.kind == IDENT else -1)
             self._slots = slots
         return self._slots  # type: ignore[return-value]
 
@@ -473,7 +512,7 @@ class Preprocessed:
 Defines = t.Union[abc.Mapping[str, "str | None"], abc.Iterable[str]]
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=64)
 def _compiler_setup(std: str, compiler: str) -> tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     """A compiler's predefined macros, include directories ("<...>", then "...") and assertions."""
     args = [compiler, f"-std={std}", "-E", "-x", "c", "-"]
@@ -520,6 +559,16 @@ class Preprocessor:
     (R"x(...)x") as ordinary string literals with the same value (for a parser that has no raw
     strings; polycparser's parse functions set it).
 
+    include_roots: the directories whose files a source may read with #include, #embed and the
+    `__has_...` operators, given as paths; "unrestricted" (polycparser.UNRESTRICTED) for any file. A
+    file outside them, once `..` and symbolic links are followed, is not found, and neither is one
+    named by an absolute path outside them. By default (None), preprocess (source given as text) reads
+    only from the include directories given above, and preprocess_file is not restricted. files is
+    never restricted. limits: the work and memory a source may take (None: no limits). line_directives:
+    whether #line (and `# 1 "file"`) changes the file name and line of messages and __FILE__; without,
+    they are only checked. Their flags are never followed: `# 1 "x.h" 3` in a source does not make it a
+    system header. cache_tokens bounds the cache of lexed files (a token takes about 200 bytes).
+
     A Preprocessor runs one preprocess call at a time (it is not safe to share between threads).
     """
 
@@ -540,12 +589,24 @@ class Preprocessor:
         date: datetime.datetime | None = None,
         cache: bool = True,
         cook_raw_strings: bool = False,
+        include_roots: IncludeRoots = None,
+        limits: Limits | None = Limits(),
+        line_directives: bool = True,
+        cache_tokens: int = 1_000_000,
     ) -> None:
+        if isinstance(include_roots, str) and include_roots != UNRESTRICTED:
+            raise ValueError(f"include_roots must be a list of directories or {UNRESTRICTED!r}, not {include_roots!r}")
+        self.include_roots = include_roots if include_roots is None or isinstance(include_roots, str) else list(include_roots)
+        self.limits = limits if limits is not None else Limits.none()
+        self.line_directives = line_directives
         self.std, self.gnu = parse_std(std)
         self.cache = cache
         self.cook_raw_strings = cook_raw_strings
         # (path, system) -> (stamp, file, its tokens): files lexed by earlier runs
+        # (least recently used first)
         self._lexed: dict[tuple[str, bool], tuple[object, _File, list[Token]]] = {}
+        self.cache_tokens = cache_tokens
+        self.cached_tokens = 0  # in _lexed
         self.quote_dirs = list(quote_include_dirs)
         self.include_dirs = list(include_dirs)
         self.system_dirs = list(system_include_dirs)
@@ -563,9 +624,9 @@ class Preprocessor:
         ext = c23 or self.gnu
         # GNU raw string literals, R"delim(...)delim", from gnu99
         raw = self.gnu and self.std not in ("c89", "c94")
-        self._re = _token_regex(c99, c23, ext, c99, digraphs, ext, self.std, raw)
-        # System headers may have // comments in every mode
-        self._re_system = _token_regex(True, c23, ext, c99, digraphs, ext, self.std, raw)
+        self._re_options = (c23, ext, c99, digraphs, ext, self.std, raw)
+        self._re = _token_regex(c99, *self._re_options)
+        self._named_ucns = ext and c99
         self.line_comments = c99
         self.elifdef = c23 or self.gnu
 
@@ -582,8 +643,6 @@ class Preprocessor:
 
     # ------------------------------------------------------------ Entry points
 
-    # ------------------------------------------------------------ Entry points
-
     def preprocess(self, text: str, filename: str = "<stdin>") -> Preprocessed:
         """Preprocess text, as the file filename (for __FILE__ and quoted includes)."""
         return self._run(filename, text)
@@ -594,6 +653,23 @@ class Preprocessor:
     # ------------------------------------------------------------ State
 
     def _reset(self) -> None:
+        # Macro name -> its bit in the hide sets. Bits are given out again once no token has a hide
+        # set (_loop), so that the sets stay small
+        self.hide: dict[str, int] = {}
+        lim = self.limits
+        most = sys.maxsize
+        self.max_tokens = most if lim.expansion_tokens is None else lim.expansion_tokens
+        self.max_text = most if lim.output_bytes is None else lim.output_bytes
+        self.max_files = most if lim.included_files is None else lim.included_files
+        self.max_source = most if lim.source_bytes is None else lim.source_bytes
+        self.max_embed = most if lim.embed_bytes is None else lim.embed_bytes
+        self.max_diags = most if lim.diagnostics is None else lim.diagnostics
+        self.max_line = self.max_text  # of the line being written, which _end_line counts
+        self.n_tokens = self.n_text = self.n_files = self.n_source = self.n_embed = 0
+        self.nesting = 0  # of macro arguments being expanded
+        self.roots: Roots | None = None
+        self.located: dict[str, str] = {}  # with roots: path of a file found -> its real path
+        self.included: set[str] = set()
         self.macros: dict[str, Macro] = {}
         self._cache: dict[str, _File] = {}  # files read in this run
         self.diags: list[Diagnostic] = []
@@ -658,6 +734,20 @@ class Preprocessor:
     def _run(self, path: str, text: str | None) -> Preprocessed:
         self._reset()
         try:
+            with recursion_limit(_RECURSION_LIMIT):
+                return self._run_main(path, text)
+        except RecursionError:
+            raise PreprocessError([*self.diags, Diagnostic("error", "nested too deeply", path, 0, 0)]) from None
+        finally:
+            # A Preprocessor may be kept for long: only the cache stays
+            self.out, self.origins, self.sources = [], [], []
+            self.macros, self.pushed_macros, self._cache = {}, {}, {}
+
+    def _run_main(self, path: str, text: str | None) -> Preprocessed:
+        dirs = self.quote_dirs + self.include_dirs + self.system_dirs + self.embed_dirs
+        roots = self.include_roots if self.include_roots is not None else default_roots(text is not None, dirs)
+        self.roots = None if roots is None or isinstance(roots, str) else Roots(roots)
+        try:
             self._predefine("<built-in>", self._builtin_defines() + self.predefines)
             # A compiler's predefined macros may redefine the standard ones
             self.diags = [d for d in self.diags if d.severity != "warning"]
@@ -666,12 +756,15 @@ class Preprocessor:
                 pred, _, answer = a.partition("(")
                 self.assertions.setdefault(pred.strip(), set()).add(answer.rstrip(") ").strip())
             if text is None:
-                text = self._read(path)
-                if text is None:
-                    raise PreprocessError([Diagnostic("error", f"{path}: No such file or directory", path, 0, 0)])
+                try:
+                    text = self._read(path, path)
+                except (OSError, ValueError) as e:
+                    why = getattr(e, "strerror", None) or "No such file or directory"
+                    raise PreprocessError([Diagnostic("error", f"{path}: {why}", path, 0, 0)]) from None
             self.base_file = path
             main = self._file(path, text)
             self.includes.append(path)
+            self.included.add(path)
             self._enter(_Source(main, -1), "")
             self._loop()
         except _Fatal:
@@ -699,6 +792,13 @@ class Preprocessor:
     # ------------------------------------------------------------ Diagnostics
 
     def _diag(self, severity: str, msg: str, tok: Token | None) -> None:
+        if len(self.diags) >= self.max_diags:
+            if severity != "error":
+                return
+            where = (tok.file.name, tok.line + tok.file.line_delta, tok.col) if tok is not None else ("<unknown>", 0, 0)
+            self.diags.append(Diagnostic("error", msg, *where))
+            self.diags.append(Diagnostic("error", f"too many messages (the limit is {self.max_diags}: Limits.diagnostics)", *where))
+            raise _Fatal()
         if tok is None:
             src = self.sources[-1].file if self.sources else None
             self.diags.append(Diagnostic(severity, msg, src.name if src else "<unknown>", 0, 0))
@@ -715,34 +815,91 @@ class Preprocessor:
         self._diag("error", msg, tok)
         raise _Fatal()
 
+    # ------------------------------------------------------------ Limits
+
+    def _over(self, what: str, limit: int, field: str) -> t.NoReturn:
+        """Stop: a limit is exceeded."""
+        src = self.sources[-1] if self.sources else None
+        tok = None
+        if src is not None and src.reader.tokens:
+            tok = src.reader.tokens[max(src.reader.i - 1, 0)]
+        self._fatal(f"{what} (the limit is {limit}: Limits.{field})", tok)
+
+    def _charge(self, n: int) -> None:
+        """Count n tokens of macro expansion."""
+        self.n_tokens += n
+        if self.n_tokens > self.max_tokens:
+            self._over("macro expansion takes too many tokens", self.max_tokens, "expansion_tokens")
+
+    def _charge_text(self, n: int) -> None:
+        """Count n characters of output or of text put together, before they are made."""
+        self.n_text += n
+        if self.n_text > self.max_text:
+            self._over("too much output", self.max_text, "output_bytes")
+
+    def _join(self, toks: abc.Sequence[Token], sep: str = "") -> str:
+        """The text of tokens (which may share a long text many times over)."""
+        self._charge_text(sum(len(tk.text) for tk in toks))
+        return sep.join(tk.text for tk in toks)
+
     # ------------------------------------------------------------ Files
 
-    def _read(self, path: str) -> str | None:
-        data: str | bytes | None = self.files.get(os.path.normpath(path))
+    def _read(self, path: str, disk: str) -> str:
+        """The text of a file: that of files, or disk (the path to open). OSError if there is none."""
+        data: str | bytes | None = self._virtual(path)
         if data is None:
-            try:
-                with open(path, "rb") as f:
-                    data = f.read()
-            except OSError:
-                return None
+            room = self.max_source - self.n_source
+            data = read_regular(disk, 0, room + 1, follow=self.roots is None or disk == path)
+            self._check_source(len(data))
         if isinstance(data, bytes):
             # Bytes that are not UTF-8 become lone surrogates (stray characters), and go back to
             # the same bytes with .encode("utf-8", "surrogateescape")
             return data.decode("utf-8", "surrogateescape")
         return data
 
-    def _read_bytes(self, path: str) -> bytes | None:
-        data = self.files.get(os.path.normpath(path))
-        if data is not None:
-            return data.encode("utf-8") if isinstance(data, str) else data
+    def _read_embed(self, path: str, offset: int, limit: int) -> bytes:
+        """At most limit bytes of a resource, from offset."""
+        data = self._virtual(path)
         try:
-            with open(path, "rb") as f:
-                return f.read()
-        except OSError:
-            return None
+            if data is not None:
+                raw = data.encode("utf-8", "surrogateescape") if isinstance(data, str) else data
+                return raw[offset:offset + limit]
+            return read_regular(self.located.get(path, path), offset, limit, follow=self.roots is None)
+        except (OSError, ValueError, OverflowError):
+            return b""
 
-    def _exists(self, path: str) -> bool:
-        return os.path.normpath(path) in self.files or os.path.isfile(path)
+    def _virtual(self, path: str) -> str | bytes | None:
+        return self.files.get(os.path.normpath(path)) if self.files else None
+
+    def _lookup(self, directory: str, name: str) -> str | None:
+        """The path of the file directory/name if there is one that the source may read."""
+        path = os.path.join(directory, name)
+        if self._virtual(path) is not None:
+            return path
+        if self.roots is None:
+            return path if os.path.isfile(path) else None
+        try:
+            real = self.roots.locate(directory, name)
+        except (OSError, ValueError):
+            real = None
+        if real is None:
+            return None
+        self.located[path] = real
+        return path
+
+    def _not_found(self, name: str, tok: Token) -> t.NoReturn:
+        # The same message whether the file does not exist or may not be read
+        note = " (only files in the allowed directories are read: see include_roots)" if self.roots is not None else ""
+        self._fatal(f"{name}: No such file or directory{note}", tok)
+
+    def _identity(self, path: str) -> str:
+        """What tells whether two paths found are the same file."""
+        if self._virtual(path) is not None:
+            return path
+        try:
+            return self.located.get(path) or os.path.realpath(path)
+        except (OSError, ValueError):
+            return path
 
     def _stamp(self, key: str) -> object:
         """What tells whether a file changed since it was lexed: its contents in `files`, or
@@ -757,12 +914,15 @@ class Preprocessor:
         return (st.st_mtime_ns, st.st_size, st.st_ino)
 
     def _file(self, path: str, text: str | None = None, system: bool = False) -> _File:
-        key = os.path.normpath(path)
+        disk = self.located.get(path, path)
+        key = os.path.normpath(disk) if ".." not in disk or self._virtual(path) is not None else self._identity(path)
         f = self._cache.get(key) if text is None else None
         if f is None and text is None and self.cache:
             # Lexed in an earlier run, unchanged since: phases 1 to 3 are not done again
             stamp = self._stamp(key)
-            hit = self._lexed.get((key, system))
+            hit = self._lexed.pop((key, system), None)
+            if hit is not None:
+                self._lexed[(key, system)] = hit  # most recently used last
             if hit is not None and stamp is not None and (hit[0] is stamp or hit[0] == stamp):
                 f = hit[1]
                 f.tokens, f.system = hit[2], system
@@ -770,9 +930,11 @@ class Preprocessor:
         if f is None:
             if text is None:
                 stamp = self._stamp(key) if self.cache else None
-                text = self._read(path)
-                if text is None:
+                try:
+                    text = self._read(path, disk)
+                except (OSError, ValueError):
                     self._fatal(f"{path}: cannot read", None)
+                self._check_source(len(text))
                 f = _File(path, path)
                 self._cache[key] = f
             else:
@@ -783,14 +945,32 @@ class Preprocessor:
             f.guard = self._find_guard(f.tokens)
             if stamp is not None:
                 # f.tokens may be replaced in a run (#pragma GCC system_header), so the list is kept
-                self._lexed[(key, system)] = (stamp, f, f.tokens)
+                self._keep((key, system), (stamp, f, f.tokens))
         f.name = path
         f.line_delta = 0
         return f
 
+    def _check_source(self, n: int) -> None:
+        if self.n_source + n > self.max_source:
+            self._over("the source and the files it includes are too long", self.max_source, "source_bytes")
+
+    def _keep(self, key: tuple[str, bool], entry: tuple[object, _File, list[Token]]) -> None:
+        """Keep a lexed file for later runs, within cache_tokens."""
+        old = self._lexed.pop(key, None)
+        if old is not None:
+            self.cached_tokens -= len(old[2])
+        n = len(entry[2])
+        if n > self.cache_tokens:
+            return
+        self._lexed[key] = entry
+        self.cached_tokens += n
+        while self.cached_tokens > self.cache_tokens:
+            self.cached_tokens -= len(self._lexed.pop(next(iter(self._lexed)))[2])
+
     def clear_cache(self) -> None:
         """Forget the files lexed by earlier runs."""
         self._lexed.clear()
+        self.cached_tokens = 0
 
     def _search_chain(self) -> list[tuple[str, bool]]:
         return ([(d, False) for d in self.quote_dirs] + [(d, False) for d in self.include_dirs]
@@ -800,19 +980,20 @@ class Preprocessor:
         """Where an #include finds name: (path, index in the search chain, system header)."""
         cur = self.sources[-1] if self.sources else None
         if os.path.isabs(name):
-            return (name, -1, False) if self._exists(name) else None
+            p = self._lookup("", name)
+            return (p, -1, False) if p is not None else None
         chain = self._search_chain() if dirs is None else dirs
         start = 0 if quoted else len(self.quote_dirs) if dirs is None else 0
         if next_ and cur is not None and cur.dir_index >= 0:
             start = cur.dir_index + 1
         elif quoted and cur is not None and not next_:
-            p = os.path.join(cur.file.dir, name)
-            if self._exists(p):
+            p = self._lookup(cur.file.dir, name)
+            if p is not None:
                 return p, -1, cur.file.system
         for i in range(start, len(chain)):
             d, system = chain[i]
-            p = os.path.join(d, name)
-            if self._exists(p):
+            p = self._lookup(d, name)
+            if p is not None:
                 return p, i, system
         return None
 
@@ -841,14 +1022,26 @@ class Preprocessor:
                 text = "".join(parts)
         f.text = text
         f.cuts = cuts
-        f.tokens = self._lex(text, f, cuts, regex=self._re_system if f.system else None)
+        f.tokens = self._lex(text, f, cuts, system=f.system)
 
     def _lex(self, text: str, f: _File, cuts: abc.Sequence[int] = (), start: int = 0, line: int = 1,
-             regex: re.Pattern[str] | None = None) -> list[Token]:
-        """The tokens of text[start:] (which starts at line), ending with EOF."""
+             system: bool = False) -> list[Token]:
+        """The tokens of text[start:] (which starts at line), ending with EOF. system: whether it is a
+        system header (which may have // comments in every mode).
+
+        The time is linear in the length: where a token regex would look far ahead in vain, again
+        and again, another one takes over (see _token_regex)."""
         toks: list[Token] = []
         append = toks.append
-        match = (regex or self._re).match
+        line_comments = self.line_comments or system
+        named = self._named_ucns and "\\N{" in text
+        strings = chars = True
+        exact = named
+
+        def matcher() -> t.Callable[[str, int], re.Match[str] | None]:
+            return _token_regex(line_comments, *self._re_options, strings, chars, exact).match
+
+        match = matcher()
         pos = start
         n = len(text)
         line_start = start
@@ -858,7 +1051,7 @@ class Preprocessor:
         bol = True
         # In C89 and C94, `//` is two `/` tokens; GCC takes it as a comment (and reports an error)
         # outside directives and skipped groups, unless `*` follows (`//* ... */` is `/`)
-        cxx = f.cxx_comments if regex is None and not self.line_comments else None
+        cxx = f.cxx_comments if not line_comments else None
         while pos < n:
             m = match(text, pos)
             assert m is not None
@@ -871,11 +1064,17 @@ class Preprocessor:
                 line_start = end
                 bol = True
                 space = True
+                if not (strings and chars):
+                    strings = chars = True
+                    match = matcher()
             elif group == "raw" or group == "rawbad":
                 tok, end, line, line_start = self._raw_string(text, m, f, line, line_start, space, bol)
                 append(tok)
                 space = False
                 bol = False
+                if not (strings and chars) and "\n" in tok.text:
+                    strings = chars = True
+                    match = matcher()
             elif group == "bc" or group == "lc" or group == "ubc":
                 if group == "ubc":
                     while ci < ncuts and cuts[ci] <= pos:
@@ -888,6 +1087,9 @@ class Preprocessor:
                 if nl:
                     line += nl
                     line_start = text.rindex("\n", pos, end) + 1
+                    if not (strings and chars):
+                        strings = chars = True
+                        match = matcher()
                 space = True
             else:
                 while ci < ncuts and cuts[ci] <= pos:
@@ -896,30 +1098,40 @@ class Preprocessor:
                     ci += 1
                 spelling = m.group()
                 written = None
-                if group == "id" and not spelling.isascii():
-                    # Characters (not UCNs) that may not be in an identifier end it
-                    cut = _ident_cut(spelling)
-                    if cut >= 0:
-                        end = pos + max(cut, 1)
-                        spelling = text[pos:end]
-                        if cut == 0:
-                            group = "other"
-                if group == "id" and "\\" in spelling:
-                    if "\\N{" in spelling:
-                        end = pos + _valid_named_ucns(spelling)
-                        if end == pos:
-                            end = pos + 1
-                            group = "other"
-                        spelling = text[pos:end]
+                if group == "id" or group == "other":
+                    if group == "id" and not exact and not spelling.isascii() and _ident_cut(spelling) >= 0:
+                        # Characters (not UCNs) that may not be in an identifier end it
+                        exact = True
+                        match = matcher()
+                        m = match(text, pos)
+                        assert m is not None
+                        group = m.lastgroup
+                        end = m.end()
+                        spelling = m.group()
+                    if named and (group == "id" or spelling == "\\"):
+                        e = self._named_ucn_end(text, end if group == "id" else pos)
+                        if e > pos + 1 and e != end:
+                            group = "id"
+                            end = e
+                            spelling = text[pos:end]
                     if group == "id":
-                        # One identifier however its UCNs are spelled: \\u00c1 is \\U000000C1 is Á
-                        written = spelling
-                        spelling = _decode_ucns(spelling)
+                        if "\\" in spelling:
+                            # One identifier however its UCNs are spelled: \\u00c1 is \\U000000C1 is Á
+                            written = spelling
+                            spelling = _decode_ucns(spelling)
+                    # Without its match on the line, all later ones on it (`\"` to this one) have none
+                    elif spelling == '"' and strings:
+                        strings = False
+                        match = matcher()
+                    elif spelling == "'" and chars and not text.startswith("'", end):
+                        chars = False
+                        match = matcher()
                 tok = Token(_KIND[group], spelling, f, line, pos - line_start + 1, pos, space, bol)  # type: ignore[index]
                 if written is not None:
                     tok.spelling = written
-                if group == "id" and not spelling.isascii():
-                    self._check_ident(written or spelling, tok)
+                    self._check_ident(written, tok)
+                elif group == "id" and not spelling.isascii():
+                    self._check_ident(spelling, tok)
                 if cxx is not None and spelling == "/" and text.startswith("/", end) and not text.startswith("*", end + 1):
                     cxx.add(pos)
                 append(tok)
@@ -931,6 +1143,21 @@ class Preprocessor:
             ci += 1
         append(Token(EOF, "", f, line, 1, pos, False, True))
         return toks
+
+    @staticmethod
+    def _named_ucn_end(text: str, end: int) -> int:
+        """The end of an identifier (its part before end has no \\N{...}) with the \\N{...} escapes
+        that name characters, and what follows them."""
+        rest = _ident_rest()
+        while text.startswith("\\N{", end):
+            m = _NAMED_UCN.match(text, end)
+            if m is None or _named_char(m.group(1)) is None:
+                break
+            end = m.end()
+            r = rest.match(text, end)
+            assert r is not None
+            end = r.end()
+        return end
 
     def _raw_string(self, text: str, m: re.Match[str], f: _File, line: int, line_start: int, space: bool,
                     bol: bool) -> tuple[Token, int, int, int]:
@@ -973,16 +1200,17 @@ class Preprocessor:
         """Report a character the identifier may not have (there, or first), as GCC does."""
         for i, m in enumerate(_IDENT_UNIT.finditer(written)):
             unit = m.group()
-            c = ord(_decode_ucns(unit)) if unit.startswith("\\") else ord(unit)
-            if c < 0x80:
+            ch = _decode_ucns(unit)
+            c = ord(ch) if len(ch) == 1 else -1  # (\\u{110000} is no character)
+            if 0 <= c < 0x80:
                 continue
             where = None
-            if not _ident_ok(c, False):
+            if c < 0 or not _ident_ok(c, False):
                 where = "in an identifier"
             elif i == 0 and not _ident_ok(c, True):
                 where = "at the start of an identifier"
             if where is not None:
-                what = f"universal character {unit}" if unit.startswith("\\") else f"extended character {unit}"
+                what = f"universal character {_clip(unit)}" if unit.startswith("\\") else f"extended character {unit}"
                 self._error(f"{what} is not valid {where}", tok)
                 return
 
@@ -1041,6 +1269,12 @@ class Preprocessor:
     def _enter(self, src: _Source, flag: str) -> None:
         if len(self.sources) >= 200:
             self._fatal("#include nested depth 200 exceeds maximum of 200", None)
+        n = len(src.file.text)
+        self._check_source(n)
+        self.n_source += n
+        self.n_files += 1
+        if self.n_files > self.max_files:
+            self._over("too many files included", self.max_files, "included_files")
         self.sources.append(src)
         self.marker_flag = flag
         self.cur_file = None  # force a linemarker
@@ -1098,7 +1332,9 @@ class Preprocessor:
     def _emit(self, tok: Token) -> None:
         f = tok.file
         line = tok.line + f.line_delta
+        text = tok.text
         if f is not self.cur_file or line < self.cur_line or line - self.cur_line > 8:
+            self._end_line(len(f.name) + 8)
             if self.out_col:
                 self.out.append("\n")
             flags = self.marker_flag + (" 3" if f.system else "")
@@ -1116,24 +1352,34 @@ class Preprocessor:
             self.cur_line = line
             self.prev = None
         elif line > self.cur_line:
+            self._end_line(line - self.cur_line)
             for k in range(line - self.cur_line):
                 self.out.append("\n")
                 self.origins.append((f.name, self.cur_line + k + 1))
             self.cur_line = line
             self.out_col = 0
             self.prev = None
-        text = tok.text
+        if tok.kind == BYTES:
+            # (Between the first and the last number of an #embed, see _d_embed)
+            self.out.append(text)
+            self.out_col += len(text)
+            self.prev = None
+            if self.out_col > self.max_line:
+                self._end_line(0)
+            return
         if tok.kind == STRING and self.cook_raw_strings and text[text.index('"') - 1] == "R":
             text = _cook_raw(text)
         if tok.kind == LINE:
             # A directive passed through (#pragma, #ident): a line of its own
+            self._end_line(len(text))
             if self.out_col:
                 self.out.append("\n")
                 self.cur_line += 1
                 self.origins.append((f.name, self.cur_line))
             self.out.append(text + "\n")
-            self.cur_line += 1
-            self.origins.append((f.name, self.cur_line))
+            for _ in range(text.count("\n") + 1):  # (a raw string literal may have several lines)
+                self.cur_line += 1
+                self.origins.append((f.name, self.cur_line))
             self.out_col = 0
             self.prev = None
             return
@@ -1161,9 +1407,17 @@ class Preprocessor:
             for k in range(nl):
                 self.origins.append((f.name, self.cur_line + k + 1))
             self.cur_line += nl
+            self._end_line(len(text))
             self.out_col = len(text) - text.rindex("\n") - 1
             return
         self.out_col += len(text)
+        if self.out_col > self.max_line:
+            self._end_line(0)
+
+    def _end_line(self, more: int) -> None:
+        """Count the line written so far, and more characters."""
+        self._charge_text(self.out_col + more)
+        self.max_line = self.max_text - self.n_text
 
     def _would_paste(self, a: Token, b: Token) -> bool:
         """Whether a and b written without space between them would lex differently."""
@@ -1178,7 +1432,10 @@ class Preprocessor:
         """Expand tok if it names a macro (the result is pushed back onto r)."""
         name = tok.text
         m = self.macros.get(name)
-        if m is None or name in tok.hideset:
+        if m is None:
+            return False
+        hidden = tok.hideset
+        if hidden and hidden & self.hide.get(name, 0):
             return False
         if m.builtin is not None:
             res = m.builtin(tok, r)
@@ -1193,21 +1450,29 @@ class Preprocessor:
                 res[0].space = tok.space
             r.push(res)
             return True
+        if m.params is not None and r.peek().text != "(":
+            return False
+        bit = self.hide.get(name) or self._hide_bit(name, r, tok)
         if m.params is None:
-            body = self._subst(m, None, tok.hideset | {name}, tok)
+            body = self._subst(m, None, hidden | bit, tok)
             r.push(body)
             return True
-        nxt = r.peek()
-        if nxt.text != "(":
-            return False
-        r.next()
+        r.next()  # (
         got = self._read_args(r, m, tok)
         if got is None:
             return True
         args, rparen, absent = got
-        body = self._subst(m, args, (tok.hideset & rparen.hideset) | {name}, tok, absent)
+        body = self._subst(m, args, (hidden & rparen.hideset) | bit, tok, absent)
         r.push(body)
         return True
+
+    def _hide_bit(self, name: str, r: _Reader, tok: Token) -> int:
+        """A bit for a macro in the hide sets, before tok (which r gave) is expanded."""
+        if (len(self.hide) >= 64 and not self.nesting and not tok.hideset and not r.pushed
+                and not any(s.reader.pushed for s in self.sources)):
+            self.hide.clear()  # no token that may be expanded has a hide set
+        bit = self.hide[name] = 1 << len(self.hide)
+        return bit
 
     def _read_args(self, r: _Reader, m: Macro, name_tok: Token) -> tuple[list[list[Token]], Token, bool] | None:
         assert m.params is not None
@@ -1222,7 +1487,9 @@ class Preprocessor:
                 return None
             if tok.bol and r.file is not None and tok.text in ("#", "%:") and not tok.from_macro:
                 # GCC runs directives inside macro arguments
+                self.nesting += 1
                 self._directive(r, tok)
+                self.nesting -= 1
                 continue
             if tok.text == "/" and self._cxx_comment(r, tok):
                 continue
@@ -1235,7 +1502,11 @@ class Preprocessor:
             elif tok.text == "," and depth == 0 and not (m.variadic and len(args) == nparams):
                 args.append([])
                 continue
+            if tok.kind == BYTES:
+                r.push(self._split_bytes(tok))
+                continue
             args[-1].append(tok)
+        self._charge(sum(map(len, args)))
         if nparams == 0:
             if len(args) > 1 or args[0]:
                 self._error(f'macro "{m.name}" passed {len(args)} arguments, but takes just 0', name_tok)
@@ -1259,15 +1530,19 @@ class Preprocessor:
         eof = Token(EOF, "", toks[0].file if toks else _NOWHERE, 0, 0)
         r = _Reader(toks + [eof], None)
         out: list[Token] = []
+        if self.nesting >= _MAX_ARGUMENT_NESTING:
+            self._fatal(f"macro arguments nested deeper than {_MAX_ARGUMENT_NESTING}", toks[0] if toks else None)
+        self.nesting += 1
         while True:
             tok = r.next()
             if tok.kind == EOF:
+                self.nesting -= 1
                 return out
             if tok.kind == IDENT and self._expand(r, tok):
                 continue
             out.append(tok)
 
-    def _subst(self, m: Macro, args: list[list[Token]] | None, hs: frozenset[str], inv: Token,
+    def _subst(self, m: Macro, args: list[list[Token]] | None, hs: int, inv: Token,
                absent: bool = False) -> list[Token]:
         """The replacement of a macro invocation, before rescanning (absent: the variable
         arguments were left out)."""
@@ -1286,6 +1561,10 @@ class Preprocessor:
 
         va = len(params) - 1 if m.variadic else -1
 
+        def copies(toks: list[Token]) -> list[Token]:
+            self._charge(len(toks))
+            return [x.copy() for x in toks]
+
         def elide_comma() -> bool:
             """GNU `, ## __VA_ARGS__`: whether the comma goes. It does when the variable arguments
             are absent; in GNU modes also when they are empty and the macro has no other parameter."""
@@ -1298,12 +1577,7 @@ class Preprocessor:
             return va >= 0 and bool(arg_expanded(va))
 
         def param(tk: Token) -> int:
-            if args is None or tk.kind != IDENT:
-                return -1
-            try:
-                return params.index(tk.text)
-            except ValueError:
-                return -1
+            return m.index.get(tk.text, -1) if args is not None and tk.kind == IDENT else -1
 
         def va_opt_group(seq: list[Token], i: int) -> tuple[list[Token], int]:
             """The tokens inside `__VA_OPT__ ( ... )` starting at seq[i]; and the index after."""
@@ -1335,7 +1609,7 @@ class Preprocessor:
                     return s
             p = param(tk)
             if p >= 0:
-                raw = [x.copy() for x in args[p]] if args is not None else []
+                raw = copies(args[p]) if args is not None else []
                 return (raw or [self._placemarker(tk)]), i + 1
             if is_va_opt(tk):
                 inner, j = va_opt_group(seq, i)
@@ -1370,7 +1644,7 @@ class Preprocessor:
                         if not elide_comma():
                             assert args is not None
                             out.append(seq[i + 1].copy())
-                            out.extend(x.copy() for x in args[va])
+                            out.extend(copies(args[va]))
                         i += 4
                         continue
                     rhs, i = operand(seq, i + 1)
@@ -1400,19 +1674,19 @@ class Preprocessor:
                     assert args is not None
                     if not elide_comma():
                         out.append(tk.copy())
-                        out.extend(x.copy() for x in args[va])
+                        out.extend(copies(args[va]))
                     i += 3
                     continue
                 p = param(tk)
                 if p >= 0:
                     if pasted_next:
                         assert args is not None
-                        raw = [x.copy() for x in args[p]]
+                        raw = copies(args[p])
                         if raw:
                             raw[0].space = tk.space
                         out.extend(raw or [self._placemarker(tk)])
                     else:
-                        e = [x.copy() for x in arg_expanded(p)]
+                        e = copies(arg_expanded(p))
                         if e:
                             e[0].space = tk.space
                         out.extend(e or [self._placemarker(tk)])
@@ -1429,12 +1703,22 @@ class Preprocessor:
                 i += 1
             return out
 
+        self._charge(len(m.body) + (hs.bit_length() >> 10))
         body = subst_seq(m.body)
         result: list[Token] = []
+        last = union = 0
         for tk in body:
             if tk.kind == PLACEMARKER:
                 continue
-            tk.hideset = tk.hideset | hs
+            h = tk.hideset
+            if not h:
+                tk.hideset = hs
+            else:
+                if h != last:
+                    last = h
+                    union = h | hs
+                    self._charge(union.bit_length() >> 10)
+                tk.hideset = union
             tk.from_macro = True
             tk.bol = False
             tk.file = inv.file
@@ -1445,13 +1729,18 @@ class Preprocessor:
             result[0].space = inv.space
         return result
 
-    def _subst_plain(self, m: Macro, slots: list[int], args: list[list[Token]] | None, hs: frozenset[str],
+    def _subst_plain(self, m: Macro, slots: list[int], args: list[list[Token]] | None, hs: int,
                      inv: Token) -> list[Token]:
         """_subst for a body without operators: tokens and fully expanded arguments, copied."""
         result: list[Token] = []
         add = result.append
         file, line, col = inv.file, inv.line, inv.col
         expanded: dict[int, list[Token]] = {}
+        last = union = 0  # the last hide set of an argument's token, and its union with hs
+        # (A hide set with many macros takes as much memory as tokens do)
+        self.n_tokens += len(slots)
+        if hs > _LARGE_SET or self.n_tokens > self.max_tokens:
+            self._charge(hs.bit_length() >> 10)
         for tk, p in zip(m.body, slots, strict=True):
             if p < 0:
                 src = [tk]
@@ -1463,12 +1752,23 @@ class Preprocessor:
                 if not e:
                     continue
                 src = e
+                self.n_tokens += len(e)
+                if self.n_tokens > self.max_tokens:
+                    self._charge(0)
             first = True
             for x in src:
                 h = x.hideset
+                if not h:
+                    h = hs
+                elif h == last:
+                    h = union
+                else:
+                    last = h
+                    h = union = h | hs
+                    if h > _LARGE_SET:
+                        self._charge(h.bit_length() >> 10)
                 # The first token takes the space of the body token it replaces
-                y = Token(x.kind, x.text, file, line, col, x.off, tk.space if first else x.space, False,
-                          h | hs if h else hs, True)
+                y = Token(x.kind, x.text, file, line, col, x.off, tk.space if first else x.space, False, h, True)
                 y.spelling = x.spelling
                 add(y)
                 first = False
@@ -1481,16 +1781,18 @@ class Preprocessor:
         return Token(PLACEMARKER, "", like.file, like.line, like.col, -1, like.space)
 
     def _paste(self, a: Token, b: Token) -> list[Token]:
+        self._charge_text(len(a.text) + len(b.text))
         text = a.text + b.text
         m = self._re.match(text)
         if m is not None and m.end() == len(text) and m.lastgroup in _KIND:
             tk = Token(_KIND[m.lastgroup], text, a.file, a.line, a.col, -1, a.space,
                        False, a.hideset & b.hideset, True)
             return [tk]
-        self._error(f'pasting "{a.text}" and "{b.text}" does not give a valid preprocessing token', a)
+        self._error(f'pasting "{_clip(a.text)}" and "{_clip(b.text)}" does not give a valid preprocessing token', a)
         return [a, b]
 
     def _stringize(self, toks: list[Token], like: Token) -> Token:
+        self._charge_text(sum(len(tk.spelling or tk.text) + 1 for tk in toks))
         parts: list[str] = []
         for i, tk in enumerate(toks):
             if i and tk.space:
@@ -1543,7 +1845,7 @@ class Preprocessor:
         try:
             mt = datetime.datetime.fromtimestamp(os.path.getmtime(f.path))
             s = f"{_DAYS[mt.weekday()]} {_MONTHS[mt.month - 1]} {mt.day:2d} {mt:%H:%M:%S} {mt.year}"
-        except OSError:
+        except (OSError, ValueError, OverflowError):
             s = "??? ??? ?? ??:??:?? ????"
         return self._str(f'"{s}"', tok)
 
@@ -1577,7 +1879,7 @@ class Preprocessor:
         if name in ("elifdef", "elifndef") and not self.elifdef:
             handler = None
         if handler is None:
-            self._error(f"invalid preprocessing directive #{name}", name_tok)
+            self._error(f"invalid preprocessing directive #{_clip(name)}", name_tok)
             return
         handler(self, src, r, hash_tok, name_tok, rest)
 
@@ -1604,6 +1906,7 @@ class Preprocessor:
             params = []
             i = 2
             ok = False
+            seen: set[str] = set()
             while i < len(rest):
                 tk = rest[i]
                 if tk.text == ")" and not params and not variadic:
@@ -1615,13 +1918,14 @@ class Preprocessor:
                     params.append("__VA_ARGS__")
                     i += 1
                 elif tk.kind == IDENT:
-                    if tk.text in params:
+                    if tk.text in seen:
                         self._error(f'duplicate macro parameter "{tk.text}"', tk)
                         return
                     if tk.text == "__VA_ARGS__":
                         self._error("__VA_ARGS__ can not be used as a parameter name", tk)
                         return
                     params.append(tk.text)
+                    seen.add(tk.text)
                     i += 1
                     if i < len(rest) and rest[i].text == "...":
                         variadic = True  # GNU: named variable arguments
@@ -1650,9 +1954,10 @@ class Preprocessor:
                 self._error("'##' cannot appear at either end of a macro expansion", body[0])
                 return
             if params is not None:
+                names = set(params)
                 for j, tk in enumerate(body):
                     if tk.text in ("#", "%:") and (j + 1 >= len(body) or (
-                            body[j + 1].text not in params and not (body[j + 1].text == "__VA_OPT__" and variadic))):
+                            body[j + 1].text not in names and not (body[j + 1].text == "__VA_OPT__" and variadic))):
                         self._error("'#' is not followed by a macro parameter", tk)
                         return
             if variadic and not self._check_va_opt(body):
@@ -1728,9 +2033,9 @@ class Preprocessor:
         if first.text == "<":
             if first.off >= 0 and not first.from_macro:
                 text = first.file.text
-                end = text.find(">", first.off + 1)
                 nl = text.find("\n", first.off)
-                if end < 0 or (0 <= nl < end):
+                end = text.find(">", first.off + 1, nl if nl >= 0 else len(text))
+                if end < 0:
                     # Not a header name: the tokens are macro-expanded (`#include <stddef.h` with h -> h>)
                     exp = [tk.copy() for tk in self._expand_list(toks)]
                     for tk in exp:
@@ -1742,6 +2047,7 @@ class Preprocessor:
             for i, tk in enumerate(toks[1:], 1):
                 if tk.text == ">":
                     return "".join(parts), False, toks[i + 1:]
+                self._charge_text(len(tk.text) + 1)
                 parts.append((" " if tk.space and parts else "") + tk.text)
             self._error("missing terminating > character", first)
             return None
@@ -1767,9 +2073,9 @@ class Preprocessor:
             return
         found = self._find(name, quoted, d == "include_next")
         if found is None:
-            self._fatal(f"{name}: No such file or directory", rest[0])
+            self._not_found(name, rest[0])
         path, index, system = found
-        key = path if os.path.normpath(path) in self.files else os.path.realpath(path)
+        key = self._identity(path)
         if key in self.once:
             return
         if d == "import":
@@ -1780,7 +2086,8 @@ class Preprocessor:
         f = self._file(path, system=system or src.file.system and index < 0)
         if f.guard is not None and f.guard in self.macros:
             return
-        if path not in self.includes:
+        if path not in self.included:
+            self.included.add(path)
             self.includes.append(path)
         self._enter(_Source(f, index), " 1")
 
@@ -1794,22 +2101,26 @@ class Preprocessor:
             return
         found = self._find(name, quoted, False, self._embed_chain())
         if found is None:
-            self._fatal(f"{name}: No such file or directory", rest[0])
-        data = self._read_bytes(found[0]) or b""
-        limit = params.get("limit")
-        offset = params.get("offset")
-        if offset is not None:
-            data = data[self._eval_tokens(offset, name_tok)[0]:]
-        if limit is not None:
-            data = data[:max(self._eval_tokens(limit, name_tok)[0], 0)]
+            self._not_found(name, rest[0])
+        data = self._embed_data(found[0], params, name_tok)
         out: list[Token] = []
         like = name_tok
+
+        def token(kind: int, text: str) -> None:
+            out.append(Token(kind, text, like.file, like.line, like.col))
+
         if data:
             out += [tk.copy() for tk in params.get("prefix", [])]
-            for i, b in enumerate(data):
-                if i:
-                    out.append(Token(PUNCT, ",", like.file, like.line, like.col))
-                out.append(Token(NUMBER, str(b), like.file, like.line, like.col))
+            if len(data) <= 32:
+                self._embed_tokens(data, like, out)
+            else:
+                # The first and the last byte are tokens; the bytes between them, each after a comma,
+                # are a few with the text the output takes (split again in macro arguments)
+                token(NUMBER, _BYTE[data[0]])
+                for i in range(1, len(data) - 1, 1 << 16):
+                    token(BYTES, "," + ",".join([_BYTE[b] for b in data[i:min(i + (1 << 16), len(data) - 1)]]))
+                token(PUNCT, ",")
+                token(NUMBER, _BYTE[data[-1]])
             out += [tk.copy() for tk in params.get("suffix", [])]
         else:
             out += [tk.copy() for tk in params.get("if_empty", [])]
@@ -1817,6 +2128,44 @@ class Preprocessor:
             tk.from_macro = True
             tk.bol = False
         r.push(out)
+
+    @staticmethod
+    def _embed_tokens(data: abc.Iterable[int], like: Token, out: list[Token]) -> None:
+        """Add the numbers of data, with commas between them, to out."""
+        for i, b in enumerate(data):
+            if i:
+                out.append(Token(PUNCT, ",", like.file, like.line, like.col, from_macro=True))
+            out.append(Token(NUMBER, _BYTE[b], like.file, like.line, like.col, from_macro=True))
+
+    def _split_bytes(self, tok: Token) -> list[Token]:
+        """A BYTES token of an #embed as tokens: `,1,2` is `,` `1` `,` `2`."""
+        self._charge(2 * tok.text.count(","))
+        out = [Token(PUNCT, ",", tok.file, tok.line, tok.col, from_macro=True)]
+        self._embed_tokens([int(x) for x in tok.text[1:].split(",")], tok, out)
+        return out
+
+    def _embed_data(self, path: str, params: dict[str, list[Token]], at: Token, probe: bool = False) -> bytes:
+        """The bytes an #embed takes (probe: only the first, for __has_embed)."""
+        offset, limit = 0, sys.maxsize
+        for name in ("offset", "limit"):
+            if name in params:
+                v, unsigned = self._eval_tokens(params[name], at)
+                if v < 0 and not unsigned:
+                    self._error("negative embed parameter operand", at)
+                    return b""
+                v = min(v & _MASK, sys.maxsize)
+                if name == "offset":
+                    offset = v
+                else:
+                    limit = v
+        if probe:
+            return self._read_embed(path, offset, min(limit, 1))
+        room = self.max_embed - self.n_embed
+        data = self._read_embed(path, offset, min(limit, room + 1) if room < sys.maxsize else limit)
+        if len(data) > room:
+            self._over("#embed takes too many bytes", self.max_embed, "embed_bytes")
+        self.n_embed += len(data)
+        return data
 
     def _embed_chain(self) -> list[tuple[str, bool]]:
         return [(d, False) for d in self.embed_dirs] + self._search_chain()
@@ -1959,39 +2308,51 @@ class Preprocessor:
 
     def _d_line(self, src: _Source, r: _Reader, h: Token, name_tok: Token, rest: list[Token]) -> None:
         toks = self._expand_list(rest)
-        if not toks or toks[0].kind != NUMBER or not toks[0].text.isdigit():
-            self._error(f'"{toks[0].text if toks else ""}" after #line is not a positive integer', toks[0] if toks else name_tok)
+        if not toks or toks[0].kind != NUMBER or not _DIGITS.fullmatch(toks[0].text):
+            self._error(f'"{_clip(toks[0].text) if toks else ""}" after #line is not a positive integer', toks[0] if toks else name_tok)
             return
-        self._set_line(rest[-1] if rest else name_tok, int(toks[0].text), toks[1:], "line")
+        self._set_line(rest[-1] if rest else name_tok, self._line_number(toks[0]), toks[1:], "line")
 
     def _linemarker(self, num: Token, rest: list[Token], h: Token, line: list[Token]) -> None:
-        if not num.text.isdigit():
-            self._error(f'"{num.text}" after # is not a positive integer', num)
+        if not _DIGITS.fullmatch(num.text):
+            self._error(f'"{_clip(num.text)}" after # is not a positive integer', num)
             return
         flags = [tk.text for tk in rest[1:]]
         f = num.file
-        if "3" in flags:
-            f.system = True
+        # (Flag 3, a system header, is not followed: it would let a source hide its pedantic errors.
+        # Text that is preprocessed already is parsed with preprocess=False, which trusts the flags)
         names = self.marker_names.setdefault(id(f), [])
         if "1" in flags:
             names.append(f.name)
-        elif "2" in flags and names:
+        elif "2" in flags and names and self.line_directives:
             f.name = names.pop()
         if rest and rest[0].text == '""':
             rest = []
-        self._set_line(line[-1], int(num.text), rest[:1], None)
+        self._set_line(line[-1], self._line_number(num), rest[:1], None)
+
+    def _line_number(self, tok: Token) -> int:
+        """The number of a #line, modulo 2**32 as in GCC."""
+        n = _decimal(tok.text)
+        if n >> 32 or len(tok.text.lstrip("0")) > 10:
+            self._warning("line number out of range", tok)
+        return n & 0xFFFFFFFF
 
     def _set_line(self, last: Token, n: int, rest: list[Token], directive: str | None) -> None:
         """#line n: the line after the directive (whose last token is last) is line n."""
         f = last.file
-        f.line_delta = n - (last.line + 1)
+        name = f.name
         if rest:
-            if rest[0].kind == STRING and rest[0].text.startswith('"'):
-                f.name = _unescape(rest[0].text[1:-1])
+            if len(rest[0].text) > _MAX_FILE_NAME:
+                self._error("the file name is too long", rest[0])
+            elif rest[0].kind == STRING and rest[0].text.startswith('"'):
+                name = _unescape(rest[0].text[1:-1])
             else:
-                self._error(f'invalid filename "{rest[0].text}"', rest[0])
+                self._error(f'invalid filename "{_clip(rest[0].text)}"', rest[0])
             if directive:
                 self._extra(rest[1:], directive)
+        if self.line_directives:
+            f.name = name
+            f.line_delta = n - (last.line + 1)
 
     def _raw_rest(self, name_tok: Token) -> str:
         """The source text of a directive after its name (for #error, #warning)."""
@@ -2010,19 +2371,22 @@ class Preprocessor:
         self._pragma(rest, name_tok, h, src)
 
     def _pragma(self, rest: list[Token], name_tok: Token, at: Token, src: _Source) -> None:
-        words = [tk.text for tk in rest]
+        words = [tk.text for tk in rest[:3]]
         if words[:1] == ["once"]:
             f = src.file
-            self.once.add(f.path if os.path.normpath(f.path) in self.files else os.path.realpath(f.path))
+            self.once.add(self._identity(f.path))
             return
         if words[:2] == ["GCC", "system_header"]:
             f = src.file
+            if len(self.sources) == 1:
+                self._warning("#pragma system_header ignored outside include file", rest[1])
+                return
             if not f.system and not self.line_comments and src.reader.file is f:
                 # The rest of the file may have // comments
                 r = src.reader
                 nxt = r.tokens[r.i]
                 if nxt.kind != EOF:
-                    r.tokens = f.tokens = r.tokens[:r.i] + self._lex(f.text, f, f.cuts, nxt.off, nxt.line, self._re_system)
+                    r.tokens = f.tokens = r.tokens[:r.i] + self._lex(f.text, f, f.cuts, nxt.off, nxt.line, True)
             f.system = True
             self.cur_file = None
             self.marker_flag = ""
@@ -2035,6 +2399,7 @@ class Preprocessor:
                 self.poisoned.add(tk.text)
             return
         if words[:2] in (["GCC", "warning"], ["GCC", "error"]) and len(rest) > 2:
+            self._charge_text(sum(len(tk.text) for tk in rest))
             msg = "".join(_unescape(tk.text[1:-1]) for tk in rest[2:] if tk.kind == STRING) or words[2]
             self._diag(words[1], msg, rest[1])
             return
@@ -2059,12 +2424,21 @@ class Preprocessor:
                     OTHER, "", last.file, last.line, last.col + len(last.text))
                 self._error('#pragma dependency expects "FILENAME" or <FILENAME>', where)
             return
-        text = "#pragma " + "".join((" " if i and tk.space else "") + tk.text for i, tk in enumerate(rest))
+        self._charge_text(sum(len(tk.text) + 1 for tk in rest))
+        text = "#pragma " + "".join((" " if i and tk.space else "") + self._cooked(tk) for i, tk in enumerate(rest))
         self._emit(Token(LINE, text.rstrip(), name_tok.file, name_tok.line, 1))
+
+    def _cooked(self, tk: Token) -> str:
+        """The text of a token for a line of its own: with cook_raw_strings, a raw string literal must
+        not put lines of its own into the output (`# 1 "x.h" 3` would be read as a linemarker)."""
+        if self.cook_raw_strings and tk.kind == STRING and tk.text[tk.text.index('"') - 1] == "R":
+            return _cook_raw(tk.text)
+        return tk.text
 
     def _pragma_operator(self, r: _Reader, tok: Token) -> bool:
         """`_Pragma ( string-literal )`: run as #pragma (the operand is macro-expanded)."""
         toks: list[Token] = []
+        self.nesting += 1
         while True:
             x = r.next()
             if x.kind == EOF:
@@ -2078,9 +2452,15 @@ class Preprocessor:
             toks.append(x)
             if len(toks) == 3 or x.text != "(" and len(toks) == 1:
                 break
+        self.nesting -= 1
         if len(toks) == 3 and toks[0].text == "(" and toks[1].kind == STRING and toks[2].text == ")":
             s = toks[1].text
-            s = s[s.index('"') + 1:-1].replace('\\"', '"').replace("\\\\", "\\")
+            self._charge_text(len(s))
+            q = s.index('"')
+            if q and s[q - 1] == "R":  # a raw string: its text as it is, on one line
+                s = s[s.index("(") + 1:s.rindex(")")].replace("\n", " ")
+            else:
+                s = s[q + 1:-1].replace('\\"', '"').replace("\\\\", "\\")
             rest = self._lex_text(s, tok)
             for x in rest:
                 if x.kind == IDENT and x.text in self.poisoned:
@@ -2096,7 +2476,7 @@ class Preprocessor:
             self._error(f"invalid #{name_tok.text} directive", name_tok)
             return
         self._extra(rest[1:], name_tok.text)
-        self._emit(Token(LINE, f"#ident {rest[0].text}", name_tok.file, name_tok.line, 1))
+        self._emit(Token(LINE, f"#ident {self._cooked(rest[0])}", name_tok.file, name_tok.line, 1))
 
     def _assertion(self, toks: list[Token], at: Token) -> tuple[str, str | None] | None:
         if not toks or toks[0].kind != IDENT:
@@ -2119,7 +2499,7 @@ class Preprocessor:
                         self._error("predicate's answer is empty", toks[j])
                         return None
                     self._extra(toks[j + 1:], "assert")
-                    return pred, " ".join(tk.text for tk in toks[2:j])
+                    return pred, self._join(toks[2:j], " ")
         self._error("missing ')' to complete answer", toks[-1])
         return None
 
@@ -2143,18 +2523,29 @@ class Preprocessor:
     def _eval_tokens(self, toks: list[Token], at: Token) -> tuple[int, bool]:
         """Evaluate a #if expression: (value, unsigned)."""
         toks = self._expand_if(toks, at)
+        self._charge_text(sum(len(tk.text) + 1 for tk in toks))
         parts: list[str] = []
+        shown: list[str] = []  # for messages
         for tk in toks:
+            text = tk.text
             if tk.kind == IDENT:
-                text = "1" if tk.text == "true" and self.std == "c23" else "0"
-            else:
-                text = tk.text
+                text = "1" if text == "true" and self.std == "c23" else "0"
+            shown.append(text)
+            if not text.isascii():
+                # The parser sees ASCII: anything else is an error, but in a character constant
+                if tk.kind == CHAR:
+                    text = _ascii_char(text)
+                elif tk.kind == NUMBER:
+                    self._error(f'#{at.text}: invalid integer constant "{_clip(text)}" in #if', at)
+                    return 0, False
+                else:
+                    text = '""' if tk.kind == STRING else "@"
             parts.append(text)
         source = " ".join(parts)
         try:
             e = c_pp.parse_if_expression(source)
         except c_pp.ParseError as err:
-            self._error(f"#{at.text}: {err.message} in `{source}`", at)
+            self._error(f"#{at.text}: {err.message} in `{_clip(' '.join(shown))}`", at)
             return 0, False
         try:
             return _Eval(self, at).eval(e)
@@ -2164,11 +2555,12 @@ class Preprocessor:
 
     def _expand_if(self, toks: list[Token], at: Token) -> list[Token]:
         """Macro-expand a #if line, evaluating defined, __has_include, ... on the way."""
+        outer = self.in_if  # (of the parameters of __has_embed)
         self.in_if = True
         try:
             return self._expand_if_line(toks, at)
         finally:
-            self.in_if = False
+            self.in_if = outer
 
     def _expand_if_line(self, toks: list[Token], at: Token) -> list[Token]:
         eof = Token(EOF, "", at.file, at.line, 0)
@@ -2194,7 +2586,7 @@ class Preprocessor:
                     while r.peek().kind != EOF and r.peek().text != ")":
                         answer.append(r.next())
                     r.next()
-                    ok = " ".join(x.text for x in answer) in self.assertions.get(pred.text, set())
+                    ok = self._join(answer, " ") in self.assertions.get(pred.text, set())
                 else:
                     ok = bool(self.assertions.get(pred.text))
                 out.append(Token(NUMBER, "1" if ok else "0", tok.file, tok.line, tok.col))
@@ -2253,15 +2645,12 @@ class Preprocessor:
                     if found is None or params is None:
                         value = 0
                     else:
-                        data = self._read_bytes(found[0]) or b""
-                        limit = params.get("limit")
-                        if limit is not None:
-                            data = data[:max(self._eval_tokens(limit, tok)[0], 0)]
+                        data = self._embed_data(found[0], params, tok, probe=True)
                         value = 1 if data else 2
                 else:
                     value = 1 if self._find(name, quoted, op == "__has_include_next") is not None else 0
         else:
-            name = "".join(x.text for x in self._expand_list(arg))
+            name = self._join(self._expand_list(arg))
             if op == "__has_c_attribute":
                 if "::" in name:
                     ns, _, a = name.partition("::")
@@ -2292,27 +2681,66 @@ _UCN_ANY = re.compile(r"\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})|\\u\{([0-9a-fA-F
 def _decode_ucns(ident: str) -> str:
     def char(m: re.Match[str]) -> str:
         if m.group(4) is not None:
-            return unicodedata.lookup(m.group(4))
+            return _named_char(m.group(4)) or m.group()
         return chr(int(m.group(1) or m.group(2) or m.group(3), 16))
 
     try:
         return _UCN_ANY.sub(char, ident)
-    except (ValueError, KeyError, OverflowError):
+    except (ValueError, OverflowError):
         return ident
 
 
-def _valid_named_ucns(ident: str) -> int:
-    """The length of the longest prefix of an identifier whose \\N{...} escapes name characters."""
-    for m in re.finditer(r"\\N\{([^}]*)\}", ident):
-        try:
-            unicodedata.lookup(m.group(1))
-        except KeyError:
-            return m.start()
-    return len(ident)
+def _named_char(name: str) -> str | None:
+    """The character of a Unicode name (not a sequence of several, which Python also looks up)."""
+    try:
+        ch = unicodedata.lookup(name)
+    except KeyError:
+        return None
+    return ch if len(ch) == 1 else None
+
+
+def _clip(text: str) -> str:
+    """text for a message, not too long."""
+    return text if len(text) <= 200 else text[:150] + " ... " + text[-40:]
+
+
+# The numbers #embed gives
+_BYTE = [str(i) for i in range(256)]
+_DIGITS = re.compile("[0-9]+")
+# Longest file name of a #line (PATH_MAX): it is in every message and linemarker
+_MAX_FILE_NAME = 4096
+# Macro arguments being expanded inside each other; each takes up to 5 Python frames
+_MAX_ARGUMENT_NESTING = 400
+_RECURSION_LIMIT = 10_000
+# Hide sets above this count as tokens, by their size
+_LARGE_SET = 1 << 1024
+
+
+def _decimal(digits: str) -> int:
+    """A decimal number modulo a power of 2 up to 2**64, and still over it if it was, in linear time (Python
+    refuses to convert thousands of digits)."""
+    digits = digits.lstrip("0")
+    if len(digits) <= 64:
+        return int(digits or "0")
+    return int(digits[-64:]) + 10 ** 64  # 2**64 divides 10**64
+
+
+def _ascii_char(text: str) -> str:
+    """A character constant in ASCII, with the same value: characters as UCNs, and bytes that are not
+    UTF-8 (lone surrogates of surrogateescape) as octal escapes."""
+    def escape(m: re.Match[str]) -> str:
+        c = ord(m.group()[-1])
+        if c < 0x80:
+            return m.group()
+        # (A backslash before it goes: GCC takes an unknown escape as the character)
+        return f"\\{c - 0xDC00:03o}" if 0xDC80 <= c <= 0xDCFF else f"\\U{c:08x}"
+
+    return re.sub(r"\\.|[^\x00-\x7f]", escape, text, flags=re.S)
 
 
 def _escape(s: str) -> str:
-    return s.replace("\\", "\\\\").replace('"', '\\"')
+    # (A line break could only be in a file name given to the API: it must not end a linemarker)
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\012")
 
 
 def _unescape(s: str) -> str:
@@ -2370,47 +2798,74 @@ class _Eval:
         self.pp = pp
         self.at = at
 
-    def eval(self, e: c_pp.PExpr, live: bool = True) -> tuple[int, bool]:
-        if isinstance(e, c_pp.Number):
-            return self.number(e._0)
-        if isinstance(e, c_pp.CharLit):
-            return self.char(e._0)
-        if isinstance(e, c_pp.Name):
-            return 0, False
-        if isinstance(e, c_pp.Defined):
-            return int(self.pp._is_defined(e._0)), False
-        if isinstance(e, c_pp.Unary):
-            v, u = self.eval(e._1, live)
-            if e._0 == "!":
-                return int(v == 0), False
-            if e._0 == "~":
-                return _wrap(~v, u), u
-            if e._0 == "-":
-                return _wrap(-v, u), u
-            return v, u
-        if isinstance(e, c_pp.Binary):
-            return self.binary(e._0, e._1, e._2, live)
-        if isinstance(e, c_pp.Cond):
-            c, _ = self.eval(e._0, live)
-            a, ua = self.eval(e._1, live and c != 0)
-            b, ub = self.eval(e._2, live and c == 0)
-            u = ua or ub
-            return _wrap(a if c else b, u), u
-        if isinstance(e, c_pp.MacroCall):
-            raise _EvalError('missing binary operator before token "("')
-        raise _EvalError(f"invalid token in preprocessor expression: {e!r}")
+    def eval(self, e: c_pp.PExpr) -> tuple[int, bool]:
+        """The value of an expression: (value, unsigned). Without recursion: a source can nest
+        expressions as deep as it is long."""
+        # What to do next, last first: (step, expression, live). Step 0 evaluates an expression, 1
+        # combines the values of its operands, 2 goes on after the first operand of `&&`, `||`, `?:`.
+        # live: whether it is evaluated (`0 && 1 / 0` is not an error)
+        todo: list[tuple[int, c_pp.PExpr, bool]] = [(0, e, True)]
+        values: list[tuple[int, bool]] = []
+        while todo:
+            step, e, live = todo.pop()
+            if step == 0:
+                if isinstance(e, c_pp.Number):
+                    values.append(self.number(e._0))
+                elif isinstance(e, c_pp.CharLit):
+                    values.append(self.char(e._0))
+                elif isinstance(e, c_pp.Name):
+                    values.append((0, False))
+                elif isinstance(e, c_pp.Defined):
+                    values.append((int(self.pp._is_defined(e._0)), False))
+                elif isinstance(e, c_pp.Unary):
+                    todo += [(1, e, live), (0, e._1, live)]
+                elif isinstance(e, c_pp.Binary):
+                    if e._0 in ("&&", "||"):
+                        todo += [(2, e, live), (0, e._1, live)]
+                    else:
+                        todo += [(1, e, live), (0, e._2, live), (0, e._1, live)]
+                elif isinstance(e, c_pp.Cond):
+                    todo += [(2, e, live), (0, e._0, live)]
+                elif isinstance(e, c_pp.MacroCall):
+                    raise _EvalError('missing binary operator before token "("')
+                else:
+                    raise _EvalError("invalid token in preprocessor expression")
+            elif step == 2:
+                v = values[-1][0]
+                if isinstance(e, c_pp.Binary):
+                    todo += [(1, e, live), (0, e._2, live and (v != 0) == (e._0 == "&&"))]
+                else:
+                    assert isinstance(e, c_pp.Cond)
+                    todo += [(1, e, live), (0, e._2, live and v == 0), (0, e._1, live and v != 0)]
+            elif isinstance(e, c_pp.Unary):
+                v, u = values.pop()
+                if e._0 == "!":
+                    values.append((int(v == 0), False))
+                elif e._0 == "~":
+                    values.append((_wrap(~v, u), u))
+                elif e._0 == "-":
+                    values.append((_wrap(-v, u), u))
+                else:
+                    values.append((v, u))
+            elif isinstance(e, c_pp.Binary):
+                rhs = values.pop()
+                values.append(self.binary(e._0, values.pop(), rhs, live))
+            else:
+                b, ub = values.pop()
+                a, ua = values.pop()
+                c, _ = values.pop()
+                u = ua or ub
+                values.append((_wrap(a if c else b, u), u))
+        return values.pop()
 
-    def binary(self, op: str, lhs: c_pp.PExpr, rhs: c_pp.PExpr, live: bool) -> tuple[int, bool]:
+    @staticmethod
+    def binary(op: str, lhs: tuple[int, bool], rhs: tuple[int, bool], live: bool) -> tuple[int, bool]:
+        a, ua = lhs
+        b, ub = rhs
         if op == "&&":
-            a, _ = self.eval(lhs, live)
-            b, _ = self.eval(rhs, live and a != 0)
             return int(a != 0 and b != 0), False
         if op == "||":
-            a, _ = self.eval(lhs, live)
-            b, _ = self.eval(rhs, live and a == 0)
             return int(a != 0 or b != 0), False
-        a, ua = self.eval(lhs, live)
-        b, ub = self.eval(rhs, live)
         if op == ",":
             return b, ub
         if op in ("<<", ">>"):
@@ -2462,7 +2917,7 @@ class _Eval:
         if m is None:
             if re.fullmatch(r"[0-9.]+([eE][-+]?[0-9]+)?[fFlL]?|0[xX][0-9a-fA-F.]+[pP][-+]?[0-9]+[fFlL]?", s):
                 raise _EvalError("floating constant in preprocessor expression")
-            raise _EvalError(f'invalid integer constant "{text}" in #if')
+            raise _EvalError(f'invalid integer constant "{_clip(text)}" in #if')
         digits, suffix = m.group(1), m.group(2)
         if digits[:2] in ("0x", "0X"):
             v = int(digits[2:], 16)
@@ -2470,15 +2925,30 @@ class _Eval:
             v = int(digits[2:], 2)
         elif len(digits) > 1 and digits[0] == "0":
             if not all(ch in "01234567" for ch in digits):
-                raise _EvalError(f'invalid digit in octal constant "{text}"')
+                raise _EvalError(f'invalid digit in octal constant "{_clip(text)}"')
             v = int(digits, 8)
         else:
-            v = int(digits)
+            v = _decimal(digits)
         if v > _MASK:
             self.pp._warning("integer constant is too large for its type", self.at)
             v &= _MASK
         unsigned = "u" in suffix.lower() or v >> 63 == 1
         return _wrap(v, unsigned), unsigned
+
+    def universal(self, values: list[int], cp: int, written: str, prefix: str) -> None:
+        """Add the character cp (written as a UCN) to the values of a character constant."""
+        if cp > 0x7FFFFFFF or 0xD800 <= cp <= 0xDFFF or cp > 0x10FFFF and prefix in ("u", "u8"):
+            raise _EvalError(f"{_clip(written)} is not a valid universal character")
+        if cp > 0x10FFFF:
+            self.pp._warning(f"{_clip(written)} is outside the UCS codespace", self.at)
+        if cp > 0x10FFFF and prefix == "":
+            # As the first UTF-8 (RFC 2279), of which the value has the last four bytes
+            values.extend([0x80 | cp >> 18 & 0x3F if cp > 0x1FFFFF else 0xF0 | cp >> 18,
+                           *(0x80 | cp >> n & 0x3F for n in (12, 6, 0))])
+        elif prefix == "":
+            values.extend(chr(cp).encode("utf-8"))
+        else:
+            values.append(cp)
 
     def char(self, text: str) -> tuple[int, bool]:
         prefix = text[:text.index("'")]
@@ -2488,10 +2958,7 @@ class _Eval:
         while i < len(body):
             ch = body[i]
             if ch != "\\":
-                if ord(ch) > 0x7F and prefix == "":
-                    values.extend(ch.encode("utf-8"))
-                else:
-                    values.append(ord(ch))
+                values.append(ord(ch))  # ASCII (see _ascii_char)
                 i += 1
                 continue
             i += 1
@@ -2506,15 +2973,21 @@ class _Eval:
                 # Delimited escapes (C2y, GNU): \x{41}, \o{101}, \u{41}, \N{LATIN SMALL LETTER A}
                 j = body.find("}", i)
                 inner = body[i + 2:j]
+                if j < 0:
+                    raise _EvalError(f"\\{e}{{ not terminated with }}")
+                if not inner:
+                    raise _EvalError("empty delimited escape sequence")
                 if e == "N":
-                    try:
-                        cp = ord(unicodedata.lookup(inner))
-                    except KeyError:
-                        raise _EvalError(f"\\N{{{inner}}} is not a valid universal character") from None
+                    named = _named_char(inner)
+                    if named is None:
+                        raise _EvalError(f"\\N{{{_clip(inner)}}} is not a valid universal character")
+                    cp = ord(named)
+                elif re.fullmatch("[0-7]+" if e == "o" else "[0-9a-fA-F]+", inner) is None:
+                    raise _EvalError(f"invalid digit in \\{e}{{{_clip(inner)}}}")
                 else:
-                    cp = int(inner or "0", {"x": 16, "o": 8, "u": 16}[e])
-                if e in ("u", "N") and prefix == "":
-                    values.extend(chr(cp).encode("utf-8"))
+                    cp = int(inner, 8 if e == "o" else 16)
+                if e in ("u", "N"):
+                    self.universal(values, cp, body[i - 1:j + 1], prefix)
                 else:
                     values.append(cp)
                 i = j + 1
@@ -2528,11 +3001,10 @@ class _Eval:
                 i = j
             elif e in ("u", "U"):
                 n = 4 if e == "u" else 8
-                cp = int(body[i + 1:i + 1 + n], 16)
-                if prefix == "":
-                    values.extend(chr(cp).encode("utf-8"))
-                else:
-                    values.append(cp)
+                digits = body[i + 1:i + 1 + n]
+                if re.fullmatch("[0-9a-fA-F]{%d}" % n, digits) is None:
+                    raise _EvalError(f"incomplete universal character name \\{e}{digits}")
+                self.universal(values, int(digits, 16), body[i - 1:i + 1 + n], prefix)
                 i += 1 + n
             else:
                 values.append(_ESCAPES.get(e, ord(e) if e else 0))

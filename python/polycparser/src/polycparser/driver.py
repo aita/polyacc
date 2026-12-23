@@ -41,25 +41,37 @@ class Scopes:
     """Ordinary identifiers in scope: name -> True for a typedef name, False otherwise."""
 
     def __init__(self, typedefs: t.Iterable[str]) -> None:
-        self.stack: list[dict[str, bool]] = [{n: True for n in typedefs}]
+        self.stack: list[list[str]] = [[]]  # the names each scope declares
+        # Name -> its declarations in scope, innermost last: (index of the scope, typedef)
+        self.names: dict[str, list[tuple[int, bool]]] = {}
+        for n in typedefs:
+            self.declare(n, True)
 
     def is_typedef(self, name: str, hidden: int = 0) -> bool:
         """Whether name is a typedef name, ignoring the innermost `hidden` scopes."""
-        for s in reversed(self.stack[:len(self.stack) - hidden]):
-            v = s.get(name)
-            if v is not None:
-                return v
+        for depth, typedef in reversed(self.names.get(name, ())):
+            if depth < len(self.stack) - hidden:
+                return typedef
         return False
 
     def declare(self, name: str, typedef: bool) -> None:
-        self.stack[-1][name] = typedef
+        depth = len(self.stack) - 1
+        found = self.names.setdefault(name, [])
+        if found and found[-1][0] == depth:
+            found[-1] = (depth, typedef)
+        else:
+            found.append((depth, typedef))
+            self.stack[-1].append(name)
 
     def push(self, names: t.Iterable[str] = ()) -> None:
-        self.stack.append({n: False for n in names})
+        self.stack.append([])
+        for n in names:
+            self.declare(n, False)
 
     def pop(self) -> None:
         if len(self.stack) > 1:
-            self.stack.pop()
+            for n in self.stack.pop():
+                self.names[n].pop()
 
 
 def declared_name(d: Direct) -> str | None:
@@ -215,12 +227,14 @@ class Driver:
     @staticmethod
     def declares_typedef(env: Env) -> bool:
         """Whether the nearest declaration specifiers on the stack contain `typedef`."""
-        for el in reversed(env.stack()):
+        up: Env | None = env
+        while up is not None and (el := up.top()) is not None:
             if el.symbol in ("declaration_specifiers", "declaration_specifiers_ext"):
                 # declaration_specifiers_ext is (after `__extension__`, specifiers)
                 value = el.value if el.symbol == "declaration_specifiers" else t.cast(tuple[bool, object], el.value)[1]
                 specs = t.cast(c.FrozenList[c.Spec], value)
                 return any(isinstance(s, SStorage) and s._0 == Storage.Typedef for s in specs)
+            up = up.pop()
         return False
 
     def run(self, text: str) -> c.TranslationUnit:
