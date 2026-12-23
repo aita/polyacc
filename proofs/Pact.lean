@@ -5,6 +5,7 @@ import Pact.Exhaust
 import Pact.ExhaustSound
 import Pact.ExhaustComplete
 import Pact.Infer
+import Pact.OrPat
 import Pact.PrimSound
 import Pact.Sound
 import Pact.Recursion

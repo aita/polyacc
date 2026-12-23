@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Pact.RecursionSound
+import Pact.OrPat
 /-!
 # Reading the IR of polyacc
 
@@ -106,6 +107,24 @@ partial def pat (j : Json) : Except String Pat := do
   | "None" => return .con .none []
   | "Some" => return .con .some [← pat (← field j "value")]
   | k => throw s!"unknown pattern {k}"
+
+/-- A pattern with alternatives: the forms of `pat`, and `Or` with the patterns `alts`. (The IR has none: `tests/lean.rs` makes them
+from the source) -/
+partial def surface (j : Json) : Except String SPat := do
+  match ← kind j with
+  | "Or" => return .or (← list j "alts" surface)
+  | "As" => return .as (← str j "name") (← surface (← field j "pat"))
+  | "Tuple" => let ps ← list j "items" surface; return .con (.tuple ps.length) ps
+  | "Ctor" => return .con (.variant (← nat j "type") (← nat j "ctor")) (← list j "args" surface)
+  | "Record" => return .con (.record (← nat j "type")) (← list j "fields" surface)
+  | "Cons" => return .con .cons [← surface (← field j "head"), ← surface (← field j "tail")]
+  | "Some" => return .con .some [← surface (← field j "value")]
+  | _ => return plain (← pat j)
+where
+  plain : Pat → SPat
+    | .var x => .var x
+    | .con c _ => .con c []
+    | _ => .wild
 
 def level : String → Except String Level
   | "none" => .ok .none

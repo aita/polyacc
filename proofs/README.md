@@ -16,6 +16,8 @@ That is tested, not proved: `tests/lean.rs` runs both on the same programs ("The
 | The check of recursion accepts exactly the structural recursion of §3.5 | `structural_iff` | `funs.rs` gives up after 100,000 steps of its search, the model does not |
 | Every program that passes it terminates | `run_eq`, `run_terminates` | |
 | A well-typed expression comes to a value of its type or an error, never stuck | `run_safe` (functions), `action_safe` (actions, guards, checks) | Assumes that extern functions return values of their declared types (`HostOk`) |
+| A `match` with or-patterns does what it does on the arms they are expanded into: the alternatives in order, the guard for each | `or_patterns` | The fields of a record pattern count as written in the order of their declaration |
+| Checking the body of such an arm once, with the variables of the first alternative, is enough | `or_typed` | |
 
 `run` is a total function without fuel. `run_eq` says that it is the evaluator, and `run_terminates` that the evaluator with fuel (`callN`)
 comes to the same with enough of it.
@@ -26,12 +28,13 @@ In `Pact/`:
 
 - `Syntax`, `Eval`, `Typing`: types, values, patterns, expressions; the semantics; the types of values and primitives
 - `Exhaust`, `ExhaustSound`, `ExhaustComplete`: the algorithm of `src/elab/exhaust.rs`, and both directions of its correctness
+- `OrPat`: patterns with alternatives, and their expansion
 - `Infer`, `PrimSound`, `Sound`: the type checker of the model, and type soundness given that calls are safe
 - `Recursion`, `Total`, `RecursionSound`: the check of `src/elab/funs.rs`, the total evaluator, and the theorems on whole programs
 
 ## The model
 
-- `let` is a match with one arm, `&&` and `||` are conditionals, and or-patterns are taken as expanded into arms, as elaboration does.
+- `let` is a match with one arm, `&&` and `||` are conditionals. Programs have no or-patterns: those are expanded into arms before (`OrPat`), as elaboration does.
 - Handler clauses are functions that take the state first and return a pair of the result and the new state. A failure carries no state.
 - Reports are a list that evaluation adds to; it is kept when evaluation fails.
 - Floats are opaque: they can be compared with `==`, and the host gives the value of a decimal number, so rounding is not modeled.
@@ -45,6 +48,7 @@ The test takes every spec of the repository that polyacc accepts, and random pro
 `POLYACC_SEEDS`), and compares
 
 - whether the program is accepted: the types, the recursion, and for each `match` the missing value as the message shows it and the unreachable arms;
+- the arms that or-patterns are expanded into (in the functions of the random programs);
 - what each function, action, guard and initial state comes to on random arguments, in the model (`Program.run`) and in polyacc's interpreter:
   the value with the locations in it and the bits of its floats, or the message and location of the error, the reports in their order, the handlers' states.
 
@@ -60,5 +64,5 @@ conformance tests compare with the interpreter.
 
 - That polyacc does what the model does: only tested, as above. The reader of the IR and the program are not proved either.
 - The type inference of polyacc: the model checks typed programs.
-- The expansion of or-patterns, and the lowering of actions to the IR.
+- The lowering of actions to the IR.
 - Anything about the generated code, or about the use of memory and stack.
