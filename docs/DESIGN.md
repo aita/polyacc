@@ -810,7 +810,11 @@ Conversions between the tiers are traits implemented for every type of either ti
 | `CALC_TOK_*` | Terminal numbers (`CalcToken.kind`) |
 | `CalcExterns` | A struct of function pointers plus `void *ctx`. Each function receives `ctx` and the arena, writes its result to `*out` and returns NULL, or returns an error message reported at the current rule |
 
-- Semantic values on the stack are `void *` pointing to a value in the arena (`*(T *)value`), so the runtime is untyped; the generated actions and helpers (`ty_cons_<t>`, `ty_freeze_<t>`, ...) are typed.
+- Semantic values on the stack are `void *` pointing to a value in the arena (`*(T *)value`), so the runtime is untyped; the generated actions and helpers (`ty_cons_<t>`, `ty_freeze_<t>`, ...) are typed. A list under construction (`list(x)`) is the exception: the pointer is its last cell.
+- **What the arena promises.** Everything a function returns lives until `calc_arena_free`: strings are NUL-terminated copies, and nothing points into the input, which may be freed as soon as a function returns. `calc_arena_alloc` gives zeroed memory aligned for any type. The generated code uses an internal allocator (`ty_alloc`) whose memory is not zeroed and has the 8-byte alignment that the generated types need, and takes strings, without alignment, from the other end of the chunk. Chunks double from 64 KiB to 4 MiB; something large gets a chunk of its own.
+- **Text is copied only when something can see it.** `calc_parse_<start>` and `calc_try_parse_<start>` make tokens one at a time, as the parser needs them, and copy the text only of tokens that have a value; after an error, the recovering parser puts the tokens that are left in an array. So the conversion of a token after the first error of `calc_parse_<start>` does not run (externs are pure, §3.1). `calc_tokenize`, whose tokens the caller sees, copies the text of each token.
+- **Productions that only pass on the value of one symbol** (`e=x { e }`, `"(" e=x ")" { e }`) have no function: the table names the symbol (`TyProd.pick`), and the value stays on the stack or moves down it. Actions and `fn` functions take the location by pointer.
+- **Prepending** (`[x, ..xs]`) makes a new array with the items of `xs` after `x`; if `xs` has 8 items or more, the new array also gets about as many free slots at its front as it has items. The arena keeps a hash table of the buffers with free slots, by the address of their lowest used slot, and prepending to a list that starts there takes the next slot in place. So building a list, or pushing on a stack, takes O(1) amortized per item, whatever other lists grow in between. A slot is written once, so older lists that share the buffer do not change. Lists built by the parser have no free slots, and `CalcList_<t>` is still a pointer and a length. Replacing the first item (`match xs with [_, ..up] -> [y, ..up]`) copies the list, since the slot of the old item is taken: keep the top of a deep stack that changes often in a field of its own. For 20000 nested blocks in a C function, parsing and checking with `examples/c.polyacc` took 2.2 GB and 0.79 s before, and takes 34 MB and 0.03 s; with a declaration in each block, which replaces the top scope once per block, 4.8 GB and 1.45 s before, 1.8 GB and 0.50 s now, nearly all of it those copies.
 - Actions return `bool`: a failing conversion, extern or `error` stores the message and returns false. Calls are lifted into statements in source order, so errors match the other languages.
 - `match` compiles to tag tests (`v->tag == CALC_EXPR_NUM`) and field accesses (`v->u.binop.lhs`); strings are compared with `strcmp`.
 - A variant's `loc` is the automatic location, or the constructor's own `loc: loc` field when it has one.
@@ -919,6 +923,20 @@ Wall clock, the same benchmark (905 KiB, best of 5, run back to back on a loaded
 | Rust, owned tier (`tokenize`, `parse_translation_unit`: arena, then a copy) | 0.057 | 0.122 |
 
 The owned tier stays faster than before, so it is the arena parse plus the generated deep copy rather than a second, direct owned parser. Owned `tokenize` is slower than before (it lexes into an arena and copies each token out, with the same `String` and `Rc` per token as before); the parse functions do not go through it.
+
+**C: the arena and the fast loop (§6.6).** The benchmark's input, including the grammar's `#[check]`. Times are the best of 4 alternating runs of `bench/bench.py`'s program (load average about 2); instructions are callgrind's for one parse of a tenth of the input:
+
+| | Before | After |
+|---|---|---|
+| Tokenize, s | 0.027 | 0.016 |
+| Parse and check, s | 0.163 | 0.076 |
+| Peak memory of one parse, MB | 237 | 94 |
+| Page faults of one parse | 23,700 | 6,300 |
+| Instructions of one parse, M | 77.5 | 35.8 |
+| of them in the arena's allocator, `memset` included | 25.7 | inlined, no `memset` |
+| in the checks | 17.1 | 9.6 |
+
+A third of the instructions and more of the time went into memory: `calloc`ed chunks, sizes rounded up to `sizeof(max_align_t)` (32 bytes for a boxed pointer of 8), the copy of every token's text, and an array of 72-byte tokens whose outgrown copies stayed in the arena. The loop is faster because its stack is three parallel arrays that the actions read in place (as in C++), and because a production that passes on a value calls nothing. Of what is left, 27 % is the checks, 23 % the lexer, and the rest the loop and the actions.
 
 The C++ parser (§6.13) uses the same fast loop. Measured later, back to back on the same machine (best of 5, `examples/c.polyacc` on a 905 KiB input, load average ~2–3), C took 0.113 s to parse and 0.036 s to tokenize, Rust 0.178 s and 0.038 s, and C++ 0.077 s and 0.025 s. C++ started at 0.333 s and 0.094 s with `shared_ptr` nodes and `std::string`s; most of the gain is memory: the caller's arena (§6.13), no reference counts, values of a few words (those over 32 bytes boxed in the arena) and an in-place stack, so a reduction copies no values.
 
@@ -1403,7 +1421,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.
 - Java runs only when `javac` and `java` (21+) are on the PATH; otherwise it is skipped with a message.
-- The C API test runs under AddressSanitizer and UndefinedBehaviorSanitizer when they are available. The C++ conformance drivers and API tests do too (`-fsanitize=address,undefined -fno-sanitize-recover=all`, whenever the compiler can link them), so every case of every spec is also a memory-safety and UB check of the C++ runtime and the generated actions.
+- The C API test, `tests/c/prepend.c` (prepending against a model, and its memory) and the C conformance drivers run under AddressSanitizer and UndefinedBehaviorSanitizer when they are available (but for the drivers of the two specs with long inputs, `c` and `tail`, which need a normal stack). The C++ conformance drivers and API tests do too (`-fsanitize=address,undefined -fno-sanitize-recover=all`, whenever the compiler can link them), so every case of every spec is also a memory-safety and UB check of the C++ runtime and the generated actions.
 - The Rust API test (`tests/rust/calc_api.rs`, `rustc --test`) covers both tiers: typed values, `to_owned()` and `to_arena`, values that borrow the input, an arena holding several parses and `reset`, the checkpoint API on an arena (persistence, `Value::get`, a token of the wrong type), and the persistence of `arena::Map`.
 
 ## 11. Milestones
