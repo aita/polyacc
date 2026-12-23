@@ -6,7 +6,7 @@ Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,jav
 
 Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
-`cython` is the Python parser with the compiled `_polyacc_speedups` extension (`--cython`).
+`cython` is the Python parser with its extension module `_polyacc_c` (`--cython`).
 Rust is measured twice: the owned API (`parse_translation_unit`, which parses into an arena and
 copies the result out) and the arena tier (`parse_translation_unit_in`, `rust-in`).
 Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
@@ -52,7 +52,7 @@ import c as m
 F = m.Features(std=m.Std.C11)
 src = open(sys.argv[1]).read()
 if (m._SPEEDUPS is not None) != (sys.argv[2] == "cython"):
-    sys.exit("the speedups extension is " + ("not used" if m._SPEEDUPS is None else "used"))
+    sys.exit("the extension module is " + ("not used" if m._SPEEDUPS is None else "used"))
 def best(f):
     ts = []
     for _ in range(3):
@@ -341,7 +341,7 @@ def build(lang: str, tmp: str, inp: str) -> list[str]:
     if lang in ("python", "cython"):
         gen("python", d, *["--cython"] * (lang == "cython"))
         if lang == "cython":
-            run([sys.executable, "-m", "Cython.Build.Cythonize", "-i", "-3", "_polyacc_speedups.pyx"], d)
+            run([sys.executable, "-m", "Cython.Build.Cythonize", "-i", "-3", "_polyacc_c.pyx"], d)
         write("bench.py", PY)
         return [sys.executable, "bench.py", inp, lang]
     if lang == "go":

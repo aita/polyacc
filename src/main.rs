@@ -64,8 +64,8 @@ usage:
                  [--messages <file>]       with the syntax error messages of a .messages file
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
                                            overflow is an error) or int=int64
-                 [--cython]                Python: also write _polyacc_speedups.pyx, a lexer and
-                                           parsing loop for Cython (cythonize -i) that the
+                 [--cython]                Python: also write _polyacc_<module>.pyx, the parser and
+                                           its AST classes for Cython (cythonize -i), which the
                                            module uses when built beside it
                  [--opt <key>=<value>]     An option of an added backend (repeatable)
   polyacc ir     <spec.polyacc> [-o <file>]
@@ -496,7 +496,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                             eprintln!("error: --cython is only for --target python");
                             return ExitCode::from(2);
                         }
-                        files.push(polyacc::backend::python::generate_speedups());
+                        files.push(polyacc::backend::python::generate_cython(&checked, &g));
                     }
                     for f in files {
                         let path = std::path::Path::new(&out_dir).join(&f.path);

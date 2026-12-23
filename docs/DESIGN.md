@@ -388,7 +388,7 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 
 - **Values.** `Map` is the persistent map of §3.5 (rerooted hash tables). A state is shared, never copied, so storing it on every frame costs one pointer.
 - **Linear mode.** In `parse_<start>` (no recovery, no checkpoints) no state is ever used twice: each operation consumes the state and the parser keeps only the new one. The backends then run handlers **in place** (a mutable dict / map and a list of scopes), without persistent structures; this is the linear-types view of the same program, decided by the runtime and not written by the user. `try_parse_*` and the checkpoint API use persistent states. The two must give the same results; the cross-language tests run both.
-- **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with the Cython speedups), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
+- **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with `--cython`), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
 - **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `#[glr]`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
 
 ### 3.9 Tests
@@ -660,20 +660,23 @@ class FrozenList(Sequence[T]):
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
 - The tables are stored as ints, compressed (base64 of zlib-compressed int32, which the module decodes with the standard library); strings in them are indexes into one tuple. This keeps the file small (the C grammar's parser went from 8.1 MB to 0.8 MB) and the import fast. With features, each configuration's tables and lexer are loaded when first used.
 
-#### Cython speedups
+#### Compiled with Cython
 
-`polyacc build calc.polyacc --target python --cython -o out/` also writes `out/_polyacc_speedups.pyx`: a lexer and LR parsing loop written for Cython. Built into an extension module in the same directory, every parser there uses it; nothing else changes:
+`polyacc build calc.polyacc --target python --cython -o out/` also writes `out/_polyacc_calc.pyx`, an extension module for this grammar (`_polyacc_<module>`, one per parser). Built in the same directory, `calc.py` uses it; nothing else changes:
 
 ```sh
 polyacc build c.polyacc --target python --cython -o pkg/
-cythonize -i pkg/_polyacc_speedups.pyx      # or cythonize() in setup.py; needs a C compiler
+cythonize -i pkg/_polyacc_c.pyx      # or cythonize() in setup.py; needs a C compiler
 ```
 
-- The `.py` is the same with or without `--cython`, and still runs (and type-checks) without Cython. At import it looks for `_polyacc_speedups` in its own package (or at top level for a top-level module) and, if found, hands it its runtime (`Runtime(globals())`). Results, errors, recovery, locations and the checkpoint API are identical: only `tokenize`, the lexer behind `parse_*` / `try_parse_*`, the loop up to the first error (`_fast`), and the reductions the checkpoint API performs on its own under `watch` (§8.1) are replaced. The GLR parser uses the compiled lexer only.
-- The extension is the same for every grammar, so one build serves all the parsers of one polyacc version in a directory. Each module checks a fingerprint of the runtime and the `.pyx` (`ABI`); a build from another version is ignored with a `RuntimeWarning`. `POLYACC_NO_SPEEDUPS=1` in the environment turns it off.
-- What it does differently: the lexer reads the input through a C pointer and a flat transition table indexed by `(state << 8) | byte`, and builds `Pos` / `Loc` with `tuple.__new__` at the C level, untracked by the garbage collector (they only hold ints, so they cannot be in a cycle; this alone saves about a fifth of the time, which went to collections traversing them). The parser keeps its states in a C array, looks actions and gotos up in dense `int` tables, reads token kind, value and location from the lexer without building `Token`s, and runs the actions of EBNF expansions and of `{ x }` itself (`_m_first`, `_m_pick`, `_m_cons`, `_m_single`, `_m_freeze`, ...): only user actions are Python calls.
-- Why a separate module rather than compiling the generated `.py`: Cython turns every action, class and table entry into C, so the C grammar's module becomes 360k lines of C that gcc does not compile within ten minutes, while compiled actions are only about 10% faster (their time goes to allocating and to calling Python). The speedups module is 47k lines of C, compiled in about 13 s, whatever the grammar. (Compiling the `.py` itself still works for small grammars; it begins with `# cython: annotation_typing=False`.)
-- Tested by `cargo test --test python` (every Python test again with the extension) and `cargo test --test cross` (the cross-language inputs again with it, compared with the expected output), when `python3 -m Cython.Build.Cythonize`, setuptools and `cc` are available.
+- **The `.py` is the same** with or without `--cython`, and still runs and type-checks without Cython: its AST classes are the frozen dataclasses of §6.3, which is what a type checker sees. At import it looks for the extension in its own package (or at top level for a top-level module) and hands it its globals (`attach(globals())`); the extension then puts its own classes in place of the dataclasses. An extension built from another version or grammar (`ABI`, a fingerprint of the runtime and the generated source) is ignored with a `RuntimeWarning`; `POLYACC_NO_SPEEDUPS=1` in the environment turns it off. An extension serves one loaded copy of its module: a second copy under another name runs as plain Python.
+- **Nodes** are `cdef class`es with one C field per constructor or record field, read through member descriptors. Allocating and filling one is a few stores, where the dataclass needs `object.__new__` and a call for each slot. Their API is that of the dataclasses: constructor signature, keyword-only `loc`, errors for wrong arguments and for assignment, `==` and `hash` without `loc`, `repr`, `__match_args__`, `isinstance` on the base class of a variant, `copy`, `pickle` (both ways between compiled and plain modules), `dataclasses.fields` / `replace` / `asdict` / `is_dataclass`.
+- **What differs from the dataclasses:** error messages that the interpreter writes name the class `calc.Num` instead of `Num`; the class has one more base (`Node`) in its `__mro__`; `X.__init__` is a slot wrapper, and `X.__annotations__` may be missing (`inspect.get_annotations(X)` works); `X.__new__(X)` without `__init__` gives fields that are None, not unset; a subclass that is itself `@dataclass(frozen=True)` does not work, a plain subclass does; pickles of protocols 0 and 1 written by the plain module cannot be loaded by the compiled one; `gc.get_objects()` and `gc.get_referrers()` do not show untracked nodes; an extern that returns a value of the wrong type can raise `TypeError` where the plain module would carry the value on.
+- **Actions.** Most actions only pick, build a node, a tuple or a list, or make a `Some`; these are bytecode in a table that one C loop runs (`ty_run`), so they add no C code. The others (20 of the C grammar's, 41 of the C++ grammar's) and all Pact functions become Cython functions, written by the generator that writes the Python ones. Compiled functions keep the plain module's semantics (integers, errors, order of evaluation). They recurse on the C stack only 400 deep; below that the Python version of the function takes over, so deep values do not overflow it. On an input that spends its time in functions, compiling them makes the parse 1.6 to 1.9 times as fast as calling the Python ones.
+- **The lexer and the loop.** The lexer reads the input through a C pointer and a flat transition table indexed by `(state << 8) | byte`. The parser keeps its states in a C array, looks actions and gotos up in dense `int` tables, and reads token kind, value and location from the lexer without building `Token`s. A `Loc` is made only when a node, an action or an error needs it. `tokenize`, the lexer behind `parse_*` / `try_parse_*`, the loop up to the first error (`_fast`), and the reductions the checkpoint API performs on its own under `watch` (§8.1) are compiled; error recovery and the rest of the checkpoint API are the plain module's Python. The GLR parser uses the compiled lexer, nodes, actions and functions.
+- **Garbage collection.** CPython's collector visits every tracked container again and again while a parse allocates, which took half of the time with the C grammar. The values a parse builds are immutable and built bottom-up, so only an object from an extern can close a reference cycle. The compiled code therefore untracks each value an action built (`ty_settle`) if it consists only of types that cannot hold what an extern returned (computed from the types, `OpenTypes`), and everything below it is a plain value or untracked by the same rule; objects made by externs, and all that refers to them, stay tracked. The plain Python parser cannot do this (there is no Python API for it) and does not touch the collector's settings, which belong to the caller; a caller who parses large inputs can use `gc.disable()` or `gc.freeze()` around the call.
+- **Build cost** (Cython and gcc, one core; Python 3.13): calc 10 s and 256 MB of memory for 31k lines of C, the C grammar 26 s and 377 MB for 74k, the C++17 grammar 26 s and 370 MB for 77k. The extensions are 1.7, 4.0 and 4.4 MB. Compiling the generated `.py` itself instead is not practical for large grammars: every class, action and table entry becomes C, 360k lines for the C grammar, which gcc does not compile within ten minutes.
+- Tested by `cargo test --test python` and `cargo test --test cross` (§10), when `python3 -m Cython.Build.Cythonize`, setuptools and `cc` are available.
 
 ### 6.4 Go output (implemented in M3)
 
@@ -819,14 +822,13 @@ Each target embeds a **dependency-free runtime** in the generated output.
 - Go, Rust, C and Java look actions and gotos up in tables packed by row displacement (`base[s] + c`, checked by `check[]`); the per-state rows are kept for inspection and error messages (Java reads them back from the packed tables). Python keeps a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
 - Python: an action that only returns one of its symbols (`e=x { e }`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
 
-Python with and without the Cython speedups (§6.3), on Python 3.13; milliseconds, best of 7 (CPU time), parsing includes tokenizing. calc: 230 KiB, 96k tokens; C: `bench/bench.py`'s generated C, 134 KiB, 58k tokens, `parse_translation_unit` with `std=C11`:
+Python with and without the extension built by Cython (§6.3), on Python 3.13; milliseconds, best of two runs of 7 (CPU time, on a shared machine), parsing includes tokenizing (`tokenize` also builds the `Token`s, which the parser does without). calc: 206 KiB, 96k tokens; C: `bench/bench.py`'s generated C, 134 KiB, 58k tokens, `parse_translation_unit` with `std=C11`:
 
-| | calc tokenize | calc parse | C tokenize | C parse | C import |
-|---|---|---|---|---|---|
-| Before: CPython | 225 | 313 | 117 | 440 | 149 |
-| Before: whole `.py` compiled by Cython | 205 | 263 | — | — (gcc gave up) | — |
-| CPython | 220 | 283 | 116 | 300 | 105 |
-| CPython with `_polyacc_speedups` | 72 | 72 | 32 | 88 | 105 |
+| | calc tokenize | calc parse | C tokenize | C parse |
+|---|---|---|---|---|
+| CPython | 283 | 320 | 94 | 256 |
+| Before: one extension for all grammars, Python classes and actions | 95 | 103 | 33 | 85 |
+| With `--cython` | 34 | 27 | 20 | 26 |
 
 Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; seconds, parsing includes tokenizing):
 
@@ -837,7 +839,7 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
-All targets measured together (same input; best of three rounds of three, one program at a time on a shared 4-core machine with a load of 3 to 6, so read the ratios, not the times; plain Python was measured in an earlier run):
+All targets measured together (same input; best of three rounds of three, one program at a time on a shared 4-core machine with a load of 3 to 6, so read the ratios, not the times; the `--cython` row was measured later, when C took 0.127, and plain Python earlier):
 
 | Language | Tokenize | Parse | Parse, relative to C |
 |---|---|---|---|
@@ -849,7 +851,7 @@ All targets measured together (same input; best of three rounds of three, one pr
 | Go | 0.061 | 0.154 | 1.3 |
 | OCaml | 0.096 | 0.196 | 1.7 |
 | TypeScript (Node 22) | 0.065 | 0.217 | 1.9 |
-| Python + Cython speedups (§6.3) | 0.230 | 0.996 | 8.5 |
+| Python with `--cython` (§6.3) | 0.141 | 0.169 | 1.3 |
 | Python | 1.096 | 3.187 | 28 |
 
 **Rust: the arena tier (§6.5).** Before it, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
@@ -1345,8 +1347,10 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   4. The interpreter (`polyacc run`, §6.9) runs every case too and must print the same output.
   5. Rust runs every case in both tiers (§6.5): the owned functions, and the arena tier's `try_parse_<start>_in`, `parse_<start>_in` and `tokenize_in`, whose S-expressions, errors, reports and tokens must be the same, as must the S-expression of the arena value's owned copy (`to_owned_value`). The Rust driver is built with debug assertions, which check the type of every value read from the parser's stack.
   6. Java runs when `javac` and `java` are on the `PATH` (otherwise it is skipped, as C is without `gcc`); the driver and the generated parser are compiled with `javac -Xlint:all -Werror`.
-  7. `polyacc conformance --target <name>` runs the same cases through an external backend's driver (docs/IR.md); `tests/conformance.rs` runs it for the interpreter and the reference backend `pyref`.
-  8. Not yet: generating random *valid* sentences from the grammar.
+  7. Python runs twice: plain, and with the extension of `--cython` (§6.3).
+  8. `polyacc conformance --target <name>` runs the same cases through an external backend's driver (docs/IR.md); `tests/conformance.rs` runs it for the interpreter and the reference backend `pyref`.
+  9. Not yet: generating random *valid* sentences from the grammar.
+- Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.

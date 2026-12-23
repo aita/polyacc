@@ -13,10 +13,10 @@ use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_T
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
+mod cython;
 pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
-const SPEEDUPS: &str = include_str!("speedups.pyx");
 
 /// Stands for the string table `_S` in the output until it is complete
 const STRS_MARK: &str = "\u{0}STRS\u{0}\n";
@@ -91,22 +91,75 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: out }
 }
 
-/// The Cython source of the extension module that speeds up the modules `generate` writes:
-/// `_polyacc_speedups.pyx`, to be built beside them (`cythonize -i _polyacc_speedups.pyx`). It holds a
-/// typed lexer and parsing loop, which a module uses when it can import them. It is the same for every
-/// grammar, so one build serves every parser of the same polyacc version in a directory.
-pub fn generate_speedups() -> OutputFile {
-    OutputFile { path: "_polyacc_speedups.pyx".into(), contents: SPEEDUPS.replace("@ABI@", &speedups_abi()) }
+/// The Cython source of the extension module that a module `generate` writes uses when it is built beside
+/// it (`cythonize -i _polyacc_<module>.pyx`): typed AST classes, and the lexer, the parsing loop, the
+/// actions and the functions in C.
+pub fn generate_cython(c: &Checked, g: &Grammar) -> OutputFile {
+    let names = Names::new(c, g);
+    let (contents, _) = cython::generate(c, g, &names);
+    OutputFile { path: format!("{}.pyx", cython::extension(c)), contents }
 }
 
-/// Identifies the runtime and the speedups source, so that a module ignores an extension built from
-/// another version (FNV-1a of both)
-fn speedups_abi() -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in RUNTIME.bytes().chain(SPEEDUPS.bytes()) {
-        h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+// ---------------- Values of externs ----------------
+
+/// The types whose values can hold an object that an extern made: those from which the result type of
+/// an extern can be reached. Such objects belong to the user, who may have made them part of a reference
+/// cycle, so the garbage collector must go on tracking them and all that refers to them. Results of
+/// plain types (`int`, `string`, enums, ...) do not count: they are not containers, and the compiled
+/// parsing loop checks that when it runs. Maps count as well: they share a mutable dict.
+struct OpenTypes<'a> {
+    c: &'a Checked,
+    /// The types externs return and all that is part of them, without plain types
+    made: Vec<Ty>,
+}
+
+impl<'a> OpenTypes<'a> {
+    fn new(c: &'a Checked) -> Self {
+        let mut o = OpenTypes { c, made: Vec::new() };
+        for x in &c.externs {
+            let mut reached = Vec::new();
+            o.walk(&x.ret, &mut reached);
+            for t in reached {
+                if !o.made.contains(&t) {
+                    o.made.push(t);
+                }
+            }
+        }
+        o
     }
-    format!("{:016x}", h)
+
+    /// Collect the container types that a value of type `t` can hold, itself included
+    fn walk(&self, t: &Ty, out: &mut Vec<Ty>) {
+        let parts: Vec<Ty> = match t {
+            Ty::Option(x) => return self.walk(x, out),
+            Ty::List(x) => vec![(**x).clone()],
+            Ty::Tuple(ts) => ts.clone(),
+            Ty::Map(k, v) => vec![(**k).clone(), (**v).clone()],
+            Ty::Named(id) => {
+                let d = self.c.types.get(*id);
+                match &d.kind {
+                    TypeKind::Variant(_) if d.is_enum() => return,
+                    TypeKind::Variant(cs) => cs.iter().flat_map(|c| c.payload.tys()).collect(),
+                    TypeKind::Record(fs) => fs.iter().map(|f| f.ty.clone()).collect(),
+                    TypeKind::Pending => vec![],
+                }
+            }
+            _ => return,
+        };
+        if out.contains(t) {
+            return;
+        }
+        out.push(t.clone());
+        for p in &parts {
+            self.walk(p, out);
+        }
+    }
+
+    fn is_open(&self, t: &Ty) -> bool {
+        let mut reached = Vec::new();
+        self.walk(t, &mut reached);
+        reached.iter().any(|r| matches!(r, Ty::Map(..)) || self.made.contains(r))
+    }
 }
 
 // ---------------- Names ----------------
@@ -365,11 +418,17 @@ impl<'a> Emitter<'a> {
         self.line("import zlib as _zlib");
         self.line("");
         self.line("");
-        self.out.push_str(&RUNTIME.replace("@ABI@", &speedups_abi()));
+        let (_, abi) = cython::generate(c, self.g, self.n);
+        self.out.push_str(&RUNTIME.replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
         self.token_kinds();
         self.types();
+        self.line("# From here on the names above stand for the compiled classes, if there are any");
+        self.line("if _SPEEDUPS is not None:");
+        self.line("    _SPEEDUPS.classes()");
+        self.line("");
+        self.line("");
         self.externs();
         self.features();
         self.levels();
@@ -634,6 +693,8 @@ impl<'a> Emitter<'a> {
             self.line(format!("    ({}, {}, {}),  # {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
         }
         self.line(")");
+        self.line("if _SPEEDUPS is not None:");
+        self.line("    _PRODS = _SPEEDUPS.functions(_PRODS)");
         self.line("");
         let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(&g.terminals[i].name) }).collect();
         self.line(format!("_TERM_NAMES: tuple[str, ...] = ({},)", names.join(", ")));
@@ -775,16 +836,7 @@ impl<'a> Emitter<'a> {
                 let mut f = FnGen::new(self.c, self.n);
                 let r = f.user_action(ua, "__loc".into());
                 self.made.extend(f.made.iter().copied());
-                // Drop the locations of inlined rules that nothing reads
-                let dead: Vec<usize> = (0..f.lines.len())
-                    .filter(|&i| {
-                        let Some((var, _)) = f.lines[i].trim_start().split_once(" = _range_loc(") else { return false };
-                        !f.lines.iter().enumerate().any(|(j, o)| j != i && mentions(o, var)) && !mentions(&r, var)
-                    })
-                    .collect();
-                for i in dead.into_iter().rev() {
-                    f.lines.remove(i);
-                }
+                f.drop_dead_locs(&r);
                 let _ = write!(
                     self.out,
                     "def {}(__v: list[_t.Any], __l: list[Loc], __loc: Loc, __x: _t.Any) -> {}:\n    # {}\n",
@@ -823,7 +875,7 @@ impl<'a> Emitter<'a> {
             };
             let mk = self.n.mk[&(id, k)].clone();
             for (i, f) in fields.iter().enumerate() {
-                self.line(format!("{}_{}: _t.Any = getattr({}, {}).__set__", mk, i, cls, py_str(f)));
+                self.line(format!("{}_{} = _setter({}, {})", mk, i, cls, py_str(f)));
             }
         }
         if !self.made.is_empty() {
@@ -889,7 +941,7 @@ impl<'a> Emitter<'a> {
             let conv = match tok.convert {
                 None => continue,
                 Some(Convert::Identity) => "_conv_str".to_string(),
-                Some(Convert::Builtin(Builtin::IntOfString)) => "lambda s, l, x: _int_of_string(s, l)".to_string(),
+                Some(Convert::Builtin(Builtin::IntOfString)) => "_conv_int".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "lambda s, l, x: _float_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", Names::field(&self.c.externs[i].name)),
@@ -1151,6 +1203,8 @@ struct FnGen<'a> {
     made: Vec<(TypeId, usize)>,
     /// Whether this is a `fn` body (calls from actions raise the recursion limit, see `_deep`)
     in_fun: bool,
+    /// Generate Cython for the extension module rather than Python
+    cy: Option<&'a cython::Cython<'a>>,
 }
 
 impl<'a> FnGen<'a> {
@@ -1161,7 +1215,51 @@ impl<'a> FnGen<'a> {
         }
         // The runtime's module-level names, which actions and functions call (`_int_of_string`, ...)
         used.extend(runtime_globals());
-        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false }
+        FnGen { c, n, lines: vec![], indent: 1, used, scope: vec![], made: vec![], in_fun: false, cy: None }
+    }
+
+    /// Assign to a new variable (with its type, in Python)
+    fn assign(&mut self, var: &str, ty: &Ty, expr: &str) {
+        if self.cy.is_some() {
+            self.emit(format!("{} = {}", var, expr));
+        } else {
+            self.emit(format!("{}: {} = {}", var, self.n.ann(ty), expr));
+        }
+    }
+
+    /// Declare a variable that is assigned later
+    fn declare(&mut self, var: &str, ty: &Ty) {
+        if self.cy.is_none() {
+            self.emit(format!("{}: {}", var, self.n.ann(ty)));
+        }
+    }
+
+    /// The name of a runtime function or class: `_x` in Python, `x` in the extension
+    fn rt(&self, name: &str) -> String {
+        if self.cy.is_some() {
+            name.trim_start_matches('_').to_string()
+        } else {
+            name.to_string()
+        }
+    }
+
+    /// Field `i`, called `name`, of a record
+    fn field(&self, v: &str, ty: TypeId, i: usize, name: &str) -> String {
+        match self.cy {
+            // The class is checked: the value can come from an extern
+            Some(cy) if ty != self.c.syntax_error_type => format!("(<{}?>{}).f{}", cy.class((ty, 0)), v, i),
+            _ if is_simple(v) => format!("{}.{}", v, name),
+            _ => format!("({}).{}", v, name),
+        }
+    }
+
+    /// A member of an enum
+    fn member(&self, ty: TypeId, ctor: usize) -> String {
+        let (cls, name) = (&self.n.ty[ty.0 as usize], &self.c.types.ctor(ty, ctor).name);
+        match self.cy {
+            Some(cy) => format!("K({})", cy.constant(format!("ns[{}].{}", py_str(cls), name))),
+            None => format!("{}.{}", cls, name),
+        }
     }
 
     fn emit(&mut self, s: impl AsRef<str>) {
@@ -1169,6 +1267,13 @@ impl<'a> FnGen<'a> {
     }
 
     fn fresh(&mut self, base: &str) -> String {
+        if self.cy.is_some() {
+            // The names of the extension module do not start with `u_`
+            let base = format!("u_{}", base);
+            let cand = (1..).map(|k| if k == 1 { base.clone() } else { format!("{}_{}", base, k) }).find(|x| !self.used.contains(x)).unwrap();
+            self.used.insert(cand.clone());
+            return cand;
+        }
         let mut base = if KEYWORDS.contains(&base) { format!("{}_", base) } else { base.to_string() };
         // `_mk_<C>_<i>` and `_fn_<f>` are module-level names
         if base.starts_with("_mk_") || base.starts_with("_fn_") {
@@ -1188,6 +1293,21 @@ impl<'a> FnGen<'a> {
         self.scope.iter().rev().find(|(u, _)| u == user).map(|(_, p)| p.clone()).expect("unbound local after type checking")
     }
 
+    /// Drop the locations of inlined rules that nothing reads. r: the value of the action
+    fn drop_dead_locs(&mut self, r: &str) {
+        let dead: Vec<usize> = (0..self.lines.len())
+            .filter(|&i| {
+                let Some((var, rhs)) = self.lines[i].trim_start().split_once(" = ") else { return false };
+                rhs.trim_start_matches('_').starts_with("range_loc(")
+                    && !self.lines.iter().enumerate().any(|(j, o)| j != i && mentions(o, var))
+                    && !mentions(r, var)
+            })
+            .collect();
+        for i in dead.into_iter().rev() {
+            self.lines.remove(i);
+        }
+    }
+
     /// Collect statements as a separate block.
     fn block(&mut self, f: impl FnOnce(&mut Self) -> String) -> (Vec<String>, String) {
         let saved = std::mem::take(&mut self.lines);
@@ -1204,8 +1324,7 @@ impl<'a> FnGen<'a> {
             return expr;
         }
         let t = self.fresh(base);
-        let ann = self.n.ann(ty);
-        self.emit(format!("{}: {} = {}", t, ann, expr));
+        self.assign(&t, ty, &expr);
         t
     }
 
@@ -1213,28 +1332,29 @@ impl<'a> FnGen<'a> {
         let alt = &self.c.rules[ua.rule].alts[ua.alt];
         let mut slots = Vec::new();
         let mut slot_locs = Vec::new();
+        let cy = self.cy.is_some();
         for (i, src) in ua.slots.iter().enumerate() {
             let item = &alt.items[i];
             match src {
                 SlotSrc::Rhs(j) => {
+                    let v = if cy { format!("V(a, {})", j) } else { format!("__v[{}]", j) };
                     match &item.binder {
                         Some(b) => {
                             let py = self.fresh(b);
-                            let ann = self.n.ann(&item.ty);
-                            self.emit(format!("{}: {} = __v[{}]", py, ann, j));
+                            self.assign(&py, &item.ty, &v);
                             slots.push(py);
                         }
-                        None => slots.push(format!("__v[{}]", j)),
+                        None => slots.push(v),
                     }
-                    slot_locs.push(format!("__l[{}]", j));
+                    slot_locs.push(if cy { format!("SYM_LOC(a, {})", j) } else { format!("__l[{}]", j) });
                 }
                 SlotSrc::Inline(inner) => {
                     let lv = self.fresh("_loc");
-                    self.emit(format!("{} = _range_loc(__l, {}, {}, __loc)", lv, inner.range.0, inner.range.1));
+                    let args = format!("{}, {}, {}", inner.range.0, inner.range.1, loc);
+                    self.emit(if cy { format!("{} = range_loc(a, {})", lv, args) } else { format!("{} = _range_loc(__l, {})", lv, args) });
                     let r = self.user_action(inner, lv.clone());
                     let py = self.fresh(item.binder.as_deref().unwrap_or("_inl"));
-                    let ann = self.n.ann(&item.ty);
-                    self.emit(format!("{}: {} = {}", py, ann, r));
+                    self.assign(&py, &item.ty, &r);
                     slots.push(py);
                     slot_locs.push(lv);
                 }
@@ -1246,10 +1366,15 @@ impl<'a> FnGen<'a> {
 
     fn expr(&mut self, e: &TExpr, cx: &Ctx) -> String {
         let c = self.c;
+        let cy = self.cy;
         match &e.kind {
             TExprKind::Var(VarRef::Slot(i)) => cx.slots[*i].clone(),
             TExprKind::Var(VarRef::Local(n)) => self.lookup(n),
-            TExprKind::Int(n) => n.to_string(),
+            // (Not a C integer in Cython: the arithmetic is on Python's)
+            TExprKind::Int(n) => match cy {
+                Some(cy) => format!("K({})", cy.constant(n.to_string())),
+                None => n.to_string(),
+            },
             TExprKind::Float(f) => py_float(*f),
             TExprKind::Str(s) => py_str(s),
             TExprKind::Bool(b) => if *b { "True" } else { "False" }.into(),
@@ -1257,7 +1382,7 @@ impl<'a> FnGen<'a> {
             TExprKind::Ctor { ty, ctor, args } => {
                 let d = c.types.get(*ty);
                 if d.is_enum() {
-                    return format!("{}.{}", self.n.ty[ty.0 as usize], c.types.ctor(*ty, *ctor).name);
+                    return self.member(*ty, *ctor);
                 }
                 let mut parts: Vec<String> = args.iter().map(|a| self.expr(a, cx)).collect();
                 if Names::auto_loc(c, *ty, *ctor).is_some() {
@@ -1274,12 +1399,7 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::Field { expr, ty, field } => {
                 let v = self.expr(expr, cx);
-                let f = &Names::record_fields(c, *ty)[*field];
-                if is_simple(&v) {
-                    format!("{}.{}", v, f)
-                } else {
-                    format!("({}).{}", v, f)
-                }
+                self.field(&v, *ty, *field, &Names::record_fields(c, *ty)[*field])
             }
             TExprKind::Tuple(es) => {
                 let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
@@ -1287,7 +1407,9 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::List(es) => {
                 let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                if parts.is_empty() {
+                if cy.is_some() {
+                    format!("fl_new(a, ({}))", tuple_body(&parts))
+                } else if parts.is_empty() {
                     "FrozenList(())".into()
                 } else {
                     format!("FrozenList._wrap(({}))", tuple_body(&parts))
@@ -1296,13 +1418,16 @@ impl<'a> FnGen<'a> {
             TExprKind::Cons(h, t) => {
                 let hv = self.expr(h, cx);
                 let tv = self.expr(t, cx);
+                if cy.is_some() {
+                    return format!("fl_prepend(a, {}, {})", hv, tv);
+                }
                 format!("({}).prepend({})", tv, hv)
             }
             TExprKind::Append(a, b) => {
                 // A list literal gets its type spelled out: mypy infers `[SType(t)]` as a
                 // FrozenList[SType], which cannot be added to a FrozenList[Spec]
                 let mut operand = |x: &TExpr| match &x.kind {
-                    TExprKind::List(es) => {
+                    TExprKind::List(es) if cy.is_none() => {
                         let parts: Vec<String> = es.iter().map(|y| self.expr(y, cx)).collect();
                         format!("{}(({}))", self.n.ann(&x.ty), tuple_body(&parts))
                     }
@@ -1310,6 +1435,9 @@ impl<'a> FnGen<'a> {
                 };
                 let av = operand(a);
                 let bv = operand(b);
+                if cy.is_some() {
+                    return format!("fl_append(a, {}, {})", av, bv);
+                }
                 format!("({} + {})", av, bv)
             }
             TExprKind::None => "None".into(),
@@ -1319,12 +1447,14 @@ impl<'a> FnGen<'a> {
                 let d = self.expr(&args[0], cx);
                 let d = self.name_of(d, &args[0].ty, "_d");
                 let lv = self.fresh("_l");
-                self.emit(format!("{}: Level = __r.level(Level.{}, {})", lv, l.name().to_uppercase(), d));
+                let rep = if cy.is_some() { "reporter" } else { "__r" };
+                let ann = if cy.is_some() { "" } else { ": Level" };
+                self.emit(format!("{}{} = {}.level(Level.{}, {})", lv, ann, rep, l.name().to_uppercase(), d));
                 self.emit(format!("if {} is not Level.NONE:", lv));
                 let (body, _) = self.block(|s| {
                     let m = s.expr(&args[1], cx);
                     let at = s.expr(&args[2], cx);
-                    s.emit(format!("__r.add({}, {}, {}, {})", lv, d, m, at));
+                    s.emit(format!("{rep}.add({}, {}, {}, {})", lv, d, m, at));
                     String::new()
                 });
                 self.lines.extend(body);
@@ -1333,14 +1463,17 @@ impl<'a> FnGen<'a> {
             TExprKind::Call(callee, args) => {
                 let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
                 let call = match callee {
-                    Callee::Builtin(Builtin::IntOfString) => format!("_int_of_string({}, {})", a[0], cx.loc),
-                    Callee::Builtin(Builtin::FloatOfString) => format!("_float_of_string({}, {})", a[0], cx.loc),
+                    Callee::Builtin(Builtin::IntOfString) => format!("{}({}, {})", self.rt("_int_of_string"), a[0], cx.loc),
+                    Callee::Builtin(Builtin::FloatOfString) => format!("{}({}, {})", self.rt("_float_of_string"), a[0], cx.loc),
                     Callee::Builtin(Builtin::StringOfInt) => format!("str({})", a[0]),
                     Callee::Builtin(Builtin::MapEmpty) => "Map()".to_string(),
                     Callee::Builtin(Builtin::MapGet) => format!("{}.get({})", a[0], a[1]),
                     Callee::Builtin(Builtin::MapSet) => format!("{}.set({}, {})", a[0], a[1], a[2]),
                     Callee::Builtin(Builtin::MapRemove) => format!("{}.remove({})", a[0], a[1]),
                     Callee::Builtin(Builtin::StringConcat) => format!("\"\".join({})", a[0]),
+                    Callee::Builtin(Builtin::ListRev) if cy.is_some() => format!("fl_reverse(a, {})", a[0]),
+                    Callee::Builtin(Builtin::ListLength) if cy.is_some() => format!("fl_len({})", a[0]),
+                    Callee::Builtin(Builtin::Chars) if cy.is_some() => format!("fl_new(a, {})", a[0]),
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
@@ -1351,9 +1484,9 @@ impl<'a> FnGen<'a> {
                             TypeKind::Variant(cs) => cs.len(),
                             _ => 0,
                         };
-                        let renamed: Vec<&str> = (0..n_ctors)
+                        let renamed: Vec<String> = (0..n_ctors)
                             .filter(|&k| Names::auto_loc(c, *id, k).as_deref() == Some("loc_"))
-                            .map(|k| self.n.ctor[&(*id, k)].as_str())
+                            .map(|k| cy.map_or_else(|| self.n.ctor[&(*id, k)].clone(), |cy| cy.class((*id, k))))
                             .collect();
                         if renamed.is_empty() {
                             format!("({}).loc", a[0])
@@ -1364,9 +1497,13 @@ impl<'a> FnGen<'a> {
                         }
                     }
                     Callee::Builtin(Builtin::Chars) => format!("FrozenList({})", a[0]),
-                    Callee::Builtin(Builtin::CharCode) => format!("_char_code({})", a[0]),
-                    Callee::Builtin(Builtin::CharOf) => format!("_char_of({})", a[0]),
-                    Callee::Extern(i) => format!("__x.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Builtin(Builtin::CharCode) => format!("{}({})", self.rt("_char_code"), a[0]),
+                    Callee::Builtin(Builtin::CharOf) => format!("{}({})", self.rt("_char_of"), a[0]),
+                    Callee::Extern(i) => format!("{}.{}({})", if cy.is_some() { "(<object>a.externs)" } else { "__x" }, Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Fun(i) if cy.is_some() => {
+                        let rep = if c.funs[*i].reports { ", reporter" } else { "" };
+                        format!("fn_{}(a, {}{}{})", i, cx.loc, rep, a.iter().map(|x| format!(", {}", x)).collect::<String>())
+                    }
                     Callee::Fun(i) => {
                         let args = format!("{}{}", if c.funs[*i].reports { ", __r" } else { "" }, a.iter().map(|x| format!(", {}", x)).collect::<String>());
                         // Functions recurse as deep as the values they walk: an action calls them with
@@ -1377,13 +1514,12 @@ impl<'a> FnGen<'a> {
                             format!("_deep({}, __x, {}{})", self.n.fun[*i], cx.loc, args)
                         }
                     }
-                    Callee::Builtin(Builtin::At) => format!("_at({}, {})", a[1], a[0]),
+                    Callee::Builtin(Builtin::At) => format!("{}({}, {})", self.rt("_at"), a[1], a[0]),
                     Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist fallible calls into statements so they are evaluated left to right
                 let t = self.fresh("_c");
-                let ann = self.n.ann(&e.ty);
-                self.emit(format!("{}: {} = {}", t, ann, call));
+                self.assign(&t, &e.ty, &call);
                 t
             }
             TExprKind::Let(p, e1, e2) => {
@@ -1406,8 +1542,7 @@ impl<'a> FnGen<'a> {
                     return format!("({} if {} else {})", tv, cv, fv);
                 }
                 let r = self.fresh("_r");
-                let ann = self.n.ann(&e.ty);
-                self.emit(format!("{}: {}", r, ann));
+                self.declare(&r, &e.ty);
                 self.emit(format!("if {}:", cv));
                 self.lines.extend(tb);
                 self.indent += 1;
@@ -1424,13 +1559,11 @@ impl<'a> FnGen<'a> {
                 let sv = self.expr(scrut, cx);
                 let sv = {
                     let t = self.fresh("_s");
-                    let ann = self.n.ann(&scrut.ty);
-                    self.emit(format!("{}: {} = {}", t, ann, sv));
+                    self.assign(&t, &scrut.ty, &sv);
                     t
                 };
                 let r = self.fresh("_r");
-                let ann = self.n.ann(&e.ty);
-                self.emit(format!("{}: {}", r, ann));
+                self.declare(&r, &e.ty);
                 if arms.iter().any(|a| a.guard.is_some()) {
                     self.guarded_match(&sv, &scrut.ty, arms, &r, cx);
                     return r;
@@ -1470,7 +1603,7 @@ impl<'a> FnGen<'a> {
                 if !closed {
                     self.emit("else:");
                     self.indent += 1;
-                    self.emit("raise _Unreachable()");
+                    self.emit(format!("raise {}()", self.rt("_Unreachable")));
                     self.indent -= 1;
                 }
                 r
@@ -1484,7 +1617,7 @@ impl<'a> FnGen<'a> {
                     }
                     BinOp::Add | BinOp::Sub | BinOp::Mul => {
                         let bv = self.expr(b, cx);
-                        format!("_i64({} {} {})", av, op.spelling(), bv)
+                        format!("{}({} {} {})", self.rt("_i64"), av, op.spelling(), bv)
                     }
                     BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr => {
                         let bv = self.expr(b, cx);
@@ -1494,7 +1627,7 @@ impl<'a> FnGen<'a> {
                             BinOp::Shl => "_int_shl",
                             _ => "_int_shr",
                         };
-                        format!("{}({}, {}, {})", f, av, bv, cx.loc)
+                        format!("{}({}, {}, {})", self.rt(f), av, bv, cx.loc)
                     }
                     BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                         let bv = self.expr(b, cx);
@@ -1508,7 +1641,7 @@ impl<'a> FnGen<'a> {
                         }
                         // If the right operand needs statements, express short-circuiting with if
                         let r = self.fresh("_r");
-                        self.emit(format!("{}: bool = {}", r, av));
+                        self.assign(&r, &Ty::Bool, &av);
                         self.emit(format!("if {}{}:", if *op == BinOp::And { "" } else { "not " }, r));
                         self.lines.extend(bb);
                         self.indent += 1;
@@ -1520,7 +1653,7 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::Unary(op, a) => {
                 let v = self.expr(a, cx);
-                if *op == UnOp::Neg { format!("_i64(-{})", v) } else { format!("(~{})", v) }
+                if *op == UnOp::Neg { format!("{}(-{})", self.rt("_i64"), v) } else { format!("(~{})", v) }
             }
             TExprKind::Not(a) => {
                 let v = self.expr(a, cx);
@@ -1528,7 +1661,7 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::Fail(msg) => {
                 let m = self.expr(msg, cx);
-                self.emit(format!("raise _ActionError({}, {})", m, cx.loc));
+                self.emit(format!("raise {}({}, {})", if cy.is_some() { "ActionError_" } else { "_ActionError" }, m, cx.loc));
                 "None".into()
             }
             TExprKind::Loc(None) => cx.loc.clone(),
@@ -1578,13 +1711,16 @@ impl<'a> FnGen<'a> {
             }
         }
         if !closed {
-            self.emit("raise _Unreachable()");
+            self.emit(format!("raise {}()", self.rt("_Unreachable")));
         }
         self.indent -= 1;
     }
 
     /// Build a value of a user type, setting its slots directly (see `Emitter::makers`)
     fn make(&mut self, key: (TypeId, usize), cls: &str, fields: Vec<String>) -> String {
+        if let Some(cy) = self.cy {
+            return cy.node(key, &fields);
+        }
         self.made.push(key);
         let o = self.fresh("_o");
         self.emit(format!("{}: {} = _onew({})", o, cls, cls));
@@ -1597,8 +1733,7 @@ impl<'a> FnGen<'a> {
     fn bind(&mut self, binds: Vec<(String, String, Ty)>) {
         for (user, acc, ty) in binds {
             let py = self.fresh(&user);
-            let ann = self.n.ann(&ty);
-            self.emit(format!("{}: {} = {}", py, ann, acc));
+            self.assign(&py, &ty, &acc);
             self.scope.push((user, py));
         }
     }
@@ -1606,6 +1741,7 @@ impl<'a> FnGen<'a> {
     /// Turn a pattern into conditions and bindings. Conditions are ordered for short-circuit evaluation.
     fn pat(&mut self, p: &TPat, acc: &str, ty: &Ty, conds: &mut Vec<String>, binds: &mut Vec<(String, String, Ty)>) {
         let c = self.c;
+        let cy = self.cy;
         match p {
             TPat::Wild | TPat::Unit => {}
             TPat::Var(x) => binds.push((x.clone(), acc.to_string(), ty.clone())),
@@ -1613,42 +1749,54 @@ impl<'a> FnGen<'a> {
                 binds.push((x.clone(), acc.to_string(), ty.clone()));
                 self.pat(inner, acc, ty, conds, binds);
             }
+            TPat::Int(n) if cy.is_some() => {
+                let n = self.expr(&TExpr { kind: TExprKind::Int(*n), ty: Ty::Int, span: Default::default() }, &Ctx { slots: vec![], slot_locs: vec![], loc: String::new() });
+                conds.push(format!("{} == {}", acc, n));
+            }
             TPat::Int(n) => conds.push(format!("{} == {}", acc, n)),
             TPat::Str(s) => conds.push(format!("{} == {}", acc, py_str(s))),
             TPat::Bool(b) => conds.push(format!("{} is {}", acc, if *b { "True" } else { "False" })),
             TPat::Tuple(ps) => {
                 let Ty::Tuple(ts) = ty else { unreachable!() };
                 for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
-                    self.pat(p, &format!("{}[{}]", acc, i), t, conds, binds);
+                    let part = if cy.is_some() { format!("item({}, {})", acc, i) } else { format!("{}[{}]", acc, i) };
+                    self.pat(p, &part, t, conds, binds);
                 }
             }
             TPat::Ctor { ty: tid, ctor, args } => {
                 let d = c.types.get(*tid);
                 if d.is_enum() {
-                    conds.push(format!("{} is {}.{}", acc, self.n.ty[tid.0 as usize], c.types.ctor(*tid, *ctor).name));
+                    conds.push(format!("{} is {}", acc, self.member(*tid, *ctor)));
                     return;
                 }
-                let cls = &self.n.ctor[&(*tid, *ctor)];
+                let cls = &cy.map_or_else(|| self.n.ctor[&(*tid, *ctor)].clone(), |cy| cy.class((*tid, *ctor)));
                 conds.push(format!("isinstance({}, {})", acc, cls));
                 let fields = Names::ctor_fields(c, *tid, *ctor);
                 let tys = c.types.ctor(*tid, *ctor).payload.tys();
-                for ((p, f), t) in args.iter().zip(&fields).zip(&tys) {
+                for (i, ((p, f), t)) in args.iter().zip(&fields).zip(&tys).enumerate() {
                     if matches!(p, TPat::Wild) {
                         continue;
                     }
-                    self.pat(p, &format!("_t.cast({}, {}).{}", cls, acc, f), t, conds, binds);
+                    let part = if cy.is_some() { format!("(<{}>{}).f{}", cls, acc, i) } else { format!("_t.cast({}, {}).{}", cls, acc, f) };
+                    self.pat(p, &part, t, conds, binds);
                 }
             }
             TPat::Record { ty: tid, fields } => {
                 let names = Names::record_fields(c, *tid);
                 let tys: Vec<Ty> = c.types.record_fields(*tid).unwrap().iter().map(|f| f.ty.clone()).collect();
-                for ((p, f), t) in fields.iter().zip(&names).zip(&tys) {
-                    self.pat(p, &format!("{}.{}", acc, f), t, conds, binds);
+                for (i, ((p, f), t)) in fields.iter().zip(&names).zip(&tys).enumerate() {
+                    self.pat(p, &self.field(acc, *tid, i, f), t, conds, binds);
                 }
             }
-            TPat::Nil => conds.push(format!("len({}) == 0", acc)),
+            TPat::Nil => conds.push(format!("{}({}) == 0", if cy.is_some() { "fl_len" } else { "len" }, acc)),
             TPat::Cons(h, tl) => {
                 let Ty::List(et) = ty else { unreachable!() };
+                if cy.is_some() {
+                    conds.push(format!("fl_len({}) > 0", acc));
+                    self.pat(h, &format!("fl_first({})", acc), et, conds, binds);
+                    self.pat(tl, &format!("fl_tail(a, {})", acc), ty, conds, binds);
+                    return;
+                }
                 conds.push(format!("len({}) > 0", acc));
                 self.pat(h, &format!("{}[0]", acc), et, conds, binds);
                 self.pat(tl, &format!("{}[1:]", acc), ty, conds, binds);
@@ -1657,6 +1805,9 @@ impl<'a> FnGen<'a> {
             TPat::Some(inner) => {
                 let Ty::Option(it) = ty else { unreachable!() };
                 conds.push(format!("{} is not None", acc));
+                if cy.is_some() {
+                    return self.pat(inner, acc, it, conds, binds);
+                }
                 let ann = self.n.ann(it);
                 self.pat(inner, &format!("_t.cast({}, {})", py_str(&ann), acc), it, conds, binds);
             }

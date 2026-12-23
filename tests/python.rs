@@ -4,24 +4,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-use common::speedups;
+use common::{extension, install_extension};
 
 fn has(cmd: &str) -> bool {
     Command::new(cmd).arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
 }
 
-/// Generate the parser of `spec` and run `script` on it. With `cython`, the parser uses the compiled
-/// speedups (the test is skipped without Cython); without, it is also checked with mypy --strict.
+/// Generate the parser of `spec` and run `script` on it. With `cython`, the parser uses its compiled
+/// extension (the test is skipped without Cython), whose classes are compared with the dataclasses; without,
+/// it is also checked with mypy --strict.
 fn run_case(spec: &Path, script: &str, cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let so = if cython {
-        match speedups() {
-            Some(so) => Some(so),
-            None => return,
-        }
-    } else {
-        None
-    };
     let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" }));
     std::fs::create_dir_all(&dir).unwrap();
     let src = std::fs::read_to_string(spec).unwrap();
@@ -29,12 +22,8 @@ fn run_case(spec: &Path, script: &str, cython: bool) {
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
     let module = out.path.trim_end_matches(".py");
-    if let Some(so) = &so {
-        std::fs::copy(so, dir.join(so.file_name().unwrap())).unwrap();
-        // The module must pick up the compiled lexer and parsing loop
-        let check = format!("import {} as m; assert m._SPEEDUPS is not None, 'speedups not loaded'", module);
-        let r = Command::new("python3").args(["-W", "error", "-c", &check]).current_dir(&dir).output().unwrap();
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    if cython && !install_extension(spec, module, &dir) {
+        return;
     }
 
     let r = Command::new("python3").arg(script).env("POLYACC_ROOT", root).current_dir(&dir).output().expect("python3");
@@ -105,6 +94,25 @@ fn python_recover_cython() {
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", true);
 }
 
+/// What the compiled parsing loop hides from the garbage collector
+#[test]
+fn python_gc() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polyacc"), "test_gc.py", false);
+}
+
+#[test]
+fn python_gc_cython() {
+    if !has("python3") {
+        eprintln!("python3 not found; skipping");
+        return;
+    }
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polyacc"), "test_gc.py", true);
+}
+
 #[test]
 fn python_polycparser() {
     run_polycparser(false);
@@ -117,20 +125,12 @@ fn python_polycparser_cython() {
 
 /// The polycparser package (python/polycparser): the parsers generated from examples/c.polyacc
 /// and examples/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
-/// checks the package). With `cython`, the parsers use the compiled speedups.
+/// checks the package). With `cython`, the parsers use their compiled extensions.
 fn run_polycparser(cython: bool) {
     if !has("python3") {
         eprintln!("python3 not found; skipping");
         return;
     }
-    let so = if cython {
-        match speedups() {
-            Some(so) => Some(so),
-            None => return,
-        }
-    } else {
-        None
-    };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let pkg_src = root.join("python/polycparser/src/polycparser");
     let dir: PathBuf =
@@ -150,9 +150,12 @@ fn run_polycparser(cython: bool) {
         let src = std::fs::read_to_string(&spec).unwrap();
         let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(pkg.join(&out.path), &out.contents).unwrap();
+        if cython {
+            let Some(so) = extension(&spec) else { return };
+            std::fs::copy(&so, pkg.join(so.file_name().unwrap())).unwrap();
+        }
     }
-    if let Some(so) = &so {
-        std::fs::copy(so, pkg.join(so.file_name().unwrap())).unwrap();
+    if cython {
         let check = "import polycparser.c as c, polycparser.c_pp as p; assert c._SPEEDUPS is not None and p._SPEEDUPS is not None";
         let r = Command::new("python3").args(["-W", "error", "-c", check]).current_dir(&dir).output().unwrap();
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
