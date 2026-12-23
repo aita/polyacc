@@ -133,6 +133,7 @@ def parse(source: str, *, std: str = "gnu17", filename: str = "<stdin>", preproc
     typedefs: typedef names declared beforehand. Raises CSyntaxError or PreprocessError."""
     if not preprocess:
         return _parse_preprocessed(None, source, filename, std, typedefs)
+    options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess(source, filename)
     return _parse_preprocessed(pre, pre.text, filename, std, typedefs)
 
@@ -142,6 +143,7 @@ def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compil
     """Parse a C file (see parse)."""
     if not preprocess:
         return _parse_preprocessed(None, read_source(path), path, std, typedefs)
+    options.setdefault("cook_raw_strings", True)
     pre = _preprocessor(std, compiler, options).preprocess_file(path)
     return _parse_preprocessed(pre, pre.text, path, std, typedefs)
 
