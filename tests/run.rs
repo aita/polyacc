@@ -92,3 +92,46 @@ fn externs_are_unavailable() {
     assert_eq!(code, 1);
     assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polyacc run`\n");
 }
+
+#[test]
+fn spec_tests() {
+    let (code, out, _) = polyacc(&["test", "examples/calc.polyacc"], None);
+    assert_eq!(code, 0, "{}", out);
+    assert!(out.ends_with("5 passed; 0 failed\n"), "{}", out);
+    let (code, out, _) = polyacc(&["test", "tests/run/tests.polyacc"], None);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "tests/run/tests.polyacc:18:1: test e \"1\" ... ok
+tests/run/tests.polyacc:19:1: test e \"1\" ... FAILED
+  expected: (N 2)
+     found: (N 1)
+tests/run/tests.polyacc:20:1: test e \"1 + 2\" ... ok
+tests/run/tests.polyacc:21:1: test e \"1 + 2\" ... ok
+tests/run/tests.polyacc:22:1: test e \"1 + 2\" ... FAILED
+  expected an error, but the input was accepted: (P (N 1) (N 2))
+tests/run/tests.polyacc:23:1: test e \"1\" ... FAILED
+  expected an error, but the input was accepted: (N 1)
+3 passed; 3 failed
+"
+    );
+}
+
+#[test]
+fn graphviz() {
+    let (code, out, _) = polyacc(&["graph", "examples/calc.polyacc", "--state", "11", "--depth", "1"], None);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("digraph lr {\n"), "{}", out);
+    assert!(out.contains("  s11 [label=\"state 11\\lprogram -> list(def) expr .\\l"), "{}", out);
+    assert!(out.contains("  s2 -> s11 [label=\"expr\", style=dashed];\n"), "{}", out);
+    assert!(out.contains("  s11 -> s19 [label=\"\\\"+\\\"\"];\n"), "{}", out);
+    // Only the neighbours of state 11
+    assert_eq!(out.matches(" [label=\"state ").count(), 6, "{}", out);
+    let (code, out, _) = polyacc(&["graph", "examples/calc.polyacc", "--lexer"], None);
+    assert_eq!(code, 0);
+    assert!(out.contains("shape=doublecircle, label=\""), "{}", out);
+    assert!(out.contains("[label=\"0-9\"]"), "{}", out);
+    let (code, _, err) = polyacc(&["graph", "examples/calc.polyacc", "--state", "9999"], None);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: the automaton has "), "{}", err);
+}

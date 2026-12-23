@@ -1,0 +1,29 @@
+grammar T
+
+feature gnu
+feature std = | c89 | c99
+
+type E = | N(int) | P(E, E)
+
+token NUM(int) = /[0-9]+/ => parse_int
+token "+"
+skip /[ ]+/
+
+start e
+
+rule e =
+  | n=NUM            { N(n) }
+  | #[when(gnu)] a=e "+" b=atom { P(a, b) }
+  | #[when(std >= c99)] "+" a=atom { a }
+
+rule atom = | n=NUM { N(n) }
+
+test e "1" = N(1)
+test nope "1" = N(1)
+test atom "1" = N(1)
+test e "1" = "one"
+#[features(gnu, std = c99)] test e "1 + 2" = P(N(1), N(2))
+#[features(huge)] test e "1" = N(1)
+#[features(gnu = c89)] test e "1" = N(1)
+#[features(std)] test e "1" = N(1)
+#[features(std = c11)] test e "1" = N(1)
