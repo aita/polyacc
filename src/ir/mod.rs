@@ -21,6 +21,7 @@
 //! See docs/IR.md for the runtime semantics a backend implements on top of these tables.
 
 pub mod code;
+pub mod facts;
 pub mod text;
 pub mod tree;
 pub mod verify;

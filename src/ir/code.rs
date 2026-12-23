@@ -140,6 +140,26 @@ impl Types {
         TyId(k as u32)
     }
 
+    /// The number of a checked type, which is added if it is new
+    pub fn of(&mut self, t: &crate::elab::types::Ty) -> TyId {
+        use crate::elab::types::Ty;
+        let x = match t {
+            Ty::Int => Type::Int,
+            Ty::Float => Type::Float,
+            Ty::Bool => Type::Bool,
+            Ty::String => Type::Str,
+            Ty::Loc => Type::Loc,
+            // Type variables left after checking are unconstrained; any type does
+            Ty::Unit | Ty::Var(_) | Ty::Error => Type::Unit,
+            Ty::Named(id) => Type::Named(id.0 as usize),
+            Ty::List(x) => Type::List(self.of(x)),
+            Ty::Option(x) => Type::Option(self.of(x)),
+            Ty::Tuple(xs) => Type::Tuple(xs.iter().map(|x| self.of(x)).collect()),
+            Ty::Map(k, v) => Type::Map(self.of(k), self.of(v)),
+        };
+        self.intern(x)
+    }
+
     fn find(&self, t: &Type) -> Option<usize> {
         self.all.iter().position(|x| x == t)
     }

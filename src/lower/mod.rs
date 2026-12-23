@@ -12,7 +12,7 @@ mod flags;
 #[cfg(test)]
 pub mod random;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 pub use flags::{flags, pure, walked};
 
@@ -217,21 +217,7 @@ impl<'c> Lower<'c> {
         if let Some(&id) = self.tys.get(t) {
             return id;
         }
-        let x = match t {
-            Ty::Int => Type::Int,
-            Ty::Float => Type::Float,
-            Ty::Bool => Type::Bool,
-            Ty::String => Type::Str,
-            Ty::Loc => Type::Loc,
-            // Type variables left after checking are unconstrained; any type does
-            Ty::Unit | Ty::Var(_) | Ty::Error => Type::Unit,
-            Ty::Named(id) => Type::Named(id.0 as usize),
-            Ty::List(x) => Type::List(self.ty(x)),
-            Ty::Option(x) => Type::Option(self.ty(x)),
-            Ty::Tuple(xs) => Type::Tuple(xs.iter().map(|x| self.ty(x)).collect()),
-            Ty::Map(k, v) => Type::Map(self.ty(k), self.ty(v)),
-        };
-        let id = self.types.intern(x);
+        let id = self.types.of(t);
         self.tys.insert(t.clone(), id);
         id
     }
