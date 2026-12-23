@@ -280,6 +280,91 @@ let ty_sexp_unit () = "()"
 let ty_sexp_loc (l : loc) =
   Printf.sprintf "@%d:%d-%d:%d" l.start.line l.start.col l.end_.line l.end_.col
 
+(* Pact's Map<K, V> (DESIGN §3.5): a persistent AVL tree, as in the standard library's Map but
+   polymorphic, ordered by Stdlib.compare. For the key types Pact allows this is the order of
+   to_sexp in every target: int64 by value, strings by bytes (code points of UTF-8), false before
+   true, enum constructors in declaration order. *)
+module Pmap = struct
+  type ('k, 'v) t = Empty | Node of { l : ('k, 'v) t; k : 'k; v : 'v; r : ('k, 'v) t; h : int }
+
+  let empty : ('k, 'v) t = Empty
+  let height = function Empty -> 0 | Node { h; _ } -> h
+
+  let create l k v r = Node { l; k; v; r; h = 1 + max (height l) (height r) }
+
+  let bal l k v r =
+    let hl = height l and hr = height r in
+    if hl > hr + 2 then
+      match l with
+      | Node { l = ll; k = lk; v = lv; r = lr; _ } ->
+          if height ll >= height lr then create ll lk lv (create lr k v r)
+          else (
+            match lr with
+            | Node { l = lrl; k = lrk; v = lrv; r = lrr; _ } -> create (create ll lk lv lrl) lrk lrv (create lrr k v r)
+            | Empty -> assert false)
+      | Empty -> assert false
+    else if hr > hl + 2 then
+      match r with
+      | Node { l = rl; k = rk; v = rv; r = rr; _ } ->
+          if height rr >= height rl then create (create l k v rl) rk rv rr
+          else (
+            match rl with
+            | Node { l = rll; k = rlk; v = rlv; r = rlr; _ } -> create (create l k v rll) rlk rlv (create rlr rk rv rr)
+            | Empty -> assert false)
+      | Empty -> assert false
+    else create l k v r
+
+  let rec add (key : 'k) (value : 'v) (m : ('k, 'v) t) : ('k, 'v) t =
+    match m with
+    | Empty -> Node { l = Empty; k = key; v = value; r = Empty; h = 1 }
+    | Node { l; k; v; r; h } ->
+        let c = compare key k in
+        if c = 0 then Node { l; k; v = value; r; h }
+        else if c < 0 then bal (add key value l) k v r
+        else bal l k v (add key value r)
+
+  let rec find_opt (key : 'k) (m : ('k, 'v) t) : 'v option =
+    match m with
+    | Empty -> None
+    | Node { l; k; v; r; _ } ->
+        let c = compare key k in
+        if c = 0 then Some v else find_opt key (if c < 0 then l else r)
+
+  let rec remove_min = function
+    | Empty -> assert false
+    | Node { l = Empty; r; _ } -> r
+    | Node { l; k; v; r; _ } -> bal (remove_min l) k v r
+
+  let rec min_binding = function
+    | Empty -> assert false
+    | Node { l = Empty; k; v; _ } -> (k, v)
+    | Node { l; _ } -> min_binding l
+
+  let merge t1 t2 =
+    match (t1, t2) with
+    | Empty, t | t, Empty -> t
+    | _ ->
+        let k, v = min_binding t2 in
+        bal t1 k v (remove_min t2)
+
+  let rec remove (key : 'k) (m : ('k, 'v) t) : ('k, 'v) t =
+    match m with
+    | Empty -> Empty
+    | Node { l; k; v; r; _ } ->
+        let c = compare key k in
+        if c = 0 then merge l r else if c < 0 then bal (remove key l) k v r else bal l k v (remove key r)
+
+  (* The bindings in key order *)
+  let bindings (m : ('k, 'v) t) : ('k * 'v) list =
+    let rec go acc = function Empty -> acc | Node { l; k; v; r; _ } -> go ((k, v) :: go acc r) l in
+    go [] m
+
+  let rec cardinal = function Empty -> 0 | Node { l; r; _ } -> cardinal l + 1 + cardinal r
+end
+
+let ty_sexp_map (fk : 'k -> string) (fv : 'v -> string) (m : ('k, 'v) Pmap.t) : string =
+  String.concat " " ("(Map" :: List.map (fun (k, v) -> "(" ^ fk k ^ " " ^ fv v ^ ")") (Pmap.bindings m)) ^ ")"
+
 let ty_sexp_list (f : 'a -> string) (l : 'a list) : string =
   "[" ^ String.concat " " (List.rev (List.rev_map f l)) ^ "]"
 

@@ -1133,6 +1133,8 @@ fn cross_maps() {
         go_externs: "",
         rs_externs: "",
         c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
         features: &[],
     });
 }
