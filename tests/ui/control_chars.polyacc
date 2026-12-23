@@ -1,0 +1,9 @@
+// Control and bidirectional characters are escaped in messages
+grammar G
+type T = | A
+token "[31m‮x"
+token "[31m‮x"
+token B = /\p{}/
+start s
+rule s = | "[31m‮x" { "]0;t" }
+rule t = | "" { A }

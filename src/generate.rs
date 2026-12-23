@@ -19,7 +19,7 @@ use crate::ast::Assoc;
 use crate::elab::{Checked, LexTarget, LexerInfo};
 use crate::grammar::lalr::{Action, ConflictKind, Tables};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants, FIRST_TOKEN, T_EOF, T_ERROR};
-use crate::lexgen::regex::{ByteSet, Re};
+use crate::lexgen::regex::{ByteSet, CharSet, Re};
 use std::collections::{BTreeSet, VecDeque};
 
 /// How sentences are made. The same options give the same sentences.
@@ -609,6 +609,10 @@ impl<'a> Generator<'a> {
                 let b = self.byte(s);
                 out.push(b);
             }
+            Re::Chars(s) => {
+                let c = self.character(s);
+                out.extend(c.encode_utf8(&mut [0; 4]).as_bytes());
+            }
             Re::Concat(v) => {
                 for r in v {
                     self.sample(r, out);
@@ -652,6 +656,27 @@ impl<'a> Generator<'a> {
         match from.len() {
             0 => 0, // an empty class: the text will not lex, and is dropped
             n => from[self.rng.below(n)],
+        }
+    }
+
+    /// Mostly printable ASCII, if the set has any
+    fn character(&mut self, s: &CharSet) -> char {
+        let print: Vec<u32> = (0x20..0x7F).filter(|&c| s.contains(c)).collect();
+        let odd = !self.opts.plain && self.rng.one_in(24);
+        if !print.is_empty() && !odd {
+            return char::from_u32(print[self.rng.below(print.len())]).unwrap();
+        }
+        let known: Vec<char> = "é→😀あ漢".chars().filter(|&c| s.contains(c as u32)).collect();
+        if !known.is_empty() && self.rng.one_in(2) {
+            return known[self.rng.below(known.len())];
+        }
+        match s.ranges() {
+            // an empty class: the text will not lex, and is dropped
+            [] => '\0',
+            rs => {
+                let (lo, hi) = rs[self.rng.below(rs.len())];
+                char::from_u32(lo + self.rng.below((hi - lo + 1) as usize) as u32).unwrap_or('é')
+            }
         }
     }
 
@@ -813,6 +838,7 @@ fn takes_byte(re: &Re, b: u8) -> bool {
     match re {
         Re::Epsilon => false,
         Re::Set(s) => s.contains(b),
+        Re::Chars(s) => b < 0x80 && s.contains(b as u32),
         Re::Alt(v) => v.iter().any(|r| takes_byte(r, b)),
         Re::Star(r) | Re::Plus(r) | Re::Opt(r) => takes_byte(r, b),
         Re::Repeat(r, min, max) => *min <= 1 && *max != Some(0) && takes_byte(r, b),

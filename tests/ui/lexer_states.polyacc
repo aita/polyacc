@@ -1,0 +1,7 @@
+// A small regex with 2^23 states
+grammar G
+type T = | A
+token A1 = /[a-z]+/
+token A2 = /(a|b)*a(a|b){22}/
+start s
+rule s = | A1 { A } | A2 { A }

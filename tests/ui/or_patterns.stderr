@@ -1,0 +1,2 @@
+or_patterns.polyacc:9:11: error: this pattern stands for more than 1000 patterns without `|`
+or_patterns.polyacc:10:11: warning: this arm is unreachable

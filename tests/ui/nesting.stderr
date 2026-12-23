@@ -1,0 +1,8 @@
+nesting.polyacc:4:525: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:5:525: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:6:1023: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:7:1525: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:8:2532: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:9:6051: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:10:2515: error: this is nested too deeply (more than 500 levels)
+nesting.polyacc:13:2531: error: this is nested too deeply (more than 500 levels)

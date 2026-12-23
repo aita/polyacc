@@ -11,8 +11,7 @@ use common::{extension, have, install_extension, Run as _};
 /// it is also checked with mypy --strict.
 fn run_case(spec: &Path, script: &str, cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" }));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" })).unwrap();
     let src = std::fs::read_to_string(spec).unwrap();
     let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
@@ -119,7 +118,7 @@ fn run_polycparser(cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let pkg_src = root.join("python/polycparser/src/polycparser");
     let dir: PathBuf =
-        std::env::temp_dir().join(format!("polyacc-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" }));
+        polyacc::files::temp_dir(&format!("polyacc-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" })).unwrap();
     let pkg = dir.join("polycparser");
     std::fs::create_dir_all(&pkg).unwrap();
     for entry in std::fs::read_dir(&pkg_src).unwrap() {
@@ -203,8 +202,7 @@ fn python_pact_types() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec = root.join("tests/cross/pact.polyacc");
-    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-py-{}-pact", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-pact", std::process::id())).unwrap();
     let out = polyacc::compile_python(&spec.to_string_lossy(), &std::fs::read_to_string(&spec).unwrap()).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     let r = Command::new("mypy").args(["--strict", "--no-incremental", &out.path]).current_dir(&dir).run();

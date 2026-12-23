@@ -151,7 +151,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             match it.next() {
                 Some(v) => values.push((a, v)),
                 None => {
-                    eprintln!("error: {} needs a value\n{}", a, USAGE);
+                    polyacc::report!("error: {} needs a value\n{}", a, USAGE);
                     return ExitCode::from(2);
                 }
             }
@@ -192,7 +192,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let backend_opts = all_of(&["--opt"]);
     let (indent, width) = match (opt("--indent").as_deref().map(str::parse::<usize>), opt("--width").as_deref().map(str::parse::<usize>)) {
         (Some(Err(_)), _) | (_, Some(Err(_)) | Some(Ok(0))) => {
-            eprintln!("error: --indent takes a number, and --width a positive one");
+            polyacc::report!("error: --indent takes a number, and --width a positive one");
             return ExitCode::from(2);
         }
         (i, w) => (i.map_or(2, |i| i.unwrap()), w.map_or(100, |w| w.unwrap())),
@@ -210,7 +210,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
-            eprintln!("{}", USAGE);
+            polyacc::report!("{}", USAGE);
             return ExitCode::from(2);
         }
     };
@@ -229,19 +229,19 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             return ExitCode::SUCCESS;
         }
         _ => {
-            eprintln!("unknown command `{}`\n{}", cmd, USAGE);
+            polyacc::report!("unknown command `{}`\n{}", cmd, USAGE);
             return ExitCode::from(2);
         }
     };
     if rest.len() != need {
-        eprintln!("{}", USAGE);
+        polyacc::report!("{}", USAGE);
         return ExitCode::from(2);
     }
     let path = &rest[0];
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("error: cannot read {}: {}", path, e);
+            polyacc::report!("error: cannot read {}: {}", path, e);
             return ExitCode::from(2);
         }
     };
@@ -251,19 +251,19 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             continue;
         }
         if short {
-            eprintln!("{}", diag::render_short(&out.file, d));
+            polyacc::report!("{}", diag::render_short(&out.file, d));
         } else {
-            eprintln!("{}", diag::render(&out.file, d));
+            polyacc::report!("{}", diag::render(&out.file, d));
         }
     }
     let (ne, nw) = (out.diags.error_count(), out.diags.warning_count());
     let (Some(checked), Some((g, tables))) = (out.checked, out.grammar) else {
-        eprintln!("{}: {} error(s), {} warning(s)", path, ne, nw);
+        polyacc::report!("{}: {} error(s), {} warning(s)", path, ne, nw);
         return ExitCode::from(1);
     };
     match cmd {
         "check" => {
-            eprintln!("{}: ok ({} warning(s))", path, nw);
+            polyacc::report!("{}: ok ({} warning(s))", path, nw);
             ExitCode::SUCCESS
         }
         "dump" => {
@@ -279,7 +279,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             let text = match std::fs::read(&rest[1]) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(e) => {
-                    eprintln!("error: cannot read {}: {}", rest[1], e);
+                    polyacc::report!("error: cannot read {}: {}", rest[1], e);
                     return ExitCode::from(2);
                 }
             };
@@ -290,7 +290,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             let config = match polyacc::interp::config(&checked, &features) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("error: {}", e);
+                    polyacc::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             };
@@ -299,7 +299,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     None => Ok(None),
                     Some(Ok(n)) => Ok(Some(n)),
                     Some(Err(_)) => {
-                        eprintln!("error: {} must be a number", what);
+                        polyacc::report!("error: {} must be a number", what);
                         Err(ExitCode::from(2))
                     }
                 }
@@ -310,11 +310,11 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             };
             if run_flags.lexer {
                 let Some(l) = checked.lexers.get(checked.lexer_by_config.get(config).copied().unwrap_or(0)) else {
-                    eprintln!("error: the specification has no token patterns, so there is no lexer");
+                    polyacc::report!("error: the specification has no token patterns, so there is no lexer");
                     return ExitCode::from(1);
                 };
                 if from.is_some_and(|s| s >= l.dfa.trans.len()) {
-                    eprintln!("error: the lexer has {} states", l.dfa.trans.len());
+                    polyacc::report!("error: the lexer has {} states", l.dfa.trans.len());
                     return ExitCode::from(2);
                 }
                 let name = |s: usize| {
@@ -327,11 +327,11 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             } else {
                 let (rg, t) = &tables.tables[tables.by_config.get(config).copied().unwrap_or(0)];
                 if from.is_some_and(|s| s >= t.states.len()) {
-                    eprintln!("error: the automaton has {} states", t.states.len());
+                    polyacc::report!("error: the automaton has {} states", t.states.len());
                     return ExitCode::from(2);
                 }
                 if from.is_none() && t.states.len() > 300 {
-                    eprintln!("note: {} states; `--state <n>` draws only part of the automaton", t.states.len());
+                    polyacc::report!("note: {} states; `--state <n>` draws only part of the automaton", t.states.len());
                 }
                 print!("{}", polyacc::grammar::dot::lr(rg, t, from, depth));
             }
@@ -365,10 +365,10 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 let (line, col) = out.file.line_col(t.span.lo);
                 let what = format!("{}:{}:{}: test {} {:?}", path, line, col, it.checked().rules[t.rule].name, t.input);
                 match it.run_test(k) {
-                    Ok(()) => println!("{} ... ok", what),
+                    Ok(()) => println!("{} ... ok", polyacc::diag::visible(&what)),
                     Err(e) => {
                         failed += 1;
-                        println!("{} ... FAILED\n  {}", what, e);
+                        println!("{} ... FAILED\n  {}", polyacc::diag::visible(&what), polyacc::diag::visible(&e));
                     }
                 }
             }
@@ -385,20 +385,20 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 let msrc = match std::fs::read_to_string(mp) {
                     Ok(s) => s,
                     Err(e) => {
-                        eprintln!("error: cannot read {}: {}", mp, e);
+                        polyacc::report!("error: cannot read {}: {}", mp, e);
                         return ExitCode::from(2);
                     }
                 };
                 let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
                 for w in warnings.iter().chain(&errors) {
-                    eprintln!("{}", w);
+                    polyacc::report!("{}", w);
                 }
                 if !errors.is_empty() {
                     return ExitCode::from(1);
                 }
             }
             if text.is_some() && rest.len() > 1 {
-                eprintln!("error: give the input either with -e or as a file, not both");
+                polyacc::report!("error: give the input either with -e or as a file, not both");
                 return ExitCode::from(2);
             }
             let input = match (&text, rest.get(1).map(|s| s.as_str())) {
@@ -406,14 +406,14 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 (None, Some(p)) if p != "-" => match std::fs::read_to_string(p) {
                     Ok(s) => (p.to_string(), s),
                     Err(e) => {
-                        eprintln!("error: cannot read {}: {}", p, e);
+                        polyacc::report!("error: cannot read {}: {}", p, e);
                         return ExitCode::from(2);
                     }
                 },
                 _ => {
                     let mut s = String::new();
                     if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
-                        eprintln!("error: cannot read standard input: {}", e);
+                        polyacc::report!("error: cannot read standard input: {}", e);
                         return ExitCode::from(2);
                     }
                     ("<stdin>".to_string(), s)
@@ -429,13 +429,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     None => Err(format!("-W takes <diagnostic>=<level>, not `{}`", w)),
                 };
                 if let Err(e) = set {
-                    eprintln!("error: {}", e);
+                    polyacc::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             }
             for s in &inits {
                 if let Err(e) = it.init(s) {
-                    eprintln!("error: {}", e);
+                    polyacc::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             }
@@ -499,7 +499,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     };
                     if !problems.is_empty() {
                         for p in problems {
-                            eprintln!("error: {}", p);
+                            polyacc::report!("error: {}", p);
                         }
                         return ExitCode::from(1);
                     }
@@ -507,7 +507,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     let mut ml_opts = polyacc::backend::ocaml::OcamlOptions::default();
                     let accept = |k: &str, v: &str| if matches!(tgt, "ocaml" | "ml") { ml_opts.set(k, v) } else { Err(polyacc::plugin::unknown_option(k, tgt)) };
                     if let Err(e) = polyacc::plugin::parse_opts(&backend_opts, accept) {
-                        eprintln!("error: {}", e);
+                        polyacc::report!("error: {}", e);
                         return ExitCode::from(2);
                     }
                     let mut tables = tables;
@@ -515,13 +515,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                         let msrc = match std::fs::read_to_string(mp) {
                             Ok(s) => s,
                             Err(e) => {
-                                eprintln!("error: cannot read {}: {}", mp, e);
+                                polyacc::report!("error: cannot read {}: {}", mp, e);
                                 return ExitCode::from(2);
                             }
                         };
                         let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
                         for w in warnings.iter().chain(&errors) {
-                            eprintln!("{}", w);
+                            polyacc::report!("{}", w);
                         }
                         if !errors.is_empty() {
                             return ExitCode::from(1);
@@ -534,15 +534,15 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     };
                     if cython {
                         if !matches!(tgt, "python" | "py") {
-                            eprintln!("error: --cython is only for --target python");
+                            polyacc::report!("error: --cython is only for --target python");
                             return ExitCode::from(2);
                         }
                         files.push(polyacc::backend::python::generate_cython(&checked, &g));
                     }
                     for f in files {
                         let path = std::path::Path::new(&out_dir).join(&f.path);
-                        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| std::fs::write(&path, f.contents)) {
-                            eprintln!("error: cannot write {}: {}", path.display(), e);
+                        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| polyacc::files::write(&path, f.contents)) {
+                            polyacc::report!("error: cannot write {}: {}", path.display(), e);
                             return ExitCode::from(2);
                         }
                         if tgt == "go" {
@@ -551,7 +551,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                         }
                         let states: usize = tables.tables.iter().map(|(_, t)| t.states.len()).sum();
                         let what = if tables.tables.len() == 1 { String::new() } else { format!(" in {} tables", tables.tables.len()) };
-                        eprintln!("wrote {} ({} states{}, {} productions)", path.display(), states, what, g.prods.len());
+                        polyacc::report!("wrote {} ({} states{}, {} productions)", path.display(), states, what, g.prods.len());
                     }
                     ExitCode::SUCCESS
                 }
@@ -562,11 +562,11 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 Some(other) => {
                     let mut names = vec!["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"];
                     names.extend(backends.iter().map(|b| b.name()));
-                    eprintln!("error: unknown target `{}` (available: {})", other, names.join(", "));
+                    polyacc::report!("error: unknown target `{}` (available: {})", other, names.join(", "));
                     ExitCode::from(2)
                 }
                 None => {
-                    eprintln!("error: missing `--target`\n{}", USAGE);
+                    polyacc::report!("error: missing `--target`\n{}", USAGE);
                     ExitCode::from(2)
                 }
             }
@@ -673,20 +673,20 @@ fn fmt(args: &[String]) -> ExitCode {
             "--width" => match it.next().and_then(|w| w.parse().ok()) {
                 Some(w) if w > 0 => width = w,
                 _ => {
-                    eprintln!("error: --width needs a positive number");
+                    polyacc::report!("error: --width needs a positive number");
                     return ExitCode::from(2);
                 }
             },
             "-" => files.push(a.clone()),
             f if f.starts_with('-') => {
-                eprintln!("unknown option `{}` of `polyacc fmt`\n{}", f, USAGE);
+                polyacc::report!("unknown option `{}` of `polyacc fmt`\n{}", f, USAGE);
                 return ExitCode::from(2);
             }
             f => files.push(f.to_string()),
         }
     }
     if files.is_empty() {
-        eprintln!("{}", USAGE);
+        polyacc::report!("{}", USAGE);
         return ExitCode::from(2);
     }
     let mut failed = false;
@@ -698,7 +698,7 @@ fn fmt(args: &[String]) -> ExitCode {
             match std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
                 Ok(_) => s,
                 Err(e) => {
-                    eprintln!("error: cannot read standard input: {}", e);
+                    polyacc::report!("error: cannot read standard input: {}", e);
                     failed = true;
                     continue;
                 }
@@ -707,7 +707,7 @@ fn fmt(args: &[String]) -> ExitCode {
             match std::fs::read_to_string(path) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("error: cannot read {}: {}", path, e);
+                    polyacc::report!("error: cannot read {}: {}", path, e);
                     failed = true;
                     continue;
                 }
@@ -720,12 +720,12 @@ fn fmt(args: &[String]) -> ExitCode {
                 let file = SourceFile::new(name, src.as_str());
                 for d in &diags.items {
                     if short {
-                        eprintln!("{}", diag::render_short(&file, d));
+                        polyacc::report!("{}", diag::render_short(&file, d));
                     } else {
-                        eprintln!("{}", diag::render(&file, d));
+                        polyacc::report!("{}", diag::render(&file, d));
                     }
                 }
-                eprintln!("{}: not formatted: {} error(s)", name, diags.error_count());
+                polyacc::report!("{}: not formatted: {} error(s)", name, diags.error_count());
                 failed = true;
                 continue;
             }
@@ -741,8 +741,8 @@ fn fmt(args: &[String]) -> ExitCode {
             println!("{}", name);
         } else if stdin {
             print!("{}", out);
-        } else if let Err(e) = std::fs::write(path, &out) {
-            eprintln!("error: cannot write {}: {}", path, e);
+        } else if let Err(e) = polyacc::files::write_named(std::path::Path::new(path), &out) {
+            polyacc::report!("error: cannot write {}: {}", path, e);
             failed = true;
         }
     }
@@ -858,7 +858,7 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
     let config = match it.config(features) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("error: {}", e);
+            polyacc::report!("error: {}", e);
             return ExitCode::from(2);
         }
     };
@@ -876,16 +876,16 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             polyacc::interp::pretty_with(&s, &layout)
         }
     };
-    let report = |e: &polyacc::interp::SyntaxError| eprintln!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
+    let report = |e: &polyacc::interp::SyntaxError| polyacc::report!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
     // The reports of the `#[check]` function: `file:1:2: error[PC0801]: message` (no brackets
     // without a code); only errors change the exit code
     let print_report = |r: &polyacc::interp::Report| {
         let code = it.code(r).map(|c| format!("[{}]", c)).unwrap_or_default();
-        eprintln!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
+        polyacc::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
     };
     let is_error = |r: &polyacc::interp::Report| r.level == polyacc::interp::Level::Error;
     let fail = |e: String| {
-        eprintln!("error: {}", e);
+        polyacc::report!("error: {}", e);
         ExitCode::from(2)
     };
     if f.json && (f.trace || f.trace_items) {
@@ -900,7 +900,7 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         let code = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
         if is_lex {
             for t in toks.iter().filter(|t| t.kind == 1) {
-                eprintln!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
+                polyacc::report!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
             }
         }
         if f.table {

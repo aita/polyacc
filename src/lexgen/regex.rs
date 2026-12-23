@@ -1,12 +1,12 @@
-//! Regular expressions for token patterns, matched on bytes.
+//! Regular expressions for token patterns: over characters, matched on the bytes of their UTF-8.
 //!
 //! Supported syntax:
-//!   literal characters (UTF-8 characters become byte sequences), `.`, `[...]`, `[^...]`,
-//!   `( )`, `|`, `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`,
+//!   literal characters, `.`, `[...]`, `[^...]`, `( )`, `|`, `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`,
 //!   escapes `\n \t \r \0 \xHH \u{H...} \d \D \w \W \s \S \p{..} \P{..}`, and escaped punctuation.
-//! A class with only ASCII in it is a set of bytes (`[^"]` matches any byte but `"`). A class with
-//! a non-ASCII character, `\u{...}` or `\p{...}` in it is a set of characters, matched as their
-//! UTF-8 encodings, and so are `\p{...}`, `\P{...}` outside classes.
+//! `.`, a class and `\D \W \S` match one whole character. In input that is not valid UTF-8, a byte
+//! that belongs to no character counts as U+FFFD, so whatever matches U+FFFD matches it (see
+//! `lexgen`, which also makes sure that no token starts or ends inside a character).
+//! `\xHH` above `\x7F` names a byte, and a class with such a byte in it is a set of bytes.
 //! Anchors (`^`, `$`) and backreferences are not supported (not needed for lexing).
 
 use std::fmt;
@@ -85,7 +85,10 @@ impl fmt::Debug for ByteSet {
 pub enum Re {
     /// Empty string
     Epsilon,
+    /// One byte: an ASCII character, or a byte named by `\xHH`
     Set(ByteSet),
+    /// One character, of which some member is not ASCII
+    Chars(CharSet),
     Concat(Vec<Re>),
     Alt(Vec<Re>),
     Star(Box<Re>),
@@ -104,16 +107,50 @@ impl Re {
         }
     }
 
+    /// One of these characters
+    fn chars(set: CharSet) -> Re {
+        match set.to_ascii() {
+            Some(b) => Re::Set(b),
+            None => Re::Chars(set),
+        }
+    }
+
     /// Whether it can match the empty string.
     pub fn nullable(&self) -> bool {
         match self {
             Re::Epsilon => true,
-            Re::Set(_) => false,
+            Re::Set(_) | Re::Chars(_) => false,
             Re::Concat(v) => v.iter().all(|r| r.nullable()),
             Re::Alt(v) => v.iter().any(|r| r.nullable()),
             Re::Star(_) | Re::Opt(_) => true,
             Re::Plus(r) => r.nullable(),
             Re::Repeat(r, min, _) => *min == 0 || r.nullable(),
+        }
+    }
+
+    /// Whether it names a byte above `\x7F`, which is only a part of a character.
+    pub fn has_raw_bytes(&self) -> bool {
+        match self {
+            Re::Epsilon | Re::Chars(_) => false,
+            Re::Set(s) => s.0[2] | s.0[3] != 0,
+            Re::Concat(v) | Re::Alt(v) => v.iter().any(|r| r.has_raw_bytes()),
+            Re::Star(r) | Re::Plus(r) | Re::Opt(r) | Re::Repeat(r, _, _) => r.has_raw_bytes(),
+        }
+    }
+
+    /// About how many NFA states it takes, with the repetitions written out.
+    pub fn size(&self) -> u64 {
+        match self {
+            Re::Epsilon => 1,
+            Re::Set(_) => 2,
+            Re::Chars(c) => c.utf8_size(),
+            Re::Concat(v) => v.iter().fold(0, |n, r| n.saturating_add(r.size())),
+            Re::Alt(v) => v.iter().fold(2, |n, r| n.saturating_add(r.size())),
+            Re::Star(r) | Re::Plus(r) | Re::Opt(r) => r.size().saturating_add(1),
+            Re::Repeat(r, min, max) => {
+                let n = max.unwrap_or(min.saturating_add(1)) as u64;
+                (r.size().saturating_add(1)).saturating_mul(n).max(1)
+            }
         }
     }
 }
@@ -128,8 +165,12 @@ pub struct ReError {
 
 pub const MAX_REPEAT: u32 = 1000;
 
+/// Parentheses and repetitions nested deeper than this are an error: the passes over a regex
+/// recurse. (Hand-written patterns nest a few levels.)
+pub const MAX_NESTING: usize = 200;
+
 pub fn parse(src: &str) -> Result<Re, ReError> {
-    let mut p = ReParser { s: src.as_bytes(), src, i: 0 };
+    let mut p = ReParser { s: src.as_bytes(), src, i: 0, depth: 0, height: 0 };
     let r = p.alt()?;
     if p.i < p.s.len() {
         // `alt` only stops at `)`.
@@ -142,6 +183,10 @@ struct ReParser<'a> {
     s: &'a [u8],
     src: &'a str,
     i: usize,
+    /// Parentheses open at the cursor
+    depth: usize,
+    /// The height of what was read last
+    height: usize,
 }
 
 impl<'a> ReParser<'a> {
@@ -157,19 +202,25 @@ impl<'a> ReParser<'a> {
         let mut alts = vec![self.concat()?];
         while self.peek() == Some(b'|') {
             self.i += 1;
+            let height = self.height;
             alts.push(self.concat()?);
+            self.height = height.max(self.height);
         }
         Ok(if alts.len() == 1 { alts.pop().unwrap() } else { Re::Alt(alts) })
     }
 
     fn concat(&mut self) -> Result<Re, ReError> {
         let mut items = Vec::new();
+        let mut height = 0;
         while let Some(c) = self.peek() {
             if c == b'|' || c == b')' {
                 break;
             }
+            self.height = 0;
             items.push(self.repeat()?);
+            height = height.max(self.height);
         }
+        self.height = height;
         Ok(match items.len() {
             0 => Re::Epsilon,
             1 => items.pop().unwrap(),
@@ -177,10 +228,21 @@ impl<'a> ReParser<'a> {
         })
     }
 
+    /// One more level around what was just read, whose operator starts at `lo`
+    fn nest(&mut self, lo: usize) -> Result<(), ReError> {
+        self.height += 1;
+        if self.depth + self.height > MAX_NESTING {
+            return Err(self.error(lo, lo + 1, format!("nested too deeply (at most {} levels)", MAX_NESTING)));
+        }
+        Ok(())
+    }
+
     fn repeat(&mut self) -> Result<Re, ReError> {
-        let start = self.i;
         let mut r = self.atom()?;
         loop {
+            if let Some(b'*' | b'+' | b'?' | b'{') = self.peek() {
+                self.nest(self.i)?;
+            }
             match self.peek() {
                 Some(b'*') => {
                     self.i += 1;
@@ -224,7 +286,6 @@ impl<'a> ReParser<'a> {
                 }
                 _ => break,
             }
-            let _ = start;
         }
         Ok(r)
     }
@@ -246,7 +307,11 @@ impl<'a> ReParser<'a> {
         match c {
             b'(' => {
                 self.i += 1;
+                self.nest(lo)?;
+                self.depth += 1;
                 let r = self.alt()?;
+                self.depth -= 1;
+                self.nest(lo)?;
                 if self.peek() != Some(b')') {
                     return Err(self.error(lo, lo + 1, "unclosed `(`"));
                 }
@@ -256,15 +321,15 @@ impl<'a> ReParser<'a> {
             b'[' => self.class(),
             b'.' => {
                 self.i += 1;
-                Ok(Re::Set(ByteSet::single(b'\n').complement()))
+                Ok(Re::Chars(CharSet::range('\n' as u32, '\n' as u32).complement()))
             }
             b'*' | b'+' | b'?' | b'{' => Err(self.error(lo, lo + 1, format!("`{}` has nothing to repeat", c as char))),
             b'^' | b'$' => Err(self.error(lo, lo + 1, format!("anchors are not supported; escape it as `\\{}`", c as char))),
             b'\\' => {
                 let a = self.escape(false)?;
                 Ok(match (a.bytes, a.chars) {
-                    (Some(b), _) => Re::Set(b),
-                    (None, Some(cs)) => cs.to_utf8(),
+                    (_, Some(cs)) => Re::chars(cs),
+                    (Some(b), None) => Re::Set(b),
                     (None, None) => unreachable!(),
                 })
             }
@@ -296,8 +361,8 @@ impl<'a> ReParser<'a> {
         let digit = ascii(&[(b'0', b'9')]);
         let word = ascii(&[(b'0', b'9'), (b'a', b'z'), (b'A', b'Z'), (b'_', b'_')]);
         let space = ascii(&[(b' ', b' '), (b'\t', b'\r')]);
-        // The class letters are ASCII-only, as before; their complements are complements over
-        // bytes, or over code points in a class that has Unicode in it.
+        // The class letters are ASCII-only; their complements are over all characters, or over the
+        // bytes in a class of bytes
         let neg = |b: ByteSet| Atom { bytes: Some(b.complement()), chars: Some(CharSet::from_bytes(&b).complement()), single: None };
         Ok(match c {
             b'n' => Atom::ascii(b'\n'),
@@ -318,9 +383,9 @@ impl<'a> ReParser<'a> {
                         Atom::ascii(v)
                     }
                     Some(v) => {
-                        // A raw byte: no character of its own in a class with Unicode in it
+                        // A byte, which is no character of its own
                         self.i += 2;
-                        Atom { bytes: Some(ByteSet::single(v)), chars: None, single: None }
+                        Atom { bytes: Some(ByteSet::single(v)), chars: None, single: Some(v as u32) }
                     }
                     None => return Err(self.error(lo, self.i + 2, "expected two hex digits after `\\x`")),
                 }
@@ -355,10 +420,7 @@ impl<'a> ReParser<'a> {
                     return Err(self.error(lo, self.i, format!("expected a property after `\\{}`, as in `\\{}{{L}}`", c as char, c as char)));
                 };
                 let Some(set) = CharSet::property(name) else {
-                    let mut msg = format!("unknown Unicode property `{}`", name);
-                    if let Some(k) = CharSet::property_names().find(|k| k.eq_ignore_ascii_case(name)) {
-                        msg += &format!("; did you mean `{}`?", k);
-                    }
+                    let msg = format!("unknown Unicode property `{}`{}", name, CharSet::property_hint(name));
                     return Err(self.error(lo, self.i, msg));
                 };
                 let set = if c == b'P' { set.complement() } else { set };
@@ -403,18 +465,24 @@ impl<'a> ReParser<'a> {
                     let Some(y) = b.single else {
                         return Err(self.error(item_lo, self.i, "a range end must be a single character"));
                     };
+                    // `\x80-\xFF` is a range of bytes; the other end may be ASCII, which is both
+                    let raw = a.chars.is_none() || b.chars.is_none();
+                    if raw && (a.bytes.is_none() || b.bytes.is_none()) {
+                        return Err(self.error(item_lo, self.i, "a range cannot go from a byte (`\\xHH` above `\\x7F`) to a Unicode character; write both as characters, or `\\u{...}`"));
+                    }
                     if y < x {
                         return Err(self.error(item_lo, self.i, "invalid range: start is greater than end"));
                     }
-                    let chars = CharSet::range(x, y);
-                    let bytes = if y < 0x80 { Some(ByteSet::range(x as u8, y as u8)) } else { None };
-                    items.push((Atom { bytes, chars: Some(chars), single: None }, item_lo, self.i));
+                    let chars = if raw { None } else { Some(CharSet::range(x, y)) };
+                    let bytes = if raw || y < 0x80 { Some(ByteSet::range(x as u8, y as u8)) } else { None };
+                    items.push((Atom { bytes, chars, single: None }, item_lo, self.i));
                     continue;
                 }
             }
             items.push((a, item_lo, self.i));
         }
-        if items.iter().all(|(a, _, _)| a.bytes.is_some()) {
+        // A class that names a byte is a set of bytes
+        if items.iter().any(|(a, _, _)| a.chars.is_none()) && items.iter().all(|(a, _, _)| a.bytes.is_some()) {
             let mut set = ByteSet::empty();
             for (a, _, _) in &items {
                 set = set.union(a.bytes.as_ref().unwrap());
@@ -427,7 +495,7 @@ impl<'a> ReParser<'a> {
             }
             return Ok(Re::Set(set));
         }
-        // A class of characters, matched as their UTF-8 encodings
+        // A class of characters
         let mut set = CharSet::default();
         for (a, ilo, ihi) in &items {
             match &a.chars {
@@ -441,7 +509,7 @@ impl<'a> ReParser<'a> {
         if set.is_empty() {
             return Err(self.error(lo, self.i, "character class matches nothing"));
         }
-        Ok(set.to_utf8())
+        Ok(Re::chars(set))
     }
 
     /// One item in a character class.
@@ -461,7 +529,7 @@ impl<'a> ReParser<'a> {
 struct Atom {
     bytes: Option<ByteSet>,
     chars: Option<CharSet>,
-    /// The code point, if it is a single character (a range endpoint)
+    /// The code point, or the byte, if it is a single one (a range endpoint)
     single: Option<u32>,
 }
 
@@ -532,6 +600,14 @@ impl CharSet {
         CharSet(vec![(lo, hi)]).without_surrogates()
     }
 
+    /// The set as bytes, if it has only ASCII characters
+    fn to_ascii(&self) -> Option<ByteSet> {
+        if self.0.last().is_some_and(|&(_, hi)| hi >= 0x80) {
+            return None;
+        }
+        Some(self.0.iter().fold(ByteSet::empty(), |b, &(lo, hi)| b.union(&ByteSet::range(lo as u8, hi as u8))))
+    }
+
     /// The ASCII members of a byte set
     fn from_bytes(b: &ByteSet) -> CharSet {
         let mut v: Vec<(u32, u32)> = Vec::new();
@@ -547,8 +623,20 @@ impl CharSet {
     }
 
     /// A property by its short or long name: a general category (`L`, `Letter`, `Lu`,
-    /// `Uppercase_Letter`, ...), `XID_Start`, `XID_Continue`, `White_Space` or `Any`
+    /// `Uppercase_Letter`, ..., also `gc=L`), `XID_Start`, `XID_Continue`, `White_Space`, `Any`,
+    /// a script (`Script=Hiragana`, `sc=Hira`) or the script extensions (`Script_Extensions=Hira`,
+    /// `scx=Hira`: also the characters several scripts share, such as `ー`)
     pub fn property(name: &str) -> Option<CharSet> {
+        if let Some((key, value)) = name.split_once('=') {
+            let extensions = match key {
+                "General_Category" | "gc" => return CharSet::property(value).filter(|_| value.len() <= 2 || LONG_NAMES.iter().any(|(long, _)| *long == value)),
+                "Script" | "sc" => false,
+                "Script_Extensions" | "scx" => true,
+                _ => return None,
+            };
+            let (_, _, sc, scx) = super::unicode::SCRIPTS.iter().find(|(long, short, _, _)| *long == value || *short == value)?;
+            return Some(CharSet(if extensions && !scx.is_empty() { scx } else { sc }.to_vec()));
+        }
         if name == "Any" {
             return Some(CharSet::range(0, MAX_CHAR));
         }
@@ -556,8 +644,22 @@ impl CharSet {
         super::unicode::PROPERTIES.iter().find(|(k, _)| *k == name).map(|(_, r)| CharSet(r.to_vec()))
     }
 
-    pub fn property_names() -> impl Iterator<Item = &'static str> {
-        super::unicode::PROPERTIES.iter().map(|(k, _)| *k).chain(LONG_NAMES.iter().map(|(k, _)| *k)).chain(["Any"])
+    /// What `name`, which is no property, may have been meant to be
+    fn property_hint(name: &str) -> String {
+        const KEYS: [&str; 6] = ["Script", "sc", "Script_Extensions", "scx", "General_Category", "gc"];
+        let plain = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        let script = |v: &str| super::unicode::SCRIPTS.iter().flat_map(|(long, short, _, _)| [*long, *short]).find(|k| plain(k) == plain(v));
+        let value = |v: &str| super::unicode::PROPERTIES.iter().map(|(k, _)| *k).chain(LONG_NAMES.iter().map(|(k, _)| *k)).chain(["Any"]).find(|k| plain(k) == plain(v));
+        let found = match name.split_once('=') {
+            Some((k, v)) => {
+                let Some(key) = KEYS.iter().find(|x| plain(x) == plain(k)) else {
+                    return "; properties with a value are `Script=...`, `Script_Extensions=...` and `General_Category=...`".into();
+                };
+                if key.starts_with(['G', 'g']) { value(v) } else { script(v) }.map(|v| format!("{}={}", key, v))
+            }
+            None => value(name).map(|v| v.to_string()).or_else(|| script(name).map(|v| format!("Script={}", v))),
+        };
+        found.map_or(String::new(), |f| format!("; did you mean `{}`?", f))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -617,37 +719,18 @@ impl CharSet {
         CharSet(out)
     }
 
-    /// The UTF-8 encodings of the members: byte-range sequences, merged into a trie on their
-    /// common prefixes so that the automaton stays small.
-    pub fn to_utf8(&self) -> Re {
+    /// The UTF-8 encodings of the members: byte-range sequences, in the order of the characters
+    pub fn utf8(&self) -> Vec<Vec<(u8, u8)>> {
         let mut seqs = Vec::new();
         for &(lo, hi) in &self.0 {
             utf8_sequences(lo, hi, &mut seqs);
         }
-        trie(&seqs.iter().map(|s| &s[..]).collect::<Vec<_>>())
+        seqs
     }
-}
 
-/// An alternation of byte-range sequences, sharing equal leading ranges. `seqs` is in order of
-/// first ranges, as `utf8_sequences` makes them from sorted ranges.
-fn trie(seqs: &[&[(u8, u8)]]) -> Re {
-    let mut alts: Vec<Re> = Vec::new();
-    let mut i = 0;
-    while i < seqs.len() {
-        let head = seqs[i][0];
-        let mut j = i;
-        while j < seqs.len() && seqs[j][0] == head {
-            j += 1;
-        }
-        let set = Re::Set(ByteSet::range(head.0, head.1));
-        let rests: Vec<&[(u8, u8)]> = seqs[i..j].iter().map(|s| &s[1..]).filter(|s| !s.is_empty()).collect();
-        alts.push(if rests.is_empty() { set } else { Re::Concat(vec![set, trie(&rests)]) });
-        i = j;
-    }
-    if alts.len() == 1 {
-        alts.pop().unwrap()
-    } else {
-        Re::Alt(alts)
+    /// About how many NFA states the encodings take
+    fn utf8_size(&self) -> u64 {
+        2 + self.utf8().iter().map(|s| s.len() as u64).sum::<u64>()
     }
 }
 
@@ -717,9 +800,50 @@ mod tests {
         assert!(parse(r"\p{Letter}").is_ok());
         assert_eq!(parse(r"\p{Letters}").unwrap_err().msg, "unknown Unicode property `Letters`");
         assert_eq!(parse(r"\p{lu}").unwrap_err().msg, "unknown Unicode property `lu`; did you mean `Lu`?");
+        assert!(parse(r"\p{gc=Lu}").is_ok());
+        for (bad, hint) in [
+            ("sc=hiragana", "; did you mean `sc=Hiragana`?"),
+            ("Hiragana", "; did you mean `Script=Hiragana`?"),
+            ("script=Hira", "; did you mean `Script=Hira`?"),
+            ("gc=XID_Start", "; did you mean `gc=XID_Start`?"),
+            ("sc=Klingon", ""),
+        ] {
+            assert_eq!(parse(&format!("\\p{{{}}}", bad)).unwrap_err().msg, format!("unknown Unicode property `{}`{}", bad, hint));
+        }
         assert!(parse(r"[\xFFα]").unwrap_err().msg.starts_with("a byte above"));
         assert!(parse(r"\u{D800}").is_err());
         assert!(parse(r"\u{110000}").is_err());
+    }
+
+    #[test]
+    fn scripts() {
+        let has = |p: &str, c: char| CharSet::property(p).unwrap().contains(c as u32);
+        assert!(has("sc=Hira", 'あ') && !has("sc=Hira", 'ア') && has("Script=Katakana", 'ア') && has("sc=Hani", '漢'));
+        assert!(has("sc=Common", 'ー') && !has("sc=Hira", 'ー') && has("scx=Hira", 'ー') && has("scx=Kana", 'ー'));
+        assert!(has("Script_Extensions=Greek", 'α') && has("sc=Latn", 'z') && !has("sc=Latn", '1'));
+        assert_eq!(CharSet::property("Script=Hiragana"), CharSet::property("sc=Hira"));
+        // The scripts are disjoint, and no table has an unsorted or empty range
+        let mut all = CharSet::default();
+        let count = |s: &CharSet| s.ranges().iter().map(|(lo, hi)| hi - lo + 1).sum::<u32>();
+        let mut n = 0;
+        for (long, short, sc, scx) in super::super::unicode::SCRIPTS {
+            assert!(short.len() == 4 && long.len() >= 2);
+            for rs in [sc, scx] {
+                assert!(rs.iter().all(|(lo, hi)| lo <= hi) && rs.windows(2).all(|w| w[0].1 + 1 < w[1].0), "{}", long);
+            }
+            n += count(&CharSet(sc.to_vec()));
+            all = all.union(&CharSet(sc.to_vec()));
+        }
+        assert_eq!(n, count(&all));
+    }
+
+    #[test]
+    fn nesting() {
+        let deep = |n: usize| format!("{}a{}", "(".repeat(n), ")".repeat(n));
+        assert!(parse(&deep(100)).is_ok());
+        assert_eq!(parse(&deep(1_000_000)).unwrap_err().msg, "nested too deeply (at most 200 levels)");
+        assert!(parse(&format!("a{}", "*".repeat(100_000))).is_err());
+        assert!(parse(&"(a*)".repeat(10_000)).is_ok());
     }
 
     #[test]

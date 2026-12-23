@@ -2616,7 +2616,15 @@ impl<'a> FnGen<'a> {
                 let Ty::List(et) = ty else { unreachable!() };
                 conds.push(format!("{}.len > 0", acc));
                 self.pat(h, &format!("{}.items[0]", acc), et, conds, binds);
-                let tail = format!("(({}){{{}.len - 1, {}.items + 1}})", self.ct(ty), acc, acc);
+                // The tail of a tail names its list twice, not four times: the text must not double
+                // with each element of `[a, b, c, ..]`
+                let rest = |base: &str, k: usize| format!("(({}){{{}.len - {}, {}.items + {}}})", self.ct(ty), base, k, base, k);
+                let of_tail = acc.strip_suffix("})").and_then(|s| s.rsplit_once(" + ")).and_then(|(s, k)| {
+                    let (k, open) = (k.parse::<usize>().ok()?, s.find("){")? + 2);
+                    let base = s.get(open..open + (s.len() - open).checked_sub(format!(".len - {}, .items", k).len())? / 2)?;
+                    (rest(base, k) == acc).then(|| rest(base, k + 1))
+                });
+                let tail = of_tail.unwrap_or_else(|| rest(acc, 1));
                 self.pat(tl, &tail, ty, conds, binds);
             }
             TPat::None => {

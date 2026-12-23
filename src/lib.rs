@@ -11,6 +11,7 @@ pub mod cli;
 pub mod conformance;
 pub mod diag;
 pub mod elab;
+pub mod files;
 pub mod fmt;
 pub mod generate;
 pub mod grammar;
@@ -36,6 +37,19 @@ pub struct CheckOutput {
 
 /// Check a spec file.
 pub fn check(name: &str, src: &str) -> CheckOutput {
+    // The passes recurse on nested expressions (at most `parser::MAX_NESTING` levels), which
+    // takes more than a thread's 2 MB in a build without optimizations: on a stack of its own
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || check_here(name, src));
+        match t.map(|t| t.join()) {
+            Ok(Ok(out)) => out,
+            Ok(Err(panic)) => std::panic::resume_unwind(panic),
+            Err(_) => check_here(name, src),
+        }
+    })
+}
+
+fn check_here(name: &str, src: &str) -> CheckOutput {
     let file = SourceFile::new(name, src);
     let mut diags = Diagnostics::new();
     let toks = lexer::lex(&file.src, &mut diags);

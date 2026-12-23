@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import collections.abc as abc
 import datetime
-import re
 import threading
 import typing as t
 
@@ -215,25 +214,5 @@ def parse_file(path: str, *, std: str = "gnu17", preprocess: bool = True, compil
 
 def parse_directives(source: str) -> c_pp.File:
     """The directives and text lines of a source file as an AST, without running them (it reads no
-    file). Raises c_pp.ParseError, also for a character outside ASCII that is not in an identifier, a
-    literal or a comment."""
-    try:
-        return c_pp.parse_source(source)
-    except UnicodeDecodeError:
-        # The grammar's OTHER token is one byte, so its lexer cannot read a character outside ASCII
-        # that is not in an identifier, a literal or a comment
-        pass
-    end = c_pp.Pos(0, 1, 1)
-    try:
-        for tok in c_pp.tokenize(source):
-            end = tok.loc.end
-    except UnicodeDecodeError:
-        pass
-    lines = source.split("\n")
-    i = sum(len(ln) + 1 for ln in lines[:end.line - 1]) + end.col - 1
-    skipped = re.compile(r"(?:[ \t\r\n\v\f]|\\\r?\n|/\*.*?\*/|//[^\n]*)*", re.S).match(source, i)
-    assert skipped is not None
-    i = skipped.end()
-    before = source[:i]
-    pos = c_pp.Pos(len(before.encode("utf-8", "surrogatepass")), before.count("\n") + 1, i - before.rfind("\n"))
-    raise c_pp.ParseError(c_pp.Loc(pos, pos), f"unexpected character {ascii(source[i:i + 1])}")
+    file). Raises c_pp.ParseError."""
+    return c_pp.parse_source(source)

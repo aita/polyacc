@@ -1114,9 +1114,7 @@ fn run_spec(spec: &Spec) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec_path = root.join(spec.path);
     let name = spec_path.file_stem().unwrap().to_string_lossy().to_string();
-    let dir: PathBuf = std::env::temp_dir().join(format!("polyacc-cross-{}-{}", std::process::id(), name));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-cross-{}-{}", std::process::id(), name)).unwrap();
     let src = std::fs::read_to_string(&spec_path).unwrap();
 
     // Inputs: hand-written cases, then random token sequences
@@ -1949,6 +1947,22 @@ fn cross_unicode() {
 }
 
 #[test]
+fn cross_chars() {
+    run_spec(&Spec {
+        path: "tests/cross/chars.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["é", "あ", "ー", "😀", "'", "\\", "\"", "<", ">", "漢", "α", "@", "#", "&", "\u{FEFF}", "a", "1", "\n", "//"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_lexdialects() {
     run_spec(&Spec {
         path: "tests/cross/lexdialects.polyacc",
@@ -2228,8 +2242,7 @@ fn go_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-go-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = polyacc::files::temp_dir(&format!("polyacc-go-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let go = polyacc::compile_go("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
@@ -2247,9 +2260,7 @@ fn rust_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-rs-{}-calc", std::process::id())).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
@@ -2300,9 +2311,7 @@ fn ocaml_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-ml-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-ml-{}-calc", std::process::id())).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let ml = polyacc::compile_ocaml("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
@@ -2324,9 +2333,7 @@ fn ts_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-ts-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-ts-{}-calc", std::process::id())).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let ts = polyacc::compile_ts("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
@@ -2345,9 +2352,7 @@ fn ts_map_options() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-ts-{}-maps", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-ts-{}-maps", std::process::id())).unwrap();
     let path = "tests/ts/map_options.polyacc";
     let src = std::fs::read_to_string(root.join(path)).unwrap();
     let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
@@ -2371,9 +2376,7 @@ fn ocaml_ints() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let src = std::fs::read_to_string(root.join("tests/ocaml/ints.polyacc")).unwrap();
     for (mode, int64) in [("int", false), ("int64", true)] {
-        let dir = std::env::temp_dir().join(format!("polyacc-ml-{}-ints-{}", std::process::id(), mode));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = polyacc::files::temp_dir(&format!("polyacc-ml-{}-ints-{}", std::process::id(), mode)).unwrap();
         let ml = polyacc::compile_ocaml_with("tests/ocaml/ints.polyacc", &src, polyacc::backend::ocaml::OcamlOptions { int64 })
             .unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
@@ -2413,9 +2416,7 @@ fn c_test(spec: &str, main: &str) {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let stem = Path::new(main).file_stem().unwrap().to_str().unwrap();
-    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-{}", std::process::id(), stem));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-c-{}-{}", std::process::id(), stem)).unwrap();
     let src = std::fs::read_to_string(root.join(spec)).unwrap();
     let files = polyacc::compile_c(spec, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
@@ -2523,8 +2524,7 @@ fn java_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-java-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = polyacc::files::temp_dir(&format!("polyacc-java-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let jf = polyacc::compile_java("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
@@ -2554,9 +2554,7 @@ fn cpp_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-cpp-{}-calc", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-cpp-{}-calc", std::process::id())).unwrap();
     let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
     let files = polyacc::compile_cpp("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
@@ -2618,9 +2616,7 @@ fn cpp_hostile() {
 #[test]
 fn check_api() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-api-{}-funs", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-api-{}-funs", std::process::id())).unwrap();
     let path = "tests/cross/funs.polyacc";
     let src = std::fs::read_to_string(root.join(path)).unwrap();
     let input = "mirror <13 7>; mirror <0 2>";
@@ -3023,9 +3019,7 @@ fn c_empty_reduction_on_full_stack() {
     if !have("c") {
         return;
     }
-    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-nest", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-c-{}-nest", std::process::id())).unwrap();
     let src = "grammar Nest\n\ntoken \"(\" \")\" \"x\"\n\nstart e\n\nrule e =\n  | \"(\" mark inner=e \")\" { inner + 1 }\n  | \"x\" { 0 }\n\nrule mark =\n  | { 0 }\n";
     let files = polyacc::compile_c("nest.polyacc", src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {

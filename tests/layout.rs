@@ -189,9 +189,7 @@ func main() {
 #[test]
 fn wide_tables() {
     let src = wide_spec();
-    let dir = std::env::temp_dir().join(format!("polyacc-wide-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = polyacc::files::temp_dir(&format!("polyacc-wide-{}", std::process::id())).unwrap();
     let xs = "x ".repeat(WIDE_XS);
     let inputs = [format!("a a {}1", xs), format!("b d {}1", xs), format!("s s {}1", xs), format!("s r {}x", xs), "a x".to_string()];
     let last = 7 + 2 * WIDE_XS - 2;

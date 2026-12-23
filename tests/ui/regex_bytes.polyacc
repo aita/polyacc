@@ -1,0 +1,10 @@
+// Bytes named by `\xHH`: a token must not end inside a character
+grammar G
+type T = | A
+token A1 = /\xC3/
+token A2 = /[\x80-\xFF]/
+token A3 = /a[^\xFF]/
+token BOM = /\xEF\xBB\xBF/
+token WORD = /w[\x80-\xFF]+/
+start s
+rule s = | A1 { A } | A2 { A } | A3 { A } | BOM { A } | WORD { A }

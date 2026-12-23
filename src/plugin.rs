@@ -142,7 +142,7 @@ pub fn write_files(dir: &Path, files: &[OutputFile]) -> Result<Vec<PathBuf>, Str
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {}", parent.display(), e))?;
         }
-        std::fs::write(p, &f.contents).map_err(|e| format!("cannot write {}: {}", p.display(), e))?;
+        crate::files::write(p, &f.contents).map_err(|e| format!("cannot write {}: {}", p.display(), e))?;
     }
     Ok(paths)
 }
@@ -186,25 +186,25 @@ pub fn build(
     let options = match parse_opts(opts, |k, v| b.check_option(k, v)) {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("error: {}", e);
+            crate::report!("error: {}", e);
             return ExitCode::from(2);
         }
     };
     if let Some(e) = effects_problem(b, c) {
-        eprintln!("error: {}", e);
+        crate::report!("error: {}", e);
         return ExitCode::from(1);
     }
     if let Some(mp) = messages {
         let msrc = match std::fs::read_to_string(mp) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("error: cannot read {}: {}", mp, e);
+                crate::report!("error: cannot read {}: {}", mp, e);
                 return ExitCode::from(2);
             }
         };
         let (warnings, errors) = crate::apply_messages(c, g, &mut v, mp, &msrc);
         for w in warnings.iter().chain(&errors) {
-            eprintln!("{}", w);
+            crate::report!("{}", w);
         }
         if !errors.is_empty() {
             return ExitCode::from(1);
@@ -212,14 +212,14 @@ pub fn build(
     }
     let ir = crate::ir::build(c, g, &v);
     let opts = Options { module: ir.module.clone(), options };
-    let show = |p: &Problem| eprintln!("{}: {}: {}", b.name(), if p.severity == Severity::Error { "error" } else { "warning" }, p.message);
+    let show = |p: &Problem| crate::report!("{}: {}: {}", b.name(), if p.severity == Severity::Error { "error" } else { "warning" }, p.message);
     match b.generate(&ir, &opts) {
         Err(problems) => {
             for p in &problems {
                 show(p);
             }
             if !problems.iter().any(|p| p.severity == Severity::Error) {
-                eprintln!("{}: error: the backend failed without saying why", b.name());
+                crate::report!("{}: error: the backend failed without saying why", b.name());
             }
             ExitCode::from(1)
         }
@@ -230,12 +230,12 @@ pub fn build(
             match write_files(Path::new(out_dir), &out.files) {
                 Ok(paths) => {
                     for p in paths {
-                        eprintln!("wrote {}", p.display());
+                        crate::report!("wrote {}", p.display());
                     }
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("error: {}", e);
+                    crate::report!("error: {}", e);
                     ExitCode::from(2)
                 }
             }

@@ -305,7 +305,7 @@ pub fn run_spec(e: &SpecEntry, target: &Target, keep: Option<&Path>) -> Outcome 
         },
     };
     if let (true, Some(p)) = (bless && got != want, &e.expected) {
-        return match std::fs::write(p, &got) {
+        return match crate::files::write_named(p, &got) {
             Ok(()) => Outcome::Pass { cases: cases.len() },
             Err(err) => Outcome::Fail(format!("cannot write {}: {}", p.display(), err)),
         };
@@ -341,14 +341,17 @@ fn run_backend(
     }
     let dir = match keep {
         Some(k) => k.join(&e.name),
-        None => std::env::temp_dir().join(format!("polyacc-conformance-{}-{}", std::process::id(), e.name)),
+        None => crate::files::temp_dir(&format!("polyacc-conformance-{}", e.name))
+            .map_err(|err| Outcome::Fail(format!("cannot create a temporary directory: {}", err)))?,
     };
-    let _ = std::fs::remove_dir_all(&dir);
+    if keep.is_some() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     let result = (|| {
         std::fs::create_dir_all(&dir).map_err(|err| format!("cannot create {}: {}", dir.display(), err))?;
         crate::plugin::write_files(&dir, &gen.files)?;
         crate::plugin::write_files(&dir, &driver.files)?;
-        std::fs::write(dir.join("cases.jsonl"), cases_jsonl(cases)).map_err(|err| err.to_string())?;
+        crate::files::write(&dir.join("cases.jsonl"), cases_jsonl(cases)).map_err(|err| err.to_string())?;
         let run = |argv: &[String], extra: Option<&str>| -> Result<String, String> {
             let mut cmd = Command::new(&argv[0]);
             cmd.args(&argv[1..]).current_dir(&dir);
@@ -398,7 +401,7 @@ pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
             other => Err(format!("unknown argument `{}` of `polyacc conformance`", other)),
         };
         if let Err(e) = r {
-            eprintln!("error: {}", e);
+            crate::report!("error: {}", e);
             return ExitCode::from(2);
         }
     }
@@ -408,12 +411,12 @@ pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
         Some(name) => match backends.iter().find(|b| b.name() == name) {
             Some(b) => Target::Backend(b.as_ref()),
             None => {
-                eprintln!("error: no added backend `{}` (targets: {})", name, names.join(", "));
+                crate::report!("error: no added backend `{}` (targets: {})", name, names.join(", "));
                 return ExitCode::from(2);
             }
         },
         None => {
-            eprintln!("error: missing `--target` (targets: {})", names.join(", "));
+            crate::report!("error: missing `--target` (targets: {})", names.join(", "));
             return ExitCode::from(2);
         }
     };
@@ -421,7 +424,7 @@ pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
     let entries = match std::fs::read_to_string(&manifest).map_err(|e| format!("cannot read {}: {}", manifest.display(), e)).and_then(|t| read_manifest(&t, root)) {
         Ok(es) => es,
         Err(e) if specs.is_empty() => {
-            eprintln!("error: {}", e);
+            crate::report!("error: {}", e);
             return ExitCode::from(2);
         }
         Err(_) => vec![],

@@ -1,0 +1,10 @@
+// So must or-patterns not
+grammar OrPatterns
+
+token "a"
+start main
+rule main =
+  | "a"
+      { match (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1) with
+        | (1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2) -> 1
+        | _ -> 2 }

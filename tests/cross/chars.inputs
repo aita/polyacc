@@ -1,0 +1,12 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+é あ 😀 a 値x
+'é' '\é' '\😀' 'あ' 'ab' '\n'
+"é\é" "\😀" "あ" "\
+<éé> <あい> <😀a> <é> <ééé> <ab>
+ひらカタ ー 漢字 αβγ ひーカ、。
+@é @a @😀 #é #1 #あ &é & &　
+﻿é ﻿
+// é あ 😀\né
+é'é"é<é
+é
+'\é
