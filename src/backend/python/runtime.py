@@ -200,11 +200,15 @@ class _Reporter:
         self.level_of = level_of
         self.out: list[Report] = []
 
-    def report(self, level: Level, d: _t.Any, message: str, loc: Loc) -> None:
+    def level(self, level: Level, d: _t.Any) -> Level:
+        """The level of a report of d at ``level``: the override, if any (NONE: dropped)."""
         if d is not None and self.level_of is not None:
-            level = self.level_of(d) or level
-        if level is not Level.NONE:
-            self.out.append(Report(level, d, message, loc))
+            return self.level_of(d) or level
+        return level
+
+    def add(self, level: Level, d: _t.Any, message: str, loc: Loc) -> None:
+        """Record a report at the level ``level()`` gave (the message is built only then)."""
+        self.out.append(Report(level, d, message, loc))
 
 
 @_dc.dataclass(frozen=True, slots=True)

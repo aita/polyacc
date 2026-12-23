@@ -1287,6 +1287,22 @@ impl<'a> FnGen<'a> {
             }
             TExprKind::None => "None".into(),
             TExprKind::Some(x) => self.expr(x, cx),
+            TExprKind::Call(Callee::Report(l), args) => {
+                // The message and the location are evaluated only if the report is kept
+                let d = self.expr(&args[0], cx);
+                let d = self.name_of(d, &args[0].ty, "_d");
+                let lv = self.fresh("_l");
+                self.emit(format!("{}: Level = __r.level(Level.{}, {})", lv, l.name().to_uppercase(), d));
+                self.emit(format!("if {} is not Level.NONE:", lv));
+                let (body, _) = self.block(|s| {
+                    let m = s.expr(&args[1], cx);
+                    let at = s.expr(&args[2], cx);
+                    s.emit(format!("__r.add({}, {}, {}, {})", lv, d, m, at));
+                    String::new()
+                });
+                self.lines.extend(body);
+                "()".into()
+            }
             TExprKind::Call(callee, args) => {
                 let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
                 let call = match callee {
@@ -1322,10 +1338,7 @@ impl<'a> FnGen<'a> {
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
                     Callee::Builtin(Builtin::At) => format!("_at({}, {})", a[1], a[0]),
-                    Callee::Report(l) => {
-                        self.emit(format!("__r.report(Level.{}, {}, {}, {})", l.name().to_uppercase(), a[0], a[1], a[2]));
-                        "()".into()
-                    }
+                    Callee::Report(_) => unreachable!("reports are generated above"),
                 };
                 // Hoist fallible calls into statements so they are evaluated left to right
                 let t = self.fresh("_c");

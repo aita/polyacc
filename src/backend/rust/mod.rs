@@ -1215,7 +1215,14 @@ impl<'a> FnGen<'a> {
                         if c.funs[*i].reports { ", r_" } else { "" },
                         a.iter().map(|x| format!(", {}", x)).collect::<String>()
                     ),
-                    Callee::Report(l) => format!("r_.report(Level::{}, {}, {}, {})", camel_case(l.name()), a[0], a[1], a[2]),
+                    // The message and the location are evaluated only if the report is kept
+                    Callee::Report(l) => format!(
+                        "{{ let d_ = {}; let l_ = r_.level(Level::{}, d_.as_ref()); if l_ != Level::None {{ r_.add(l_, d_, {}, {}) }} }}",
+                        a[0],
+                        camel_case(l.name()),
+                        a[1],
+                        a[2]
+                    ),
                 }
             }
             TExprKind::Let(p, e1, e2) => {

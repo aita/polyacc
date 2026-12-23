@@ -223,6 +223,27 @@ impl Model {
             }
             TExprKind::None => Val::Option(None),
             TExprKind::Some(x) => Val::Option(Some(Rc::new(self.eval(x, cx, env)?))),
+            TExprKind::Call(Callee::Report(level), args) => {
+                // The message and the location are evaluated only if the report is kept
+                let diagnostic = match self.eval(&args[0], cx, env)? {
+                    Val::Option(Some(d)) => Some((*d).clone()),
+                    _ => None,
+                };
+                let over = match &diagnostic {
+                    Some(Val::Ctor { ctor, .. }) => self.levels.borrow()[*ctor],
+                    _ => None,
+                };
+                let mut level = over.unwrap_or(rt_level(*level));
+                if level == Level::Warning && self.werror.get() {
+                    level = Level::Error;
+                }
+                if level != Level::None {
+                    let Val::Str(message) = self.eval(&args[1], cx, env)? else { unreachable!() };
+                    let Val::Loc(loc) = self.eval(&args[2], cx, env)? else { unreachable!() };
+                    self.reports.borrow_mut().push(Report { level, diagnostic, message: message.to_string(), loc });
+                }
+                Val::Unit
+            }
             TExprKind::Call(callee, args) => {
                 let a = many(args, env)?;
                 self.call(*callee, &a, cx.loc)?
@@ -304,25 +325,7 @@ impl Model {
             _ => unreachable!(),
         };
         Ok(match callee {
-            Callee::Report(level) => {
-                let diagnostic = match &a[0] {
-                    Val::Option(Some(d)) => Some((**d).clone()),
-                    _ => None,
-                };
-                let over = match &diagnostic {
-                    Some(Val::Ctor { ctor, .. }) => self.levels.borrow()[*ctor],
-                    _ => None,
-                };
-                let mut level = over.unwrap_or(rt_level(level));
-                if level == Level::Warning && self.werror.get() {
-                    level = Level::Error;
-                }
-                if level != Level::None {
-                    let Val::Loc(loc) = a[2] else { unreachable!() };
-                    self.reports.borrow_mut().push(Report { level, diagnostic, message: s(&a[1]).to_string(), loc });
-                }
-                Val::Unit
-            }
+            Callee::Report(_) => unreachable!("reports are evaluated in eval"),
             Callee::Builtin(Builtin::IntOfString) => Val::Int(rt::int_of_string(&s(&a[0]), loc)?),
             Callee::Builtin(Builtin::FloatOfString) => Val::Float(rt::float_of_string(&s(&a[0]), loc)?),
             Callee::Builtin(Builtin::StringOfInt) => match a[0] {

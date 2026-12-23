@@ -146,14 +146,20 @@ typedef struct {
     TyReporter *rep;
 } TyCtx;
 
-/* `error(d, msg, loc: l)` and the like: record a report, unless the levels drop it. */
-static char ty_report(TyCtx *cx, TyPLevel level, void *d, const char *message, TyPLoc loc) {
+/* `error(d, msg, loc: l)` and the like: the level of the report, overridden by the levels
+   (TYP_LEVEL_NONE: dropped) */
+static TyPLevel ty_report_level(TyCtx *cx, TyPLevel level, const void *d) {
     TyReporter *r = cx->rep;
     if (d && r->level_of) {
         TyPLevel l = r->level_of(r->levels, d);
-        if (l != TYP_LEVEL_DEFAULT) level = l;
+        if (l != TYP_LEVEL_DEFAULT) return l;
     }
-    if (level == TYP_LEVEL_NONE) return 0;
+    return level;
+}
+
+/* Record a report at the level ty_report_level gave (the message is built only then). */
+static void ty_report_add(TyCtx *cx, TyPLevel level, void *d, const char *message, TyPLoc loc) {
+    TyReporter *r = cx->rep;
     if (r->len == r->cap) {
         size_t cap = r->cap ? 2 * r->cap : 8;
         TyPReport *items = tyP_arena_alloc(cx->arena, cap * sizeof *items);
@@ -162,14 +168,12 @@ static char ty_report(TyCtx *cx, TyPLevel level, void *d, const char *message, T
         r->cap = cap;
     }
     r->items[r->len++] = (TyPReport){level, d, message, loc};
-    return 0;
 }
 
 /* The reports of a check function that returned ok; an error raised in it (`fail`) is the last. */
 static TyPReports ty_reports_done(TyCtx *cx, bool ok) {
     if (!ok) {
-        cx->rep->level_of = NULL;
-        ty_report(cx, TYP_LEVEL_ERROR, NULL, cx->err_msg, cx->err_loc);
+        ty_report_add(cx, TYP_LEVEL_ERROR, NULL, cx->err_msg, cx->err_loc);
     }
     return (TyPReports){cx->rep->len, cx->rep->items};
 }
