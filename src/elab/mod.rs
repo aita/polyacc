@@ -175,6 +175,26 @@ pub struct RuleInfo {
     pub span: Span,
 }
 
+/// `test rule "input" = expr`
+#[derive(Debug, Clone)]
+pub struct TestInfo {
+    /// A start rule
+    pub rule: usize,
+    pub input: String,
+    /// The value of each feature (`#[features(...)]`; unset: the first value, or off)
+    pub config: Vec<usize>,
+    pub expect: TestExpectInfo,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub enum TestExpectInfo {
+    /// The value of the parse, compared structurally (constructors' locations are ignored)
+    Value(TExpr),
+    /// The parse fails; the first error's message contains the text, if given
+    Fails(Option<String>),
+}
+
 /// What a lexer DFA accepting pattern stands for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LexTarget {
@@ -212,6 +232,8 @@ pub struct Checked {
     pub repair: bool,
     /// `#[missing]` declarations: the values of symbols a repair may insert
     pub missing: Vec<MissingInfo>,
+    /// `test` declarations, run by `polyacc test`; the generated parsers ignore them
+    pub tests: Vec<TestInfo>,
     /// One lexer per distinct set of tokens and skips that exist in some configuration; empty if
     /// there are no lexical patterns (an external lexer is used)
     pub lexers: Vec<LexerInfo>,
@@ -243,6 +265,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         glr: None,
         repair: None,
         missing: vec![],
+        tests: vec![],
         expect: None,
         prefers: vec![],
         error_uses: vec![],
@@ -270,6 +293,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         glr_span: e.glr,
         repair: e.repair.is_some(),
         missing: e.missing,
+        tests: e.tests,
         lexers,
         lexer_by_config,
         tokens_vary,
@@ -297,6 +321,7 @@ struct Elab<'d> {
     glr: Option<Span>,
     repair: Option<Span>,
     missing: Vec<MissingInfo>,
+    tests: Vec<TestInfo>,
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
@@ -478,6 +503,11 @@ impl<'d> Elab<'d> {
         for k in rule_order(&rule_decls) {
             if let Some(id) = rule_ids[k] {
                 self.define_rule(rule_decls[k], id);
+            }
+        }
+        for d in &spec.decls {
+            if let Decl::Test(t) = d {
+                self.declare_test(t);
             }
         }
         self.finish_inference();
@@ -1268,8 +1298,71 @@ impl<'d> Elab<'d> {
             }
             self.rules[r].alts = alts;
         }
+        let mut tests = std::mem::take(&mut self.tests);
+        for t in &mut tests {
+            if let TestExpectInfo::Value(e) = &mut t.expect {
+                let mut reported = had_errors || any_unresolved;
+                expr::zonk_expr(&self.u, &self.types, self.diags, e, &mut reported);
+            }
+        }
+        self.tests = tests;
         for d in std::mem::take(&mut self.deferred) {
             expr::run_deferred(&self.types, &self.u, self.diags, d);
+        }
+    }
+
+    /// `test rule "input" = expr`: the rule must be a start rule, the value of its type.
+    fn declare_test(&mut self, t: &ast::TestDecl) {
+        let Some(&rule) = self.rule_by_name.get(&t.rule.node) else {
+            self.diags.error(t.rule.span, format!("unknown rule `{}`", t.rule.node));
+            return;
+        };
+        if !self.starts.contains(&rule) {
+            let d = Diagnostic::error(t.rule.span, format!("`{}` is not a start rule", t.rule.node))
+                .note("a test parses its input from a start rule; list the rule in `start`");
+            self.diags.push(d);
+            return;
+        }
+        let mut config = vec![0; self.features.len()];
+        let mut ok = true;
+        for (f, v) in &t.features {
+            let Some(i) = self.features.iter().position(|x| x.name == f.node) else {
+                self.diags.error(f.span, format!("unknown feature `{}`", f.node));
+                ok = false;
+                continue;
+            };
+            let fi = &self.features[i];
+            match (fi.is_bool(), v) {
+                (true, None) => config[i] = 1,
+                (true, Some(v)) => {
+                    self.diags.error(v.span, format!("`{}` is a boolean feature: write `{}` to turn it on", f.node, f.node));
+                    ok = false;
+                }
+                (false, None) => {
+                    let msg = format!("give feature `{}` a value: {}", f.node, fi.values.join(" | "));
+                    self.diags.error(f.span, msg);
+                    ok = false;
+                }
+                (false, Some(v)) => match fi.values.iter().position(|x| *x == v.node) {
+                    Some(k) => config[i] = k,
+                    None => {
+                        let msg = format!("feature `{}` has no value `{}`", f.node, v.node);
+                        self.diags.push(Diagnostic::error(v.span, msg).note(format!("its values are {}", fi.values.join(" | "))));
+                        ok = false;
+                    }
+                },
+            }
+        }
+        let expect = match &t.expect {
+            ast::TestExpect::Value(e) => {
+                let ty = self.rules[rule].ty.clone();
+                let mut ck = expr::ExprChecker::new(&self.types, &self.externs, self.diags, &mut self.u, &mut self.deferred);
+                TestExpectInfo::Value(ck.check_action(e, &ty, &[]))
+            }
+            ast::TestExpect::Fails(m) => TestExpectInfo::Fails(m.as_ref().map(|m| m.node.clone())),
+        };
+        if ok {
+            self.tests.push(TestInfo { rule, input: t.input.node.clone(), config, expect, span: t.span });
         }
     }
 

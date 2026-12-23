@@ -29,6 +29,28 @@ pub enum Decl {
     Repair(Span),
     /// `#[missing = expr]`: the value of a symbol inserted by a repair
     Missing(Symbol, Expr, Span),
+    /// `test rule "input" = expr` / `test rule "input" fails`
+    Test(TestDecl),
+}
+
+/// `#[features(gnu, std = c11)] test expr "1 + 2" = Add(Num(1), Num(2))`: parsing the input from
+/// the start rule must give that value (or fail, with `fails`). `polyacc test` runs them.
+#[derive(Debug, Clone)]
+pub struct TestDecl {
+    /// `#[features(...)]`: feature settings (`gnu`, `std = c11`)
+    pub features: Vec<(Name, Option<Name>)>,
+    pub rule: Name,
+    pub input: Spanned<String>,
+    pub expect: TestExpect,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub enum TestExpect {
+    /// `= expr`: the value of the parse
+    Value(Expr),
+    /// `fails` / `fails "text"`: the parse stops at an error (whose message contains the text)
+    Fails(Option<Spanned<String>>),
 }
 
 // ---------- Types ----------

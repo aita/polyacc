@@ -6,6 +6,7 @@
 pub mod counterexample;
 pub mod messages;
 pub mod errors;
+pub mod dot;
 pub mod lalr;
 
 use crate::ast::Assoc;

@@ -22,6 +22,14 @@ usage:
                  [--trace-items]           Also print the LR(0) items of each state entered
                  [--compact]               Print the value on one line
                  [--messages <file>]       Use the syntax error messages of a .messages file
+  polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
+                                           `dot -Tsvg`): kernel items and reductions per state,
+                                           shifts as solid edges, gotos as dashed ones, conflicts red
+                 [--lexer]                 Print the lexer DFA instead
+                 [--state <n> [--depth <k>]]
+                                           Only the states within k transitions of state n (k = 2)
+                 [-F <feature>[=<value>]]  The table of that configuration
+  polyacc test   <spec.polyacc>            Run the spec's `test` declarations with the interpreter
   polyacc states <spec.polyacc>            Print the LALR(1) automaton
   polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
                                            in which a syntax error can be found
@@ -50,6 +58,7 @@ fn main() -> ExitCode {
         tokens: flag("--tokens"),
         trace: flag("--trace"),
         trace_items: flag("--trace-items"),
+        lexer: flag("--lexer"),
         compact: flag("--compact"),
     };
     let cython = flag("--cython");
@@ -67,6 +76,8 @@ fn main() -> ExitCode {
     let messages_path = opt("--messages", &mut args);
     let start = opt("--start", &mut args);
     let text = opt("-e", &mut args);
+    let graph_state = opt("--state", &mut args);
+    let graph_depth = opt("--depth", &mut args);
     let mut features = Vec::new();
     while let Some(f) = opt("-F", &mut args) {
         features.push(f);
@@ -79,7 +90,7 @@ fn main() -> ExitCode {
         }
     };
     let need = match cmd {
-        "check" | "dump" | "states" | "build" | "list-errors" => 1,
+        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" => 1,
         "lex" => 2,
         "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
@@ -105,7 +116,7 @@ fn main() -> ExitCode {
     };
     let out = polyacc::check(path, &src);
     for d in &out.diags.items {
-        if cmd == "run" && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "test" | "graph") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -129,6 +140,80 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "lex" => lex(&checked, &rest[1]),
+        "graph" => {
+            let config = match polyacc::interp::config(&checked, &features) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    return ExitCode::from(2);
+                }
+            };
+            let num = |s: &Option<String>, what: &str| -> Result<Option<usize>, ExitCode> {
+                match s.as_deref().map(str::parse::<usize>) {
+                    None => Ok(None),
+                    Some(Ok(n)) => Ok(Some(n)),
+                    Some(Err(_)) => {
+                        eprintln!("error: {} must be a number", what);
+                        Err(ExitCode::from(2))
+                    }
+                }
+            };
+            let (from, depth) = match (num(&graph_state, "--state"), num(&graph_depth, "--depth")) {
+                (Ok(f), Ok(d)) => (f, d.unwrap_or(2)),
+                (Err(c), _) | (_, Err(c)) => return c,
+            };
+            if run_flags.lexer {
+                let Some(l) = checked.lexers.get(checked.lexer_by_config.get(config).copied().unwrap_or(0)) else {
+                    eprintln!("error: the specification has no token patterns, so there is no lexer");
+                    return ExitCode::from(1);
+                };
+                if from.is_some_and(|s| s >= l.dfa.trans.len()) {
+                    eprintln!("error: the lexer has {} states", l.dfa.trans.len());
+                    return ExitCode::from(2);
+                }
+                let name = |s: usize| {
+                    l.dfa.accept[s].map(|p| match l.targets[p] {
+                        LexTarget::Token(k) => checked.tokens[k].display(),
+                        LexTarget::Skip(_) => "(skip)".to_string(),
+                    })
+                };
+                print!("{}", polyacc::grammar::dot::dfa(&l.dfa, &name, from, depth));
+            } else {
+                let (rg, t) = &tables.tables[tables.by_config.get(config).copied().unwrap_or(0)];
+                if from.is_some_and(|s| s >= t.states.len()) {
+                    eprintln!("error: the automaton has {} states", t.states.len());
+                    return ExitCode::from(2);
+                }
+                if from.is_none() && t.states.len() > 300 {
+                    eprintln!("note: {} states; `--state <n>` draws only part of the automaton", t.states.len());
+                }
+                print!("{}", polyacc::grammar::dot::lr(rg, t, from, depth));
+            }
+            ExitCode::SUCCESS
+        }
+        "test" => {
+            let n = checked.tests.len();
+            let it = polyacc::interp::Interp::new(checked, g, tables);
+            let mut failed = 0;
+            for k in 0..n {
+                let t = &it.checked().tests[k];
+                let (line, col) = out.file.line_col(t.span.lo);
+                let what = format!("{}:{}:{}: test {} {:?}", path, line, col, it.checked().rules[t.rule].name, t.input);
+                match it.run_test(k) {
+                    Ok(()) => println!("{} ... ok", what),
+                    Err(e) => {
+                        failed += 1;
+                        println!("{} ... FAILED\n  {}", what, e);
+                    }
+                }
+            }
+            println!("{} passed; {} failed", n - failed, failed);
+            if failed == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
         "run" => {
             let mut tables = tables;
             if let Some(mp) = &messages_path {
@@ -336,6 +421,7 @@ struct RunFlags {
     tokens: bool,
     trace: bool,
     trace_items: bool,
+    lexer: bool,
     compact: bool,
 }
 

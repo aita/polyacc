@@ -16,7 +16,7 @@ use std::rc::Rc;
 use crate::ast::BinOp;
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, TypeId, TypeKind};
-use crate::elab::{Checked, Convert};
+use crate::elab::{Checked, Convert, TestExpectInfo};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants};
 
 pub use rt::{ActionError, Checkpoint, Loc, Pos, SyntaxError, Token, Value, NO_LOC};
@@ -419,6 +419,40 @@ pub struct Outcome {
     pub accepted: bool,
 }
 
+/// The configuration number of feature settings `name` / `name=value`; unset features take
+/// their first value (booleans: off).
+pub fn config(c: &Checked, settings: &[String]) -> Result<usize, String> {
+    let fs = &c.features;
+    let mut vals = vec![0; fs.len()];
+    for s in settings {
+        let (name, value) = s.split_once('=').map(|(a, b)| (a.trim(), Some(b.trim()))).unwrap_or((s.trim(), None));
+        let Some(i) = fs.iter().position(|f| f.name == name) else {
+            let known: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
+            return Err(if known.is_empty() {
+                "the spec declares no features".to_string()
+            } else {
+                format!("unknown feature `{}` (features: {})", name, known.join(", "))
+            });
+        };
+        let f = &fs[i];
+        vals[i] = if f.is_bool() {
+            match value {
+                None | Some("true") | Some("on") => 1,
+                Some("false") | Some("off") => 0,
+                Some(v) => return Err(format!("`{}` is a boolean feature, not `{}`", name, v)),
+            }
+        } else {
+            let Some(v) = value else { return Err(format!("give feature `{}` a value: {}", name, f.values.join(" | "))) };
+            match f.values.iter().position(|x| x == v) {
+                Some(k) => k,
+                None => return Err(format!("feature `{}` has no value `{}` (values: {})", name, v, f.values.join(" | "))),
+            }
+        };
+    }
+    let strides = crate::backend::feature_strides(c);
+    Ok(vals.iter().zip(&strides).map(|(v, s)| v * s).sum())
+}
+
 /// A spec ready to parse input.
 pub struct Interp {
     m: Rc<Model>,
@@ -475,35 +509,7 @@ impl Interp {
     /// The configuration number of feature settings `name` / `name=value`; unset features take
     /// their first value (booleans: off).
     pub fn config(&self, settings: &[String]) -> Result<usize, String> {
-        let fs = &self.m.c.features;
-        let mut vals = vec![0; fs.len()];
-        for s in settings {
-            let (name, value) = s.split_once('=').map(|(a, b)| (a.trim(), Some(b.trim()))).unwrap_or((s.trim(), None));
-            let Some(i) = fs.iter().position(|f| f.name == name) else {
-                let known: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
-                return Err(if known.is_empty() {
-                    "the spec declares no features".to_string()
-                } else {
-                    format!("unknown feature `{}` (features: {})", name, known.join(", "))
-                });
-            };
-            let f = &fs[i];
-            vals[i] = if f.is_bool() {
-                match value {
-                    None | Some("true") | Some("on") => 1,
-                    Some("false") | Some("off") => 0,
-                    Some(v) => return Err(format!("`{}` is a boolean feature, not `{}`", name, v)),
-                }
-            } else {
-                let Some(v) = value else { return Err(format!("give feature `{}` a value: {}", name, f.values.join(" | "))) };
-                match f.values.iter().position(|x| x == v) {
-                    Some(k) => k,
-                    None => return Err(format!("feature `{}` has no value `{}` (values: {})", name, v, f.values.join(" | "))),
-                }
-            };
-        }
-        let strides = crate::backend::feature_strides(&self.m.c);
-        Ok(vals.iter().zip(&strides).map(|(v, s)| v * s).sum())
+        config(&self.m.c, settings)
     }
 
     /// Names of the start rules
@@ -649,6 +655,35 @@ impl Interp {
                 }
             };
             cp = next;
+        }
+    }
+}
+
+impl Interp {
+    /// Run the spec's `k`-th `test` declaration: Ok, or a description of the failure.
+    pub fn run_test(&self, k: usize) -> Result<(), String> {
+        let t = &self.m.c.tests[k];
+        let strides = crate::backend::feature_strides(&self.m.c);
+        let config = t.config.iter().zip(&strides).map(|(v, s)| v * s).sum();
+        let start = &self.m.c.rules[t.rule].name;
+        let got = self.parse(config, start, &t.input)?;
+        let show = |v: &Val| pretty(&self.to_sexp(v), 100).replace('\n', "\n            ");
+        match (&t.expect, got) {
+            (TestExpectInfo::Value(e), Ok(v)) => {
+                let cx = Cx { slots: vec![], locs: vec![], loc: NO_LOC };
+                let want = self.m.eval(e, &cx, &mut Vec::new()).map_err(|e| format!("the expected value raised an error: {}", e.message))?;
+                if want.equals(&v) {
+                    Ok(())
+                } else {
+                    Err(format!("expected: {}\n     found: {}", show(&want), show(&v)))
+                }
+            }
+            (TestExpectInfo::Value(_), Err(e)) => Err(format!("expected a value, found an error: {}", e)),
+            (TestExpectInfo::Fails(m), Err(e)) => match m {
+                Some(m) if !e.message.contains(m.as_str()) => Err(format!("expected an error containing {}, found: {}", rt::sexp_str(m), e)),
+                _ => Ok(()),
+            },
+            (TestExpectInfo::Fails(_), Ok(v)) => Err(format!("expected an error, but the input was accepted: {}", show(&v))),
         }
     }
 }

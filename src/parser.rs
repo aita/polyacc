@@ -40,13 +40,15 @@ enum Attr {
     Repair(Span),
     /// `#[missing = e]`
     Missing(Expr, Span),
+    /// `#[features(gnu, std = c11)]`
+    Features(Vec<(Name, Option<Name>)>, Span),
 }
 
 impl Attr {
     fn span(&self) -> Span {
         match self {
             Attr::Ann(a) => a.span,
-            Attr::Inline(s) | Attr::Prec(_, s) | Attr::Glr(s) | Attr::Expect(_, s) | Attr::Repair(s) | Attr::Missing(_, s) => *s,
+            Attr::Inline(s) | Attr::Prec(_, s) | Attr::Glr(s) | Attr::Expect(_, s) | Attr::Repair(s) | Attr::Missing(_, s) | Attr::Features(_, s) => *s,
         }
     }
 
@@ -59,6 +61,7 @@ impl Attr {
             Attr::Expect(..) => "`#[expect(...)]`",
             Attr::Repair(_) => "`#[repair]`",
             Attr::Missing(..) => "`#[missing = ...]`",
+            Attr::Features(..) => "`#[features(...)]`",
         }
     }
 
@@ -72,6 +75,7 @@ impl Attr {
             Attr::Prec(..) => "alternatives, after `|`",
             Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_) => "the grammar: write it before `grammar`",
             Attr::Missing(..) => "rules and tokens",
+            Attr::Features(..) => "tests",
         }
     }
 }
@@ -159,7 +163,7 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => s == "precedence" && matches!(self.peek_at(1), Tok::Eq),
+            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test(),
             Tok::Eof => true,
             _ => false,
         }
@@ -216,6 +220,24 @@ impl<'d> Parser<'d> {
             let is_rule = self.at(&Tok::Kw(Kw::Rule));
             let is_token = self.at(&Tok::Kw(Kw::Token));
             let is_skip = self.at(&Tok::Kw(Kw::Skip));
+            if self.at_test() {
+                let mut features = Vec::new();
+                let lo = attrs.first().map(|a| a.span());
+                for a in attrs {
+                    match a {
+                        Attr::Features(fs, _) => features.extend(fs),
+                        a => self.misplaced(&a),
+                    }
+                }
+                let mut d = self.test_decl()?;
+                if let Decl::Test(t) = &mut d {
+                    t.features = features;
+                    if let Some(lo) = lo {
+                        t.span = lo.to(t.span);
+                    }
+                }
+                return Ok(d);
+            }
             if !is_rule && !is_token && !is_skip {
                 if let Some(a) = attrs.iter().find(|a| matches!(a, Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_))) {
                     self.misplaced(a);
@@ -270,6 +292,9 @@ impl<'d> Parser<'d> {
             if s == "precedence" && matches!(self.peek_at(1), Tok::Eq) {
                 return self.precedence_decl();
             }
+        }
+        if self.at_test() {
+            return self.test_decl();
         }
         match self.peek().clone() {
             Tok::Kw(Kw::Type) => self.type_decl(),
@@ -630,6 +655,20 @@ impl<'d> Parser<'d> {
                     self.expect(&Tok::RParen, "`)`")?;
                     Attr::Expect(n, lo.to(self.expect(&Tok::RBracket, "`]`")?))
                 }
+                "features" => {
+                    self.expect(&Tok::LParen, "`(` and feature settings, as in `#[features(gnu, std = c11)]`")?;
+                    let mut fs = Vec::new();
+                    loop {
+                        let f = self.lident("a feature name")?;
+                        let v = if self.eat(&Tok::Eq) { Some(self.lident("a value of the feature")?) } else { None };
+                        fs.push((f, v));
+                        if !self.eat(&Tok::Comma) {
+                            break;
+                        }
+                    }
+                    self.expect(&Tok::RParen, "`,` or `)`")?;
+                    Attr::Features(fs, lo.to(self.expect(&Tok::RBracket, "`]`")?))
+                }
                 "missing" => {
                     self.expect(&Tok::Eq, "`=` and a value, as in `#[missing = \"_\"]`")?;
                     let e = self.expr()?;
@@ -657,6 +696,34 @@ impl<'d> Parser<'d> {
             out.push(attr);
         }
         Ok(out)
+    }
+
+    /// `test` (a contextual keyword) followed by a rule name and a string starts a test.
+    fn at_test(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "test") && matches!(self.peek_at(1), Tok::LIdent(_)) && matches!(self.peek_at(2), Tok::Str(_))
+    }
+
+    /// `test rule "input" = expr` or `test rule "input" fails ["text"]`
+    fn test_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // test
+        let rule = self.lident("a rule name")?;
+        let input = match self.peek().clone() {
+            Tok::Str(s) => Spanned::new(s, self.bump().span),
+            _ => return self.err("the input as a string literal"),
+        };
+        let expect = if self.eat(&Tok::Eq) {
+            TestExpect::Value(self.expr()?)
+        } else if matches!(self.peek(), Tok::LIdent(s) if s == "fails") {
+            self.bump();
+            match self.peek().clone() {
+                Tok::Str(s) => Some(Spanned::new(s, self.bump().span)),
+                _ => None,
+            }
+            .map_or(TestExpect::Fails(None), |m| TestExpect::Fails(Some(m)))
+        } else {
+            return self.err("`= value` or `fails` after the input of a test");
+        };
+        Ok(Decl::Test(TestDecl { features: vec![], rule, input, expect, span: kw.to(self.prev_span()) }))
     }
 
     /// `feature gnu` or `feature std = | c11 | c17 | c23`

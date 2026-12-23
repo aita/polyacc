@@ -334,6 +334,24 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
 - **The parsing loop.** With effects in the spec, the whole parse — lexing, guards, deferred classification, reductions and handlers — runs in the generated loop (and in compiled code with the Cython speedups), with no driver and no checkpoints. polycparser's typedef driver becomes part of `c.polyacc`.
 - **Elaboration.** Effect sets are inferred with the rule types (§3.3). Checks: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; operations in functions or handlers; non-structural recursion; effects or guards with `#[glr]`; a guard on a nonterminal, or not of type `bool`; two guarded occurrences of a terminal that can never both be tried (the later is warned about as unreachable).
 
+### 3.9 Tests
+
+A spec can carry its own tests, which `polyacc test spec.polyacc` runs with the interpreter (§6.9) without generating code:
+
+```rust
+test program "1 + 2 * 3" =
+  Program { defs: [], main: Binop { op: Add, lhs: Num(1), rhs: Binop { op: Mul, lhs: Num(2), rhs: Num(3) } } }
+test program "1 +" fails "expected an expression"
+#[features(gnu, std = c11)]
+test translation_unit "int x = __alignof__(int);" = ...
+```
+
+- `test rule "input" = expr` parses the input from `rule`, which must be a start rule (the parsers have entry points only for those), stopping at the first error like `parse_*`, and compares the value with `expr` structurally. Constructors' locations are not compared, but `loc` fields of records are.
+- `test rule "input" fails` expects the parse to fail; `fails "text"` also expects the first error's message to contain the text.
+- `expr` is checked against the rule's type like an action with no bindings. `#[features(...)]` sets features (`gnu`, `std = c11`); the others take their first value (booleans: off).
+- `test` is a keyword only at the start of a declaration followed by a rule name and a string. The generated parsers ignore tests.
+- `polyacc test` prints `file:line:col: test rule "input" ... ok` or `FAILED` with the expected and found values, then the counts; the exit code is 1 if a test failed. `polyacc check` type-checks tests but does not run them.
+
 ## 4. Static checks (elaboration)
 
 | Area | Checks |
@@ -365,6 +383,7 @@ rule type_name = | n=IDENT if is_typedef(n) { n }
   ```
   Otherwise each action gets its example (`example (reduce to e): `"a" ["e" .] "c"``), and an example that has two parse trees anyway (counted on the sentential form) is pointed out. Empty `list(...)`/`option(...)` symbols are left out of examples. The search is bounded; past the bound the report falls back to the shortest symbol sequence reaching the state. Counterexamples are computed only for conflicts that are reported, not for those silenced by `#[expect]`.
 - `polyacc states spec.polyacc` prints the items and action / goto entries of every state.
+- `polyacc graph spec.polyacc` prints the automaton as a Graphviz graph (`| dot -Tsvg > lr.svg`): a box per state with its kernel items, reductions (with their lookaheads) and accept; shifts are solid edges, gotos dashed; start states are bold and states with a conflict red. `--state N --depth K` draws only the states within K transitions of state N (default 2), for large grammars; `-F` chooses the configuration's table. `--lexer` draws the lexer DFA instead, with byte ranges on the edges and accepting states labeled with their token.
 - Verification: the UI tests include a grammar that is LALR(1) but not SLR(1) (Dragon Book example 4.48) and one that is LR(1) but has a reduce/reduce conflict under LALR(1) (example 4.58).
 
 Diagnostics always carry a source location. There is a human-oriented rendering (source line with carets) and a one-line form (`--short`). After a syntax error in a spec file the parser skips to the next declaration, so several errors are reported at once.
@@ -883,6 +902,7 @@ polyacc/
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
       errors.rs           automatic syntax error messages (§7.4)
       messages.rs         .messages files: parsing, mapping sentences to states, list-errors
+      dot.rs              Graphviz drawings of the LR automaton and lexer DFAs
     backend/
       mod.rs              naming shared by all languages (TokenKind names, ...)
       python/mod.rs       Python emitter
@@ -897,7 +917,7 @@ polyacc/
     interp/
       mod.rs              `polyacc run`: action evaluation, S-expressions, tracing (§6.9)
       rt.rs               the Rust runtime included with closures as actions, tables built at run time
-    main.rs               CLI: check / dump / lex / states / list-errors / build / run
+    main.rs               CLI: check / dump / lex / states / graph / list-errors / build / run / test
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
   tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, c_pp, cpp17)

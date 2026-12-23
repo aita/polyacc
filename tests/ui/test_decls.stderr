@@ -1,0 +1,9 @@
+test_decls.polyacc:22:6: error: unknown rule `nope`
+test_decls.polyacc:23:6: error: `atom` is not a start rule
+  note: a test parses its input from a start rule; list the rule in `start`
+test_decls.polyacc:24:14: error: type mismatch: expected `E`, found `string`
+test_decls.polyacc:26:12: error: unknown feature `huge`
+test_decls.polyacc:27:18: error: `gnu` is a boolean feature: write `gnu` to turn it on
+test_decls.polyacc:28:12: error: give feature `std` a value: c89 | c99
+test_decls.polyacc:29:18: error: feature `std` has no value `c11`
+  note: its values are c89 | c99

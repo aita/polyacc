@@ -65,3 +65,13 @@ rule expr =
 #[inline]
 rule binop =
   | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }
+
+// Tests: `polyacc test examples/calc.polyacc` parses each input with the interpreter and
+// compares the value (constructors' locations are not compared).
+test program "1 + 2 * 3" =
+  Program { defs: [], main: Binop { op: Add, lhs: Num(1), rhs: Binop { op: Mul, lhs: Num(2), rhs: Num(3) } } }
+test program "-x - 1" = Program { defs: [], main: Binop { op: Sub, lhs: Neg(Var("x")), rhs: Num(1) } }
+test program "if a then if b then c else d" =
+  Program { defs: [], main: If(Var("a"), If(Var("b"), Var("c"), Some(Var("d"))), None) }
+test program "1 +" fails "expected an expression"
+test program "(1" fails "has no matching"
