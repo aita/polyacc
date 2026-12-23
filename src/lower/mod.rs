@@ -10,6 +10,8 @@
 mod clean;
 mod flags;
 #[cfg(test)]
+pub mod random;
+#[cfg(test)]
 mod tests;
 
 pub use flags::{flags, pure, walked};
@@ -87,6 +89,34 @@ pub fn add_closed(c: &Checked, code: &mut Code, name: &str, e: &TExpr) -> FunId 
     (code.types, code.funs) = (l.types, l.funs);
     clean::clean(code);
     f
+}
+
+/// Add the action of each alternative of each rule by itself, with the actions of inlined rules left
+/// out: `ParamSource::Rhs` and `Atom::RhsLoc` are the symbols of the alternative as it is written
+pub fn add_alternatives(c: &Checked, code: &mut Code) -> Vec<Vec<FunId>> {
+    let mut l = Lower::new(c, true);
+    l.types = std::mem::take(&mut code.types);
+    l.clauses = code.handlers.iter().map(|h| h.clauses.clone()).collect();
+    l.funs = std::mem::take(&mut code.funs);
+    let mut ids = Vec::new();
+    for (rule, r) in c.rules.iter().enumerate() {
+        let alts = r.alts.iter().enumerate().map(|(alt, a)| {
+            let n = a.items.len();
+            let u = UserAction { rule, alt, slots: (0..n).map(SlotSrc::Rhs).collect(), range: (0, n) };
+            let mut b = Body::new(&mut l, None);
+            let mut out = Vec::new();
+            let end = match b.slots(&u, &mut out) {
+                Ok(()) => b.tail(&a.action, &mut out, Dest::Fun),
+                Err(end) => end,
+            };
+            let f = b.finish(FunKind::Action, r.name.clone(), &a.action.ty, Block { stmts: out, end });
+            l.add(f)
+        });
+        ids.push(alts.collect());
+    }
+    (code.types, code.funs) = (l.types, l.funs);
+    clean::clean(code);
+    ids
 }
 
 /// Let productions that compute the same share one function, which the text of the first names, and
