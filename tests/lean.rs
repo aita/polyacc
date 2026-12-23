@@ -513,7 +513,7 @@ fn specs() {
     if !have("lean") {
         return;
     }
-    let mut paths: Vec<PathBuf> = ["examples", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run"]
+    let mut paths: Vec<PathBuf> = ["examples", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run", "docs/tutorial", "docs/reference"]
         .iter()
         .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
         .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
