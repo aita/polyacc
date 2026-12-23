@@ -49,15 +49,17 @@ and `Diagnostic.code` holds the code. The name of a diagnostic is the kebab-case
   from the options above. The reports carry the diagnostic's fields (`DuplicateCase(1)`,
   `TagRedefined("struct", "s")`), so other messages can be made from them.
 
-* **Depth.** The checks recurse as deep as the AST, and along lists (declarations, statements,
-  initializers, case labels). polycparser raises Python's recursion limit for them: from Python
+* **Depth.** The checks recurse as deep as the AST nests. Lists (declarations, statements,
+  initializers, parameters) take no depth: a function that ends in a call of itself is a loop in
+  every target. polycparser raises Python's recursion limit for them: from Python
   3.11 on, where calls between Python functions take no C stack, so far that only memory bounds it
   (declarators and blocks nested 300000 deep take 1 GB); on 3.10, to 200000 frames. In the other
   targets they run on the calling thread's stack: Go's grows as needed; with an 8 MB stack,
-  generated C handles nesting about 15000 deep and Rust (whose frames are larger) about 5000, and
-  the walk of a list takes a frame per element too (C handles 40000 declarations in a translation
-  unit, but not 100000; Rust 10000), so a host that takes large or untrusted input there should
-  parse on a thread with a larger stack.
+  generated C handles blocks nested about 15000 deep, Rust 10000 and C++ 3500, and Java and TypeScript
+  about 1000 and 800 with their default stacks, so a host that takes untrusted input there should parse on a
+  thread with a larger stack. A million declarations in a translation unit work in all of them. A
+  few walks still take a frame per element (the names of a struct's or an enum's members, a
+  string's characters), in tens of thousands before the stack ends.
 
 | Code | Name | Constructor | Level | Message (example) |
 |---|---|---|---|---|

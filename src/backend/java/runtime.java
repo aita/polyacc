@@ -1292,6 +1292,12 @@
                     values[k] = null;
                 }
                 sp = base;
+                if (sp == states.length) { // an empty production pushes without popping
+                    int cap = sp * 2;
+                    states = Arrays.copyOf(states, cap);
+                    values = Arrays.copyOf(values, cap);
+                    locs = Arrays.copyOf(locs, cap);
+                }
                 state = t.gotoOf(states[base - 1], t.prodLhs(p));
                 states[sp] = state;
                 values[sp] = value;

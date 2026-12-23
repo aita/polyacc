@@ -756,10 +756,12 @@ def _encode(text: str) -> tuple[bytes, bytes]:
 
 def _bad_char(raw: bytes, i: int) -> tuple[str, int]:
     """The character at raw[i], where no token starts, and how many bytes to skip.
-    (U+FFFD is skipped byte by byte, as an invalid byte would be; the Go parsers do the same.)"""
+    (After a token that ends inside a character, the rest of it is skipped byte by byte, as U+FFFD.)"""
     b = raw[i]
-    ch = "\ufffd" if 0x80 <= b < 0xC0 else raw[i : i + (1 if b < 0x80 else 2 if b < 0xE0 else 3 if b < 0xF0 else 4)].decode("utf-8", "surrogatepass")
-    return ch, 1 if ch == "\ufffd" else len(ch.encode("utf-8", "surrogatepass"))
+    if 0x80 <= b < 0xC0:
+        return "\ufffd", 1
+    width = 1 if b < 0x80 else 2 if b < 0xE0 else 3 if b < 0xF0 else 4
+    return raw[i : i + width].decode("utf-8", "surrogatepass"), width
 
 
 def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:

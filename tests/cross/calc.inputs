@@ -16,3 +16,6 @@ let in
 99999999999999999999
 x ↑ y
 "é" + 1
+// U+FFFD, which no token matches, is one error, as any other character is (not one for each byte)
+1 � + 2
+��3

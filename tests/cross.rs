@@ -1029,6 +1029,26 @@ fn interp_check(spec: &Spec, name: &str, src: &str, messages: Option<&str>, case
     compare(name, "polyacc run", cases, py_out, &out);
 }
 
+/// Inputs too long for the `.inputs` files, which every language must agree on. tail: self tail calls
+/// on 200000 numbers (the targets run them with the default stack). c: nested blocks, whose empty
+/// rules make the parser's stack grow at a reduction.
+fn long_cases(name: &str) -> Vec<(String, String)> {
+    if name == "c" {
+        return vec![("translation_unit".to_string(), format!("void f(void) {{{}int a;{}}}", "{".repeat(200), "}".repeat(200)))];
+    }
+    if name != "tail" {
+        return vec![];
+    }
+    let mut text = "long".to_string();
+    for i in 0..200_000u64 {
+        // From 1 to 60 without 13, which `count` fails on, some of them twice, and at the end big ones
+        let n = if i % 100 == 99 { i - 1 } else { i };
+        let n = if i < 199_990 { n * 7919 % 60 + 1 } else { 1001 + i % 2 };
+        let _ = write!(text, " {}", if n == 13 { 14 } else { n });
+    }
+    vec![("main".to_string(), text)]
+}
+
 fn run_spec(spec: &Spec) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec_path = root.join(spec.path);
@@ -1055,6 +1075,9 @@ fn run_spec(spec: &Spec) {
         let words: Vec<&str> = (0..n).map(|_| spec.vocab[rng.next(spec.vocab.len())]).collect();
         cases.push((start.to_string(), words.join(" ")));
     }
+    // The cases that are not in the expected output come last
+    let n_expected = cases.len() * spec.features.len().max(1);
+    cases.extend(long_cases(&name));
     if !spec.features.is_empty() {
         cases = cases.iter().flat_map(|(s, t)| (0..spec.features.len()).map(move |k| (format!("{}@{}", s, k), t.clone()))).collect();
     }
@@ -1092,11 +1115,15 @@ fn run_spec(spec: &Spec) {
     assert!(r.status.success(), "python driver failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let py_out = String::from_utf8(r.stdout).unwrap();
     let expected_path = root.join("tests/cross").join(format!("{}.expected", name));
+    let short_out = match py_out.find(&format!("\n# {}\n", n_expected)) {
+        Some(i) => &py_out[..i + 1],
+        None => &py_out[..],
+    };
     if std::env::var("BLESS").is_ok() {
-        std::fs::write(&expected_path, &py_out).unwrap();
+        std::fs::write(&expected_path, short_out).unwrap();
     } else {
         let expected = std::fs::read_to_string(&expected_path).unwrap_or_else(|_| panic!("{} is missing; run with BLESS=1", expected_path.display()));
-        compare(&name, "the expected output", &cases, &py_out, &expected);
+        compare(&name, "the expected output", &cases, short_out, &expected);
     }
     // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions
     // (on a thread with a stack as large as `polyacc`'s, for functions that recurse deeply)
@@ -1993,6 +2020,28 @@ fn cross_funs() {
         vocab: &[
             "tree", "mirror", "evens", "rev", "pt", "num", "check", "cls", "x", "name", "tag", "swap", "<", ">", "(", ")", ",", ";", "1", "3",
             "7", "a", "bad", "skip", "zero", "one",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_tail() {
+    if !available() {
+        return;
+    }
+    run_spec(&Spec {
+        path: "tests/cross/tail.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &[
+            "swap", "rotate", "last", "count", "dot", "all", "any", "order", "best", "parity", "sums", "traced", "moved", "numbers", "lint",
+            "long", "(", ")", "0", "1", "1", "3", "5", "7", "13", "20", "20", "65", "66", "101", "666", "1001", "2000", "4711",
         ],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",

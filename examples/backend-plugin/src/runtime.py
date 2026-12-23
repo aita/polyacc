@@ -814,7 +814,7 @@ def tokenize(text, config=0, x=None):
                 last_acc = accept[state]
         if last_len < 0:
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
-            w = len(ch.encode("utf-8")) if ch != "\ufffd" else 1
+            w = 1 if 0x80 <= data[start] < 0xC0 else len(ch.encode("utf-8"))
             end = _advance(data, pos, w)
             loc = Loc(pos, end)
             info = SyntaxErrorInfo(loc, f"unexpected character {py_repr(ch)}", (), py_repr(ch))
