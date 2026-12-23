@@ -19,6 +19,8 @@ the same with GNU extensions. The default is gnu17, as in GCC.
 from __future__ import annotations
 
 import collections.abc as abc
+import datetime
+import threading
 import typing as t
 
 from . import c, c_pp, driver, preprocessor
@@ -57,10 +59,43 @@ def read_source(path: str) -> str:
         return f.read().decode("utf-8", "surrogateescape")
 
 
+# Preprocessors of the functions below, by configuration (one set per thread), so that a header is
+# lexed only once for all the files parsed with the same options
+_local = threading.local()
+_MAX_PREPROCESSORS = 8
+
+
+def _freeze(v: object) -> abc.Hashable:
+    if isinstance(v, dict):
+        return tuple(sorted((k, _freeze(x)) for k, x in v.items()))
+    if isinstance(v, (list, tuple)):
+        return tuple(_freeze(x) for x in v)
+    if isinstance(v, (str, bytes, int, float, bool, type(None), datetime.datetime)):
+        return v
+    raise TypeError
+
+
 def _preprocessor(std: str, compiler: str | None, options: dict[str, t.Any]) -> Preprocessor:
+    try:
+        key: abc.Hashable = (std, compiler, _freeze(options))
+    except TypeError:  # files given as a mapping of another kind, ...: not kept
+        key = None
+    memo: dict[abc.Hashable, Preprocessor] | None = getattr(_local, "memo", None)
+    if memo is None:
+        memo = _local.memo = {}
+    if key is not None and key in memo:
+        pre = memo.pop(key)
+        memo[key] = pre  # most recently used last
+        return pre
     if compiler is not None:
-        return Preprocessor.from_compiler(std, compiler, **options)
-    return Preprocessor(std, **options)
+        pre = Preprocessor.from_compiler(std, compiler, **options)
+    else:
+        pre = Preprocessor(std, **options)
+    if key is not None:
+        memo[key] = pre
+        while len(memo) > _MAX_PREPROCESSORS:
+            del memo[next(iter(memo))]
+    return pre
 
 
 def preprocess(source: str, *, std: str = "gnu17", filename: str = "<stdin>", compiler: str | None = None,

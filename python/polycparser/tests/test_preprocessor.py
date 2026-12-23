@@ -4,7 +4,9 @@ includes, diagnostics and the line map."""
 from __future__ import annotations
 
 import datetime
+import os
 import re
+import tempfile
 
 from polycparser.preprocessor import Diagnostic, PreprocessError, Preprocessor, parse_std
 
@@ -363,5 +365,46 @@ assert parse_std("ansi") == ("c89", False) and parse_std("gnu2x") == ("c23", Tru
 assert pp("X Y Z", defines={"X": "1", "Y": None}, undefines=["Z"]) == "1 Z"
 assert pp("X Y F(2)", defines=["X", "Y=2", "F(a)=a+a"]) == "1 2 2+2"
 assert isinstance(Diagnostic("error", "m", "f", 1, 2), Diagnostic)
+
+# ---------- The cache of lexed files
+
+with tempfile.TemporaryDirectory() as d:
+    h = os.path.join(d, "h.h")
+    with open(h, "w") as fh:
+        fh.write("#define V 1\nint v = V;\n")
+    pc = Preprocessor(include_dirs=[d])
+    first = pc.preprocess('#include "h.h"\n', "m.c").text
+    assert "int v = 1;" in first
+    lexed = pc._lexed[(os.path.normpath(h), False)][2]
+    # Unchanged: the tokens are reused, and the result is the same
+    assert pc.preprocess('#include "h.h"\n', "m.c").text == first
+    assert pc._lexed[(os.path.normpath(h), False)][2] is lexed
+    # Changed (size and time): lexed again
+    with open(h, "w") as fh:
+        fh.write("#define V 22\nint v = V;\n")
+    os.utime(h, ns=(1, 1))
+    assert "int v = 22;" in pc.preprocess('#include "h.h"\n', "m.c").text
+    assert pc._lexed[(os.path.normpath(h), False)][2] is not lexed
+    pc.clear_cache()
+    assert not pc._lexed
+    assert Preprocessor(include_dirs=[d], cache=False).preprocess('#include "h.h"\n', "m.c").text.count("22") == 1
+
+# Tokens of cached files are not changed by a run: a header included in different ways gives
+# the same output each time
+CF: dict[str, str | bytes] = {
+    "e.h": "#define P(x) x\n#embed <data.bin> prefix(P(1),) suffix(,2)\n", "data.bin": b"A",
+    "s.h": "#ifdef SYS\n#pragma GCC system_header\n#endif\nint a; // c\n",
+    "m.c": '#define H "e.h"\n#include H\n',
+}
+pc = Preprocessor("c89", files=CF, include_dirs=["."])
+outs = [pc.preprocess_file("m.c").text for _ in range(3)]
+assert outs[0] == outs[1] == outs[2] and "1,65,2" in outs[0].replace(" ", ""), outs[0]
+# In C89 `//` is not a comment, except in a system header
+pc = Preprocessor("c89", files=CF)
+sys_on = pc.preprocess('#define SYS\n#include "s.h"\n', "m.c").text
+sys_off = pc.preprocess('#include "s.h"\n', "m.c").text
+assert "int a;" in sys_on and "//" not in sys_on and "// c" in sys_off, (sys_on, sys_off)
+assert pc.preprocess('#define SYS\n#include "s.h"\n', "m.c").text == sys_on
+assert pc.preprocess('#include "s.h"\n', "m.c").text == sys_off
 
 print("test_preprocessor: ok")
