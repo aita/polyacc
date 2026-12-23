@@ -202,7 +202,87 @@
         throw new TyActionFailure(message, loc);
     }
 
+    /**
+     * A list made by {@code [x, ..xs]} from 8 elements on: the {@code size} elements from {@code start}
+     * on of an array. A list may be used as a stack, which grows at its front: the array may have room
+     * there, and an element prepended to the newest list in it goes there. Every element is written
+     * once, so older lists never change; {@code low} makes sure of it when threads share a list.
+     */
+    private static final class TyStack<T> extends java.util.AbstractList<T> implements java.util.RandomAccess {
+        private final Object[] items;
+        /** Where the used part of the array starts. */
+        private final java.util.concurrent.atomic.AtomicInteger low;
+        private final int start;
+        private final int size;
+        /** How many elements were prepended in a row to make the list. */
+        private final int run;
+
+        private TyStack(Object[] items, java.util.concurrent.atomic.AtomicInteger low, int start, int size, int run) {
+            this.items = items;
+            this.low = low;
+            this.start = start;
+            this.size = size;
+            this.run = run;
+        }
+
+        /**
+         * A copy of {@code t} with {@code h} in front of it. It has room for twice as many elements
+         * as were prepended in a row before, and at most for as many as it has: a stack takes
+         * amortized constant time, and other lists have no room.
+         */
+        static <T> TyStack<T> copy(T h, List<T> t, int run) {
+            int n = t.size();
+            int room = Math.min(2 * run, n);
+            Object[] items = new Object[room + 1 + n];
+            items[room] = h;
+            if (t instanceof TyStack<T> s) {
+                System.arraycopy(s.items, s.start, items, room + 1, n);
+            } else {
+                int i = room + 1;
+                for (T x : t) {
+                    items[i++] = x;
+                }
+            }
+            return new TyStack<>(items, new java.util.concurrent.atomic.AtomicInteger(room), room, n + 1, run + 1);
+        }
+
+        TyStack<T> prepend(T h) {
+            if (start > 0 && low.compareAndSet(start, start - 1)) {
+                items[start - 1] = h;
+                return new TyStack<>(items, low, start - 1, size + 1, run + 1);
+            }
+            // The array is full if this is the newest list in it. It is then marked as if it had a
+            // newer one, so that only the first list made from this one gets room.
+            return copy(h, this, start == 0 && low.compareAndSet(0, -1) ? run : 0);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public T get(int i) {
+            return (T) items[start + java.util.Objects.checkIndex(i, size)];
+        }
+
+        @Override
+        public int size() {
+            return size;
+        }
+
+        @Override
+        public List<T> subList(int from, int to) {
+            java.util.Objects.checkFromToIndex(from, to, size);
+            return new TyStack<>(items, low, start + from, to - from, run);
+        }
+
+        @Override
+        public Object[] toArray() {
+            return java.util.Arrays.copyOfRange(items, start, start + size, Object[].class);
+        }
+    }
+
     static <T> List<T> tyCons(T h, List<T> t) {
+        if (t.size() >= 8) {
+            return t instanceof TyStack<T> s ? s.prepend(h) : TyStack.copy(h, t, 0);
+        }
         ArrayList<T> r = new ArrayList<>(t.size() + 1);
         r.add(h);
         r.addAll(t);

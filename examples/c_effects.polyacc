@@ -1667,6 +1667,10 @@ type CkScope = {
   tags: Map<string, CkTag>,
   autos: List<(string, loc)>,
 }
+// The current scope and those around it, innermost first. A chain rather than a list, so that opening
+// and closing a block and changing the current scope take constant time in every target, however deep
+// the block is nested.
+type CkScopes = NoScope | InScope(CkScope, CkScopes)
 
 // Labels: a function's own scope of labels (declared None), and those of blocks with `__label__`.
 // Statement expressions are numbered: a label records those it is in, to check a goto into one.
@@ -1700,7 +1704,7 @@ type CkUse = {
 // uses: the gotos and `&&label`s of the outermost function (resolved at its end)
 type CkState = {
   dialect: Dialect,
-  scopes: List<CkScope>,
+  scopes: CkScopes,
   seen: Map<string, bool>,
   before_for: Map<string, bool>,
   ext: bool,
@@ -2642,16 +2646,17 @@ fn restrict_check(info: CkInfo) -> () =
 fn new_scope(k: CkSKind) -> CkScope =
   CkScope { skind: k, names: map_empty(), tags: map_empty(), autos: [] }
 
-fn top(st: CkState) -> CkScope = match st.scopes with [s, .._] -> s | [] -> new_scope(ScFile)
+fn top(st: CkState) -> CkScope =
+  match st.scopes with InScope(s, _) -> s | NoScope -> new_scope(ScFile)
 
 fn set_top(st: CkState, s: CkScope) -> CkState =
   match st.scopes with
-  | [_, ..rest] -> { st with scopes: [s, ..rest] }
-  | [] -> { st with scopes: [s] }
+  | InScope(_, outer) -> { st with scopes: InScope(s, outer) }
+  | NoScope -> { st with scopes: InScope(s, NoScope) }
 
 fn at_file_scope(st: CkState) -> bool = top(st).skind == ScFile
 
-fn push(st: CkState, k: CkSKind) -> CkState = { st with scopes: [new_scope(k), ..st.scopes] }
+fn push(st: CkState, k: CkSKind) -> CkState = { st with scopes: InScope(new_scope(k), st.scopes) }
 
 fn report_autos(xs: List<(string, loc)>) -> () =
   match xs with
@@ -2666,8 +2671,8 @@ fn report_autos(xs: List<(string, loc)>) -> () =
 
 fn pop(st: CkState) -> CkState =
   match st.scopes with
-  | [s, ..rest] -> report_autos(reverse(s.autos)); { st with scopes: rest }
-  | [] -> st
+  | InScope(s, outer) -> report_autos(reverse(s.autos)); { st with scopes: outer }
+  | NoScope -> st
 
 fn has_auto(xs: List<(string, loc)>, n: string) -> bool =
   match xs with
@@ -2692,10 +2697,11 @@ fn add_name(st: CkState, n: string, e: CkEntry) -> CkState =
 fn param_entry() -> CkEntry =
   CkEntry { ekind: EkParam, linkage: LkNone, defined: false, is_inline: false }
 
-fn lookup_tag(ss: List<CkScope>, n: string) -> Option<CkTag> =
+fn lookup_tag(ss: CkScopes, n: string) -> Option<CkTag> =
   match ss with
-  | [] -> None
-  | [s, ..rest] -> (match map_get(s.tags, n) with Some(t) -> Some(t) | None -> lookup_tag(rest, n))
+  | NoScope -> None
+  | InScope(s, outer) ->
+      (match map_get(s.tags, n) with Some(t) -> Some(t) | None -> lookup_tag(outer, n))
 
 fn tag_defined(o: Option<CkTag>) -> bool = match o with Some(t) -> t.tdefined | None -> false
 
@@ -4396,7 +4402,7 @@ fn externals(ds: List<External>, st: CkState) -> CkState =
 fn check_unit(u: TranslationUnit) -> () =
   let st = CkState {
       dialect: u.dialect,
-      scopes: [new_scope(ScFile)],
+      scopes: InScope(new_scope(ScFile), NoScope),
       seen: map_empty(),
       before_for: map_empty(),
       ext: false,

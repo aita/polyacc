@@ -25,7 +25,7 @@ const RESERVED: &[&str] = &[
     "any", "bool", "byte", "comparable", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16", "int32",
     "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "true", "false", "iota", "nil", "append",
     "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print", "println",
-    "real", "recover", "math", "sort", "strconv", "strings", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
+    "real", "recover", "math", "sort", "strconv", "strings", "sync", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
     "ParseResult", "Token", "ActionError", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
     "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map",
@@ -369,7 +369,7 @@ impl<'a> Emitter<'a> {
         self.line(format!("package {}", package_name(&c.name)));
         self.line("");
         self.line("import (");
-        for imp in ["math", "sort", "strconv", "strings", "unicode/utf8"] {
+        for imp in ["math", "sort", "strconv", "strings", "sync", "unicode/utf8"] {
             self.line(format!("\t{}", go_str(imp)));
         }
         self.line(")");

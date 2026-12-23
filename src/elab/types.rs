@@ -10,7 +10,7 @@ pub struct TypeId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mismatch;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Ty {
     Int,
     Float,
@@ -31,6 +31,21 @@ pub enum Ty {
 }
 
 impl Ty {
+    /// The types that make up the type: of the elements of a list, the fields of a record, ...
+    pub fn parts(&self, types: &TypeTable) -> Vec<Ty> {
+        match self {
+            Ty::List(x) | Ty::Option(x) => vec![(**x).clone()],
+            Ty::Map(k, v) => vec![(**k).clone(), (**v).clone()],
+            Ty::Tuple(ts) => ts.clone(),
+            Ty::Named(id) => match &types.get(*id).kind {
+                TypeKind::Variant(cs) => cs.iter().flat_map(|c| c.payload.tys()).collect(),
+                TypeKind::Record(fs) => fs.iter().map(|f| f.ty.clone()).collect(),
+                TypeKind::Pending => vec![],
+            },
+            _ => vec![],
+        }
+    }
+
     pub fn list(t: Ty) -> Ty {
         Ty::List(Box::new(t))
     }

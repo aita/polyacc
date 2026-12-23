@@ -173,6 +173,39 @@ static void test_arena() {
     CHECK(moved.capacity() <= cap);
 }
 
+static calc::List<int> push(calc::Arena& a, int x, const calc::List<int>& xs) {
+    int* p = static_cast<int*>(a.prepend(xs.begin(), xs.size(), sizeof(int), alignof(int)));
+    *p = x;
+    if (p + 1 != xs.begin())
+        for (size_t i = 0; i < xs.size(); i++) p[i + 1] = xs[i];
+    return calc::List<int>(p, xs.size() + 1);
+}
+
+// `[x, ..xs]` in the arena: the lists share memory, also in an arena that was moved or reset
+static void test_prepend() {
+    calc::Arena arena;
+    for (int round = 0; round < 3; round++) {
+        calc::List<int> xs;
+        for (int i = 0; i < 100000; i++) xs = push(arena, i, xs);
+        CHECK(arena.capacity() < 100000 * sizeof(int) * 16);
+        calc::List<int> a = push(arena, -1, xs), b = push(arena, -2, xs), c = push(arena, -3, a);
+        calc::List<int> d = push(arena, -4, xs.tail(50000));
+        if (round == 0) {
+            calc::Arena moved = std::move(arena);
+            c = push(moved, -5, c);
+            // Nothing of the old arena is known to the new one
+            arena = calc::Arena();
+            CHECK(push(arena, 7, c)[1] == -5 && push(moved, 8, c)[1] == -5);
+            arena = std::move(moved);
+        }
+        CHECK(a[0] == -1 && b[0] == -2 && c[c.size() - xs.size() - 1] == -1 && d[0] == -4 && d[1] == 49999);
+        bool same = true;
+        for (int i = 0; i < 100000; i++) same = same && xs[i] == 99999 - i && a[i + 1] == xs[i] && b[i + 1] == xs[i];
+        CHECK(same);
+        arena.reset();
+    }
+}
+
 static void test_owned() {
     // to_owned: a copy with its own memory (reference-counted), valid after the arena is gone
     calc::Owned<calc::Program> keep;
@@ -198,6 +231,7 @@ static void test_owned() {
 int main() {
     test_typed_result();
     test_arena();
+    test_prepend();
     test_owned();
     test_errors();
     test_constructors();

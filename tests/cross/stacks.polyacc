@@ -1,0 +1,498 @@
+// Lists used as stacks: `[x, ..xs]` puts an element on a list, which must take constant time where the
+// list is one that grew that way, and never change another list, whatever else is put on its rest.
+// The test runs `deep` on 100000 numbers (`long_cases` in tests/cross.rs). Lists of bools and floats are
+// in the result, so that they have the representation that the user of a parser sees.
+grammar Stacks
+
+type Item = I(int)
+type Rec = { id: int, name: string }
+type Tree = Leaf(int) | Fork(Tree, Tree)
+type Doc = Doc(string, List<bool>, List<float>)
+
+token NUM(int)     = /[0-9]+/
+token WORD(string) = /[a-z]+/
+skip /\s+/
+
+start main
+
+fn float_of(x: int) -> float = if x % 10 < 4 then 1.5 else if x % 10 < 7 then 5.0 else 9.25
+
+fn nothing(x: int) -> () = if x > 0 then () else ()
+
+fn mix(h: int, x: int) -> int = (h * 1000003 + x + 1) % 1000000007
+
+fn text(hs: List<int>) -> string =
+  match hs with
+  | [] -> "."
+  | [h, ..rest] -> int_to_string(h) ++ " " ++ text(rest)
+
+// ints: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn ints(xs: List<Item>, s: List<int>) -> List<int> =
+  match xs with [] -> s | [I(x), ..rest] -> ints(rest, [x, ..s])
+
+fn ints_hash(s: List<int>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> ints_hash(rest, mix(h, x))
+
+fn ints_pop(s: List<int>) -> List<int> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn ints_all(xs: List<Item>) -> string =
+  let s = ints(xs, []) in
+  let a = ints([I(1)], s) in
+  let b = ints([I(2)], s) in
+  let c = ints([I(3), I(4), I(5)], a) in
+  let d = ints([I(6)], b) in
+  let p = ints_pop(ints_pop(s)) in
+  let e = ints([I(7), I(8)], p) in
+  let f = ints([I(9)], ints_pop(c)) in
+  let g = ints([I(10), I(11)], c) in
+  let r = ints([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      ints_hash(s, 0),
+      ints_hash(a, 0),
+      ints_hash(b, 0),
+      ints_hash(c, 0),
+      ints_hash(d, 0),
+      ints_hash(p, 0),
+      ints_hash(e, 0),
+      ints_hash(f, 0),
+      ints_hash(g, 0),
+      ints_hash(r, 0)
+    ]
+  )
+
+// texts: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn texts(xs: List<Item>, s: List<string>) -> List<string> =
+  match xs with [] -> s | [I(x), ..rest] -> texts(rest, [int_to_string(x), ..s])
+
+fn texts_hash(s: List<string>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> texts_hash(rest, mix(h, len(chars(x)) * 7 + char_code(x)))
+
+fn texts_pop(s: List<string>) -> List<string> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn texts_all(xs: List<Item>) -> string =
+  let s = texts(xs, []) in
+  let a = texts([I(1)], s) in
+  let b = texts([I(2)], s) in
+  let c = texts([I(3), I(4), I(5)], a) in
+  let d = texts([I(6)], b) in
+  let p = texts_pop(texts_pop(s)) in
+  let e = texts([I(7), I(8)], p) in
+  let f = texts([I(9)], texts_pop(c)) in
+  let g = texts([I(10), I(11)], c) in
+  let r = texts([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      texts_hash(s, 0),
+      texts_hash(a, 0),
+      texts_hash(b, 0),
+      texts_hash(c, 0),
+      texts_hash(d, 0),
+      texts_hash(p, 0),
+      texts_hash(e, 0),
+      texts_hash(f, 0),
+      texts_hash(g, 0),
+      texts_hash(r, 0)
+    ]
+  )
+
+// recs: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn recs(xs: List<Item>, s: List<Rec>) -> List<Rec> =
+  match xs with
+  | [] -> s
+  | [I(x), ..rest] -> recs(rest, [Rec { id: x, name: "r" ++ int_to_string(x) }, ..s])
+
+fn recs_hash(s: List<Rec>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> recs_hash(rest, mix(h, x.id * 3 + len(chars(x.name))))
+
+fn recs_pop(s: List<Rec>) -> List<Rec> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn recs_all(xs: List<Item>) -> string =
+  let s = recs(xs, []) in
+  let a = recs([I(1)], s) in
+  let b = recs([I(2)], s) in
+  let c = recs([I(3), I(4), I(5)], a) in
+  let d = recs([I(6)], b) in
+  let p = recs_pop(recs_pop(s)) in
+  let e = recs([I(7), I(8)], p) in
+  let f = recs([I(9)], recs_pop(c)) in
+  let g = recs([I(10), I(11)], c) in
+  let r = recs([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      recs_hash(s, 0),
+      recs_hash(a, 0),
+      recs_hash(b, 0),
+      recs_hash(c, 0),
+      recs_hash(d, 0),
+      recs_hash(p, 0),
+      recs_hash(e, 0),
+      recs_hash(f, 0),
+      recs_hash(g, 0),
+      recs_hash(r, 0)
+    ]
+  )
+
+// opts: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn opts(xs: List<Item>, s: List<Option<int>>) -> List<Option<int>> =
+  match xs with [] -> s | [I(x), ..rest] -> opts(rest, [if x % 3 == 0 then None else Some(x), ..s])
+
+fn opts_hash(s: List<Option<int>>, h: int) -> int =
+  match s with
+  | [] -> h
+  | [x, ..rest] -> opts_hash(rest, mix(h, match x with None -> 5 | Some(y) -> y))
+
+fn opts_pop(s: List<Option<int>>) -> List<Option<int>> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn opts_all(xs: List<Item>) -> string =
+  let s = opts(xs, []) in
+  let a = opts([I(1)], s) in
+  let b = opts([I(2)], s) in
+  let c = opts([I(3), I(4), I(5)], a) in
+  let d = opts([I(6)], b) in
+  let p = opts_pop(opts_pop(s)) in
+  let e = opts([I(7), I(8)], p) in
+  let f = opts([I(9)], opts_pop(c)) in
+  let g = opts([I(10), I(11)], c) in
+  let r = opts([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      opts_hash(s, 0),
+      opts_hash(a, 0),
+      opts_hash(b, 0),
+      opts_hash(c, 0),
+      opts_hash(d, 0),
+      opts_hash(p, 0),
+      opts_hash(e, 0),
+      opts_hash(f, 0),
+      opts_hash(g, 0),
+      opts_hash(r, 0)
+    ]
+  )
+
+// lists: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn lists(xs: List<Item>, s: List<List<int>>) -> List<List<int>> =
+  match xs with
+  | [] -> s
+  | [I(x), ..rest] -> lists(rest, [if x % 4 == 0 then [] else [x, x + 1], ..s])
+
+fn lists_hash(s: List<List<int>>, h: int) -> int =
+  match s with
+  | [] -> h
+  | [x, ..rest] -> lists_hash(rest, mix(h, match x with [] -> 6 | [y, ..ys] -> y * 2 + len(ys)))
+
+fn lists_pop(s: List<List<int>>) -> List<List<int>> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn lists_all(xs: List<Item>) -> string =
+  let s = lists(xs, []) in
+  let a = lists([I(1)], s) in
+  let b = lists([I(2)], s) in
+  let c = lists([I(3), I(4), I(5)], a) in
+  let d = lists([I(6)], b) in
+  let p = lists_pop(lists_pop(s)) in
+  let e = lists([I(7), I(8)], p) in
+  let f = lists([I(9)], lists_pop(c)) in
+  let g = lists([I(10), I(11)], c) in
+  let r = lists([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      lists_hash(s, 0),
+      lists_hash(a, 0),
+      lists_hash(b, 0),
+      lists_hash(c, 0),
+      lists_hash(d, 0),
+      lists_hash(p, 0),
+      lists_hash(e, 0),
+      lists_hash(f, 0),
+      lists_hash(g, 0),
+      lists_hash(r, 0)
+    ]
+  )
+
+// pairs: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn pairs(xs: List<Item>, s: List<(int, string)>) -> List<(int, string)> =
+  match xs with [] -> s | [I(x), ..rest] -> pairs(rest, [(x, int_to_string(x + 1)), ..s])
+
+fn pairs_hash(s: List<(int, string)>, h: int) -> int =
+  match s with
+  | [] -> h
+  | [x, ..rest] -> pairs_hash(rest, mix(h, let (a, b) = x in a * 5 + char_code(b)))
+
+fn pairs_pop(s: List<(int, string)>) -> List<(int, string)> =
+  match s with [] -> [] | [_, ..rest] -> rest
+
+fn pairs_all(xs: List<Item>) -> string =
+  let s = pairs(xs, []) in
+  let a = pairs([I(1)], s) in
+  let b = pairs([I(2)], s) in
+  let c = pairs([I(3), I(4), I(5)], a) in
+  let d = pairs([I(6)], b) in
+  let p = pairs_pop(pairs_pop(s)) in
+  let e = pairs([I(7), I(8)], p) in
+  let f = pairs([I(9)], pairs_pop(c)) in
+  let g = pairs([I(10), I(11)], c) in
+  let r = pairs([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      pairs_hash(s, 0),
+      pairs_hash(a, 0),
+      pairs_hash(b, 0),
+      pairs_hash(c, 0),
+      pairs_hash(d, 0),
+      pairs_hash(p, 0),
+      pairs_hash(e, 0),
+      pairs_hash(f, 0),
+      pairs_hash(g, 0),
+      pairs_hash(r, 0)
+    ]
+  )
+
+// trees: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn trees(xs: List<Item>, s: List<Tree>) -> List<Tree> =
+  match xs with
+  | [] -> s
+  | [I(x), ..rest] -> trees(rest, [if x % 2 == 0 then Leaf(x) else Fork(Leaf(x), Leaf(1)), ..s])
+
+fn trees_hash(s: List<Tree>, h: int) -> int =
+  match s with
+  | [] -> h
+  | [x, ..rest] ->
+      trees_hash(
+        rest,
+        mix(h, match x with Leaf(y) -> y | Fork(l, _) -> (match l with Leaf(y) -> y + 1 | _ -> 0))
+      )
+
+fn trees_pop(s: List<Tree>) -> List<Tree> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn trees_all(xs: List<Item>) -> string =
+  let s = trees(xs, []) in
+  let a = trees([I(1)], s) in
+  let b = trees([I(2)], s) in
+  let c = trees([I(3), I(4), I(5)], a) in
+  let d = trees([I(6)], b) in
+  let p = trees_pop(trees_pop(s)) in
+  let e = trees([I(7), I(8)], p) in
+  let f = trees([I(9)], trees_pop(c)) in
+  let g = trees([I(10), I(11)], c) in
+  let r = trees([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      trees_hash(s, 0),
+      trees_hash(a, 0),
+      trees_hash(b, 0),
+      trees_hash(c, 0),
+      trees_hash(d, 0),
+      trees_hash(p, 0),
+      trees_hash(e, 0),
+      trees_hash(f, 0),
+      trees_hash(g, 0),
+      trees_hash(r, 0)
+    ]
+  )
+
+// bools: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn bools(xs: List<Item>, s: List<bool>) -> List<bool> =
+  match xs with [] -> s | [I(x), ..rest] -> bools(rest, [x % 2 == 0, ..s])
+
+fn bools_hash(s: List<bool>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> bools_hash(rest, mix(h, if x then 1 else 2))
+
+fn bools_pop(s: List<bool>) -> List<bool> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn bools_all(xs: List<Item>) -> string =
+  let s = bools(xs, []) in
+  let a = bools([I(1)], s) in
+  let b = bools([I(2)], s) in
+  let c = bools([I(3), I(4), I(5)], a) in
+  let d = bools([I(6)], b) in
+  let p = bools_pop(bools_pop(s)) in
+  let e = bools([I(7), I(8)], p) in
+  let f = bools([I(9)], bools_pop(c)) in
+  let g = bools([I(10), I(11)], c) in
+  let r = bools([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      bools_hash(s, 0),
+      bools_hash(a, 0),
+      bools_hash(b, 0),
+      bools_hash(c, 0),
+      bools_hash(d, 0),
+      bools_hash(p, 0),
+      bools_hash(e, 0),
+      bools_hash(f, 0),
+      bools_hash(g, 0),
+      bools_hash(r, 0)
+    ]
+  )
+
+// floats: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn floats(xs: List<Item>, s: List<float>) -> List<float> =
+  match xs with [] -> s | [I(x), ..rest] -> floats(rest, [float_of(x), ..s])
+
+fn floats_hash(s: List<float>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> floats_hash(rest, mix(h, if x == 5.0 then 3 else 4))
+
+fn floats_pop(s: List<float>) -> List<float> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn floats_all(xs: List<Item>) -> string =
+  let s = floats(xs, []) in
+  let a = floats([I(1)], s) in
+  let b = floats([I(2)], s) in
+  let c = floats([I(3), I(4), I(5)], a) in
+  let d = floats([I(6)], b) in
+  let p = floats_pop(floats_pop(s)) in
+  let e = floats([I(7), I(8)], p) in
+  let f = floats([I(9)], floats_pop(c)) in
+  let g = floats([I(10), I(11)], c) in
+  let r = floats([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      floats_hash(s, 0),
+      floats_hash(a, 0),
+      floats_hash(b, 0),
+      floats_hash(c, 0),
+      floats_hash(d, 0),
+      floats_hash(p, 0),
+      floats_hash(e, 0),
+      floats_hash(f, 0),
+      floats_hash(g, 0),
+      floats_hash(r, 0)
+    ]
+  )
+
+// units: put on `s`, the hash, and lists that share a rest, hashed when all of them exist
+fn units(xs: List<Item>, s: List<()>) -> List<()> =
+  match xs with [] -> s | [I(x), ..rest] -> units(rest, [nothing(x), ..s])
+
+fn units_hash(s: List<()>, h: int) -> int =
+  match s with [] -> h | [x, ..rest] -> units_hash(rest, mix(h, match x with () -> 8))
+
+fn units_pop(s: List<()>) -> List<()> = match s with [] -> [] | [_, ..rest] -> rest
+
+fn units_all(xs: List<Item>) -> string =
+  let s = units(xs, []) in
+  let a = units([I(1)], s) in
+  let b = units([I(2)], s) in
+  let c = units([I(3), I(4), I(5)], a) in
+  let d = units([I(6)], b) in
+  let p = units_pop(units_pop(s)) in
+  let e = units([I(7), I(8)], p) in
+  let f = units([I(9)], units_pop(c)) in
+  let g = units([I(10), I(11)], c) in
+  let r = units([I(12)], reverse(s) ++ p) in
+  text(
+    [
+      len(s),
+      units_hash(s, 0),
+      units_hash(a, 0),
+      units_hash(b, 0),
+      units_hash(c, 0),
+      units_hash(d, 0),
+      units_hash(p, 0),
+      units_hash(e, 0),
+      units_hash(f, 0),
+      units_hash(g, 0),
+      units_hash(r, 0)
+    ]
+  )
+
+// A block for each number: 0 leaves the innermost ones, an odd number puts something in it
+fn walk(xs: List<Item>, s: List<int>, h: int) -> int =
+  match xs with
+  | [] -> ints_hash(s, h)
+  | [I(0), ..rest] -> walk(rest, ints_pop(ints_pop(s)), mix(h, len(s)))
+  | [I(x), ..rest] if x % 2 == 1 ->
+      (match s with
+       | [y, ..up] -> walk(rest, [y + x, ..up], h)
+       | [] -> walk(rest, [x], h))
+  | [I(x), ..rest] -> walk(rest, [x, ..s], mix(h, ints_hash([x + 1, ..s], 0)))
+
+// More stacks at the same time than a target may keep track of
+fn many(xs: List<Item>, stacks: List<List<int>>) -> List<List<int>> =
+  match (xs, stacks) with
+  | ([I(x), ..rest], [s, ..others]) -> many(rest, others ++ [[x, ..s]])
+  | _ -> stacks
+
+fn many_hash(stacks: List<List<int>>, h: int) -> int =
+  match stacks with [] -> h | [s, ..rest] -> many_hash(rest, ints_hash(s, h))
+
+// All of them grow side by side
+type All = {
+  a: List<int>,
+  b: List<string>,
+  c: List<Rec>,
+  d: List<Option<int>>,
+  e: List<List<int>>,
+  f: List<(int, string)>,
+}
+
+fn side(xs: List<Item>, s: All) -> All =
+  match xs with
+  | [] -> s
+  | [I(x), ..rest] ->
+      side(
+        rest,
+        All {
+          a: ints([I(x)], s.a),
+          b: texts([I(x)], s.b),
+          c: recs([I(x)], s.c),
+          d: opts([I(x)], s.d),
+          e: lists([I(x)], s.e),
+          f: pairs([I(x)], s.f),
+        }
+      )
+
+fn all_hash(s: All) -> string =
+  text(
+    [
+      ints_hash(s.a, 0),
+      texts_hash(s.b, 0),
+      recs_hash(s.c, 0),
+      opts_hash(s.d, 0),
+      lists_hash(s.e, 0),
+      pairs_hash(s.f, 0)
+    ]
+  )
+
+fn run(c: string, xs: List<Item>) -> Doc =
+  match c with
+  | "ints" -> Doc(ints_all(xs), [], [])
+  | "texts" -> Doc(texts_all(xs), [], [])
+  | "recs" -> Doc(recs_all(xs), [], [])
+  | "opts" -> Doc(opts_all(xs), [], [])
+  | "lists" -> Doc(lists_all(xs), [], [])
+  | "pairs" -> Doc(pairs_all(xs), [], [])
+  | "trees" -> Doc(trees_all(xs), [], [])
+  | "bools" -> Doc(bools_all(xs), bools(xs, []), [])
+  | "floats" -> Doc(floats_all(xs), [], floats(xs, []))
+  | "units" -> Doc(units_all(xs), [], [])
+  | "walk" -> Doc(text([walk(xs, [], 0)]), [], [])
+  | "many" -> Doc(text([many_hash(many(xs, [[], [], [], [], [], [], [], [], [], []]), 0)]), [], [])
+  | "deep" ->
+      Doc(
+        ints_all(xs)
+          ++ texts_all(xs)
+          ++ recs_all(xs)
+          ++ opts_all(xs)
+          ++ lists_all(xs)
+          ++ pairs_all(xs)
+          ++ trees_all(xs)
+          ++ units_all(xs)
+          ++ all_hash(side(xs, All { a: [], b: [], c: [], d: [], e: [], f: [] })),
+        [],
+        []
+      )
+  | _ -> fail("unknown command")
+
+rule main = | c=WORD xs=list(item) { run(c, xs) }
+
+rule item = | n=NUM { I(n) }
