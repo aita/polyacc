@@ -236,7 +236,8 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **Reports.** `error(d, msg, loc: l)`, `warning(d, msg, loc: l)` and `none(d, msg, loc: l)` record a report at that level and return `()`: `d` is a `Diagnostic` and may be left out (`warning("msg", loc: l)`: a report with no code and no name, which levels cannot change), `msg` is a `string`, and `loc:` defaults to `$loc`, which in a function is the location it was called with (for the check function itself, the empty location at the start of the input). The level given is the default: the levels the host passes (`Levels`, `-W`) override it per diagnostic. Level `none` drops the report, so a `none(...)` diagnostic is off unless a host turns it on. The level is decided first: the diagnostic is evaluated, then the message and the location only if the report is kept, so a dropped report costs no message (and a `fail` in its message is never reached). A report has the level (never `none`), the diagnostic if any, the message and the location; reports are kept in the order they are made, the same in every target. `fail(msg)` inside a check stops it: the reports so far are kept, and the failure is the last one, an error with that message and no diagnostic.
 - **The report effect.** Reporting is a write-only effect, the first effect Pact implements (§3.8). A function **reports** if it calls a report operation or a function that reports (inferred, through any chain of calls, mutual recursion included). Reports are allowed only in `#[check]` functions and what they call: a report operation in an action, a `#[missing]` value or a test, or a call there of a function that reports, is an error, as is one in a guard, with a note saying so. In every target a function that reports takes one hidden parameter more, the collector of the reports (a Python list, a Go `*tyReporter`, a Rust `&TyReporter`, a Java `TyReporter`; in C the collector is in the action context); other functions are unchanged. The collector has two operations, which the generated code calls in this order: *level* (the level of a report of a diagnostic at the level the call gives, after the host's overrides; Python `__r.level(Level.X, d)`, Go `r_.level(LevelX, d)`, Rust `r_.level(Level::X, d.as_ref())`, Java `r_.level(Level.X, d)`, C `ty_report_level(cx, LEVEL, d)`) and, unless that is `none`, *add* (evaluate the message and the location, then record the report at that level: `add(l, d, msg, loc)`, C `ty_report_add`). A dropped report is never built or stored.
 - **Levels and the parse functions.** In a spec that declares diagnostics, every target has `Levels`, one field per diagnostic (the snake_case of the constructor) that is unset by default (keep the level the check gives) or a level (`none` drops it), with a method to set one by name or code; a table of the declarations (`DIAGNOSTICS`, with code and name); and a way to get a value's entry. The parse functions take the levels after the features. `try_parse_*` returns the reports in `ParseResult.diagnostics` (it is never `ok` with an error-level report); `parse_*` fails at the first error-level report, with a `SyntaxError` whose message is the report's. Hosts that want their own wording (python/polycparser keeps GCC's) call `try_parse_*` or `check_*` and format the reports from the diagnostic values.
-- **Check entry points.** For a start rule with `#[check(f)]`, every target also exports a function that runs `f` on a value and returns its reports: Python `check_<start>(value[, externs][, *, levels])` returning `FrozenList[Report]`, Go `Check<Start>([x, ]value[, levels]) []Report`, Rust `check_<start>(&value[, x][, &levels]) -> Vec<Report<Diagnostic>>`, C `<P>Reports <prefix>check_<start>(a, value[, x][, levels])` (allocated in the arena), Java `check<Start>(value[, x][, levels]) -> List<Report>`. A driver that builds the tree through the checkpoint API, which runs no checks (python/polycparser's typedef-aware driver), calls these afterwards. Check functions are compiled to ordinary functions, so a check recurses as deep as the value it walks, on the calling thread's stack (Go grows it; Python needs a high enough recursion limit, which from 3.11 on bounds only memory; elsewhere the host chooses the stack size: with the default one, 8 MB for native programs, `examples/c.polyacc`'s checks and the parser's own walks take blocks nested about 15000 deep in C, 10000 in Rust, 3500 in C++, 1000 in Java and 800 in TypeScript). Along a list a self tail call takes no stack (next item).
+- **Check entry points.** For a start rule with `#[check(f)]`, every target also exports a function that runs `f` on a value and returns its reports: Python `check_<start>(value[, externs][, *, levels])` returning `FrozenList[Report]`, Go `Check<Start>([x, ]value[, levels]) []Report`, Rust `check_<start>(&arena, value[, x][, &levels]) -> Vec<Report<Diagnostic<'a>>>`, C `<P>Reports <prefix>check_<start>(a, value[, x][, levels])` (allocated in the arena), C++ `check_<start>(arena, value[, x][, levels])`, Java `check<Start>(value[, x][, levels]) -> List<Report>`. A driver that builds the tree through the checkpoint API, which runs no checks (python/polycparser's typedef-aware driver), calls these afterwards. Check functions are compiled to ordinary functions, so a check recurses as deep as the value it walks, on the calling thread's stack (Go grows it; Python needs a high enough recursion limit, which from 3.11 on bounds only memory; elsewhere the host chooses the stack size: with the default one, 8 MB for native programs, `examples/c.polyacc`'s checks and the parser's own walks take blocks nested about 15000 deep in C, 10000 in Rust, 3500 in C++, 1000 in Java and 800 in TypeScript). Along a list a self tail call takes no stack (next item).
+- **Memory of the checks.** In C, C++ and Rust, the values that a check function makes are not part of the result, so they do not go in the caller's arena: the check runs in a *scratch* arena, the reports (messages, and diagnostics with everything in them) are copied into the caller's when they are made, and the scratch is freed when the check returns. If the caller's arena has been reset, so that it serves several parses, it keeps the scratch for the next one. So a check may not store its values anywhere (an extern that keeps a pointer into the arena it was given would find it freed). The hash tables of C and C++ maps need care: a new version of a map moves the table to it, also when the older version belongs to the result. The scratch remembers those maps and moves their tables back before it goes (`ty_map_lend`, `Arena::Lent`; tests/cross/checkmaps.polyacc).
 - **Self tail calls are loops.** A walk over a list is a function that calls itself on the rest, usually as the last thing it does; compiled to a call, that takes a frame per element. So a call of a function to itself in **tail position** assigns the parameters and starts the body again, in every target and in the interpreter (OCaml compiles tail calls itself). `elab/tail.rs` decides which calls those are, once for all backends: tail position goes through the branches of `if` (so also the right operands of `&&` and `||`) and the arms of `match` (not guards or the value matched), the body of `let` and the last expression of a sequence; a call inside `at(...)`, `trace(...)`, an argument, a constructor or an operator is not one, since something is left to do after it. Arguments are evaluated from left to right, all of them, before a parameter changes (`f(b, a)`), and the location and the reporter are the same in every round. Only calls of the function to itself count: mutual recursion and a call that is not in tail position (`[x, ..f(rest)]`, `f(rest) ++ s`) still take a frame each, so write a walk over a long list with an accumulator.
 - **`at(l, e)`** is `e`, a value of a variant type, with its location replaced by `l`. Check functions run at the empty location, so a constructor built there (a diagnostic, say) has that location; `at(loc_of(s), BreakOutside)` puts it where it belongs.
 - **Features as values.** Functions cannot read the features. A spec that needs them in its checks records them in the tree with an empty rule that has one alternative per configuration, as `examples/c.polyacc` does: `rule dialect = | #[when(all(std = c89, not(gnu)))] { Dialect { std: C89, gnu: false } } | ...`, used first in the start rule (`d=dialect ds=list(external_declaration)`). Exactly one alternative is left in each configuration, so the parser reduces it before reading anything, with no conflicts and no change to the runtimes.
@@ -245,16 +246,16 @@ p ::= x | _ | 123 | "s" | true | false | ()
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
 
 - **Persistent maps** (implemented). `Map<K, V>` for `K` among `int`, `string`, `bool` and enum types (other key types are errors, where the type is written and where a `map_*` call fixes it), with the built-ins `map_empty() -> Map<K, V>`, `map_get(Map<K, V>, K) -> Option<V>`, `map_set(Map<K, V>, K, V) -> Map<K, V>` and `map_remove(Map<K, V>, K) -> Map<K, V>`. Maps are values: `map_set` returns a new map and leaves the old one as it was, and any version stays usable. They cannot be compared with `==` or matched (other than by a variable or `_`). `to_sexp` prints `(Map (k v) ...)` in key order: integers by value, strings by code point (byte order of UTF-8), `false` before `true`, enum constructors in declaration order. Python and Go cannot have `Map<K, Option<V>>` (`map_get` would give a nested option, which they do not represent).
-- **Map implementation.** Every target implements a map as a mutable hash table shared by all versions of the map, with **rerooting** (Baker's trick, as for persistent arrays): the newest version holds the table, and each older version holds one change (a key and its previous value, or its absence) and a pointer to the next newer version. `set` and `remove` update the table, make a new version that holds it, and turn the old version into a change; using an older version first walks to the holder and undoes the changes back to it, reversing the pointers. The common use, where only the newest version of a map is used again, costs one hash table operation; going back and forth between distant versions costs the changes in between. Results never depend on it. Per target (the API the generated code uses, for new backends to match):
+- **Map implementation.** Every target implements a map as a mutable hash table shared by all versions of the map, with **rerooting** (Baker's trick, as for persistent arrays): the newest version holds the table, and each older version holds one change (a key and its previous value, or its absence) and a pointer to the next newer version. `set` and `remove` update the table, make a new version that holds it, and turn the old version into a change; using an older version first walks to the holder and undoes the changes back to it, reversing the pointers. The common use, where only the newest version of a map is used again, costs one hash table operation; going back and forth between distant versions costs the changes in between. Results never depend on it. The keys often come from the input, so C and C++ hash them with SipHash-1-3 and a random secret of the process (in C from `/dev/urandom`, or addresses and clocks where there is none; in C++ from `std::random_device`): with a fixed hash function, an input of keys that collide would take quadratic time. An input that does little but use a map of 20000 strings takes 9 % longer for it in C, and no longer in C++. Per target (the API the generated code uses, for new backends to match):
   - Python: `class Map(Generic[K, V])` in the runtime (a public name), around a `dict`: `Map()`, `m.get(k)` (None if absent), `m.set(k, v)`, `m.remove(k)`, `len(m)`, `k in m`, `m.items()` (key order; an enum key by its position in the enum), `==` by contents, hashable. Type `Map[K, V]`.
   - Go: `type Map[K comparable, V any] struct` around a Go map, used as `*Map[K, V]` (nil is the empty map): `tyMapEmpty[K, V]()`, `tyMapGetN(m, k)` (the value or nil, for values that can be nil) or `tyMapGetP(m, k)` (a pointer, nil if absent), `m.Set(k, v)`, `m.Remove(k)`, `m.Len()`, `m.Keys(less)`; `to_sexp` passes `tyLessBool` or `<` as `less`.
-  - Rust: `pub struct Map<K, V>` (an `Rc<RefCell<...>>` around a `HashMap`; keys `Clone + Eq + Hash`, and `Ord` for `entries()`): `Map::new()`, `m.get(&k) -> Option<V>`, `m.set(k, v)`, `m.remove(&k)`, `m.len()`, `m.entries()` (key order), `PartialEq`, `Debug`, `Sexp`. Enums derive `PartialOrd, Ord` (declaration order) for the key order. That is the owned tier's map; actions run on the arena tier's `arena::Map<'a, K, V>` (§6.5), a persistent AVL tree like OCaml's (path copying, nodes in the arena, ordered by `Ord`), since a hash table would need `Drop`: `m.set(&arena, k, v)`, `m.remove(&arena, &k)`.
+  - Rust: `pub struct Map<'a, K, V>` (`Copy`), a persistent AVL tree like OCaml's (path copying, nodes in the arena, ordered by `Ord`; enums derive it in declaration order), since a hash table would need `Drop`: `Map::new()`, `m.get(&k) -> Option<V>`, `m.set(&arena, k, v)`, `m.remove(&arena, &k)`, `m.len()`, `m.entries()` (key order), `PartialEq`, `Debug`, `Sexp`. Threads may share it, as it never changes.
   - C: one opaque type for all maps, `<P>Map *` (NULL is the empty map; `<prefix>map_len(m)` is public), an open-addressing table of `int64_t` keys (int, bool, enum) or string keys and boxed values, all in the arena. Per map type the generated code has `ty_mapget_<m>(m, k)` (an option of the value), `ty_mapset_<m>(arena, m, k, v)` (boxes `v`) and `ty_mapremove_<m>(arena, m, k)` over the runtime's `ty_map_get`, `ty_map_with` and `ty_map_keys` (sorted keys, for `to_sexp`).
   - Java: `public static final class Map<K, V>` nested in the generated class (it hides `java.util.Map` there), around a `HashMap` (keys `Long`, `String`, `Boolean` or the enum): `Map.empty()`, `m.get(k) -> Optional<V>` (so `Map<K, Option<V>>` works), `m.set(k, v)`, `m.remove(k)`, `m.containsKey(k)`, `m.size()`, `m.keys()` (key order; strings compared by code point with `tyCompareCodePoints`, not `String.compareTo`, which compares UTF-16 units), `equals` by contents. Not thread-safe: reading an old version reroots the shared table.
   - OCaml is the exception: `('k, 'v) Pmap.t` in the runtime is a persistent AVL tree (the standard library's `Map` algorithm, made polymorphic and ordered by `Stdlib.compare`) with `Pmap.empty`, `Pmap.find_opt k m`, `Pmap.add k v m`, `Pmap.remove k m`, `Pmap.bindings m` (key order) and `Pmap.cardinal m`. A tree is persistent by itself, costs O(log n) per operation whichever versions are used, and is what OCaml programmers expect; `Stdlib.compare` orders every allowed key type as `to_sexp` requires (`int64` by value, strings by bytes, `false` < `true`, constant constructors by declaration), so one polymorphic map serves every key type. `Map.Make` would need a functor application per key type, and an enum key type is declared in the same recursive group as the types that hold such maps, before any module could be applied to it.
   - TypeScript: `class PersistentMap<K, V>` in the runtime (a public name; `Map` is JavaScript's), around a JS `Map` (keys `bigint`, `string`, `boolean`, and enum values as strings, all compared by value): `new PersistentMap<K, V>()`, `$mapGet(m, k)` (the value or null) or `$mapGetW(m, k)` (`{ some: v }` or null, for values that are options, so `Map<K, Option<V>>` is supported), `m.set(k, v)`, `m.remove(k)`, `m.has(k)`, `m.get(k)`, `m.size`, `m.entries(cmp)`; `toSexp` passes `$cmpInt`, `$cmpBool`, `$cmpStr` (code point order) or the enum's `$cmpEnum_<n>` (declaration order).
   - C++: `template <class K, class V> class Map` in the runtime (public): `Map()` is the empty map, `m.get(k) -> std::optional<V>`, `m.set(arena, k, v)`, `m.remove(arena, k)`, `size()`, `contains(k)`, `entries()` (key order: `operator<`, which is declaration order for the enum classes), around a `std::unordered_map` (the one object in the arena with a destructor) owned by the newest version, with older versions as diff nodes in the arena pointing toward it; `ty_sexp` is a template.
-  - The interpreter uses the Rust runtime's `Map` with keys `MapKey` (`Int`, `Str`, `Bool`, `Enum(type, constructor)`); `--json` prints a map as an array of `[key, value]` pairs in key order.
+  - The interpreter has a map of its own (`src/interp/map.rs`: a `HashMap` in an `Rc`, rerooted) with keys `MapKey` (`Int`, `Str`, `Bool`, `Enum(type, constructor)`); `--json` prints a map as an array of `[key, value]` pairs in key order.
 
 **Effect operations** are called like functions (`declare(n, true)`), in rule actions and guards only (§3.6, §3.8). Functions, built-ins, externs and operations share one namespace.
 
@@ -548,16 +549,16 @@ Grammar IR essentials:
 | `int` | `int` | `int64` | `int64_t` | `i64` | `int` (63-bit; `int64` with `--opt int=int64`) | `bigint` (64-bit) | `long` (`Long` as a type argument) | `int64_t` |
 | `float` | `float` | `float64` | `double` | `f64` | `float` | `number` | `double` (`Double`) | `double` |
 | `bool` | `bool` | `bool` | `bool` | `bool` | `bool` | `boolean` | `boolean` (`Boolean`) | `bool` |
-| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `String`; arena tier (§6.5) `&'a str` | `string` (UTF-8 bytes) | `string` | `String` | `std::string_view` (in the arena) |
-| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `List<T>` = `Rc<[T]>`; arena tier `&'a [T]` | `t list` | `readonly T[]` | `List<T>`, unmodifiable | `List<T>`: an immutable slice of an array in the arena (O(1) copies and tails) |
-| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<K, V>`; arena tier `arena::Map<'a, K, V>` | `(k, v) Pmap.t` | `PersistentMap<K, V>` | `Map<K, V>` (runtime class) | `Map<K, V>` (runtime class template) |
+| `string` | `str` | `string` | `const char *` (NUL-terminated UTF-8, in the arena) | `&'a str` (in the arena) | `string` (UTF-8 bytes) | `string` | `String` | `std::string_view` (in the arena) |
+| `List<T>` | **`FrozenList[T]`** (§6.2) | `[]T` | `struct { size_t len; T *items; }` (`CalcList_<t>`) | `&'a [T]` | `t list` | `readonly T[]` | `List<T>`, unmodifiable | `List<T>`: an immutable slice of an array in the arena (O(1) copies and tails) |
+| `Map<K, V>` | `Map[K, V]` (§3.5) | `*Map[K, V]` | `<P>Map *` | `Map<'a, K, V>` | `(k, v) Pmap.t` | `PersistentMap<K, V>` | `Map<K, V>` (runtime class) | `Map<K, V>` (runtime class template) |
 | `Option<T>` | `T \| None` | `T` (nil) for variants and records, `*T` otherwise | `T *` (NULL) for variants and records, `struct { bool has; T val; }` otherwise | `Option<T>` | `t option` | `T \| null`; `Some<T> \| null` (`{ some: T }`) when `T` is an option | `Optional<T>` (nested options work) | `std::optional<T>` |
 | `(A, B)` | `tuple[A, B]` | `Tuple2[A, B]` (generic struct, `F0`, `F1`) | `struct { A f0; B f1; }` (`CalcTup2_<a>_<b>`) | `(A, B)` (up to 8) | `a * b` | `readonly [A, B]` | `Tuple2<A, B>` (generic record, `f0()`, `f1()`) | `std::tuple<A, B>` |
 | `()` | `tuple[()]` | `struct{}` | `char` (always 0) | `()` | `unit` | `Unit` (`undefined`) | `Unit` (enum, `Unit.UNIT`) | `Unit` (`std::monostate`) |
 | enum | `enum.Enum` | `type Binop int` + `const` (with `String()`) | `typedef enum` | `#[derive(Copy, Eq, ..)] enum` | `type binop = Add \| Sub` | union of string literals (`"Add" \| "Sub"`) | `enum` (constants in UPPER_SNAKE_CASE) | `enum class` |
-| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr(Rc<ExprNode>)` with `kind: ExprKind` and `loc`; arena tier `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`) | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) | union of readonly interfaces discriminated by `tag`, a constructor function each | `sealed interface` + one `record` per constructor nested in it (`Expr.Num`), with the location `loc` last | class `Expr` holding a pointer to a node in the arena: `std::variant` of one struct per constructor (`Expr::Binop`) and `loc` |
-| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def(Rc<DefData>)` (derefs to the fields); arena tier `struct Def<'a>(&'a DefData<'a>)` | record type | readonly interface with `tag`, and a constructor function | `record` | `struct` (held by value) |
-| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `SyntaxError`; as a value in the arena tier `arena::SyntaxError<'a>` | `syntax_error` | `SyntaxErrorInfo` | `SyntaxError` (record) | `SyntaxError` |
+| variant | base class + `@dataclass(frozen=True, slots=True)` per constructor | sealed interface + one struct per constructor (values are `*Ctor`) | pointer to `struct { tag; loc; union {...} u; }` | `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`) with `kind: ExprKind<'a>` and `loc` | `type expr = expr_kind node` (`{ kind; loc }`), `expr_kind` a variant (named fields: inline records) | union of readonly interfaces discriminated by `tag`, a constructor function each | `sealed interface` + one `record` per constructor nested in it (`Expr.Num`), with the location `loc` last | class `Expr` holding a pointer to a node in the arena: `std::variant` of one struct per constructor (`Expr::Binop`) and `loc` |
+| record | `@dataclass(frozen=True, slots=True)` | `*struct` | pointer to `struct` | `struct Def<'a>(&'a DefData<'a>)` (`Copy`; derefs to the fields) | record type | readonly interface with `tag`, and a constructor function | `record` | `struct` (held by value) |
+| `SyntaxError` | `SyntaxErrorInfo` | `*SyntaxError` (implements `error`) | `CalcSyntaxError *` | `ErrorValue<'a>` (a parse's own errors are `SyntaxError`s, which own their strings) | `syntax_error` | `SyntaxErrorInfo` | `SyntaxError` (record) | `ErrorValue` (likewise) |
 | `loc` | `Loc` (NamedTuple) | `Loc` struct | `CalcLoc` struct | `Loc` (`Copy`) | `loc` (`{ start; end_ }`) | `Loc` class | `Loc` (record) | `Loc` struct |
 
 Generated code for the constructor `Binop` (assuming the enum type is called `BinopKind`):
@@ -605,15 +606,15 @@ CalcExpr *calc_expr_binop(CalcArena *a, CalcLoc loc, CalcBinop op, CalcExpr *lhs
 ```
 
 ```rust
-// Rust (owned tier; the arena tier's `arena::Expr<'a>` has the same shape with `&'a` for `Rc`, §6.5)
-#[derive(Clone)]
-pub struct Expr(Rc<ExprNode>);          // Deref to ExprNode; equality ignores locations
-pub struct ExprNode { pub kind: ExprKind, pub loc: Loc }
-#[derive(Clone, Debug, PartialEq)]
-pub enum ExprKind {
+// Rust
+#[derive(Clone, Copy)]
+pub struct Expr<'a>(&'a ExprNode<'a>);  // Deref to ExprNode; equality ignores locations
+pub struct ExprNode<'a> { pub kind: ExprKind<'a>, pub loc: Loc }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExprKind<'a> {
     Num(i64),
-    Binop { op: Binop, lhs: Expr, rhs: Expr },
-    If(Expr, Expr, Option<Expr>),
+    Binop { op: Binop, lhs: Expr<'a>, rhs: Expr<'a> },
+    If(Expr<'a>, Expr<'a>, Option<Expr<'a>>),
     // ...
 }
 ```
@@ -750,14 +751,20 @@ cythonize -i pkg/_polyacc_c.pyx      # or cythonize() in setup.py; needs a C com
 - Messages are byte-identical to Python's, including the shared Python-`repr`-style quoting in lexer and `parse_int` messages (only ASCII control characters are escaped, in every language) and Python's float formatting in `ToSexp`.
 - A start rule whose function names would clash with the runtime (`pos` → `StartPos`) gets `_` (`ParsePos_`, `StartPos_`).
 
-### 6.5 Rust output (implemented in M4; two tiers since M7)
+### 6.5 Rust output (implemented in M4)
 
 `polyacc build calc.polyacc --target rust -o out/` writes a single module file `out/calc.rs` (use it with `mod calc;`). No external crates; it compiles with `-D warnings`.
 
-The output has **two tiers** with the same parser underneath:
+There is one set of types and one API. The parser builds its values in an `Arena` that the caller owns and lends to it; values are `Copy` handles and references into that arena. A value that has to live longer goes in an `Owned`, which has an arena of its own.
 
-- **The arena tier (fast).** The parser builds its values in an `Arena` that the caller owns and passes in. Values are `Copy` handles and references into the arena (or into the input); nothing in the arena needs `Drop`, and dropping (or `reset`ting) the arena frees everything at once. This is what the parser always does.
-- **The owned tier (the API before M7, unchanged signatures).** `parse_<start>(text)` creates an arena, parses into it and returns a deep copy of the value in the owned types (`Rc` nodes, `Rc<[T]>` lists, `String`s), which outlive the arena: `arena_value.to_owned()`. The caller decides: borrow (fast, tied to the arena) or copy (independent values, the cost of one allocation per node).
+```rust
+let arena = calc::Arena::new();
+let prog = calc::parse_program(&arena, &text)?;        // Program<'_>: borrows the arena, not the text
+let kept = calc::to_owned(prog.defs[3]);               // Owned<Def<'static>>: a deep copy
+let all: calc::Owned<calc::Program<'static>> =
+    calc::Owned::try_new(|a| calc::parse_program(a, &text))?;  // parsed into its own arena: no copy
+let main = all.map::<calc::Expr>(|p| p.main);          // a part, which shares the arena
+```
 
 #### The arena
 
@@ -771,61 +778,69 @@ impl Arena {
 }
 ```
 
-- The caller owns the arena and lends it to the parse functions (`&'a Arena`). Every value of the arena tier has the arena's lifetime `'a`, so the borrow checker keeps them from outliving it, and `reset(&mut self)` is only possible when no value borrows from it any more.
+- Every value has the arena's lifetime `'a`, so the borrow checker keeps it from outliving the arena, and `reset(&mut self)` is only possible when no value borrows from it any more.
 - **One arena can hold several parses** (of the same input or of others): parse a batch of files into one arena and free them together, or `reset` between files to reuse the memory (a server, an editor re-parsing on each keystroke).
-- Only `Copy` values go in (`alloc<T: Copy>`), which is what guarantees that nothing needs `Drop`. Strings are `&'a str`: a token whose value is its text (`token IDENT(string)` without a conversion, `chars`) borrows it from the input, so the input must live as long as the arena (`text: &'a str`); a string an action builds (`++`, `int_to_string`, an extern's result) is copied into the arena.
+- Only `Copy` values go in (`alloc<T: Copy>`), which is what guarantees that nothing needs `Drop`.
+- **The text is copied into the arena** at the start of a parse, and strings (`&'a str`) are slices of that copy or strings that an action made. So the input may be dropped at once, and a parse in `Owned::try_new` needs nothing from outside. The copy costs little: 0.14 ms of the 92 ms that parsing and checking 905 KiB of C take (0.15 %).
 
-#### Types of the arena tier (module `arena`)
+#### Types
 
-| Spec type | Owned tier | Arena tier (`arena::...`) |
-|---|---|---|
-| `string` | `String` | `&'a str` |
-| `List<T>` | `List<T>` = `Rc<[T]>` | `&'a [T]` |
-| `Map<K, V>` | `Map<K, V>` (rerooted `HashMap`) | `arena::Map<'a, K, V>`: a persistent AVL tree in the arena (`Copy`); `get(&k)`, `set(&arena, k, v)`, `remove(&arena, &k)`, `len()`, `entries()` (key order) |
-| variant | `struct Expr(Rc<ExprNode>)`, `ExprKind` | `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`, `Deref` to `ExprNode { kind, loc }`), `ExprKind<'a>`; `Expr::new(&arena, kind, loc)` |
-| record | `struct Def(Rc<DefData>)` | `struct Def<'a>(&'a DefData<'a>)`; `Def::new(&arena, DefData { .. })` |
-| enum | `enum Binop` (`Copy`) | the same type |
-| `SyntaxError` | `SyntaxError` | `arena::SyntaxError<'a>` (`&'a str` fields); the errors of a parse are always owned `SyntaxError`s |
-| `int`, `float`, `bool`, `loc`, `()`, options, tuples | as in §6.1 | the same, of arena types |
+| Spec type | Rust |
+|---|---|
+| `string` | `&'a str` |
+| `List<T>` | `&'a [T]` |
+| `Map<K, V>` | `Map<'a, K, V>`: a persistent AVL tree in the arena (§3.5) |
+| variant | `struct Expr<'a>(&'a ExprNode<'a>)` (`Copy`, `Deref` to `ExprNode { kind, loc }`), `ExprKind<'a>`; `Expr::new(&arena, kind, loc)` |
+| record | `struct Def<'a>(&'a DefData<'a>)`; `Def::new(&arena, DefData { .. })` |
+| enum | `enum Binop` (`Copy`) |
+| `SyntaxError` | `ErrorValue<'a>`, the error as a value in the arena (`ErrorValue::new(&arena, &error)`, `to_error()`) |
+| `int`, `float`, `bool`, `loc`, `()`, options, tuples | as in §6.1 |
 
-`ExprKind` and `DefData` take the lifetime only when one of their fields does (`ExprKind<'a>`); a type with only numbers and enums has none. Pattern matching looks as in the owned tier, by value: `match e.kind { ExprKind::Binop { op, lhs, rhs } => ..., ExprKind::Num(n) => ... }` (fields are `Copy`). Equality of handles ignores locations, as in the owned tier.
+`ExprKind` and `DefData` take the lifetime only when one of their fields does; a handle always does (`Expr<'a>`). Pattern matching is by value: `match e.kind { ExprKind::Binop { op, lhs, rhs } => ..., ExprKind::Num(n) => ... }` (fields are `Copy`). Equality of handles ignores locations.
 
-Conversions between the tiers are traits implemented for every type of either tier:
+#### Owned values
 
-- `ToOwnedValue::to_owned_value(&self)` (arena → owned; named types also have an inherent `to_owned()`),
-- `ToArena::to_arena(&self, &'a Arena)` (owned → arena).
+`Owned<T>` is a value and the arena it is in, behind an `Arc`. `T` names the type at `'static` (`Owned<Expr<'static>>`), and `get()` gives it at the lifetime of the borrow.
+
+| | |
+|---|---|
+| `to_owned(v) -> Owned<..>` | A deep copy of any value, strings included, in a new arena that starts small. (A function: the name of the trait's method `ToOwned::to_owned` is taken) |
+| `Owned::new(\|a\| ...)`, `Owned::try_new(\|a\| ...)` | Makes the value in the new arena; the closure may parse there. Nothing is copied |
+| `Owned::new_result(\|a\| try_parse_x(a, ...))` | The same for a parse with recovery: the `ParseResult` with its value and each report's diagnostic as `Owned`s of one arena |
+| `o.get()` | The value, borrowed from `o` |
+| `o.map::<U>(\|v\| v.main)` | A part of the value (or a new value made of references into it), which shares the arena. The closure gets a `Borrowed<'a, T>`, which derefs to the value |
+
+- It is `Clone` (a reference count), `Send` and `Sync`, and has `Debug`, `PartialEq` and `to_sexp`. It has no `Deref`: a reference to a `T` at `'static` would let its parts out of the borrow.
+- The arena is freed with the last clone or part. So a small part keeps the whole arena: `to_owned(o.get().defs[3])` when that matters.
+- **Why it is sound.** The closures are higher-ranked in the arena's lifetime, so what they return can refer to nothing but that arena and `'static` data, and nothing of the arena can leave them. `get()` shortens the lifetime, which is only right for covariant types: `Family`, the `unsafe` trait that names a type at each lifetime, has a method `shorten` whose body is the value itself, so the compiler checks it for every generated type. Only the generated code implements `Family`. The value is in a `MaybeUninit`, since references that are passed around must be valid until the function returns, also in the one that frees the arena. Miri runs the API tests without an error (by hand: tests/rust/calc_api.rs says how).
 
 #### Public API
 
 | Public name | Purpose |
 |---|---|
-| `parse_<start>_in<'a>(arena: &'a Arena, text: &'a str[, x][, features][, levels]) -> Result<arena::T<'a>, SyntaxError>` | Parse into the arena; stops at the first error |
-| `try_parse_<start>_in(arena, text, ...) -> ParseResult<arena::T<'a>, D>` | The same with error recovery (§7.2) |
-| `parse_<start>_tokens_in(arena, tokens: Vec<arena::Token<'a>>, ...)`, `try_parse_<start>_tokens_in` | From the tokens of an external lexer (each token's value must have its terminal's type: checked, panics otherwise) |
-| `tokenize_in(arena, text[, x]) -> Vec<arena::Token<'a>>` | The generated lexer: `Token { kind, value: arena::Value<'a>, loc, text: &'a str }` |
-| `check_<start>_in(arena, value: arena::T<'a>[, x][, &levels]) -> Vec<Report<D>>` | Only with `#[check]` (§3.5) |
-| `start_<start>(arena[, x][, features]) -> Checkpoint<'a>` | Entry point of the checkpoint API (§8); arena tier only |
-| `parse_<start>(text[, x][, features][, levels]) -> Result<T, SyntaxError>` | Owned tier: `parse_<start>_in` on a new arena, then `to_owned_value()` |
-| `parse_<start>_tokens(tokens: Vec<Token>[, x])`, `try_parse_<start>(...)`, `try_parse_<start>_tokens(...)` | Owned tier, likewise (owned tokens are copied into the arena first) |
-| `tokenize(text[, x]) -> Vec<Token>` | Owned tier: `Token { kind, value: Value, loc, text: String }`, `Value` = `Rc<dyn Any>`, `value_as::<T>(&v)` |
-| `check_<start>(&value[, x][, &levels]) -> Vec<Report<D>>` | Owned tier: the value is copied into a new arena and checked there |
-| `ParseResult<T, D = ()>` | `value: Option<T>`, `errors: Vec<SyntaxError>`, `accepted`, `diagnostics: Vec<Report<D>>` (`D` is `Diagnostic`, owned, in a spec that declares some), `ok()` |
-| `Level`, `Report<D>`, `DiagnosticInfo` | `Level::None` / `Warning` / `Error`; `Report { level, diagnostic: Option<D>, message, loc }` |
+| `parse_<start><'a>(arena: &'a Arena, text: &str[, x][, features][, levels]) -> Result<T<'a>, SyntaxError>` | Parse the whole input; stops at the first error |
+| `try_parse_<start>(arena, text, ...) -> ParseResult<T<'a>, D>` | The same with error recovery (§7.2) |
+| `parse_<start>_tokens(arena, tokens: Vec<Token<'a>>, ...)`, `try_parse_<start>_tokens` | From the tokens of an external lexer (each token's value must have its terminal's type: checked, panics otherwise) |
+| `tokenize(arena, text[, x]) -> Vec<Token<'a>>` | The generated lexer: `Token { kind, value: Value<'a>, loc, text: &'a str }` |
+| `check_<start>(arena, value: T<'a>[, x][, &levels]) -> Vec<Report<D>>` | Only with `#[check]` (§3.5) |
+| `start_<start>(arena[, x][, features]) -> Checkpoint<'a>` | Entry point of the checkpoint API (§8) |
+| `SyntaxError` | `loc`, `message: String`, `expected: Vec<String>`, `found: String`: independent of the arena |
+| `ParseResult<T, D = ()>` | `value: Option<T>`, `errors: Vec<SyntaxError>`, `accepted`, `diagnostics: Vec<Report<D>>` (`D` is `Diagnostic<'a>` in a spec that declares some), `ok()` |
+| `Level`, `Report<D>`, `DiagnosticInfo` | `Level::None` / `Warning` / `Error`; `Report { level, diagnostic: Option<D>, message, loc }`: the diagnostic borrows from the arena, the rest does not |
 | `Levels`, `DIAGNOSTICS`, `Diagnostic::info()` | With `diagnostic` declarations: the levels (fields `Option<Level>`, `Default`, `set(name_or_code, level) -> bool`), passed as `&Levels` after the features; the table; `d.index()`, `d.info()`, `d.code()` ("" without one), `d.name()` |
-| `to_sexp(&v)` | Canonical S-expression (`Sexp` is implemented for the types of both tiers; they print the same) |
+| `to_sexp(&v)` | Canonical S-expression |
 | `TOK_EOF`, `TOK_NUM`, ... | Terminal numbers (`Token::kind`) |
-| `Externs` | Trait of the `extern` declarations, on owned types; each method returns `Result<T, String>` (an `Err` is reported at the current rule). In the arena tier, `x: &'a dyn Externs` (it lives as long as the arena) |
-| `arena::Value<'a>`, `ArenaValue<'a>` | A value on the stack (`Element::value`, `Checkpoint::Accepted`): `v.get::<arena::Program>() -> Option<_>`, checked: `ArenaValue` (an `unsafe` trait, implemented for every arena type) names the type's `'static` twin, whose `TypeId` the value carries |
+| `Externs` | Trait of the `extern` declarations: `fn f<'a>(&self, arena: &'a Arena, a0: &'a str, ...) -> Result<T<'a>, String>` (an `Err` is reported at the current rule); what it makes goes in `arena`. The parse functions borrow it for the call (`&dyn Externs`), and `start_<start>` for as long as the arena |
+| `Value<'a>`, `ArenaValue<'a>` | A value on the stack (`Element::value`, `Checkpoint::Accepted`): `v.get::<Program>() -> Option<_>`, checked: `ArenaValue` (an `unsafe` trait, implemented for every type) names the type at `'static`, whose `TypeId` the value carries |
 
-- **When to copy.** Use the arena tier when the value is consumed while the arena is alive (a compiler pass, a linter, a formatter, an editor's analysis): it is several times faster and frees in O(1). Copy (`to_owned()`, or call the owned functions) when values must outlive the arena or be kept independently: a cache of parsed files, values sent elsewhere, an API that returns `Rc` trees. Copy a part only: `arena_value.defs[3].to_owned()`.
-- **Actions are generated once**, against the arena types (functions `ty_a<n>` and `ty_fn_<name>` in the `arena` module). Every value is `Copy`, so a variable is used without a clone, the tail of `[x, ..rest]` is a subslice (`&xs[1..]`; `[x, ..xs]`: §6.2), and what an action builds goes in the arena. `fn` functions, `#[check]` functions and reports run on arena values too; `check_<start>` on an owned value copies it into a temporary arena (one O(n) copy, rather than a second, owned copy of every function), and the reports' diagnostics are copied out (`Report<D>` is owned in both tiers). Externs take and return owned values (the trait is unchanged); arguments are copied out and results in.
-- **The stack.** `arena::Value<'a>` is two words of data plus a type tag (a `fn() -> TypeId` of the value's `'static` twin): a value of up to 16 bytes (an `i64`, a handle, a slice, a `&str`) is kept inline, a larger one is put in the arena. The generated actions read it unchecked (`ty_get::<T>`, checked under `debug_assertions`; the cross tests build with them); the public `get` checks the tag, and tokens from outside (`*_tokens_in`, `offer`) are checked against their terminal's type.
+- **Actions** are functions `ty_a<n>` and `ty_fn_<name>`. Every value is `Copy`, so a variable is used without a clone, the tail of `[x, ..rest]` is a subslice (`&xs[1..]`; `[x, ..xs]`: §6.2), and what an action builds goes in the arena. Actions are expressions that use `?` to propagate errors.
+- **Tokens are made one at a time**, as the parser asks for them. So the conversion of a token after the first error of `parse_<start>` does not run (externs are pure, §3.1), as in C and C++.
+- **The stack.** `Value<'a>` is two words of data plus a type tag (a `fn() -> TypeId` of the value's `'static` twin): a value of up to 16 bytes (an `i64`, a handle, a slice, a `&str`) is kept inline, a larger one is put in the arena. The generated actions read it unchecked (`ty_get::<T>`, checked under `debug_assertions`; the cross tests build with them); the public `get` checks the tag, and tokens from outside (`*_tokens`, `offer`) are checked against their terminal's type.
 - **Lists of EBNF expansions** (`list(x)`, `separated_list`) are built as a linked list in the arena (one cell per element) and frozen into an `&'a [T]` with one allocation.
-- **The checkpoint API** (§8) works on the arena tier: `start_<start>(&arena)` returns `Checkpoint<'a>`, `offer` takes an `arena::Token<'a>` (from `tokenize_in`), and `Accepted { value }` / `Element::value` are `arena::Value<'a>`. The persistent stack is still an `Rc` linked list of frames whose values live in the arena, so a saved checkpoint stays usable (as long as the arena) and resuming it twice builds two values side by side in the arena.
+- **The checkpoint API** (§8): `start_<start>(&arena)` returns `Checkpoint<'a>`, `offer` takes a `Token<'a>` (from `tokenize`), and `Accepted { value }` / `Element::value` are `Value<'a>`. The persistent stack is an `Rc` linked list of frames whose values live in the arena, so a saved checkpoint stays usable (as long as the arena) and resuming it twice builds two values side by side in the arena.
 - The tables use the layout of §6.7, as byte strings, which compile much faster than arrays of numbers. Their types (`TyActBase`, `TyLexTrans`, ...) are aliases of `TyNums<W>` and `TyCells<W>` before the runtime.
-- Variants are a wrapper struct plus a `…Kind` enum whose variants are named after the constructors, so they need no renaming.
-- Actions are expressions that use `?` to propagate errors.
-- **Mirroring this design** (the C++ backend): the arena is owned by the caller and passed by reference (`Arena&`), may hold several parses and can be reset; the parser and the actions work on arena values only (trivially destructible: handles, spans, string views into the input or the arena); the owned API is the arena parse followed by a generated deep copy; checks run on arena values; the checkpoint API is on the arena tier.
+- Variants are a wrapper struct plus a `…Kind` enum whose variants are named after the constructors, so they need no renaming. A type of the spec with the name of a runtime type gets a `_` (`Item_`, `Map_`, `Owned_`).
+- At first there were two sets of types, `Rc` nodes with `String`s and those of a module `arena`, with a copy between them (the *owned tier* and the *arena tier* in the measurements of §6.7 from that time).
 
 ### 6.6 C output (implemented in M4)
 
@@ -834,6 +849,7 @@ Conversions between the tiers are traits implemented for every type of either ti
 | Public name | Purpose |
 |---|---|
 | `calc_arena_new()` / `calc_arena_free(a)` | Every value, string, token and parser state lives in an arena and is freed with it |
+| `calc_arena_reset(a)` | Empties the arena and keeps its largest chunk for the next parse |
 | `bool calc_parse_<start>(a, text, len[, x], T *out, CalcSyntaxError **err)` | Parse the whole input; stops at the first error |
 | `calc_parse_<start>_tokens(a, tokens[, x], out, err)` | Parse a token sequence produced by an external lexer |
 | `Calc<Start>Result calc_try_parse_<start>(a, text, len[, x])` / `..._tokens` | Parse with error recovery (§7.2); `value`, `errors`, `accepted`, `diagnostics` (`CalcReports`) |
@@ -849,7 +865,8 @@ Conversions between the tiers are traits implemented for every type of either ti
 | `CalcExterns` | A struct of function pointers plus `void *ctx`. Each function receives `ctx` and the arena, writes its result to `*out` and returns NULL, or returns an error message reported at the current rule |
 
 - Semantic values on the stack are `void *` pointing to a value in the arena (`*(T *)value`), so the runtime is untyped; the generated actions and helpers (`ty_cons_<t>`, `ty_freeze_<t>`, ...) are typed. A list under construction (`list(x)`) is the exception: the pointer is its last cell.
-- **What the arena promises.** Everything a function returns lives until `calc_arena_free`: strings are NUL-terminated copies, and nothing points into the input, which may be freed as soon as a function returns. `calc_arena_alloc` gives zeroed memory aligned for any type. The generated code uses an internal allocator (`ty_alloc`) whose memory is not zeroed and has the 8-byte alignment that the generated types need, and takes strings, without alignment, from the other end of the chunk. Chunks double from 64 KiB to 4 MiB; something large gets a chunk of its own.
+- **What the arena promises.** Everything a function returns lives until `calc_arena_free` or `calc_arena_reset` (under AddressSanitizer, the memory that a reset keeps is poisoned until it is allocated again, so that a use of an earlier value is reported): strings are NUL-terminated copies, and nothing points into the input, which may be freed as soon as a function returns. `calc_arena_alloc` gives zeroed memory aligned for any type. The generated code uses an internal allocator (`ty_alloc`) whose memory is not zeroed and has the 8-byte alignment that the generated types need, and takes strings, without alignment, from the other end of the chunk. Chunks double from 64 KiB to 4 MiB; something large gets a chunk of its own. A size that overflows, or an allocation that fails, aborts, here and in the memory of the parser's own that is not in the arena.
+- **NUL characters.** C strings end at the first NUL, so a token with one in it would lose the rest of its text, and different tokens would be equal. So a NUL character in the input, also in a token or in text that is skipped, is a lexical error in C (`NUL character in the input`, at its position), and lexing goes on after it. In the other targets it is a character like any other: this is the one difference between C and them in what is accepted. A NUL that a string gets in another way (`char_of(0)`, an extern) still ends it.
 - **Text is copied only when something can see it.** `calc_parse_<start>` and `calc_try_parse_<start>` make tokens one at a time, as the parser needs them, and copy the text only of tokens that have a value; after an error, the recovering parser puts the tokens that are left in an array. So the conversion of a token after the first error of `calc_parse_<start>` does not run (externs are pure, §3.1). `calc_tokenize`, whose tokens the caller sees, copies the text of each token.
 - **Productions that only pass on the value of one symbol** (`e=x { e }`, `"(" e=x ")" { e }`) have no function: the table names the symbol (`TyProd.pick`), and the value stays on the stack or moves down it. Actions and `fn` functions take the location by pointer.
 - **Prepending** (`[x, ..xs]`) makes a new array with the items of `xs` after `x`; if `xs` has 8 items or more, the new array also gets about as many free slots at its front as it has items. The arena keeps a hash table of the buffers with free slots, by the address of their lowest used slot, and prepending to a list that starts there takes the next slot in place. So building a list, or pushing on a stack, takes O(1) amortized per item, whatever other lists grow in between. A slot is written once, so older lists that share the buffer do not change. Lists built by the parser have no free slots, and `CalcList_<t>` is still a pointer and a length. Replacing the first item (`match xs with [_, ..up] -> [y, ..up]`) copies the list, since the slot of the old item is taken: keep the top of a deep stack that changes often in a field of its own. For 20000 nested blocks in a C function, parsing and checking with `examples/c.polyacc` took 2.2 GB and 0.79 s before, and takes 34 MB and 0.03 s; with a declaration in each block, which replaces the top scope once per block, 4.8 GB and 1.45 s before, 1.8 GB and 0.50 s now, nearly all of it those copies.
@@ -928,18 +945,18 @@ All targets measured together (same input; best of two rounds of three, one prog
 
 | Language | Tokenize | Parse and check | Relative to C |
 |---|---|---|---|
-| Rust, arena tier (§6.5) | 0.024 | 0.121 | 0.7 |
+| Rust, arena tier (now the only one, §6.5) | 0.024 | 0.121 | 0.7 |
 | C++ (§6.13) | 0.034 | 0.164 | 0.9 |
 | Java (warmed up; the first parse takes 0.6) | 0.016 | 0.174 | 1.0 |
 | C | 0.035 | 0.180 | 1.0 |
-| Rust, owned tier | 0.064 | 0.219 | 1.2 |
+| Rust, owned tier (removed) | 0.064 | 0.219 | 1.2 |
 | OCaml | 0.114 | 0.252 | 1.4 |
 | Go | 0.082 | 0.260 | 1.4 |
 | TypeScript (Node 22) | 0.077 | 0.301 | 1.7 |
 | Python with `--cython` (§6.3) | 0.172 | 0.379 | 2.1 |
 | Python | 1.405 | 4.457 | 25 |
 
-**Rust: the arena tier (§6.5).** Before it, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
+**Rust: values in an arena (§6.5).** Before that, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
 
 | | Before | Arena tier | Owned tier (arena + copy) |
 |---|---|---|---|
@@ -960,7 +977,7 @@ Wall clock, the same benchmark (905 KiB, best of 5, run back to back on a loaded
 | Rust, arena tier (`tokenize_in`, `parse_translation_unit_in`) | 0.019 | 0.065 |
 | Rust, owned tier (`tokenize`, `parse_translation_unit`: arena, then a copy) | 0.057 | 0.122 |
 
-The owned tier stays faster than before, so it is the arena parse plus the generated deep copy rather than a second, direct owned parser. Owned `tokenize` is slower than before (it lexes into an arena and copies each token out, with the same `String` and `Rc` per token as before); the parse functions do not go through it.
+The owned tier, a copy of each result in `Rc` nodes, was removed later: `Owned` (§6.5) gives values with a life of their own for less, or for nothing.
 
 **C: the arena and the fast loop (§6.6).** The benchmark's input, including the grammar's `#[check]`. Times are the best of 4 alternating runs of `bench/bench.py`'s program (load average about 2); instructions are callgrind's for one parse of a tenth of the input:
 
@@ -975,6 +992,16 @@ The owned tier stays faster than before, so it is the arena parse plus the gener
 | in the checks | 17.1 | 9.6 |
 
 A third of the instructions and more of the time went into memory: `calloc`ed chunks, sizes rounded up to `sizeof(max_align_t)` (32 bytes for a boxed pointer of 8), the copy of every token's text, and an array of 72-byte tokens whose outgrown copies stayed in the arena. The loop is faster because its stack is three parallel arrays that the actions read in place (as in C++), and because a production that passes on a value calls nothing. Of what is left, 27 % is the checks, 23 % the lexer, and the rest the loop and the actions.
+
+**Rust, C and C++: tokens on demand, and the checks' own memory (§3.5, §6.5).** The parse functions of Rust and C++ used to make an array of all tokens first, as C did before; and what the checks made stayed in the arena of the result. The same input, before and after (CPU time, best of 5 alternating runs of 8 parses each, on a machine with a load average of about 20; memory in MiB, of a process that parses once, of which 3 to 5 are the process itself):
+
+| | Parse and check, ms | Peak memory | Memory with the result alive |
+|---|---|---|---|
+| Rust | 97 → 86 | 94 → 95 | 94 → 40 |
+| C | 81 → 85 | 96 → 96 | 96 → 47 |
+| C++ | 145 → 102 | 114 → 73 | 73 → 63 |
+
+The peak is that of the checks, whose values are alive at the same time as the tree: in Rust and C it did not change, and in C++ the tokens were on top of it. What the caller keeps is halved. In C, parsing executes 3.7 % more instructions, nearly all of them the keyed hash of maps (§3.5), and an arena that is reset instead of freed saves about 20 % of the time (108 → 86 ms in one series), since its pages are not given back. `python3 bench/bench.py --memory` measures the peak in every language.
 
 The C++ parser (§6.13) uses the same fast loop. Measured later, back to back on the same machine (best of 5, `examples/c.polyacc` on a 905 KiB input, load average ~2–3), C took 0.113 s to parse and 0.036 s to tokenize, Rust 0.178 s and 0.038 s, and C++ 0.077 s and 0.025 s. C++ started at 0.333 s and 0.094 s with `shared_ptr` nodes and `std::string`s; most of the gain is memory: the caller's arena (§6.13), no reference counts, values of a few words (those over 32 bytes boxed in the arena) and an in-place stack, so a reduction copies no values.
 
@@ -1136,7 +1163,7 @@ Performance (`examples/c.polyacc` with `std: "c11"` on `bench/bench.py`'s genera
 
 `polyacc build calc.polyacc --target cpp -o out/` writes `out/calc.hpp` and `out/calc.cpp`: C++17, the standard library only, clean with `g++` and `clang++ -std=c++17 -Wall -Wextra -Werror`, and with or without exceptions (`-fno-exceptions` leaves out only the throwing `parse_*_or_throw`). Everything, the runtime included, is in `namespace calc` (the file name, `_` appended to a C++ keyword), so several parsers link into one program; internal names are `static` and start with `ty`/`Ty`. It is a native C++ backend, not a wrapper of the C one.
 
-**Memory: two tiers.** The primary API takes an `Arena&` from the caller, and everything a parse makes lives in it:
+**Memory.** The parse functions take an `Arena&` from the caller, and the values of a parse live in it:
 
 ```cpp
 calc::Arena arena;                                 // owned by the caller
@@ -1146,11 +1173,13 @@ arena.reset();                                     // drops everything; keeps th
 ```
 
 - `Arena` is a bump allocator (blocks from 64 KiB doubling to 64 MiB). It is movable (values stay valid: the memory does not move) and not copyable; `reset()` drops everything but keeps its largest block; one arena may hold the results of several parses, tokenizations and checkpoints. Destructors run only for the few objects that have one (`Map` tables), registered by `make`.
-- The input text is copied into the arena once; tokens' texts, strings (`std::string_view`), lists (`List<T>`: pointer and length), variant nodes (`const TyNode*` in the handle) and the messages of errors and reports all point into it. Nothing is reference-counted, so copying a value is copying a few words, and freeing a parse is freeing a few blocks.
+- The input text is copied into the arena once; tokens' texts, strings (`std::string_view`), lists (`List<T>`: pointer and length), variant nodes (`const TyNode*` in the handle) and the diagnostics of reports all point into it. Errors and the messages of reports do not: a `SyntaxError` owns its strings, so it may be returned, or caught as a `ParseError`, after the arena is gone. (The spec type `SyntaxError`, the value of the `error` symbol, is an `ErrorValue`, whose strings are in the arena.) Nothing is reference-counted, so copying a value is copying a few words, and freeing a parse is freeing a few blocks.
 - **Lifetime rule: a value is valid until its arena is reset or destroyed, and no longer.** Under AddressSanitizer the memory an arena keeps at `reset()` is poisoned until reused, so reading a value after a reset is reported (`use-after-poison`) like reading one after the arena was destroyed (`heap-use-after-free`); `tests/cpp/calc_misuse.cpp` checks both.
-- **The owned tier**: `to_owned(v)` copies a value (deeply, into a fresh arena of its own) and returns an `Owned<T>`: `*o`, `o->`, `o.get()`, copyable with a non-atomic intrusive reference count on that arena (not thread-safe, like `Rc`), freed with its last copy; `o.sub(part)` shares it for a part of the value. Use it for values that must outlive the arena (`ty_copy(Arena&, const T&)`, generated for every type, does the copy).
+- **`Owned<T>`** keeps a value with an arena of its own: `to_owned(v)` makes a deep copy, and `Owned<T>::adopt(std::move(arena), v)` takes over the arena of a parse without one. `*o`, `o->` and `o.get()` refer into the `Owned`, so they do not compile on a temporary one (`to_owned(v).get()`). Copies share the arena through an atomic reference count and may be used and destroyed in different threads; the arena is freed with the last. `o.sub(part)` is an `Owned` of a part, which shares the arena.
+- `adopt` and `sub` have a **precondition**: the value is in the arena. Without `NDEBUG` an assertion checks it (`ty_in`, generated for every type: the first pointers of the value, to nodes, lists and maps, must lie in the arena's blocks); strings are not checked, since they may be static.
+- **Threads.** Values never change, so threads may read them at the same time, except maps: reading a map may move its table (§3.5), so two threads must not use versions of the same map at once, not even through copies of an `Owned`. An arena is for one thread at a time.
 - Constructing values in user code takes the arena too: `Expr(arena, Expr::Num{1})`, `e.with_loc(arena, l)`, `List<Expr>::of(arena, {a, b})`, `m.set(arena, k, v)`, `arena.str(s)`.
-- Differences from the Rust backend's arena design (§6.5, branch `rs-arena`, not merged at the time of writing): C++ returns plain values pointing into the arena (no borrow ties them to it, hence the ASan check), and `Owned<T>` plays the part of Rust's owned conversion.
+- Differences from Rust (§6.5): no borrow ties a value to its arena, hence the check by AddressSanitizer and the assertions.
 
 | Public name | Purpose |
 |---|---|
@@ -1159,16 +1188,17 @@ arena.reset();                                     // drops everything; keeps th
 | `parse_<start>_tokens(arena, const std::vector<Token>&[, ...])` | Parse a token sequence produced by an external lexer |
 | `ParseResult<T, D> try_parse_<start>(arena, text[, ...])` / `..._tokens` | Parse with error recovery (§7.2): `value` (`std::optional<T>`), `errors`, `accepted`, `diagnostics` (`std::vector<Report<D>>`; `D` is `Diagnostic`, or `Unit` without `diagnostic` declarations), `ok()` |
 | `check_<start>(arena, const T&[, x][, levels]) -> std::vector<Report<D>>` | Only with `#[check]` (§3.5) |
-| `Level`, `Report<D>`, `DiagnosticInfo`, `level_name` | `enum class Level { None, Warning, Error }` (printable with `<<`); `Report { level, diagnostic (std::optional<D>), message, loc }` |
+| `Level`, `Report<D>`, `DiagnosticInfo`, `level_name` | `enum class Level { None, Warning, Error }` (printable with `<<`); `Report { level, diagnostic (std::optional<D>, in the arena), message (std::string), loc }` |
 | `Levels`, `DIAGNOSTICS`, `diagnostic_index(d)`, `diagnostic_info(d)` | With `diagnostic` declarations: the levels (`std::optional<Level>` fields, `get(index)`, `set(name_or_code, level) -> bool`), passed after the features (default: none set); the table; a diagnostic's index and entry |
-| `std::vector<Token> tokenize(arena, text[, x][, features])` | Run the generated lexer; `Token { kind, value, loc, text }` |
+| `std::vector<Token> tokenize(arena, text[, x][, features])` | Run the generated lexer; `Token { kind, value, loc, text }`. (The parse functions make tokens one at a time instead, from a `TySource`, so the conversion of a token after the first error does not run) |
 | `Checkpoint start_<start>(arena[, x][, features])` | Checkpoint API (§8): `Checkpoint` wraps a `std::variant<InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted, Rejected>` (`is<C>()`, `get_if<C>()`, `variant()`), with `offer(token)` and `resume()`; `Env` is persistent (`expected_tokens`, `acceptable`, `top`, `pop`, `stack`, `items`, `production`, `errors`, `lookahead`) |
 | `to_sexp(v)` | Canonical S-expression of any generated or built-in type (a top-level option shows its value). It calls the `ty_sexp(std::string&, const T&)` overloads, found by argument-dependent lookup |
 | `TOK_EOF`, `TOK_NUM`, ... | Terminal numbers (`Token::kind`), `inline constexpr int` |
 | `Externs` | Abstract class of the `extern` declarations: `virtual Result<T, std::string> name(Arena& a, args) const = 0` (scalars and strings by value, others by `const&`); a value returned must live in `a` or be static (`a.str(s)`); `return err("message");` reports an error at the current rule. `x` is a `const Externs&`, which must outlive the checkpoints started with it. Without externs the parameter is absent |
 | `Features` | The spec's `feature` declarations: a struct with the defaults, `enum class`es for enumerated features (`Std::C11`), chainable setters (`Features().with_std_(Std::C11).with_gnu()`; C++17 has no designated initializers), and `set(name, value) -> bool` by the spec's names (`f.set("std", "c11")`). A field named after a keyword gets `_` |
 | `Value`, `value_as<T>(v)` | Semantic values on the stack and in tokens: a `std::variant` of the grammar's value types, those over 32 bytes held by pointer into the arena (`value_as` returns a pointer, null for another type) |
-| `Arena`, `Owned<T>`, `to_owned(v)` | The memory of the primary tier and the self-contained copies (above) |
+| `Arena`, `Owned<T>`, `to_owned(v)` | The memory of a parse and values that have their own (above); `arena.contains(p)` |
+| `SyntaxError`, `ErrorValue` | An error (`loc`, `message`, `expected` (`std::vector<std::string>`), `found`, `to_string()`) and the same as a value in an arena (`ErrorValue::of(arena, e)`, `to_error()`) |
 
 - **Variants** are handle classes holding a `const TyNode*` into the arena; the node holds `Kind`, a `std::variant` of one struct per constructor (`Expr::Num { int64_t f0; }`, `Expr::Binop { Binop op; Expr lhs; Expr rhs; }`), and the location. Constructing a node: `Expr(arena, Expr::Binop{op, l, r}, loc)` (the location defaults to `NO_LOC`); a constructor with its own `loc: loc` field takes its location from it, and `with_loc` (`at`) replaces that field too. Inspection is type-safe: `e.is<Expr::Num>()`, `e.as<Expr::Num>().f0`, `e.get_if<...>()`, `std::visit(f, e.kind())`, `e.index()`; `e.with_loc(arena, l)` is the `at` built-in. A default-constructed handle is empty (a placeholder). Constructor structs whose name would clash with the class or its members (`Kind`, `kind`, `loc`, ...) get `_`. Field types inside the class scope are fully qualified (`::calc::Binop`), since a constructor struct named like a type (`Expr::Binop`) hides it there.
 - Types with only nullary constructors are `enum class`es. **Records** are plain structs held by value, defined after the records they contain; a record cannot contain itself through options or tuples (`unsupported` reports it; through a list or a variant is fine). **Lists** are `List<T>`: an immutable slice (pointer, length) of an array in the arena, so copying and taking the tail of `[x, ..rest]` are O(1); `List<T>::of(arena, {a, b})`, iteration, `size()`, `operator[]`, `tail(k)`, `to_vector()`. `[x, ..xs]` uses `Arena::prepend` (§6.2). Strings are `std::string_view`s.
@@ -1176,7 +1206,7 @@ arena.reset();                                     // drops everything; keeps th
 - **Where to add an operator or a built-in**: a binary or unary operator is one arm of `FnGen::expr`'s `TExprKind::Binary` / `TExprKind::Unary` case in `src/backend/cpp/mod.rs`; a built-in function is one arm of `FnGen::call`, usually a call to a `ty_*` helper added to `runtime.cpp`. A new built-in type needs a case in `Names::ct_q` (its C++ type), `Names::scalar`, and a `ty_sexp` overload in `runtime.hpp`, as `Map` has (§3.5).
 - **Tables** use the layout of §6.7; their number types are `typedef`s at the top of the `.cpp` file, before the runtime.
 - **Runtime.** `runtime.hpp` (public types: `Pos`, `Loc`, `List`, `SyntaxError`, `Result`, `Level`, `Report`, `ParseResult`, the `ty_sexp` templates), `runtime_api.hpp` (included after the generated `Value`: `Token`, `Env`, the checkpoints) and `runtime.cpp` (lexer, LR driver with the fast loop of §6.7, recovery, repairs, GLR, EBNF actions, S-expressions). It is a port of the C runtime's algorithms with the same flat tables (row-displacement lookups), so messages, expected sets, recovery and S-expressions (floats included: shortest round-trip digits, Python's repr) are identical. The fast loop keeps states, values and locations in three parallel arrays and passes the action pointers into them, so no value is moved or copied per reduction; values are a few words (large ones are boxed in the arena), so the stack is cheap. The persistent `Env` of the checkpoint API is a `shared_ptr` linked list whose values point into the arena. No exceptions are thrown on any path.
-- **Tests.** Every conformance case of every spec runs through a C++ driver built with `-fsanitize=address,undefined -fno-sanitize-recover=all` when the compiler can link them (`CXX=clang++` selects clang), plus `tests/cpp/calc_api.cpp` (typed results, `std::visit`, errors, constructors, checkpoints, several parses in one arena, `reset`, moving an arena, `to_owned` outliving its arena), `tests/cpp/calc_misuse.cpp` (the lifetime rule under ASan) and the `check_api` test. The conformance driver also checks the owned tier: for each accepted value, `to_owned` is taken, the arena is destroyed, and the copy must print the same S-expression.
+- **Tests.** Every conformance case of every spec runs through a C++ driver built with `-fsanitize=address,undefined -fno-sanitize-recover=all` when the compiler can link them (`CXX=clang++` selects clang), plus `tests/cpp/calc_api.cpp` (typed results, `std::visit`, errors, constructors, checkpoints, several parses in one arena, `reset`, moving an arena, `Owned` outliving its arena, in several threads and with values of another arena, errors outliving the arena), `tests/cpp/calc_misuse.cpp` (the lifetime rule under ASan) and the `check_api` test. The conformance driver also checks copies: for each accepted value, `to_owned` is taken, the arena is destroyed, and the copy must print the same S-expression.
 
 ## 7. Error recovery
 
@@ -1460,7 +1490,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
   3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs`, 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery, and generated valid inputs (below). For the first two the output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options, names that clash with target keywords), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. The interpreter (`polyacc run`, §6.9) runs every case first; its output is the one the targets are compared with. The targets of a spec are built and run side by side.
-  5. Rust runs every case in both tiers (§6.5): the owned functions, and the arena tier's `try_parse_<start>_in`, `parse_<start>_in` and `tokenize_in`, whose S-expressions, errors, reports and tokens must be the same, as must the S-expression of the arena value's owned copy (`to_owned_value`). The Rust driver is built with debug assertions, which check the type of every value read from the parser's stack.
+  5. The drivers of the arena languages parse every other input in an arena that was reset, and the others in a new one. Those of Rust and C++ also copy each accepted value with `to_owned` and compare the copy; Rust also parses again with `Owned::new_result`. The Rust driver is built with debug assertions, which check the type of every value read from the parser's stack, and those of C and C++ with the sanitizers.
   6. Java runs when `javac` and `java` are on the `PATH`; the driver and the generated parser are compiled with `javac -Xlint:all -Werror`.
   7. Python runs twice: plain, and with the extension of `--cython` (§6.3).
   8. `polyacc conformance --target <name>` runs the same cases through an external backend's driver (docs/IR.md); `tests/conformance.rs` runs it for the interpreter and the reference backend `pyref`.
@@ -1479,7 +1509,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - TypeScript runs only when `node` (22.6+, for `--experimental-strip-types`) and `tsc` are on the PATH; otherwise it is skipped with a message.
 - Java runs only when `javac` and `java` (21+) are on the PATH; otherwise it is skipped with a message.
 - The C API test, `tests/c/prepend.c` (prepending against a model, and its memory) and the C conformance drivers run under AddressSanitizer and UndefinedBehaviorSanitizer when they are available (but for the drivers of the two specs with long inputs, `c` and `tail`, which need a normal stack). The C++ conformance drivers and API tests do too (`-fsanitize=address,undefined -fno-sanitize-recover=all`, whenever the compiler can link them), so every case of every spec is also a memory-safety and UB check of the C++ runtime and the generated actions.
-- The Rust API test (`tests/rust/calc_api.rs`, `rustc --test`) covers both tiers: typed values, `to_owned()` and `to_arena`, values that borrow the input, an arena holding several parses and `reset`, the checkpoint API on an arena (persistence, `Value::get`, a token of the wrong type), and the persistence of `arena::Map`.
+- The Rust API test (`tests/rust/calc_api.rs`, `rustc --test`; also for Miri, by hand) covers typed values, errors, an arena holding several parses and `reset`, `Owned` (its constructors, `map`, clones in other threads), the checkpoint API (persistence, `Value::get`, a token of the wrong type), and the persistence of `Map`. `tests/rust/calc_misuse.txt` has programs that must not compile, such as a value that outlives its arena or leaves the closure of `Owned::map`, each with the code of the error.
 
 ## 11. Milestones
 

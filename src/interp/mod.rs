@@ -7,6 +7,7 @@
 //! the generated parsers' `to_sexp`, so the outputs can be compared with theirs.
 
 pub mod json;
+mod map;
 mod rt;
 
 pub use json::{Json, Layout};
@@ -122,7 +123,7 @@ pub enum Val {
     /// A list under construction by `list(...)` and the like: a reversed linked list
     Builder(Option<Rc<(Val, Val)>>),
     /// `Map<K, V>`, with the runtime's persistent map
-    Map(rt::Map<MapKey, Val>),
+    Map(map::Map<MapKey, Val>),
 }
 
 /// A key of a `Map`: an int, string, bool or enum value. Ordered as the targets order keys (an
@@ -536,7 +537,7 @@ impl Model {
             }
             Callee::Report(_) => unreachable!("reports are evaluated in eval"),
             Callee::Builtin(Builtin::IntOfString) => Val::Int(rt::int_of_string(&s(&a[0]), loc)?),
-            Callee::Builtin(Builtin::MapEmpty) => Val::Map(rt::Map::new()),
+            Callee::Builtin(Builtin::MapEmpty) => Val::Map(map::Map::new()),
             Callee::Builtin(b @ (Builtin::MapGet | Builtin::MapSet | Builtin::MapRemove)) => {
                 let Val::Map(m) = &a[0] else { unreachable!() };
                 let k = MapKey::of(&a[1]);
@@ -973,7 +974,7 @@ impl Interp {
             Some(v) => Ok(v.clone()),
             None => self.m.eval(&h.init, &cx, &mut Vec::new()),
         };
-        self.m.c.handlers.iter().enumerate().map(state).collect::<Res<Vec<Val>>>().map_err(|e| SyntaxError { loc: e.loc, message: e.message, expected: Rc::from(vec![]), found: String::new() })
+        self.m.c.handlers.iter().enumerate().map(state).collect::<Res<Vec<Val>>>().map_err(|e| SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() })
     }
 
     /// The type and number of a constructor, to build values (`Val::Ctor`) in externs.
@@ -1041,7 +1042,7 @@ impl Interp {
             Err(e) => return Ok(Err(e)),
         };
         Ok(match self.check(start, &v).into_iter().find(|r| r.level == Level::Error) {
-            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: Rc::from(vec![]), found: String::new() }),
+            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: vec![], found: String::new() }),
             None => Ok(v),
         })
     }

@@ -2,15 +2,18 @@
 """Parser runtime benchmark: the C parser (examples/c.polyacc with std = c11) on a generated input,
 in every target language.
 
-Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,java,ocaml,ts]
+Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,java,ocaml,ts] [--memory]
 
 Builds polyacc (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
 `cython` is the Python parser with its extension module `_polyacc_c` (`--cython`).
-Rust is measured twice: the owned API (`parse_translation_unit`, which parses into an arena and
-copies the result out) and the arena tier (`parse_translation_unit_in`, `rust-in`).
+Rust, C and C++ parse into a new arena each time, which is freed with the result.
 Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
 first, cold parse (class loading, table decoding, interpreted code) is printed after them.
+
+With `--memory` it prints instead the peak resident memory of a process that parses the input once,
+and of the same process without the parse (it only reads the input), which is what the language's
+runtime and the program take.
 """
 
 import argparse
@@ -51,6 +54,10 @@ sys.setrecursionlimit(100000)
 import c as m
 F = m.Features(std=m.Std.C11)
 src = open(sys.argv[1]).read()
+if sys.argv[-1] in ("once", "none"):
+    if sys.argv[-1] == "once":
+        m.parse_translation_unit(src, features=F)
+    sys.exit()
 if (m._SPEEDUPS is not None) != (sys.argv[2] == "cython"):
     sys.exit("the extension module is " + ("not used" if m._SPEEDUPS is None else "used"))
 def best(f):
@@ -86,6 +93,14 @@ func best(f func()) float64 {
 func main() {
 	data, _ := os.ReadFile(os.Args[1])
 	src := string(data)
+	if len(os.Args) > 2 {
+		if os.Args[2] == "once" {
+			if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}, nil); err != nil {
+				panic(err)
+			}
+		}
+		return
+	}
 	lex := best(func() { c.Tokenize(src, c.Features{Std: c.StdC11}) })
 	parse := best(func() {
 		if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}, nil); err != nil {
@@ -112,12 +127,21 @@ fn best(f: &mut dyn FnMut()) -> f64 {
 fn main() {
     let src = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
     let f = c::Features { std: c::Std::C11, gnu: false };
-    let lex = best(&mut || { std::hint::black_box(c::tokenize(&src, f)); });
-    let parse = best(&mut || { std::hint::black_box(c::parse_translation_unit(&src, f, &c::Levels::default()).unwrap()); });
-    // The arena tier: a fresh arena each time, freed with the result
-    let lex_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::tokenize_in(&a, &src, f)); });
-    let parse_in = best(&mut || { let a = c::Arena::new(); std::hint::black_box(c::parse_translation_unit_in(&a, &src, f, &c::Levels::default()).unwrap()); });
-    println!("{:.4} {:.4} {:.4} {:.4}", lex, parse, lex_in, parse_in);
+    let parse = || {
+        let a = c::Arena::new();
+        std::hint::black_box(c::parse_translation_unit(&a, &src, f, &c::Levels::default()).unwrap());
+    };
+    if let Some(mode) = std::env::args().nth(2) {
+        if mode == "once" {
+            parse();
+        }
+        return;
+    }
+    let lex = best(&mut || {
+        let a = c::Arena::new();
+        std::hint::black_box(c::tokenize(&a, &src, f));
+    });
+    println!("{:.4} {:.4}", lex, best(&mut || parse()));
 }
 """
 
@@ -133,10 +157,7 @@ static double now(void) {
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-static const CFeatures F = {.std = C_STD_C11};
-
 int main(int argc, char **argv) {
-    (void)argc;
     FILE *f = fopen(argv[1], "rb");
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
@@ -145,6 +166,13 @@ int main(int argc, char **argv) {
     if (fread(src, 1, (size_t)n, f) != (size_t)n) return 1;
     src[n] = 0;
     CFeatures F = {.std = C_STD_C11};
+    if (argc > 2) {
+        CArena *a = c_arena_new();
+        CTranslationUnit *out;
+        bool ok = argv[2][0] == 'n' || c_parse_translation_unit(a, src, (size_t)n, F, NULL, &out, NULL);
+        c_arena_free(a);
+        return ok ? 0 : 2;
+    }
     double lex = 1e9, parse = 1e9;
     for (int i = 0; i < 3; i++) {
         CArena *a = c_arena_new();
@@ -173,19 +201,21 @@ CPP = """#include "c.hpp"
 #include <chrono>
 #include <cstdio>
 #include <fstream>
-#include <sstream>
+#include <iterator>
+#include <string>
 
 static double now() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
     std::ifstream f(argv[1], std::ios::binary);
-    std::stringstream ss;
-    ss << f.rdbuf();
-    std::string src = ss.str();
+    std::string src((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     c::Features F = c::Features().with_std_(c::Std::C11);
+    if (argc > 2) {
+        c::Arena arena;
+        return argv[2][0] == 'n' || c::parse_translation_unit(arena, src, F).ok() ? 0 : 2;
+    }
     double lex = 1e9, parse = 1e9;
     for (int i = 0; i < 3; i++) {
         double t = now();
@@ -238,6 +268,10 @@ public class Bench {
 
     public static void main(String[] args) throws Exception {
         String src = Files.readString(Path.of(args[0]));
+        if (args.length > 1) {
+            if (args[1].equals("once")) sink = C.parseTranslationUnit(src, F, null);
+            return;
+        }
         double cold = time(() -> C.parseTranslationUnit(src, F, null));
         double lex = best(() -> C.tokenize(src, F));
         double parse = best(() -> C.parseTranslationUnit(src, F, null));
@@ -258,9 +292,12 @@ let best f =
 let () =
   let src = read Sys.argv.(1) in
   let features = { C.default_features with C.std = `C11 } in
-  let lex = best (fun () -> ignore (Sys.opaque_identity (C.tokenize ~features src))) in
-  let parse = best (fun () -> ignore (Sys.opaque_identity (C.parse_translation_unit ~features src))) in
-  Printf.printf "%.4f %.4f\\n" lex parse
+  let parse () = ignore (Sys.opaque_identity (C.parse_translation_unit ~features src)) in
+  if Array.length Sys.argv > 2 then (if Sys.argv.(2) = "once" then parse ())
+  else begin
+    let lex = best (fun () -> ignore (Sys.opaque_identity (C.tokenize ~features src))) in
+    Printf.printf "%.4f %.4f\\n" lex (best parse)
+  end
 """
 
 TS = """import * as m from "./c.ts";
@@ -276,8 +313,29 @@ function best(f) {
   }
   return b;
 }
-const lex = best(() => m.tokenize(src, o));
-console.log(lex.toFixed(4), best(() => m.parseTranslationUnit(src, o)).toFixed(4));
+if (process.argv[3]) {
+  if (process.argv[3] === "once") m.parseTranslationUnit(src, o);
+} else {
+  const lex = best(() => m.tokenize(src, o));
+  console.log(lex.toFixed(4), best(() => m.parseTranslationUnit(src, o)).toFixed(4));
+}
+"""
+
+
+# Runs its arguments and prints the peak of their resident memory in MB. (A child of this script would
+# count the memory of Python itself, which it starts from. 64-bit Linux and macOS only)
+PEAK = """
+extern "C" {
+    fn getrusage(who: i32, r: *mut [i64; 18]) -> i32;
+}
+fn main() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let ok = std::process::Command::new(&args[0]).args(&args[1..]).status().unwrap().success();
+    let mut r = [0; 18];
+    unsafe { getrusage(-1, &mut r) }; // RUSAGE_CHILDREN; ru_maxrss follows two times
+    println!("{}", r[4] as f64 * if cfg!(target_os = "macos") { 1.0 } else { 1024.0 } / 1e6);
+    std::process::exit(!ok as i32);
+}
 """
 
 
@@ -294,6 +352,7 @@ def main() -> None:
     ap.add_argument("--only", default="python,cython,go,rust,c,cpp,java,ocaml,ts")
     ap.add_argument("--rounds", type=int, default=2, help="times to run each language's program")
     ap.add_argument("--jobs", type=int, default=2, help="parsers to build at the same time")
+    ap.add_argument("--memory", action="store_true", help="measure peak memory instead of time")
     args = ap.parse_args()
     langs = args.only.split(",")
     run(["cargo", "build", "--release", "-q"], ROOT)
@@ -308,6 +367,19 @@ def main() -> None:
         # of the machine does not hit one language only
         with ThreadPoolExecutor(args.jobs) as pool:
             cmds = dict(zip(langs, pool.map(lambda lang: build(lang, tmp, inp), langs)))
+        if args.memory:
+            with open(os.path.join(tmp, "peak.rs"), "w") as f:
+                f.write(PEAK)
+            run(["rustc", "--edition", "2021", "-O", "peak.rs"], tmp)
+            peak = os.path.join(tmp, "peak")
+            print(f"{'language':<8} {'one parse':>10} {'no parse':>10}  (peak resident memory, MB)")
+            for lang in langs:
+                once, none = (
+                    min(float(run([peak, *cmds[lang], mode], os.path.join(tmp, lang))) for _ in range(args.rounds))
+                    for mode in ("once", "none")
+                )
+                print(f"{lang:<8} {once:>10.1f} {none:>10.1f}")
+            return
         times = {lang: [] for lang in langs}
         for _ in range(args.rounds):
             for lang in langs:
@@ -316,11 +388,7 @@ def main() -> None:
         for lang in langs:
             lex, parse, *rest = map(min, zip(*times[lang]))
             note = f"  (first parse, cold: {rest[0]:.3f})" if lang == "java" else ""
-            if lang == "rust":
-                note = "  (owned values: the arena tier and a copy)"
             print(f"{lang:<8} {lex:>9.3f} {parse:>9.3f}{note}")
-            if lang == "rust":
-                print(f"{'rust-in':<8} {rest[0]:>9.3f} {rest[1]:>9.3f}  (the arena tier: parse_<start>_in)")
     finally:
         shutil.rmtree(tmp)
 

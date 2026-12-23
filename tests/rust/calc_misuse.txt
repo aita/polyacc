@@ -1,0 +1,34 @@
+// Misuses of the Rust API that must not compile. Each case is the body of a function; its header
+// gives the error code (`-`: the case compiles). `mk()` gives an `Owned<Program<'static>>`.
+
+//# the correct use: -
+let o = mk(); let e = o.map::<Expr>(|p| p.main); let t = to_owned(e.get()); drop(o); drop(e); println!("{:?}", t);
+//# one arena may hold several values, and reset empties it: -
+let mut arena = Arena::new(); let (a, b) = (parse_program(&arena, "1").unwrap(), parse_program(&arena, "2").unwrap());
+assert!(a != b); arena.reset(); parse_program(&arena, "3").unwrap();
+//# a value does not outlive its Owned: E0597
+let e = { let o = mk(); o.get().main }; println!("{:?}", e);
+//# a value of an Owned is not 'static: E0597
+let o = mk(); let e: Expr<'static> = o.get().main; println!("{:?}", e);
+//# map cannot return a value of another arena: E0597
+let o = mk(); let other = Arena::new(); let q = parse_program(&other, "2").unwrap(); let part = o.map::<Expr>(|_p| q.main); drop(part);
+//# new cannot return a value of another arena: E0597
+let other = Arena::new(); let q = parse_program(&other, "2").unwrap(); let o = Owned::<Program>::new(|_a| q); drop(o);
+//# new cannot return a value that borrows a string: E0597
+let s = String::from("x"); let o = Owned::<&str>::new(|_a| s.as_str()); drop(o);
+//# the closure of new cannot keep the value: E0521
+let mut stash = None; let o = Owned::<Program>::new(|a| { let p = parse_program(a, "1").unwrap(); stash = Some(p); p }); drop(o); println!("{:?}", stash);
+//# the closure of new cannot keep the arena: E0521
+let mut stash: Option<&Arena> = None; let o = Owned::<Program>::new(|a| { stash = Some(a); parse_program(a, "1").unwrap() }); drop(o); println!("{:?}", stash);
+//# the closure of map cannot keep a part: E0521
+let mut stash = None; let o = mk(); let e = o.map::<Expr>(|p| { stash = Some(p.main); p.main }); drop((o, e)); println!("{:?}", stash);
+//# map cannot return a reference to its argument: E0515
+let o = mk(); let s = o.map::<&[Program]>(|p| std::slice::from_ref(&*p)); println!("{:?}", s);
+//# an arena is not shared between threads: E0277
+let arena = Arena::new(); std::thread::scope(|s| { s.spawn(|| { parse_program(&arena, "1").unwrap(); }); });
+//# reset needs that no value is in use: E0502
+let mut arena = Arena::new(); let p = parse_program(&arena, "1").unwrap(); arena.reset(); println!("{:?}", p);
+//# a value does not outlive its arena: E0597
+let p = { let arena = Arena::new(); parse_program(&arena, "1").unwrap() }; println!("{:?}", p);
+//# a list under construction has no public type: E0603
+let v: Option<&calc::TyBuilder> = None; drop(v);

@@ -5,14 +5,14 @@
 
 static size_t asked = 0;
 
-static void *counting_malloc(size_t n) {
-    asked += n;
-    return malloc(n);
+static void *counting_realloc(void *p, size_t n) {
+    if (!p) asked += n;
+    return realloc(p, n);
 }
 
-#define malloc counting_malloc
+#define realloc counting_realloc
 #include "pre.c"
-#undef malloc
+#undef realloc
 
 #define CHECK(cond)                                                                      \
     do {                                                                                 \
@@ -130,6 +130,7 @@ static void test_memory(void) {
         for (size_t i = 0; i < N; i++) ls[i] = ty_cons_list_list_item(a, (PreList_item){k + i, NULL}, ls[i]);
     for (size_t i = 0; i < N; i++)
         for (size_t k = 0; k < EACH; k++) CHECK(ls[i].items[k].len == EACH - 1 - k + i);
+    CHECK(asked > 0);
     CHECK(asked < (size_t)10 * N * EACH * sizeof(PreList_item));
     pre_arena_free(a);
 }

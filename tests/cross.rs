@@ -212,8 +212,13 @@ fn json_pair(line: &str) -> (String, String) {
 
 FEATS
 
-fn emit(start: &str, src: &str) {
-FEATSETUP
+/// The result of a parse in an arena of its own, whose value has the type of `_v`
+fn owned_like<T: m::Family>(_v: &m::Owned<T>, f: impl for<'a> FnOnce(&'a m::Arena) -> m::ParseResult<T::At<'a>, DIAG_A>) -> m::ParseResult<m::Owned<T>, m::Owned<DIAG_S>> {
+    m::Owned::new_result(f)
+}
+
+fn emit(arena: &m::Arena, start: &str, src: &str) {
+FEATSETUPEXTSETUP
     let mut out: Vec<String> = Vec::new();
     let (accepted, value, errs, diags, strict): (bool, Option<String>, Vec<String>, Vec<String>, String) = match start {
 CASES
@@ -232,22 +237,24 @@ CASES
         out.push(d);
     }
     out.push(strict);
-    let toks: Vec<String> = m::tokenize(src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
-    let arena = m::Arena::new();
-    let toks_in: Vec<String> = m::tokenize_in(&arena, src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
-    if toks_in != toks {
-        out.push(format!("ARENA MISMATCH tokens {}", toks_in.join(" ")));
-    }
+    let toks: Vec<String> = m::tokenize(arena, src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
     out.push(format!("tokens {}", toks.join(" ")));
     println!("{}", out.join("\n"));
 }
 
 fn main() {
     let path = std::env::args().nth(1).unwrap();
+    let mut arena = m::Arena::new();
     for (i, line) in std::fs::read_to_string(path).unwrap().lines().enumerate() {
         let (start, src) = json_pair(line);
         println!("# {}", i);
-        emit(&start, &src);
+        // Every other input uses the memory of the one before again
+        if i % 2 == 0 {
+            arena = m::Arena::new();
+        } else {
+            arena.reset();
+        }
+        emit(&arena, &start, &src);
     }
 }
 "##;
@@ -302,7 +309,13 @@ FEATS
 
 static void emit(const char *start, const char *src) {
 FEATSETUP
-    PArena *a = P_arena_new();
+    /* An arena that is reset for every other input, and one of its own for the others */
+    static PArena *shared;
+    static size_t count;
+    bool reuse = count++ % 2 == 0;
+    if (!shared) shared = P_arena_new();
+    if (reuse) P_arena_reset(shared);
+    PArena *a = reuse ? shared : P_arena_new();
     size_t len = strlen(src);
     if (0) {
     }
@@ -316,7 +329,7 @@ CASES
         printf("%s%d:%s", i ? " " : " ", toks.items[i].kind, P_loc_string(a, toks.items[i].loc));
     }
     printf("\n");
-    P_arena_free(a);
+    if (!reuse) P_arena_free(a);
 }
 
 int main(int argc, char **argv) {
@@ -754,7 +767,9 @@ static void owned_check(const m::Owned<T>& o, const std::string& sx) {
 }
 
 static void emit(std::string start, const std::string& src) {
-    arena.reset();
+    static size_t count = 0;
+    if (count++ % 2) arena = m::Arena();
+    else arena.reset();
 FEATSETUP
     if (false) {
     }
@@ -1283,44 +1298,31 @@ fn check_rust(cx: &Cx) {
     let rs = cx.gen("rust").pop().unwrap();
     let module = rs.path.trim_end_matches(".rs").to_string();
     let has_ext = !cx.spec.rs_externs.is_empty();
-    let xarg = if has_ext { ", &Ext" } else { "" };
+    let xarg = if has_ext { ", &ext" } else { "" };
     let fxarg = format!("{}{}{}", xarg, if cx.multi { ", f" } else { "" }, if cx.diags { ", &m::Levels::default()" } else { "" });
     let ds = if cx.diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
     let mut cases_rs = String::new();
     for (rule, _) in cx.spec.starts {
-        let _ = writeln!(cases_rs, "        {:?} => {{", rule);
-        let _ = writeln!(cases_rs, "            let r = m::try_parse_{}(src{});", rule, fxarg);
-        let _ = writeln!(
+        // The result of a parse as strings; the same for the copy by `to_owned`, and for the parse
+        // into an `Owned`
+        let _ = write!(
             cases_rs,
-            "            let strict = match m::parse_{}(src{}) {{ Ok(v) => format!(\"strict ok {{}}\", m::to_sexp(&v)), Err(e) => format!(\"strict error {{}}\", e) }};",
-            rule, fxarg
+            r#"        {rule:?} => {{
+            let r = m::try_parse_{rule}(arena, src{fxarg});
+            let strict = match m::parse_{rule}(arena, src{fxarg}) {{ Ok(v) => format!("strict ok {{}}", m::to_sexp(&v)), Err(e) => format!("strict error {{}}", e) }};
+            let res = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+            if let Some(v) = r.value {{
+                let c = m::to_owned(v);
+                assert_eq!(Some(m::to_sexp(&c)), res.1, "to_owned");
+                assert!(m::to_sexp(&v).contains("NaN") || c.get() == v, "to_owned: not equal");
+                let r = owned_like(&c, |arena| m::try_parse_{rule}(arena, src{fxarg}));
+                let own = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+                assert_eq!(own, res, "Owned");
+            }}
+            (res.0, res.1, res.2, res.3, strict)
+        }}
+"#
         );
-        let _ = writeln!(
-            cases_rs,
-            "            let res: (bool, Option<String>, Vec<String>, Vec<String>, String) = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect(), r.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect(), strict);",
-            ds
-        );
-        // The arena tier must give the same results: its values, and their owned copies
-        let _ = writeln!(cases_rs, "            let arena = m::Arena::new();");
-        let _ = writeln!(cases_rs, "            let ra = m::try_parse_{}_in(&arena, src{});", rule, fxarg);
-        let _ = writeln!(
-            cases_rs,
-            "            let sa = match m::parse_{}_in(&arena, src{}) {{ Ok(v) => format!(\"strict ok {{}}\", m::to_sexp(&v)), Err(e) => format!(\"strict error {{}}\", e) }};",
-            rule, fxarg
-        );
-        let _ = writeln!(cases_rs, "            let va = ra.value.as_ref().map(|v| m::to_sexp(v));");
-        let _ = writeln!(cases_rs, "            let vo = ra.value.as_ref().map(|v| m::to_sexp(&m::ToOwnedValue::to_owned_value(v)));");
-        let _ = writeln!(cases_rs, "            let ea: Vec<String> = ra.errors.iter().map(|e| m::to_sexp(e)).collect();");
-        let _ = writeln!(
-            cases_rs,
-            "            let da: Vec<String> = ra.diagnostics.iter().map(|d| format!(\"report {{}} {{}} {{}} {{}}\", d.level, d.loc.start, {}, d.message)).collect();",
-            ds
-        );
-        let _ = writeln!(cases_rs, "            if (ra.accepted, &va, &ea, &da, &sa) != (res.0, &res.1, &res.2, &res.3, &res.4) || vo != va {{");
-        let _ = writeln!(cases_rs, "                println!(\"ARENA MISMATCH {{:?}} {{:?}} {{:?}} {{}}\", va, vo, ea, sa);");
-        let _ = writeln!(cases_rs, "            }}");
-        let _ = writeln!(cases_rs, "            res");
-        let _ = writeln!(cases_rs, "        }}");
     }
     let (fdecl, fsetup) = if cx.multi {
         (
@@ -1331,6 +1333,9 @@ fn check_rust(cx: &Cx) {
         (String::new(), String::new())
     };
     let driver = RS_DRIVER
+        .replace("DIAG_A", if cx.diags { "m::Diagnostic<'a>" } else { "()" })
+        .replace("DIAG_S", if cx.diags { "m::Diagnostic<'static>" } else { "()" })
+        .replace("EXTSETUP", if has_ext { "\n    let ext = Ext;" } else { "" })
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
@@ -1719,14 +1724,14 @@ var X ext
 struct Ext;
 
 impl m::Externs for Ext {
-    fn hex(&self, a0: String) -> Result<i64, String> {
+    fn hex<'a>(&self, _arena: &'a m::Arena, a0: &'a str) -> Result<i64, String> {
         i64::from_str_radix(&a0[2..], 16).map_err(|e| e.to_string())
     }
 
-    fn mk(&self, a0: String, a1: i64) -> Result<m::V, String> {
-        let s = m::V::new(m::VKind::S(a0), m::NO_LOC);
-        let i = m::V::new(m::VKind::I(a1), m::NO_LOC);
-        Ok(m::V::new(m::VKind::P(s, i), m::NO_LOC))
+    fn mk<'a>(&self, arena: &'a m::Arena, a0: &'a str, a1: i64) -> Result<m::V<'a>, String> {
+        let s = m::V::new(arena, m::VKind::S(a0), m::NO_LOC);
+        let i = m::V::new(arena, m::VKind::I(a1), m::NO_LOC);
+        Ok(m::V::new(arena, m::VKind::P(s, i), m::NO_LOC))
     }
 }
 "#,
@@ -1885,6 +1890,22 @@ fn cross_maps() {
         path: "tests/cross/maps.polyacc",
         starts: &[("main", "Main")],
         vocab: &["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "a", "b", "1", "2"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_checkmaps() {
+    run_spec(&Spec {
+        path: "tests/cross/checkmaps.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["a", "b", "c", "x", "1", "2", "0"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
@@ -2126,7 +2147,7 @@ var X ext
 struct Ext;
 
 impl m::Externs for Ext {
-    fn unescape(&self, a0: String) -> Result<String, String> {
+    fn unescape<'a>(&self, arena: &'a m::Arena, a0: &'a str) -> Result<&'a str, String> {
         let mut out = String::new();
         let mut it = a0[1..a0.len() - 1].chars();
         while let Some(c) = it.next() {
@@ -2142,7 +2163,7 @@ impl m::Externs for Ext {
                 _ => return Err("invalid escape sequence".to_string()),
             }
         }
-        Ok(out)
+        Ok(arena.alloc_str(&out))
     }
 }
 "#,
@@ -2237,6 +2258,39 @@ fn rust_calc_api() {
     assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).run();
     assert!(r.status.success(), "rust API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+}
+
+/// Misuses of the Rust API that the compiler must reject (tests/rust/calc_misuse.txt).
+#[test]
+fn rust_misuse() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-misuse", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
+    let rustc = |args: &[&str]| Command::new("rustc").args(["--edition", "2021", "--emit", "metadata"]).args(args).current_dir(&dir).output().unwrap();
+    let r = rustc(&["--crate-type", "lib", "calc.rs"]);
+    assert!(r.status.success(), "rustc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let cases = std::fs::read_to_string(root.join("tests/rust/calc_misuse.txt")).unwrap();
+    let cases: Vec<&str> = cases.split("\n//# ").skip(1).collect();
+    assert!(cases.len() > 10);
+    for (i, case) in cases.iter().enumerate() {
+        let (head, body) = case.split_once('\n').unwrap();
+        let (what, code) = head.rsplit_once(": ").unwrap();
+        let file = format!("m{}.rs", i);
+        let mk = "fn mk() -> Owned<Program<'static>> {\n    Owned::new(|a| parse_program(a, \"def f(x) = x; f(1)\").unwrap())\n}";
+        std::fs::write(dir.join(&file), format!("#![allow(unused)]\nuse calc::*;\n{}\nfn main() {{\n{}}}\n", mk, body)).unwrap();
+        let r = rustc(&["--extern", "calc=libcalc.rmeta", &file]);
+        let err = String::from_utf8_lossy(&r.stderr);
+        // The codes of the errors
+        let mut codes: Vec<&str> = err.lines().filter_map(|l| l.strip_prefix("error[")?.split(']').next()).collect();
+        codes.dedup();
+        let expected: &[&str] = if code == "-" { &[] } else { &[code] };
+        assert!(r.status.success() == (code == "-") && codes == expected, "{}: expected {}, got {:?}\n{}", what, code, codes, err);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// OCaml-specific API tests against the generated calc module (tests/ocaml/calc_api.ml).
@@ -2383,10 +2437,48 @@ fn c_calc_api() {
     c_test("examples/calc.polyacc", "tests/c/calc_api.c");
 }
 
+/// The lifetime rule in C: AddressSanitizer reports a value read after its arena was reset or freed.
+#[test]
+fn c_misuse() {
+    if !have("c") || !have("c-sanitizers") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-calc_misuse", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
+    for f in polyacc::compile_c("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+        std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+    }
+    std::fs::copy(root.join("tests/c/calc_misuse.c"), dir.join("main.c")).unwrap();
+    let args = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-fsanitize=address", "main.c", "calc.c", "-o", "t"];
+    let r = Command::new("gcc").args(args).current_dir(&dir).run();
+    assert!(r.status.success(), "gcc failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    for (how, error) in [("reset", "use-after-poison"), ("free", "use-after-free")] {
+        let r = Command::new(dir.join("t")).arg(how).current_dir(&dir).output().unwrap();
+        let err = String::from_utf8_lossy(&r.stderr);
+        assert!(!r.status.success() && err.contains(error), "use after {} not caught:\n{}", how, err);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `[x, ..xs]` in C: what shares a buffer does not change, and memory stays linear.
 #[test]
 fn c_prepend() {
     c_test("tests/c/prepend.polyacc", "tests/c/prepend.c");
+}
+
+/// A failed allocation in C aborts, wherever it happens, also in the search for repairs.
+#[test]
+fn c_out_of_memory() {
+    c_test("tests/cross/repair.polyacc", "tests/c/out_of_memory.c");
+}
+
+/// Inputs made to take much time or memory do not.
+#[test]
+fn c_hostile() {
+    c_test("tests/c/hostile.polyacc", "tests/c/hostile.c");
 }
 
 #[test]
@@ -2471,7 +2563,7 @@ fn cpp_calc_api() {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
     std::fs::copy(root.join("tests/cpp/calc_api.cpp"), dir.join("main.cpp")).unwrap();
-    let flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-g"];
+    let flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-g", "-pthread"];
     let r = Command::new(cxx()).args(flags).args(cxx_sanitizers()).args(["main.cpp", "calc.cpp", "-o", "t"]).current_dir(&dir).run();
     assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(dir.join("t")).current_dir(&dir).run();
@@ -2493,6 +2585,29 @@ fn cpp_calc_api() {
             assert!(err.contains(if how == "reset" { "use-after-poison" } else { "use-after-free" }), "use after {}:\n{}", how, err);
         }
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Keys chosen to collide do not make maps slow in C++.
+#[test]
+fn cpp_hostile() {
+    if !have("cpp") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polyacc-cpp-{}-hostile", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = std::fs::read_to_string(root.join("tests/c/hostile.polyacc")).unwrap();
+    for f in polyacc::compile_cpp("tests/c/hostile.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+        std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+    }
+    std::fs::copy(root.join("tests/cpp/hostile.cpp"), dir.join("main.cpp")).unwrap();
+    let flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-g"];
+    let r = Command::new(cxx()).args(flags).args(cxx_sanitizers()).args(["main.cpp", "hostile.cpp", "-o", "t"]).current_dir(&dir).run();
+    assert!(r.status.success(), "g++ failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).run();
+    assert!(r.status.success(), "C++ tests failed:\n{}", String::from_utf8_lossy(&r.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2623,13 +2738,26 @@ fn show(rs: &[funs::Report<funs::Diagnostic>]) {{
 }}
 fn main() {{
     let input = {:?};
-    let v = funs::try_parse_prog(input, &funs::Levels::default()).value.unwrap();
-    show(&funs::check_prog(&v, &funs::Levels::default()));
+    let arena = funs::Arena::new();
+    let v = funs::try_parse_prog(&arena, input, &funs::Levels::default()).value.unwrap();
+    let used = arena.allocated_bytes();
+    let reports = funs::check_prog(&arena, v, &funs::Levels::default());
+    show(&reports);
+    // What the check made is not in the arena, only what the reports refer to
+    let kept = arena.allocated_bytes() - used;
+    assert!(kept <= reports.len() * std::mem::size_of::<funs::DiagnosticNode>(), "the check left {{}} bytes", kept);
+    // The value and its reports, without a lifetime
+    let r = funs::Owned::<&[funs::Out]>::new_result(|a| funs::try_parse_prog(a, input, &funs::Levels::default()));
+    let kept: Vec<_> = r.diagnostics.iter().map(|d| d.diagnostic.clone()).collect();
+    drop(r);
+    for (k, d) in kept.iter().zip(&reports) {{
+        assert_eq!(k.as_ref().map(|k| k.get()), d.diagnostic);
+    }}
     let mut lv = funs::Levels::default();
     assert!(lv.set("FN01", funs::Level::Warning) && lv.set("lucky", funs::Level::None) && lv.set("zero", funs::Level::Error));
     assert!(!lv.set("FN09", funs::Level::None) && funs::DIAGNOSTICS.len() == 3);
-    show(&funs::check_prog(&v, &lv));
-    if let Err(e) = funs::parse_prog(input, &lv) {{
+    show(&funs::check_prog(&arena, v, &lv));
+    if let Err(e) = funs::parse_prog(&arena, input, &lv) {{
         println!("strict {{}}", e);
     }}
 }}

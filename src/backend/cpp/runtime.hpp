@@ -52,6 +52,9 @@ extern "C" void __asan_poison_memory_region(void const volatile* addr, size_t si
 extern "C" void __asan_unpoison_memory_region(void const volatile* addr, size_t size);
 #endif
 
+template <class TyK, class TyV>
+class Map;
+
 /// The memory that parse results live in: a bump allocator. The parse functions take an `Arena&`
 /// and return values that point into it (strings are `std::string_view`s of it, lists slices of
 /// it, nodes pointers to it); they stay valid until the arena is `reset()` or destroyed, and no
@@ -82,6 +85,12 @@ public:
         __asan_unpoison_memory_region(reinterpret_cast<void*>(p), size);
 #endif
         return reinterpret_cast<void*>(p);
+    }
+    /// Uninitialized memory for `n` values of type T.
+    template <class T>
+    T* alloc_n(size_t n) {
+        if (n > SIZE_MAX / sizeof(T)) std::abort();
+        return static_cast<T*>(alloc(sizeof(T) * n, alignof(T)));
     }
     /// A new `T{args...}` in the arena. Its destructor, if it has one, runs at `reset()` or
     /// destruction.
@@ -131,6 +140,7 @@ public:
                 s = &stacks_[next_stack_++ % (sizeof(stacks_) / sizeof(stacks_[0]))];
             }
         }
+        if (n >= SIZE_MAX / size - room) std::abort();
         char* p = static_cast<char*>(alloc((room + 1 + n) * size, align));
 #ifdef TY_ASAN
         __asan_poison_memory_region(p, room * size);
@@ -141,8 +151,18 @@ public:
     }
     /// Drop everything allocated (running the destructors registered by `make`), keeping the
     /// largest block of memory for reuse.
-    void reset() { release(true); }
-    /// Bytes reserved from the system.
+    void reset() {
+        reused_ = true;
+        release(true);
+    }
+    /// Whether `p` points into the arena's memory.
+    bool contains(const void* p) const {
+        uintptr_t q = reinterpret_cast<uintptr_t>(p);
+        for (Block* b = blocks_; b; b = b->next)
+            if (q > reinterpret_cast<uintptr_t>(b) && q - reinterpret_cast<uintptr_t>(b) < b->size) return true;
+        return false;
+    }
+    /// Bytes reserved from the system (for the values of the arena).
     size_t capacity() const {
         size_t n = 0;
         for (Block* b = blocks_; b; b = b->next) n += b->size;
@@ -150,6 +170,9 @@ public:
     }
 
 private:
+    friend class TyScratch;
+    template <class TyK, class TyV>
+    friend class Map;
     struct Block {
         Block* next;
         size_t size;
@@ -173,6 +196,18 @@ private:
     size_t next_size_ = 64 * 1024;
     Stack stacks_[8] = {};  // the last ones, for `prepend` to find a list by its start
     size_t next_stack_ = 0;
+    bool reused_ = false;             // whether it was reset, so that it is used for several parses
+    std::unique_ptr<Arena> scratch_;  // the memory for `TyScratch`, kept for the next parse if so
+    /// In a scratch arena: the maps of other arenas whose table was moved to a version in this one.
+    /// It goes back to `node` before this arena is gone.
+    struct Lent {
+        void (*back)(void* node, const Arena* before);
+        void* node;
+        const Arena* before;
+        Lent* next;
+    };
+    bool is_scratch_ = false;
+    Lent* lent_ = nullptr;
 
     void take(Arena& o) {
         blocks_ = o.blocks_;
@@ -187,8 +222,11 @@ private:
         o.blocks_ = nullptr;
         o.cur_ = o.end_ = nullptr;
         o.fins_ = nullptr;
+        reused_ = o.reused_;
+        scratch_ = std::move(o.scratch_);
     }
     void* grow(size_t size, size_t align) {
+        if (size > SIZE_MAX - align - sizeof(Block)) std::abort();
         size_t need = size + align + sizeof(Block);
         size_t bs = next_size_ > need ? next_size_ : need;
         if (next_size_ < (size_t)64 << 20) next_size_ *= 2;
@@ -230,6 +268,29 @@ private:
     }
 };
 
+/// Internal: the memory for the values that a `#[check]` function makes: an arena that is freed after
+/// the check, or kept in the parse's arena when that one is reused.
+class TyScratch {
+public:
+    explicit TyScratch(Arena& main) : main_(main), a_(main.scratch_ ? std::move(main.scratch_) : std::make_unique<Arena>()) {
+        a_->is_scratch_ = true;
+    }
+    TyScratch(const TyScratch&) = delete;
+    TyScratch& operator=(const TyScratch&) = delete;
+    ~TyScratch() {
+        for (Arena::Lent* l = a_->lent_; l; l = l->next) l->back(l->node, l->before);
+        a_->lent_ = nullptr;
+        if (!main_.reused_) return;
+        a_->reset();
+        main_.scratch_ = std::move(a_);
+    }
+    Arena& arena() { return *a_; }
+
+private:
+    Arena& main_;
+    std::unique_ptr<Arena> a_;
+};
+
 /// An immutable list (Pact's `List<T>`): a slice of an array in an arena, so copies, tails
 /// (`[x, ..rest]`) and sharing are O(1). `List<T>::of(arena, {a, b})` makes one.
 template <class T>
@@ -245,7 +306,7 @@ public:
     static List of(Arena& a, std::initializer_list<T> items) { return of(a, items.begin(), items.size()); }
     static List of(Arena& a, const T* items, size_t n) {
         if (n == 0) return List();
-        T* p = static_cast<T*>(a.alloc(sizeof(T) * n, alignof(T)));
+        T* p = a.alloc_n<T>(n);
         for (size_t i = 0; i < n; i++) new (p + i) T(items[i]);
         return List(p, n);
     }
@@ -277,12 +338,25 @@ bool operator==(const List<T>& a, const List<T>& b) {
 template <class T>
 bool operator!=(const List<T>& a, const List<T>& b) { return !(a == b); }
 
+/// Internal: the hash function of maps, with a secret of the process, so that nobody can choose keys
+/// that collide.
+uint64_t ty_hash(const void* data, size_t n);
+struct TyHash {
+    size_t operator()(std::string_view s) const { return static_cast<size_t>(ty_hash(s.data(), s.size())); }
+    template <class T, class = std::enable_if_t<std::is_integral_v<T> || std::is_enum_v<T>>>
+    size_t operator()(T k) const {
+        int64_t i = static_cast<int64_t>(k);
+        return static_cast<size_t>(ty_hash(&i, sizeof i));
+    }
+};
+
 /// A persistent map (`Map<K, V>`, DESIGN §3.5) in an arena: `set` and `remove` return a new map
 /// and leave this one as it was. Keys are int64_t, std::string_view, bool or an enum class. All
 /// versions share one hash table, held by the newest version used; every other version holds one
 /// change and a pointer toward the holder ("rerooting", as for persistent arrays), so using only
 /// the newest version costs one hash table operation, and using an older one first moves the
-/// table back to it. A `Map` is a pointer: copies are free. Not thread-safe.
+/// table back to it. A `Map` is a pointer: copies are free. Reading a map may move the table, so two
+/// threads must not use versions of one map at the same time, not even to read them.
 template <class TyK, class TyV>
 class Map {
 public:
@@ -318,9 +392,13 @@ public:
         std::sort(r.begin(), r.end(), [](const std::pair<TyK, TyV>& a, const std::pair<TyK, TyV>& b) { return a.first < b.first; });
         return r;
     }
+    /// Internal: see `ty_in`.
+    bool ty_in_arena(const Arena& a) const { return !node_ || a.contains(node_); }
 
 private:
-    using Table = std::unordered_map<TyK, TyV>;
+    struct Table : std::unordered_map<TyK, TyV, TyHash> {
+        const Arena* lent = nullptr;  // the scratch arena that has versions of the map, if any
+    };
     struct Node {
         // The holder has the table; any other version has a change (key and the value it has
         // in this version) and the next version toward the holder
@@ -359,6 +437,12 @@ private:
         }
     }
 
+    static void give_back(void* node, const Arena* before) {
+        Node* n = static_cast<Node*>(node);
+        reroot(n);
+        n->table->lent = before;
+    }
+
     Map change(Arena& a, const TyK& k, std::optional<TyV> v) const {
         Map r;
         if (!node_) {
@@ -369,10 +453,17 @@ private:
         }
         reroot(node_);
         Table* t = node_->table;
+        if (a.is_scratch_ && t->lent != &a && !a.contains(t)) {
+            a.lent_ = a.make<Arena::Lent>(give_back, node_, t->lent, a.lent_);
+            t->lent = &a;
+        }
         std::optional<TyV> old;
+        // Undoing a removal puts the key back: the one of the table, which may live longer than k
+        TyK key = k;
         auto it = t->find(k);
         if (it != t->end()) {
             old = it->second;
+            key = it->first;
             if (v) it->second = *v;
             else t->erase(it);
         } else if (v) {
@@ -380,25 +471,23 @@ private:
         }
         r.node_ = a.make<Node>(t, TyK{}, std::optional<TyV>(), nullptr);
         node_->table = nullptr;
-        node_->key = k;
+        node_->key = key;
         node_->val = old;
         node_->next = r.node_;
         return r;
     }
 };
 
-/// One lexical, syntax, or semantic-action error.
-/// It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
-/// `found` is the display name of the offending token ("" for action errors). Its strings are in
-/// the arena of the parse.
+/// One lexical, syntax, or semantic-action error. It owns its strings, so it outlives the arena of
+/// the parse. `found` is the display name of the offending token ("" for action errors).
 struct SyntaxError {
     Loc loc;
-    std::string_view message;
-    List<std::string_view> expected;
-    std::string_view found;
+    std::string message;
+    std::vector<std::string> expected;
+    std::string found;
 
     /// `line:col: message`
-    std::string to_string() const { return ::POLYACC_NS::to_string(loc.start) + ": " + std::string(message); }
+    std::string to_string() const { return ::POLYACC_NS::to_string(loc.start) + ": " + message; }
 };
 
 inline bool operator==(const SyntaxError& a, const SyntaxError& b) {
@@ -406,6 +495,33 @@ inline bool operator==(const SyntaxError& a, const SyntaxError& b) {
 }
 inline bool operator!=(const SyntaxError& a, const SyntaxError& b) { return !(a == b); }
 inline std::ostream& operator<<(std::ostream& o, const SyntaxError& e) { return o << e.to_string(); }
+
+/// The value of the spec type `SyntaxError` (the value of the `error` symbol in actions, and of ERROR
+/// tokens): a `SyntaxError` whose strings are in the arena.
+struct ErrorValue {
+    Loc loc;
+    std::string_view message;
+    List<std::string_view> expected;
+    std::string_view found;
+
+    /// A copy of an error in the arena.
+    static ErrorValue of(Arena& a, const SyntaxError& e) {
+        std::string_view* p = e.expected.empty() ? nullptr : a.alloc_n<std::string_view>(e.expected.size());
+        for (size_t i = 0; i < e.expected.size(); i++) new (p + i) std::string_view(a.str(e.expected[i]));
+        return ErrorValue{e.loc, a.str(e.message), List<std::string_view>(p, e.expected.size()), a.str(e.found)};
+    }
+    /// The error with strings of its own.
+    SyntaxError to_error() const {
+        return SyntaxError{loc, std::string(message), std::vector<std::string>(expected.begin(), expected.end()), std::string(found)};
+    }
+    /// `line:col: message`
+    std::string to_string() const { return ::POLYACC_NS::to_string(loc.start) + ": " + std::string(message); }
+};
+
+inline bool operator==(const ErrorValue& a, const ErrorValue& b) {
+    return a.loc == b.loc && a.message == b.message && a.expected == b.expected && a.found == b.found;
+}
+inline bool operator!=(const ErrorValue& a, const ErrorValue& b) { return !(a == b); }
 
 /// The error half of a `Result`: `return Err<std::string>{"message"};`, or `err("message")`.
 template <class E>
@@ -469,12 +585,13 @@ struct DiagnosticInfo {
 };
 
 /// What a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never `None`), the
-/// diagnostic if one was given (`D` is the spec's `Diagnostic` type), the message and where.
+/// diagnostic if one was given (`D` is the spec's `Diagnostic` type, a value in the arena), the
+/// message and where.
 template <class D = Unit>
 struct Report {
     Level level = Level::Error;
     std::optional<D> diagnostic;
-    std::string_view message;
+    std::string message;
     Loc loc;
 };
 
@@ -498,11 +615,11 @@ struct ParseResult {
 };
 
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
-/// Thrown by the `parse_*_or_throw` functions (the only functions that throw). `what()` is a copy of
-/// the message; `error()` points into the arena of the parse.
+/// Thrown by the `parse_*_or_throw` functions (the only functions that throw). It does not refer to
+/// the arena, which may be gone where it is caught.
 class ParseError : public std::runtime_error {
 public:
-    explicit ParseError(SyntaxError e) : std::runtime_error(e.to_string()), error_(e) {}
+    explicit ParseError(SyntaxError e) : std::runtime_error(e.to_string()), error_(std::move(e)) {}
     const SyntaxError& error() const { return error_; }
 
 private:
@@ -519,6 +636,7 @@ void ty_sexp(std::string& o, std::string_view v);
 void ty_sexp(std::string& o, Unit v);
 void ty_sexp(std::string& o, const Loc& v);
 void ty_sexp(std::string& o, const SyntaxError& v);
+void ty_sexp(std::string& o, const ErrorValue& v);
 template <class T>
 void ty_sexp(std::string& o, const List<T>& v);
 template <class T>
@@ -604,12 +722,12 @@ template <class... T>
 std::tuple<T...> ty_copy(Arena& a, const std::tuple<T...>& v);
 template <class TyK, class TyV>
 Map<TyK, TyV> ty_copy(Arena& a, const Map<TyK, TyV>& v);
-inline SyntaxError ty_copy(Arena& a, const SyntaxError& v);
+inline ErrorValue ty_copy(Arena& a, const ErrorValue& v);
 
 template <class T>
 List<T> ty_copy(Arena& a, const List<T>& v) {
     if (v.empty()) return List<T>();
-    T* p = static_cast<T*>(a.alloc(sizeof(T) * v.size(), alignof(T)));
+    T* p = a.alloc_n<T>(v.size());
     for (size_t i = 0; i < v.size(); i++) new (p + i) T(ty_copy(a, v[i]));
     return List<T>(p, v.size());
 }
@@ -632,28 +750,51 @@ Map<TyK, TyV> ty_copy(Arena& a, const Map<TyK, TyV>& v) {
     return r;
 }
 
-inline SyntaxError ty_copy(Arena& a, const SyntaxError& v) {
-    return SyntaxError{v.loc, a.str(v.message), ty_copy(a, v.expected), a.str(v.found)};
+inline ErrorValue ty_copy(Arena& a, const ErrorValue& v) {
+    return ErrorValue{v.loc, a.str(v.message), ty_copy(a, v.expected), a.str(v.found)};
 }
 
-// The arena of `Owned` values, shared by reference counting (not atomic: an `Owned` and its copies
-// belong to one thread).
+// Whether a value lies in the arena, as far as its first pointers tell (for assertions). Strings are
+// not looked at: they may have static storage. The generated types add their own overloads.
+template <class T>
+std::enable_if_t<std::is_arithmetic_v<T> || std::is_enum_v<T>, bool> ty_in(const Arena&, const T&) { return true; }
+inline bool ty_in(const Arena&, const Unit&) { return true; }
+inline bool ty_in(const Arena&, const Loc&) { return true; }
+inline bool ty_in(const Arena&, std::string_view) { return true; }
+inline bool ty_in(const Arena& a, const ErrorValue& v) { return v.expected.empty() || a.contains(v.expected.begin()); }
+template <class T>
+bool ty_in(const Arena& a, const List<T>& v) { return v.empty() || a.contains(v.begin()); }
+template <class TyK, class TyV>
+bool ty_in(const Arena& a, const Map<TyK, TyV>& v) { return v.ty_in_arena(a); }
+template <class T>
+bool ty_in(const Arena& a, const std::optional<T>& v);
+template <class... T>
+bool ty_in(const Arena& a, const std::tuple<T...>& v);
+
+template <class T>
+bool ty_in(const Arena& a, const std::optional<T>& v) { return !v || ty_in(a, *v); }
+template <class... T>
+bool ty_in(const Arena& a, const std::tuple<T...>& v) {
+    return std::apply([&](const T&... xs) { return (ty_in(a, xs) && ...); }, v);
+}
+
+// The arena of `Owned` values, shared by reference counting
 struct TyOwnedBox {
-    size_t rc;
+    std::atomic<size_t> rc;
     Arena arena;
 };
 
-/// A value together with an arena of its own, shared by its copies through a (non-atomic)
-/// reference count: it stays valid as long as any copy lives, whatever happens to the arena it
-/// came from. `to_owned(v)` makes one; `Owned<T>::adopt(std::move(arena), v)` takes over an
-/// arena without copying. `sub(part)` gives a part of the value that shares the arena.
+/// A value together with an arena of its own, shared by its copies through a reference count: it stays
+/// valid as long as any copy lives, whatever happens to the arena it came from. `to_owned(v)` makes
+/// one; `Owned<T>::adopt(std::move(arena), v)` takes over an arena without copying. `sub(part)` gives
+/// a part of the value that shares the arena. Copies may be used, sent to and destroyed in several
+/// threads, unless the value holds a `Map`, which two threads must not even read at the same time.
+/// `get()`, `*` and `->` refer into the `Owned`, so a temporary one has none of them.
 template <class T>
 class Owned {
 public:
     Owned() = default;
-    Owned(const Owned& o) : box_(o.box_), value_(o.value_) {
-        if (box_) box_->rc++;
-    }
+    Owned(const Owned& o) : box_(o.box_), value_(o.value_) { retain(); }
     Owned(Owned&& o) noexcept : box_(o.box_), value_(o.value_) { o.box_ = nullptr; }
     Owned& operator=(Owned o) noexcept {
         std::swap(box_, o.box_);
@@ -661,26 +802,34 @@ public:
         return *this;
     }
     ~Owned() {
-        if (box_ && --box_->rc == 0) delete box_;
+        if (box_ && box_->rc.fetch_sub(1, std::memory_order_acq_rel) == 1) delete box_;
     }
 
-    /// Take over the arena (and everything in it); v must be in it.
+    /// Take over the arena, with everything in it. `v` must be a value of that arena (without NDEBUG,
+    /// an assertion checks this for nodes, lists and maps); one of another arena dangles once
+    /// that arena is gone.
     static Owned adopt(Arena&& a, const T& v) {
+        assert(ty_in(a, v) && "adopt: the value is not in the arena");
         Owned r;
-        r.box_ = new TyOwnedBox{1, std::move(a)};
+        r.box_ = new TyOwnedBox{{1}, std::move(a)};
         r.value_ = v;
         return r;
     }
-    const T& get() const { return value_; }
-    const T& operator*() const { return value_; }
-    const T* operator->() const { return &value_; }
-    /// A part of this value (which must be in its arena), sharing the arena.
+    const T& get() const& { return value_; }
+    const T& operator*() const& { return value_; }
+    const T* operator->() const& { return &value_; }
+    const T& get() const&& = delete;
+    const T& operator*() const&& = delete;
+    const T* operator->() const&& = delete;
+    /// A part of this value, sharing the arena. `part` must be in the arena of this value, as for
+    /// `adopt`.
     template <class U>
     Owned<U> sub(const U& part) const {
+        assert((!box_ || ty_in(box_->arena, part)) && "sub: the part is not in the value's arena");
         Owned<U> r;
         r.box_ = box_;
         r.value_ = part;
-        if (box_) box_->rc++;
+        r.retain();
         return r;
     }
 
@@ -689,6 +838,10 @@ private:
     friend class Owned;
     TyOwnedBox* box_ = nullptr;
     T value_{};
+
+    void retain() const {
+        if (box_) box_->rc.fetch_add(1, std::memory_order_relaxed);
+    }
 };
 
 /// A copy of v in a new arena of its own, for keeping it after its arena is reset or destroyed.

@@ -1,37 +1,67 @@
-//! Rust API tests against the generated calc module (compiled with `rustc --test`).
+//! Rust API tests against the generated calc module (compiled with `rustc --test`). They also run
+//! under Miri (`polyacc build examples/calc.polyacc --target rust`, then this file as a crate's
+//! `main.rs` with `cargo +nightly miri test`).
 mod calc;
 use calc::*;
 
+/// Values live in the arena, their text included; `Owned` values do without its lifetime.
 #[test]
 fn typed_result() {
-    let p = parse_program("def f(x) = x * 2; f(1 + 2)").unwrap();
+    let arena = Arena::new();
+    let p = parse_program(&arena, &String::from("def f(x, y) = x * 2; f(1 + 2, abc)")).unwrap();
     assert_eq!(p.defs.len(), 1);
     assert_eq!(p.defs[0].name, "f");
-    assert_eq!(&*p.defs[0].params, &["x".to_string()]);
-    assert_eq!(p.defs[0].loc.to_string(), "1:1-1:18");
-    let ExprKind::Call { fn_, args } = &p.main.kind else { panic!("{:?}", p.main) };
+    assert_eq!(p.defs[0].params, &["x", "y"]);
+    assert_eq!(p.defs[0].loc.to_string(), "1:1-1:21");
+    let ExprKind::Call { fn_, args } = p.main.kind else { panic!("{:?}", p.main) };
     assert_eq!(fn_, "f");
-    let ExprKind::Binop { op, .. } = &args[0].kind else { panic!() };
-    assert_eq!(*op, Binop::Add);
-    assert_eq!(args[0].loc.to_string(), "1:21-1:26");
-    // Equality ignores locations
-    assert_eq!(parse_program("1+2").unwrap().main, parse_program(" 1 + 2").unwrap().main);
+    let ExprKind::Binop { op, lhs, .. } = args[0].kind else { panic!() };
+    assert_eq!(op, Binop::Add);
+    assert!(matches!(lhs.kind, ExprKind::Num(1)));
+    assert_eq!(args[0].loc.to_string(), "1:24-1:29");
+    // Handles are `Copy`; equality ignores locations
+    let q = parse_program(&arena, "def f(x,y)=x*2;f(1+2,abc)").unwrap();
+    assert_eq!(p.main, q.main);
+    assert!(arena.allocated_bytes() > 0);
 }
 
 #[test]
 fn errors() {
-    let e = parse_program("1 + * 2").unwrap_err();
-    assert_eq!(e.found, "\"*\"");
-    assert_eq!(e.to_string(), "1:5: expected an expression after `+`, found \"*\"");
-    let r = try_parse_program("1 + * 2");
+    let arena = Arena::new();
+    let e = parse_program(&arena, "1 + * 2").unwrap_err();
+    let r = try_parse_program(&arena, "1 + * 2");
     assert!(!r.accepted && !r.ok() && r.value.is_none() && r.errors.len() == 1);
-    let ok = try_parse_program("1 + 2");
+    let ok = try_parse_program(&arena, "1 + 2");
     assert!(ok.ok());
-    assert_eq!(to_sexp(ok.value.as_ref().unwrap()), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+    assert_eq!(to_sexp(&ok.value.unwrap()), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+    // Errors own their strings: they outlive the arena, as `?` with a boxed error needs
+    drop(arena);
+    assert_eq!((&*e.found, e.expected.len() > 1), ("\"*\"", true));
+    let e: Box<dyn std::error::Error + Send + Sync> = Box::new(e);
+    assert_eq!(e.to_string(), "1:5: expected an expression after `+`, found \"*\"");
 }
 
-fn drive<'a>(arena: &'a Arena, mut cp: Checkpoint<'a>, src: &'a str) -> Checkpoint<'a> {
-    let mut toks = tokenize_in(arena, src).into_iter();
+/// Tokens can be made by another lexer, with values of the arena.
+#[test]
+fn external_tokens() {
+    let arena = Arena::new();
+    let tok = |kind, value, text| Token { kind, value, loc: NO_LOC, text };
+    let toks = vec![
+        tok(TOK_IDENT, Value::new(&arena, "x"), "x"),
+        tok(TOK_PLUS, Value::unit(), "+"),
+        tok(TOK_NUM, Value::new(&arena, 7i64), "7"),
+        tok(TOK_EOF, Value::unit(), ""),
+    ];
+    let p = parse_program_tokens(&arena, toks.clone()).unwrap();
+    assert_eq!(p.main, parse_program(&arena, "x + 7").unwrap().main);
+    assert!(try_parse_program_tokens(&arena, toks).ok());
+    let toks = tokenize(&arena, "1 $");
+    assert_eq!(toks.iter().map(|t| t.kind).collect::<Vec<_>>(), [TOK_NUM, 1, TOK_EOF]);
+    assert_eq!(toks[1].value.get::<ErrorValue>().unwrap().to_error(), parse_program_tokens(&arena, toks).unwrap_err());
+}
+
+fn drive<'a>(arena: &'a Arena, mut cp: Checkpoint<'a>, src: &str) -> Checkpoint<'a> {
+    let mut toks = tokenize(arena, src).into_iter();
     loop {
         cp = match &cp {
             Checkpoint::InputNeeded(_) => cp.offer(toks.next().unwrap()),
@@ -45,7 +75,7 @@ fn drive<'a>(arena: &'a Arena, mut cp: Checkpoint<'a>, src: &'a str) -> Checkpoi
 fn checkpoints_are_persistent() {
     let arena = Arena::new();
     let mut cp = start_program(&arena);
-    for tok in tokenize_in(&arena, "1") {
+    for tok in tokenize(&arena, "1") {
         if tok.kind == TOK_EOF {
             break;
         }
@@ -56,12 +86,12 @@ fn checkpoints_are_persistent() {
     }
     let saved = cp;
     let Checkpoint::Accepted { value, .. } = drive(&arena, saved.clone(), "* 3") else { panic!() };
-    let p: arena::Program = value.get().unwrap();
+    let p: Program = value.get().unwrap();
     assert_eq!(to_sexp(&p), "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}");
     // A value of another type is not read as this one
-    assert!(value.get::<arena::Expr>().is_none() && value.get::<i64>().is_none());
+    assert!(value.get::<Expr>().is_none() && value.get::<i64>().is_none());
     let Checkpoint::Accepted { value, .. } = drive(&arena, saved.clone(), "- 4") else { panic!() };
-    assert_eq!(to_sexp(&value.get::<arena::Program>().unwrap()), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}");
+    assert_eq!(to_sexp(&value.get::<Program>().unwrap()), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}");
     let Checkpoint::Rejected { error, .. } = drive(&arena, saved.clone(), ")") else { panic!() };
     assert_eq!(error.found, "\")\"");
     let Checkpoint::InputNeeded(env) = &saved else { panic!() };
@@ -82,71 +112,130 @@ fn checkpoint_checks_token_values() {
     let arena = Arena::new();
     let cp = start_program(&arena);
     // NUM carries an int, not a string
-    let tok = arena::Token { kind: TOK_NUM, value: arena::Value::new(&arena, "1"), loc: NO_LOC, text: "1" };
+    let tok = Token { kind: TOK_NUM, value: Value::new(&arena, "1"), loc: NO_LOC, text: "1" };
     let _ = cp.offer(tok);
 }
 
-/// The arena tier: values borrow from the arena and the input; `to_owned()` copies them out.
+fn parse_owned(text: &str) -> Result<Owned<Program<'static>>, SyntaxError> {
+    Owned::try_new(|a| parse_program(a, text))
+}
+
+const CALL: &str = "(Call :fn \"f\" :args [(Binop :op Add :lhs (Num 1) :rhs (Num 2)) (Var \"abc\")])";
+const SRC: &str = "def f(x, y) = x * 2; def g() = 7; f(1 + 2, abc)";
+
+/// `to_owned` copies a value of any type out of its arena, and `Owned::try_new` makes one without
+/// a copy.
 #[test]
-fn arena_tier() {
-    let src = String::from("def f(x, y) = x * 2; f(1 + 2, abc)");
-    let owned = parse_program(&src).unwrap();
-    let copy = {
+fn owned() {
+    let direct = parse_owned(&String::from(SRC)).unwrap();
+    let (kept, def, defs, name, first, none) = {
         let arena = Arena::new();
-        let p: arena::Program<'_> = parse_program_in(&arena, &src).unwrap();
-        assert_eq!(p.defs.len(), 1);
-        assert_eq!(p.defs[0].name, "f");
-        assert_eq!(p.defs[0].params, &["x", "y"]);
-        assert_eq!(p.defs[0].loc.to_string(), "1:1-1:21");
-        // Identifiers borrow their text from the input
-        assert!(src.as_bytes().as_ptr_range().contains(&p.defs[0].name.as_ptr()));
-        let arena::ExprKind::Call { fn_, args } = p.main.kind else { panic!("{:?}", p.main) };
-        assert_eq!(fn_, "f");
-        let arena::ExprKind::Binop { op, lhs, .. } = args[0].kind else { panic!() };
-        assert_eq!(op, Binop::Add);
-        assert!(matches!(lhs.kind, arena::ExprKind::Num(1)));
-        assert_eq!(args[0].loc.to_string(), "1:24-1:29");
-        assert_eq!(to_sexp(&p), to_sexp(&owned));
-        // Handles are `Copy`; equality ignores locations
-        let q = parse_program_in(&arena, "def f(x,y)=x*2;f(1+2,abc)").unwrap();
-        assert_eq!(p.main, q.main);
-        assert!(arena.allocated_bytes() > 0);
-        p.to_owned()
+        let p = parse_program(&arena, &String::from(SRC)).unwrap();
+        (to_owned(p), to_owned(p.defs[1]), to_owned(p.defs), to_owned(p.defs[0].name), to_owned(p.defs.first().copied()), to_owned(None::<Def>))
     };
-    // The copy outlives the arena and equals the owned parse
-    assert_eq!(copy, owned);
-    assert_eq!(to_sexp(&copy), to_sexp(&owned));
-    // And back into an arena
-    let arena = Arena::new();
-    let back: arena::Program = copy.to_arena(&arena);
-    assert_eq!(to_sexp(&back), to_sexp(&owned));
-    let r = try_parse_program_in(&arena, "1 + * 2");
+    assert_eq!(kept, direct);
+    assert_eq!(to_sexp(&kept), to_sexp(&direct.get()));
+    assert_eq!(format!("{:?}", kept), format!("{:?}", direct.get()));
+    // Locations are copied too
+    assert_eq!((def.get().name, def.get().loc.to_string()), ("g", "1:22-1:34".to_string()));
+    assert_eq!((defs.get().len(), name.get(), first.get().unwrap().params.len(), none.get()), (2, "f", 2, None));
+    assert_ne!(kept, parse_owned("1").unwrap());
+    assert_eq!(parse_owned("1 + * 2").unwrap_err().found, "\"*\"");
+    // From an `Owned` as well
+    let again = to_owned(kept.get().main);
+    drop(kept);
+    assert_eq!(to_sexp(&again), CALL);
+    assert_eq!(Owned::<Expr>::new(|a| Expr::new(a, ExprKind::Num(5), NO_LOC)).get().kind, ExprKind::Num(5));
+}
+
+/// `map` keeps the arena alive for a part of the value.
+#[test]
+fn owned_parts() {
+    fn consume(o: Owned<Program<'static>>) -> usize {
+        o.get().defs.len()
+    }
+    let all = parse_owned(SRC).unwrap();
+    let main = all.map::<Expr>(|p| p.main);
+    let defs = all.map::<&[Def]>(|p| p.defs);
+    let name = defs.map::<&str>(|d| d[1].name);
+    let pair = all.map::<(&str, i64, Option<Expr>)>(|p| (p.defs[0].name, 3, Some(p.defs[0].body)));
+    assert_eq!(all.clone(), all.map(|p| *p));
+    assert_eq!(consume(all), 2);
+    assert_eq!((defs.get().len(), name.get()), (2, "g"));
+    drop(defs);
+    assert_eq!(name.get(), "g");
+    assert_eq!(to_sexp(&main), CALL);
+    assert_eq!(to_sexp(&pair), "#(\"f\" 3 (Some (Binop :op Mul :lhs (Var \"x\") :rhs (Num 2))))");
+}
+
+/// The result of a parse with error recovery, without a lifetime.
+#[test]
+fn owned_result() {
+    let r = Owned::<Program>::new_result(|a| try_parse_program(a, &String::from("def g() = 7; 1")));
+    assert!(r.ok());
+    assert_eq!(r.value.unwrap().get().defs[0].name, "g");
+    let r = Owned::<Program>::new_result(|a| try_parse_program(a, "1 + * 2"));
     assert!(!r.accepted && r.value.is_none() && r.errors.len() == 1);
-    let e = parse_program_in(&arena, "1 + * 2").unwrap_err();
-    assert_eq!(e.to_string(), "1:5: expected an expression after `+`, found \"*\"");
+}
+
+/// An `Owned` can be shared between threads, sent to them and freed there.
+#[test]
+fn owned_threads() {
+    fn assert_send_sync<T: Send + Sync + 'static>(_: &T) {}
+    let all = parse_owned(SRC).unwrap();
+    assert_send_sync(&all);
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| assert_eq!(all.get().defs[1].name, "g"));
+        }
+    });
+    let main = all.map::<Expr>(|p| p.main);
+    drop(all);
+    let hs: Vec<_> = (0..3)
+        .map(|_| {
+            let c = main.clone();
+            std::thread::spawn(move || to_sexp(&c))
+        })
+        .collect();
+    let last = std::thread::spawn(move || to_sexp(&main));
+    for h in hs.into_iter().chain([last]) {
+        assert_eq!(h.join().unwrap(), CALL);
+    }
+}
+
+/// A panic while an `Owned` is made frees its arena.
+#[test]
+fn owned_panic() {
+    let r = std::panic::catch_unwind(|| {
+        Owned::<Program>::new(|a| {
+            parse_program(a, "1").unwrap();
+            panic!("stop")
+        })
+    });
+    assert!(r.is_err());
 }
 
 /// One arena can hold several parses; `reset` reuses its memory once no value is borrowed.
 #[test]
 fn arena_reset() {
     let mut arena = Arena::new();
-    let a = parse_program_in(&arena, "1 + 2").unwrap();
-    let b = parse_program_in(&arena, "3 * 4").unwrap();
+    let a = parse_program(&arena, "1 + 2").unwrap();
+    let b = parse_program(&arena, "3 * 4").unwrap();
     assert_eq!(to_sexp(&a.main), "(Binop :op Add :lhs (Num 1) :rhs (Num 2))");
     assert_eq!(to_sexp(&b.main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))");
-    let kept = b.to_owned();
+    let kept = to_owned(b);
     arena.reset();
     assert_eq!(arena.allocated_bytes(), 0);
-    let c = parse_program_in(&arena, "5").unwrap();
+    let c = parse_program(&arena, "5").unwrap();
     assert_eq!(to_sexp(&c), "{Program :defs [] :main (Num 5)}");
-    assert_eq!(to_sexp(&kept.main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))");
+    assert_eq!(to_sexp(&kept.get().main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))");
 }
 
 /// Maps in an arena are persistent: every version stays usable.
 #[test]
 fn arena_maps() {
     let arena = Arena::new();
-    let m0: arena::Map<'_, &str, i64> = arena::Map::new();
+    let m0: Map<'_, &str, i64> = Map::new();
     let mut versions = vec![m0];
     for i in 0..200 {
         let k = arena.alloc_str(&format!("k{}", i % 50));
@@ -167,8 +256,28 @@ fn arena_maps() {
         assert_eq!(keys, sorted);
     }
     assert_eq!(to_sexp(&m2.remove(&arena, &"k0").remove(&arena, &"k1")), "(Map (\"k2\" 2) (\"k4\" 4) (\"k5\" 5) (\"k6\" 6) (\"k7\" 7) (\"k8\" 8) (\"k9\" 9) (\"new\" -1))");
-    // Owned and back
-    let o = m2.to_owned_value();
-    assert_eq!(o.get(&"new".to_string()), Some(-1));
-    assert_eq!(o.to_arena(&arena), m2);
+    let o = to_owned(m2);
+    drop(arena);
+    assert_eq!((o.get().get(&"new"), o.get().len()), (Some(-1), 10));
+    assert_eq!(o.get().entries().len(), 10);
+}
+
+/// Sizes that overflow panic; they must not wrap around to a small one.
+#[test]
+fn arena_huge_sizes() {
+    for n in [usize::MAX, usize::MAX - 7, usize::MAX - 15, isize::MAX as usize] {
+        for used in [false, true] {
+            let r = std::panic::catch_unwind(|| {
+                let arena = Arena::new();
+                if used {
+                    arena.alloc(1u8);
+                }
+                arena.alloc_slice_with(n, |_| -> u8 { panic!("allocated {}", n) }).len()
+            });
+            let e = r.unwrap_err();
+            let msg = e.downcast_ref::<String>().cloned().unwrap_or_else(|| e.downcast_ref::<&str>().unwrap().to_string());
+            assert_eq!(msg, "polyacc: arena chunk too large");
+        }
+    }
+    assert!(std::panic::catch_unwind(|| Arena::new().alloc_slice_with(usize::MAX / 4, |i| i).len()).is_err());
 }

@@ -157,8 +157,9 @@ int main(int argc, char** argv) {
 
 const WIDE_RS: &str = r#"mod wide;
 fn main() {
+    let arena = wide::Arena::new();
     for a in std::env::args().skip(1) {
-        match wide::parse_s(&a) {
+        match wide::parse_s(&arena, &a) {
             Ok(v) => println!("{}", v),
             Err(e) => println!("{}", e),
         }

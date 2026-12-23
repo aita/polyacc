@@ -1,6 +1,9 @@
 /* C-specific API tests against the generated calc parser (built with -std=c11 -Werror -pedantic). */
 #include "calc.h"
 
+#include <setjmp.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +33,29 @@ static void test_arena(void) {
         CHECK(STREQ(s, "abc"));
     }
     calc_arena_free(a);
+}
+
+static jmp_buf aborted;
+
+static void on_abort(int sig) {
+    (void)sig;
+    longjmp(aborted, 1);
+}
+
+/* A size that overflows when it is rounded up or added to aborts, as other allocations that fail */
+static void test_huge_sizes(void) {
+    static const size_t sizes[] = {SIZE_MAX, SIZE_MAX - 1, SIZE_MAX - 7, SIZE_MAX - 8};
+    for (volatile size_t i = 0; i < 2 * sizeof sizes / sizeof *sizes; i++) {
+        CalcArena *a = calc_arena_new();
+        if (i % 2) calc_arena_alloc(a, 100);
+        signal(SIGABRT, on_abort);
+        if (setjmp(aborted) == 0) {
+            calc_arena_alloc(a, sizes[i / 2]);
+            CHECK(!"allocated");
+        }
+        signal(SIGABRT, SIG_DFL);
+        calc_arena_free(a);
+    }
 }
 
 /* Parsing a text, which makes tokens as they are needed, and parsing its tokens give the same */
@@ -166,8 +192,46 @@ static void test_checkpoints_are_persistent(void) {
     calc_arena_free(a);
 }
 
+/* A reset arena is empty and keeps its memory, for any number of parses */
+static void test_reset(void) {
+    CalcArena *a = calc_arena_new();
+    calc_arena_reset(a); /* (nothing in it) */
+    char *text = malloc(200001);
+    for (size_t i = 0; i < 200000; i += 2) memcpy(text + i, i ? "+1" : " 1", 2);
+    text[200000] = 0;
+    CalcProgram *p;
+    CHECK(calc_parse_program(a, text, 200000, &p, NULL));
+    calc_arena_reset(a);
+    /* What fits in the memory it kept is made there */
+    char *first = calc_arena_alloc(a, 16);
+    for (int i = 0; i < 200; i++) {
+        calc_arena_reset(a);
+        CHECK(calc_arena_alloc(a, 16) == first);
+        CHECK(calc_parse_program(a, "1 + 2", 5, &p, NULL));
+        CHECK(strcmp(calc_sexp_program(a, p), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}") == 0);
+        unsigned char *z = calc_arena_alloc(a, 1000);
+        for (int k = 0; k < 1000; k++) CHECK(z[k] == 0);
+    }
+    /* A piece of memory of any size may be the one that is kept */
+    for (size_t n = 100000; n < 100020; n++) {
+        CalcArena *b = calc_arena_new();
+        calc_arena_alloc(b, n);
+        calc_arena_strdup(b, text);
+        if (n % 2) CHECK(calc_tokenize(b, text, 200000).len == 200000); /* (also a piece of its own) */
+        calc_arena_reset(b);
+        calc_arena_strdup(b, "x");
+        memset(calc_arena_alloc(b, 10), 1, 10);
+        CHECK(calc_parse_program(b, text, 200000, &p, NULL));
+        calc_arena_free(b);
+    }
+    free(text);
+    calc_arena_free(a);
+}
+
 int main(void) {
     test_arena();
+    test_reset();
+    test_huge_sizes();
     test_text_and_tokens();
     test_typed_result();
     test_errors();

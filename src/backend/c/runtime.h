@@ -20,6 +20,9 @@ typedef struct TyPArena TyPArena;
 
 TyPArena *tyP_arena_new(void);
 void tyP_arena_free(TyPArena *a);
+/* Empty the arena, for the next parse: everything in it is gone, but it keeps its largest piece of
+   memory, which saves asking the system for it again. */
+void tyP_arena_reset(TyPArena *a);
 /* Zero-initialized memory that lives as long as the arena. Aborts when out of memory. */
 void *tyP_arena_alloc(TyPArena *a, size_t n);
 /* Copy of a NUL-terminated string in the arena. */

@@ -35,9 +35,6 @@ impl<'a> TyV<'a> {
     }
 }
 
-/// One token; its text borrows from the input.
-pub type Token<'a> = TyToken<'a>;
-
 /// What the runtime passes to actions: the interpreter needs only the (empty) externs.
 #[derive(Clone, Copy)]
 struct TyCx<'a> {
@@ -64,7 +61,7 @@ fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
     v.0.downcast_ref::<SyntaxError>().cloned()
 }
 
-fn ty_check_token(_t: &TyToken<'_>) {}
+fn ty_check_token(_t: &Token<'_>) {}
 
 // The widest table formats, which generated parsers use only for tables that need them
 type TyActCells = TyCells<8>;
@@ -207,21 +204,21 @@ pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> 
 }
 
 pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
-    ty_lex(l.0, text, TY_CX)
+    ty_lexer_new(l.0, text, TY_CX).collect()
 }
 
 /// Parse, stopping at the first error.
 pub fn run(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> Result<Value, SyntaxError> {
     if glr {
-        ty_glr_run(t.0, state, tokens, TY_CX).map(|v| v.0)
+        ty_glr_run(t.0, state, tokens.into_iter(), TY_CX).map(|v| v.0)
     } else {
-        ty_run(t.0, state, tokens, TY_CX).map(|v| v.0)
+        ty_run(t.0, state, tokens.into_iter(), TY_CX).map(|v| v.0)
     }
 }
 
 /// Parse with error recovery: (value, errors, accepted).
 pub fn run_recover(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
-    let (v, errors, accepted) = if glr { ty_glr_run_recover(t.0, state, tokens, TY_CX) } else { ty_run_recover(t.0, state, tokens, TY_CX) };
+    let (v, errors, accepted) = if glr { ty_glr_run_recover(t.0, state, tokens.into_iter(), TY_CX) } else { ty_run_recover(t.0, state, tokens.into_iter(), TY_CX) };
     (v.map(|v| v.0), errors, accepted)
 }
 
