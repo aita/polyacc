@@ -1,0 +1,90 @@
+(* OCaml API tests against the generated calc module (built with ocamlopt by tests/cross.rs). *)
+open Calc
+
+let typed_result () =
+  let p = parse_program "def f(x) = x * 2; f(1 + 2)" in
+  let d = List.hd p.defs in
+  assert (List.length p.defs = 1 && d.name = "f" && d.params = [ "x" ]);
+  assert (string_of_loc d.loc = "1:1-1:18");
+  match p.main.kind with
+  | Call { fn; args = [ a ] } -> (
+      assert (fn = "f");
+      assert (string_of_loc a.loc = "1:21-1:26");
+      match a.kind with Binop { op = Add; _ } -> () | _ -> assert false)
+  | _ -> assert false
+
+let errors () =
+  (match parse_program "1 + * 2" with
+   | _ -> assert false
+   | exception Parse_error e ->
+       assert (e.found = "\"*\"");
+       assert (string_of_syntax_error e = "1:5: expected an expression after `+`, found \"*\""));
+  let r = try_parse_program "1 + * 2" in
+  assert ((not r.accepted) && (not (ok r)) && r.value = None && List.length r.errors = 1);
+  let r = try_parse_program "1 + 2" in
+  assert (ok r);
+  assert (to_sexp_program (Option.get r.value) = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+  (* 64-bit integers, as in every target *)
+  assert (to_sexp_program (parse_program "9223372036854775807") = "{Program :defs [] :main (Num 9223372036854775807)}");
+  match parse_program "9223372036854775808" with
+  | _ -> assert false
+  | exception Parse_error e -> assert (e.message = "parse_int: integer out of range '9223372036854775808'")
+
+let drive cp src =
+  let toks = ref (tokenize src) in
+  let rec go cp =
+    match cp with
+    | InputNeeded _ ->
+        let t = List.hd !toks in
+        toks := List.tl !toks;
+        go (offer cp t)
+    | Accepted _ | Rejected _ -> cp
+    | _ -> go (resume cp)
+  in
+  go cp
+
+let checkpoints_are_persistent () =
+  let cp = ref (start_program ()) in
+  List.iter
+    (fun (t : token) ->
+      if t.kind <> tok_eof then begin
+        cp := offer !cp t;
+        while (match !cp with Shifting _ | AboutToReduce _ -> true | _ -> false) do
+          cp := resume !cp
+        done
+      end)
+    (tokenize "1");
+  let saved = !cp in
+  (match drive saved "* 3" with
+   | Accepted (p, []) -> assert (to_sexp_program p = "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}")
+   | _ -> assert false);
+  (match drive saved "- 4" with
+   | Accepted (p, _) -> assert (to_sexp_program p = "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}")
+   | _ -> assert false);
+  (match drive saved ")" with Rejected (e, _) -> assert (e.found = "\")\"") | _ -> assert false);
+  match saved with
+  | InputNeeded env -> (
+      assert (List.hd (env_expected_tokens env) = "end of input");
+      assert (env_acceptable env tok_plus && not (env_acceptable env tok_num));
+      (match env_top env with Some top -> assert (top.symbol = "NUM" && (Obj.obj top.value : int64) = 1L) | None -> assert false);
+      assert (List.map string_of_item (env_items env) = [ "expr -> NUM ." ]);
+      (match env_pop env with
+       | Some e -> (match env_top e with Some t -> assert (t.symbol = "list(def)") | None -> assert false)
+       | None -> assert false);
+      match start_program () with InputNeeded e0 -> assert (env_top e0 = None) | _ -> assert false)
+  | _ -> assert false
+
+let tokens_api () =
+  let toks = tokenize "1 + 2" in
+  let p = parse_program_tokens toks in
+  assert (to_sexp_program p = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+  let z = { start = start_pos; end_ = start_pos } in
+  let p = parse_program_tokens [ make_token tok_num 7L z "7"; make_token tok_eof () z "" ] in
+  assert (to_sexp_program p = "{Program :defs [] :main (Num 7)}")
+
+let () =
+  typed_result ();
+  errors ();
+  checkpoints_are_persistent ();
+  tokens_api ();
+  print_endline "ok"
