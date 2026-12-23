@@ -13,7 +13,7 @@ fn ui() {
     entries.sort();
     let mut n = 0;
     for path in entries {
-        if path.extension().map_or(true, |e| e != "polyacc") {
+        if path.extension().is_none_or(|e| e != "polyacc") {
             continue;
         }
         n += 1;
@@ -44,7 +44,7 @@ fn examples_check() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
     for e in fs::read_dir(dir).unwrap() {
         let path = e.unwrap().path();
-        if path.extension().map_or(true, |e| e != "polyacc") {
+        if path.extension().is_none_or(|e| e != "polyacc") {
             continue;
         }
         let out = polyacc::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());

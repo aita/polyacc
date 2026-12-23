@@ -553,7 +553,7 @@ impl<'a> ExprChecker<'a> {
 
     fn check_call(&mut self, span: Span, name: &str, name_span: Span, args: &[Expr], exp: &Ty) -> TExpr {
         let (callee, params, ret) = if let Some(b) = Builtin::from_name(name) {
-            let (p, r) = b.signature(&mut self.u);
+            let (p, r) = b.signature(self.u);
             (Callee::Builtin(b), p, r)
         } else if let Some(i) = self.externs.iter().position(|x| x.name == name) {
             let x = &self.externs[i];

@@ -1287,7 +1287,7 @@ impl<'d> Elab<'d> {
 
         // %inline recursion
         let mut cyclic_inline = vec![false; n];
-        for r in 0..n {
+        for (r, cyc) in cyclic_inline.iter_mut().enumerate() {
             if !self.rules[r].inline {
                 continue;
             }
@@ -1311,7 +1311,7 @@ impl<'d> Elab<'d> {
                 }
             }
             if cyclic {
-                cyclic_inline[r] = true;
+                *cyc = true;
                 let sp = self.rules[r].span;
                 self.diags.error(sp, format!("`%inline` rule `{}` is recursive and cannot be expanded", self.rules[r].name));
             }
@@ -1369,8 +1369,8 @@ impl<'d> Elab<'d> {
                 }
             }
         }
-        for r in 0..n {
-            if !reachable[r] {
+        for (r, &reached) in reachable.iter().enumerate() {
+            if !reached {
                 let sp = self.rules[r].span;
                 if !self.rules[r].name.starts_with('%') {
                     self.diags.warning(sp, format!("rule `{}` is not reachable from any start rule", self.rules[r].name));

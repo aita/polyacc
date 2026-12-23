@@ -30,12 +30,12 @@ pub fn analyze(types: &TypeTable, ty: &Ty, arms: &[TPat]) -> Analysis {
     let mut rows: Vec<Vec<TPat>> = Vec::new();
     let mut redundant = Vec::new();
     for (i, p) in arms.iter().enumerate() {
-        if !cx.useful(&rows, &[p.clone()], &[ty.clone()]) {
+        if !cx.useful(&rows, std::slice::from_ref(p), std::slice::from_ref(ty)) {
             redundant.push(i);
         }
         rows.push(vec![p.clone()]);
     }
-    let missing = cx.witness(&rows, &[ty.clone()]).map(|w| cx.show(&w[0], ty));
+    let missing = cx.witness(&rows, std::slice::from_ref(ty)).map(|w| cx.show(&w[0], ty));
     Analysis { missing, redundant }
 }
 

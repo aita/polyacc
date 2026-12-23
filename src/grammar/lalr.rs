@@ -405,8 +405,9 @@ fn prod_span(g: &Grammar, p: usize, fallback: Span) -> Span {
 /// every action), so all of them are warnings; otherwise shift/reduce conflicts are resolved as
 /// shift (a warning) and reduce/reduce conflicts are errors.
 pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, examples: bool) -> Vec<Diagnostic> {
-    // (state, kind, productions...) -> terminals
-    let mut groups: Vec<((usize, bool, usize, usize), Vec<usize>)> = Vec::new();
+    // (state, shift/reduce?, production, other production) -> terminals
+    type Key = (usize, bool, usize, usize);
+    let mut groups: Vec<(Key, Vec<usize>)> = Vec::new();
     for c in &t.conflicts {
         let key = match c.kind {
             ConflictKind::ShiftReduce { prod } => (c.state, true, prod, 0),
