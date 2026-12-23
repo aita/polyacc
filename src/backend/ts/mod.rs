@@ -13,13 +13,13 @@
 //! - a list operation: arrays, and the linked lists of `Names::linked`;
 //! - a type: `Names::ts` (the annotation), `Emitter::sx` (S-expressions) and `FnGen::pat` (patterns).
 
+use super::layout::{self, Nums, Sections};
 use super::{camel_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
-use crate::elab::{Checked, Convert, LexTarget};
-use crate::grammar::lalr::Tables;
+use crate::elab::{Checked, Convert};
 use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -27,9 +27,6 @@ use std::fmt::Write as _;
 pub mod style;
 
 const RUNTIME: &str = include_str!("runtime.ts");
-
-/// Stands for the string table `$S` in the output until it is complete
-const STRS_MARK: &str = "\u{0}STRS\u{0}\n";
 
 /// Reserved words of JavaScript / TypeScript, and globals the generated code uses
 const KEYWORDS: &[&str] = &[
@@ -43,7 +40,7 @@ const KEYWORDS: &[&str] = &[
 /// Names to avoid for types and constructors: TypeScript's built-in types and the runtime's public names
 const RESERVED: &[&str] = &[
     "Boolean", "Date", "Function", "Promise", "RegExp", "Record", "Partial", "Readonly", "ReadonlyArray", "Iterable", "Uint8Array",
-    "Int32Array", "PersistentMap", "Pos", "Loc", "START_POS", "NO_LOC", "Unit", "Some", "SyntaxErrorInfo", "ParseError", "ActionError", "Level",
+    "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "PersistentMap", "Pos", "Loc", "START_POS", "NO_LOC", "Unit", "Some", "SyntaxErrorInfo", "ParseError", "ActionError", "Level",
     "DiagnosticInfo", "Report", "ParseResult", "Token", "TokenKind", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting",
     "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "ParseOptions", "DIAGNOSTICS", "SyntaxError",
 ];
@@ -57,9 +54,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let names = Names::new(c, g);
     let mut e = Emitter { c, g, v, n: &names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
-    let strs = e.strs_definition();
-    let out = e.out.replacen(STRS_MARK, &strs, 1);
-    OutputFile { path: format!("{}.ts", super::snake_case(&c.name)), contents: out }
+    OutputFile { path: format!("{}.ts", super::snake_case(&c.name)), contents: e.out }
 }
 
 // ---------------- Names ----------------
@@ -309,13 +304,13 @@ impl<'a> Emitter<'a> {
         self.out.push('\n');
     }
 
-    fn str_id(&mut self, s: &str) -> i64 {
+    fn str_id(&mut self, s: &str) -> usize {
         if let Some(&i) = self.str_index.get(s) {
-            return i as i64;
+            return i;
         }
         self.strs.push(s.to_string());
         self.str_index.insert(s.to_string(), self.strs.len() - 1);
-        (self.strs.len() - 1) as i64
+        self.strs.len() - 1
     }
 
     fn strs_definition(&self) -> String {
@@ -327,13 +322,11 @@ impl<'a> Emitter<'a> {
         o
     }
 
-    /// A table of ints as a string for `$ints` (base64 of zlib-compressed little-endian int32), in
-    /// a template literal broken into lines
-    fn blob(data: &[i64]) -> String {
-        let bytes: Vec<u8> = data.iter().flat_map(|&x| i32::try_from(x).expect("table entry out of range").to_le_bytes()).collect();
-        let b64 = super::python::deflate::base64(&super::python::deflate::zlib(&bytes));
+    /// The expression that reads tables: the compressed data in a template literal broken into lines
+    fn reader(tables: &Sections) -> String {
+        let b64 = tables.base64();
         let lines: Vec<&str> = b64.as_bytes().chunks(120).map(|c| std::str::from_utf8(c).unwrap()).collect();
-        format!("`{}`", lines.join("\n"))
+        format!("new $Reader(`{}`, {})", lines.join("\n"), tables.bytes().len())
     }
 
     fn emit_all(&mut self) {
@@ -673,109 +666,56 @@ impl<'a> Emitter<'a> {
         self.line("];");
         self.line("");
         // Shared by every configuration
-        let mut data: Vec<i64> = Vec::new();
-        data.extend(g.prods.iter().map(|p| p.lhs as i64));
-        data.extend(g.prods.iter().map(|p| p.rhs.len() as i64));
-        data.extend(g.prods.iter().map(|p| p.prefer as i64));
-        for i in 0..g.terminals.len() {
-            let name = if i == 0 { "end of input".to_string() } else { g.terminals[i].name.clone() };
-            data.push(self.str_id(&name));
-        }
-        for x in crate::backend::nonterm_names(self.c, g) {
-            data.push(self.str_id(&x));
-        }
-        for pr in &g.prods {
-            data.push(self.str_id(&g.nonterms[pr.lhs].name));
-        }
-        for pr in &g.prods {
-            for &x in &pr.rhs {
-                data.push(self.str_id(g.sym_name(x)));
-            }
-        }
+        let l = layout::parse_layout(self.c, g, self.v);
+        let mut data = Sections::default();
+        data.nums(&Nums::of(g.prods.iter().map(|p| p.lhs)));
+        data.nums(&Nums::of(g.prods.iter().map(|p| p.rhs.len())));
+        data.nums(&Nums::of(g.prods.iter().map(|p| p.prefer as usize)));
+        let terms = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { &g.terminals[i].name });
+        data.nums(&Nums::of(terms.map(|x| self.str_id(x))));
+        data.nums(&Nums::of(crate::backend::nonterm_names(self.c, g).iter().map(|x| self.str_id(x))));
+        data.nums(&Nums::of(g.prods.iter().map(|p| self.str_id(&g.nonterms[p.lhs].name))));
+        data.nums(&Nums::of(g.prods.iter().flat_map(|p| &p.rhs).map(|&x| self.str_id(g.sym_name(x)))));
+        data.nums(&l.act.columns(g.terminals.len()));
+        // The state's most frequent reduction: the production after the last
+        data.signed(l.act.codes(-(g.prods.len() as i64) - 2));
+        data.nums(&l.goto.columns(g.nonterms.len()));
+        data.signed(l.goto.codes(0));
+        l.record_sections(&mut data, |x| self.str_id(x));
         let (terms, nts) = crate::backend::repair_tables(self.c, g);
         let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
         let nts: Vec<String> = nts.iter().map(|(n, p)| format!("[{}, {}]", n, p)).collect();
-        self.out.push_str(STRS_MARK);
+        self.out.push_str(&self.strs_definition());
         self.line("let $shared: $Shared | null = null;");
         self.line("function $sh(): $Shared {");
-        self.line(format!(
-            "  return ($shared ??= $loadShared($ints({}), $S, $FNS, {}, {}, [{}], [{}]));",
-            Self::blob(&data),
-            g.terminals.len(),
-            g.nonterms.len(),
-            terms.join(", "),
-            nts.join(", ")
-        ));
+        self.line(format!("  return ($shared ??= $loadShared({}, $S, $FNS, [{}], [{}]));", Self::reader(&data), terms.join(", "), nts.join(", ")));
         self.line("}");
         self.line("");
-        // One table per configuration, loaded when first used
-        let mut blobs = Vec::new();
-        for (rg, t) in &self.v.tables {
-            let d = self.parse_tables(rg, t);
-            blobs.push(Self::blob(&d));
-        }
-        self.line("const $TABLE_DATA: readonly string[] = [");
-        for b in blobs {
-            self.line(format!("  {},", b));
-        }
-        self.line("];");
-        self.line(format!("const $TABLES: ($Tables | null)[] = [{}];", vec!["null"; self.v.tables.len()].join(", ")));
+        // The states of each configuration, loaded when first used
+        self.line(format!("const $TABLES: ($Tables | null)[] = [{}];", vec!["null"; l.configs.len()].join(", ")));
         self.line("function $tables(i: number): $Tables {");
-        self.line("  return ($TABLES[i] ??= $loadTables($ints($TABLE_DATA[i]!), $S, $sh()));");
+        self.line("  return ($TABLES[i] ??= $loadTables($tableData(i), $sh()));");
+        self.line("}");
+        self.line("function $tableData(i: number): $Reader {");
+        self.line("  switch (i) {");
+        for (i, (s, (_, t))) in l.configs.iter().zip(&self.v.tables).enumerate() {
+            let mut data = Sections::default();
+            for x in [&s.act_base, &s.act_default, &s.goto_base, &s.kernel, &s.error] {
+                data.nums(x);
+            }
+            let extra = crate::backend::glr_extra(self.c, t);
+            data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
+            self.line(format!("    case {}:", i));
+            self.line(format!("      return {};", Self::reader(&data)));
+        }
+        self.line("  }");
+        self.line("  return $unreachable();");
         self.line("}");
         if !self.c.features.is_empty() {
             let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
             self.line(format!("const $BY_CONFIG: readonly number[] = [{}];", by.join(", ")));
         }
         self.line("");
-    }
-
-    /// The ints of the tables of one configuration (see `$loadTables` in the runtime)
-    fn parse_tables(&mut self, g: &Grammar, t: &Tables) -> Vec<i64> {
-        let n = t.states.len();
-        let mut data: Vec<i64> = vec![n as i64];
-        for cb in [crate::backend::action_comb(g, t), crate::backend::goto_comb(g, t)] {
-            data.extend(cb.base.iter().map(|&b| b as i64));
-            data.push(cb.check.len() as i64);
-            data.extend(&cb.check);
-            data.extend(&cb.value);
-        }
-        for st in &t.states {
-            let sym = match st.kernel.iter().find(|&&(_, d)| d > 0) {
-                Some(&(p, d)) => g.sym_name(g.prods[p].rhs[d - 1]),
-                None => "",
-            };
-            data.push(self.str_id(sym));
-        }
-        let mut ptr = vec![0i64];
-        for st in &t.states {
-            ptr.push(ptr.last().unwrap() + st.kernel.len() as i64);
-        }
-        data.extend(ptr);
-        for st in &t.states {
-            for &(p, d) in &st.kernel {
-                data.extend([p as i64, d as i64]);
-            }
-        }
-        let ei = crate::backend::error_info(self.c, g, t);
-        for x in &ei.desc {
-            data.push(self.str_id(x));
-        }
-        data.extend(ei.single.iter().map(|&b| b as i64));
-        for x in &ei.ctx {
-            data.push(self.str_id(x));
-        }
-        data.extend(ei.bracket.iter().copied());
-        for x in &ei.message {
-            data.push(self.str_id(x));
-        }
-        let extra = crate::backend::glr_extra(self.c, t);
-        data.push(extra.len() as i64);
-        for ((s, k), codes) in extra {
-            data.extend([s as i64, k as i64, codes.len() as i64]);
-            data.extend(codes);
-        }
-        data
     }
 
     /// Emit the action function for a production and return the expression to put in `$FNS`.
@@ -826,39 +766,6 @@ impl<'a> Emitter<'a> {
         if c.lexers.is_empty() {
             return;
         }
-        let mut loads = Vec::new();
-        for l in &c.lexers {
-            loads.push(self.lexer_tables(l));
-        }
-        self.line(format!("const $LEXERS: ($LexTables | null)[] = [{}];", vec!["null"; loads.len()].join(", ")));
-        self.line("function $lexer(i: number): $LexTables {");
-        self.line("  switch (i) {");
-        for (i, l) in loads.iter().enumerate() {
-            self.line(format!("    case {}:", i));
-            self.line(format!("      return ($LEXERS[{}] ??= {});", i, l));
-        }
-        self.line("  }");
-        self.line("  return $unreachable();");
-        self.line("}");
-        if c.tokens_vary {
-            let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
-            self.line(format!("const $LEX_BY_CONFIG: readonly number[] = [{}];", by.join(", ")));
-        }
-        self.line("");
-    }
-
-    /// The expression that loads a lexer (see `$loadLexer` in the runtime)
-    fn lexer_tables(&mut self, l: &crate::elab::LexerInfo) -> String {
-        let d = &l.dfa;
-        let mut data: Vec<i64> = d.byte_class.iter().map(|&c| c as i64).collect();
-        for row in &d.trans {
-            data.extend(row.iter().map(|t| t.map_or(-1, |t| t as i64)));
-        }
-        data.extend(d.accept.iter().map(|a| match a.map(|p| l.targets[p]) {
-            None => -1,
-            Some(LexTarget::Skip(_)) => -2,
-            Some(LexTarget::Token(k)) => (k + FIRST_TOKEN) as i64,
-        }));
         let mut convs = Vec::new();
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let conv = match tok.convert {
@@ -871,7 +778,18 @@ impl<'a> Emitter<'a> {
             };
             convs.push(format!("{}: {}", k + FIRST_TOKEN, conv));
         }
-        format!("$loadLexer($ints({}), {}, {}, {{ {} }})", Self::blob(&data), d.trans.len(), d.num_classes, convs.join(", "))
+        // One table for all, loaded when first used
+        let l = layout::lex_layout(c);
+        let starts: Vec<String> = l.starts.iter().map(|s| s.to_string()).collect();
+        self.line("let $lexers: readonly $LexTables[] | null = null;");
+        self.line("function $lexer(i: number): $LexTables {");
+        self.line(format!("  return ($lexers ??= $loadLexers({}, [{}], {{ {} }}))[i]!;", Self::reader(&l.sections()), starts.join(", "), convs.join(", ")));
+        self.line("}");
+        if c.tokens_vary {
+            let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
+            self.line(format!("const $LEX_BY_CONFIG: readonly number[] = [{}];", by.join(", ")));
+        }
+        self.line("");
     }
 
     // ---------------- S-expressions ----------------

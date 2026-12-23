@@ -1,6 +1,6 @@
-//! The layout of the parse and lexer tables that the C, C++, Rust and Go backends (and `polyacc run`,
-//! which includes the Rust runtime) emit. It shares what the configurations of a spec have in
-//! common and decodes to exactly the tables of `Variants`:
+//! The layout of the parse and lexer tables that all backends (and `polyacc run`, which includes the
+//! Rust runtime) emit. It shares what the configurations of a spec have in common and decodes to
+//! exactly the tables of `Variants`:
 //!
 //! - **Actions and gotos** are rows of cells packed by row displacement, all configurations in one
 //!   array. A cell holds its *column* (and its code), and no two different rows have the same
@@ -14,7 +14,13 @@
 //!
 //! Numbers are stored in the narrowest of 8, 16 and 32 bits that holds the whole table (`Nums`);
 //! cells have two fields of 16 bits, or of 32 when a column or code does not fit (`Cells`).
+//!
+//! C, C++ and Go get arrays, Rust and OCaml strings of bytes that are read in place. Java, TypeScript
+//! and Python decode a compressed string (`Sections`) when a table is first used. Java and TypeScript
+//! have the two fields of the cells as separate arrays; Python has the rows without the packing
+//! (`Rows`), and makes a dict of a row when a parse first comes to a state that has it.
 
+use super::python::deflate::{base64, zlib};
 use super::{action_code, error_info};
 use crate::elab::{Checked, LexTarget};
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
@@ -51,6 +57,11 @@ impl Nums {
     /// The numbers as source text
     pub fn literals(&self) -> Vec<String> {
         self.values.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// A table of its own, in the width it needs
+    pub fn of(values: impl IntoIterator<Item = usize>) -> Nums {
+        Self::new(values.into_iter().collect())
     }
 
     /// Little-endian bytes
@@ -133,6 +144,43 @@ impl Cells {
         (col != (1 << self.bits) - 1).then(|| (col as usize, if code == 0 { DEFAULT } else { code - (1 << (self.bits - 1)) }))
     }
 
+    /// The columns (below `width`) of the cells, for runtimes that have them in an array of their own.
+    /// A free cell has all bits set, as here.
+    pub fn columns(&self, width: usize) -> Nums {
+        let bits = Nums::width(width as u64);
+        Nums { bits, values: (0..self.cells.len()).map(|i| self.decode(i).map_or((1 << bits) - 1, |(c, _)| c as u64)).collect() }
+    }
+
+    /// The codes of the cells, `default` in place of `DEFAULT`; 0 in a free cell
+    pub fn codes(&self, default: i64) -> Vec<i64> {
+        (0..self.cells.len()).map(|i| self.decode(i).map_or(0, |(_, v)| if v == DEFAULT { default } else { v })).collect()
+    }
+
+    /// The rows without the packing: each once, in the order of the bases, and the numbers of the
+    /// rows at `bases`
+    fn rows(&self, width: usize, bases: Vec<&Nums>) -> (Rows, Vec<Nums>) {
+        let mut distinct: Vec<u64> = bases.iter().flat_map(|b| b.values.iter().copied()).collect();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let mut r = Rows { default_ptr: vec![0], defaults: vec![], ptr: vec![0], columns: vec![], codes: vec![] };
+        for &b in &distinct {
+            for col in 0..width {
+                match self.decode(b as usize + col) {
+                    Some((c, DEFAULT)) if c == col => r.defaults.push(c),
+                    Some((c, v)) if c == col => {
+                        r.columns.push(c);
+                        r.codes.push(v);
+                    }
+                    _ => {}
+                }
+            }
+            r.default_ptr.push(r.defaults.len());
+            r.ptr.push(r.columns.len());
+        }
+        let number = |b: &u64| distinct.binary_search(b).unwrap();
+        (r, bases.iter().map(|t| Nums::of(t.values.iter().map(number))).collect())
+    }
+
     /// The cells as source text (hexadecimal: a C literal that needs 64 bits is unsigned)
     pub fn literals(&self) -> Vec<String> {
         self.cells.iter().map(|x| format!("{:#x}", x)).collect()
@@ -142,6 +190,17 @@ impl Cells {
     pub fn bytes(&self) -> Vec<u8> {
         self.cells.iter().flat_map(|x| x.to_le_bytes().into_iter().take(self.bits as usize / 4)).collect()
     }
+}
+
+/// Rows of cells one after the other. Row `r` has the columns `defaults[default_ptr[r] .. default_ptr[r + 1]]`
+/// with the code `DEFAULT`, and `columns[ptr[r] .. ptr[r + 1]]` with the codes beside them.
+#[derive(Clone, Debug)]
+pub struct Rows {
+    pub default_ptr: Vec<usize>,
+    pub defaults: Vec<usize>,
+    pub ptr: Vec<usize>,
+    pub columns: Vec<usize>,
+    pub codes: Vec<i64>,
 }
 
 /// What a syntax error message needs to know about a state (see `grammar::errors::ErrorInfo`)
@@ -274,6 +333,30 @@ impl ParseLayout {
         self.kernel_off.values.windows(2).map(|k| items[k[0] as usize..k[1] as usize].to_vec()).collect()
     }
 
+    /// The action rows and, for each configuration, the row of each state (instead of `act_base`)
+    pub fn act_rows(&self, g: &Grammar) -> (Rows, Vec<Nums>) {
+        self.act.rows(g.terminals.len(), self.configs.iter().map(|s| &s.act_base).collect())
+    }
+
+    /// The goto rows, likewise. They have no `DEFAULT`.
+    pub fn goto_rows(&self, g: &Grammar) -> (Rows, Vec<Nums>) {
+        self.goto.rows(g.nonterms.len(), self.configs.iter().map(|s| &s.goto_base).collect())
+    }
+
+    /// The kernels and the error records, which all configurations share: the tables `kernel_off` and
+    /// `kernel_items`, then an array for each field of the records: `desc`, `ctx` and `message` (as
+    /// numbers that `intern` gives the strings), `single`, `bracket`
+    pub fn record_sections(&self, out: &mut Sections, mut intern: impl FnMut(&str) -> usize) {
+        out.nums(&self.kernel_off);
+        out.nums(&self.kernel_items);
+        let fields: [fn(&ErrorRecord) -> &str; 3] = [|e| &e.desc, |e| &e.ctx, |e| &e.message];
+        for field in fields {
+            out.nums(&Nums::of(self.errors.iter().map(|e| intern(field(e)))));
+        }
+        out.nums(&Nums::of(self.errors.iter().map(|e| e.single as usize)));
+        out.signed(self.errors.iter().map(|e| e.bracket));
+    }
+
     /// Every number in 32 bits, every cell in 2 x 32: the format of tables that do not fit in less
     pub fn widen(&mut self) {
         for x in [&mut self.act, &mut self.goto] {
@@ -287,6 +370,41 @@ impl ParseLayout {
                 x.bits = 32;
             }
         }
+    }
+}
+
+/// Tables one after the other as bytes, for the runtimes that decode them. A table is 32 bits,
+/// `length << 3 | signed << 2 | log2(bytes of a number)`, then its numbers, padded to a multiple of 4
+/// bytes. Everything is little-endian.
+#[derive(Default)]
+pub struct Sections(Vec<u8>);
+
+impl Sections {
+    fn table(&mut self, len: usize, kind: u32, data: impl IntoIterator<Item = u8>) {
+        let head = u32::try_from(len).ok().filter(|n| n >> 29 == 0).expect("table too long") << 3 | kind;
+        self.0.extend(head.to_le_bytes());
+        self.0.extend(data);
+        self.0.resize(self.0.len().next_multiple_of(4), 0);
+    }
+
+    pub fn nums(&mut self, n: &Nums) {
+        self.table(n.values.len(), (n.bits / 8).ilog2(), n.bytes());
+    }
+
+    /// Numbers in the narrowest signed type
+    pub fn signed(&mut self, xs: impl IntoIterator<Item = i64>) {
+        let xs: Vec<i64> = xs.into_iter().collect();
+        let size = [1, 2, 4].into_iter().find(|n| xs.iter().all(|x| x >> (8 * n - 1) == x >> 63)).expect("table entry out of range");
+        self.table(xs.len(), 4 | (size as u32).ilog2(), xs.iter().flat_map(|x| x.to_le_bytes().into_iter().take(size)));
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// base64 of the zlib-compressed bytes
+    pub fn base64(&self) -> String {
+        base64(&zlib(&self.0))
     }
 }
 
@@ -333,6 +451,15 @@ pub fn lex_layout(c: &Checked) -> LexLayout {
 }
 
 impl LexLayout {
+    /// The tables `class`, `trans` and `accept`
+    pub fn sections(&self) -> Sections {
+        let mut out = Sections::default();
+        for t in [&self.class, &self.trans, &self.accept] {
+            out.nums(t);
+        }
+        out
+    }
+
     pub fn widen(&mut self) {
         for x in [&mut self.class, &mut self.trans, &mut self.accept] {
             x.bits = 32;
