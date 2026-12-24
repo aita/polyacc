@@ -1,0 +1,38 @@
+// Start rules whose values are options of options: only the outermost option is shown as its value.
+// And lists of tokens without a value.
+grammar Optstart
+
+type Units = Units(List<()>)
+
+token NUM(int) = /[0-9]+/
+token "none" "a" "b"
+skip /[ \n]+/
+
+start number
+start deep
+start units
+start depth
+
+rule number = | n=option(int_) -> n
+
+rule int_ =
+  | "none" -> None
+  | n=NUM  -> Some(n)
+
+rule deep = | "a" n=option(int_) -> Some(Some(n))
+
+rule depth =
+  | "b" n=option(item) -> depth(n)
+
+rule item =
+  | "a"    -> None
+  | n=int_ -> Some(n)
+
+rule units = | bs=list("b") -> Units(bs)
+
+fn depth(x: Option<Option<Option<int>>>) -> int =
+  match x with
+  | None -> 0
+  | Some(None) -> 1
+  | Some(Some(None)) -> 2
+  | Some(Some(Some(n))) -> n

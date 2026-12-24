@@ -1,0 +1,2080 @@
+# 0
+accepted
+value (Some 7)
+strict ok (Some 7)
+tokens 2:1:1-1:2 0:1:2-1:2
+# 1
+accepted
+value None
+strict ok None
+tokens 3:1:1-1:5 0:1:5-1:5
+# 2
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 0:1:7-1:7
+# 3
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 4
+accepted
+value (Some (Some (Some 7)))
+strict ok (Some (Some (Some 7)))
+tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 5
+accepted
+value (Some (Some None))
+strict ok (Some (Some None))
+tokens 4:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 6
+accepted
+value (Some None)
+strict ok (Some None)
+tokens 4:1:1-1:2 0:1:2-1:2
+# 7
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 8
+accepted
+value (Units [() ()])
+strict ok (Units [() ()])
+tokens 5:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 9
+accepted
+value (Units [()])
+strict ok (Units [()])
+tokens 5:1:1-1:2 0:1:2-1:2
+# 10
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 11
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 12
+accepted
+value 0
+strict ok 0
+tokens 5:1:1-1:2 0:1:2-1:2
+# 13
+accepted
+value 1
+strict ok 1
+tokens 5:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 14
+accepted
+value 2
+strict ok 2
+tokens 5:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 15
+accepted
+value 7
+strict ok 7
+tokens 5:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 16
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 17
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 18
+accepted
+value 0
+strict ok 0
+tokens 5:1:1-1:2 0:1:2-1:2
+# 19
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 3:1:7-1:11 2:1:12-1:13 3:1:14-1:18 3:1:19-1:23 5:1:24-1:25 2:1:26-1:27 3:1:28-1:32 2:1:33-1:34 4:1:35-1:36 0:1:36-1:36
+# 20
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 3:1:8-1:12 4:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 21
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 4:1:13-1:14 5:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
+# 22
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 3:1:8-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 3:1:21-1:25 2:1:26-1:27 0:1:27-1:27
+# 23
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 0:1:7-1:7
+# 24
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:9 3:1:10-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 5:1:21-1:22 2:1:23-1:24 4:1:25-1:26 5:1:27-1:28 0:1:28-1:28
+# 25
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 0:1:20-1:20
+# 26
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 27
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 2:1:8-1:9 4:1:10-1:11 0:1:11-1:11
+# 28
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 3:1:14-1:18 5:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 29
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 5:1:10-1:11 3:1:12-1:16 3:1:17-1:21 2:1:22-1:23 3:1:24-1:28 4:1:29-1:30 4:1:31-1:32 2:1:33-1:34 3:1:35-1:39 3:1:40-1:44 2:1:45-1:46 2:1:47-1:48 0:1:48-1:48
+# 30
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 31
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 32
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 3:1:9-1:13 3:1:14-1:18 3:1:19-1:23 4:1:24-1:25 5:1:26-1:27 5:1:28-1:29 2:1:30-1:31 3:1:32-1:36 5:1:37-1:38 0:1:38-1:38
+# 33
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 34
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 2:1:8-1:9 2:1:10-1:11 4:1:12-1:13 3:1:14-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:27 3:1:28-1:32 0:1:32-1:32
+# 35
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 36
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 4:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:25 4:1:26-1:27 4:1:28-1:29 5:1:30-1:31 4:1:32-1:33 5:1:34-1:35 4:1:36-1:37 0:1:37-1:37
+# 37
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 5:1:8-1:9 4:1:10-1:11 5:1:12-1:13 4:1:14-1:15 5:1:16-1:17 4:1:18-1:19 2:1:20-1:21 3:1:22-1:26 4:1:27-1:28 3:1:29-1:33 4:1:34-1:35 3:1:36-1:40 4:1:41-1:42 0:1:42-1:42
+# 38
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 39
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 4:1:10-1:11 3:1:12-1:16 5:1:17-1:18 5:1:19-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 40
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:17 2:1:18-1:19 3:1:20-1:24 5:1:25-1:26 5:1:27-1:28 3:1:29-1:33 3:1:34-1:38 0:1:38-1:38
+# 41
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:8: expected end of input, found "a"
+tokens 4:1:1-1:2 3:1:3-1:7 4:1:8-1:9 2:1:10-1:11 4:1:12-1:13 4:1:14-1:15 5:1:16-1:17 5:1:18-1:19 5:1:20-1:21 2:1:22-1:23 5:1:24-1:25 5:1:26-1:27 3:1:28-1:32 4:1:33-1:34 0:1:34-1:34
+# 42
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 43
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 5:1:11-1:12 3:1:13-1:17 3:1:18-1:22 0:1:22-1:22
+# 44
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 4:1:6-1:7 3:1:8-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 5:1:23-1:24 5:1:25-1:26 5:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 46
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 47
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 3:1:10-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 5:1:21-1:22 3:1:23-1:27 4:1:28-1:29 2:1:30-1:31 4:1:32-1:33 4:1:34-1:35 0:1:35-1:35
+# 48
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 4:1:11-1:12 5:1:13-1:14 3:1:15-1:19 5:1:20-1:21 4:1:22-1:23 2:1:24-1:25 3:1:26-1:30 0:1:30-1:30
+# 49
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 2:1:14-1:15 5:1:16-1:17 4:1:18-1:19 5:1:20-1:21 2:1:22-1:23 2:1:24-1:25 2:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 50
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 2:1:8-1:9 3:1:10-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 5:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 51
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 2:1:14-1:15 4:1:16-1:17 2:1:18-1:19 2:1:20-1:21 0:1:21-1:21
+# 52
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 4:1:11-1:12 5:1:13-1:14 5:1:15-1:16 4:1:17-1:18 2:1:19-1:20 5:1:21-1:22 5:1:23-1:24 4:1:25-1:26 4:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 53
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 54
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:9 5:1:10-1:11 5:1:12-1:13 5:1:14-1:15 2:1:16-1:17 3:1:18-1:22 2:1:23-1:24 4:1:25-1:26 3:1:27-1:31 4:1:32-1:33 5:1:34-1:35 0:1:35-1:35
+# 55
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 5:1:21-1:22 0:1:22-1:22
+# 56
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 3:1:10-1:14 5:1:15-1:16 5:1:17-1:18 5:1:19-1:20 4:1:21-1:22 5:1:23-1:24 5:1:25-1:26 0:1:26-1:26
+# 57
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 3:1:8-1:12 5:1:13-1:14 5:1:15-1:16 5:1:17-1:18 2:1:19-1:20 3:1:21-1:25 5:1:26-1:27 3:1:28-1:32 4:1:33-1:34 5:1:35-1:36 0:1:36-1:36
+# 58
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 2:1:8-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 2:1:28-1:29 5:1:30-1:31 0:1:31-1:31
+# 59
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 2:1:8-1:9 4:1:10-1:11 4:1:12-1:13 5:1:14-1:15 5:1:16-1:17 2:1:18-1:19 2:1:20-1:21 0:1:21-1:21
+# 60
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 5:1:7-1:8 3:1:9-1:13 3:1:14-1:18 5:1:19-1:20 4:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:33 4:1:34-1:35 5:1:36-1:37 3:1:38-1:42 0:1:42-1:42
+# 61
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 2:1:8-1:9 4:1:10-1:11 5:1:12-1:13 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 5:1:20-1:21 3:1:22-1:26 2:1:27-1:28 4:1:29-1:30 2:1:31-1:32 3:1:33-1:37 0:1:37-1:37
+# 62
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 63
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 64
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 65
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 66
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 0:1:9-1:9
+# 67
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 3:1:10-1:14 3:1:15-1:19 5:1:20-1:21 2:1:22-1:23 2:1:24-1:25 4:1:26-1:27 5:1:28-1:29 5:1:30-1:31 4:1:32-1:33 5:1:34-1:35 3:1:36-1:40 0:1:40-1:40
+# 68
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 69
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 2:1:8-1:9 2:1:10-1:11 0:1:11-1:11
+# 70
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 71
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 4:1:8-1:9 4:1:10-1:11 3:1:12-1:16 4:1:17-1:18 4:1:19-1:20 2:1:21-1:22 4:1:23-1:24 4:1:25-1:26 5:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 72
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 5:1:12-1:13 5:1:14-1:15 3:1:16-1:20 4:1:21-1:22 0:1:22-1:22
+# 73
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 5:1:8-1:9 2:1:10-1:11 3:1:12-1:16 4:1:17-1:18 2:1:19-1:20 3:1:21-1:25 2:1:26-1:27 2:1:28-1:29 3:1:30-1:34 3:1:35-1:39 0:1:39-1:39
+# 74
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 0:1:13-1:13
+# 75
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 3:1:11-1:15 5:1:16-1:17 0:1:17-1:17
+# 76
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 77
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 3:1:5-1:9 3:1:10-1:14 4:1:15-1:16 3:1:17-1:21 4:1:22-1:23 4:1:24-1:25 3:1:26-1:30 5:1:31-1:32 0:1:32-1:32
+# 78
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:9 3:1:10-1:14 0:1:14-1:14
+# 79
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 3:1:13-1:17 3:1:18-1:22 4:1:23-1:24 4:1:25-1:26 5:1:27-1:28 4:1:29-1:30 4:1:31-1:32 3:1:33-1:37 5:1:38-1:39 5:1:40-1:41 0:1:41-1:41
+# 80
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 0:1:11-1:11
+# 81
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:11 3:1:12-1:16 0:1:16-1:16
+# 82
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:16 3:1:17-1:21 0:1:21-1:21
+# 83
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:5: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:13 5:1:14-1:15 2:1:16-1:17 2:1:18-1:19 5:1:20-1:21 2:1:22-1:23 3:1:24-1:28 0:1:28-1:28
+# 84
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 85
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 3:1:10-1:14 2:1:15-1:16 3:1:17-1:21 2:1:22-1:23 0:1:23-1:23
+# 86
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:9 5:1:10-1:11 4:1:12-1:13 4:1:14-1:15 4:1:16-1:17 4:1:18-1:19 3:1:20-1:24 0:1:24-1:24
+# 87
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 88
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 89
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:3: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 5:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 90
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 91
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 5:1:10-1:11 5:1:12-1:13 0:1:13-1:13
+# 92
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 93
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 3:1:12-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 5:1:23-1:24 2:1:25-1:26 4:1:27-1:28 3:1:29-1:33 0:1:33-1:33
+# 94
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 2:1:12-1:13 2:1:14-1:15 5:1:16-1:17 5:1:18-1:19 3:1:20-1:24 0:1:24-1:24
+# 95
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 2:1:12-1:13 0:1:13-1:13
+# 96
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 0:1:7-1:7
+# 97
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 3:1:5-1:9 4:1:10-1:11 4:1:12-1:13 4:1:14-1:15 4:1:16-1:17 0:1:17-1:17
+# 98
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:3: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:13 5:1:14-1:15 2:1:16-1:17 4:1:18-1:19 4:1:20-1:21 5:1:22-1:23 3:1:24-1:28 4:1:29-1:30 2:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 99
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 100
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 2:1:10-1:11 2:1:12-1:13 0:1:13-1:13
+# 101
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 3:1:9-1:13 4:1:14-1:15 2:1:16-1:17 3:1:18-1:22 4:1:23-1:24 4:1:25-1:26 2:1:27-1:28 2:1:29-1:30 3:1:31-1:35 2:1:36-1:37 4:1:38-1:39 0:1:39-1:39
+# 102
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 3:1:3-1:7 2:1:8-1:9 3:1:10-1:14 2:1:15-1:16 5:1:17-1:18 2:1:19-1:20 5:1:21-1:22 3:1:23-1:27 3:1:28-1:32 2:1:33-1:34 3:1:35-1:39 5:1:40-1:41 3:1:42-1:46 4:1:47-1:48 0:1:48-1:48
+# 103
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 3:1:7-1:11 5:1:12-1:13 4:1:14-1:15 5:1:16-1:17 4:1:18-1:19 4:1:20-1:21 4:1:22-1:23 3:1:24-1:28 2:1:29-1:30 0:1:30-1:30
+# 104
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:13 2:1:14-1:15 4:1:16-1:17 5:1:18-1:19 3:1:20-1:24 3:1:25-1:29 2:1:30-1:31 4:1:32-1:33 0:1:33-1:33
+# 105
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 4:1:11-1:12 3:1:13-1:17 2:1:18-1:19 2:1:20-1:21 5:1:22-1:23 2:1:24-1:25 3:1:26-1:30 5:1:31-1:32 5:1:33-1:34 3:1:35-1:39 0:1:39-1:39
+# 106
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 5:1:10-1:11 2:1:12-1:13 3:1:14-1:18 4:1:19-1:20 2:1:21-1:22 4:1:23-1:24 3:1:25-1:29 0:1:29-1:29
+# 107
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 108
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 5:1:21-1:22 3:1:23-1:27 5:1:28-1:29 0:1:29-1:29
+# 109
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:5: expected end of input, found "b"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 5:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 110
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 4:1:6-1:7 2:1:8-1:9 4:1:10-1:11 5:1:12-1:13 0:1:13-1:13
+# 111
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 2:1:10-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 4:1:21-1:22 4:1:23-1:24 3:1:25-1:29 4:1:30-1:31 4:1:32-1:33 4:1:34-1:35 3:1:36-1:40 4:1:41-1:42 0:1:42-1:42
+# 112
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 5:1:21-1:22 4:1:23-1:24 3:1:25-1:29 5:1:30-1:31 3:1:32-1:36 0:1:36-1:36
+# 113
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 5:1:12-1:13 2:1:14-1:15 2:1:16-1:17 3:1:18-1:22 5:1:23-1:24 0:1:24-1:24
+# 114
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:20 4:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 115
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 116
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 5:1:14-1:15 5:1:16-1:17 5:1:18-1:19 3:1:20-1:24 2:1:25-1:26 5:1:27-1:28 0:1:28-1:28
+# 117
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 3:1:10-1:14 3:1:15-1:19 3:1:20-1:24 4:1:25-1:26 3:1:27-1:31 2:1:32-1:33 5:1:34-1:35 4:1:36-1:37 3:1:38-1:42 2:1:43-1:44 2:1:45-1:46 3:1:47-1:51 0:1:51-1:51
+# 118
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 4:1:11-1:12 4:1:13-1:14 2:1:15-1:16 4:1:17-1:18 4:1:19-1:20 5:1:21-1:22 3:1:23-1:27 4:1:28-1:29 5:1:30-1:31 3:1:32-1:36 0:1:36-1:36
+# 119
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:8: expected end of input, found "a"
+tokens 5:1:1-1:2 3:1:3-1:7 4:1:8-1:9 3:1:10-1:14 3:1:15-1:19 2:1:20-1:21 5:1:22-1:23 2:1:24-1:25 0:1:25-1:25
+# 120
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 4:1:21-1:22 3:1:23-1:27 3:1:28-1:32 4:1:33-1:34 5:1:35-1:36 4:1:37-1:38 5:1:39-1:40 4:1:41-1:42 0:1:42-1:42
+# 121
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:13 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 2:1:20-1:21 2:1:22-1:23 4:1:24-1:25 5:1:26-1:27 4:1:28-1:29 0:1:29-1:29
+# 122
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:8: expected end of input, found NUM
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 2:1:10-1:11 3:1:12-1:16 2:1:17-1:18 4:1:19-1:20 4:1:21-1:22 4:1:23-1:24 5:1:25-1:26 5:1:27-1:28 4:1:29-1:30 4:1:31-1:32 4:1:33-1:34 3:1:35-1:39 0:1:39-1:39
+# 123
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 124
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 4:1:11-1:12 3:1:13-1:17 3:1:18-1:22 4:1:23-1:24 5:1:25-1:26 0:1:26-1:26
+# 125
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 3:1:16-1:20 3:1:21-1:25 5:1:26-1:27 3:1:28-1:32 0:1:32-1:32
+# 126
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 5:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 127
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 5:1:11-1:12 0:1:12-1:12
+# 128
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 4:1:8-1:9 4:1:10-1:11 4:1:12-1:13 4:1:14-1:15 4:1:16-1:17 5:1:18-1:19 5:1:20-1:21 5:1:22-1:23 2:1:24-1:25 5:1:26-1:27 3:1:28-1:32 0:1:32-1:32
+# 129
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 3:1:8-1:12 3:1:13-1:17 3:1:18-1:22 3:1:23-1:27 2:1:28-1:29 2:1:30-1:31 3:1:32-1:36 5:1:37-1:38 0:1:38-1:38
+# 130
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 3:1:8-1:12 4:1:13-1:14 4:1:15-1:16 4:1:17-1:18 3:1:19-1:23 3:1:24-1:28 0:1:28-1:28
+# 132
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 2:1:8-1:9 2:1:10-1:11 4:1:12-1:13 0:1:13-1:13
+# 133
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 4:1:10-1:11 3:1:12-1:16 2:1:17-1:18 5:1:19-1:20 3:1:21-1:25 4:1:26-1:27 0:1:27-1:27
+# 134
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 2:1:8-1:9 2:1:10-1:11 0:1:11-1:11
+# 135
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:5: expected end of input, found NUM
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 0:1:8-1:8
+# 136
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 3:1:8-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 3:1:19-1:23 5:1:24-1:25 5:1:26-1:27 3:1:28-1:32 3:1:33-1:37 0:1:37-1:37
+# 137
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 0:1:12-1:12
+# 138
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 5:1:10-1:11 2:1:12-1:13 2:1:14-1:15 4:1:16-1:17 5:1:18-1:19 2:1:20-1:21 5:1:22-1:23 3:1:24-1:28 2:1:29-1:30 3:1:31-1:35 5:1:36-1:37 0:1:37-1:37
+# 139
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 5:1:8-1:9 0:1:9-1:9
+# 140
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:3: expected end of input, found "none"
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 3:1:13-1:17 3:1:18-1:22 2:1:23-1:24 4:1:25-1:26 4:1:27-1:28 3:1:29-1:33 3:1:34-1:38 4:1:39-1:40 0:1:40-1:40
+# 141
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 142
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 3:1:14-1:18 5:1:19-1:20 3:1:21-1:25 5:1:26-1:27 4:1:28-1:29 5:1:30-1:31 2:1:32-1:33 2:1:34-1:35 0:1:35-1:35
+# 143
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:7: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 5:1:3-1:4 5:1:5-1:6 3:1:7-1:11 2:1:12-1:13 4:1:14-1:15 5:1:16-1:17 5:1:18-1:19 5:1:20-1:21 3:1:22-1:26 2:1:27-1:28 2:1:29-1:30 5:1:31-1:32 4:1:33-1:34 4:1:35-1:36 0:1:36-1:36
+# 144
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 4:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 145
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 146
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 147
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 3:1:7-1:11 3:1:12-1:16 2:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 148
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:6: expected end of input, found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 0:1:12-1:12
+# 149
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 4:1:8-1:9 0:1:9-1:9
+# 150
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 5:1:7-1:8 5:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 151
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 5:1:7-1:8 3:1:9-1:13 0:1:13-1:13
+# 152
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 4:1:14-1:15 3:1:16-1:20 4:1:21-1:22 4:1:23-1:24 3:1:25-1:29 2:1:30-1:31 0:1:31-1:31
+# 153
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 4:1:13-1:14 4:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 154
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 5:1:11-1:12 3:1:13-1:17 5:1:18-1:19 3:1:20-1:24 5:1:25-1:26 4:1:27-1:28 3:1:29-1:33 3:1:34-1:38 0:1:38-1:38
+# 155
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 156
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 3:1:8-1:12 2:1:13-1:14 4:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 157
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:8: expected end of input, found NUM
+tokens 4:1:1-1:2 3:1:3-1:7 2:1:8-1:9 4:1:10-1:11 3:1:12-1:16 5:1:17-1:18 3:1:19-1:23 3:1:24-1:28 4:1:29-1:30 3:1:31-1:35 4:1:36-1:37 0:1:37-1:37
+# 158
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 3:1:8-1:12 4:1:13-1:14 2:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 159
+accepted
+value (Some 7)
+strict ok (Some 7)
+tokens 2:1:1-1:2 0:1:2-1:2
+# 160
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 161
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 2:1:10-1:11 2:1:12-1:13 3:1:14-1:18 3:1:19-1:23 3:1:24-1:28 5:1:29-1:30 2:1:31-1:32 4:1:33-1:34 0:1:34-1:34
+# 162
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 163
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 3:1:8-1:12 4:1:13-1:14 3:1:15-1:19 5:1:20-1:21 0:1:21-1:21
+# 164
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 0:1:7-1:7
+# 165
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 3:1:10-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 166
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 5:1:10-1:11 5:1:12-1:13 0:1:13-1:13
+# 167
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 3:1:8-1:12 3:1:13-1:17 3:1:18-1:22 5:1:23-1:24 4:1:25-1:26 5:1:27-1:28 2:1:29-1:30 2:1:31-1:32 2:1:33-1:34 3:1:35-1:39 0:1:39-1:39
+# 168
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 5:1:28-1:29 5:1:30-1:31 5:1:32-1:33 5:1:34-1:35 0:1:35-1:35
+# 169
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 3:1:3-1:7 2:1:8-1:9 4:1:10-1:11 4:1:12-1:13 3:1:14-1:18 4:1:19-1:20 3:1:21-1:25 3:1:26-1:30 4:1:31-1:32 2:1:33-1:34 3:1:35-1:39 5:1:40-1:41 5:1:42-1:43 0:1:43-1:43
+# 170
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 3:1:28-1:32 2:1:33-1:34 2:1:35-1:36 4:1:37-1:38 5:1:39-1:40 0:1:40-1:40
+# 171
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 4:1:13-1:14 4:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 172
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:17 4:1:18-1:19 3:1:20-1:24 3:1:25-1:29 4:1:30-1:31 3:1:32-1:36 2:1:37-1:38 4:1:39-1:40 0:1:40-1:40
+# 173
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:6: expected end of input, found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 4:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 5:1:23-1:24 4:1:25-1:26 4:1:27-1:28 3:1:29-1:33 0:1:33-1:33
+# 174
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:8: expected end of input, found "a"
+tokens 5:1:1-1:2 3:1:3-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 5:1:14-1:15 0:1:15-1:15
+# 175
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 5:1:16-1:17 4:1:18-1:19 2:1:20-1:21 0:1:21-1:21
+# 176
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 4:1:10-1:11 5:1:12-1:13 2:1:14-1:15 4:1:16-1:17 5:1:18-1:19 5:1:20-1:21 3:1:22-1:26 4:1:27-1:28 4:1:29-1:30 5:1:31-1:32 0:1:32-1:32
+# 177
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 4:1:10-1:11 3:1:12-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
+# 178
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:13 5:1:14-1:15 5:1:16-1:17 0:1:17-1:17
+# 179
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 4:1:14-1:15 2:1:16-1:17 0:1:17-1:17
+# 180
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 3:1:7-1:11 3:1:12-1:16 2:1:17-1:18 2:1:19-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:31 5:1:32-1:33 0:1:33-1:33
+# 181
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:17 5:1:18-1:19 5:1:20-1:21 4:1:22-1:23 5:1:24-1:25 0:1:25-1:25
+# 182
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 183
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 184
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 5:1:12-1:13 3:1:14-1:18 2:1:19-1:20 4:1:21-1:22 2:1:23-1:24 4:1:25-1:26 3:1:27-1:31 3:1:32-1:36 2:1:37-1:38 0:1:38-1:38
+# 185
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 5:1:10-1:11 3:1:12-1:16 3:1:17-1:21 3:1:22-1:26 2:1:27-1:28 0:1:28-1:28
+# 186
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 187
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 5:1:8-1:9 2:1:10-1:11 4:1:12-1:13 4:1:14-1:15 4:1:16-1:17 4:1:18-1:19 3:1:20-1:24 5:1:25-1:26 2:1:27-1:28 5:1:29-1:30 3:1:31-1:35 2:1:36-1:37 3:1:38-1:42 0:1:42-1:42
+# 188
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:19 0:1:19-1:19
+# 189
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:3: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:13 2:1:14-1:15 2:1:16-1:17 5:1:18-1:19 2:1:20-1:21 2:1:22-1:23 5:1:24-1:25 3:1:26-1:30 3:1:31-1:35 0:1:35-1:35
+# 190
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:13 2:1:14-1:15 0:1:15-1:15
+# 191
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 5:1:10-1:11 4:1:12-1:13 2:1:14-1:15 4:1:16-1:17 3:1:18-1:22 4:1:23-1:24 3:1:25-1:29 3:1:30-1:34 5:1:35-1:36 5:1:37-1:38 0:1:38-1:38
+# 192
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 3:1:9-1:13 2:1:14-1:15 4:1:16-1:17 2:1:18-1:19 4:1:20-1:21 5:1:22-1:23 0:1:23-1:23
+# 193
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 194
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 2:1:13-1:14 5:1:15-1:16 5:1:17-1:18 5:1:19-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:31 2:1:32-1:33 5:1:34-1:35 0:1:35-1:35
+# 195
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 3:1:13-1:17 3:1:18-1:22 5:1:23-1:24 3:1:25-1:29 0:1:29-1:29
+# 196
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 3:1:13-1:17 4:1:18-1:19 4:1:20-1:21 4:1:22-1:23 4:1:24-1:25 5:1:26-1:27 3:1:28-1:32 0:1:32-1:32
+# 197
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 3:1:3-1:7 5:1:8-1:9 2:1:10-1:11 4:1:12-1:13 2:1:14-1:15 2:1:16-1:17 2:1:18-1:19 2:1:20-1:21 2:1:22-1:23 3:1:24-1:28 4:1:29-1:30 0:1:30-1:30
+# 198
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 199
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 3:1:12-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:27 0:1:27-1:27
+# 200
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:5: expected end of input, found "b"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 201
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 4:1:12-1:13 0:1:13-1:13
+# 202
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 5:1:17-1:18 3:1:19-1:23 2:1:24-1:25 2:1:26-1:27 5:1:28-1:29 0:1:29-1:29
+# 203
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 3:1:11-1:15 3:1:16-1:20 3:1:21-1:25 5:1:26-1:27 2:1:28-1:29 5:1:30-1:31 4:1:32-1:33 5:1:34-1:35 5:1:36-1:37 2:1:38-1:39 0:1:39-1:39
+# 204
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 205
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 5:1:8-1:9 2:1:10-1:11 0:1:11-1:11
+# 206
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 4:1:8-1:9 0:1:9-1:9
+# 207
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 208
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 0:1:13-1:13
+# 209
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 3:1:11-1:15 2:1:16-1:17 5:1:18-1:19 4:1:20-1:21 3:1:22-1:26 2:1:27-1:28 2:1:29-1:30 4:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 210
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 0:1:16-1:16
+# 211
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 212
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 213
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 3:1:12-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 5:1:23-1:24 2:1:25-1:26 5:1:27-1:28 5:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 214
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 3:1:3-1:7 4:1:8-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 3:1:16-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 4:1:27-1:28 2:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 215
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 2:1:10-1:11 5:1:12-1:13 2:1:14-1:15 0:1:15-1:15
+# 216
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 4:1:6-1:7 4:1:8-1:9 3:1:10-1:14 3:1:15-1:19 4:1:20-1:21 5:1:22-1:23 5:1:24-1:25 5:1:26-1:27 4:1:28-1:29 3:1:30-1:34 0:1:34-1:34
+# 217
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 218
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:9 2:1:10-1:11 4:1:12-1:13 4:1:14-1:15 5:1:16-1:17 3:1:18-1:22 2:1:23-1:24 5:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 219
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 220
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 3:1:11-1:15 3:1:16-1:20 0:1:20-1:20
+# 221
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 3:1:13-1:17 5:1:18-1:19 5:1:20-1:21 4:1:22-1:23 2:1:24-1:25 2:1:26-1:27 5:1:28-1:29 5:1:30-1:31 4:1:32-1:33 0:1:33-1:33
+# 222
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 5:1:12-1:13 4:1:14-1:15 4:1:16-1:17 2:1:18-1:19 0:1:19-1:19
+# 223
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 5:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 224
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:3: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 5:1:16-1:17 5:1:18-1:19 0:1:19-1:19
+# 225
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 3:1:7-1:11 0:1:11-1:11
+# 226
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 227
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 4:1:7-1:8 5:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 228
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 4:1:9-1:10 4:1:11-1:12 5:1:13-1:14 3:1:15-1:19 5:1:20-1:21 4:1:22-1:23 3:1:24-1:28 2:1:29-1:30 3:1:31-1:35 2:1:36-1:37 4:1:38-1:39 0:1:39-1:39
+# 229
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 4:1:10-1:11 3:1:12-1:16 4:1:17-1:18 3:1:19-1:23 5:1:24-1:25 3:1:26-1:30 4:1:31-1:32 2:1:33-1:34 2:1:35-1:36 0:1:36-1:36
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 5:1:8-1:9 5:1:10-1:11 2:1:12-1:13 3:1:14-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 4:1:25-1:26 3:1:27-1:31 4:1:32-1:33 4:1:34-1:35 0:1:35-1:35
+# 231
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 3:1:12-1:16 3:1:17-1:21 5:1:22-1:23 3:1:24-1:28 5:1:29-1:30 0:1:30-1:30
+# 232
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 3:1:8-1:12 3:1:13-1:17 5:1:18-1:19 5:1:20-1:21 2:1:22-1:23 2:1:24-1:25 2:1:26-1:27 0:1:27-1:27
+# 233
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 234
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 4:1:11-1:12 4:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 5:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 235
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 236
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 3:1:12-1:16 5:1:17-1:18 4:1:19-1:20 5:1:21-1:22 5:1:23-1:24 4:1:25-1:26 4:1:27-1:28 2:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 237
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 238
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 0:1:9-1:9
+# 239
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:6: expected end of input, found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 5:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 5:1:19-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 5:1:27-1:28 2:1:29-1:30 2:1:31-1:32 3:1:33-1:37 2:1:38-1:39 0:1:39-1:39
+# 240
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 4:1:8-1:9 2:1:10-1:11 5:1:12-1:13 3:1:14-1:18 3:1:19-1:23 5:1:24-1:25 4:1:26-1:27 3:1:28-1:32 4:1:33-1:34 2:1:35-1:36 3:1:37-1:41 0:1:41-1:41
+# 241
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 3:1:17-1:21 4:1:22-1:23 5:1:24-1:25 3:1:26-1:30 4:1:31-1:32 5:1:33-1:34 4:1:35-1:36 0:1:36-1:36
+# 242
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 2:1:12-1:13 4:1:14-1:15 4:1:16-1:17 4:1:18-1:19 5:1:20-1:21 5:1:22-1:23 3:1:24-1:28 4:1:29-1:30 2:1:31-1:32 5:1:33-1:34 0:1:34-1:34
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 4:1:12-1:13 5:1:14-1:15 3:1:16-1:20 3:1:21-1:25 2:1:26-1:27 5:1:28-1:29 3:1:30-1:34 2:1:35-1:36 5:1:37-1:38 3:1:39-1:43 3:1:44-1:48 0:1:48-1:48
+# 244
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:5: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 5:1:7-1:8 3:1:9-1:13 3:1:14-1:18 2:1:19-1:20 0:1:20-1:20
+# 245
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 3:1:12-1:16 4:1:17-1:18 4:1:19-1:20 2:1:21-1:22 5:1:23-1:24 4:1:25-1:26 3:1:27-1:31 2:1:32-1:33 3:1:34-1:38 4:1:39-1:40 0:1:40-1:40
+# 246
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 5:1:12-1:13 3:1:14-1:18 5:1:19-1:20 4:1:21-1:22 3:1:23-1:27 3:1:28-1:32 3:1:33-1:37 4:1:38-1:39 2:1:40-1:41 4:1:42-1:43 5:1:44-1:45 0:1:45-1:45
+# 247
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 248
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 5:1:12-1:13 3:1:14-1:18 3:1:19-1:23 2:1:24-1:25 5:1:26-1:27 5:1:28-1:29 3:1:30-1:34 2:1:35-1:36 5:1:37-1:38 4:1:39-1:40 0:1:40-1:40
+# 249
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 5:1:8-1:9 0:1:9-1:9
+# 250
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 2:1:14-1:15 5:1:16-1:17 3:1:18-1:22 3:1:23-1:27 4:1:28-1:29 4:1:30-1:31 0:1:31-1:31
+# 251
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 2:1:12-1:13 5:1:14-1:15 5:1:16-1:17 4:1:18-1:19 3:1:20-1:24 4:1:25-1:26 2:1:27-1:28 2:1:29-1:30 5:1:31-1:32 0:1:32-1:32
+# 252
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:11 4:1:12-1:13 5:1:14-1:15 2:1:16-1:17 3:1:18-1:22 4:1:23-1:24 3:1:25-1:29 3:1:30-1:34 0:1:34-1:34
+# 253
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 0:1:13-1:13
+# 254
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 5:1:7-1:8 4:1:9-1:10 3:1:11-1:15 5:1:16-1:17 0:1:17-1:17
+# 255
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 5:1:12-1:13 2:1:14-1:15 4:1:16-1:17 4:1:18-1:19 5:1:20-1:21 5:1:22-1:23 0:1:23-1:23
+# 256
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 4:1:8-1:9 4:1:10-1:11 0:1:11-1:11
+# 257
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 4:1:10-1:11 5:1:12-1:13 3:1:14-1:18 5:1:19-1:20 0:1:20-1:20
+# 258
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 5:1:14-1:15 4:1:16-1:17 0:1:17-1:17
+# 259
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 260
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 5:1:10-1:11 2:1:12-1:13 3:1:14-1:18 2:1:19-1:20 5:1:21-1:22 4:1:23-1:24 5:1:25-1:26 3:1:27-1:31 5:1:32-1:33 0:1:33-1:33
+# 261
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 262
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 263
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 264
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 265
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 266
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 267
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:8: expected end of input, found NUM
+tokens 4:1:1-1:2 3:1:3-1:7 2:1:8-1:9 4:1:10-1:11 3:1:12-1:16 5:1:17-1:18 3:1:19-1:23 4:1:24-1:25 5:1:26-1:27 2:1:28-1:29 2:1:30-1:31 3:1:32-1:36 2:1:37-1:38 0:1:38-1:38
+# 268
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 3:1:11-1:15 5:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
+# 269
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 3:1:8-1:12 4:1:13-1:14 0:1:14-1:14
+# 270
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 3:1:8-1:12 4:1:13-1:14 3:1:15-1:19 5:1:20-1:21 3:1:22-1:26 3:1:27-1:31 4:1:32-1:33 4:1:34-1:35 3:1:36-1:40 5:1:41-1:42 2:1:43-1:44 2:1:45-1:46 0:1:46-1:46
+# 271
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 2:1:8-1:9 0:1:9-1:9
+# 272
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 3:1:7-1:11 0:1:11-1:11
+# 273
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 274
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 4:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 275
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:3: expected end of input, found "a"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:11 5:1:12-1:13 2:1:14-1:15 2:1:16-1:17 3:1:18-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 4:1:29-1:30 2:1:31-1:32 4:1:33-1:34 0:1:34-1:34
+# 276
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 4:1:21-1:22 0:1:22-1:22
+# 277
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 278
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 3:1:11-1:15 3:1:16-1:20 3:1:21-1:25 0:1:25-1:25
+# 279
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 5:1:14-1:15 2:1:16-1:17 0:1:17-1:17
+# 280
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 0:1:9-1:9
+# 281
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 3:1:12-1:16 2:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 282
+accepted
+value None
+strict ok None
+tokens 3:1:1-1:5 0:1:5-1:5
+# 283
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 284
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:3: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 3:1:9-1:13 2:1:14-1:15 2:1:16-1:17 2:1:18-1:19 0:1:19-1:19
+# 285
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:9 3:1:10-1:14 5:1:15-1:16 2:1:17-1:18 4:1:19-1:20 5:1:21-1:22 4:1:23-1:24 3:1:25-1:29 3:1:30-1:34 3:1:35-1:39 0:1:39-1:39
+# 286
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 287
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 3:1:11-1:15 5:1:16-1:17 4:1:18-1:19 5:1:20-1:21 4:1:22-1:23 2:1:24-1:25 4:1:26-1:27 3:1:28-1:32 3:1:33-1:37 2:1:38-1:39 0:1:39-1:39
+# 288
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:17 2:1:18-1:19 5:1:20-1:21 3:1:22-1:26 5:1:27-1:28 2:1:29-1:30 2:1:31-1:32 5:1:33-1:34 0:1:34-1:34
+# 289
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 290
+accepted
+value (Units [])
+strict ok (Units [])
+tokens 0:1:1-1:1
+# 291
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:11 0:1:11-1:11
+# 292
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:11 2:1:12-1:13 2:1:14-1:15 3:1:16-1:20 5:1:21-1:22 5:1:23-1:24 3:1:25-1:29 4:1:30-1:31 4:1:32-1:33 2:1:34-1:35 4:1:36-1:37 3:1:38-1:42 0:1:42-1:42
+# 293
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 294
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 3:1:8-1:12 5:1:13-1:14 4:1:15-1:16 2:1:17-1:18 4:1:19-1:20 5:1:21-1:22 3:1:23-1:27 0:1:27-1:27
+# 295
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 296
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:11 5:1:12-1:13 3:1:14-1:18 4:1:19-1:20 5:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 297
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 298
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 5:1:13-1:14 4:1:15-1:16 5:1:17-1:18 4:1:19-1:20 5:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 299
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 5:1:7-1:8 4:1:9-1:10 2:1:11-1:12 5:1:13-1:14 4:1:15-1:16 4:1:17-1:18 2:1:19-1:20 3:1:21-1:25 0:1:25-1:25
+# 300
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 301
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 302
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:6: expected end of input, found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 2:1:11-1:12 3:1:13-1:17 2:1:18-1:19 5:1:20-1:21 4:1:22-1:23 4:1:24-1:25 4:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 303
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 3:1:13-1:17 0:1:17-1:17
+# 304
+accepted
+value (Some (Some None))
+strict ok (Some (Some None))
+tokens 4:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 305
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 3:1:10-1:14 2:1:15-1:16 3:1:17-1:21 2:1:22-1:23 2:1:24-1:25 5:1:26-1:27 3:1:28-1:32 4:1:33-1:34 4:1:35-1:36 5:1:37-1:38 5:1:39-1:40 3:1:41-1:45 0:1:45-1:45
+# 306
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:11 5:1:12-1:13 2:1:14-1:15 3:1:16-1:20 3:1:21-1:25 2:1:26-1:27 4:1:28-1:29 4:1:30-1:31 5:1:32-1:33 2:1:34-1:35 4:1:36-1:37 3:1:38-1:42 0:1:42-1:42
+# 307
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 3:1:10-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:23 4:1:24-1:25 4:1:26-1:27 3:1:28-1:32 5:1:33-1:34 5:1:35-1:36 2:1:37-1:38 5:1:39-1:40 3:1:41-1:45 0:1:45-1:45
+# 308
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 5:1:13-1:14 5:1:15-1:16 0:1:16-1:16
+# 309
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 310
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 311
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 312
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 313
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 3:1:7-1:11 2:1:12-1:13 2:1:14-1:15 5:1:16-1:17 2:1:18-1:19 3:1:20-1:24 4:1:25-1:26 2:1:27-1:28 4:1:29-1:30 4:1:31-1:32 2:1:33-1:34 5:1:35-1:36 0:1:36-1:36
+# 314
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 5:1:14-1:15 3:1:16-1:20 5:1:21-1:22 4:1:23-1:24 3:1:25-1:29 5:1:30-1:31 5:1:32-1:33 2:1:34-1:35 5:1:36-1:37 5:1:38-1:39 0:1:39-1:39
+# 315
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:11 3:1:12-1:16 4:1:17-1:18 3:1:19-1:23 4:1:24-1:25 2:1:26-1:27 3:1:28-1:32 2:1:33-1:34 0:1:34-1:34
+# 316
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 317
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 3:1:9-1:13 0:1:13-1:13
+# 318
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 3:1:12-1:16 4:1:17-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:27 2:1:28-1:29 3:1:30-1:34 4:1:35-1:36 0:1:36-1:36
+# 319
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 5:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:17 5:1:18-1:19 2:1:20-1:21 2:1:22-1:23 4:1:24-1:25 2:1:26-1:27 4:1:28-1:29 0:1:29-1:29
+# 320
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 321
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 322
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 5:1:8-1:9 3:1:10-1:14 2:1:15-1:16 5:1:17-1:18 4:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 323
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 324
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 4:1:8-1:9 4:1:10-1:11 4:1:12-1:13 3:1:14-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 5:1:25-1:26 5:1:27-1:28 3:1:29-1:33 5:1:34-1:35 5:1:36-1:37 5:1:38-1:39 0:1:39-1:39
+# 325
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 3:1:12-1:16 5:1:17-1:18 2:1:19-1:20 5:1:21-1:22 4:1:23-1:24 3:1:25-1:29 3:1:30-1:34 5:1:35-1:36 2:1:37-1:38 4:1:39-1:40 2:1:41-1:42 0:1:42-1:42
+# 326
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 3:1:12-1:16 2:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 327
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:5: expected end of input, found "none"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 2:1:10-1:11 4:1:12-1:13 3:1:14-1:18 4:1:19-1:20 4:1:21-1:22 4:1:23-1:24 5:1:25-1:26 3:1:27-1:31 4:1:32-1:33 5:1:34-1:35 0:1:35-1:35
+# 328
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 3:1:9-1:13 5:1:14-1:15 4:1:16-1:17 2:1:18-1:19 2:1:20-1:21 3:1:22-1:26 4:1:27-1:28 2:1:29-1:30 2:1:31-1:32 3:1:33-1:37 2:1:38-1:39 0:1:39-1:39
+# 329
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:13 5:1:14-1:15 2:1:16-1:17 5:1:18-1:19 0:1:19-1:19
+# 330
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 0:1:5-1:5
+# 331
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 3:1:11-1:15 5:1:16-1:17 2:1:18-1:19 3:1:20-1:24 3:1:25-1:29 2:1:30-1:31 2:1:32-1:33 2:1:34-1:35 4:1:36-1:37 0:1:37-1:37
+# 332
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 5:1:21-1:22 5:1:23-1:24 3:1:25-1:29 0:1:29-1:29
+# 333
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 4:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 334
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:9 5:1:10-1:11 4:1:12-1:13 2:1:14-1:15 2:1:16-1:17 5:1:18-1:19 2:1:20-1:21 3:1:22-1:26 4:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 335
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 336
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:11 4:1:12-1:13 4:1:14-1:15 5:1:16-1:17 4:1:18-1:19 3:1:20-1:24 5:1:25-1:26 2:1:27-1:28 3:1:29-1:33 0:1:33-1:33
+# 337
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:6: expected end of input, found "b"
+tokens 3:1:1-1:5 5:1:6-1:7 4:1:8-1:9 5:1:10-1:11 5:1:12-1:13 5:1:14-1:15 0:1:15-1:15
+# 338
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:6: expected end of input, found "a"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 2:1:10-1:11 5:1:12-1:13 2:1:14-1:15 3:1:16-1:20 3:1:21-1:25 5:1:26-1:27 3:1:28-1:32 0:1:32-1:32
+# 339
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 340
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 341
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 4:1:3-1:4 3:1:5-1:9 0:1:9-1:9
+# 342
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 4:1:8-1:9 2:1:10-1:11 2:1:12-1:13 0:1:13-1:13
+# 343
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 4:1:11-1:12 5:1:13-1:14 5:1:15-1:16 2:1:17-1:18 5:1:19-1:20 5:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 344
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 3:1:11-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 5:1:28-1:29 0:1:29-1:29
+# 345
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 3:1:8-1:12 5:1:13-1:14 0:1:14-1:14
+# 346
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:5: expected end of input or "b", found NUM
+tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:13 2:1:14-1:15 5:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 4:1:24-1:25 2:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 347
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"a\" at end of input" :expected ["\"a\""] :found "end of input"}
+strict error 1:1: expected "a" at end of input
+tokens 0:1:1-1:1
+# 348
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 3:1:3-1:7 2:1:8-1:9 5:1:10-1:11 4:1:12-1:13 5:1:14-1:15 5:1:16-1:17 5:1:18-1:19 3:1:20-1:24 0:1:24-1:24
+# 349
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before NUM" :expected ["\"a\""] :found "NUM"}
+strict error 1:1: expected "a" before NUM
+tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:9 4:1:10-1:11 4:1:12-1:13 4:1:14-1:15 5:1:16-1:17 3:1:18-1:22 3:1:23-1:27 2:1:28-1:29 4:1:30-1:31 3:1:32-1:36 4:1:37-1:38 4:1:39-1:40 0:1:40-1:40
+# 350
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:5: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 4:1:9-1:10 5:1:11-1:12 5:1:13-1:14 4:1:15-1:16 2:1:17-1:18 3:1:19-1:23 0:1:23-1:23
+# 351
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:3: expected an int or end of input after `a`, found "b"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:13 3:1:14-1:18 4:1:19-1:20 5:1:21-1:22 5:1:23-1:24 5:1:25-1:26 3:1:27-1:31 2:1:32-1:33 0:1:33-1:33
+# 352
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:8: expected end of input, found NUM
+tokens 5:1:1-1:2 3:1:3-1:7 2:1:8-1:9 4:1:10-1:11 2:1:12-1:13 2:1:14-1:15 4:1:16-1:17 2:1:18-1:19 2:1:20-1:21 4:1:22-1:23 4:1:24-1:25 5:1:26-1:27 5:1:28-1:29 0:1:29-1:29
+# 353
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:8: expected end of input, found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 5:1:8-1:9 5:1:10-1:11 4:1:12-1:13 5:1:14-1:15 3:1:16-1:20 4:1:21-1:22 2:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 354
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:13 0:1:13-1:13
+# 355
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:9 3:1:10-1:14 2:1:15-1:16 5:1:17-1:18 4:1:19-1:20 2:1:21-1:22 4:1:23-1:24 3:1:25-1:29 3:1:30-1:34 4:1:35-1:36 0:1:36-1:36
+# 356
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 3:1:8-1:12 0:1:12-1:12
+# 357
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:3: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 3:1:3-1:7 3:1:8-1:12 5:1:13-1:14 2:1:15-1:16 3:1:17-1:21 4:1:22-1:23 4:1:24-1:25 3:1:26-1:30 4:1:31-1:32 4:1:33-1:34 4:1:35-1:36 3:1:37-1:41 5:1:42-1:43 0:1:43-1:43
+# 358
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 3:1:11-1:15 4:1:16-1:17 2:1:18-1:19 5:1:20-1:21 4:1:22-1:23 0:1:23-1:23
+# 359
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:8: expected end of input, found NUM
+tokens 4:1:1-1:2 3:1:3-1:7 2:1:8-1:9 2:1:10-1:11 2:1:12-1:13 4:1:14-1:15 4:1:16-1:17 0:1:17-1:17
+# 360
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 361
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 362
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input after `b`, found \"b\"" :expected ["end of input" "NUM" "\"none\"" "\"a\""] :found "\"b\""}
+strict error 1:3: expected an item or end of input after `b`, found "b"
+tokens 5:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 363
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 364
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 4:1:10-1:11 5:1:12-1:13 2:1:14-1:15 2:1:16-1:17 5:1:18-1:19 5:1:20-1:21 4:1:22-1:23 2:1:24-1:25 3:1:26-1:30 4:1:31-1:32 0:1:32-1:32
+# 365
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:3: expected end of input, found "a"
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 366
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 367
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 2:1:10-1:11 3:1:12-1:16 3:1:17-1:21 2:1:22-1:23 5:1:24-1:25 5:1:26-1:27 5:1:28-1:29 2:1:30-1:31 4:1:32-1:33 5:1:34-1:35 5:1:36-1:37 0:1:37-1:37
+# 368
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 369
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 4:1:13-1:14 3:1:15-1:19 5:1:20-1:21 3:1:22-1:26 2:1:27-1:28 2:1:29-1:30 5:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+# 370
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 371
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 372
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:1: expected a number or end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:13 4:1:14-1:15 5:1:16-1:17 0:1:17-1:17
+# 373
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before NUM" :expected ["\"b\""] :found "NUM"}
+strict error 1:1: expected "b" before NUM
+tokens 2:1:1-1:2 0:1:2-1:2
+# 374
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"a\", found \"b\"" :expected ["\"a\""] :found "\"b\""}
+strict error 1:1: expected "a", found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 5:1:11-1:12 4:1:13-1:14 4:1:15-1:16 3:1:17-1:21 2:1:22-1:23 2:1:24-1:25 3:1:26-1:30 2:1:31-1:32 5:1:33-1:34 0:1:34-1:34
+# 375
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 3:1:13-1:17 4:1:18-1:19 5:1:20-1:21 2:1:22-1:23 5:1:24-1:25 5:1:26-1:27 4:1:28-1:29 0:1:29-1:29
+# 376
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:3: expected end of input, found "a"
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 5:1:17-1:18 3:1:19-1:23 3:1:24-1:28 4:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 377
+accepted
+value None
+strict ok None
+tokens 0:1:1-1:1
+# 378
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:9 4:1:10-1:11 2:1:12-1:13 5:1:14-1:15 2:1:16-1:17 5:1:18-1:19 2:1:20-1:21 2:1:22-1:23 5:1:24-1:25 5:1:26-1:27 4:1:28-1:29 5:1:30-1:31 2:1:32-1:33 0:1:33-1:33
+# 379
+accepted
+value (Some None)
+strict ok (Some None)
+tokens 4:1:1-1:2 0:1:2-1:2
+# 380
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 5:1:10-1:11 2:1:12-1:13 5:1:14-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 0:1:27-1:27
+# 381
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an int or end of input after `a`, found \"a\"" :expected ["end of input" "NUM" "\"none\""] :found "\"a\""}
+strict error 1:3: expected an int or end of input after `a`, found "a"
+tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:9 5:1:10-1:11 3:1:12-1:16 3:1:17-1:21 0:1:21-1:21
+# 382
+accepted
+value (Some None)
+strict ok (Some None)
+tokens 4:1:1-1:2 0:1:2-1:2
+# 383
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 384
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 385
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:6: expected end of input, found NUM
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 4:1:10-1:11 4:1:12-1:13 5:1:14-1:15 4:1:16-1:17 4:1:18-1:19 2:1:20-1:21 3:1:22-1:26 5:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 386
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 5:1:6-1:7 5:1:8-1:9 0:1:9-1:9
+# 387
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:3: expected end of input, found "a"
+tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 388
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 3:1:9-1:13 5:1:14-1:15 5:1:16-1:17 3:1:18-1:22 4:1:23-1:24 3:1:25-1:29 4:1:30-1:31 4:1:32-1:33 0:1:33-1:33
+# 389
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 5:1:5-1:6 5:1:7-1:8 3:1:9-1:13 4:1:14-1:15 5:1:16-1:17 4:1:18-1:19 3:1:20-1:24 4:1:25-1:26 0:1:26-1:26
+# 390
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 5:1:7-1:8 5:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 391
+accepted
+value 2
+strict ok 2
+tokens 5:1:1-1:2 3:1:3-1:7 0:1:7-1:7
+# 392
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected end of input, found \"none\"" :expected ["end of input"] :found "\"none\""}
+strict error 1:6: expected end of input, found "none"
+tokens 3:1:1-1:5 3:1:6-1:10 3:1:11-1:15 3:1:16-1:20 3:1:21-1:25 4:1:26-1:27 2:1:28-1:29 3:1:30-1:34 3:1:35-1:39 0:1:39-1:39
+# 393
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 5:1:6-1:7 4:1:8-1:9 2:1:10-1:11 4:1:12-1:13 5:1:14-1:15 5:1:16-1:17 3:1:18-1:22 5:1:23-1:24 3:1:25-1:29 0:1:29-1:29
+# 394
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:3: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 395
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 3:1:3-1:7 4:1:8-1:9 3:1:10-1:14 4:1:15-1:16 3:1:17-1:21 5:1:22-1:23 2:1:24-1:25 0:1:25-1:25
+# 396
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 3:1:6-1:10 5:1:11-1:12 3:1:13-1:17 2:1:18-1:19 4:1:20-1:21 2:1:22-1:23 4:1:24-1:25 2:1:26-1:27 5:1:28-1:29 4:1:30-1:31 4:1:32-1:33 0:1:33-1:33
+# 397
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found NUM" :expected ["end of input" "\"b\""] :found "NUM"}
+strict error 1:1: expected end of input or "b", found NUM
+tokens 2:1:1-1:2 3:1:3-1:7 3:1:8-1:12 2:1:13-1:14 3:1:15-1:19 5:1:20-1:21 4:1:22-1:23 3:1:24-1:28 3:1:29-1:33 2:1:34-1:35 2:1:36-1:37 0:1:37-1:37
+# 398
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:20 5:1:21-1:22 0:1:22-1:22
+# 399
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 4:1:10-1:11 2:1:12-1:13 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 5:1:20-1:21 2:1:22-1:23 2:1:24-1:25 2:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 400
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a number or end of input, found \"b\"" :expected ["end of input" "NUM" "\"none\""] :found "\"b\""}
+strict error 1:1: expected a number or end of input, found "b"
+tokens 5:1:1-1:2 3:1:3-1:7 3:1:8-1:12 4:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 401
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "expected \"b\" at end of input" :expected ["\"b\""] :found "end of input"}
+strict error 1:1: expected "b" at end of input
+tokens 0:1:1-1:1
+# 402
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:1: expected end of input or "b", found "a"
+tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:9 5:1:10-1:11 0:1:11-1:11
+# 403
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"b\", found \"a\"" :expected ["end of input" "\"b\""] :found "\"a\""}
+strict error 1:5: expected end of input or "b", found "a"
+tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 3:1:13-1:17 3:1:18-1:22 4:1:23-1:24 5:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 404
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 4:1:11-1:12 4:1:13-1:14 3:1:15-1:19 0:1:19-1:19
+# 405
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 0:1:9-1:9
+# 406
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
+strict error 1:5: expected end of input, found "a"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 5:1:7-1:8 3:1:9-1:13 3:1:14-1:18 3:1:19-1:23 3:1:24-1:28 4:1:29-1:30 3:1:31-1:35 5:1:36-1:37 0:1:37-1:37
+# 407
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 3:1:8-1:12 2:1:13-1:14 4:1:15-1:16 3:1:17-1:21 3:1:22-1:26 0:1:26-1:26
+# 408
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:5: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 0:1:9-1:9
+# 409
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:5: expected end of input or "b", found "none"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:9 5:1:10-1:11 2:1:12-1:13 3:1:14-1:18 5:1:19-1:20 3:1:21-1:25 5:1:26-1:27 2:1:28-1:29 5:1:30-1:31 5:1:32-1:33 0:1:33-1:33
+# 410
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 4:1:8-1:9 3:1:10-1:14 4:1:15-1:16 4:1:17-1:18 3:1:19-1:23 3:1:24-1:28 5:1:29-1:30 4:1:31-1:32 4:1:33-1:34 2:1:35-1:36 5:1:37-1:38 3:1:39-1:43 0:1:43-1:43
+# 411
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"b\"" :expected ["end of input"] :found "\"b\""}
+strict error 1:3: expected end of input, found "b"
+tokens 2:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 412
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"b\" before \"a\"" :expected ["\"b\""] :found "\"a\""}
+strict error 1:1: expected "b" before "a"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 3:1:9-1:13 3:1:14-1:18 5:1:19-1:20 2:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 413
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"b\" before \"none\"" :expected ["\"b\""] :found "\"none\""}
+strict error 1:1: expected "b" before "none"
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 5:1:10-1:11 5:1:12-1:13 5:1:14-1:15 5:1:16-1:17 2:1:18-1:19 3:1:20-1:24 3:1:25-1:29 0:1:29-1:29
+# 414
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected end of input or \"b\", found \"none\"" :expected ["end of input" "\"b\""] :found "\"none\""}
+strict error 1:1: expected end of input or "b", found "none"
+tokens 3:1:1-1:5 2:1:6-1:7 5:1:8-1:9 4:1:10-1:11 4:1:12-1:13 2:1:14-1:15 2:1:16-1:17 3:1:18-1:22 3:1:23-1:27 0:1:27-1:27
+# 415
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "expected \"a\" before \"none\"" :expected ["\"a\""] :found "\"none\""}
+strict error 1:1: expected "a" before "none"
+tokens 3:1:1-1:5 4:1:6-1:7 5:1:8-1:9 2:1:10-1:11 2:1:12-1:13 3:1:14-1:18 4:1:19-1:20 5:1:21-1:22 4:1:23-1:24 0:1:24-1:24

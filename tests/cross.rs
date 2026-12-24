@@ -2397,6 +2397,24 @@ fn cross_names() {
     });
 }
 
+/// Options of options as the values of start rules, and lists of tokens without a value
+#[test]
+fn cross_optstart() {
+    run_spec(&Spec {
+        path: "tests/cross/optstart.polyacc",
+        starts: &[("number", "Number"), ("deep", "Deep"), ("units", "Units"), ("depth", "Depth")],
+        vocab: &["none", "7", "a", "b"],
+        // Python's `to_sexp` does not know the type: it shows `Some(None)` as `(Some None)`
+        py_externs: "",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// Tokens that the lexer looks for far ahead
 #[test]
 fn cross_far() {

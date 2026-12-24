@@ -703,11 +703,13 @@ std::string to_sexp(const T& v) {
     return o;
 }
 
-/// At the top level an option is shown as its value.
+/// At the top level an option is shown as its value (which may be an option).
 template <class T>
 std::string to_sexp(const std::optional<T>& v) {
     if (!v) return "None";
-    return to_sexp(*v);
+    std::string o;
+    ty_sexp(o, *v);
+    return o;
 }
 
 // Deep copies into another arena (`to_owned`). The generated types add their own overloads.

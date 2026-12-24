@@ -1,0 +1,17 @@
+// One case per line: [start<TAB>]input.
+7
+none
+none 7
+number	
+deep	a 7
+deep	a none
+deep	a
+deep	7
+units	b b
+units	b
+units	
+units	7
+depth	b
+depth	b a
+depth	b none
+depth	b 7
