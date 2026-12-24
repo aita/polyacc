@@ -1167,12 +1167,6 @@ static TySource ty_from_text(const TyLexTables *t, TyPArena *a, const char *data
     return s;
 }
 
-static TySource ty_from_tokens(TyPTokens tokens) {
-    TySource s;
-    memset(&s, 0, sizeof s);
-    s.tokens = tokens;
-    return s;
-}
 
 static inline const TyPToken *ty_next(TySource *s) {
     if (s->lexing) {
@@ -1270,6 +1264,8 @@ typedef struct {
     const int32_t *repair_nts;
     size_t repair_nts_len;
 } TyParseTables;
+
+static bool ty_known(const TyParseTables *t, int kind) { return kind >= 0 && kind < t->num_terms; }
 
 #define TY_COLUMN(cell, bits) ((cell) & (((uint64_t)1 << (bits)) - 1))
 #define TY_BIAS(bits) ((int64_t)1 << ((bits)-1))
@@ -1418,7 +1414,7 @@ static bool ty_acceptable(const TyParseTables *t, const TyFrame *top, int kind, 
 }
 
 bool tyP_env_acceptable(const TyPEnv *env, int kind) {
-    return ty_acceptable(env->tables, env->top, kind, -1);
+    return ty_known(env->tables, kind) && ty_acceptable(env->tables, env->top, kind, -1);
 }
 
 /* The terminals of the state's row that the parser would take with this stack, but for error, as flags
@@ -1529,6 +1525,33 @@ static TyPSyntaxError *ty_token_error(TyPArena *a, const TyPToken *tok) {
     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
     *e = (TyPSyntaxError){tok->loc, TY_STR("invalid token"), {0, NULL}, ty_py_repr(a, tok->text)};
     return e;
+}
+
+/* The tables have no rows for a kind that is none of the grammar's, which a lexer of the user's own can make:
+ * such a token becomes an error token where it enters */
+static void ty_check_token(const TyParseTables *t, TyPArena *a, TyPToken *tok) {
+    if (ty_known(t, tok->kind)) return;
+    char message[48];
+    snprintf(message, sizeof message, "unknown token kind %d", tok->kind);
+    TyPSyntaxError *e = ty_alloc(a, sizeof *e);
+    *e = (TyPSyntaxError){tok->loc, tyP_arena_strdup(a, message), {0, NULL}, ty_py_repr(a, tok->text)};
+    tok->kind = 1;
+    tok->value = e;
+}
+
+static TySource ty_from_tokens(const TyParseTables *t, TyPArena *a, TyPTokens tokens) {
+    TySource s;
+    memset(&s, 0, sizeof s);
+    s.tokens = tokens;
+    if (tokens.len == 0) abort();
+    for (size_t i = 0; i < tokens.len; i++) {
+        if (ty_known(t, tokens.items[i].kind)) continue;
+        TyPToken *all = ty_alloc(a, ty_size(tokens.len, sizeof *all));
+        memcpy(all, tokens.items, tokens.len * sizeof *all);
+        for (; i < tokens.len; i++) ty_check_token(t, a, &all[i]);
+        s.tokens.items = all;
+    }
+    return s;
 }
 
 /* With more alternatives than this, a message does not name what is expected */
@@ -1846,6 +1869,7 @@ static TyPCheckpoint ty_recover(TyPCheckpoint h) {
 TyPCheckpoint tyP_offer(TyPCheckpoint cp, TyPToken tok) {
     if (cp.kind != TYP_INPUT_NEEDED) abort();
     TyPEnv *e = ty_env_copy(cp.env);
+    ty_check_token(e->tables, e->arena, &tok);
     TyPToken *t = ty_box(e->arena, &tok, sizeof tok);
     if (tok.kind == 1) {
         /* An error token from the lexer has already been diagnosed: record it as is */

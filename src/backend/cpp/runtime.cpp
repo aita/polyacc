@@ -536,17 +536,36 @@ struct TyLexer final : TySource {
     }
 };
 
+/// The tables have no rows for a kind that is none of the grammar's, which a lexer of the user's own can
+/// make: such a token becomes an error token where it enters. `terms`: the number of terminals
+static bool ty_known(int terms, int kind) { return kind >= 0 && kind < terms; }
+
+static void ty_check_token(int terms, Arena& a, Token& tok) {
+    if (ty_known(terms, tok.kind)) return;
+    SyntaxError e{tok.loc, "unknown token kind " + std::to_string(tok.kind), {}, ty_py_repr(tok.text)};
+    tok.kind = 1;
+    ty_put(a, tok.value, ErrorValue::of(a, e));
+}
+
 /// The tokens of an array
 struct TyTokens final : TySource {
-    const std::vector<Token>& tokens;
-    size_t i = 0;
+    const Token* tokens;
+    size_t n, i = 0;
+    /// A copy, if some are of unknown kinds
+    std::vector<Token> checked;
 
-    explicit TyTokens(const std::vector<Token>& toks) : tokens(toks) {
-        if (tokens.empty()) std::abort();
+    TyTokens(Arena& a, int terms, const std::vector<Token>& toks) : tokens(toks.data()), n(toks.size()) {
+        if (toks.empty()) std::abort();
+        if (std::all_of(toks.begin(), toks.end(), [&](const Token& t) { return ty_known(terms, t.kind); })) return;
+        checked = toks;
+        for (Token& t : checked) ty_check_token(terms, a, t);
+        tokens = checked.data();
     }
+    TyTokens(const TyTokens&) = delete;
+    TyTokens& operator=(const TyTokens&) = delete;
     const Token& next() override {
         const Token& t = tokens[i];
-        if (i + 1 < tokens.size()) i++;
+        if (i + 1 < n) i++;
         return t;
     }
 };
@@ -762,7 +781,7 @@ static std::vector<std::string> ty_names_of(const TyParseTables* t, const std::v
 
 std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_tables, ty_expected(*this)); }
 
-bool Env::acceptable(int kind) const { return ty_feed(ty_tables, ty_top, kind) != nullptr; }
+bool Env::acceptable(int kind) const { return ty_known(ty_tables->num_terms, kind) && ty_feed(ty_tables, ty_top, kind) != nullptr; }
 
 std::optional<Element> Env::top() const {
     const TyFrame* f = ty_top.get();
@@ -1081,6 +1100,7 @@ Checkpoint Checkpoint::offer(Token tok) const {
     const InputNeeded* in = std::get_if<InputNeeded>(&v_);
     if (!in) std::abort();
     Env e = in->env;
+    ty_check_token(e.ty_tables->num_terms, *e.ty_arena, tok);
     if (tok.kind == 1) {
         // An error token from the lexer has already been diagnosed: record it as is
         e.ty_errors = ty_errs_push(ty_token_error(tok), e.ty_errors);

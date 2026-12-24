@@ -63,9 +63,19 @@ fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
     v.get::<ErrorValue<'_>>().map(|e| e.to_error())
 }
 
-/// A token given to the parser must have a value of its terminal's type.
-fn ty_check_token(t: &Token<'_>) {
-    assert!(ty_token_ok(t), "polyacc: the value of a token of kind {} has the wrong type", t.kind);
+/// A token given to the parser must have a value of its terminal's type. One of a kind that is none
+/// of the grammar's becomes an error token: the tables have no rows for it.
+fn ty_check_token<'a>(t: &TyParseTables, cx: TyCx<'a>, tok: Token<'a>) -> Token<'a> {
+    if tok.kind >= t.term_names.len() {
+        let e = SyntaxError { loc: tok.loc, message: format!("unknown token kind {}", tok.kind), expected: vec![], found: ty_py_repr(tok.text) };
+        return Token { kind: 1, value: ty_err_val(cx, &e), ..tok };
+    }
+    assert!(ty_token_ok(&tok), "polyacc: the value of a token of kind {} has the wrong type", tok.kind);
+    tok
+}
+
+fn ty_check_tokens<'a>(t: &TyParseTables, cx: TyCx<'a>, tokens: Vec<Token<'a>>) -> impl Iterator<Item = Token<'a>> {
+    tokens.into_iter().map(|tok| ty_check_token(t, cx, tok)).collect::<Vec<_>>().into_iter()
 }
 
 "#;
@@ -759,14 +769,16 @@ impl<'a> Emitter<'a> {
             self.line("/// Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). A");
             self.line("/// token's value must have its terminal's type.");
             self.line(format!("pub fn parse_{}_tokens<'a>(arena: &'a Arena, tokens: Vec<Token<'a>>{}{}) -> Result<{}, SyntaxError> {{", base, xp, tail_p, ret));
-            self.line("    tokens.iter().for_each(ty_check_token);");
-            self.line(format!("    ty_parse_{}({}, tokens.into_iter(){})", base, cx, tail_a));
+            self.line(format!("    let cx = {};", cx));
+            self.line(format!("    let tokens = ty_check_tokens({}, cx, tokens);", tables));
+            self.line(format!("    ty_parse_{}(cx, tokens{})", base, tail_a));
             self.line("}");
             self.line("");
             self.line("/// Parse a token sequence with error recovery. ERROR tokens are reported as errors.");
             self.line(format!("pub fn try_parse_{}_tokens<'a>(arena: &'a Arena, tokens: Vec<Token<'a>>{}{}) -> ParseResult<{}{}> {{", base, xp, tail_p, ret, diag_ty));
-            self.line("    tokens.iter().for_each(ty_check_token);");
-            self.line(format!("    ty_try_parse_{}({}, tokens.into_iter(){})", base, cx, tail_a));
+            self.line(format!("    let cx = {};", cx));
+            self.line(format!("    let tokens = ty_check_tokens({}, cx, tokens);", tables));
+            self.line(format!("    ty_try_parse_{}(cx, tokens{})", base, tail_a));
             self.line("}");
             self.line("");
             // `check_<rule>`: the check function on a value of the rule

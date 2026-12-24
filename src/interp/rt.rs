@@ -61,7 +61,9 @@ fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
     v.0.downcast_ref::<SyntaxError>().cloned()
 }
 
-fn ty_check_token(_t: &Token<'_>) {}
+fn ty_check_token<'a>(_t: &TyParseTables, _cx: TyCx<'a>, tok: Token<'a>) -> Token<'a> {
+    tok
+}
 
 // The widest table formats, which generated parsers use only for tables that need them
 type TyActCells = TyCells<8>;

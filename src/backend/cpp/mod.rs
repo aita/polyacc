@@ -818,13 +818,13 @@ impl<'a> Emitter<'a> {
             self.hl("/// (kind 0).");
             self.hl(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{});", res, f_parse_t, tail(&decl_ps)));
             self.line(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{}) {{", res, f_parse_t, tail(&def_ps)));
-            self.line(format!("    return {}(arena, TyTokens(tokens){});", t_parse, pass_s));
+            self.line(format!("    return {}(arena, TyTokens(arena, ({})->num_terms, tokens){});", t_parse, tables, pass_s));
             self.line("}");
             self.line("");
             self.hl("/// Parse a token sequence with error recovery, into the arena. ERROR tokens are reported as errors.");
             self.hl(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{});", pres, f_try_t, tail(&decl_ps)));
             self.line(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{}) {{", pres, f_try_t, tail(&def_ps)));
-            self.line(format!("    return {}(arena, TyTokens(tokens){});", t_try, pass_s));
+            self.line(format!("    return {}(arena, TyTokens(arena, ({})->num_terms, tokens){});", t_try, tables, pass_s));
             self.line("}");
             self.line("");
             // `check_<rule>`: the check function on a value of the rule

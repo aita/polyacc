@@ -808,7 +808,7 @@ impl Emitter<'_> {
             let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, pparam, out_p, cm);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
-            self.line("    TySource src = ty_from_tokens(tokens);");
+            self.line(format!("    TySource src = ty_from_tokens({}, a, tokens);", tables));
             self.line(format!("    return ty_parse_{}{}, out, err);", k, run_args));
             self.line("}");
             self.line("");
@@ -816,7 +816,7 @@ impl Emitter<'_> {
             let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, pparam);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
-            self.line("    TySource src = ty_from_tokens(tokens);");
+            self.line(format!("    TySource src = ty_from_tokens({}, a, tokens);", tables));
             self.line(format!("    return ty_try_parse_{}{});", k, run_args));
             self.line("}");
             self.line("");

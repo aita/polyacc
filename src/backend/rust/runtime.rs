@@ -676,7 +676,7 @@ impl<'a> Env<'a> {
     /// Whether feeding terminal `kind` next leads to at least one shift (or accept). True also if
     /// that is not known after 1000 reductions.
     pub fn acceptable(&self, kind: usize) -> bool {
-        ty_feed(self.tables, self.top.clone(), kind, TY_TRIAL_STEPS).is_some()
+        kind < self.tables.term_names.len() && ty_feed(self.tables, self.top.clone(), kind, TY_TRIAL_STEPS).is_some()
     }
 
     /// Top of the stack, or None if the stack holds only the start state.
@@ -758,8 +758,8 @@ impl<'a> Checkpoint<'a> {
     /// Feed the next token (only valid on InputNeeded).
     pub fn offer(&self, tok: Token<'a>) -> Checkpoint<'a> {
         let Checkpoint::InputNeeded(env) = self else { panic!("offer: the parser does not need input") };
-        ty_check_token(&tok);
         let mut e = env.clone();
+        let tok = ty_check_token(env.tables, env.cx, tok);
         if tok.kind == 1 {
             // An error token from the lexer has already been diagnosed: record it as is
             e.errors = Some(Rc::new(TyErrList { info: ty_token_error(&tok), rest: e.errors.take() }));
