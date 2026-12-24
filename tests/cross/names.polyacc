@@ -31,9 +31,12 @@ rule name =
   | "*)" -> "close ml" | "\\" -> "backslash" | "\"" -> "quote" | True -> "True"
   | None -> "None" | Num -> "Num" | NUM -> "NUM" | PLUS -> "add" | "+" -> "+"
 
-fn check_names(xs: List<string>) -> () = check_after("", xs)
+// (Generated functions have variables like these of their own)
+fn check_names(level_2: List<string>) -> () = check_after("", level_2)
 
-fn check_after(last: string, xs: List<string>) -> () =
-  match xs with
-  | [x, ..rest] -> if x == last then error(Twice(x), x ++ " twice") else (); check_after(x, rest)
+fn check_after(level_: string, next_level_: List<string>) -> () =
+  match next_level_ with
+  | [level_3, ..next_] ->
+      if level_3 == level_ then error(Twice(level_3), level_3 ++ " twice") else ()
+      check_after(level_3, next_)
   | [] -> ()

@@ -281,9 +281,9 @@ impl<'a> Body<'a> {
         let plan = nest(&x.p.code, f, &x.policy);
         let legal = |s: &str| {
             let s = super::ident_ok(&super::snake_case(s)).to_ascii_lowercase();
-            if s.starts_with("ty_") || s.starts_with('_') { format!("u{}", s) } else { s }
+            if ["ty_", "_", "level_"].iter().any(|p| s.starts_with(p)) { format!("u{}", s) } else { s }
         };
-        let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s) || s.starts_with("level_");
+        let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s);
         let names = locals(f, &plan, &legal, &taken);
         Body { x, f, plan, names, others, symbols: 0, reports: 0 }
     }

@@ -363,7 +363,9 @@ pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
 }
 
 /// The names of the variables of a function, by variable; empty for those that are printed in place.
-/// `legal` makes a name of the spec one of the target, and `taken` knows the names that are not free.
+/// `legal` makes a name of the spec one of the target, and `taken` knows the names that are not free: of
+/// those that end in `_` and a number only some, or no name is ever found. (`legal` is the place for a
+/// prefix that the target has for itself.)
 /// Each name is there once in the function.
 pub fn locals(f: &Fun, plan: &Plan, legal: &dyn Fn(&str) -> String, taken: &dyn Fn(&str) -> bool) -> Vec<String> {
     let all: HashSet<&str> = f.vars.iter().map(|v| v.name.as_str()).collect();

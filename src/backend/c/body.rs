@@ -246,11 +246,11 @@ impl<'a> Body<'a> {
         let legal = |s: &str| {
             let s = c_ident(s);
             let low = s.to_ascii_lowercase();
-            // The runtime and the interface have those names
-            let theirs = low.starts_with("ty") || low.starts_with(&prefix) || low.starts_with(&prefix[..prefix.len() - 1]);
+            // The runtime, the interface and this function have those names
+            let theirs = ["ty", "level_", "next_"].iter().any(|p| low.starts_with(p)) || low.starts_with(&prefix) || low.starts_with(&prefix[..prefix.len() - 1]);
             if theirs { format!("u_{}", s) } else { s }
         };
-        let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s) || s.starts_with("level_") || s.starts_with("next_");
+        let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s);
         let names = locals(f, &plan, &legal, &taken);
         Body { x, f, how, plan, names, out: String::new(), indent: 1, used: RefCell::default(), read: Default::default(), levels: vec![], reports: 0 }
     }
