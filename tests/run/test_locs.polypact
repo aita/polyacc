@@ -1,0 +1,14 @@
+// Tests do not compare locations, and may leave out `loc` fields (tests/run.rs)
+grammar TestLocs
+type E = { n: int, loc: loc, at: Option<loc> }
+type V = V { e: E, loc: loc } | P(loc, int)
+token NUM(int) = /[0-9]+/
+token "-"
+skip / /
+start v
+rule v =
+  | n=NUM     -> V { e: E { n, loc: $loc, at: Some($loc) }, loc: $loc }
+  | "-" n=NUM -> P($loc, n)
+test v "  1" = V { e: E { n: 1, at: Some($loc) } }
+test v "  1" = V { e: E { n: 2, at: Some($loc) } }
+test v " - 1" = P($loc, 1)

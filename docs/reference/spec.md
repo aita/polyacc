@@ -82,12 +82,10 @@ wins](#which-token-wins), and the first `start` rule is the default of `polypact
 - Names consist of ASCII letters, digits and `_`. Names of grammars, types, constructors and tokens
   start with a capital letter. Names of rules, fields, functions, variables, features, effect
   operations and handler states start with a small letter or `_`.
-- These words cannot be names:
-  `grammar type token skip start rule extern feature let in if then else match with error true false`.
-  Others, such as `fn`, `import`, `test`, `precedence` and `effect`, are special only at the start
-  of a declaration.
-- Strings are written in double quotes, with the escapes `\n \t \r \0 \" \\`. They may contain any
-  Unicode character, but no line break.
+- These words cannot be names: `let in if then else match with error true false`. Others, such as
+  `type`, `rule` and `test`, are special only at the start of a declaration.
+- Strings are written in double quotes, with the escapes `\n \t \r \0 \" \\` and `\u{3b1}` (the
+  number of a character). They may contain any Unicode character, but no line break.
 - Integers are decimal, up to 9223372036854775807. Floats have digits on both sides of the point,
   `1.5`, and no exponent.
 
@@ -233,12 +231,12 @@ These types are built in:
 | Type | Values |
 |---|---|
 | `int` | Integers of 64 bits |
-| `float` | Floating-point numbers of 64 bits |
+| `float` | Floating-point numbers of 64 bits. There is no arithmetic on them, only comparison: they are data for the tree |
 | `bool` | `true`, `false` |
 | `string` | Unicode text |
 | `loc` | A [location](rules.md#locations): a range of the input |
 | `()` | Only `()`, for "nothing" |
-| `(A, B)`, `(A, B, C)`, ... | Tuples |
+| `(A, B)`, `(A, B, C)`, ... | Tuples, of at most 12 elements |
 | `List<T>` | Lists |
 | `Option<T>` | `None` or `Some(x)` |
 | `Map<K, V>` | [Maps](expressions.md#maps). `K` is `int`, `string`, `bool` or an enumeration |
@@ -667,7 +665,7 @@ tested.polypact:26:1: test expr "1 - 2" ... ok
 ```
 
 - `test rule "input" = value` parses the input from this rule, which has to be a start rule, and
-  compares the value. The locations of variants are not compared. Those in fields of records are.
+  compares the value. Locations are not compared, and a field of type `loc` may be left out.
 - `test rule "input" fails` expects an error, and `fails "text"` one whose message contains the
   text.
 - `#[features(...)]` sets features for the test.

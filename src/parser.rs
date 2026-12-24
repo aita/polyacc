@@ -331,7 +331,7 @@ impl<'d> Parser<'d> {
             }
             k += 1;
         }
-        self.toks.get(k).is_some_and(|t| t.tok == Tok::Kw(Kw::Grammar))
+        self.toks.get(k).is_some_and(|t| t.tok == Tok::LIdent("grammar".into()))
     }
 
     /// A spec, or if `part` is set perhaps only a part of one
@@ -350,7 +350,7 @@ impl<'d> Parser<'d> {
                 a => self.misplaced(&a),
             }
         }
-        if !self.at(&Tok::Kw(Kw::Grammar)) {
+        if !self.at_word("grammar") {
             return self.err("`grammar <Name>` at the beginning of the file");
         }
         self.bump();
@@ -391,9 +391,9 @@ impl<'d> Parser<'d> {
             self.edge = FILE;
             let attrs = self.attrs()?;
             (self.edge, self.anchor) = (DECL, self.pos);
-            let is_rule = self.at(&Tok::Kw(Kw::Rule));
-            let is_token = self.at(&Tok::Kw(Kw::Token));
-            let is_skip = self.at(&Tok::Kw(Kw::Skip));
+            let is_rule = self.at_word("rule");
+            let is_token = self.at_word("token");
+            let is_skip = self.at_word("skip");
             if self.at_word("test") {
                 let mut features = Vec::new();
                 let lo = attrs.first().map(|a| a.span());
@@ -412,7 +412,7 @@ impl<'d> Parser<'d> {
                 }
                 return Ok(d);
             }
-            if self.at(&Tok::Kw(Kw::Feature)) {
+            if self.at_word("feature") {
                 let mut default: Option<Name> = None;
                 for a in attrs {
                     match a {
@@ -504,9 +504,9 @@ impl<'d> Parser<'d> {
             return self.handler_decl();
         }
         match self.peek().clone() {
-            Tok::Kw(Kw::Type) => self.type_decl(),
-            Tok::Kw(Kw::Token) => self.token_decl(),
-            Tok::Kw(Kw::Skip) => {
+            Tok::LIdent(s) if s == "type" => self.type_decl(),
+            Tok::LIdent(s) if s == "token" => self.token_decl(),
+            Tok::LIdent(s) if s == "skip" => {
                 self.bump();
                 if let Tok::Regex(r) = self.peek().clone() {
                     let sp = self.bump().span;
@@ -515,7 +515,7 @@ impl<'d> Parser<'d> {
                     self.err("a regex `/.../` after `skip`")
                 }
             }
-            Tok::Kw(Kw::Start) => {
+            Tok::LIdent(s) if s == "start" => {
                 self.bump();
                 let mut names = vec![self.lident("a rule name")?];
                 while matches!(self.peek(), Tok::LIdent(_)) {
@@ -523,10 +523,10 @@ impl<'d> Parser<'d> {
                 }
                 Ok(Decl::Start(names))
             }
-            Tok::Kw(Kw::Extern) => self.extern_decl(),
-            Tok::Kw(Kw::Feature) => self.feature_decl(),
-            Tok::Kw(Kw::Rule) => self.rule_decl(false),
-            Tok::Kw(Kw::Grammar) => {
+            Tok::LIdent(s) if s == "extern" => self.extern_decl(),
+            Tok::LIdent(s) if s == "feature" => self.feature_decl(),
+            Tok::LIdent(s) if s == "rule" => self.rule_decl(false),
+            Tok::LIdent(s) if s == "grammar" => {
                 let sp = self.span();
                 self.diags.error(sp, "`grammar` may appear only once, at the beginning of the file");
                 Err(Reported)

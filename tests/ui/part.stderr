@@ -1,1 +1,1 @@
-part.polypact:2:1: error: expected `grammar <Name>` at the beginning of the file, found keyword `token`
+part.polypact:2:1: error: expected `grammar <Name>` at the beginning of the file, found identifier `token`

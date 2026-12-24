@@ -1639,6 +1639,7 @@ impl<'d> Elab<'d> {
                 let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
                 ck.effects = &self.effects;
                 ck.no_ops = Some(effects::NO_OPS_IN_TEST);
+                ck.in_test = true;
                 TestExpectInfo::Value(ck.check_action(e, &ty, &[]))
             }
             ast::TestExpect::Fails(m) => TestExpectInfo::Fails(m.as_ref().map(|m| m.node.clone())),
@@ -2044,6 +2045,18 @@ pub fn resolve_type(types: &TypeTable, diags: &mut Diagnostics, t: &TypeExpr) ->
             }
         }
         TypeExprKind::Tuple(ts) if ts.is_empty() => Ty::Unit,
-        TypeExprKind::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| resolve_type(types, diags, t)).collect()),
+        TypeExprKind::Tuple(ts) => {
+            check_tuple_size(ts.len(), t.span, diags);
+            Ty::Tuple(ts.iter().map(|t| resolve_type(types, diags, t)).collect())
+        }
+    }
+}
+
+/// The widest tuple: Rust has no `Debug` and `PartialEq` for wider ones.
+const MAX_TUPLE: usize = 12;
+
+fn check_tuple_size(n: usize, span: Span, diags: &mut Diagnostics) {
+    if n > MAX_TUPLE {
+        diags.push(Diagnostic::error(span, format!("a tuple has at most {} elements, this one has {}", MAX_TUPLE, n)).note("declare a record type for them"));
     }
 }

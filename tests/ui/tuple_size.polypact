@@ -1,0 +1,9 @@
+// The widest tuple has 12 elements
+grammar TupleSize
+
+token NUM(int) = /[0-9]+/
+
+start a b
+
+rule a = | n=NUM -> (n, n, n, n, n, n, n, n, n, n, n, n)
+rule b = | n=NUM -> (n, n, n, n, n, n, n, n, n, n, n, n, n)

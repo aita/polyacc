@@ -3,16 +3,10 @@
 use crate::diag::Diagnostics;
 use crate::span::Span;
 
+/// The keywords of expressions. Those that start a declaration (`rule`, `token`, `type`, ...) are
+/// identifiers, and names elsewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kw {
-    Grammar,
-    Type,
-    Token,
-    Skip,
-    Start,
-    Rule,
-    Extern,
-    Feature,
     Let,
     In,
     If,
@@ -28,14 +22,6 @@ pub enum Kw {
 impl Kw {
     fn from_str(s: &str) -> Option<Kw> {
         Some(match s {
-            "grammar" => Kw::Grammar,
-            "type" => Kw::Type,
-            "token" => Kw::Token,
-            "skip" => Kw::Skip,
-            "start" => Kw::Start,
-            "rule" => Kw::Rule,
-            "extern" => Kw::Extern,
-            "feature" => Kw::Feature,
             "let" => Kw::Let,
             "in" => Kw::In,
             "if" => Kw::If,
@@ -186,9 +172,16 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
     let mut out = Vec::new();
     let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
 
+    // Whether the last token is the `skip` of a declaration
+    let after_skip = |out: &Vec<Token>| match &out[..] {
+        [rest @ .., t] if t.tok == Tok::LIdent("skip".into()) => {
+            t.span.lo == 0 || b[t.span.lo as usize - 1] == b'\n' || rest.last().is_some_and(|p| p.tok == Tok::RBracket)
+        }
+        _ => false,
+    };
     // Whether the last token ends an operand, so that `/` and `%` are operators after it
     let after_operand = |out: &Vec<Token>| {
-        matches!(
+        !after_skip(out) && matches!(
             out.last().map(|t| &t.tok),
             Some(
                 Tok::LIdent(_)
@@ -313,6 +306,27 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                         Some('\\') => Some('\\'),
                         Some('"') => Some('"'),
                         Some('0') => Some('\0'),
+                        Some('u') => {
+                            // `\u{1F600}`: the number of a character
+                            let digits = src[i + 2..].strip_prefix('{').and_then(|r| r.split_once('}')).map(|(d, _)| d);
+                            let digits = digits.filter(|d| (1..=6).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_hexdigit()));
+                            let ch = digits.and_then(|d| char::from_u32(u32::from_str_radix(d, 16).unwrap()));
+                            match (digits, ch) {
+                                (Some(d), Some(ch)) => {
+                                    s.push(ch);
+                                    i += d.len() + 4;
+                                }
+                                (Some(d), None) => {
+                                    diags.error(Span::new(i, i + d.len() + 4), "there is no character with this number");
+                                    i += d.len() + 4;
+                                }
+                                (None, _) => {
+                                    diags.error(Span::new(i, i + 2), "expected 1 to 6 hexadecimal digits in braces, as in `\\u{3b1}`");
+                                    i += 2;
+                                }
+                            }
+                            continue;
+                        }
                         _ => None,
                     };
                     match r {
@@ -487,9 +501,9 @@ mod tests {
     #[test]
     fn basic() {
         assert_eq!(
-            toks("rule e = | n=NUM { Num(n) } /* c /* nested */ */ // line\n%left \"+\" skip /[0-9]+/ $loc a != b ++ c[x, ..y] List<T> !true"),
+            toks("rule e = | n=NUM { Num(n) } /* c /* nested */ */ // line\n%left \"+\"\nskip /[0-9]+/ $loc skip / a != b ++ c[x, ..y] List<T> !true"),
             vec![
-                Tok::Kw(Kw::Rule),
+                Tok::LIdent("rule".into()),
                 Tok::LIdent("e".into()),
                 Tok::Eq,
                 Tok::Bar,
@@ -504,9 +518,12 @@ mod tests {
                 Tok::RBrace,
                 Tok::Directive("left".into()),
                 Tok::Str("+".into()),
-                Tok::Kw(Kw::Skip),
+                Tok::LIdent("skip".into()),
                 Tok::Regex("[0-9]+".into()),
                 Tok::Dollar("loc".into()),
+                // Not a declaration here, but a name, and a division
+                Tok::LIdent("skip".into()),
+                Tok::Slash,
                 Tok::LIdent("a".into()),
                 Tok::NotEq,
                 Tok::LIdent("b".into()),
@@ -531,7 +548,7 @@ mod tests {
 
     #[test]
     fn regex_with_slash_in_class() {
-        assert_eq!(toks(r"skip /[^/]\/x/"), vec![Tok::Kw(Kw::Skip), Tok::Regex(r"[^/]\/x".into()), Tok::Eof]);
+        assert_eq!(toks(r"skip /[^/]\/x/"), vec![Tok::LIdent("skip".into()), Tok::Regex(r"[^/]\/x".into()), Tok::Eof]);
     }
 
     #[test]

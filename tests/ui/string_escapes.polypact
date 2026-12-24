@@ -1,0 +1,9 @@
+// `\u{...}` in strings, and the words that start declarations as names
+grammar StringEscapes
+type T = { type: int, token: string }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+#[when(rule)] skip /[ ]+/
+skip /\n/
+feature rule
+start start
+rule start = | type=NUM -> T { type, token: "\u{3b1}\u{1F600}\u{d800}\u{zz}\u{110000}\u{" }

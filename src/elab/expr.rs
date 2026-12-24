@@ -3,7 +3,7 @@
 use super::exhaust;
 use super::texpr::*;
 use super::types::*;
-use super::{EffectInfo, ExternInfo, FunInfo, Level};
+use super::{check_tuple_size, EffectInfo, ExternInfo, FunInfo, Level};
 use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind, UnOp};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
@@ -25,6 +25,8 @@ pub struct ExprChecker<'a> {
     pub effects: &'a [EffectInfo],
     /// Set where operations cannot be called: the error and its note
     pub no_ops: Option<(&'static str, &'static str)>,
+    /// In the value of a `test`, where fields of type `loc` may be left out
+    pub in_test: bool,
     /// Where the `match`es around the expression being checked end
     matches: Vec<u32>,
 }
@@ -178,7 +180,7 @@ impl<'a> ExprChecker<'a> {
         u: &'a mut Unifier,
         deferred: &'a mut Vec<Deferred>,
     ) -> Self {
-        ExprChecker { types, externs, funs, diags, u, deferred, scopes: vec![], slot_names: vec![], in_fun: false, in_guard: false, effects: &[], no_ops: None, matches: vec![] }
+        ExprChecker { types, externs, funs, diags, u, deferred, scopes: vec![], slot_names: vec![], in_fun: false, in_guard: false, effects: &[], no_ops: None, in_test: false, matches: vec![] }
     }
 
     /// Check the body of a `fn` against its result type, with its parameters in scope.
@@ -322,6 +324,7 @@ impl<'a> ExprChecker<'a> {
                 }
             }
             ExprKind::Tuple(es) => {
+                check_tuple_size(es.len(), span, self.diags);
                 let tys: Vec<Ty> = match self.u.resolve(exp) {
                     Ty::Tuple(ts) if ts.len() == es.len() => ts,
                     _ => es.iter().map(|_| self.u.fresh()).collect(),
@@ -787,6 +790,11 @@ impl<'a> ExprChecker<'a> {
                     self.check(e, &t);
                     ok = false;
                 }
+            }
+        }
+        if self.in_test {
+            for (f, o) in fields.iter().zip(&mut out).filter(|(f, o)| f.ty == Ty::Loc && o.is_none()) {
+                *o = Some(self.mk(TExprKind::Loc(None), f.ty.clone(), span));
             }
         }
         let missing: Vec<&str> = fields.iter().zip(&out).filter(|(_, o)| o.is_none()).map(|(f, _)| f.name.as_str()).collect();

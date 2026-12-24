@@ -176,26 +176,35 @@ impl Val {
 
     /// Structural equality, as `==` in actions: locations of constructors are not compared.
     pub fn equals(&self, other: &Val) -> bool {
-        let all = |a: &[Val], b: &[Val]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.equals(y));
+        self.same(other, true)
+    }
+
+    /// The same, without the locations that are values (`loc` fields), as a `test` compares.
+    pub fn equals_but_locs(&self, other: &Val) -> bool {
+        self.same(other, false)
+    }
+
+    fn same(&self, other: &Val, locs: bool) -> bool {
+        let all = |a: &[Val], b: &[Val]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same(y, locs));
         match (self, other) {
             (Val::Unit, Val::Unit) => true,
             (Val::Bool(a), Val::Bool(b)) => a == b,
             (Val::Int(a), Val::Int(b)) => a == b,
             (Val::Float(a), Val::Float(b)) => a == b,
             (Val::Str(a), Val::Str(b)) => a == b,
-            (Val::Loc(a), Val::Loc(b)) => a == b,
+            (Val::Loc(a), Val::Loc(b)) => !locs || a == b,
             (Val::List(a), Val::List(b)) => all(a, b),
             (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
             (Val::Option(a), Val::Option(b)) => match (a, b) {
                 (None, None) => true,
-                (Some(a), Some(b)) => a.equals(b),
+                (Some(a), Some(b)) => a.same(b, locs),
                 _ => false,
             },
             (Val::Ctor { ty: t1, ctor: c1, args: a1, .. }, Val::Ctor { ty: t2, ctor: c2, args: a2, .. }) => t1 == t2 && c1 == c2 && all(a1, a2),
             (Val::Record { ty: t1, fields: f1 }, Val::Record { ty: t2, fields: f2 }) => t1 == t2 && all(f1, f2),
             (Val::Map(a), Val::Map(b)) => {
                 let (a, b) = (a.entries(), b.entries());
-                a.len() == b.len() && a.iter().zip(&b).all(|((k1, v1), (k2, v2))| k1 == k2 && v1.equals(v2))
+                a.len() == b.len() && a.iter().zip(&b).all(|((k1, v1), (k2, v2))| k1 == k2 && v1.same(v2, locs))
             }
             _ => false,
         }
@@ -1219,7 +1228,7 @@ impl Interp {
             (TestExpectInfo::Value(_), Ok(v)) => {
                 let want = self.m.code.tests[k].expect("the test has a value");
                 let want = self.m.run(&self.m.procs[want.index()], [], NO_LOC, &[]).map_err(|e| format!("the expected value raised an error: {}", e.message))?;
-                if want.equals(&v) {
+                if want.equals_but_locs(&v) {
                     Ok(())
                 } else {
                     Err(format!("expected: {}\n     found: {}", show(&want), show(&v)))

@@ -1,0 +1,4 @@
+string_escapes.polypact:9:62: error: there is no character with this number
+string_escapes.polypact:9:70: error: expected 1 to 6 hexadecimal digits in braces, as in `\u{3b1}`
+string_escapes.polypact:9:76: error: there is no character with this number
+string_escapes.polypact:9:86: error: expected 1 to 6 hexadecimal digits in braces, as in `\u{3b1}`

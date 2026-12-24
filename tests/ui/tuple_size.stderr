@@ -1,0 +1,2 @@
+tuple_size.polypact:9:21: error: a tuple has at most 12 elements, this one has 13
+  note: declare a record type for them

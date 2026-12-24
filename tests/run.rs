@@ -259,6 +259,23 @@ tests/run/tests.polypact:25:1: test e \"1\" ... FAILED
     );
 }
 
+/// The widest tuple type has 12 elements, too (tests/ui/tuple_size.polypact has the expression)
+#[test]
+fn tuple_types() {
+    let check = |n: usize| polypact::check("t.polypact", &format!("grammar T\ntype T = C(({}))\nstart a\nrule a = -> 1\n", vec!["int"; n].join(", ")));
+    assert!(!check(12).diags.has_errors());
+    assert!(check(13).diags.items[0].message.contains("at most 12 elements, this one has 13"));
+}
+
+/// Tests do not compare locations, not those that are values either
+#[test]
+fn tests_and_locations() {
+    let (code, out, _) = polypact(&["test", "tests/run/test_locs.polypact"], None);
+    assert_eq!(code, 1);
+    let results: Vec<bool> = out.lines().filter(|l| l.contains(": test ")).map(|l| l.ends_with(" ok")).collect();
+    assert_eq!(results, [true, false, true], "{}", out);
+}
+
 #[test]
 fn graphviz() {
     let (code, out, _) = polypact(&["graph", "examples/calc/calc.polypact", "--state", "10", "--depth", "1"], None);
