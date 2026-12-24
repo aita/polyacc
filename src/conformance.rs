@@ -379,8 +379,19 @@ pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
     let mut manifest = PathBuf::from("tests/cross/conformance.manifest");
     let mut keep = None;
     let mut jobs = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let mut given: Vec<&str> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
+        let once = match a.as_str() {
+            "-t" => "--target",
+            "-j" => "--jobs",
+            a => a,
+        };
+        if once != "--spec" && given.contains(&once) {
+            crate::report!("error: `{}` is given twice", once);
+            return ExitCode::from(2);
+        }
+        given.push(once);
         let mut val = |what: &str| match it.next() {
             Some(v) => Ok(v.clone()),
             None => Err(format!("{} needs a value", what)),

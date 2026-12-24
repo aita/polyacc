@@ -61,6 +61,9 @@ test sums "1 + 2;" = [Add(Num(1), Num(2))]
 failed), 2 if the command itself is wrong or a file cannot be read or written. (`polyacc fmt` also
 gives 2 for a spec with syntax errors.)
 
+An option that takes one value is an error if it is given twice. `-F` (once for each feature), `-W`,
+`--opt` and `--init` can be repeated; of two `-W` for a diagnostic, the last one counts.
+
 **Problems in a spec** go to standard error, each with the line in question. Every command that
 reads a spec accepts `--short`, which prints them in fewer lines:
 
@@ -288,7 +291,7 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 
 | Option | |
 |---|---|
-| `--target <target>`, `-t` | `python`, `go`, `rust`, `c`, `cpp`, `ocaml`, `ts` or `java` |
+| `--target <target>`, `-t` | `python`, `go`, `rust`, `c`, `cpp`, `ocaml`, `ts` or `java`. One for each run |
 | `-o <dir>` | The directory for the files. Default: the current one. It is created if it does not exist |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
 | `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)) |
