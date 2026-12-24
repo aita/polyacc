@@ -758,6 +758,7 @@ CASES
         } else {
             lines.add("rejected");
         }
+STATES
         for (SyntaxError e : errs) {
             lines.add("error " + sexp(CLASS.toSexp(e)));
             // #if locale
@@ -1391,6 +1392,11 @@ fn init_states(name: &str, lang: &str) -> &'static str {
         }
         ("effects_init", "ocaml") => r#"{ seen = Pmap.add "z" true Pmap.empty }"#,
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
+        ("effects", "java") => {
+            r#"new States().withCounter(100).withScopes(new Names(
+            List.of(CLASS.Map.<String, Boolean>empty(), CLASS.Map.<String, Boolean>empty().set("x", true).set("T", false)), 7))"#
+        }
+        ("effects_init", "java") => r#"new States(CLASS.Map.<String, Boolean>empty().set("z", true))"#,
         ("effects_init", "rust") => r#"m::States { seen: m::Map::new().set(arena, "z", true) }"#,
         ("effects", "rust") => {
             r#"m::States {
@@ -1601,7 +1607,7 @@ fn run_spec(spec: &Spec) {
         ("go", check_go),
     ];
     // Those that have effects and guards so far
-    let ready = ["rust", "go", "ocaml"];
+    let ready = ["rust", "go", "ocaml", "java"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -2116,7 +2122,7 @@ fn check_java(cx: &Cx) {
     let java_x = java_externs(cx.name);
     let has_ext = !java_x.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let opts = format!("new ParseOptions(){}", if cx.multi { ".features(F)" } else { "" });
+    let opts = format!("new ParseOptions(){}{}", if cx.multi { ".features(F)" } else { "" }, if cx.handlers.is_empty() { "" } else { ".states(S)" });
     let mut cases_java = String::new();
     for (rule, _) in cx.spec.starts {
         let base = polypact::backend::camel_case(rule);
@@ -2150,8 +2156,33 @@ fn check_java(cx: &Cx) {
     } else {
         (String::new(), String::new())
     };
+    let (mut fxsetup, mut states_java) = (String::new(), String::new());
+    if !cx.handlers.is_empty() {
+        fxsetup = "\n        States S = null;\n        if (start.endsWith(\"!\")) {\n            start = start.substring(0, start.length() - 1);\n".into();
+        if !init_states(cx.name, "java").is_empty() {
+            fxsetup += &format!("            S = {};\n", init_states(cx.name, "java"));
+        }
+        fxsetup += "        }";
+        // The states at the end, from the checkpoint API
+        let _ = writeln!(states_java, "        if (accepted && (errs.isEmpty() || {})) {{", !cx.repair);
+        let _ = writeln!(states_java, "            var toks = CLASS.tokenize(src TXARG).iterator();\n            Checkpoint cp = switch (start) {{");
+        for (rule, _) in cx.spec.starts {
+            let args: Vec<&str> = [has_ext.then_some("X"), cx.multi.then_some("F"), Some("S")].into_iter().flatten().collect();
+            let _ = writeln!(states_java, "                case {:?} -> CLASS.start{}({});", rule, polypact::backend::camel_case(rule), args.join(", "));
+        }
+        states_java += "                default -> throw new AssertionError();\n            };\n            while (!(cp instanceof Accepted)) {\n                cp = switch (cp) {\n";
+        states_java += "                    case InputNeeded c -> c.offer(toks.next());\n                    case Shifting c -> c.resume();\n                    case AboutToReduce c -> c.resume();\n";
+        states_java += "                    case HandlingError c -> c.resume();\n                    default -> throw new AssertionError(cp);\n                };\n            }\n";
+        states_java += "            States end = ((Accepted) cp).states();\n";
+        for h in &cx.handlers {
+            let c = polypact::backend::camel_case(h);
+            let _ = writeln!(states_java, "            lines.add(\"state {} \" + CLASS.toSexp(end.{}{}()));", h, c[..1].to_ascii_lowercase(), &c[1..]);
+        }
+        states_java += "        }\n";
+    }
     let driver = JAVA_DRIVER
-        .replace("FEATSETUP", &fsetup)
+        .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
+        .replace("STATES\n", &states_java)
         .replace("FEATS", &fdecl)
         .replace("EXTERNS", java_x)
         .replace("CASES\n", &cases_java)

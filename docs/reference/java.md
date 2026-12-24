@@ -173,6 +173,19 @@ $ java -cp classes Complete
 [STRING, "link", "as", "line", ";"]
 ```
 
+## States
+
+A spec with [handlers](effects.md) also has a record `States` with a component for each, such as `scopes` for
+the handler `Scopes`. `new States()` has the initial states of the spec (`new States(externs)` if it has
+externs), and `withScopes(value)` gives a copy with another one:
+
+- `new ParseOptions().states(new States().withScopes(value))` starts a parse with it, and
+  `startNotes([externs][, features], states)` the checkpoint API. `null` stands for the initial states.
+- `env.states()` and `accepted.states()` are the states at that point.
+
+If an initial state can raise an error, `new States()` and the parse functions throw it as a `ParseError`, and
+`startNotes` returns a `Checkpoint`, which is then `Rejected`.
+
 ## Threads and deep nesting
 
 The trees never change, so threads can share them, except for maps: reading an older version of a

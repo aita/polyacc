@@ -81,7 +81,17 @@ fn shape(f: &Fun) -> Shape {
     Shape { externs: !f.flags.externs.is_empty(), loc: f.flags.uses_loc.holds(POLICY.int), reports: f.flags.reports }
 }
 
-/// The call of a `fn`
+/// What a function that code calls is named
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
+    match f.kind {
+        FunKind::Clause { .. } => format!("tyOp_{}", f.name),
+        FunKind::Init { .. } => format!("tyInit_{}", f.name),
+        _ => format!("tyFn_{}", x.p.code.fun_name(id)),
+    }
+}
+
+/// The call of a function
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
     let s = shape(x.p.code.fun(f));
     let mut all = vec![];
@@ -89,15 +99,15 @@ pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> Stri
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "r_".to_string()));
     all.extend(args.iter().cloned());
-    format!("tyFn_{}({})", x.p.code.fun_name(f), all.join(", "))
+    format!("{}({})", fn_name(x, f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `tyFn_<name>`. They take the externs, the location where their
 /// errors are and the collector of the reports before their own parameters, those of them that they
-/// need
+/// need. So do the clauses and initial states of the handlers
 pub fn functions(x: &Cx) -> Vec<String> {
     let mut out = vec![];
-    for (f, name) in x.p.code.functions() {
+    for (id, f) in x.p.code.callable() {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -107,7 +117,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
         ps.extend(f.params.iter().map(|p| format!("{} {}", x.java(f.vars[p.var.index()].ty), b.names[p.var.index()])));
         let ret = if x.types().is_unit(f.ret) { "void".into() } else { x.java(f.ret) };
         b.function();
-        out.push(format!("static {} tyFn_{}({}) {{", ret, name, ps.join(", ")));
+        out.push(format!("static {} {}({}) {{", ret, fn_name(x, id), ps.join(", ")));
         out.append(&mut b.out);
         out.extend(["}".into(), String::new()]);
     }
@@ -118,6 +128,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
 /// at the locations `l_[b_]`, ... The lines of the methods for it are added to `out`. Productions
 /// with the same action share one.
 pub fn actions(x: &Cx, out: &mut Vec<String>) -> Vec<String> {
+    let (host, given) = host_param(x);
     let mut values = vec![String::new(); x.p.code.funs.len()];
     let mut all = vec![];
     for (p, a) in x.p.code.actions.iter().enumerate() {
@@ -140,10 +151,10 @@ pub fn actions(x: &Cx, out: &mut Vec<String>) -> Vec<String> {
                         let mut b = Body::new(x, fun);
                         b.function();
                         out.push(format!("// {}", comment(&fun.name)));
-                        out.push(format!("private static Object tyA{}(Object[] v_, Loc[] l_, int b_, Loc loc_, Externs x_) {{", p));
+                        out.push(format!("private static Object tyA{}(Object[] v_, Loc[] l_, int b_, Loc loc_, {}) {{", p, host));
                         out.append(&mut b.out);
                         out.extend(["}".into(), String::new()]);
-                        format!("tyA{}(v_, l_, b_, loc_, x_)", p)
+                        format!("tyA{}(v_, l_, b_, loc_, {})", p, given)
                     });
                 }
                 value.clone()
@@ -151,6 +162,33 @@ pub fn actions(x: &Cx, out: &mut Vec<String>) -> Vec<String> {
         });
     }
     all
+}
+
+/// What actions get besides the values, as a parameter and its name: the externs, or, with effects or
+/// guards, the `TyHost`, which has the states of the handlers too
+pub fn host_param(x: &Cx) -> (&'static str, &'static str) {
+    if x.p.c.has_effects() { ("TyHost h_", "h_") } else { ("Externs x_", "x_") }
+}
+
+/// `tyGuard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx) -> Vec<String> {
+    let (mut out, mut cases) = (vec![], vec![]);
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f);
+        b.function();
+        out.push(format!("// {}", comment(&f.name)));
+        out.push(format!("private static boolean tyG{}(Object v_, Loc loc_, TyHost h_) {{", k));
+        out.append(&mut b.out);
+        out.extend(["}".into(), String::new()]);
+        cases.push(format!("        case {} -> tyG{}(v, loc, h);", h, k));
+    }
+    out.push("static boolean tyGuard(int kind, Object v, Loc loc, TyHost h) {".into());
+    out.push("    return switch (kind) {".into());
+    out.append(&mut cases);
+    out.extend(["        default -> false;".into(), "    };".into(), "}".into(), String::new()]);
+    out
 }
 
 /// The value of symbol `j` of the right-hand side
@@ -233,7 +271,7 @@ impl<'a> Body<'a> {
             if ours { format!("u_{}", s.trim_end_matches('_')) } else { s.into() }
         };
         let taken = |s: &str| {
-            s == "java" || s == x.class || s == x.diagnostic() || KEYWORDS.contains(&s) || RESERVED.contains(&s) || x.p.names.types.iter().any(|t| t.name == s)
+            s == "java" || s == x.class || s == x.diagnostic() || KEYWORDS.contains(&s) || RESERVED.contains(&s) || x.p.names.types.iter().any(|t| t.name == s) || s == x.p.names.states
         };
         let names = locals(f, &plan, &legal, &taken);
         Body { x, f, plan, names, out: vec![], indent: 1, aliases: vec![], levels: vec![], reports: 0 }
@@ -249,10 +287,13 @@ impl<'a> Body<'a> {
         let exit = if !x.types().is_unit(f.ret) || f.loops { Exit::Return } else { Exit::Fall };
         let stms = flow::flow(f, &self.plan, &POLICY, exit, &|_| false);
         let read = flow::reads(&stms, &self.plan);
+        if x.p.c.has_effects() && matches!(f.kind, FunKind::Action | FunKind::Guard) && !f.flags.externs.is_empty() {
+            self.line("Externs x_ = h_.x;");
+        }
         for p in &f.params {
             if let (ParamSource::Rhs(j), true) = (p.source, read.contains(&p.var)) {
                 let ty = self.ty(p.var);
-                self.line(format!("{} {} = ({}) {};", ty, self.names[p.var.index()], ty, symbol(j)));
+                self.line(format!("{} {} = ({}) {};", ty, self.names[p.var.index()], ty, if f.kind == FunKind::Guard { "v_".into() } else { symbol(j) }));
             }
         }
         if f.loops {
@@ -330,7 +371,7 @@ impl<'a> Body<'a> {
             Stm::Do(op) => self.line(format!("{};", self.op(op, self.f.ret).s)),
             // An expression alone is no statement
             Stm::Drop(x) => self.line(format!("Objects.nonNull({});", self.value(x, self.f.ret).s)),
-            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+            Stm::SetState(h, a) => self.line(format!("h_.s_{} = {};", self.x.p.names.state[*h], self.atom(a).s)),
             Stm::Report { level, diagnostic, body } => {
                 self.reports += 1;
                 let name = if self.reports == 1 { "level_".to_string() } else { format!("level{}_", self.reports) };
@@ -564,7 +605,8 @@ impl<'a> Body<'a> {
                 self.with_errors_at(c, x.p.code.externs[*ext].ret, false, at)
             }
             Op::RangeLoc { lo, hi } => e(format!("tyRangeLoc(l_, b_, {}, {}, loc_)", lo, hi), POSTFIX),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(format!("h_.s_{}", x.p.names.state[*h]), POSTFIX),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

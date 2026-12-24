@@ -823,6 +823,14 @@
 
     /** What the parse tables of all configurations share. */
     static final class TyShared {
+        //@fx
+        // How a token is read (TyParseTables.readStep): for each terminal with guarded occurrences, its
+        // column in the rows, plus 1; the steps; and pairs of a hidden terminal, which stands for a guarded
+        // occurrence, and the terminal of its token
+        final int[] bases;
+        final int[] steps;
+        final int[] hidden;
+        //@end
         final int[] prodLhs, prodLen;
         final boolean[] prefer;
         final String[] termNames, ntNames, prodLhsNames;
@@ -890,6 +898,11 @@
             repair = flags[0];
             recovers = flags[1];
             brackets = r.ints();
+            //@fx
+            bases = r.ints();
+            steps = r.ints();
+            hidden = r.ints();
+            //@end
         }
     }
 
@@ -913,6 +926,11 @@
         final TyActCode[] actCodes;
         final TyGotoCol[] gotoCols;
         final TyGotoCode[] gotoCodes;
+        //@fx
+        // For each state and column of a terminal with guarded occurrences, where the step starts, or 0
+        final int[] reads;
+        final int width;
+        //@end
 
         TyParseTables(TyShared sh, int reducing, TyReader r) {
             this.sh = sh;
@@ -927,6 +945,10 @@
             gotoBase = (TyGotoBase[]) r.next();
             kernel = (TyStateKernel[]) r.next();
             error = (TyStateError[]) r.next();
+            //@fx
+            reads = r.ints();
+            width = reads.length / Math.max(actBase.length, 1);
+            //@end
             // Groups of a state, a terminal, the number of codes and the codes
             int[] x = r.ints();
             for (int k = 0; k < x.length; k += 3 + x[k + 2]) {
@@ -954,6 +976,40 @@
             return -code - 2 == sh.prodLen.length ? -actDefault[state] - 2 : code;
         }
 
+        //@fx
+        /**
+         * What comes first when a token of terminal kind is the lookahead in this state. 0: it is plain. Else a
+         * place in sh.steps: a 0 and the production of a reduction, or the number of guards to try and for
+         * each twice its hidden terminal, plus 1 if it must be shown first that the stack can take it.
+         */
+        int readStep(int state, int kind) {
+            int[] bases = sh.bases;
+            return kind >= bases.length || bases[kind] == 0 ? 0 : reads[state * width + bases[kind] - 1];
+        }
+
+        /** The terminal of the token that kind stands for. */
+        int base(int kind) {
+            for (int k = 0; k < sh.hidden.length; k += 2) {
+                if (sh.hidden[k] == kind) {
+                    return sh.hidden[k + 1];
+                }
+            }
+            return kind;
+        }
+
+        /** The terminals that a token may be read as: its own, then the hidden ones. */
+        List<Integer> readings(int kind) {
+            ArrayList<Integer> out = new ArrayList<>();
+            out.add(kind);
+            for (int k = 0; k < sh.hidden.length; k += 2) {
+                if (sh.hidden[k + 1] == kind) {
+                    out.add(sh.hidden[k]);
+                }
+            }
+            return out;
+        }
+
+        //@end
         /** The goto of (state, nonterminal), or -1. */
         int gotoOrNone(int state, int nt) {
             int i = gotoBase[state] + nt;
@@ -1248,12 +1304,25 @@
         final TyFrame below;
         // There is no value: the phrase has a token made up to find more errors, or its action failed
         final boolean isVoid;
+        //@fx
+        // The states of the handlers after the step that made the frame (null in a trial)
+        final TyStates states;
+        //@end
 
         TyFrame(int state, Object value, Loc loc, TyFrame below) {
-            this(state, value, loc, below, false);
+            //@fx
+            this(state, value, loc, below, false, null);
+            //@plain
+            //- this(state, value, loc, below, false);
+            //@end
         }
 
-        TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
+        //@fx
+        TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid, TyStates states) {
+            this.states = states;
+        //@plain
+        //- TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
+        //@end
             this.state = state;
             this.value = value;
             this.loc = loc;
@@ -1319,7 +1388,23 @@
         final int nest;
         final TyErrList errors;
 
-        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors) {
+        //@fx
+        // The states of the handlers
+        final TyStates states;
+        // The terminal as which the lookahead is read (-1: that is not decided yet)
+        final int read;
+        // The parser before the first reduction that it made only because guarded readings of the lookahead
+        // make it: if the token turns out to be plain, the error is about this state
+        final Env before;
+
+        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors,
+            TyStates states, int read, Env before) {
+            this.states = states;
+            this.read = read;
+            this.before = before;
+        //@plain
+        //- Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors) {
+        //@end
             this.tables = tables;
             this.top = top;
             this.lookahead = lookahead;
@@ -1329,18 +1414,56 @@
             this.errors = errors;
         }
 
-        Env withTop(TyFrame top) {
-            return new Env(tables, top, lookahead, externs, errShifts, nest, errors);
+        Env with(TyFrame top, Token la, int errShifts, int nest, TyErrList errors) {
+            //@fx
+            return new Env(tables, top, la, externs, errShifts, nest, errors, states, read, before);
+            //@plain
+            //- return new Env(tables, top, la, externs, errShifts, nest, errors);
+            //@end
         }
 
         Env withLookahead(Token la) {
-            return new Env(tables, top, la, externs, errShifts, nest, errors);
+            return with(top, la, errShifts, nest, errors);
         }
 
         Env withErrors(TyErrList errors) {
-            return new Env(tables, top, lookahead, externs, errShifts, nest, errors);
+            return with(top, lookahead, errShifts, nest, errors);
         }
 
+        /** With one more frame, on below, which is a part of the stack. */
+        Env push(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
+            //@fx
+            TyFrame f = new TyFrame(state, value, loc, below, isVoid, states);
+            //@plain
+            //- TyFrame f = new TyFrame(state, value, loc, below, isVoid);
+            //@end
+            return with(f, lookahead, errShifts, nest, errors);
+        }
+
+        //@fx
+        /**
+         * With top as the stack and the states of that frame, and nothing decided about the lookahead: what has
+         * been dropped from the stack has no effects.
+         */
+        Env unread(TyFrame top) {
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, top.states, -1, null);
+        }
+
+        Env reading(TyStates states, int read, Env before) {
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, states, read, before);
+        }
+
+        /** The states of the handlers. */
+        public TyStates states() {
+            return states;
+        }
+
+        //@plain
+        //- Env unread(TyFrame top) {
+        //-     return with(top, lookahead, errShifts, nest, errors);
+        //- }
+        //-
+        //@end
         /** The current LR state. */
         public int state() {
             return top.state;
@@ -1358,15 +1481,26 @@
 
         /** The names of the terminals that are acceptable now (excluding error). */
         public List<String> expectedTokens() {
-            return tyNames(tables, tyExpected(this));
+            //@fx
+            return tyNames(tables, tyNamed(tables, tyExpected(this)));
+            //@plain
+            //- return tyNames(tables, tyExpected(this));
+            //@end
         }
 
         /**
          * Whether feeding terminal kind leads to a shift (or accept). True also if that is not known
          * after 1000 reductions.
+         //@fx
+         * Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits.
+         //@end
          */
         public boolean acceptable(int kind) {
-            return kind >= 0 && kind < tables.nterms && tyFeed(tables, top, kind) != null;
+            //@fx
+            return kind >= 0 && kind < tables.nterms && tables.readings(kind).stream().anyMatch(k -> tyFeed(tables, top, k) != null);
+            //@plain
+            //- return kind >= 0 && kind < tables.nterms && tyFeed(tables, top, kind) != null;
+            //@end
         }
 
         /** The top of the stack, or empty if the stack holds only the start state. */
@@ -1382,7 +1516,7 @@
             if (top.below == null) {
                 return Optional.empty();
             }
-            return Optional.of(withTop(top.below));
+            return Optional.of(unread(top.below));
         }
 
         /** The stack entries from bottom to top (the start state is not included). */
@@ -1430,6 +1564,9 @@
 
     static Checkpoint tyOffer(Env env, Token tok) {
         Env e = env.withLookahead(tok);
+        //@fx
+        e = e.reading(e.states, -1, null);
+        //@end
         if (tok.kind() == 1) {
             // An error token from the lexer has already been diagnosed: record it as is
             e = e.withErrors(new TyErrList(tyTokenError(tok), e.errors));
@@ -1437,6 +1574,74 @@
         return tyDecide(e);
     }
 
+    //@fx
+    /** Offers a token that a repair makes up: it is plain, whatever its guards say. */
+    static Checkpoint tyOfferPlain(Env env, Token tok) {
+        return tyDecide(env.withLookahead(tok).reading(env.states, tok.kind(), null));
+    }
+
+    /**
+     * Decides how to read the lookahead: by the first guard that is true, or plainly. The parser after that, as
+     * an Env, or a Checkpoint if something else comes first: a reduction, which the token causes whichever way it is
+     * read, or the error of a guard.
+     */
+    static Object tyRead(Env env) {
+        if (env.read >= 0) {
+            return env;
+        }
+        Token la = env.lookahead;
+        TyParseTables t = env.tables;
+        int at = t.readStep(env.top.state, la.kind());
+        if (at == 0) {
+            return env.reading(env.states, la.kind(), env.before);
+        }
+        int[] steps = t.sh.steps;
+        int n = steps[at];
+        if (n == 0) {
+            boolean first = env.before == null && t.act(env.top.state, la.kind()) == TyParseTables.NONE;
+            return new AboutToReduce(first ? env.reading(env.states, -1, env) : env, steps[at + 1]);
+        }
+        TyHost x = new TyHost(env.externs, env.states);
+        int read = la.kind();
+        for (int i = at + 1; i <= at + n; i++) {
+            int k = steps[i] / 2;
+            if (steps[i] % 2 == 1 && tyFeed(t, env.top, k, -1) == null) {
+                continue;
+            }
+            SyntaxError info;
+            try {
+                if (!tyGuard(k, la.value(), la.loc(), x)) {
+                    continue;
+                }
+                read = k;
+                break;
+            } catch (TyActionFailure e) {
+                info = tyError(e.loc, e.getMessage(), List.of(), "");
+            } catch (ActionError e) {
+                info = tyError(la.loc(), tyText(e.getMessage()), List.of(), "");
+            }
+            return new HandlingError(env, Optional.of(info), info, 0, -1, false);
+        }
+        return env.reading(x.states(), read, env.before);
+    }
+
+    /**
+     * The terminals of kinds that a message or a list of expected tokens names: a hidden one adds nothing where its
+     * token is expected too, and several may have the same name.
+     */
+    static ArrayList<Integer> tyNamed(TyParseTables t, List<Integer> kinds) {
+        ArrayList<Integer> named = new ArrayList<>();
+        java.util.HashSet<String> names = new java.util.HashSet<>();
+        for (int k : kinds) {
+            int base = t.base(k);
+            if ((base == k || !kinds.contains(base)) && names.add(t.sh.termNames[k])) {
+                named.add(k);
+            }
+        }
+        return named;
+    }
+
+    //@end
     /** A token (or the error symbol) is about to be shifted. */
     public record Shifting(Env before, Env after) implements Checkpoint {
         /** Continues after the shift. */
@@ -1503,13 +1708,22 @@
     }
 
     /** The input was accepted. */
-    public record Accepted(Object value, List<SyntaxError> errors) implements Checkpoint {}
+    //@fx
+    public record Accepted(Object value, List<SyntaxError> errors, TyStates states) implements Checkpoint {}
+    //@plain
+    //- public record Accepted(Object value, List<SyntaxError> errors) implements Checkpoint {}
+    //@end
 
     /** Recovery failed; {@code error} is the first reported error. */
     public record Rejected(SyntaxError error, List<SyntaxError> errors) implements Checkpoint {}
 
-    static InputNeeded tyStart(TyParseTables t, int state, Externs x) {
-        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, 0, null));
+    static InputNeeded tyStart(TyParseTables t, int state, TyCx x) {
+        //@fx
+        TyStates states = x.states();
+        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null, false, states), null, x.x, 0, 0, null, states, -1, null));
+        //@plain
+        //- return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, 0, null));
+        //@end
     }
 
     static Token tyUnknown(Token tok) {
@@ -1532,6 +1746,11 @@
 
     /** Runs the reductions terminal kind causes and shifts it, on states only; null if kind is an error there. */
     static TyFrame tyFeed(TyParseTables t, TyFrame top, int kind) {
+        return tyFeed(t, top, kind, TY_TRIAL_STEPS);
+    }
+
+    /** The same with another limit than TY_TRIAL_STEPS (-1: none). */
+    static TyFrame tyFeed(TyParseTables t, TyFrame top, int kind, int most) {
         for (int steps = 0;; steps++) {
             int code = t.act(top.state, kind);
             if (code == TyParseTables.NONE) {
@@ -1543,7 +1762,7 @@
             if (code >= 0) {
                 return new TyFrame(code, null, top.loc, top);
             }
-            if (steps == TY_TRIAL_STEPS) {
+            if (steps == most) {
                 return top;
             }
             int p = -code - 2;
@@ -1566,7 +1785,16 @@
         if (la == null) {
             return new InputNeeded(env);
         }
-        int code = t.act(env.top.state, la.kind());
+        //@fx
+        Object r = tyRead(env);
+        if (r instanceof Checkpoint cp) {
+            return cp;
+        }
+        env = (Env) r;
+        int code = t.act(env.top.state, env.read);
+        //@plain
+        //- int code = t.act(env.top.state, la.kind());
+        //@end
         if (code == TyParseTables.NONE) {
             if (la.kind() == 1) {
                 return new HandlingError(env, Optional.empty(), tyTokenError(la), 0, -1, true);
@@ -1591,11 +1819,15 @@
                     n--;
                 }
             }
-            Env after = new Env(t, new TyFrame(code, value, la.loc(), env.top), null, env.externs, n, env.nest, env.errors);
-            return new Shifting(env, after);
+            Env after = env.push(code, value, la.loc(), env.top, false);
+            return new Shifting(env, after.with(after.top, null, n, env.nest, env.errors));
         }
         if (code == -1) {
-            return new Accepted(env.top.value, env.errors());
+            //@fx
+            return new Accepted(env.top.value, env.errors(), env.states);
+            //@plain
+            //- return new Accepted(env.top.value, env.errors());
+            //@end
         }
         return new AboutToReduce(env, -code - 2);
     }
@@ -1630,7 +1862,7 @@
         for (TyFrame top = e.top.below; top != null && trial.budget > 0; top = top.below) {
             trial.budget--;
             if (trial.step(top, e.lookahead.kind()) != 2) {
-                return e.withTop(top);
+                return e.unread(top);
             }
             int b = t.sh.errBracket[t.error[top.state]];
             if (b < 0) {
@@ -1706,11 +1938,11 @@
             if (red >= 0) {
                 // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
                 try {
-                    top = tyReduce(e.withTop(top), red).top;
+                    top = tyReduce(e.unread(top), red).top;
                 } catch (TyActionFailure | ActionError x) {
                     SyntaxError info = x instanceof TyActionFailure f
                         ? tyError(f.loc, f.getMessage(), List.of(), "")
-                        : tyError(tyRhsLoc(e.withTop(top), red), tyText(x.getMessage()), List.of(), "");
+                        : tyError(tyRhsLoc(e.unread(top), red), tyText(x.getMessage()), List.of(), "");
                     errors = new TyErrList(info, errors);
                     for (int i = t.prodLen(red); i > 0; i--) {
                         cover.accept(top.loc);
@@ -1732,8 +1964,8 @@
             span[0] = top.loc.end();
             span[1] = top.loc.end();
         }
-        Env after = new Env(t, new TyFrame(code, h.info, new Loc(span[0], span[1]), top), la, e.externs, TY_ERR_SHIFTS, nest, errors);
-        return new Shifting(e, after);
+        Env after = e.unread(top).push(code, h.info, new Loc(span[0], span[1]), top, false);
+        return new Shifting(e, after.with(after.top, la, TY_ERR_SHIFTS, nest, errors));
     }
 
     static Loc tyRhsLoc(Env env, int prod) {
@@ -1764,19 +1996,28 @@
         }
         Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(f.loc.end(), f.loc.end());
         // The action does not run without the values
-        Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, env.externs);
-        return env.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f, isVoid));
+        //@fx
+        TyHost x = new TyHost(env.externs, env.states);
+        Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, x);
+        env = env.reading(x.states(), env.read, env.before);
+        //@plain
+        //- Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, env.externs);
+        //@end
+        return env.push(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f, isVoid);
     }
 
     /** The parser after a reduction whose action failed: it goes on without the value. */
     static Env tyReduceVoid(HandlingError h) {
         Env e = h.env;
+        //@fx
+        e = e.reading(e.top.states, e.read, e.before);
+        //@end
         TyParseTables t = e.tables;
         TyFrame f = e.top;
         for (int i = t.prodLen(h.reduce); i > 0; i--) {
             f = f.below;
         }
-        e = e.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(h.reduce)), null, tyRhsLoc(e, h.reduce), f, true));
+        e = e.push(t.gotoOf(f.state, t.prodLhs(h.reduce)), null, tyRhsLoc(e, h.reduce), f, true);
         return h.error.isPresent() ? e.withErrors(new TyErrList(h.error.get(), e.errors)) : e;
     }
 
@@ -1810,11 +2051,12 @@
 
     /**
      * What the states {@code at} expect, whose terminals are {@code kinds}. A category stands for its terminals
-     * only if all of them are in {@code kinds}.
+     * only if all of them are in {@code kinds}; the others are named if they are in {@code named}.
      */
-    static TyExpects tyDescribe(TyParseTables t, List<Integer> at, List<Integer> kinds) {
+    static TyExpects tyDescribe(TyParseTables t, List<Integer> at, List<Integer> kinds, List<Integer> named) {
         ArrayList<String> names = new ArrayList<>();
-        ArrayList<Integer> rest = new ArrayList<>(kinds);
+        ArrayList<Integer> rest = new ArrayList<>(named);
+        java.util.HashSet<Integer> covered = new java.util.HashSet<>();
         int[] cats = t.sh.cats;
         ArrayList<Integer> list = new ArrayList<>();
         for (int s : at) {
@@ -1828,7 +2070,7 @@
             for (int j = 0; j < cats[c + 1]; j++) {
                 terms.add(cats[c + 2 + j]);
             }
-            if (!kinds.containsAll(terms) || Collections.disjoint(terms, rest)) {
+            if (!kinds.containsAll(terms) || !covered.addAll(terms)) {
                 continue;
             }
             rest.removeAll(terms);
@@ -1860,12 +2102,20 @@
     }
 
     static SyntaxError tySyntaxError(Env env) {
+        //@fx
+        env = env.before != null ? env.before : env;
+        //@end
         Token la = env.lookahead;
         TyParseTables t = env.tables;
         int s = env.top.state, r = t.error[s];
         String found = la.kind() == 0 ? "end of input" : t.sh.termNames[la.kind()];
         ArrayList<Integer> kinds = tyExpected(env);
-        TyExpects expects = tyDescribe(t, List.of(s), kinds);
+        //@fx
+        ArrayList<Integer> named = tyNamed(t, kinds);
+        //@plain
+        //- ArrayList<Integer> named = kinds;
+        //@end
+        TyExpects expects = tyDescribe(t, List.of(s), kinds, named);
         // Tokens whose insertion would let the parser take the lookahead
         ArrayList<Integer> fits = new ArrayList<>();
         for (int k : kinds) {
@@ -1906,7 +2156,7 @@
                 break;
             }
         }
-        return tyError(la.loc(), msg, tyNames(t, kinds), found);
+        return tyError(la.loc(), msg, tyNames(t, named), found);
     }
 
     /** The token cursor and the result of the fast loop. */
@@ -1927,10 +2177,15 @@
         final Token[] toks;
         // The number of tokens read
         int i;
-        // At the first error: the checkpoint the checkpoint API would have reached, and a lexer
-        // error token still to be offered to it (then the checkpoint is InputNeeded)
-        Checkpoint cp;
-        Token errTok;
+        //@fx
+        // Whether tyFast stopped at an error
+        boolean failed;
+        //@plain
+        //- // At the first error: the checkpoint the checkpoint API would have reached, and a lexer
+        //- // error token still to be offered to it (then the checkpoint is InputNeeded)
+        //- Checkpoint cp;
+        //- Token errTok;
+        //@end
 
         TyCursor(TyParseTables t, List<Token> tokens) {
             this.t = t;
@@ -1950,11 +2205,38 @@
         }
     }
 
+    //@fx
+    /** Whether the parser can shift a terminal after the reductions that it causes, on the first sp states. */
+    static boolean tyShiftable(TyParseTables t, int[] states, int sp, int kind) {
+        // The stack is the first sp of states, then n of more
+        int[] more = new int[8];
+        int n = 0;
+        while (true) {
+            int code = t.act(n > 0 ? more[n - 1] : states[sp - 1], kind);
+            if (code == TyParseTables.NONE || code >= -1) {
+                return code != TyParseTables.NONE;
+            }
+            int p = -code - 2, len = t.prodLen(p), above = Math.min(len, n);
+            n -= above;
+            sp -= len - above;
+            int to = t.gotoOf(n > 0 ? more[n - 1] : states[sp - 1], t.prodLhs(p));
+            if (n == more.length) {
+                more = Arrays.copyOf(more, 2 * n);
+            }
+            more[n++] = to;
+        }
+    }
+
+    //@end
     /**
      * The parsing loop without checkpoints: the stack is held in arrays and no intermediate states
-     * are built. It returns the value on acceptance, else sets c.cp (and c.errTok).
+     //@fx
+     * are built. It returns the value on acceptance, else sets c.failed.
+     //@plain
+     //- * are built. It returns the value on acceptance, else sets c.cp (and c.errTok).
+     //@end
      */
-    static Object tyFast(TyParseTables t, int state, TyCursor c, Externs x) {
+    static Object tyFast(TyParseTables t, int state, TyCursor c, TyCx x) {
         int[] states = new int[256];
         Object[] values = new Object[256];
         Loc[] locs = new Loc[256];
@@ -1968,6 +2250,11 @@
         int reducing = t.reducing;
         // The next token, once it is read
         Token tok = null;
+        //@fx
+        // The terminal as which it is read (-1: that is not decided yet)
+        int kind = -1;
+        int[] steps = t.sh.steps;
+        //@end
         while (true) {
             int p;
             if (state >= reducing) {
@@ -1976,18 +2263,64 @@
                 if (tok == null) {
                     tok = c.next();
                     if (tok.kind() == 1) {
-                        c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
-                        c.errTok = tok;
+                        //@fx
+                        c.failed = true;
+                        //@plain
+                        //- c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
+                        //- c.errTok = tok;
+                        //@end
                         return null;
                     }
+                    //@fx
+                    kind = -1;
+                    //@end
                 }
-                int kind = tok.kind();
-                int ai = actBase[state] + kind;
-                if (actCols[ai] != kind) {
-                    c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
-                    return null;
+                //@fx
+                // The production that every reading reduces by (-1: none)
+                int early = -1;
+                if (kind < 0) {
+                    int at = t.readStep(state, tok.kind());
+                    if (at > 0 && steps[at] == 0) {
+                        early = steps[at + 1];
+                    } else {
+                        kind = tok.kind();
+                        for (int i = at + 1, end = at > 0 ? at + steps[at] : 0; i <= end; i++) {
+                            int k = steps[i] / 2;
+                            if (steps[i] % 2 == 1 && !tyShiftable(t, states, sp, k)) {
+                                continue;
+                            }
+                            try {
+                                if (tyGuard(k, tok.value(), tok.loc(), x)) {
+                                    kind = k;
+                                    break;
+                                }
+                            } catch (TyActionFailure | ActionError e) {
+                                c.failed = true;
+                                return null;
+                            }
+                        }
+                    }
                 }
-                int code = actCodes[ai];
+                int code;
+                if (early >= 0) {
+                    code = -early - 2;
+                } else {
+                    int ai = actBase[state] + kind;
+                    if (actCols[ai] != kind) {
+                        c.failed = true;
+                        return null;
+                    }
+                    code = actCodes[ai];
+                }
+                //@plain
+                //- int kind = tok.kind();
+                //- int ai = actBase[state] + kind;
+                //- if (actCols[ai] != kind) {
+                //-     c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
+                //-     return null;
+                //- }
+                //- int code = actCodes[ai];
+                //@end
                 if (code >= 0) {
                     if (sp == states.length) {
                         int cap = sp * 2;
@@ -2018,11 +2351,15 @@
             try {
                 value = tyAction(p, values, locs, base, loc, x);
             } catch (TyActionFailure | ActionError e) {
-                SyntaxError info = e instanceof TyActionFailure f
-                    ? tyError(f.loc, f.getMessage(), List.of(), "")
-                    : tyError(loc, tyText(e.getMessage()), List.of(), "");
-                Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
-                c.cp = new HandlingError(env, Optional.of(info), info, n, p, false);
+                //@fx
+                c.failed = true;
+                //@plain
+                //- SyntaxError info = e instanceof TyActionFailure f
+                //-     ? tyError(f.loc, f.getMessage(), List.of(), "")
+                //-     : tyError(loc, tyText(e.getMessage()), List.of(), "");
+                //- Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
+                //- c.cp = new HandlingError(env, Optional.of(info), info, n, p, false);
+                //@end
                 return null;
             }
             for (int k = base; k < sp; k++) {
@@ -2043,15 +2380,17 @@
         }
     }
 
-    /** The persistent Env of a stack held in arrays. */
-    static Env tyEnvOf(TyParseTables t, int[] states, Object[] values, Loc[] locs, int sp, Token la, Externs x) {
-        TyFrame top = null;
-        for (int k = 0; k < sp; k++) {
-            top = new TyFrame(states[k], values[k], locs[k], top);
-        }
-        return new Env(t, top, la, x, 0, 0, null);
-    }
-
+    //@plain
+    //- /** The persistent Env of a stack held in arrays. */
+    //- static Env tyEnvOf(TyParseTables t, int[] states, Object[] values, Loc[] locs, int sp, Token la, TyCx x) {
+    //-     TyFrame top = null;
+    //-     for (int k = 0; k < sp; k++) {
+    //-         top = new TyFrame(states[k], values[k], locs[k], top);
+    //-     }
+    //-     return new Env(t, top, la, x, 0, 0, null);
+    //- }
+    //-
+    //@end
     /** A symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok). */
     record TyInsert(int nt, Token tok) {}
 
@@ -2080,14 +2419,33 @@
         return errors.size() > max ? List.copyOf(errors.subList(0, max)) : errors;
     }
 
-    /** Parses, and goes on after errors, up to max of them (0: the default). */
-    static TyParsed tyRun(TyParseTables t, int state, List<Token> tokens, int max, Externs x) {
+    //@fx
+    /**
+     * Parses, and goes on after errors, up to max of them (0: the default).
+     *
+     * In the fast loop there is one version of the states of the handlers, the current one. To go on after
+     * an error takes those there were at every frame of the stack, so the parse starts again, with the loop
+     * that keeps them. (Actions are pure.)
+     */
+    //@plain
+    //- /** Parses, and goes on after errors, up to max of them (0: the default). */
+    //@end
+    static TyParsed tyRun(TyParseTables t, int state, List<Token> tokens, int max, TyCx x) {
         TyCursor c = new TyCursor(t, tokens);
+        //@fx
+        Checkpoint cp = tyStart(t, state, x);
         Object v = tyFast(t, state, c, x);
-        if (c.cp == null) {
+        if (!c.failed) {
             return new TyParsed(v, true, List.of());
         }
-        Checkpoint cp = c.errTok != null ? tyOffer(((InputNeeded) c.cp).env(), c.errTok) : c.cp;
+        c.i = 0;
+        //@plain
+        //- Object v = tyFast(t, state, c, x);
+        //- if (c.cp == null) {
+        //-     return new TyParsed(v, true, List.of());
+        //- }
+        //- Checkpoint cp = c.errTok != null ? tyOffer(((InputNeeded) c.cp).env(), c.errTok) : c.cp;
+        //@end
         return tyGoOn(t, cp, c, max > 0 ? max : TY_MAX_ERRORS);
     }
 
@@ -2121,10 +2479,14 @@
                     if (!pending.isEmpty()) {
                         TyInsert ins = pending.removeFirst();
                         if (ins.nt() >= 0) {
-                            cp = tyDecide(e.withTop(new TyFrame(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top)));
+                            cp = tyDecide(e.push(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top, false));
                         } else {
                             isVoid = lost;
-                            cp = tyOffer(e, ins.tok());
+                            //@fx
+                            cp = tyOfferPlain(e, ins.tok());
+                            //@plain
+                            //- cp = tyOffer(e, ins.tok());
+                            //@end
                         }
                     } else {
                         since++;
@@ -2135,7 +2497,7 @@
                     if (isVoid) {
                         isVoid = false;
                         TyFrame f = s.after().top;
-                        cp = tyDecide(s.after().withTop(new TyFrame(f.state, null, f.loc, f.below, true)));
+                        cp = tyDecide(s.after().push(f.state, null, f.loc, f.below, true));
                     } else {
                         cp = s.resume();
                     }
@@ -2188,7 +2550,7 @@
 
     /** The parser without the lookahead. What follows from that is not reported for some tokens. */
     static Env tyLeaveOut(Env e) {
-        return new Env(e.tables, e.top, null, e.externs, TY_ERR_SHIFTS, e.nest, e.errors);
+        return e.with(e.top, null, TY_ERR_SHIFTS, e.nest, e.errors);
     }
 
     // ---------------- Repairs ----------------
@@ -2211,7 +2573,11 @@
      */
     static boolean tyUnfit(Env env) {
         TyParseTables t = env.tables;
-        return env.lookahead != null && env.top.state < t.reducing && t.act(env.top.state, env.lookahead.kind()) == TyParseTables.NONE;
+        //@fx
+        return env.lookahead != null && env.top.state < t.reducing && env.read >= 0 && t.act(env.top.state, env.read) == TyParseTables.NONE;
+        //@plain
+        //- return env.lookahead != null && env.top.state < t.reducing && t.act(env.top.state, env.lookahead.kind()) == TyParseTables.NONE;
+        //@end
     }
 
     /** Shifts and reductions on states only, as many as the budget allows. */
@@ -2280,18 +2646,41 @@
             }
         }
 
+        //@fx
+        /** The token that the parser gets to from token i, if a token is taken in any reading. */
+        int reach(TyFrame fr, int i) {
+            int n = toks.size(), far = i;
+            if (i < n) {
+                for (int k : t.readings(toks.get(i).kind())) {
+                    int st = trial.step(fr, k);
+                    if (st != 2) {
+                        far = Math.max(far, st == 1 ? n : reach(trial.top, i + 1));
+                    }
+                    if (far == n) {
+                        break;
+                    }
+                }
+            }
+            return far;
+        }
+
+        //@end
         /** Looks at a repair. True if none can be better. */
         boolean check(TyFrame fr, int d, ArrayList<Integer> seq) {
             int n = toks.size();
-            int i = d;
-            while (i < n) {
-                int st = trial.step(fr, toks.get(i).kind());
-                if (st == 2) {
-                    break;
-                }
-                i = st == 1 ? n : i + 1;
-                fr = trial.top;
-            }
+            //@fx
+            int i = reach(fr, d);
+            //@plain
+            //- int i = d;
+            //- while (i < n) {
+            //-     int st = trial.step(fr, toks.get(i).kind());
+            //-     if (st == 2) {
+            //-         break;
+            //-     }
+            //-     i = st == 1 ? n : i + 1;
+            //-     fr = trial.top;
+            //- }
+            //@end
             if (i >= Math.min(n, d + TY_REPAIR_CHECK) && i > best) {
                 best = i;
                 deleted = d;
@@ -2373,22 +2762,27 @@
         Pos at = toks.get(d).loc().start();
         Loc loc = new Loc(at, at);
         ArrayList<TyInsert> inserted = new ArrayList<>();
+        //@fx
+        TyHost x = new TyHost(e.externs, e.states);
+        //@plain
+        //- Externs x = e.externs;
+        //@end
         try {
             for (int c : seq) {
                 if (c >= 0) {
                     int code = t.sh.repairTerms[c];
-                    Object v = code >= 0 && keep ? tyAction(code, null, null, 0, loc, e.externs) : null;
+                    Object v = code >= 0 && keep ? tyAction(code, null, null, 0, loc, x) : null;
                     inserted.add(new TyInsert(-1, new Token(c, v, loc, "")));
                 } else {
                     for (int[] nt : t.sh.repairNts) {
                         if (nt[0] == -c - 1) {
-                            Object v = tyAction(nt[1], null, null, 0, loc, e.externs);
+                            Object v = tyAction(nt[1], null, null, 0, loc, x);
                             inserted.add(new TyInsert(-c - 1, new Token(0, v, loc, "")));
                         }
                     }
                 }
             }
-        } catch (TyActionFailure | ActionError x) {
+        } catch (TyActionFailure | ActionError failed) {
             return null;
         }
         ArrayList<String> names = new ArrayList<>(), deleted = new ArrayList<>();
@@ -2406,7 +2800,7 @@
         } else {
             how = tyMsg("replacing {0} with {1}", String.join(" ", deleted), String.join(" ", names));
         }
-        Env c = e;
+        Env c = e.unread(e.top);
         if (h.error.isPresent()) {
             SyntaxError info = h.error.get();
             if (keep) {
@@ -2583,7 +2977,7 @@
         }
     }
 
-    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
+    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, TyCx x) {
         ArrayList<TyGNode> frontier = new ArrayList<>();
         frontier.add(new TyGNode(state, NO_LOC.end(), 0));
         Pos end = NO_LOC.end();
@@ -2759,7 +3153,7 @@
         for (TyGNode n : frontier) {
             at.add(n.state);
         }
-        String desc = tyDescribe(t, at, kinds).desc();
+        String desc = tyDescribe(t, at, kinds, kinds).desc();
         return tyError(tok.loc(), tyUnexpected(desc, t.sh.errCtx[r], tyText(found)), tyNames(t, kinds), found);
     }
 
@@ -2832,7 +3226,7 @@
         throw new TyGFailure(tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), ""));
     }
 
-    static Object tyGlrEval(TyParseTables t, TyGEdge root, Externs x) {
+    static Object tyGlrEval(TyParseTables t, TyGEdge root, TyCx x) {
         tyGlrScores(t, root);
         ArrayDeque<TyGEdge> stack = new ArrayDeque<>();
         stack.push(root);
@@ -2886,7 +3280,7 @@
      * Parses with the GLR parser, which does not go on after an error.
      * {@code limit}: reductions per token (0: the default).
      */
-    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
+    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, TyCx x) {
         try {
             return new TyParsed(tyGlrParse(t, state, tyEnded(tokens), limit > 0 ? limit : TY_GLR_LIMIT, x), true, List.of());
         } catch (TyGFailure e) {
