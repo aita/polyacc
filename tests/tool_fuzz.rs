@@ -57,7 +57,7 @@ fn mutate(corpus: &[Vec<String>], which: usize, rng: &mut Rng) -> String {
             // Many times (the parse tables grow with the cube of some repetitions)
             2 => {
                 let part = t[some(rng)].concat();
-                let times = [10, 100, 300][rng.below(3)];
+                let times = [10, 100, 300][rng.below(3)].min(30_000 / part.len().max(1));
                 t.insert(i, part.repeat(times));
             }
             3 => t.swap(i, rng.below(n)),

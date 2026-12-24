@@ -39,6 +39,12 @@ const TARGETS: &[Target] = &[
     Target { spec: "examples/calc/calc.polypact", runs: [4000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/python/recover.polypact", runs: [2000, 1000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/repair.polypact", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/repair_fails.polypact", runs: [1500, 600], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
+    // Guarded terminals
+    Target { spec: "tests/cross/guards.polypact", runs: [1500, 600], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
+    // Lexical contexts with repairs, kept skips
+    Target { spec: "tests/cross/nesting.polypact", runs: [1500, 600], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/kept.polypact", runs: [2000, 800], max_len: 400, c: ["", "(void)selector;", "", "", ", NULL"], cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/glr.polypact", runs: [4000, 1500], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/glr_recover.polypact", runs: [2000, 800], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/glr_repair.polypact", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
@@ -105,7 +111,7 @@ const LONG: &[Target] = &[Target {
     configs: &[&["std=c89", "gnu=true"], &["std=c99", "gnu=true"], &["std=c11", "gnu=true"], &["std=c17", "gnu=true"], &["std=c23", "gnu=true"]],
     runs: [2000, 2000],
     max_len: 4000,
-    c: ["", "CFeatures F = {(CStd)(selector % 5), true}; options.features = F;", "", ", F", ", F"],
+    c: ["", "CFeatures F = {(CStd)(selector % 5), true}; options.features = F;", "", ", F, NULL", ", F"],
     cpp: ["", "m::Features F; F.set(\"std\", std::array{\"c89\", \"c99\", \"c11\", \"c17\", \"c23\"}[selector % 5]); F.set(\"gnu\", \"true\"); options.features = F;", "", ", F", ", F"],
 }];
 
