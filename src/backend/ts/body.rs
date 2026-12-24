@@ -21,7 +21,8 @@ use std::collections::{HashMap, HashSet};
 pub const POLICY: NestPolicy = NestPolicy {
     effects: EffectsInExpr::LeftToRight,
     int: IntModel::Wrap64,
-    statement: |_| false,
+    // (So that no text stands for a state before and after it changes)
+    statement: |op| matches!(op, Op::State(_)),
     conditional: Conditional::Any,
     native: false,
     switch: |t| !matches!(t, Test::Bool(_) | Test::IsSome(_)),
@@ -112,7 +113,17 @@ fn shape(f: &Fun) -> Shape {
     Shape { externs: !f.flags.externs.is_empty(), loc: f.flags.uses_loc.holds(POLICY.int), reports: f.flags.reports }
 }
 
-/// The call of a `fn`
+/// What a function that code calls is named
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
+    match f.kind {
+        FunKind::Clause { .. } => format!("$op_{}", f.name),
+        FunKind::Init { .. } => format!("$init_{}", f.name),
+        _ => format!("$fn_{}", x.p.code.fun_name(id)),
+    }
+}
+
+/// The call of a function
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
     let s = shape(x.p.code.fun(f));
     let mut all = vec![];
@@ -120,15 +131,15 @@ pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> Stri
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "$r".to_string()));
     all.extend(args.iter().cloned());
-    format!("$fn_{}({})", x.p.code.fun_name(f), all.join(", "))
+    format!("{}({})", fn_name(x, f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `$fn_<name>`. They take the externs, the location where their
 /// errors are and the collector of the reports before their own parameters, those of them that they
-/// need
+/// need. So do the clauses and initial states of the handlers
 pub fn functions(x: &Cx) -> Vec<String> {
     let mut out = vec![];
-    for (f, name) in x.p.code.functions() {
+    for (id, f) in x.p.code.callable() {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -138,7 +149,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
         ps.extend(f.params.iter().map(|p| format!("{}: {}", b.names[p.var.index()], x.ts(f.vars[p.var.index()].ty))));
         let ret = if x.types().is_unit(f.ret) { "void".into() } else { x.ts(f.ret) };
         b.function();
-        out.push(format!("function $fn_{}({}): {} {{", name, ps.join(", "), ret));
+        out.push(format!("function {}({}): {} {{", fn_name(x, id), ps.join(", "), ret));
         out.append(&mut b.out);
         out.extend(["}".into(), String::new()]);
     }
@@ -171,7 +182,7 @@ pub fn actions(x: &Cx, out: &mut Vec<String>) -> Vec<String> {
                         let mut b = Body::new(x, fun);
                         b.function();
                         out.push(format!("// {}", comment(&fun.name)));
-                        out.push(format!("function $a{}($v: readonly unknown[], $l: readonly Loc[], $loc: Loc, $x: unknown): {} {{", p, x.ts(fun.ret)));
+                        out.push(format!("function $a{}($v: readonly unknown[], $l: readonly Loc[], $loc: Loc, $x: $Cx): {} {{", p, x.ts(fun.ret)));
                         out.append(&mut b.out);
                         out.extend(["}".into(), String::new()]);
                         format!("$a{}", p)
@@ -182,6 +193,30 @@ pub fn actions(x: &Cx, out: &mut Vec<String>) -> Vec<String> {
         });
     }
     all
+}
+
+/// `$guard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut Vec<String>) {
+    let mut cases = vec![];
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f);
+        b.function();
+        out.push(format!("// {}", comment(&f.name)));
+        out.push(format!("function $g{}($v: unknown, $loc: Loc, $x: $Cx): boolean {{", k));
+        out.append(&mut b.out);
+        out.extend(["}".into(), String::new()]);
+        cases.push(format!("    case {}:", h));
+        cases.push(format!("      return $g{}(v, loc, x);", k));
+    }
+    out.push("function $guard(kind: number, v: unknown, loc: Loc, x: $Cx): boolean {".into());
+    if !cases.is_empty() {
+        out.push("  switch (kind) {".into());
+        out.append(&mut cases);
+        out.push("  }".into());
+    }
+    out.extend(["  return false;".into(), "}".into(), String::new()]);
 }
 
 /// The function in the runtime that does the same: for an optional symbol, and the empty list
@@ -381,7 +416,8 @@ impl<'a> Body<'a> {
         let read = flow::reads(&stms, &self.plan);
         for p in &f.params {
             if let (ParamSource::Rhs(j), true) = (p.source, read.contains(&p.var)) {
-                self.line(format!("const {} = $v[{}] as {};", self.names[p.var.index()], j, self.ty(p.var)));
+                let v = if f.kind == FunKind::Guard { "$v".to_string() } else { format!("$v[{}]", j) };
+                self.line(format!("const {} = {} as {};", self.names[p.var.index()], v, self.ty(p.var)));
             }
         }
         if f.loops {
@@ -488,7 +524,7 @@ impl<'a> Body<'a> {
             // (No operation that is a statement needs its type)
             Stm::Do(op) => self.line(format!("{};", self.op(op, self.f.ret).s)),
             Stm::Drop(x) => self.line(format!("void {};", self.value(x, self.f.ret).at(UNARY))),
-            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+            Stm::SetState(h, a) => self.line(format!("$x.s.{} = {};", self.x.p.names.state[*h], self.atom(a).s)),
             Stm::Report { level, diagnostic, body } => {
                 self.reports += 1;
                 let name = if self.reports == 1 { "$level".to_string() } else { format!("$level{}", self.reports) };
@@ -781,16 +817,25 @@ impl<'a> Body<'a> {
                 let s = shape(f);
                 self.with_errors_at(if s.externs { at } else { &Atom::Here }, || {
                     let loc = if s.loc { self.atom(at).s } else { String::new() };
-                    let externs = if self.f.kind == FunKind::Action { "$x as Externs" } else { "$x" };
-                    call(x, *fun, externs, &self.atoms(args), &loc)
+                    let externs = self.externs().s;
+                    call(x, *fun, &externs, &self.atoms(args), &loc)
                 })
             }
             Op::Extern { ext, args, at } => self.with_errors_at(at, || {
-                let externs = if self.f.kind == FunKind::Action { e("$x as Externs", CONDITIONAL) } else { e("$x", POSTFIX) };
-                externs.call(&x.p.names.externs[*ext], &self.atoms(args)).s
+                self.externs().call(&x.p.names.externs[*ext], &self.atoms(args)).s
             }),
             Op::RangeLoc { lo, hi } => e(format!("$rangeLoc($l, {}, {}, $loc)", lo, hi), POSTFIX),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(format!("$x.s.{}", x.p.names.state[*h]), POSTFIX),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
+        }
+    }
+
+    /// The externs, which actions and guards get as an unknown value or in a `$Cx`
+    fn externs(&self) -> E {
+        match self.f.kind {
+            FunKind::Action | FunKind::Guard if self.x.p.c.has_effects() => e("$x.x as Externs", CONDITIONAL),
+            FunKind::Action => e("$x as Externs", CONDITIONAL),
+            _ => e("$x", POSTFIX),
         }
     }
 

@@ -49,8 +49,8 @@ const RESERVED: &[&str] = &[
 ];
 
 /// Constructs the TypeScript backend cannot represent: none.
-pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::effects_unsupported(c, "TypeScript")
+pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
+    vec![]
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -148,7 +148,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::line_header(&c.name, "// "));
         self.line("/* eslint-disable */");
         self.line("");
-        self.out.push_str(&crate::backend::select(RUNTIME, &crate::backend::parts(self.c)));
+        self.out.push_str(&super::runtime(&super::select(RUNTIME, &super::parts(c)), "//", c.has_effects()));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -159,6 +159,7 @@ impl<'a> Emitter<'a> {
         self.types();
         self.externs();
         self.features();
+        self.states();
         self.levels();
         self.helpers();
         self.actions_and_tables();
@@ -322,9 +323,87 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `States`, and `$host`, which makes what actions get
+    fn states(&mut self) {
+        if !self.c.has_effects() {
+            return;
+        }
+        let x = self.x;
+        let (code, names) = (&x.p.code, &x.p.names);
+        if code.handlers.is_empty() {
+            self.line("type $States = object;");
+            self.line("function $host(x: unknown): $Cx {");
+            self.line("  return { x, s: {} };");
+            self.line("}");
+            self.line("");
+            return;
+        }
+        let st = &names.states;
+        self.line("/** The states of the handlers. */");
+        self.line(format!("export interface {} {{", st));
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            self.line(format!("  /** The state of handler `{}` */", h.name));
+            self.line(format!("  readonly {}: {};", f, x.ts(h.state)));
+        }
+        self.line("}");
+        self.line(format!("type $States = {};", st));
+        self.line("");
+        self.line("/** The canonical S-expressions of the states (a top-level option is shown as its value). */");
+        self.line(format!("export function statesToSexp(s: {}): {{ readonly [K in keyof {}]: string }} {{", st, st));
+        self.line("  return {");
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            self.line(format!("    {}: {},", f, self.sexp_top(h.state, &format!("s.{}", f))));
+        }
+        self.line("  };");
+        self.line("}");
+        self.line("");
+        let ext = if self.c.externs.is_empty() { ("x: unknown", "null") } else { ("x: Externs", "x") };
+        self.line(format!("function $host({}, given: Partial<{}> | undefined): $Cx {{", ext.0, st));
+        let indent = if self.init_fails() {
+            self.line("  try {");
+            "    "
+        } else {
+            "  "
+        };
+        self.line(format!("{}return {{", indent));
+        self.line(format!("{}  x,", indent));
+        self.line(format!("{}  s: {{", indent));
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            self.line(format!("{}    {}: given?.{} !== undefined ? given.{} : {},", indent, f, f, f, body::call(x, h.init, ext.1, &[], "NO_LOC")));
+        }
+        self.line(format!("{}  }},", indent));
+        self.line(format!("{}}};", indent));
+        if self.init_fails() {
+            self.line("  } catch (e) {");
+            self.line("    const ae = $asActionError(e, NO_LOC);");
+            self.line("    throw new ParseError([$syntaxError(ae.loc, ae.message, [], \"\")]);");
+            self.line("  }");
+        }
+        self.line("}");
+        self.line("");
+    }
+
+    /// Whether an initial state can raise an error
+    fn init_fails(&self) -> bool {
+        let code = &self.x.p.code;
+        code.handlers.iter().any(|h| code.fun(h.init).flags.fails.holds(crate::ir::code::IntModel::Wrap64))
+    }
+
+    /// The S-expression of a value `v`, which is a variable or a property of one: an option as its value
+    fn sexp_top(&self, ty: crate::ir::code::TyId, v: &str) -> String {
+        let x = self.x;
+        match x.types().get(ty) {
+            Type::Option(t) => format!("{} === null ? \"None\" : {}", v, x.sexp(*t, &x.inner(*t, v), 0)),
+            _ => x.sexp(ty, v, 0),
+        }
+    }
+
     fn actions_and_tables(&mut self) {
         let mut lines = body::functions(self.x);
         let fns = body::actions(self.x, &mut lines);
+        if self.c.has_effects() {
+            body::guards(self.x, &mut lines);
+        }
         lines.iter().for_each(|l| self.line(l));
         let g = self.g;
         self.line("const $FNS: readonly $ActionFn[] = [");
@@ -339,7 +418,7 @@ impl<'a> Emitter<'a> {
         data.nums(&Nums::of(g.prods.iter().map(|p| p.lhs)));
         data.nums(&Nums::of(g.prods.iter().map(|p| p.rhs.len())));
         data.nums(&Nums::of(g.prods.iter().map(|p| p.prefer as usize)));
-        let terms = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { &g.terminals[i].name });
+        let terms = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { g.terminals[i].shown() });
         data.nums(&Nums::of(terms.map(|x| self.str_id(x))));
         data.nums(&Nums::of(crate::backend::nonterm_names(self.c, g).iter().map(|x| self.str_id(x))));
         data.nums(&Nums::of(g.prods.iter().map(|p| self.str_id(&g.nonterms[p.lhs].name))));
@@ -361,6 +440,14 @@ impl<'a> Emitter<'a> {
         self.line(format!("    repairNts: [{}],", nts.join(", ")));
         self.line(format!("    repair: {}, recovers: {},", r.keep, r.recovers));
         self.line(format!("    brackets: [{}],", ints(&r.brackets)));
+        if self.c.has_effects() {
+            let k = &l.classify;
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, t)| format!("[{}, {}]", h, t)).collect();
+            let bases: Vec<String> = k.bases.iter().map(|x| x.to_string()).collect();
+            self.line(format!("    bases: [{}], width: {},", bases.join(", "), k.width));
+            self.line(format!("    steps: [{}],", k.steps.literals().join(", ")));
+            self.line(format!("    hidden: [{}], guard: $guard,", hidden.join(", ")));
+        }
         self.line("  }));");
         self.line("}");
         self.line("");
@@ -377,6 +464,9 @@ impl<'a> Emitter<'a> {
             let mut data = Sections::default();
             for x in [&s.act_base, &s.act_default, &s.goto_base, &s.kernel, &s.error] {
                 data.nums(x);
+            }
+            if self.c.has_effects() {
+                data.nums(&l.classify.rows[i]);
             }
             let extra = crate::backend::glr_extra(self.c, t);
             data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
@@ -456,6 +546,10 @@ impl<'a> Emitter<'a> {
             self.line("  /** How much work a parse may take if the input is ambiguous: this many reductions for each token read, and for 1000 more (0: the default, 200). An input that takes more is an error. */");
             self.line("  readonly glrLimit?: number;");
         }
+        if !names.states.is_empty() {
+            self.line("  /** The states of the handlers at the start (absent: the initial ones of the spec) */");
+            self.line(format!("  readonly states?: Partial<{}>;", names.states));
+        }
         self.line("  /** What the start rule's `#[check]` function reports is added to this array, also if the parse succeeds. */");
         self.line(format!("  readonly reports?: Report<{}>[];", dty));
         self.line("}");
@@ -466,6 +560,11 @@ impl<'a> Emitter<'a> {
         let tables = if multi { "$tables($BY_CONFIG[$config(options.features)]!)" } else { "$tables(0)" };
         let lex = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[$config(options.features)]!)" } else { "$lexer(0)" };
         let (run, max) = if c.glr { ("$glrRun", "options.glrLimit ?? 0") } else { ("$run", "options.maxErrors ?? 0") };
+        let host = match (c.has_effects(), names.states.is_empty()) {
+            (false, _) => ext_arg.to_string(),
+            (true, true) => format!("$host({})", ext_arg),
+            (true, false) => format!("$host({}, options.states)", ext_arg),
+        };
         let level_of = if diags { "$levelOf(options.levels)" } else { "null" };
         if !c.lexers.is_empty() {
             let params = format!("text: string{}{}", ext_param, if c.tokens_vary { opt_param } else { "" });
@@ -484,7 +583,7 @@ impl<'a> Emitter<'a> {
             let check = r.check.map(|f| format!("($r, v) => {}", body::call(x, FunId(f as u32), ext_arg, &["v".into()], "NO_LOC")));
             let parse = |toks: &str| {
                 let f = check.as_deref().unwrap_or("null");
-                format!("$value<{}>({}({}, {}, {}, {}, {}), options.reports, {}, {})", ret, run, tables, state, toks, max, ext_arg, f, level_of)
+                format!("$value<{}>({}({}, {}, {}, {}, {}), options.reports, {}, {})", ret, run, tables, state, toks, max, host, f, level_of)
             };
             if !c.lexers.is_empty() {
                 self.line(format!("/** Parse the whole input as `{}`. Throws ParseError if it has errors. */", r.name));
@@ -508,19 +607,27 @@ impl<'a> Emitter<'a> {
                 self.line("");
             }
             if !c.glr {
-                let sp = format!("{}{}", ext_param, if multi { ", options: ParseOptions = {}" } else { "" });
+                let sp = format!("{}{}", ext_param, if multi || !names.states.is_empty() { ", options: ParseOptions = {}" } else { "" });
                 self.line("/** Entry point of the checkpoint API. */");
-                self.line(format!("export function start{}({}): InputNeeded<{}> {{", base, sp.trim_start_matches(", "), ret));
-                self.line(format!("  return $start<{}>({}, {}, {});", ret, tables, state, ext_arg));
+                // An initial state may raise an error
+                let cp = if self.init_fails() { "Checkpoint" } else { "InputNeeded" };
+                self.line(format!("export function start{}({}): {}<{}> {{", base, sp.trim_start_matches(", "), cp, ret));
+                if self.init_fails() {
+                    self.line("  try {");
+                    self.line(format!("    return $start<{}>({}, {}, {});", ret, tables, state, host));
+                    self.line("  } catch (e) {");
+                    self.line("    if (!(e instanceof ParseError)) throw e;");
+                    self.line("    return new Rejected(e, e.errors);");
+                    self.line("  }");
+                } else {
+                    self.line(format!("  return $start<{}>({}, {}, {});", ret, tables, state, host));
+                }
                 self.line("}");
                 self.line("");
             }
             self.line(format!("/** The canonical S-expression of a `{}` value (a top-level option is shown as its value). */", r.name));
             self.line(format!("export function toSexp{}(v: {}): string {{", base, ret));
-            self.line(match x.types().get(ty) {
-                Type::Option(t) => format!("  return v === null ? \"None\" : {};", x.sexp(*t, &x.inner(*t, "v"), 0)),
-                _ => format!("  return {};", x.sexp(ty, "v", 0)),
-            });
+            self.line(format!("  return {};", self.sexp_top(ty, "v")));
             self.line("}");
             self.line("");
         }

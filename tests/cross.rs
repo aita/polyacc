@@ -592,6 +592,7 @@ CASES
   // #if !locale
   const locales = (_: unknown) => "";
   // #end
+STATES
   for (const e of errors) out.push("error " + sexp(m.toSexp(e)) + locales(e));
   for (const d of diags) {
     const ds = d.diagnostic === null ? "-" : sexp(m.toSexp(d.diagnostic));
@@ -1397,6 +1398,10 @@ fn init_states(name: &str, lang: &str) -> &'static str {
             List.of(CLASS.Map.<String, Boolean>empty(), CLASS.Map.<String, Boolean>empty().set("x", true).set("T", false)), 7))"#
         }
         ("effects_init", "java") => r#"new States(CLASS.Map.<String, Boolean>empty().set("z", true))"#,
+        ("effects", "ts") => {
+            r#"{ counter: 100n, scopes: { tag: "Names", scopes: [new m.PersistentMap(), new m.PersistentMap<string, boolean>().set("x", true).set("T", false)], asked: 7n } }"#
+        }
+        ("effects_init", "ts") => r#"{ seen: new m.PersistentMap<string, boolean>().set("z", true) }"#,
         ("effects_init", "rust") => r#"m::States { seen: m::Map::new().set(arena, "z", true) }"#,
         ("effects", "rust") => {
             r#"m::States {
@@ -1607,7 +1612,7 @@ fn run_spec(spec: &Spec) {
         ("go", check_go),
     ];
     // Those that have effects and guards so far
-    let ready = ["rust", "go", "ocaml", "java"];
+    let ready = ["rust", "go", "ocaml", "java", "ts"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -2069,6 +2074,7 @@ fn check_ts(cx: &Cx) {
     let externs = ts_externs(cx.name);
     let xarg = if externs.is_empty() { "" } else { ", X" };
     let features = if cx.multi { "features: F, " } else { "" };
+    let features = &if cx.handlers.is_empty() { features.to_string() } else { format!("{}states: S, ", features) };
     let mut cases_ts = String::new();
     for (rule, _) in cx.spec.starts {
         let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
@@ -2096,8 +2102,30 @@ fn check_ts(cx: &Cx) {
     } else {
         (String::new(), String::new())
     };
+    let (mut fxsetup, mut states_ts) = (String::new(), String::new());
+    if !cx.handlers.is_empty() {
+        let init = match init_states(cx.name, "ts") {
+            "" => "{}",
+            init => init,
+        };
+        fxsetup = format!("\n  const S: Partial<m.States> = start.endsWith(\"!\") ? {} : {{}};\n  if (start.endsWith(\"!\")) start = start.slice(0, -1);", init);
+        // The states at the end, from the checkpoint API
+        let _ = writeln!(states_ts, "  if (accepted && (errors.length === 0 || {})) {{\n    const toks = m.tokenize(src TXARG).values();\n    const starts: {{ [k: string]: () => m.Checkpoint<unknown> }} = {{", !cx.repair);
+        for (rule, _) in cx.spec.starts {
+            let args = [if externs.is_empty() { "" } else { "X, " }.to_string(), format!("{{ {}}}", features)].concat();
+            let _ = writeln!(states_ts, "      {:?}: () => m.start{}({}),", rule, polypact::backend::camel_case(rule), args);
+        }
+        states_ts += "    };\n    let cp = starts[start]!();\n    while (cp.kind !== \"Accepted\") {\n      if (cp.kind === \"Rejected\") throw cp.error;\n";
+        states_ts += "      cp = cp.kind === \"InputNeeded\" ? cp.offer(toks.next().value!) : cp.resume();\n    }\n    const end = m.statesToSexp(cp.states);\n";
+        for h in &cx.handlers {
+            let c = polypact::backend::camel_case(h);
+            let _ = writeln!(states_ts, "    out.push(\"state {} \" + end.{}{});", h, c[..1].to_ascii_lowercase(), &c[1..]);
+        }
+        states_ts += "  }\n";
+    }
     let driver = TS_DRIVER
-        .replace("FEATSETUP", &fsetup)
+        .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
+        .replace("STATES\n", &states_ts)
         .replace("FEATS\n", &format!("{}\n", fdecl))
         .replace("MODULE", &module)
         .replace("EXTERNS", externs)

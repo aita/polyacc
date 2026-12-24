@@ -979,7 +979,19 @@ function $source(t: $Tables, tokens: Iterable<Token>): $Source {
 
 // ---------------- Parsing (checkpoint style) ----------------
 
-type $ActionFn = (v: readonly unknown[], l: readonly Loc[], loc: Loc, x: unknown) => unknown;
+//@fx
+/** What actions and guards get: the externs, and the states of the handlers, which operations change. */
+interface $Cx {
+  readonly x: unknown;
+  readonly s: { -readonly [K in keyof $States]: $States[K] };
+}
+
+type $GuardFn = (kind: number, v: unknown, loc: Loc, x: $Cx) => boolean;
+//@plain
+//- type $Cx = unknown;
+//@end
+
+type $ActionFn = (v: readonly unknown[], l: readonly Loc[], loc: Loc, x: $Cx) => unknown;
 
 /** A production: left-hand side, right-hand side length, action. */
 type $Prod = readonly [number, number, $ActionFn];
@@ -997,6 +1009,16 @@ interface $Repairs {
   readonly recovers: boolean;
   // For each terminal: 1 an opening bracket, -1 a closing one, 0 none
   readonly brackets: readonly number[];
+  //@fx
+  // How a token is read ($readStep): for each terminal with guarded occurrences, its column in the rows,
+  // plus 1; the number of columns; the steps; each hidden terminal, which stands for a guarded
+  // occurrence, and the terminal of its token
+  readonly bases: readonly number[];
+  readonly width: number;
+  readonly steps: readonly number[];
+  readonly hidden: readonly (readonly [number, number])[];
+  readonly guard: $GuardFn;
+  //@end
 }
 
 /** Shared by every configuration: the productions and the names of the symbols. */
@@ -1040,6 +1062,10 @@ interface $Tables extends $Shared {
   readonly gotoBase: $Nums;
   readonly stateKernel: $Nums;
   readonly stateError: $Nums;
+  //@fx
+  // For each state and column of a terminal with guarded occurrences, where the step starts, or 0
+  readonly reads: $Nums;
+  //@end
   // GLR (empty unless #[glr]): actions besides the one in the table, by state * nTerms + terminal
   readonly extra: ReadonlyMap<number, readonly number[]>;
 }
@@ -1054,6 +1080,36 @@ function $act(t: $Tables, s: number, k: number): number {
   return -code - 2 === t.prods.length ? -t.actDefault[s]! - 2 : code;
 }
 
+//@fx
+/**
+ * What comes first when a token of terminal kind is the lookahead in state s. 0: it is plain. Else a place
+ * in t.steps: a 0 and the production of a reduction, or the number of guards to try and for each twice its
+ * hidden terminal, plus 1 if it must be shown first that the stack can take it.
+ */
+function $readStep(t: $Tables, s: number, kind: number): number {
+  const base = t.bases[kind] ?? 0;
+  return base === 0 ? 0 : t.reads[s * t.width + base - 1]!;
+}
+
+/** The terminals that a token may be read as: its own, then the hidden ones. */
+function $readings(t: $Tables, kind: number): number[] {
+  return [kind, ...t.hidden.filter((x) => x[1] === kind).map((x) => x[0])];
+}
+
+/**
+ * The terminals of kinds that a message or a list of expected tokens names: a hidden one adds nothing where
+ * its token is expected too, and several may have the same name.
+ */
+function $named(t: $Tables, kinds: readonly number[]): number[] {
+  const named: number[] = [];
+  for (const k of kinds) {
+    const base = t.hidden.find((x) => x[0] === k)?.[1];
+    if ((base === undefined || !kinds.includes(base)) && !named.some((x) => t.termNames[x] === t.termNames[k])) named.push(k);
+  }
+  return named;
+}
+
+//@end
 /** The goto of state s on nonterminal n, or -1. */
 function $goto(t: $Tables, s: number, n: number): number {
   const i = t.gotoBase[s]! + n;
@@ -1092,7 +1148,12 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
 /** The tables of a configuration. */
 function $loadTables(r: $Reader, reducing: number, sh: $Shared): $Tables {
   const nTerms = sh.termNames.length;
-  const states = { actBase: r.nums(), actDefault: r.nums(), gotoBase: r.nums(), stateKernel: r.nums(), stateError: r.nums() };
+  const states = {
+    actBase: r.nums(), actDefault: r.nums(), gotoBase: r.nums(), stateKernel: r.nums(), stateError: r.nums(),
+    //@fx
+    reads: r.nums(),
+    //@end
+  };
   // Groups of a state, a terminal, the number of codes and the codes
   const more = r.nums();
   const extra = new Map<number, readonly number[]>();
@@ -1108,8 +1169,16 @@ class $Frame {
   readonly value: unknown;
   readonly loc: Loc;
   readonly below: $Frame | null;
+  //@fx
+  // The states of the handlers after the step that made the frame (null in a trial)
+  readonly states: $States | null;
 
-  constructor(state: number, value: unknown, loc: Loc, below: $Frame | null) {
+  constructor(state: number, value: unknown, loc: Loc, below: $Frame | null, states: $States | null = null) {
+    this.states = states;
+  //@plain
+  //-
+  //- constructor(state: number, value: unknown, loc: Loc, below: $Frame | null) {
+  //@end
     this.state = state;
     this.value = value;
     this.loc = loc;
@@ -1179,8 +1248,28 @@ export class Env {
   /** The brackets opened in the tokens that recovery dropped since the error symbol was shifted */
   readonly $nest: number;
   readonly $errors: $ErrList;
+  //@fx
+  /** The states of the handlers. */
+  readonly states: Readonly<$States>;
+  /** The terminal as which the lookahead is read (-1: that is not decided yet) */
+  readonly $read: number;
+  /**
+   * The parser before the first reduction that it made only because guarded readings of the lookahead make
+   * it: if the token turns out to be plain, the error is about this state
+   */
+  readonly $before: Env | null;
 
-  constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList) {
+  constructor(
+    t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList,
+    states: Readonly<$States>, read: number, before: Env | null,
+  ) {
+    this.states = states;
+    this.$read = read;
+    this.$before = before;
+  //@plain
+  //-
+  //- constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList) {
+  //@end
     this.$t = t;
     this.$top = top;
     this.$la = la;
@@ -1189,6 +1278,46 @@ export class Env {
     this.$nest = nest;
     this.$errors = errors;
   }
+
+  $with(top: $Frame, la: Token | null, errShifts: number, nest: number, errors: $ErrList): Env {
+    //@fx
+    return new Env(this.$t, top, la, this.$x, errShifts, nest, errors, this.states, this.$read, this.$before);
+    //@plain
+    //- return new Env(this.$t, top, la, this.$x, errShifts, nest, errors);
+    //@end
+  }
+
+  /** With one more frame, on below, which is a part of the stack */
+  $push(state: number, value: unknown, loc: Loc, below: $Frame | null): Env {
+    //@fx
+    const top = new $Frame(state, value, loc, below, this.states);
+    //@plain
+    //- const top = new $Frame(state, value, loc, below);
+    //@end
+    return this.$with(top, this.$la, this.$errShifts, this.$nest, this.$errors);
+  }
+
+  /** With top as the stack */
+  $unread(top: $Frame): Env {
+    //@fx
+    // It has the states of that frame, and nothing is decided about the lookahead: what has been dropped
+    // from the stack has no effects
+    return new Env(this.$t, top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, top.states!, -1, null);
+    //@plain
+    //- return this.$with(top, this.$la, this.$errShifts, this.$nest, this.$errors);
+    //@end
+  }
+  //@fx
+
+  $reading(states: Readonly<$States>, read: number, before: Env | null): Env {
+    return new Env(this.$t, this.$top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, states, read, before);
+  }
+
+  /** What a step's actions and guards get */
+  $host(): $Cx {
+    return { x: this.$x, s: { ...this.states } };
+  }
+  //@end
 
   get state(): number {
     return this.$top.state;
@@ -1205,15 +1334,26 @@ export class Env {
 
   /** Names of the terminals that are acceptable now (excluding error). */
   expectedTokens(): string[] {
-    return $expected(this).map((k) => this.$t.termNames[k]!);
+    //@fx
+    return $named(this.$t, $expected(this)).map((k) => this.$t.termNames[k]!);
+    //@plain
+    //- return $expected(this).map((k) => this.$t.termNames[k]!);
+    //@end
   }
 
   /**
    * Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is
    * not known after 1000 reductions.
+   //@fx
+   * Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits.
+   //@end
    */
   acceptable(kind: number): boolean {
-    return kind >>> 0 === kind && kind < this.$t.nTerms && $feed(this.$t, this.$top, kind) !== null;
+    //@fx
+    return kind >>> 0 === kind && kind < this.$t.nTerms && $readings(this.$t, kind).some((k) => $feed(this.$t, this.$top, k) !== null);
+    //@plain
+    //- return kind >>> 0 === kind && kind < this.$t.nTerms && $feed(this.$t, this.$top, kind) !== null;
+    //@end
   }
 
   /** Top of the stack, or null if the stack holds only the start state. */
@@ -1227,7 +1367,7 @@ export class Env {
   pop(): Env | null {
     const below = this.$top.below;
     if (below === null) return null;
-    return new Env(this.$t, below, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors);
+    return this.$unread(below);
   }
 
   /** Stack entries from bottom to top (the start state is not included). */
@@ -1281,7 +1421,12 @@ export class InputNeeded<T> {
       // An error token from the lexer has already been diagnosed: record it as is
       errs = $addErr(errs, $tokenError(token));
     }
-    return $decide(new Env(e.$t, e.$top, token, e.$x, e.$errShifts, e.$nest, errs)) as Checkpoint<T>;
+    const next = e.$with(e.$top, token, e.$errShifts, e.$nest, errs);
+    //@fx
+    return $decide(next.$reading(e.states, -1, null)) as Checkpoint<T>;
+    //@plain
+    //- return $decide(next) as Checkpoint<T>;
+    //@end
   }
 }
 
@@ -1362,8 +1507,16 @@ export class Accepted<T> {
   readonly kind = "Accepted";
   readonly value: T;
   readonly errors: readonly SyntaxErrorInfo[];
+  //@fx
+  /** The states of the handlers at the end. */
+  readonly states: Readonly<$States>;
 
-  constructor(value: T, errors: readonly SyntaxErrorInfo[]) {
+  constructor(value: T, errors: readonly SyntaxErrorInfo[], states: Readonly<$States>) {
+    this.states = states;
+  //@plain
+  //-
+  //- constructor(value: T, errors: readonly SyntaxErrorInfo[]) {
+  //@end
     this.value = value;
     this.errors = errors;
   }
@@ -1399,8 +1552,13 @@ function $externAt<T>(loc: Loc, f: () => T): T {
   }
 }
 
-function $start<T>(t: $Tables, state: number, x: unknown): InputNeeded<T> {
-  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, 0, null));
+function $start<T>(t: $Tables, state: number, x: $Cx): InputNeeded<T> {
+  //@fx
+  const s = { ...x.s };
+  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null, s), null, x.x, 0, 0, null, s, -1, null));
+  //@plain
+  //- return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, 0, null));
+  //@end
 }
 
 function $tokenError(tok: Token): SyntaxErrorInfo {
@@ -1409,6 +1567,44 @@ function $tokenError(tok: Token): SyntaxErrorInfo {
   return $syntaxError(tok.loc, $text("invalid token"), [], $pyRepr(tok.text));
 }
 
+//@fx
+/** Offer a token that a repair makes up: it is plain, whatever its guards say. */
+function $offerPlain(env: Env, tok: Token): $Cp {
+  return $decide(env.$with(env.$top, tok, env.$errShifts, env.$nest, env.$errors).$reading(env.states, tok.kind, null));
+}
+
+/**
+ * Decide how to read the lookahead: by the first guard that is true, or plainly. The parser after that, or a
+ * checkpoint if something else comes first: a reduction, which the token causes whichever way it is read,
+ * or the error of a guard.
+ */
+function $read(env: Env, la: Token): Env | AboutToReduce<unknown> | HandlingError<unknown> {
+  if (env.$read >= 0) return env;
+  const t = env.$t;
+  const s = env.$top.state;
+  const at = $readStep(t, s, la.kind);
+  if (at === 0) return env.$reading(env.states, la.kind, env.$before);
+  const n = t.steps[at]!;
+  if (n === 0) {
+    const first = env.$before === null && $act(t, s, la.kind) === $NONE;
+    return new AboutToReduce(first ? env.$reading(env.states, -1, env) : env, t.steps[at + 1]!);
+  }
+  const x = env.$host();
+  for (let i = at + 1; i <= at + n; i++) {
+    const k = t.steps[i]! >> 1;
+    if ((t.steps[i]! & 1) === 1 && $feed(t, env.$top, k, -1) === null) continue;
+    try {
+      if (t.guard(k, la.value, la.loc, x)) return env.$reading(x.s, k, env.$before);
+    } catch (e) {
+      const ae = $asActionError(e, la.loc);
+      const info = $syntaxError(ae.loc, ae.message, [], "");
+      return new HandlingError(env, info, info, -1, false);
+    }
+  }
+  return env.$reading(x.s, la.kind, env.$before);
+}
+
+//@end
 function $decide(env: Env): $Cp {
   const la = env.$la;
   const t = env.$t;
@@ -1418,7 +1614,14 @@ function $decide(env: Env): $Cp {
     return new AboutToReduce(env, t.actDefault[env.$top.state]!);
   }
   if (la === null) return new InputNeeded(env);
-  const code = $act(t, env.$top.state, la.kind);
+  //@fx
+  const r = $read(env, la);
+  if (!(r instanceof Env)) return r;
+  env = r;
+  const code = $act(t, env.$top.state, env.$read);
+  //@plain
+  //- const code = $act(t, env.$top.state, la.kind);
+  //@end
   if (code === $NONE) {
     if (la.kind === 1) return new HandlingError(env, null, $tokenError(la), -1, true);
     const info = $syntaxErrorOf(env);
@@ -1437,9 +1640,14 @@ function $decide(env: Env): $Cp {
       value = la.value;
       n = Math.max(env.$errShifts - 1, 0);
     }
-    return new Shifting(env, new Env(t, new $Frame(code, value, la.loc, env.$top), null, env.$x, n, env.$nest, env.$errors));
+    const after = env.$push(code, value, la.loc, env.$top);
+    return new Shifting(env, after.$with(after.$top, null, n, env.$nest, env.$errors));
   }
-  if (code === -1) return new Accepted(env.$top.value, env.errors);
+  //@fx
+  if (code === -1) return new Accepted(env.$top.value, env.errors, env.states);
+  //@plain
+  //- if (code === -1) return new Accepted(env.$top.value, env.errors);
+  //@end
   return new AboutToReduce(env, -code - 2);
 }
 
@@ -1469,7 +1677,7 @@ function $close(h: HandlingError<unknown>): Env | null {
   const closed: number[] = [];
   for (let top = e.$top.below; top !== null && budget.left > 0; top = top.below) {
     budget.left--;
-    if ($repairStep(t, top, la.kind, budget)[0] !== 2) return new Env(t, top, la, e.$x, e.$errShifts, e.$nest, e.$errors);
+    if ($repairStep(t, top, la.kind, budget)[0] !== 2) return e.$unread(top);
     const b = t.errBracket[t.stateError[top.state]!]!;
     if (b < 0) closed.push(-b);
     else if (b > 0 && closed.pop() !== b) return null;
@@ -1522,7 +1730,7 @@ function $tryRecover(h: HandlingError<unknown>): Shifting<unknown> | { readonly 
     if (red >= 0) {
       // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
       try {
-        top = $reduceFrame(t, top, red, e.$x);
+        top = $reduce(e.$unread(top), red).$top;
       } catch (ex) {
         const ae = $asActionError(ex, NO_LOC);
         errors = $addErr(errors, $syntaxError(ae.loc, ae.message, [], ""));
@@ -1540,7 +1748,8 @@ function $tryRecover(h: HandlingError<unknown>): Shifting<unknown> | { readonly 
     popped = true;
   }
   const loc = lo !== null && hi !== null ? new Loc(lo, hi) : new Loc(top.loc.end, top.loc.end);
-  return new Shifting(e, new Env(t, new $Frame(code, h.$info, loc, top), la, e.$x, $ERR_SHIFTS, nest, errors));
+  const after = e.$unread(top).$push(code, h.$info, loc, top);
+  return new Shifting(e, after.$with(after.$top, la, $ERR_SHIFTS, nest, errors));
 }
 
 function $recover(h: HandlingError<unknown>): $Cp {
@@ -1551,15 +1760,13 @@ function $recover(h: HandlingError<unknown>): $Cp {
 }
 
 function $reduce(env: Env, prod: number): Env {
-  return new Env(env.$t, $reduceFrame(env.$t, env.$top, prod, env.$x), env.$la, env.$x, env.$errShifts, env.$nest, env.$errors);
-}
-
-function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
+  const t = env.$t;
+  let f = env.$top;
   const [lhs, n, fn] = t.prods[prod]!;
   if (fn === $mFirst && n === 1) {
     // The production renames its one symbol: the value and location stay
     const below = f.below!;
-    return new $Frame($goto(t, below.state, lhs), f.value, f.loc, below);
+    return env.$push($goto(t, below.state, lhs), f.value, f.loc, below);
   }
   const vals: unknown[] = new Array(n);
   const locs: Loc[] = new Array(n);
@@ -1574,18 +1781,30 @@ function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
   // The action does not run without the values
   let value: unknown = $VOID;
   if (!none) {
+    //@fx
+    const x = env.$host();
+    //@plain
+    //- const x = env.$x;
+    //@end
     try {
       value = fn(vals, locs, loc, x);
     } catch (e) {
       throw $asActionError(e, loc);
     }
+    //@fx
+    env = env.$reading(x.s, env.$read, env.$before);
+    //@end
   }
-  return new $Frame($goto(t, f.state, lhs), value, loc, f);
+  return env.$push($goto(t, f.state, lhs), value, loc, f);
 }
 
 /** The parser after a reduction whose action failed: it goes on without the value. */
 function $reduceVoid(h: HandlingError<unknown>): Env {
-  const e = h.env;
+  //@fx
+  const e = h.env.$reading(h.env.$top.states!, h.env.$read, h.env.$before);
+  //@plain
+  //- const e = h.env;
+  //@end
   const t = e.$t;
   const [lhs, n] = t.prods[h.$failed]!;
   let f = e.$top;
@@ -1595,9 +1814,8 @@ function $reduceVoid(h: HandlingError<unknown>): Env {
     start = f.loc.start;
     f = f.below!;
   }
-  const top = new $Frame($goto(t, f.state, lhs), $VOID, new Loc(start, end), f);
-  const errors = h.error !== null ? $addErr(e.$errors, h.error) : e.$errors;
-  return new Env(t, top, e.$la, e.$x, e.$errShifts, e.$nest, errors);
+  const after = e.$push($goto(t, f.state, lhs), $VOID, new Loc(start, end), f);
+  return h.error !== null ? after.$with(after.$top, e.$la, e.$errShifts, e.$nest, $addErr(e.$errors, h.error)) : after;
 }
 
 /**
@@ -1610,13 +1828,13 @@ const $TRIAL_STEPS = 1000;
  * Run the reductions terminal kind causes and shift it, on states only (no values). Null if kind is an
  * error there. Accepting returns the frame unchanged.
  */
-function $feed(t: $Tables, top: $Frame, kind: number): $Frame | null {
+function $feed(t: $Tables, top: $Frame, kind: number, most = $TRIAL_STEPS): $Frame | null {
   for (let steps = 0; ; steps++) {
     const code = $act(t, top.state, kind);
     if (code === $NONE) return null;
     if (code === -1) return top;
     if (code >= 0) return new $Frame(code, null, top.loc, top);
-    if (steps === $TRIAL_STEPS) return top;
+    if (steps === most) return top;
     const [lhs, n] = t.prods[-code - 2]!;
     let f = top;
     for (let i = 0; i < n; i++) f = f.below!;
@@ -1641,18 +1859,21 @@ const $MAX_ALTERNATIVES = 8;
 
 /**
  * What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether
- * that is a single category. A category stands for its terminals only if all of them are in kinds.
+ * that is a single category. A category stands for its terminals only if all of them are in kinds; the
+ * others are named if they are in named.
  */
-function $describe(t: $Tables, at: readonly number[], kinds: readonly number[]): [string, boolean] {
+function $describe(t: $Tables, at: readonly number[], kinds: readonly number[], named: readonly number[]): [string, boolean] {
   const names: string[] = [];
-  let rest = kinds;
+  let left = kinds;
+  let rest = named;
   const list = at.flatMap((s) => {
     const i = t.errExpects[t.stateError[s]!]!;
     return Array.from({ length: t.cats[i]! }, (_, j) => t.cats[i + 1 + j]!);
   });
   for (const c of list) {
     const terms = Array.from({ length: t.cats[c + 1]! }, (_, j) => t.cats[c + 2 + j]!);
-    if (!terms.every((k) => kinds.includes(k)) || !terms.some((k) => rest.includes(k))) continue;
+    if (!terms.every((k) => kinds.includes(k)) || !terms.some((k) => left.includes(k))) continue;
+    left = left.filter((k) => !terms.includes(k));
     rest = rest.filter((k) => !terms.includes(k));
     const name = t.catNames[t.cats[c]!]!;
     if (!names.includes(name)) names.push(name);
@@ -1675,18 +1896,26 @@ function $unexpected(desc: string, ctx: string, found: string): string {
 }
 
 function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
+  //@fx
+  env = env.$before ?? env;
+  //@end
   const la = env.$la!;
   const t = env.$t;
   const s = env.$top.state;
   const found = la.kind === 0 ? "end of input" : t.termNames[la.kind]!;
   const kinds = $expected(env);
+  //@fx
+  const named = $named(t, kinds);
+  //@plain
+  //- const named = kinds;
+  //@end
   // Tokens whose insertion would let the parser take the lookahead
   const fits: number[] = [];
   for (const k of kinds) {
     const f = k > 1 ? $feed(t, env.$top, k) : null;
     if (f !== null && $feed(t, f, la.kind) !== null) fits.push(k);
   }
-  const [desc, single] = $describe(t, [s], kinds);
+  const [desc, single] = $describe(t, [s], kinds, named);
   const r = t.stateError[s]!;
   let msg: string;
   if (single || fits.length !== 1) {
@@ -1713,18 +1942,41 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
       if (pending.pop() !== b) break;
     }
   }
-  return $syntaxError(la.loc, msg, kinds.map((k) => t.termNames[k]!), found);
+  return $syntaxError(la.loc, msg, named.map((k) => t.termNames[k]!), found);
 }
 
-/** The result of the fast loop: the value, or the checkpoint at the first error (and a lexer error token still to offer). */
-type $FastResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly cp: $Cp; readonly tok: Token | null };
+//@fx
+/** The result of the fast loop: the value, or that there is an error. */
+type $FastResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
-/**
- * The parsing loop without checkpoints: a mutable stack, no intermediate objects. At the first error
- * it returns the checkpoint the checkpoint API would have reached there, so recovery and messages are
- * unchanged. For an error token from the lexer the checkpoint is InputNeeded and the token is returned.
- */
-function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastResult {
+/** Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack. */
+function $shiftable(t: $Tables, states: readonly number[], kind: number): boolean {
+  // The stack is the first n of states, then more
+  let n = states.length;
+  const more: number[] = [];
+  for (;;) {
+    const code = $act(t, more.at(-1) ?? states[n - 1]!, kind);
+    if (code === $NONE || code >= -1) return code !== $NONE;
+    const [lhs, len] = t.prods[-code - 2]!;
+    const above = Math.min(len, more.length);
+    more.length -= above;
+    n -= len - above;
+    more.push($goto(t, more.at(-1) ?? states[n - 1]!, lhs));
+  }
+}
+
+/** The parsing loop without checkpoints: a mutable stack, no intermediate objects. It stops at the first error. */
+//@plain
+//- /** The result of the fast loop: the value, or the checkpoint at the first error (and a lexer error token still to offer). */
+//- type $FastResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly cp: $Cp; readonly tok: Token | null };
+//-
+//- /**
+//-  * The parsing loop without checkpoints: a mutable stack, no intermediate objects. At the first error
+//-  * it returns the checkpoint the checkpoint API would have reached there, so recovery and messages are
+//-  * unchanged. For an error token from the lexer the checkpoint is InputNeeded and the token is returned.
+//-  */
+//@end
+function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResult {
   const actBase = t.actBase;
   const actCols = t.actCols;
   const actCodes = t.actCodes;
@@ -1738,6 +1990,11 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
   const reducing = t.reducing;
   // The next token, once it is read
   let tok: Token | null = null;
+  //@fx
+  // The terminal as which it is read (-1: that is not decided yet)
+  let kind = -1;
+  const steps = t.steps;
+  //@end
   for (;;) {
     let p: number;
     if (state >= reducing) {
@@ -1746,15 +2003,57 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
       if (tok === null) {
         tok = next();
         if (tok.kind === 1) {
-          return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
+          //@fx
+          return { ok: false };
+          //@plain
+          //- return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
+          //@end
+        }
+        //@fx
+        kind = -1;
+        //@end
+      }
+      //@fx
+      // The production that every reading reduces by (-1: none)
+      let early = -1;
+      if (kind < 0) {
+        const at = $readStep(t, state, tok.kind);
+        const n = at === 0 ? 0 : steps[at]!;
+        if (at > 0 && n === 0) {
+          early = steps[at + 1]!;
+        } else {
+          kind = tok.kind;
+          for (let i = at + 1; i <= at + n; i++) {
+            const k = steps[i]! >> 1;
+            if ((steps[i]! & 1) === 1 && !$shiftable(t, states, k)) continue;
+            try {
+              if (t.guard(k, tok.value, tok.loc, x)) {
+                kind = k;
+                break;
+              }
+            } catch (e) {
+              $asActionError(e, NO_LOC);
+              return { ok: false };
+            }
+          }
         }
       }
-      const kind = tok.kind;
-      const ai = actBase[state]! + kind;
-      if (actCols[ai] !== kind) {
-        return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
+      let code: number;
+      if (early >= 0) {
+        code = -early - 2;
+      } else {
+        const ai = actBase[state]! + kind;
+        if (actCols[ai] !== kind) return { ok: false };
+        code = actCodes[ai]!;
       }
-      const code = actCodes[ai]!;
+      //@plain
+      //- const kind = tok.kind;
+      //- const ai = actBase[state]! + kind;
+      //- if (actCols[ai] !== kind) {
+      //-   return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
+      //- }
+      //- const code = actCodes[ai]!;
+      //@end
       if (code >= 0) {
         state = code;
         states.push(code);
@@ -1776,18 +2075,26 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
       states[states.length - 1] = state;
       continue;
     }
-    let sts: number[];
+    //@plain
+    //- let sts: number[];
+    //@end
     let vals: unknown[];
     let ls: Loc[];
     let loc: Loc;
     if (n > 0) {
       const m = states.length - n;
-      sts = states.splice(m, n);
+      //@fx
+      states.length = m;
+      //@plain
+      //- sts = states.splice(m, n);
+      //@end
       vals = values.splice(m, n);
       ls = locs.splice(m, n);
       loc = n === 1 ? ls[0]! : new Loc(ls[0]!.start, ls[n - 1]!.end);
     } else {
-      sts = [];
+      //@plain
+      //- sts = [];
+      //@end
       vals = [];
       ls = [];
       const end = locs[locs.length - 1]!.end;
@@ -1798,9 +2105,14 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
       value = fn(vals, ls, loc, x);
     } catch (e) {
       const ae = $asActionError(e, loc);
-      const info = $syntaxError(ae.loc, ae.message, [], "");
-      const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
-      return { ok: false, cp: new HandlingError(env, info, info, p, false), tok: null };
+      //@fx
+      void ae;
+      return { ok: false };
+      //@plain
+      //- const info = $syntaxError(ae.loc, ae.message, [], "");
+      //- const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
+      //- return { ok: false, cp: new HandlingError(env, info, info, p, false), tok: null };
+      //@end
     }
     state = gotoCodes[gotoBase[states[states.length - 1]!]! + lhs]!;
     states.push(state);
@@ -1809,13 +2121,15 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
   }
 }
 
-/** The persistent Env of a mutable stack. */
-function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, x: unknown): Env {
-  let f: $Frame | null = null;
-  for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f);
-  return new Env(t, f!, la, x, 0, 0, null);
-}
-
+//@plain
+//- /** The persistent Env of a mutable stack. */
+//- function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, x: $Cx): Env {
+//-   let f: $Frame | null = null;
+//-   for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f);
+//-   return new Env(t, f!, la, x, 0, 0, null);
+//- }
+//-
+//@end
 /** A nonterminal a repair inserts: pushed onto the stack with its #[missing] value. */
 interface $Insert {
   readonly nt: number;
@@ -1835,12 +2149,23 @@ function $full(cp: $Cp, max: number): SyntaxErrorInfo[] | null {
 }
 
 /** Parse, and go on after errors, up to max of them (0: the default). */
-function $run(t: $Tables, state: number, tokens: Iterable<Token>, max: number, x: unknown): $Parsed {
-  const src = $source(t, tokens);
-  const r = $fast(t, state, src, x);
+function $run(t: $Tables, state: number, tokens: Iterable<Token>, max: number, x: $Cx): $Parsed {
+  //@fx
+  // In the fast loop there is one version of the states of the handlers, the current one. To go on after an
+  // error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+  // keeps them. (Actions are pure.)
+  const all = Array.isArray(tokens) ? tokens : [...tokens];
+  const start = $start<unknown>(t, state, x);
+  const r = $fast(t, state, $source(t, all), x);
   if (r.ok) return { value: r.value, errors: [] };
-  const cp = r.tok !== null ? (r.cp as InputNeeded<unknown>).offer(r.tok) : r.cp;
-  return $goOn(t, cp, src, max > 0 ? max : $MAX_ERRORS);
+  return $goOn(t, start, $source(t, all), max > 0 ? max : $MAX_ERRORS);
+  //@plain
+  //- const src = $source(t, tokens);
+  //- const r = $fast(t, state, src, x);
+  //- if (r.ok) return { value: r.value, errors: [] };
+  //- const cp = r.tok !== null ? (r.cp as InputNeeded<unknown>).offer(r.tok) : r.cp;
+  //- return $goOn(t, cp, src, max > 0 ? max : $MAX_ERRORS);
+  //@end
 }
 
 /**
@@ -1873,11 +2198,14 @@ function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
           since++;
           cp = cp.offer(buf.shift() ?? next());
         } else if ("nt" in sym) {
-          const fr = new $Frame($goto(t, e.$top.state, sym.nt), sym.value, sym.loc, e.$top);
-          cp = $decide(new Env(t, fr, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors));
+          cp = $decide(e.$push($goto(t, e.$top.state, sym.nt), sym.value, sym.loc, e.$top));
         } else {
           made = lost;
-          cp = cp.offer(sym);
+          //@fx
+          cp = $offerPlain(e, sym);
+          //@plain
+          //- cp = cp.offer(sym);
+          //@end
         }
         break;
       }
@@ -1885,8 +2213,7 @@ function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
         if (made) {
           made = false;
           const e: Env = cp.after;
-          const fr = new $Frame(e.$top.state, $VOID, e.$top.loc, e.$top.below);
-          cp = $decide(new Env(t, fr, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors));
+          cp = $decide(e.$push(e.$top.state, $VOID, e.$top.loc, e.$top.below));
         } else {
           cp = cp.resume();
         }
@@ -1919,7 +2246,7 @@ function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
         if (h.$consume) {
           // Without the token. What follows from that is not reported for some tokens
           const e = h.env;
-          cp = new InputNeeded(new Env(t, e.$top, null, e.$x, $ERR_SHIFTS, e.$nest, e.$errors));
+          cp = new InputNeeded(e.$with(e.$top, null, $ERR_SHIFTS, e.$nest, e.$errors));
         } else if (h.$failed >= 0) {
           cp = $decide($reduceVoid(h));
         } else {
@@ -1995,15 +2322,32 @@ function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly To
   // The best repair so far, and the token that it gets to
   let best: [number, number[]] | null = null;
   let far = -1;
+  //@fx
+  // The token that the parser gets to from token i, if a token is taken in any reading
+  const reach = (fr: $Frame, i: number): number => {
+    let end = i;
+    if (i === toks.length) return end;
+    for (const k of $readings(t, toks[i]!.kind)) {
+      const [st, nf] = $repairStep(t, fr, k, budget);
+      if (st !== 2) end = Math.max(end, st === 1 ? toks.length : reach(nf, i + 1));
+      if (end === toks.length) break;
+    }
+    return end;
+  };
+  //@end
   // Look at a repair. True if none can be better
   const check = (fr: $Frame, d: number, seq: readonly number[]): boolean => {
-    let i = d;
-    while (i < toks.length) {
-      const [st, nf] = $repairStep(t, fr, toks[i]!.kind, budget);
-      if (st === 2) break;
-      fr = nf;
-      i = st === 1 ? toks.length : i + 1;
-    }
+    //@fx
+    const i = reach(fr, d);
+    //@plain
+    //- let i = d;
+    //- while (i < toks.length) {
+    //-   const [st, nf] = $repairStep(t, fr, toks[i]!.kind, budget);
+    //-   if (st === 2) break;
+    //-   fr = nf;
+    //-   i = st === 1 ? toks.length : i + 1;
+    //- }
+    //@end
     if (i >= Math.min(toks.length, d + $REPAIR_CHECK) && i > far) {
       best = [d, [...seq]];
       far = i;
@@ -2047,7 +2391,11 @@ function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly To
  */
 function $unfit(env: Env): boolean {
   const s = env.$top.state;
-  return env.$la !== null && s < env.$t.reducing && $act(env.$t, s, env.$la.kind) === $NONE;
+  //@fx
+  return env.$la !== null && s < env.$t.reducing && env.$read >= 0 && $act(env.$t, s, env.$read) === $NONE;
+  //@plain
+  //- return env.$la !== null && s < env.$t.reducing && $act(env.$t, s, env.$la.kind) === $NONE;
+  //@end
 }
 
 /**
@@ -2073,15 +2421,20 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
   const at = toks[d]!.loc.start;
   const loc = new Loc(at, at);
   const inserted: (Token | $Insert)[] = [];
+  //@fx
+  const x = e.$host();
+  //@plain
+  //- const x = e.$x;
+  //@end
   try {
     for (const c of seq) {
       if (c >= 0) {
         const code = t.repairTerms[c]!;
-        const v = code < 0 || !keep ? null : t.prods[code]![2]([], [], loc, e.$x);
+        const v = code < 0 || !keep ? null : t.prods[code]![2]([], [], loc, x);
         inserted.push({ kind: c, value: v, loc, text: "" });
       } else {
         const p = t.repairNts.find(([n]) => n === -c - 1)![1];
-        inserted.push({ nt: -c - 1, value: t.prods[p]![2]([], [], loc, e.$x), loc });
+        inserted.push({ nt: -c - 1, value: t.prods[p]![2]([], [], loc, x), loc });
       }
     }
   } catch (ex) {
@@ -2110,7 +2463,7 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
     buf.unshift(la);
   }
   pending.push(...inserted);
-  return new Env(t, e.$top, null, e.$x, e.$errShifts, e.$nest, errors);
+  return e.$unread(e.$top).$with(e.$top, null, e.$errShifts, e.$nest, errors);
 }
 
 // ---------------- GLR ----------------
@@ -2271,7 +2624,7 @@ function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empt
 }
 
 /** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
-function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): unknown {
+function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: $Cx): unknown {
   const next = $source(t, tokens);
   let frontier: $GNode[] = [new $GNode(state, NO_LOC.end, 0)];
   let end = NO_LOC.end;
@@ -2395,7 +2748,7 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly
   for (let k = 0; k < t.nTerms; k++) {
     if (k !== 1 && $glrTakes(t, live, k)) kinds.push(k);
   }
-  const [desc] = $describe(t, [dead[0]!, ...frontier].map((n) => n.state), kinds);
+  const [desc] = $describe(t, [dead[0]!, ...frontier].map((n) => n.state), kinds, kinds);
   return $syntaxError(tok.loc, $unexpected(desc, t.errCtx[r]!, $text(found)), kinds.map((k) => t.termNames[k]!), found);
 }
 
@@ -2457,7 +2810,7 @@ function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
 }
 
 /** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */
-function $glrEval(t: $Tables, root: $GEdge, x: unknown): unknown {
+function $glrEval(t: $Tables, root: $GEdge, x: $Cx): unknown {
   $glrScores(t, root);
   const stack: $GEdge[] = [root];
   while (stack.length > 0) {
@@ -2496,7 +2849,7 @@ function $glrEval(t: $Tables, root: $GEdge, x: unknown): unknown {
 }
 
 /** Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the default). */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): $Parsed {
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: $Cx): $Parsed {
   try {
     return { value: $glrParse(t, state, tokens, limit > 0 ? limit : $GLR_LIMIT, x), errors: [] };
   } catch (e) {

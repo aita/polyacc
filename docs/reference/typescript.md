@@ -96,6 +96,9 @@ For a start rule `notes`. `externs` is there only if the spec has [externs](#ext
   - `levels`, only if it has diagnostics: a `Levels`, which has a property for each diagnostic, and
     `set(nameOrCode, level)`. `DIAGNOSTICS` lists the diagnostics, and `diagnosticInfo(d)` gives the
     code and name of one.
+  - `states`, only if it has [handlers](effects.md): the states to start with, an object of the type
+    `States`, which has a property for each handler, such as `scopes` for `Scopes`. Those that are left
+    out are the initial ones of the spec.
   - `glrLimit`, only with `#[glr]`: how much work the parse of an ambiguous input may take, in
     reductions for each token. The default is 200.
   - `reports`: an array of `Report` to which the reports are added, also if there is no error. In a spec
@@ -161,4 +164,6 @@ $ node complete.ts
 [ 'STRING', '"link"', '"as"', '"line"', '";"' ]
 ```
 
-
+In a spec with [handlers](effects.md), `env.states` and the `states` of `Accepted` are their states at that
+point, and `statesToSexp(states)` has the [S-expression](cli.md#polypact-run) of each. If an initial state can
+raise an error, `startNotes` returns a `Checkpoint`, which is then `Rejected`.
