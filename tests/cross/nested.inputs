@@ -8,4 +8,5 @@
 =; = none; = 1 none; = none 2; = 1 x; = none none none;
 !; ! none; ! 1 none x; ! (, (none, 2));
 $,; $ none, none; $ 1, 2; $ none, 1; $, none; $ 1, ; $ , 2; $ none, ;
+?; ? !; ? $; ? ! $ $ $;
 # none none; @ (1; % some; $ 1;

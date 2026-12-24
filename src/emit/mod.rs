@@ -3,15 +3,12 @@
 //! the decisions of a `match` (`matching`), the assignments of a jump (`moves`), and the names
 //! (`names`).
 //!
-//! All backends use the `header` and the names of what a type has no part in (externs, features, levels,
-//! starts), the C, Go and Java backends all of it; docs/DESIGN.md §5.1 tells how far the change is.
+//! All backends use it. docs/DESIGN.md §5.1 tells how far the change to the action IR is.
 
 pub mod flow;
 pub mod matching;
 pub mod moves;
 pub mod names;
-#[cfg(test)]
-pub mod names_tests;
 pub mod nest;
 #[cfg(test)]
 mod tests;

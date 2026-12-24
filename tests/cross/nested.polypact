@@ -22,10 +22,11 @@ type Item =
   | Nodes(Map<int, Option<Node>>, Option<Option<Node>>, string)
   | Pairs(List<(Option<Option<bool>>, Option<Option<Option<Node>>>)>)
   | Sum(int, int)
+  | Marks(Option<()>, List<()>)
 
 token NUM(int)     = /[0-9]+/
 token WORD(string) = /[a-z]+/
-token "none" "some" "#" "@" "%" "&" "=" "," ";" "(" ")" "!" "$"
+token "none" "some" "#" "@" "%" "&" "=" "," ";" "(" ")" "!" "$" "?"
 skip /[ \n]+/
 
 start main
@@ -40,6 +41,7 @@ rule item =
       Table(table(ws), [map_get(table(ws), "a"), map_get(table(ws), "b"), map_get(table(ws), "zz")])
   | "=" ns=list(node_) ";"                 -> nodes(ns)
   | "!" ns=list(node_) ";"                 -> Pairs(pairs(ns))
+  | "?" x="!"? ys=list("$") ";"            -> Marks(x, ys)
   | "$" a=option(int_) "," b=option(int_) ";" ->
       match (a, b) with
       | (Some(Some(x)), Some(Some(y))) -> Sum(x, y)

@@ -177,13 +177,13 @@ function $result<T, D>(value: T | null, errors: readonly SyntaxErrorInfo[], acce
   return { value, errors, accepted, diagnostics, ok };
 }
 
-type $CheckFn = (x: unknown, loc: Loc, r: $Reporter, v: never) => Unit;
+type $CheckFn<T> = (r: $Reporter, v: T) => void;
 
 /** The reports of the check function f on v; an error raised in f (`fail`) is the last. */
-function $runCheck<D>(f: $CheckFn, x: unknown, v: unknown, levelOf: ((d: unknown) => Level | null) | null): readonly Report<D>[] {
+function $runCheck<T, D>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level | null) | null): readonly Report<D>[] {
   const r = new $Reporter(levelOf);
   try {
-    f(x, NO_LOC, r, v as never);
+    f(r, v);
   } catch (e) {
     if (e instanceof $ActionError) {
       r.out.push({ level: "error", diagnostic: null, message: e.message, loc: e.loc });
@@ -197,8 +197,8 @@ function $runCheck<D>(f: $CheckFn, x: unknown, v: unknown, levelOf: ((d: unknown
 }
 
 /** `#[check(f)]` on a non-recovering parse: the first error-level report fails it. */
-function $check<T>(f: $CheckFn, x: unknown, v: T, levelOf: ((d: unknown) => Level | null) | null): T {
-  for (const r of $runCheck(f, x, v, levelOf)) {
+function $check<T>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level | null) | null): T {
+  for (const r of $runCheck(f, v, levelOf)) {
     if (r.level === "error") {
       throw new ParseError($syntaxError(r.loc, r.message, [], ""));
     }
@@ -207,12 +207,12 @@ function $check<T>(f: $CheckFn, x: unknown, v: T, levelOf: ((d: unknown) => Leve
 }
 
 /** `#[check(f)]` on a recovering parse: its reports. */
-function $checkResult<T, D>(f: $CheckFn, x: unknown, res: ParseResult<T, D>, levelOf: ((d: unknown) => Level | null) | null): ParseResult<T, D> {
+function $checkResult<T, D>(f: $CheckFn<T>, res: ParseResult<T, D>, levelOf: ((d: unknown) => Level | null) | null): ParseResult<T, D> {
   // On an accepted parse, even when the value is null (an option start rule's None)
   if (!res.accepted) {
     return res;
   }
-  return $result(res.value, res.errors, res.accepted, $runCheck<D>(f, x, res.value, levelOf));
+  return $result(res.value, res.errors, res.accepted, $runCheck<T, D>(f, res.value as T, levelOf));
 }
 
 // ---------------- Persistent maps ----------------
@@ -904,22 +904,29 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   return out;
 }
 
+/** The token as the tables know it: one of a kind that they do not have is an error, as if the lexer had found it. */
+function $known(t: $Tables, tok: Token): Token {
+  const kind = tok.kind;
+  if (kind >>> 0 === kind && kind < t.nTerms) return tok;
+  return { kind: 1, value: $syntaxError(tok.loc, `unknown token kind ${kind}`, [], $pyRepr(tok.text)), loc: tok.loc, text: tok.text };
+}
+
 /** A source of tokens: an iterator that must end with EOF (kind 0). */
-function $source(tokens: Iterable<Token>): () => Token {
+function $source(t: $Tables, tokens: Iterable<Token>): () => Token {
   if (Array.isArray(tokens)) {
     const a = tokens as readonly Token[];
     let i = 0;
     return () => {
-      const t = a[i++];
-      if (t === undefined) throw new Error("polypact: the tokens must end with EOF (kind 0)");
-      return t;
+      const tok = a[i++];
+      if (tok === undefined) throw new Error("polypact: the tokens must end with EOF (kind 0)");
+      return $known(t, tok);
     };
   }
   const it = tokens[Symbol.iterator]();
   return () => {
     const r = it.next();
     if (r.done) throw new Error("polypact: the tokens must end with EOF (kind 0)");
-    return r.value;
+    return $known(t, r.value);
   };
 }
 
@@ -1134,7 +1141,7 @@ export class Env {
    * not known after 1000 reductions.
    */
   acceptable(kind: number): boolean {
-    return $feed(this.$t, this.$top, kind) !== null;
+    return kind >>> 0 === kind && kind < this.$t.nTerms && $feed(this.$t, this.$top, kind) !== null;
   }
 
   /** Top of the stack, or null if the stack holds only the start state. */
@@ -1197,6 +1204,7 @@ export class InputNeeded<T> {
   offer(token: Token): Checkpoint<T> {
     const e = this.env;
     let errs = e.$errors;
+    token = $known(e.$t, token);
     if (token.kind === 1) {
       // An error token from the lexer has already been diagnosed: record it as is
       errs = { head: $tokenError(token), rest: errs };
@@ -1307,6 +1315,15 @@ function $asActionError(e: unknown, loc: Loc): $ActionError {
   if (e instanceof $ActionError) return e;
   if (e instanceof ActionError) return new $ActionError(e.message, loc);
   throw e;
+}
+
+/** What f returns; an extern's error in it is at loc. */
+function $externAt<T>(loc: Loc, f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    throw $asActionError(e, loc);
+  }
 }
 
 function $start<T>(t: $Tables, state: number, x: unknown): InputNeeded<T> {
@@ -1669,7 +1686,7 @@ function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[
 
 /** Parse without recovery: throw ParseError at the first error. */
 function $run(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
-  const r = $fast(t, state, $source(tokens), x);
+  const r = $fast(t, state, $source(t, tokens), x);
   if (r.ok) return r.value;
   if (r.tok !== null) throw new ParseError($tokenError(r.tok));
   const cp = r.cp;
@@ -1686,7 +1703,7 @@ interface $Insert {
 
 /** Parse with error recovery; never throws ParseError. */
 function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): ParseResult<T, D> {
-  const next = $source(tokens);
+  const next = $source(t, tokens);
   const r = $fast(t, state, next, x);
   if (r.ok) return $result(r.value as T, [], true, []);
   let cp = r.cp;
@@ -2041,7 +2058,7 @@ function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empt
 
 /** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
 function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): unknown {
-  const next = $source(tokens);
+  const next = $source(t, tokens);
   let frontier: $GNode[] = [new $GNode(state, NO_LOC.end, 0)];
   let end = NO_LOC.end;
   let num = 0;
@@ -2300,6 +2317,10 @@ type $Builder = readonly [unknown, $Builder] | null;
 
 function $mNone(): unknown {
   return null;
+}
+
+function $mUnit(): unknown {
+  return undefined;
 }
 
 function $mFirst(v: readonly unknown[]): unknown {

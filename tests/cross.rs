@@ -2161,7 +2161,7 @@ fn cross_nested() {
     run_spec(&Spec {
         path: "tests/cross/nested.polypact",
         starts: &[("main", "Main")],
-        vocab: &["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$"],
+        vocab: &["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$", "?"],
         // Python cannot represent options of options
         py_externs: "",
         go_externs: "",
@@ -3292,6 +3292,96 @@ public class Main {
 }
 "#;
     java_test("units", spec, test);
+}
+
+/// Type-check a program with the parser of a spec, and run it
+fn ts_test(name: &str, spec: &str, test: &str) {
+    if !have("ts") {
+        return;
+    }
+    let dir = polypact::files::temp_dir(&format!("polypact-ts-{}-{}", std::process::id(), name)).unwrap();
+    let ts = polypact::compile_ts(&format!("{}.polypact", name), spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
+    std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+    std::fs::write(dir.join("main.ts"), test).unwrap();
+    tsc(&dir, &["main.ts"]);
+    let r = node_ts(&dir, &["main.ts"]);
+    assert!(r.status.success(), "{} failed:\n{}{}", name, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same as `go_token_kinds`, in TypeScript
+#[test]
+fn ts_token_kinds() {
+    let test = r#"import * as m from "./kinds.ts";
+
+function check(want: string, got: string): void {
+  if (want !== got) throw new Error(`${got}, not ${want}`);
+}
+
+const count = Object.keys(m.TokenKind).length;
+for (const kind of [-Infinity, -(2 ** 40), -65535, -1, -0.5, 0.5, count, 0x7fff, 0xffff, 0x10000, 0x10001, 0xffffffff, 2 ** 32, 2 ** 40, NaN]) {
+  for (let at = 0; at < 4; at++) {
+    const tokens = m.tokenize("1 2, 3");
+    const old = tokens[at]!;
+    tokens[at] = { ...old, kind };
+    const want = `${old.loc.start}: unknown token kind ${kind}`;
+    // Read from an array, and from any other source
+    for (const source of [() => tokens, () => new Set(tokens)]) {
+      let got = "no error";
+      try {
+        m.parseMainTokens(source());
+      } catch (e) {
+        got = (e as Error).message;
+      }
+      check(want, got);
+      const r = m.tryParseMainTokens(source());
+      check(`false ${want}`, `${r.accepted} ${r.errors.map((e) => `${e.loc.start}: ${e.message}`).join()}`);
+    }
+    check(String(kind), String(tokens[at]!.kind));
+  }
+  // CHECKPOINTS
+}
+"#;
+    let checkpoints = r#"const start = m.startMain();
+  check("false", String(start.env.acceptable(kind)));
+  const h = start.offer({ kind, value: null, loc: m.NO_LOC, text: "" });
+  check(`unknown token kind ${kind}`, h instanceof m.HandlingError ? h.env.errors[0]!.message : h.kind);"#;
+    ts_test("kinds", KINDS, &test.replace("// CHECKPOINTS", checkpoints));
+    ts_test("kinds_glr", &format!("#[glr]\n{}", KINDS), test);
+}
+
+/// The error of an extern in an inlined rule is at that rule, not at the whole rule reduced
+#[test]
+fn ts_extern_errors() {
+    let spec = "grammar Inlined
+extern f(int) -> int
+token NUM(int) = /[0-9]+/
+token \"a\"
+skip / +/
+start main
+#[inline]
+rule one = | n=NUM -> f(n)
+rule main = | \"a\" x=one \"a\" -> x + f(x)
+";
+    let test = r#"import * as m from "./inlined.ts";
+
+for (const [bad, want] of [[7n, "1:3: no 7"], [8n, "1:1: no 8"]] as const) {
+  let got = "no error";
+  try {
+    m.parseMain("a 7 a", {
+      f(x: bigint): bigint {
+        if (x === bad) throw new m.ActionError(`no ${x}`);
+        return x + 1n;
+      },
+    });
+  } catch (e) {
+    got = (e as Error).message;
+  }
+  if (got !== want) throw new Error(`${got}, not ${want}`);
+}
+"#;
+    ts_test("inlined", spec, test);
 }
 
 /// The sanitizer flags for the C++ compiler, if it can link with them

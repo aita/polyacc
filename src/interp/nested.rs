@@ -399,7 +399,7 @@ fn answer(t: &Test, v: &Val) -> bool {
 }
 
 /// Policies like those of the backends, and others that are harder
-pub const POLICIES: [(&str, NestPolicy); 12] = {
+pub const POLICIES: [(&str, NestPolicy); 13] = {
     const BASE: NestPolicy =
         NestPolicy { effects: EffectsInExpr::LeftToRight, int: IntModel::Wrap64, statement: |_| false, conditional: Conditional::Any, native: false, switch: |_| false, open_enums: false, max_depth: 16 };
     const HEADS: fn(&Test) -> bool = |t| !matches!(t, Test::Str(_));
@@ -413,6 +413,7 @@ pub const POLICIES: [(&str, NestPolicy); 12] = {
         ("OCaml", crate::backend::ocaml::policy(false)),
         ("OCaml, int64", crate::backend::ocaml::policy(true)),
         ("Rust", crate::backend::rust::POLICY),
+        ("TypeScript", crate::backend::ts::POLICY),
         ("nothing nested", BASE.flat()),
         ("shallow", NestPolicy { effects: EffectsInExpr::One, max_depth: 2, ..BASE }),
         ("checked", NestPolicy { int: IntModel::Checked63, statement: |op| matches!(op, Op::Concat(_) | Op::List(_) | Op::Some(_)), switch: HEADS, max_depth: 63, ..BASE }),

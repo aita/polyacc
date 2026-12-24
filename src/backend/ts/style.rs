@@ -51,7 +51,7 @@ impl Style for TsStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
-        Names::field(name)
+        if name == "tag" { "tag_".into() } else { property(name) }
     }
 
     fn position(&self, k: usize) -> String {
@@ -65,41 +65,4 @@ impl Style for TsStyle {
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "tryParse", "parseTokens", "tryParseTokens", "start", "check", "toSexp"]
     }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &TsStyle), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| Names::ctor_fields(c, t, k),
-        record_fields: &|t| Names::record_fields(c, t),
-        features: old.features.clone(),
-        feature_types: old.feature_enum.clone(),
-        levels: old.levels.clone(),
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    for (i, t) in n.types.iter().enumerate() {
-        for (k, x) in t.ctors.iter().enumerate() {
-            assert_eq!(x.auto_loc, Names::auto_loc(c, TypeId(i as u32), k));
-        }
-    }
-        // The lists that no host sees
-        let mut code = crate::lower::lower(c, g, false);
-        let facts = crate::ir::facts::facts(c, g, &mut code);
-        for t in &old.linked {
-            let id = code.types.of(t);
-            // The code need not use it any more: `concat([s, t])` makes no list there
-            assert!(facts.get(id.index()).is_none_or(|f| !f.public), "{:?}", t);
-        }
-        for (k, f) in facts.iter().enumerate() {
-            let id = crate::ir::code::TyId(k as u32);
-            if f.used && !f.public && matches!(code.types.get(id), crate::ir::code::Type::List(_)) {
-                assert!(old.linked.iter().any(|t| code.types.of(t) == id), "{}", code.types.show(id));
-            }
-        }
 }

@@ -93,7 +93,8 @@ only if it has [features or diagnostics](api.md#features-and-levels).
   `{ gnu: true, std: "c17" }`. `levels` is a `Levels`, which has a property for each diagnostic, and
   `set(nameOrCode, level)`. `DIAGNOSTICS` lists the diagnostics, and `diagnosticInfo(d)` gives the
   code and name of one.
-- `Token` has `kind`, `value`, `loc` and `text`. `TokenKind` has the kinds.
+- `Token` has `kind`, `value`, `loc` and `text`. `TokenKind` has the kinds. A token of another
+  kind is an error in the input.
 
 ## Types
 

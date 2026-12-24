@@ -109,7 +109,7 @@ path = tests/cross/nested.polypact
 inputs = tests/cross/nested.inputs
 expected = tests/cross/nested.expected
 starts = ["main"]
-vocab = ["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$"]
+vocab = ["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$", "?"]
 configs = []
 
 [checkmaps]

@@ -623,7 +623,7 @@ Grammar IR essentials:
 
 ### 5.1 The action IR
 
-The aim is one lowering of actions, functions, guards and handlers for all targets. **State:** `lower` makes the action IR, `ir::verify` checks it, the interpreter runs it, and `emit` has what backends share to print it. The C, C++, Rust, OCaml, Go, Java and Python backends print it (Python also for Cython); TypeScript still prints the typed actions itself. Then `Ir` gets the new form (its next version), and `elab/tail.rs`, the expressions of the present one and the backends' own namers go.
+The aim is one lowering of actions, functions, guards and handlers for all targets. **State:** `lower` makes the action IR, `ir::verify` checks it, the interpreter runs it, and `emit` has what backends share to print it. All the backends print it. The next step: `Ir` gets the new form (its next version), and `elab/tail.rs` and the expressions of the present one go.
 
 `ir::code` is in A-normal form: every operation takes variables and literals and gives its value a name, so the order of evaluation is the order of the statements, and nothing is left for a backend to decide.
 
@@ -1292,8 +1292,12 @@ let () =
 - Enums are string unions, so they compare with `===` and need no import.
 - `Map<K, V>` is `PersistentMap<K, V>` (§3.5), including maps of options (`map_get` then gives `{ some: v } | null`).
 - Options are `T | null`; only an option of an option wraps the inner value (`{ some: x }`) so that `Some(None)` differs from `None`.
-- Actions are functions `(v, l, loc, x)` over the stack's values (cast to their types) and locations, in the same ANF as the other backends: calls are hoisted into typed `const`s, `if` / `match` become statements, a guarded `match` is a labeled block left with `break`. `fail` and action errors throw an internal value (not an `Error`) that the runtime turns into a syntax error, as in Python. Reports are lazy (§3.5): the message and location are evaluated only if the collector's `level` isn't `"none"`.
-- Built-in functions are emitted by `FnGen::builtin` in `src/backend/ts/mod.rs` (with helpers such as `$charOf` in the runtime's "Built-in functions" section), binary operators by `FnGen::binary` and unary ones in `FnGen::expr` (`TExprKind::Unary`); a new built-in or operator needs one case there.
+- **Actions** are functions `(v, l, loc, x)` over the stack's values (cast to their types) and locations; productions with equal actions share one. `backend/ts/body.rs` prints them and the `fn` declarations (`$fn_<name>([$x, ][$loc, ][$r, ]...)`, with what they need of the three) from the statements of `flow` (§5.1). Calls stay in expressions, also those that can fail, as JavaScript evaluates operands from left to right. A match is a `switch` on the tag, string or number, or tests in an `if`. `fail` and action errors throw an internal value (not an `Error`) that the runtime turns into a syntax error, as in Python; `$externAt` gives an extern in an inlined rule its location, as in Go. Reports are lazy (§3.5): the message and location are evaluated only if the collector's `level` isn't `"none"`.
+- TypeScript narrows types by the tests around some code, and refuses a comparison that cannot hold by what it knows, as when a second `match` looks at the same value. `Body` notes what TypeScript knows: it reads `e._0` after a test of `e.tag` without a cast, and writes `(e as Expr).tag` where the knowledge would be in the way.
+- A list that a loop only walks (§5.1, `walked` in the IR) is an array that stays, with the number of the element where its rest starts (`$i_xs`).
+- A token without a value holds `null` in `Token.value`, but `()` is `undefined`: the productions of `"a"?` and `list("a")` put `undefined` there, so that `Some(())` is not `None`.
+- A token of an unknown kind is an error as in Go, also in `offer`; `acceptable` is false for it.
+- Adding a built-in function or an operator means a case in `Body::prim` or `Body::op` of `src/backend/ts/body.rs` (helpers such as `$charOf` go in the runtime's "Built-in functions" section).
 - Tables use the layout of §6.7. They are stored as base64 of fixed-Huffman zlib streams of little-endian numbers of 8, 16 or 32 bits (the Python backend's encoder, `python/deflate.rs`) and decoded by a small inflater in the runtime into typed arrays: what all configurations share and the lexer once, and a configuration's own tables when it is first used. `examples/c/c.polypact` (10 configurations) is 0.9 MiB of TypeScript.
 - The lexer works on the UTF-8 bytes of the input (encoded by the runtime, as `TextEncoder` isn't in ES2022), so locations, errors and Unicode classes match the other languages; an ASCII input slices the JS string directly.
 - Internal names start with `$`, which Pact identifiers cannot contain.
@@ -1592,7 +1596,7 @@ polypact/
                           C runtime (prefixes substituted, embedded in the output)
       ocaml/mod.rs        OCaml emitter (body.rs: functions and actions; types.rs: types and S-expressions)
       ocaml/runtime.ml    OCaml runtime (embedded in two parts in the output)
-      ts/mod.rs           TypeScript emitter
+      ts/mod.rs           TypeScript emitter (body.rs: functions and actions; types.rs: types and S-expressions)
       ts/runtime.ts       TypeScript runtime (embedded in the output)
       java/mod.rs         Java emitter (§6.12) (body.rs: functions and actions; types.rs: types and S-expressions)
       java/runtime.java   Java runtime (members of the generated class, embedded in the output)

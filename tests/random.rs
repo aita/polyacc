@@ -465,6 +465,46 @@ for k, text in enumerate([INPUTS]):
         print("report", d.level, d.loc.start, d.message, "-" if d.diagnostic is None else m.to_sexp(d.diagnostic))
 "##;
 
+const TS_MAIN: &str = r##"import * as m from "./random.ts";
+
+let out = "";
+let calls = 0;
+
+function next<T>(what: string, x: T): T {
+  out += `${what} ${x}\n`;
+  calls++;
+  if (calls % 19 === 0 || calls > 5000) throw new m.ActionError(`note ${calls} fails`);
+  return x;
+}
+
+const X: m.Externs = {
+  note(x: bigint): m.Unit {
+    next("note", x);
+    return undefined;
+  },
+  note_int: (x: bigint) => next("note_int", x),
+  note_str: (x: string) => next("note_str", x),
+  note_bool: (x: boolean) => next("note_bool", x),
+};
+
+const levels = new m.Levels();
+[INPUTS].forEach((input, k) => {
+  calls = 7 * k;
+  if (k === 8) {
+    levels.set("plain", "none");
+    levels.set("RN01", "warning");
+  }
+  const r = m.tryParseMain(input, X, { levels });
+  out += `# ${input}\n${r.accepted ? m.toSexpMain(r.value!) : "-"}\n`;
+  for (const e of r.errors) out += `error ${m.toSexp(e)}\n`;
+  for (const d of r.diagnostics) {
+    const at = d.loc.start;
+    out += `report ${d.level} ${at.line}:${at.col} ${d.message} ${d.diagnostic === null ? "-" : m.toSexp(d.diagnostic)}\n`;
+  }
+});
+process.stdout.write(out);
+"##;
+
 /// The programs that are right, with what the interpreter shows, by their seeds
 fn programs() -> impl Iterator<Item = (u64, String, String)> {
     let mut seeds = common::seeds();
@@ -661,4 +701,23 @@ fn python() {
         }
     }
     assert!(good > 0, "none of the programs is right");
+}
+
+#[test]
+fn typescript() {
+    if !have("ts") {
+        return;
+    }
+    let script = "tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly --noEmit --allowImportingTsExtensions --target es2022 --module nodenext \
+        --lib es2022 main.ts node.d.ts >&2 && printf '#!/bin/sh\nexec node --stack-size=60000 --experimental-strip-types --no-warnings main.ts\n' > random && chmod +x random";
+    let files = [
+        ("main.ts", TS_MAIN.replace("INPUTS", &inputs(", "))),
+        ("package.json", "{\"type\": \"module\"}\n".into()),
+        ("node.d.ts", "declare const process: { readonly stdout: { write(s: string): boolean } };\n".into()),
+    ];
+    for (seed, src, want) in programs() {
+        for nest in ["1", "0"] {
+            same(seed, &format!("POLYPACT_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "ts"], &["sh", "-c", script], &files));
+        }
+    }
 }
