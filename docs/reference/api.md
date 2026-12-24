@@ -63,6 +63,7 @@ The parse functions take options. What you do not give has its default.
 | `max_errors` | Stop at the n-th syntax error. The default is 100. With 1, the parser stops at the first one and does nothing to go on |
 | `max_depth` | How deep values may be nested, 1000 levels by default. See [below](#the-limit-of-nesting) |
 | `features`, `levels` | See [below](#features-and-levels) |
+| `lenient` | See [below](#other-dialects) |
 | `glr_limit` | See [below](#the-limit-for-ambiguous-input) |
 | `reports` | A list that gets the reports of the check. A parse that succeeds may have warnings, and where it gives the value alone, this is the way to see them. Not in Rust, C++ and C, where they are in the result |
 | `skipped` | A list that gets the [skipped text](#skipped-text), if skips have names. Not in Rust and C++, where it is in the result |
@@ -154,6 +155,28 @@ cannot be nested without end does not count either, so many grammars have no lev
 The parser sees what the grammar nests, but not what is in a value: a function that turns a list into a nested value
 (`fn sum(a: Expr, bs: List<Expr>) -> Expr = match bs with [] -> a | [b, ..r] -> sum(Add(a, b), r)`)
 makes one that the limit does not know of. Let the grammar do that, with `| a=e "+" b=t -> Add(a, b)`.
+
+### Other dialects
+
+If the text is of [another dialect](spec.md#input-of-another-dialect) than the features choose, the errors say what it
+requires. With the option `lenient`, a level, the text is parsed as that dialect. The value is then that of
+the other dialect, and the reports have what the chosen one does not allow, at this level, before those of the check.
+So with `warning` the parse succeeds, with `error` it fails and has a value, and with `none` nothing is
+reported.
+
+| | |
+|---|---|
+| Python | `parse_program(text, lenient=Level.WARNING, reports=reports)` |
+| TypeScript | `parseProgram(text, { lenient: "warning", reports })` |
+| Go | `ParseProgram(text, &ParseOptions{Lenient: LevelWarning, Reports: &reports})` |
+| Java | `parseProgram(text, new ParseOptions().lenient(Level.WARNING).reports(reports))` |
+| OCaml | `parse_program ~lenient:Level.Warning ~reports text` |
+| Rust | `ParseOptions { lenient: Some(Level::Warning), ..Default::default() }.parse_program(&arena, text)` |
+| C++ | `options.lenient = Level::Warning;` |
+| C | `.lenient = X_LEVEL_WARNING` in the options |
+| `polypact run` | `--lenient warning` |
+
+A parser whose features do not change its grammar does not have this option.
 
 ## The limit for ambiguous input
 

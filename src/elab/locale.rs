@@ -58,6 +58,8 @@ pub mod system {
     pub const LEXER: &[&str] = &["unexpected character {0}"];
     /// Of lexers with contexts
     pub const CONTEXTS: &[&str] = &["end of input inside {0}, which begins at {1}", "lexical contexts are nested too deeply (more than {0})"];
+    /// Of parsers with features
+    pub const DIALECTS: &[&str] = &["requires {0}", "{0} requires {1}"];
     pub const REPAIR: &[&str] = &["{0} (repaired by {1})", "inserting {0}", "deleting {0}", "replacing {0} with {1}"];
     pub const INT: &[&str] = &["parse_int: invalid integer {0}", "parse_int: integer out of range {0}"];
     pub const FLOAT: &[&str] = &["parse_float: invalid float {0}"];
@@ -70,7 +72,7 @@ pub mod system {
     pub const SHIFT: &[&str] = &["shift count out of range: {0}"];
     /// Of tokens that a program makes itself
     pub const TOKENS: &[&str] = &["unknown token kind {0}", "invalid token"];
-    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, NESTING, LEXER, CONTEXTS, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
+    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, NESTING, LEXER, CONTEXTS, DIALECTS, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
 }
 
 /// The placeholders of a template
@@ -428,6 +430,10 @@ pub fn messages(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Va
     if c.repair {
         sets.push(REPAIR);
     }
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    if dialects.is_some() {
+        sets.push(DIALECTS);
+    }
     let uses = |f: &dyn Fn(&TExpr) -> bool| {
         fn any(e: &TExpr, f: &dyn Fn(&TExpr) -> bool) -> bool {
             f(e) || e.children().into_iter().any(|x| any(x, f))
@@ -460,6 +466,12 @@ pub fn messages(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Va
     }
     let mut out: Vec<Template> = sets.concat().iter().map(|t| Template { text: t.to_string(), args: placeholders(t).len() }).collect();
     out.extend(names(c, g, v).into_iter().map(|text| Template { text, args: 0 }));
+    // The names of constructs, and conditions
+    for x in dialects.iter().flat_map(|d| &d.conditions).flat_map(|x| [&x.what, &x.text]) {
+        if !x.is_empty() && !x.starts_with('"') && !out.iter().any(|t| t.text == *x) {
+            out.push(Template { text: x.clone(), args: 0 });
+        }
+    }
     for t in &c.templates {
         if !out.iter().any(|x| x.text == t.text) {
             out.push(t.clone());

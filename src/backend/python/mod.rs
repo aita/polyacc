@@ -83,7 +83,8 @@ fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = program(c, g);
-    let mut e = Emitter { c, g, v, x: &Cx::new(&p), n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    let mut e = Emitter { dialects, c, g, v, x: &Cx::new(&p), n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
 }
@@ -163,6 +164,8 @@ fn py_float(f: f64) -> String {
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     c: &'a Checked,
     g: &'a Grammar,
     v: &'a Variants,
@@ -255,7 +258,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         let (_, abi) = cython::generate(self.x);
         self.locales();
-        self.out.push_str(&crate::backend::runtime_for(RUNTIME, c).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
+        self.out.push_str(&crate::backend::runtime_for(RUNTIME, c, self.dialects.is_some()).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -281,6 +284,7 @@ impl<'a> Emitter<'a> {
         self.levels();
         self.actions_and_tables();
         self.lexer();
+        self.dialects();
         self.sexp();
         self.api();
     }
@@ -400,7 +404,19 @@ impl<'a> Emitter<'a> {
         let terms: Vec<String> = self.n.feature.iter().zip(&strides).map(|(x, s)| format!("int(features.{}) * {}", x.field, s)).collect();
         // Tables are loaded when first used
         self.line(format!("def _tables(features: {}) -> \"_ParseTables\":", cls));
-        self.line(format!("    i = _BY_CONFIG[{}]", terms.join(" + ")));
+        if self.dialects.is_some() {
+            self.line("    return _config_tables(_config(features))");
+            self.line("");
+            self.line("");
+            self.line(format!("def _config(features: {}) -> int:", cls));
+            self.line(format!("    return {}", terms.join(" + ")));
+            self.line("");
+            self.line("");
+            self.line("def _config_tables(config: int) -> \"_ParseTables\":");
+            self.line("    i = _BY_CONFIG[config]");
+        } else {
+            self.line(format!("    i = _BY_CONFIG[{}]", terms.join(" + ")));
+        }
         self.line("    t = _TABLES[i]");
         self.line("    if t is None:");
         self.line("        t = _TABLES[i] = _load_config(i)");
@@ -595,7 +611,7 @@ impl<'a> Emitter<'a> {
         if c.lexers.is_empty() {
             return;
         }
-        let l = layout::lex_layout(c);
+        let l = layout::lex_layout(c, self.dialects.as_ref());
         let mut data = Sections::default();
         l.sections(&mut data);
         data.nums(&Nums::of(l.starts));
@@ -642,13 +658,37 @@ impl<'a> Emitter<'a> {
         let strides = crate::backend::feature_strides(c);
         let terms: Vec<String> = self.n.feature.iter().zip(&strides).map(|(x, s)| format!("int(features.{}) * {}", x.field, s)).collect();
         self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
+        let mut config = terms.join(" + ");
+        if self.dialects.is_some() {
+            self.line("    return _config_lexer(_config(features))");
+            self.line("");
+            self.line("");
+            self.line("def _config_lexer(config: int) -> _LexTables:");
+            config = "config".into();
+        }
         self.line("    global _LEXERS");
         self.line("    lexers = _LEXERS");
         self.line("    if lexers is None:");
         self.line(format!("        lexers = _LEXERS = _load_lexers(_LEXER_DATA, _CONVERT{})", modes));
-        self.line(format!("    return lexers[_LEX_BY_CONFIG[{}]]", terms.join(" + ")));
+        self.line(format!("    return lexers[_LEX_BY_CONFIG[{}]]", config));
         self.line("");
         self.line("");
+    }
+
+    /// `_DIALECTS`
+    fn dialects(&mut self) {
+        let Some(d) = &self.dialects else { return };
+        let mut data = Sections::default();
+        for nums in layout::dialect_nums(d, &layout::lex_layout(self.c, Some(d))) {
+            data.nums(&nums);
+        }
+        let lexer = if self.c.tokens_vary { "_config_lexer" } else { "lambda _: _LEX" };
+        let mut out = format!("_DIALECTS = _load_dialects(\n    _config_tables,\n    {},\n    (\n", lexer);
+        for w in &d.conditions {
+            let _ = writeln!(out, "        ({}, {}),", py_str(&w.what), py_str(&w.text));
+        }
+        let _ = writeln!(out, "    ),\n    {},\n)\n\n", Self::data(&data, "    "));
+        self.out.push_str(&out);
     }
 
     /// `LOCALES`, the messages in other languages
@@ -730,7 +770,14 @@ impl<'a> Emitter<'a> {
         if self.n.levels.is_empty() && c.rules.iter().any(|r| r.check.is_some()) {
             all.extend(["Level", "Report"].map(String::from));
         }
-        let checks = c.rules.iter().any(|r| r.check.is_some());
+        if self.dialects.is_some() {
+            for n in ["Level", "Report"] {
+                if !all.iter().any(|a| a == n) {
+                    all.push(n.into());
+                }
+            }
+        }
+        let checks = self.dialects.is_some() || c.rules.iter().any(|r| r.check.is_some());
         if checks {
             ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
             ext_param.push_str("reports: list[Report] | None = None");
@@ -748,6 +795,9 @@ impl<'a> Emitter<'a> {
         if c.glr {
             ext_param.push_str(", glr_limit: int = _GLR_LIMIT");
             limit = "max_errors, glr_limit";
+        }
+        if self.dialects.is_some() {
+            ext_param.push_str(", lenient: Level | None = None");
         }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
         let skipped = if c.kept.is_empty() { "" } else { ", skipped" };
@@ -788,7 +838,20 @@ impl<'a> Emitter<'a> {
             if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}{}) -> {}:", base, ext_param, text_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError if it has errors.\"\"\"", r.name));
-                self.line(call(&format!("_lex({}, text, {}{})", lex, ext_arg, skipped)));
+                if self.dialects.is_some() {
+                    self.line("    # If the text is of another dialect, the errors say what it requires. With `lenient`, a level, it is");
+                    self.line("    # parsed as that dialect, and `reports` gets, at this level, what the features do not have");
+                    let check = check.as_ref().map_or("None, None, None".to_string(), |f| format!("{}, {}, {}", f, ext_arg, level_of));
+                    let l = if c.tokens_vary { "_config_lexer(c)" } else { "_LEX" };
+                    let tokens = format!("{}_lex({}, text, {}{})", if fx { "lambda: " } else { "" }, l, ext_arg, skipped);
+                    self.line("    r, why = _run_dialects(");
+                    self.line(format!("        lambda c: {}(_config_tables(c), {}, {}, {}, max_depth, {}),", run, state, tokens, limit, host));
+                    self.line(format!("        _DIALECTS, _config(features), {}, text, max_errors, {}{}, lenient,", state, if fx { "lambda: " } else { "" }, host));
+                    self.line("    )");
+                    self.line(format!("    return _t.cast({}, _result(r, {}, reports, why))", py_str(&ret), check));
+                } else {
+                    self.line(call(&format!("_lex({}, text, {}{})", lex, ext_arg, skipped)));
+                }
                 self.line("");
                 self.line("");
                 all.push(format!("parse_{}", base));

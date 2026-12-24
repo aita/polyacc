@@ -762,6 +762,64 @@ rule version =
   | #[when(std == v2)] -> V2
 ```
 
+### Input of another dialect
+
+After a syntax error, a parser with features looks whether the text would be right with others. If so, the
+errors are what the text requires that the chosen features do not have, with the condition of the `#[when]`:
+
+```console exit=1
+$ polypact run dialects.polypact -e 'x; async f; define g;'
+<-e>:1:4: error: "async" requires std >= v2
+<-e>:1:20: error: requires macros && std != v1
+```
+
+An alternative is reported where the text first differs from what the chosen features have: here at `g`. This one has
+no name that a message could give. `#[name = "..."]` beside its `#[when]` gives it
+one:
+
+<!-- context
+grammar T
+feature macros
+token NAME(string) = /[a-z]+/
+token ";"
+start s
+rule s =
+  | a=NAME ";"             -> a
+  | u=macro                -> u
+-->
+```pact
+rule macro =
+  | #[when(macros)] #[name = "a macro"] a=NAME b=NAME ";" -> a ++ b
+```
+
+Then the message is `a macro requires macros`.
+
+A program can also have such text parsed all the same, with the option [`lenient`](api.md#other-dialects) of the
+parse functions, or on the command line:
+
+```console
+$ polypact run dialects.polypact -e 'x; async f; define g;' --lenient warning
+<-e>:1:4: warning: "async" requires std >= v2
+<-e>:1:20: warning: requires macros && std != v1
+["x" "async f" "define g"]
+```
+
+- The parser tries the other combinations of features, up to 16, and takes the first one that reads the whole text.
+  Those come first that change least: later values of `std` before `macros` turned on, and features set back
+  to an earlier value, or off, last.
+- If there is none, the errors are those of the chosen features.
+- A place is reported once, with the strongest condition, by the name of the token if that has the same one. A
+  `skip` with a condition, such as that of a comment, is reported too. There are at most 100 places.
+- What the chosen features can read in another way needs nothing. So an alternative that has a `#[when]` only because it
+  is written in two ways is not reported.
+- In a part that the chosen features have no rule for at all, only the place where it begins to differ is reported, and
+  tokens that they do not have.
+- This costs time only after a syntax error, and the tables of the conditions. A
+  spec whose features change nothing in its grammar has neither. The `..._tokens` functions do not try other
+  features: the tokens are already made.
+- Trying runs no actions, but for specs with [effects](effects.md) and `#[glr]`: what a token is, or which reading is
+  the best, is known only from them. With effects an action that fails there is an error like others.
+
 ## `test`
 
 ```pact file=tested.polypact
@@ -822,6 +880,7 @@ alternative.
 | `#[expect(N)]` | `grammar` | The grammar has N [conflicts](rules.md#conflicts) |
 | `#[repair]` | `grammar` | [Repair](rules.md#repair) syntax errors |
 | `#[name = "an expression"]` | a rule, `inside` | Its name in [error messages](rules.md#error-messages) |
+| `#[name = "a macro"]` | an alternative with `#[when]` | What [requires other features](#input-of-another-dialect) |
 | `#[inline]` | a rule | [Put its alternatives](rules.md#inline) where it is used |
 | `#[check(f)]` | a start rule | Run the [check](expressions.md#checks) `f` on its value |
 | `#[missing = value]` | a rule or a token | [Repairs](rules.md#repair) may insert it, with this value |

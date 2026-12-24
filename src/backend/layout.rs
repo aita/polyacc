@@ -27,6 +27,7 @@ use super::{action_code, error_info};
 use crate::elab::contexts::Step as Move;
 use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::classify::Step;
+use crate::grammar::dialects::Dialects;
 use crate::grammar::errors::Category;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
 use crate::lexgen::{merge, Dfa};
@@ -510,6 +511,21 @@ impl Sections {
     }
 }
 
+/// The numbers of `Dialects`, as the runtimes read them: `holds` by condition and configuration, the conditions
+/// of the productions and where these are, those of the terminals, pairs of a state of the lexer and the
+/// condition of the skip it accepts, and the configurations to try, as many for each
+pub fn dialect_nums(d: &Dialects, lex: &LexLayout) -> [Nums; 6] {
+    debug_assert!(d.tries.iter().all(|t| t.len() == d.tries[0].len()));
+    [
+        Nums::of(d.conditions.iter().flat_map(|w| w.holds.iter().map(|&h| h as usize))),
+        Nums::of(d.prod_when.iter().copied()),
+        Nums::of(d.prod_live.iter().copied()),
+        Nums::of(d.term_when.iter().copied()),
+        Nums::of(lex.skips.iter().flat_map(|&(s, w)| [s, w])),
+        Nums::of(d.tries.iter().flatten().copied()),
+    ]
+}
+
 /// The lexers of all configurations, as one DFA. State 0 is the dead state.
 #[derive(Clone, Debug)]
 pub struct LexLayout {
@@ -529,6 +545,9 @@ pub struct LexLayout {
     pub context_names: Vec<String>,
     pub special_from: usize,
     pub special: Vec<Special>,
+    /// The states that accept a skip with `#[when]`, with its condition (a number of
+    /// `Dialects::conditions`), if the parser tries other dialects
+    pub skips: Vec<(usize, usize)>,
 }
 
 /// A code of `LexLayout::accept` for a text that does more than give its token
@@ -586,15 +605,18 @@ pub fn conversions(c: &Checked) -> Vec<(usize, usize, Convert)> {
     out
 }
 
-pub fn lex_layout(c: &Checked) -> LexLayout {
+pub fn lex_layout(c: &Checked, dialects: Option<&Dialects>) -> LexLayout {
     const { assert!(FIRST_TOKEN == 2) };
     // Accept terminals instead of patterns, so that the lexers can share states
     let (codes, special_from, special) = lex_codes(c);
+    // With the conditions of skips, as multiples of this
+    let whens = special_from + special.len();
     let dfas: Vec<Dfa> = c
         .lexers
         .iter()
         .map(|l| {
-            let accept = l.dfa.accept.iter().map(|a| a.map(|p| codes[l.decls[p]]));
+            let when = |p: usize| dialects.map_or(0, |x| x.skip_when[l.decls[p]]);
+            let accept = l.dfa.accept.iter().map(|a| a.map(|p| codes[l.decls[p]] + when(p) * whens));
             Dfa { accept: accept.collect(), ..l.dfa.clone() }
         })
         .collect();
@@ -605,18 +627,21 @@ pub fn lex_layout(c: &Checked) -> LexLayout {
     for (&(i, x, _), s) in roots.iter().zip(at) {
         context_starts[i][x] = s + 1;
     }
+    // (All codes are less than `whens`)
+    let skips = d.accept.iter().enumerate().filter_map(|(s, a)| Some((s + 1, (*a)? / whens)).filter(|x| x.1 > 0)).collect();
     let mut trans = vec![0; d.num_classes];
     trans.extend(d.trans.iter().flatten().map(|t| t.map_or(0, |t| t as usize + 1)));
     LexLayout {
         class: Nums::new(d.byte_class.iter().map(|&x| x as usize).collect()),
         num_classes: d.num_classes,
         trans: Nums::new(trans),
-        accept: Nums::new(std::iter::once(0).chain(d.accept.iter().map(|a| a.unwrap_or(0))).collect()),
+        accept: Nums::new(std::iter::once(0).chain(d.accept.iter().map(|a| a.map_or(0, |a| a % whens))).collect()),
         starts: context_starts.iter().map(|s| s[0]).collect(),
         context_starts,
         context_names: c.contexts.iter().enumerate().map(|(k, x)| if k == 0 { String::new() } else { x.show() }).collect(),
         special_from,
         special,
+        skips,
     }
 }
 
@@ -671,8 +696,8 @@ pub struct CTables {
 pub type CArray = (String, String, Vec<String>);
 
 impl CTables {
-    pub fn new(c: &Checked, g: &Grammar, v: &Variants) -> CTables {
-        CTables { parse: parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| lex_layout(c)) }
+    pub fn new(c: &Checked, g: &Grammar, v: &Variants, d: Option<&Dialects>) -> CTables {
+        CTables { parse: parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| lex_layout(c, d)) }
     }
 
     /// The number types of the tables, which the runtime uses

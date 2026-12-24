@@ -43,7 +43,8 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = Program::new(c, g, &style::GoStyle::new(c, g));
-    let mut e = Emitter { x: &Cx { p: &p }, c, g, v, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new() };
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    let mut e = Emitter { x: &Cx { p: &p }, c, g, v, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.go", package_name(&c.name)), contents: e.out }
 }
@@ -94,6 +95,8 @@ fn go_float(f: f64) -> String {
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     x: &'a Cx<'a>,
     c: &'a Checked,
     g: &'a Grammar,
@@ -143,7 +146,7 @@ impl<'a> Emitter<'a> {
         self.line(")");
         self.line("");
         self.table_types();
-        self.out.push_str(&super::runtime_for(RUNTIME, c));
+        self.out.push_str(&super::runtime_for(RUNTIME, c, self.dialects.is_some()));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -159,6 +162,7 @@ impl<'a> Emitter<'a> {
         self.levels();
         self.actions_and_tables();
         self.lexer();
+        self.dialects();
         self.sexp();
         self.api();
     }
@@ -535,6 +539,24 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `tyDialects`
+    fn dialects(&mut self) {
+        let Some(d) = &self.dialects else { return };
+        let list = |xs: Vec<String>| xs.join(", ");
+        let mut out = String::from("var tyDialects = &tyDialectTables{\n\ttable: func(config int) *tyParseTables { return tyTablesAll[tyByConfig[config]] },\n");
+        let lexer = if self.c.tokens_vary { "tyLexersAll[tyLexByConfig[config]]" } else { "tyLexer" };
+        let _ = writeln!(out, "\tlexer: func(config int) *tyLexTables {{ return {} }},\n\twhens: [][2]string{{", lexer);
+        for w in &d.conditions {
+            let _ = writeln!(out, "\t\t{{{}, {}}},", go_str(&w.what), go_str(&w.text));
+        }
+        let _ = writeln!(out, "\t}},\n\tholds: []uint8{{{}}},\n\tconfigs: {},", list(d.conditions.iter().flat_map(|w| w.holds.iter().map(|&h| (h as u8).to_string())).collect()), d.tries.len());
+        let _ = writeln!(out, "\tprods: [][2]uint16{{{}}},", list(d.prod_when.iter().zip(&d.prod_live).map(|(w, l)| format!("{{{}, {}}}", w, l)).collect()));
+        let _ = writeln!(out, "\tterms: []uint16{{{}}},", list(d.term_when.iter().map(|w| w.to_string()).collect()));
+        let _ = writeln!(out, "\tskips: map[int]int{{{}}},", list(self.lex.as_ref().unwrap().skips.iter().map(|(s, w)| format!("{}: {}", s, w)).collect()));
+        let _ = writeln!(out, "\ttries: [][]int{{{}}},\n}}\n", list(d.tries.iter().map(|t| format!("{{{}}}", list(t.iter().map(|k| k.to_string()).collect()))).collect()));
+        self.out.push_str(&out);
+    }
+
     fn lexer(&mut self) {
         let c = self.c;
         if c.lexers.is_empty() {
@@ -634,6 +656,11 @@ impl<'a> Emitter<'a> {
             self.line("\t// The states of the handlers at the start (nil: the initial ones of the spec)");
             self.line(format!("\tStates *{}", self.x.p.names.states));
         }
+        if self.dialects.is_some() {
+            self.line("\t// If set, and the text is of another dialect, it is parsed as that, and what is not of the one that");
+            self.line("\t// Features chooses is reported at this level. By default these are syntax errors.");
+            self.line("\tLenient Level");
+        }
         self.line("\t// If set, it is where the reports of the `#[check]` function go, also those of a parse that succeeds");
         self.line("\tReports *[]Report");
         if !self.c.kept.is_empty() {
@@ -683,28 +710,6 @@ impl<'a> Emitter<'a> {
             let ret = self.x.go(self.x.p.rules[rule]);
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.x.p.names.starts[k].base;
-            if !c.lexers.is_empty() {
-                self.line(format!("// Parse{} parses the whole input as `{}`. opts may be nil, for the defaults. The error is a", base, r.name));
-                self.line("// *ParseError: syntax errors, or reports of the `#[check]` function of which one at least is an");
-                self.line("// error. If its HasValue is set, the value is returned beside it.");
-                self.line(format!("func Parse{}(text string{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
-                let olex = if c.tokens_vary { "tyLexerFor(tyOptions(opts).Features)" } else { "tyLexer" };
-                let skipped = if c.kept.is_empty() { "" } else { ", tyOptions(opts).Skipped" };
-                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}{}){}, opts)", base, olex, ext_arg, skipped, ext_pass));
-                self.line("}");
-                self.line("");
-            }
-            self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer as `{}`. It may leave", base, r.name));
-            self.line("// out EOF (kind 0) at the end. ERROR tokens are reported as errors.");
-            self.line(format!("func Parse{}Tokens(tokens []Token{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
-            self.line("\to := tyOptions(opts)");
-            let otables = if multi { "tyTablesFor(o.Features)" } else { "tyTables" };
-            let (run, max) = if c.glr { ("tyGlrRun", "o.MaxErrors, o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
-            if fx {
-                let failed = format!("return tyResult[{}](nil, false, []*SyntaxError{{err.(*SyntaxError)}}, nil, o.Reports)", ret);
-                self.host("o.States", ext_arg, &failed);
-            }
-            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, o.MaxDepth, {})", run, otables, state, max, if fx { "host" } else { ext_arg }));
             // `#[check(f)]`: its reports
             let check = self.x.p.code.checks[k];
             let run_check = |f, levels: &str| {
@@ -715,6 +720,45 @@ impl<'a> Emitter<'a> {
                 Some(f) => format!("func(value {}) []Report {{ return {} }}", ret, run_check(f, "&o.Levels")),
                 None => "nil".into(),
             };
+            let failed = format!("return tyResult[{}](nil, false, []*SyntaxError{{err.(*SyntaxError)}}, nil, o.Reports)", ret);
+            if !c.lexers.is_empty() {
+                self.line(format!("// Parse{} parses the whole input as `{}`. opts may be nil, for the defaults. The error is a", base, r.name));
+                self.line("// *ParseError: syntax errors, or reports of the `#[check]` function of which one at least is an");
+                self.line("// error. If its HasValue is set, the value is returned beside it.");
+                self.line(format!("func Parse{}(text string{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
+                let skipped = if c.kept.is_empty() { "" } else { ", tyOptions(opts).Skipped" };
+                if self.dialects.is_some() {
+                    let (run, max) = if c.glr { ("tyGlrRun", "o.MaxErrors, o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
+                    self.line("\to := tyOptions(opts)");
+                    if fx {
+                        self.host("o.States", ext_arg, &failed);
+                    }
+                    self.line("\td := tyDialects");
+                    self.line("\tparse := func(k int) (any, bool, []*SyntaxError) {");
+                    if fx {
+                        self.line("\t\th := *host");
+                    }
+                    self.line(format!("\t\treturn {}(d.table(k), {}, tyLex(d.lexer(k), text, {}{}), {}, o.MaxDepth, {})", run, state, ext_arg, skipped, max, if fx { "&h" } else { ext_arg }));
+                    self.line("\t}");
+                    self.line(format!("\tv, ok, errs, first := tyRunDialects(parse, d, tyConfig(o.Features), {}, text, o.MaxErrors, {}, o.Lenient)", state, if fx { "host" } else { ext_arg }));
+                    self.line(format!("\treturn tyResult[{}](v, ok, errs, {}, o.Reports, first...)", ret, checked));
+                } else {
+                    let olex = if c.tokens_vary { "tyLexerFor(tyOptions(opts).Features)" } else { "tyLexer" };
+                    self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}{}){}, opts)", base, olex, ext_arg, skipped, ext_pass));
+                }
+                self.line("}");
+                self.line("");
+            }
+            self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer as `{}`. It may leave", base, r.name));
+            self.line("// out EOF (kind 0) at the end. ERROR tokens are reported as errors.");
+            self.line(format!("func Parse{}Tokens(tokens []Token{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
+            self.line("\to := tyOptions(opts)");
+            let otables = if multi { "tyTablesFor(o.Features)" } else { "tyTables" };
+            let (run, max) = if c.glr { ("tyGlrRun", "o.MaxErrors, o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
+            if fx {
+                self.host("o.States", ext_arg, &failed);
+            }
+            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, o.MaxDepth, {})", run, otables, state, max, if fx { "host" } else { ext_arg }));
             self.line(format!("\treturn tyResult[{}](v, ok, errs, {}, o.Reports)", ret, checked));
             self.line("}");
             self.line("");

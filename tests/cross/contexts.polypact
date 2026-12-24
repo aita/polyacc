@@ -28,6 +28,12 @@ skip /[ \t\n]+/
 skip LINE  = /\/\/[^\n]*/
 #[enter(comment)]
 skip BLOCK = /\/\*/
+// Skips that the default features do not have, one of which enters a context
+#[when(raw)]
+skip /@/
+#[when(raw)]
+#[enter(comment)]
+skip /#/
 
 #[name = "a template string"]
 inside template =

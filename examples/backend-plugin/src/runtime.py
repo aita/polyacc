@@ -1021,9 +1021,9 @@ class SkippedText(_NamedTuple):
 MAX_CONTEXTS = 10_000
 
 
-def tokenize(text, config=0, x=None, skipped=None):
+def tokenize(text, config=0, x=None, skipped=None, skips=None):
     """The tokens of text; the last is the end of input. Lexical errors are ERROR tokens. The list skipped gets
-    what the skips with names matched."""
+    what the skips with names matched, the list skips the pattern and place of everything skipped."""
     lx = LEXERS[IR["configs"][config]["lexer"]]
     cls, trans, accept, patterns = lx["byte_class"], lx["trans"], lx["accept_pattern"], lx["patterns"]
     data = text.encode("utf-8")
@@ -1053,7 +1053,7 @@ def tokenize(text, config=0, x=None, skipped=None):
         state = lx["starts"][stack[-1][0] if stack else 0]
         i = start
         last_len = -1
-        last = None
+        last = last_k = None
         while i < n:
             state = trans[state][cls[data[i]]]
             if state < 0:
@@ -1061,7 +1061,8 @@ def tokenize(text, config=0, x=None, skipped=None):
             i += 1
             if accept[state] is not None:
                 last_len = i - start
-                last = patterns[accept[state]]
+                last_k = accept[state]
+                last = patterns[last_k]
         if last_len < 0:
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
             w = 1 if 0x80 <= data[start] < 0xC0 else len(ch.encode("utf-8"))
@@ -1077,6 +1078,8 @@ def tokenize(text, config=0, x=None, skipped=None):
         lexeme = data[start:after].decode("utf-8", "replace")
         loc = Loc(pos, end)
         target, step = last["target"], last["step"]
+        if skips is not None and target["k"] == "Skip":
+            skips.append((last_k, loc))
         kind = None if target["k"] != "Skip" or target["kept"] is None else IR["kept"][target["kept"]]["kind"]
         entered = step != "Leave" and step != "Stay"
         if entered and len(stack) == MAX_CONTEXTS:
@@ -2157,10 +2160,10 @@ def _glr_choose(e):
     return cands[0], len(cands)
 
 
-def _glr_eval(t, root, errors, limit):
+def _glr_eval(t, root, errors, limit, seen):
     """Run the actions of the chosen readings. What has no value because of an error is void, and so is
     what it is a part of, whose action does not run. The value (_VOID: none); errors gets the errors, up to
-    limit."""
+    limit, and seen, if set, the tokens (True) and productions (False) of the readings."""
     # After a syntax error, only the input as repaired may be ambiguous: the first reading does
     first = bool(errors)
     _glr_scores(t, root)
@@ -2175,6 +2178,8 @@ def _glr_eval(t, root, errors, limit):
             e.loc = e.leaf.loc
             e.done = True
             stack.pop()
+            if seen:
+                seen(True, e.leaf.kind, e.loc)
             continue
         d, ties = _glr_choose(e)
         info = None
@@ -2190,6 +2195,8 @@ def _glr_eval(t, root, errors, limit):
             vals = [k.value for k in d.kids]
             locs = [k.loc for k in d.kids]
             e.loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+            if seen:
+                seen(False, d.prod, e.loc)
             e.void = any(k.void for k in d.kids)
             if not e.void:
                 try:
@@ -2299,7 +2306,7 @@ class _Glr:
         return True
 
 
-def _glr_run(t, state, tokens, max_errors=100):
+def _glr_run(t, state, tokens, max_errors=100, seen=None):
     """Parse with a graph-structured stack, and go on after errors as _go_on, up to max_errors of them: the
     value (_VOID: none) and the errors."""
     it = iter(tokens)
@@ -2342,7 +2349,7 @@ def _glr_run(t, state, tokens, max_errors=100):
         if kind == 0:
             for n in nodes:
                 if -1 in _glr_actions(t, n.state, 0):
-                    value = _glr_eval(t, n.edges[0], errors, max_errors)
+                    value = _glr_eval(t, n.edges[0], errors, max_errors, seen)
                     return _VOID if lost else value, errors
         to = _glr_shift(t, nodes, tok)
         if to:
@@ -2378,6 +2385,307 @@ def _glr_run(t, state, tokens, max_errors=100):
             return _VOID, errors
 
 
+# ---------------- Other dialects ----------------
+
+# (docs/IR.md, "Other dialects")
+_DIALECTS = IR["dialects"]
+
+
+def _has(when, config):
+    """Whether a condition holds"""
+    return _DIALECTS["conditions"][when]["holds"][config]
+
+
+def _why(when):
+    return _DIALECTS["conditions"][when]["text"]
+
+
+def _tokens(chosen, other, text, x):
+    """The tokens of the text in another dialect, and what the skips that the chosen one does not have matched"""
+    skips = []
+    toks = tokenize(text, other, x, skips=skips)
+    whens = _DIALECTS["skips"][IR["configs"][other]["lexer"]]
+    return toks, [(loc, whens[k]) for k, loc in skips if not _has(whens[k], chosen)]
+
+
+def _usual_reduction(t, state):
+    """The production by which a state reduces most often, or None"""
+    prods = [-c - 2 for c in t.action[state].values() if c <= -2]
+    return max(prods, key=lambda p: (prods.count(p), -p)) if prods else None
+
+
+# The most places that are reported
+_MAX_NOTES = 100
+
+
+def _implies(a, b):
+    """Whether the condition a is enough for b"""
+    return all(_has(b, k) for k in range(len(IR["configs"])) if _has(a, k))
+
+
+def _note(chosen, notes, at, w):
+    """Add a place that needs a condition, unless the chosen dialect has it. If something else that begins there needs
+    one too, only the stronger one counts, by the better name."""
+    if _has(w, chosen):
+        return
+    for i, (loc, u) in enumerate(notes):
+        if loc.start.offset != at.start.offset:
+            continue
+        enough, needed = _implies(u, w), _implies(w, u)
+        if needed and (not enough or _DIALECTS["conditions"][w]["what"]):
+            notes[i] = (loc, w)
+        if enough or needed:
+            return
+    notes.append((at, w))
+
+
+# A symbol of the text read as another dialect is (sym, first, last, upto): a terminal k as k, a nonterminal n as
+# -n - 1; the tokens it stands for, from `first` up to `last`; and how many phrases were found up to its end.
+# A phrase of a production that the chosen dialect does not have is (production, symbol, its parts, the first phrase
+# in it).
+class _Reading:
+    """The text read as another dialect, against the tables of the chosen one."""
+
+    def __init__(self, chosen, t):
+        self.chosen, self.t = chosen, t
+        self.tokens = []
+        # Inner ones and those further left first
+        self.phrases = []
+        # The symbols on the stack of the other dialect
+        self.symbols = []
+        # Stacks of states: each state with the index of the one below it, the bottom with its own
+        self.stacks = []
+        # For each nonterminal, once it is known, a state that can go on after it and the one that this leads to.
+        # What a phrase can be does not depend on the state
+        self.starts = {}
+
+    def shift(self, kind):
+        """The other dialect reads the last token, as this terminal."""
+        self.symbols.append((kind, len(self.tokens) - 1, len(self.tokens), len(self.phrases)))
+
+    def reduce(self, prod, lhs_n, at):
+        """The other dialect reads the last n symbols as the nonterminal, before the token at."""
+        (lhs, n), symbols = lhs_n, self.symbols
+        base = len(symbols) - n
+        parts = symbols[base:]
+        del symbols[base:]
+        live = _has(_DIALECTS["productions"][prod][1], self.chosen)
+        span = (-lhs - 1, parts[0][1] if n else at, at, len(self.phrases) + (not live))
+        if not live:
+            self.phrases.append((prod, span, parts, symbols[-1][3] if symbols else 0))
+        symbols.append(span)
+
+    def notes(self, state, end):
+        """What the chosen dialect does not have, at most 100. end: the number of tokens before the end of input."""
+        notes = []
+        # Phrases that the chosen dialect does not have, the first one last, each with the token where it fails (None:
+        # its condition says nothing)
+        todo = self.read(state, None, (0, 0, end, len(self.phrases)), 0)[::-1]
+        while todo and len(notes) < _MAX_NOTES:
+            k, at = todo.pop()
+            prod, span, parts, start = self.phrases[k]
+            if at is not None:
+                _note(self.chosen, notes, self.tokens[at][1] if span[1] <= at < span[2] else self.loc(span), _DIALECTS["productions"][prod][0])
+            inner = []
+            for part in parts:
+                sym, first, last, upto = part
+                if sym >= 0:
+                    _note(self.chosen, notes, self.loc(part), _DIALECTS["terminals"][sym])
+                else:
+                    known = self.start(-sym - 1)
+                    if known is not None:
+                        inner += self.read(*known, part, start)
+                    else:
+                        # The chosen dialect does not have the nonterminal at all. So its productions are not what is
+                        # missing, but for the one with the token
+                        inner.append((upto - 1, at if at is not None and first <= at < last else None))
+                start = upto
+            todo += reversed(inner)
+        return notes
+
+    def start(self, nt):
+        if nt not in self.starts:
+            t = self.t
+            self.starts[nt] = next(((s, row[nt]) for s, row in enumerate(t.goto) if nt in row), None)
+        return self.starts[nt]
+
+    def loc(self, span):
+        _, first, last, _ = span
+        start = self.tokens[first][1].start
+        return Loc(start, self.tokens[last - 1][1].end if last > first else start)
+
+    def read(self, state, goal, span, start):
+        """Read the tokens of the span as the chosen dialect does, from the state, up to goal (None: the whole text).
+        Where that fails, a phrase of the other dialect is why, which counts as read then. Gives these, each with the
+        token. start: the first phrase in the span."""
+        found = []
+        self.stacks = [(state, 0)]
+        _, first, last, upto = span
+        # The stack before each token
+        before = [0] * (last - first + 1)
+        i = first
+        while len(found) < _MAX_NOTES:
+            top, kind = before[i - first], self.tokens[i][0]
+            if i < last:
+                after = self.take(top, kind, kind)
+                if after is not None:
+                    i += 1
+                    before[i - first] = after
+                    continue
+            elif self.take(top, 0, 0) is not None if goal is None else self.ends(top, goal, kind):
+                break
+            # The innermost phrase with this token, or up to it, that the chosen dialect knows by its name. A token that
+            # it does not have must be in the phrase
+            new = i < last and not _has(_DIALECTS["terminals"][kind], self.chosen)
+            for k in range(start, upto):
+                sym, f, e, _ = self.phrases[k][1]
+                if f <= i <= e and not (e == i and new):
+                    after = self.take(before[f - first], sym, self.tokens[f][0])
+                    if after is not None:
+                        break
+            else:
+                # Only precedences differ
+                break
+            found.append((k, i))
+            start = k + 1
+            i = e
+            before[i - first] = after
+        return found
+
+    def take(self, top, sym, nxt):
+        """The stack after the symbol, or None if it does not fit. nxt: the terminal that causes the reductions before a
+        nonterminal."""
+        t = self.t
+        for _ in range(_TRIAL_STEPS):
+            state = self.stacks[top][0]
+            code = t.action[state].get(nxt)
+            if sym < 0:
+                to = t.goto[state].get(-sym - 1)
+            elif code is None:
+                return None
+            elif code == -1:
+                return top
+            else:
+                to = code if code >= 0 else None
+            if to is not None:
+                self.stacks.append((to, top))
+                return len(self.stacks) - 1
+            below = self.reduced(top, code)
+            if below is None:
+                return None
+            top = below
+        return None
+
+    def ends(self, top, goal, nxt):
+        """Whether what is on the stack is a phrase that leads to the state goal."""
+        for _ in range(_TRIAL_STEPS):
+            state, below = self.stacks[top]
+            if state == goal and below == 0 and top != 0:
+                return True
+            after = self.reduced(top, self.t.action[state].get(nxt))
+            if after is None:
+                return False
+            top = after
+        return False
+
+    def reduced(self, top, code):
+        """The stack after a reduction: by the code, if it is one, else by the production that the state reduces by most
+        often (what follows a phrase may not be possible where it is read here). None if there is none, or not on this
+        stack."""
+        t, state = self.t, self.stacks[top][0]
+        prod = -code - 2 if code is not None and code <= -2 else _usual_reduction(t, state)
+        if prod is None:
+            return None
+        lhs, n = t.prod(prod)
+        for _i in range(n):
+            if top == 0:
+                return None
+            top = self.stacks[top][1]
+        to = t.goto[self.stacks[top][0]].get(lhs)
+        if to is None:
+            return None
+        self.stacks.append((to, top))
+        return len(self.stacks) - 1
+
+
+def _try(chosen, other, start, text, x, states):
+    """Read the text as the dialect `other` from the start rule, and note what the chosen one does not have.
+    None if it is an error there too. The actions run only if there are effects, since what a token is may depend on
+    them."""
+    t, chosen_t = tables(other, x), tables(chosen, x)
+    r = _Reading(chosen, chosen_t)
+    toks, notes = _tokens(chosen, other, text, x)
+    if any(tok.kind == 1 for tok in toks):
+        return None
+    if HANDLERS or IR["guards"]:
+        cp = globals()["start"](t, t.start_states[start], initial_states(x, states))
+        it = iter(toks)
+        while not isinstance(cp, Accepted):
+            if isinstance(cp, InputNeeded):
+                tok = next(it)
+                r.tokens.append((tok.kind, tok.loc))
+                cp = cp.offer(tok)
+                continue
+            if isinstance(cp, Shifting):
+                kind = cp.before.read
+                r.tokens[-1] = (kind, r.tokens[-1][1])
+                r.shift(kind)
+            elif isinstance(cp, AboutToReduce):
+                r.reduce(cp.production, t.prod(cp.production), len(r.tokens) - (cp.env.la is not None))
+            else:
+                return None
+            cp = cp.resume()
+    else:
+        stack = [t.start_states[start]]
+        for at, (kind, _, loc, _) in enumerate(toks):
+            r.tokens.append((kind, loc))
+            while True:
+                code = t.action[stack[-1]].get(kind)
+                if code is None:
+                    return None
+                if code >= -1:
+                    break
+                lhs, n = t.prod(-code - 2)
+                r.reduce(-code - 2, (lhs, n), at)
+                del stack[len(stack) - n :]
+                stack.append(t.goto[stack[-1]][lhs])
+            if code >= 0:
+                stack.append(code)
+                r.shift(kind)
+    return notes + r.notes(chosen_t.start_states[start], len(toks) - 1)
+
+
+def _try_glr(chosen, other, start, text, x, states):
+    """_try with the GLR parser. The actions do run: which reading is the best is known only then."""
+    notes = []
+
+    def seen(token, i, loc):
+        if len(notes) < _MAX_NOTES:
+            _note(chosen, notes, loc, _DIALECTS["terminals"][i] if token else _DIALECTS["productions"][i][0])
+
+    t = tables(other, x)
+    toks, skips = _tokens(chosen, other, text, x)
+    if _glr_run(t, t.start_states[start], toks, 1, seen)[1]:
+        return None
+    return notes + skips
+
+
+def _dialect(chosen, start, text, x, states):
+    """The nearest dialect that takes the text, and why the chosen one does not, in the order of the text;
+    None if there is none"""
+    for other in _DIALECTS["tries"][chosen]:
+        notes = (_try_glr if IR["glr"] else _try)(chosen, other, start, text, x, states)
+        if not notes:
+            continue
+        notes.sort(key=lambda n: n[0].start.offset)
+        why = []
+        for loc, w in notes:
+            what, when = _DIALECTS["conditions"][w]["what"], _text(_why(w))
+            why.append(SyntaxErrorInfo(loc, _msg("{0} requires {1}", _text(what), when) if what else _msg("requires {0}", when)))
+        return other, why
+    return None
+
+
 # ---------------- API ----------------
 
 
@@ -2396,29 +2704,46 @@ def check(start_rule, value, x=None, levels=None):
     return run_check(s["check"], value, x, levels)
 
 
-def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, max_depth=MAX_DEPTH, reports=None, states=None, last_states=None):
+def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, max_depth=MAX_DEPTH, reports=None, states=None, last_states=None, lenient=None):
     """Parse and give the value. Errors and error-level reports of the check raise ParseError. `reports`
-    gets all reports. `states` are the initial states of the handlers, by name; the others start with
-    the declared ones. `last_states`, a dict, gets the states at the end, if there is a value."""
+    gets all reports. If the text is of another configuration, the errors say what it requires, or with a level
+    in `lenient` it is parsed as that, and what it requires is reported at this level. `states` are the initial
+    states of the handlers, by name; the others start with the declared ones. `last_states`, a dict, gets the
+    states at the end, if there is a value."""
     k, _ = _start_of(start_rule)
-    t = tables(config, x)
-    t.max_depth = max_depth
-    toks = tokenize(text, config, x)
-    if IR["glr"]:
-        value, errors = _glr_run(t, t.start_states[k], toks, max_errors)
-    else:
-        try:
-            first = initial_states(x, states)
-        except _ActionError as e:
-            value, errors, last = _VOID, [SyntaxErrorInfo(e.loc, e.message, (), "")], ()
-        else:
-            value, errors, last = run(t, t.start_states[k], toks, max_errors, first)
-        if last_states is not None:
-            last_states.update(zip([h["name"] for h in HANDLERS], last))
+    value, errors, last = _parse(k, text, config, x, max_errors, max_depth, states)
+    found = []
+    # An error that an action made has no `found`
+    if _DIALECTS is not None and any(e.found for e in errors):
+        dialect = _dialect(config, k, text, x, states)
+        if dialect is not None:
+            other, why = dialect
+            if lenient is None:
+                errors = sorted(why + [e for e in errors if not e.found], key=lambda e: e.loc.start.offset)[:max_errors]
+            else:
+                value, errors, last = _parse(k, text, other, x, max_errors, max_depth, states)
+                found = [Report(lenient, None, e.source, e.loc) for e in why if lenient != "none"]
+    if last_states is not None and value is not _VOID:
+        last_states.update(zip([h["name"] for h in HANDLERS], last))
     has_value = value is not _VOID
-    found = check(start_rule, value, x, levels) if has_value else []
+    if has_value:
+        found += check(start_rule, value, x, levels)
     if reports is not None:
         reports.extend(found)
     if errors or any(r.level == "error" for r in found):
         raise ParseError(errors, found, has_value, value if has_value else None)
     return value
+
+
+def _parse(start, text, config, x, max_errors, max_depth, states):
+    """The value (_VOID: none), the errors and the last states of the handlers"""
+    t = tables(config, x)
+    t.max_depth = max_depth
+    toks = tokenize(text, config, x)
+    if IR["glr"]:
+        return *_glr_run(t, t.start_states[start], toks, max_errors), ()
+    try:
+        first = initial_states(x, states)
+    except _ActionError as e:
+        return _VOID, [SyntaxErrorInfo(e.loc, e.message, (), "")], ()
+    return run(t, t.start_states[start], toks, max_errors, first)

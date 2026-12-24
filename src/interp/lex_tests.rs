@@ -21,7 +21,7 @@ fn as_the_longest_match() {
         let tokens: String = patterns.iter().enumerate().map(|(i, p)| format!("token T{} = /{}/\n", i, p)).collect();
         let (c, _) = crate::lower::tests::load(&format!("grammar T\n{}start main\nrule main = | T0 -> ()\n", tokens)).unwrap();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(|_, _: &str, _| None) as rt::ConvertImpl));
-        let table = rt::lex_tables(&c, convert)[0];
+        let table = rt::lex_tables(&c, None, convert).0[0];
         let lexer = &c.lexers[0];
         for seed in 0..400 {
             let mut rng = Rng(1 + seed + 1000 * k as u64);

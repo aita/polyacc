@@ -300,9 +300,18 @@ function $runCheck<T, D>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level |
 }
 
 /** The value of a parse. Runs the check function on it, if there is one, and throws ParseError if there are errors. */
-function $value<T>(r: $Parsed, reports: Report[] | undefined, check: $CheckFn<T> | null, levelOf: ((d: unknown) => Level | null) | null): T {
+function $value<T>(r: $Parsed, reports: Report[] | undefined, check: $CheckFn<T> | null, levelOf: ((d: unknown) => Level | null) | null,
+  // #if dialects
+  first: readonly Report[] = [],
+  // #end
+): T {
   const none = r.value === $VOID;
+  // #if !dialects
   const found = check === null || none ? [] : $runCheck<T, unknown>(check, r.value as T, levelOf);
+  // #end
+  // #if dialects
+  const found = check === null || none ? first : [...first, ...$runCheck<T, unknown>(check, r.value as T, levelOf)];
+  // #end
   if (reports !== undefined) {
     for (const x of found) reports.push(x);
   }
@@ -3130,12 +3139,15 @@ function $glrScores(t: $Tables, root: $GEdge): void {
   }
 }
 
+/** Gets what the chosen readings are made of: the tokens (true) and productions (false). */
+type $Seen = (token: boolean, i: number, loc: Loc) => void;
+
 /**
  * Run the actions of the chosen readings, children first and left to right (as an LR parser would). What
  * has no value because of an error is void, and so is what it is a part of, whose action does not run. The
- * value ($VOID: none); errors gets the errors, up to max.
+ * value ($VOID: none); errors gets the errors, up to max, and seen what the readings are made of.
  */
-function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: number, maxDepth: number, x: $Cx): unknown {
+function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: number, maxDepth: number, x: $Cx, seen: $Seen | null): unknown {
   // After a syntax error, only the input as repaired may be ambiguous: the first reading does
   const first = errors.length > 0;
   $glrScores(t, root);
@@ -3151,6 +3163,7 @@ function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: numb
       e.loc = e.leaf.loc;
       e.done = true;
       stack.pop();
+      seen?.(true, e.leaf.kind, e.loc);
       continue;
     }
     const d = e.best!;
@@ -3167,6 +3180,7 @@ function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: numb
       }
       const locs = d.kids.map((k) => k.loc);
       e.loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
+      seen?.(false, d.prod, e.loc);
       if (d.kids.some((k) => k.void)) {
         e.void = true;
       } else {
@@ -3301,7 +3315,7 @@ class $Glr {
  * Parse with a GSS, and go on after errors as $goOn, up to max of them. limit: reductions per token. (0: the
  * default for both.)
  */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number, limit: number, maxDepth: number, x: $Cx): $Parsed {
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number, limit: number, maxDepth: number, x: $Cx, seen: $Seen | null = null): $Parsed {
   const next = $source(t, tokens);
   const p = new $Glr(t, state);
   const { work, history, pending, buf } = p;
@@ -3349,7 +3363,7 @@ function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number
     if (kind === 0) {
       for (const n of nodes) {
         if ($glrActions(t, n.state, 0).includes(-1)) {
-          const value = $glrEval(t, n.edges[0]!, errors, max, maxDepth, x);
+          const value = $glrEval(t, n.edges[0]!, errors, max, maxDepth, x, seen);
           return { value: lost ? $VOID : value, errors };
         }
       }
@@ -3391,6 +3405,501 @@ function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number
   }
 }
 
+// #if dialects
+// ---------------- Other dialects ----------------
+//
+// After a syntax error the text is read with the tables of the other configurations of the features,
+// the nearest first, until one takes all of it. What that one uses and the chosen one does not have is why the
+// text is an error: see docs/DESIGN.md §7.7. Reading runs no actions and makes no values but those of
+// tokens. Every runtime does the same.
+
+/** Conditions are numbers, 0 for what is in every dialect. */
+interface $Dialects {
+  /** The tables of a configuration */
+  readonly table: (config: number) => $Tables;
+  readonly lexer: (config: number) => $LexTables;
+  /** What needs the condition ("": nothing to call it), and its text ("": something else is to blame) */
+  readonly whens: readonly (readonly [string, string])[];
+  /** holds[when * configs + config]: 1 if it holds */
+  readonly holds: $Nums;
+  readonly configs: number;
+  /** The condition of each production, and where it is in the grammar with those of its symbols */
+  readonly prods: $Nums;
+  readonly live: $Nums;
+  readonly terms: $Nums;
+  /** The conditions of the states of the lexer that accept a skip with one */
+  readonly skips: ReadonlyMap<number, number>;
+  /** The configurations to try for each: as many for all */
+  readonly tries: $Nums;
+}
+
+function $loadDialects(table: (config: number) => $Tables, lexer: (config: number) => $LexTables, whens: readonly (readonly [string, string])[], r: $Reader): $Dialects {
+  const holds = r.nums();
+  const [prods, live, terms, pairs, tries] = [r.nums(), r.nums(), r.nums(), r.nums(), r.nums()];
+  const skips = new Map<number, number>();
+  for (let i = 0; i < pairs.length; i += 2) skips.set(pairs[i]!, pairs[i + 1]!);
+  return { table, lexer, whens, holds, configs: holds.length / whens.length, prods, live, terms, skips, tries };
+}
+
+function $has(d: $Dialects, when: number, config: number): boolean {
+  return when === 0 || d.holds[when * d.configs + config] !== 0;
+}
+
+/** A place that needs a condition, by its number. */
+type $Note = [Loc, number];
+
+/** The skips of a text that the chosen dialect does not have, as far as it was looked at. */
+class $Skips {
+  readonly d: $Dialects;
+  readonly chosen: number;
+  readonly l: $LexTables;
+  readonly text: string;
+  readonly notes: $Note[] = [];
+  pos = START_POS;
+  //@if contexts
+  /** The lexical contexts that were entered */
+  readonly stack: number[] = [];
+  //@end
+
+  constructor(d: $Dialects, chosen: number, l: $LexTables, text: string) {
+    this.d = d;
+    this.chosen = chosen;
+    this.l = l;
+    this.text = text;
+  }
+
+  /** Look at the text up to this token, which is the next one. */
+  upto(tok: Loc): void {
+    const { d, l } = this;
+    let pos = this.pos;
+    this.pos = tok.end;
+    //@if contexts
+    // (The token may enter a context too)
+    const to = tok.end.offset;
+    //@else
+    //@- const to = tok.start.offset;
+    //@end
+    if (d.skips.size === 0 || pos.offset >= to) return;
+    const data = $utf8(this.text.slice(pos.offset, to));
+    let start = 0;
+    while (start < data.length) {
+      //@if contexts
+      let state = this.stack.length > 0 ? l.starts[this.stack[this.stack.length - 1]!]! : l.start;
+      //@else
+      //@- let state = l.start;
+      //@end
+      let last = start;
+      let accepted = 0;
+      for (let i = start; i < data.length; i++) {
+        state = l.rows[state * 256 + data[i]!]!;
+        if (state === 0) break;
+        if (l.accept[state] !== 0) {
+          last = i + 1;
+          accepted = state;
+        }
+      }
+      if (last === start) return;
+      const end = $advance(data, pos, start, last);
+      //@if contexts
+      const code = l.accept[accepted]!;
+      const step: number = code >= l.modes.specialFrom ? l.modes.special[code - l.modes.specialFrom]![2] : 0;
+      if (step > 1) this.stack.push(step - 2);
+      else if (step === 1) this.stack.pop();
+      //@end
+      const w = d.skips.get(accepted) ?? 0;
+      if (!$has(d, w, this.chosen)) this.notes.push([new Loc(pos, end), w]);
+      start = last;
+      pos = end;
+    }
+  }
+}
+
+function $relex(l: $LexTables, text: string, x: unknown): Token[] {
+  //@if kept
+  return $lex(l, text, x, undefined);
+  //@else
+  //@- return $lex(l, text, x);
+  //@end
+}
+
+/** Whether the condition a is enough for b. */
+function $implies(d: $Dialects, a: number, b: number): boolean {
+  for (let k = 0; k < d.configs; k++) if ($has(d, a, k) && !$has(d, b, k)) return false;
+  return true;
+}
+
+/**
+ * Add a place that needs a condition, unless the chosen dialect has it. If something else that begins there needs one
+ * too, only the stronger one counts, by the better name.
+ */
+function $note(d: $Dialects, chosen: number, notes: $Note[], at: Loc, w: number): void {
+  if ($has(d, w, chosen)) return;
+  for (const n of notes) {
+    if (n[0].start.offset !== at.start.offset) continue;
+    const enough = $implies(d, n[1], w);
+    const needed = $implies(d, w, n[1]);
+    if (needed && (!enough || d.whens[w]![0] !== "")) n[1] = w;
+    if (enough || needed) return;
+  }
+  notes.push([at, w]);
+}
+
+// #end
+// #if lr-dialects
+/**
+ * A symbol of the text read as another dialect: a terminal k as k, a nonterminal n as -n - 1; the tokens from
+ * `first` to `end` that it stands for; and how many phrases were found up to its end.
+ */
+interface $Span {
+  readonly sym: number;
+  readonly first: number;
+  readonly end: number;
+  readonly upto: number;
+}
+
+/** A phrase of a production that the chosen dialect does not have. `from`: the first phrase in it. */
+interface $Phrase {
+  readonly prod: number;
+  readonly span: $Span;
+  readonly parts: readonly $Span[];
+  readonly from: number;
+}
+
+/** The text read as another dialect, against the tables of the chosen one. */
+class $Reading {
+  readonly d: $Dialects;
+  readonly chosen: number;
+  readonly t: $Tables;
+  readonly tokens: { kind: number; readonly loc: Loc }[] = [];
+  /** Inner ones and those further left first */
+  readonly phrases: $Phrase[] = [];
+  /** The symbols on the stack of the other dialect */
+  readonly symbols: $Span[] = [];
+  /** Stacks of states: each state with the index of the one below it, the bottom with its own */
+  stacks: (readonly [number, number])[] = [];
+  /**
+   * For each nonterminal, once it is known, a state that can go on after it and the one that this leads to. What
+   * a phrase can be does not depend on the state
+   */
+  readonly starts: Map<number, readonly [number, number] | null> = new Map();
+
+  constructor(d: $Dialects, chosen: number) {
+    this.d = d;
+    this.chosen = chosen;
+    this.t = d.table(chosen);
+  }
+
+  /** The other dialect reads the last token, as this terminal. */
+  shift(kind: number): void {
+    const end = this.tokens.length;
+    this.symbols.push({ sym: kind, first: end - 1, end, upto: this.phrases.length });
+  }
+
+  /** The other dialect reads the last n symbols as the nonterminal, before the token `at`. */
+  reduce(prod: number, lhs: number, n: number, at: number): void {
+    const { symbols, phrases } = this;
+    const parts = symbols.splice(symbols.length - n);
+    const isNew = !$has(this.d, this.d.live[prod]!, this.chosen);
+    const span = { sym: -lhs - 1, first: n > 0 ? parts[0]!.first : at, end: at, upto: phrases.length + (isNew ? 1 : 0) };
+    if (isNew) phrases.push({ prod, span, parts, from: symbols.length > 0 ? symbols[symbols.length - 1]!.upto : 0 });
+    symbols.push(span);
+  }
+
+  /** What the chosen dialect does not have, at most $MAX_ERRORS. */
+  notes(state: number): $Note[] {
+    const { d, tokens } = this;
+    const notes: $Note[] = [];
+    // Phrases that the chosen dialect does not have, the first one last, each with the token where it fails (-1: its
+    // condition says nothing)
+    const todo = this.read(state, null, { sym: 0, first: 0, end: tokens.length - 1, upto: this.phrases.length }, 0).reverse();
+    while (notes.length < $MAX_ERRORS) {
+      const next = todo.pop();
+      if (next === undefined) break;
+      const [k, at] = next;
+      const { prod, span, parts } = this.phrases[k]!;
+      if (at >= 0) $note(d, this.chosen, notes, span.first <= at && at < span.end ? tokens[at]!.loc : this.loc(span), d.prods[prod]!);
+      const inner: [number, number][] = [];
+      let from = this.phrases[k]!.from;
+      for (const part of parts) {
+        if (part.sym >= 0) {
+          $note(d, this.chosen, notes, this.loc(part), d.terms[part.sym]!);
+        } else {
+          const start = this.start(-part.sym - 1);
+          if (start !== null) {
+            for (const x of this.read(start[0], start[1], part, from)) inner.push(x);
+          } else {
+            // The chosen dialect does not have the nonterminal at all. So its productions are not what is missing, but
+            // for the one with the token
+            inner.push([part.upto - 1, part.first <= at && at < part.end ? at : -1]);
+          }
+        }
+        from = part.upto;
+      }
+      while (inner.length > 0) todo.push(inner.pop()!);
+    }
+    return notes;
+  }
+
+  start(nt: number): readonly [number, number] | null {
+    let found = this.starts.get(nt);
+    if (found === undefined) {
+      found = null;
+      for (let s = 0; s < this.t.gotoBase.length && found === null; s++) {
+        const to = $goto(this.t, s, nt);
+        if (to >= 0) found = [s, to];
+      }
+      this.starts.set(nt, found);
+    }
+    return found;
+  }
+
+  loc(s: $Span): Loc {
+    const start = this.tokens[s.first]!.loc.start;
+    return new Loc(start, s.end > s.first ? this.tokens[s.end - 1]!.loc.end : start);
+  }
+
+  /**
+   * Read the tokens of the span as the chosen dialect does, from the state, up to `goal` (null: the whole text). Where
+   * that fails, a phrase of the other dialect is why, which counts as read then. Gives these, each with the token.
+   * `from`: the first phrase in the span.
+   */
+  read(state: number, goal: number | null, span: $Span, from: number): [number, number][] {
+    const found: [number, number][] = [];
+    this.stacks = [[state, 0]];
+    // The stack before each token
+    const before: number[] = [0];
+    let i = span.first;
+    while (found.length < $MAX_ERRORS) {
+      const top = before[i - span.first]!;
+      const kind = this.tokens[i]!.kind;
+      if (i < span.end) {
+        const after = this.take(top, kind, kind);
+        if (after >= 0) {
+          i++;
+          before[i - span.first] = after;
+          continue;
+        }
+      } else if (goal === null ? this.take(top, 0, 0) >= 0 : this.ends(top, goal, kind)) {
+        break;
+      }
+      // The innermost phrase with this token, or up to it, that the chosen dialect knows by its name. A token that it
+      // does not have must be in the phrase
+      const isNew = i < span.end && !$has(this.d, this.d.terms[kind]!, this.chosen);
+      let after = -1;
+      let k = from;
+      for (; k < span.upto; k++) {
+        const p = this.phrases[k]!.span;
+        if (p.first > i || p.end < i || (p.end === i && isNew)) continue;
+        after = this.take(before[p.first - span.first]!, p.sym, this.tokens[p.first]!.kind);
+        if (after >= 0) break;
+      }
+      // (None: only precedences differ)
+      if (after < 0) break;
+      found.push([k, i]);
+      from = k + 1;
+      i = this.phrases[k]!.span.end;
+      before[i - span.first] = after;
+    }
+    return found;
+  }
+
+  push(state: number, below: number): number {
+    return this.stacks.push([state, below]) - 1;
+  }
+
+  /** The stack after the symbol, or -1 if it does not fit. `next`: the terminal that causes the reductions before a nonterminal. */
+  take(top: number, sym: number, next: number): number {
+    for (let steps = 0; steps < $TRIAL_STEPS && top >= 0; steps++) {
+      const state = this.stacks[top]![0];
+      const code = $act(this.t, state, next);
+      if (sym < 0) {
+        const to = $goto(this.t, state, -sym - 1);
+        if (to >= 0) return this.push(to, top);
+      } else {
+        if (code === $NONE) return -1;
+        if (code === -1) return top;
+        if (code >= 0) return this.push(code, top);
+      }
+      top = this.reduced(top, code);
+    }
+    return -1;
+  }
+
+  /** Whether what is on the stack is a phrase that leads to the state `goal`. */
+  ends(top: number, goal: number, next: number): boolean {
+    for (let steps = 0; steps < $TRIAL_STEPS && top >= 0; steps++) {
+      const [state, below] = this.stacks[top]!;
+      if (state === goal && below === 0 && top !== 0) return true;
+      top = this.reduced(top, $act(this.t, state, next));
+    }
+    return false;
+  }
+
+  /**
+   * The stack after a reduction: by the code, if it is one, else by the production that the state reduces by most often
+   * (what follows a phrase may not be possible where it is read here). -1 if there is none, or not on this stack.
+   */
+  reduced(top: number, code: number): number {
+    const t = this.t;
+    const state = this.stacks[top]![0];
+    let prod = -1;
+    if (code <= -2 && code !== $NONE) {
+      prod = -code - 2;
+    } else {
+      for (let k = 0; k < t.nTerms && prod < 0; k++) {
+        const c = $act(t, state, k);
+        if (c <= -2 && c !== $NONE) prod = t.actDefault[state]!;
+      }
+      if (prod < 0) return -1;
+    }
+    const [lhs, n] = t.prods[prod]!;
+    for (let i = 0; i < n; i++) {
+      if (top === 0) return -1;
+      top = this.stacks[top]![1];
+    }
+    const to = $goto(t, this.stacks[top]![0], lhs);
+    return to < 0 ? -1 : this.push(to, top);
+  }
+}
+
+//@fx
+/**
+ * Read the text as the dialect `other` from the start state, and note what the chosen one does not have. Null
+ * if it is an error there too. The actions run, since what a token is may depend on their effects, and an error of one is
+ * an error.
+ */
+function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, host: () => $Cx): $Note[] | null {
+  const t = d.table(other);
+  const l = d.lexer(other);
+  const r = new $Reading(d, chosen);
+  const skips = new $Skips(d, chosen, l, text);
+  const x = host();
+  const tokens = $relex(l, text, x.x);
+  let cp: $Cp = $start(t, state, x);
+  for (;;) {
+    if (cp.kind === "InputNeeded") {
+      const tok = tokens[r.tokens.length]!;
+      if (tok.kind === 1) return null;
+      skips.upto(tok.loc);
+      r.tokens.push({ kind: tok.kind, loc: tok.loc });
+      cp = cp.offer(tok);
+    } else if (cp.kind === "Shifting") {
+      const kind = cp.before.$read;
+      r.tokens[r.tokens.length - 1]!.kind = kind;
+      r.shift(kind);
+      cp = cp.resume();
+    } else if (cp.kind === "AboutToReduce") {
+      const [lhs, n] = t.prods[cp.production]!;
+      r.reduce(cp.production, lhs, n, r.tokens.length - (cp.env.$la === null ? 0 : 1));
+      cp = cp.resume();
+    } else {
+      return cp.kind === "Accepted" ? [...skips.notes, ...r.notes(state)] : null;
+    }
+  }
+}
+//@plain
+//- /**
+//-  * Read the text as the dialect `other` from the start state, and note what the chosen one does not have. Null
+//-  * if it is an error there too.
+//-  */
+//- function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, x: unknown): $Note[] | null {
+//-   const t = d.table(other);
+//-   const l = d.lexer(other);
+//-   const r = new $Reading(d, chosen);
+//-   const skips = new $Skips(d, chosen, l, text);
+//-   const stack = [state];
+//-   for (const { kind, loc } of $relex(l, text, x)) {
+//-     if (kind === 1) return null;
+//-     skips.upto(loc);
+//-     const at = r.tokens.length;
+//-     r.tokens.push({ kind, loc });
+//-     for (;;) {
+//-       const code = $act(t, stack[stack.length - 1]!, kind);
+//-       if (code === $NONE) return null;
+//-       if (code === -1) return [...skips.notes, ...r.notes(state)];
+//-       if (code >= 0) {
+//-         stack.push(code);
+//-         r.shift(kind);
+//-         break;
+//-       }
+//-       const [lhs, n] = t.prods[-code - 2]!;
+//-       r.reduce(-code - 2, lhs, n, at);
+//-       stack.length -= n;
+//-       stack.push($goto(t, stack[stack.length - 1]!, lhs));
+//-     }
+//-   }
+//-   return null;
+//- }
+//@end
+
+// #end
+// #if glr-dialects
+/**
+ * Read the text as the dialect `other` from the start state, and note what the chosen one does not have. Null
+ * if it is an error there too. The actions do run: which reading is the best is known only then.
+ */
+function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, x: unknown): $Note[] | null {
+  const notes: $Note[] = [];
+  const seen = (token: boolean, i: number, loc: Loc): void => {
+    if (notes.length < $MAX_ERRORS) $note(d, chosen, notes, loc, token ? d.terms[i]! : d.prods[i]!);
+  };
+  const l = d.lexer(other);
+  const toks = $relex(l, text, x);
+  if ($glrRun(d.table(other), state, toks, 1, 0, 0, x, seen).errors.length > 0) return null;
+  const skips = new $Skips(d, chosen, l, text);
+  for (const tok of toks) skips.upto(tok.loc);
+  return [...notes, ...skips.notes];
+}
+
+// #end
+// #if dialects
+//@fx
+/** Makes what actions get */
+type $Dx = () => $Cx;
+//@plain
+//- type $Dx = unknown;
+//@end
+
+/** The nearest dialect that takes the text, and why the chosen one does not, in the order of the text. Null if there is none. */
+function $dialect(d: $Dialects, chosen: number, state: number, text: string, x: $Dx): { readonly other: number; readonly why: SyntaxErrorInfo[] } | null {
+  const n = d.tries.length / d.configs;
+  for (const other of d.tries.subarray(chosen * n, chosen * n + n)) {
+    const notes = $try(d, chosen, other, state, text, x);
+    if (notes === null || notes.length === 0) continue;
+    notes.sort((a, b) => a[0].start.offset - b[0].start.offset);
+    const why = notes.map(([loc, w]) => {
+      const [what, when] = d.whens[w]!;
+      return $syntaxError(loc, what === "" ? $msg("requires {0}", $text(when)) : $msg("{0} requires {1}", $text(what), $text(when)), [], "");
+    });
+    return { other, why };
+  }
+  return null;
+}
+
+/**
+ * Parse the text as the chosen dialect, by `parse`. If it is of another one, the errors say so, or with a level
+ * it is parsed as that, and `first` gets the reports of that level.
+ */
+function $runDialects(parse: (config: number) => $Parsed, d: $Dialects, chosen: number, state: number, text: string, max: number, x: $Dx, lenient: Level | undefined, first: Report[]): $Parsed {
+  const r = parse(chosen);
+  // (An error that an action made has no `found`)
+  if (r.errors.every((e) => e.found === "")) return r;
+  const found = $dialect(d, chosen, state, text, x);
+  if (found === null) return r;
+  if (lenient === undefined) {
+    const errors = [...found.why, ...r.errors.filter((e) => e.found === "")];
+    errors.sort((a, b) => a.loc.start.offset - b.loc.start.offset);
+    return { value: r.value, errors: errors.slice(0, max > 0 ? max : $MAX_ERRORS) };
+  }
+  if (lenient !== "none") {
+    const out = new $Reporter(null);
+    for (const e of found.why) out.add(lenient, null, $said(e), e.loc);
+    first.push(...out.out);
+  }
+  return parse(found.other);
+}
+
+// #end
 // ---------------- Actions for EBNF expansions ----------------
 
 /** A list under construction: a reversed linked list. */

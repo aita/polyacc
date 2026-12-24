@@ -178,6 +178,8 @@ pub struct AltInfo {
     pub prec: Option<PrecSym>,
     /// `#[when(...)]`: the alternative exists only in configurations where this holds
     pub when: Option<When>,
+    /// `#[name = "..."]` beside it: what to call it where the condition does not hold
+    pub name: Option<String>,
     /// `#[prefer]`: with `#[glr]`, this alternative wins when the input can be read in several ways
     pub prefer: bool,
     pub action: TExpr,
@@ -1256,7 +1258,7 @@ impl<'d> Elab<'d> {
 
     fn unknown_attr(&mut self, a: &ast::Annotation, on_alt: bool) {
         let note = if on_alt {
-            "an alternative takes `#[when(...)]` and `#[prefer]`"
+            "an alternative takes `#[when(...)]`, with a `#[name = \"...\"]`, and `#[prefer]`"
         } else {
             "the attributes are `#[name = \"...\"]`, the rule's name in syntax error messages, `#[when(...)]` and, on a start rule, `#[check(f)]`"
         };
@@ -1479,16 +1481,28 @@ impl<'d> Elab<'d> {
                 }
             }
             let mut when = None;
+            let mut name = None;
             let mut prefer = false;
             for a in &alt.annotations {
                 if a.name.node == "when" {
                     let w = self.when_attr(a, &when, "this alternative");
                     when = w.or(when);
                 } else if a.name.node == "name" {
-                    self.diags.push(
-                        Diagnostic::error(a.span, "`#[name]` names a rule, not an alternative")
-                            .note("write it on the line before `rule`"),
-                    );
+                    let ([arg], None) = (a.args.as_slice(), &a.cond) else {
+                        self.diags.error(a.span, "`#[name]` needs a string, e.g. `#[name = \"a statement expression\"]`");
+                        continue;
+                    };
+                    if !alt.annotations.iter().any(|a| a.name.node == "when") {
+                        self.diags.push(
+                            Diagnostic::error(a.span, "`#[name]` names an alternative only beside a `#[when]`, for the message that the input needs it")
+                                .note("the name of a rule in messages is on the line before `rule`"),
+                        );
+                    } else if name.is_some() {
+                        self.diags.error(a.span, "this alternative already has a `#[name]`");
+                    } else if arg.node.trim().is_empty() {
+                        self.diags.error(arg.span, "the name used in error messages must not be empty");
+                    }
+                    name = Some(arg.node.clone());
                 } else if a.name.node == "prefer" {
                     if !a.args.is_empty() || a.cond.is_some() {
                         self.diags.error(a.span, "`#[prefer]` takes no arguments");
@@ -1538,7 +1552,7 @@ impl<'d> Elab<'d> {
                     }
                 }
             }
-            alts.push(AltInfo { items, prec, when, prefer, action, effects: vec![], span: alt.span });
+            alts.push(AltInfo { items, prec, when, name, prefer, action, effects: vec![], span: alt.span });
         }
         self.rules[id].alts = alts;
     }

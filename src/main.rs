@@ -52,6 +52,10 @@ usage:
                                            name, as in `duplicate-case`, or its code) at level
                                            none, warning or error instead (repeatable)
                  [--werror]                Report warnings as errors
+                 [--lenient <level>]       Parse input of another configuration of the features as
+                                           that, and report at this level (none, warning, error)
+                                           what is not of the chosen one. Without it these are
+                                           syntax errors
                  [--locale <name>]         Print the messages of errors and reports in the language
                                            of that `locale` of the spec
                  [--init <handler>=<expr>] Start with this state of an effect handler, a Pact
@@ -160,7 +164,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--locale", "--max-errors", "--max-depth", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -493,6 +497,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 it.set_glr_limit(n);
             }
             it.set_max_depth(max_depth);
+            if let Some(l) = opt("--lenient") {
+                let Some(level) = polypact::interp::Level::from_name(&l) else {
+                    polypact::report!("error: unknown level `{}` (the levels are none, warning and error)", l);
+                    return ExitCode::from(2);
+                };
+                it.set_lenient(Some(level));
+            }
             for s in &inits {
                 if let Err(e) = it.init(s) {
                     polypact::report!("error: {}", e);

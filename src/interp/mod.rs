@@ -698,6 +698,9 @@ pub struct Interp {
     lex_by_config: Vec<usize>,
     /// Start rules: (name, start state)
     starts: Vec<(String, usize)>,
+    /// If other configurations are tried after a syntax error
+    dialects: Option<rt::OtherDialects>,
+    lenient: Cell<Option<Level>>,
     /// The initial states that replace the declared ones (`set_state`)
     initial: RefCell<HashMap<usize, Val>>,
     glr_limit: Cell<usize>,
@@ -761,12 +764,14 @@ impl Interp {
             Ok(r)
         }) as rt::GuardImpl;
         let sh = rt::shared(&m.c, &m.g, &v, actions, &nesting, guard, m.states.clone());
-        let tables = v.tables.iter().enumerate().map(|(i, (_, t))| rt::parse_tables(&m.c, i, t, &sh)).collect();
+        let tables: Vec<rt::ParseTables> = v.tables.iter().enumerate().map(|(i, (_, t))| rt::parse_tables(&m.c, i, t, &sh)).collect();
         let mc = m.clone();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
-        let lexers = if m.c.lexers.is_empty() { vec![] } else { rt::lex_tables(&m.c, convert) };
+        let dialects = crate::grammar::dialects::dialects(&m.c, &m.g, &v);
+        let (lexers, skips) = if m.c.lexers.is_empty() { (vec![], vec![]) } else { rt::lex_tables(&m.c, dialects.as_ref(), convert) };
+        let dialects = dialects.map(|d| rt::dialects(&d, &m.c, &v, &tables, &lexers, skips));
         let lex_by_config = m.c.lexer_by_config.clone();
-        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT), max_depth: Cell::new(0) }
+        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, dialects, lenient: Cell::new(None), initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT), max_depth: Cell::new(0) }
     }
 
     /// Evaluate the checked actions as they are, not the lowered ones: the reference for tests
@@ -784,6 +789,12 @@ impl Interp {
     /// How deep the values may be nested (0: the default, 1000)
     pub fn set_max_depth(&self, levels: usize) {
         self.max_depth.set(levels);
+    }
+
+    /// Parse text of another configuration as that, and report at this level what is not of the chosen one
+    /// (None: these are syntax errors).
+    pub fn set_lenient(&self, level: Option<Level>) {
+        self.lenient.set(level);
     }
 
     fn glr_limit(&self) -> Option<usize> {
@@ -1026,6 +1037,25 @@ impl Interp {
     /// Parse, going on after errors, up to `max_errors` of them (0: the default, 100), as the
     /// generated parsers do.
     pub fn parse(&self, config: usize, start: &str, text: &str, max_errors: usize) -> Result<Outcome, String> {
+        let mut r = self.parse_as(config, start, text, max_errors)?;
+        let Some(d) = self.dialects else { return Ok(r) };
+        let (t, state) = self.start(config, start)?;
+        let Ok(states) = self.initial_states() else { return Ok(r) };
+        if let Some((other, why)) = rt::dialect(d, t, config, state, text, &r.errors, rt::value(states)) {
+            let Some(level) = self.lenient.get() else {
+                r.errors = rt::requires(r.errors, why, max_errors);
+                return Ok(r);
+            };
+            r = self.parse_as(other, start, text, max_errors)?;
+            if level != Level::None {
+                r.diagnostics.splice(0..0, why.into_iter().map(|e| rt::lenient(e, level)));
+            }
+        }
+        Ok(r)
+    }
+
+    /// `parse` in one configuration
+    fn parse_as(&self, config: usize, start: &str, text: &str, max_errors: usize) -> Result<Outcome, String> {
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
         let (v, errors) = match self.initial_states() {
@@ -1335,21 +1365,32 @@ pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str,
             let _ = writeln!(out, "in {} {}", l, it.report_in(d, l));
         }
     }
+    let failed = !r.errors.is_empty();
     let r = it.parse(config, start, text, 1).expect("cross case");
-    let reports = r.diagnostics.iter().filter(|r| r.level == Level::Error).count();
     let strict: Vec<String> = locales.iter().map(|l| it.outcome_in(&r, l)).collect();
-    match r.into_result() {
-        Ok(v) => {
-            let _ = writeln!(out, "strict ok {}", it.to_sexp(&v));
+    // As the languages show an error with several reports
+    let shown = |r: Outcome| {
+        let more = (r.errors.len() + r.diagnostics.iter().filter(|r| r.level == Level::Error).count()).saturating_sub(1);
+        let more = if more == 0 { String::new() } else { format!(" (and {} more error{})", more, if more == 1 { "" } else { "s" }) };
+        match r.into_result() {
+            Ok(v) => (true, format!("ok {}", it.to_sexp(&v))),
+            Err(e) => (false, format!("error {}{}", e, more)),
         }
-        Err(e) => {
-            // As the languages show an error with several reports
-            let more = reports.saturating_sub(1);
-            let more = if more == 0 { String::new() } else { format!(" (and {} more error{})", more, if more == 1 { "" } else { "s" }) };
-            let _ = writeln!(out, "strict error {}{}", e, more);
-            for (l, m) in locales.iter().zip(strict) {
-                let _ = writeln!(out, "in {} {}", l, m);
-            }
+    };
+    let (ok, line) = shown(r);
+    let _ = writeln!(out, "strict {}", line);
+    if !ok {
+        for (l, m) in locales.iter().zip(strict) {
+            let _ = writeln!(out, "in {} {}", l, m);
+        }
+    }
+    if failed && it.dialects.is_some() {
+        it.set_lenient(Some(Level::Warning));
+        let r = it.parse(config, start, text, 0).expect("cross case");
+        it.set_lenient(None);
+        let notes: Vec<String> = r.diagnostics.iter().map(|d| format!("note {} {} {}\n", d.level, d.loc.start, d.message)).collect();
+        if !notes.is_empty() {
+            let _ = write!(out, "lenient {}\n{}", shown(r).1, notes.concat());
         }
     }
     let toks: Vec<String> = it.tokenize(config, text).expect("cross case").iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();

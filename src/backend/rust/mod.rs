@@ -10,6 +10,7 @@ use super::{camel_case, snake_case, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
+use crate::grammar::dialects::{dialects, Dialects};
 use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
 use crate::ir::code::{FunId, Type};
@@ -214,7 +215,8 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = Program::new(c, g, &style::RustStyle);
     let x = Cx::new(&p, g);
-    let mut e = Emitter { c, g, v, x: &x, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new() };
+    let dialects = dialects(c, g, v);
+    let mut e = Emitter { c, g, v, x: &x, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.rs", module_name(&c.name)), contents: e.out }
 }
@@ -264,6 +266,8 @@ struct Emitter<'a> {
     tables: ParseLayout,
     /// None if the spec has no lexer
     lex: Option<LexLayout>,
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<Dialects>,
     out: String,
 }
 
@@ -283,7 +287,8 @@ impl<'a> Emitter<'a> {
         self.line("use std::fmt;");
         self.line("use std::rc::Rc as TyRc;");
         self.line("");
-        let runtime = |text: &str| super::runtime_for(text, c);
+        let dialects = self.dialects.is_some();
+        let runtime = |text: &str| super::runtime_for(text, c, dialects);
         self.out.push_str(&runtime(GLUE));
         if !c.externs.is_empty() {
             self.out.push_str(&runtime(TY_CX_FN));
@@ -311,6 +316,7 @@ impl<'a> Emitter<'a> {
         self.actions_and_tables();
         self.lexer();
         self.token_ok();
+        self.dialects();
         self.sexp();
         self.api();
     }
@@ -846,6 +852,26 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `TY_DIALECTS`
+    fn dialects(&mut self) {
+        let Some(d) = &self.dialects else { return };
+        let list = |xs: Vec<String>| xs.join(", ");
+        let mut out = String::from("static TY_DIALECTS: TyDialects = TyDialects {\n    tables: TY_TABLES,\n    by_config: TY_BY_CONFIG,\n");
+        let lexers = if self.c.tokens_vary { "lexers: TY_LEXERS,\n    lex_by_config: TY_LEX_BY_CONFIG" } else { "lexers: &[&TY_LEXER],\n    lex_by_config: &[0; TY_BY_CONFIG.len()]" };
+        let _ = writeln!(out, "    {},\n    whens: &[", lexers);
+        for w in &d.conditions {
+            let _ = writeln!(out, "        ({}, {}),", rs_str(&w.what), rs_str(&w.text));
+        }
+        let holds: Vec<u8> = d.conditions.iter().flat_map(|w| w.holds.iter().map(|&h| h as u8)).collect();
+        let _ = writeln!(out, "    ],\n    holds: {},\n    configs: {},", rs_bytes(&holds), d.tries.len());
+        let _ = writeln!(out, "    prods: &[{}],", list(d.prod_when.iter().zip(&d.prod_live).map(|x| format!("{:?}", x)).collect()));
+        let _ = writeln!(out, "    terms: &{:?},", d.term_when);
+        let _ = writeln!(out, "    skips: &{:?},", self.lex.as_ref().unwrap().skips);
+        let _ = writeln!(out, "    tries: &[{}],", list(d.tries.iter().map(|t| format!("&{:?}", t)).collect()));
+        let _ = writeln!(out, "    glr: {},\n    fx: {},\n}};\n", self.c.glr, self.c.has_effects());
+        self.out.push_str(&out);
+    }
+
     /// The check of the type of a token's value
     fn token_ok(&mut self) {
         self.line("/// Whether the token's value has its terminal's type (the parser reads it as that type).");
@@ -881,6 +907,11 @@ impl<'a> Emitter<'a> {
             self.line("    /// The level each diagnostic is reported at");
             self.line(format!("    pub levels: {},", self.x.p.names.levels));
         }
+        if self.dialects.is_some() {
+            self.line("    /// If the text is of another dialect, parse it as that, and report at this level what is not");
+            self.line("    /// of the one that `features` chooses. With `None` these are syntax errors.");
+            self.line("    pub lenient: Option<Level>,");
+        }
         if self.c.glr {
             self.line("    /// How much work the parse may take, if the input is ambiguous: this many reductions for each");
             self.line("    /// token read, and for 1000 more (0: the default, 200). An input that takes more is an error.");
@@ -901,6 +932,9 @@ impl<'a> Emitter<'a> {
         }
         if levels {
             fields.push("levels: Default::default()");
+        }
+        if self.dialects.is_some() {
+            fields.push("lenient: None");
         }
         if self.c.glr {
             fields.push("glr_limit: TY_GLR_LIMIT");
@@ -973,7 +1007,9 @@ impl<'a> Emitter<'a> {
             }
             // The parse of a token sequence, shared by the public functions
             let clone = if fx { " + Clone" } else { "" };
-            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}, o: &ParseOptions{}) -> Parsed<{}{}> {{", base, clone, olt, ret, diag_ty));
+            // (With other dialects, the tables are not always those of the features)
+            let (tparam, t) = if self.dialects.is_some() { (", t: &'static TyParseTables", "t") } else { ("", otables) };
+            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>{}, tokens: impl Iterator<Item = Token<'a>>{}, o: &ParseOptions{}) -> Parsed<{}{}> {{", base, tparam, clone, olt, ret, diag_ty));
             if !states.is_empty() && self.init_fails() {
                 self.line("    let states = match o.states.map_or_else(|| ty_states(cx), Ok) {");
                 self.line("        Ok(states) => states,");
@@ -982,7 +1018,7 @@ impl<'a> Emitter<'a> {
             } else if fx {
                 self.line(if states.is_empty() { "    let states = ();" } else { "    let states = o.states.unwrap_or_else(|| ty_states(cx));" });
             }
-            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, o.max_depth, cx{});", run, otables, state, max, if fx { ", states" } else { "" }));
+            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, o.max_depth, cx{});", run, t, state, max, if fx { ", states" } else { "" }));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
             if check.is_some() {
                 self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, if has_diag { ", &o.levels" } else { "" }));
@@ -1013,12 +1049,49 @@ impl<'a> Emitter<'a> {
                 self.line(format!("    /// `parse_{}` with these options", base));
                 self.line(format!("    pub fn parse_{}{}(&self, arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, mlt, xp, ret, diag_ty));
                 self.line(format!("        let (o, cx) = (self, {});", cx));
-                if c.kept.is_empty() {
+                // (A parser with effects may read the tokens twice)
+                let tokens = match (c.kept.is_empty(), fx) {
+                    (true, _) => "lexer",
+                    (_, false) => "&mut lexer",
+                    _ => "lexer.by_ref().collect::<Vec<_>>().into_iter()",
+                };
+                if self.dialects.is_some() {
+                    self.line("        let text = arena.alloc_str(text);");
+                    self.line("        let parse = |t: &'static TyParseTables, l: &'static TyLexTables| {");
+                    if c.kept.is_empty() {
+                        self.line(format!("            ty_parse_{}(cx, t, ty_lexer_new(l, text, cx), o)", base));
+                    } else {
+                        self.line("            let mut lexer = ty_lexer_new(l, text, cx);");
+                        self.line(format!("            let mut parsed = ty_parse_{}(cx, t, {}, o);", base, tokens));
+                        self.line("            parsed.skipped = lexer.skipped;");
+                        self.line("            parsed");
+                    }
+                    self.line("        };");
+                    self.line(format!("        let mut r = parse({}, {});", otables, olex));
+                    self.line("        if ty_misread(&r.errors) {");
+                    let start = match (states.is_empty(), self.init_fails()) {
+                        _ if !fx => "",
+                        (true, _) => ", ()",
+                        (_, false) => ", o.states.unwrap_or_else(|| ty_states(cx))",
+                        // (They were made before)
+                        _ => ", o.states.unwrap_or_else(|| ty_states(cx).ok().unwrap())",
+                    };
+                    self.line(format!("            if let Some((other, why)) = ty_dialect(&TY_DIALECTS, ty_config(o.features), {}, text, cx{}) {{", state, start));
+                    self.line("                let Some(level) = o.lenient else {");
+                    self.line("                    r.errors = ty_requires(r.errors, why, o.max_errors);");
+                    self.line("                    return r;");
+                    self.line("                };");
+                    self.line("                r = parse(TY_DIALECTS.table(other), TY_DIALECTS.lexer(other));");
+                    self.line("                if level != Level::None {");
+                    self.line("                    r.diagnostics.splice(0..0, why.into_iter().map(|e| ty_report(level, None, ty_unfailed(e))));");
+                    self.line("                }");
+                    self.line("            }");
+                    self.line("        }");
+                    self.line("        r");
+                } else if c.kept.is_empty() {
                     self.line(format!("        ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx), o)", base, olex));
                 } else {
                     self.line(format!("        let mut lexer = ty_lexer_new({}, arena.alloc_str(text), cx);", olex));
-                    // (A parser with effects may read the tokens twice)
-                    let tokens = if c.has_effects() { "lexer.by_ref().collect::<Vec<_>>().into_iter()" } else { "&mut lexer" };
                     self.line(format!("        let mut parsed = ty_parse_{}(cx, {}, o);", base, tokens));
                     self.line("        parsed.skipped = lexer.skipped;");
                     self.line("        parsed");
@@ -1031,7 +1104,9 @@ impl<'a> Emitter<'a> {
             self.line(format!("        let (o, cx) = (self, {});", cx));
             if fx {
                 self.line(format!("        let tokens: Vec<Token<'a>> = ty_check_tokens({}, cx, tokens).collect();", otables));
-                self.line(format!("        ty_parse_{}(cx, tokens.iter().cloned(), o)", base));
+                self.line(format!("        ty_parse_{}(cx, {}tokens.iter().cloned(), o)", base, if self.dialects.is_some() { format!("{}, ", otables) } else { String::new() }));
+            } else if self.dialects.is_some() {
+                self.line(format!("        ty_parse_{}(cx, {}, ty_check_tokens({}, cx, tokens), o)", base, otables, otables));
             } else {
                 self.line(format!("        ty_parse_{}(cx, ty_check_tokens({}, cx, tokens), o)", base, otables));
             }

@@ -45,8 +45,8 @@ impl FeatureInfo {
 pub enum When {
     /// Boolean feature is on
     On(usize),
-    /// Enumerated feature has one of these values
-    In(usize, Vec<usize>),
+    /// Enumerated feature has one of these values; and as it was written, `std >= c17`
+    In(usize, Vec<usize>, String),
     All(Vec<When>),
     Any(Vec<When>),
     Not(Box<When>),
@@ -65,13 +65,14 @@ impl When {
             CondOp::Gt => x > at,
             CondOp::Ge => x >= at,
         };
-        When::In(f, (0..order.len()).filter(|&x| holds(x)).map(|x| order[x]).collect())
+        let text = format!("{} {} {}", features[f].name, op.as_str(), features[f].values[v]);
+        When::In(f, (0..order.len()).filter(|&x| holds(x)).map(|x| order[x]).collect(), text)
     }
 
     pub fn eval(&self, config: &[usize]) -> bool {
         match self {
             When::On(f) => config[*f] == 1,
-            When::In(f, vs) => vs.contains(&config[*f]),
+            When::In(f, vs, _) => vs.contains(&config[*f]),
             When::All(xs) => xs.iter().all(|w| w.eval(config)),
             When::Any(xs) => xs.iter().any(|w| w.eval(config)),
             When::Not(w) => !w.eval(config),

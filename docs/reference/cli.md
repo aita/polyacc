@@ -136,6 +136,7 @@ What to parse, and how:
 | `-e <text>` | Parse this text |
 | `--start <rule>` | Parse from this start rule. Default: the first |
 | `-F <feature>`, `-F <feature>=<value>` | Set a [feature](spec.md#feature). Can be given several times |
+| `--lenient <level>` | If the text is of [another dialect](spec.md#input-of-another-dialect) than the features choose, parse it as that, and report at this level, `none`, `warning` or `error`, what the features do not have |
 | `--max-errors <n>` | Stop at the n-th syntax error. The default is to [go on](rules.md#recovery) up to 100 errors, like the generated parsers |
 | `-W <diagnostic>=<level>` | Report a [diagnostic](expressions.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
 | `--werror` | Report warnings as errors |

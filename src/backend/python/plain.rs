@@ -138,7 +138,7 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         return out;
     }
     let p = program(c, g);
-    let special = !c.lexers.is_empty() && !layout::lex_layout(c).special.is_empty();
+    let special = !c.lexers.is_empty() && !layout::lex_layout(c, None).special.is_empty();
     let mut refuse = |x: bool, what: &str| {
         if x {
             out.push(format!("{} not supported by the Python backend with `--opt style=plain`", what));
@@ -161,7 +161,7 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
 
 /// The definitions of these names in the runtime of the full module, with the comments right above them
 fn shared(c: &Checked, names: &[&str]) -> String {
-    let runtime = runtime_for(RUNTIME, c);
+    let runtime = runtime_for(RUNTIME, c, false);
     let lines: Vec<&str> = runtime.lines().collect();
     let mut out = String::new();
     for name in names {
@@ -221,7 +221,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let plain = Plain::new(&p);
     let mut x = Cx::new(&p);
     x.plain = Some(plain);
-    let mut e = Emitter { c, g, v, x: &x, n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
+    let mut e = Emitter { c, g, v, x: &x, n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new(), dialects: None };
     e.plain(&tokens);
     OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
 }
@@ -415,7 +415,7 @@ impl Emitter<'_> {
     }
 
     fn plain_lexer(&mut self) {
-        let l = layout::lex_layout(self.c);
+        let l = layout::lex_layout(self.c, None);
         let num = |xs: &[u64]| xs.iter().map(|&x| x as usize).collect::<Vec<_>>();
         self.line("# The class of each byte; of each state, the next state by class (0: none), and 1 (skip), a terminal or 0");
         self.line(format!("_LEX_CLASS: list[int] = {}", nums(num(&l.class.values))));

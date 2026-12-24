@@ -379,8 +379,22 @@
      * The value of a parse, or a ParseError with what is wrong. {@code check} (null: none) runs the check
      * function, and {@code out} (null: none) gets the reports.
      */
-    static Object tyResult(TyParsed r, java.util.function.Function<Object, List<Report>> check, List<Report> out) {
+    static Object tyResult(
+        TyParsed r,
+        java.util.function.Function<Object, List<Report>> check,
+        // #if dialects
+        // Reports to give before them
+        List<Report> first,
+        // #end
+        List<Report> out
+    ) {
         List<Report> reports = r.ok() && check != null ? check.apply(r.value()) : List.of();
+        // #if dialects
+        if (!first.isEmpty()) {
+            first.addAll(reports);
+            reports = List.copyOf(first);
+        }
+        // #end
         if (out != null) {
             out.addAll(reports);
         }
@@ -3623,12 +3637,18 @@
         }
     }
 
+    /** Gets what the chosen readings are made of: tokens (true) and productions (false). */
+    interface TySeen {
+        void see(boolean token, int i, Loc loc);
+    }
+
     /**
      * Runs the actions of the chosen readings, children first and left to right. What has no value because
      * of an error is void, and so is what it is a part of, whose action does not run. {@code errors} gets the
-     * errors, up to {@code max}. {@code lost}: there is no value in any case.
+     * errors, up to {@code max}, and {@code seen}, if there, what the readings are made of. {@code lost}: there is
+     * no value in any case.
      */
-    static TyParsed tyGlrEval(TyParseTables t, TyGEdge root, ArrayList<SyntaxError> errors, int max, int maxDepth, boolean lost, TyCx x) {
+    static TyParsed tyGlrEval(TyParseTables t, TyGEdge root, ArrayList<SyntaxError> errors, int max, int maxDepth, boolean lost, TyCx x, TySeen seen) {
         // After a syntax error, only the input as repaired may be ambiguous: the first reading does
         boolean first = !errors.isEmpty();
         tyGlrScores(t, root);
@@ -3645,6 +3665,9 @@
                 e.loc = e.leaf.loc();
                 e.done = true;
                 stack.pop();
+                if (seen != null) {
+                    seen.see(true, e.leaf.kind(), e.loc);
+                }
                 continue;
             }
             TyGDeriv d = e.best;
@@ -3675,6 +3698,9 @@
                     e.isVoid |= d.kids()[k].isVoid;
                 }
                 e.loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
+                if (seen != null) {
+                    seen.see(false, d.prod(), e.loc);
+                }
                 if (!e.isVoid) {
                     try {
                         e.depth = tyDepth(t, d.prod(), depths, 0);
@@ -3841,6 +3867,11 @@
      * {@code limit}: reductions per token. (0: the default for both.)
      */
     static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int max, int limit, int maxDepth, TyCx x) {
+        return tyGlrParse(t, state, tokens, max, limit, maxDepth, x, null);
+    }
+
+    /** {@code seen}: see tyGlrEval. */
+    static TyParsed tyGlrParse(TyParseTables t, int state, List<Token> tokens, int max, int limit, int maxDepth, TyCx x, TySeen seen) {
         max = max > 0 ? max : TY_MAX_ERRORS;
         limit = limit > 0 ? limit : TY_GLR_LIMIT;
         maxDepth = maxDepth > 0 ? maxDepth : TY_MAX_DEPTH;
@@ -3890,7 +3921,7 @@
             if (kind == 0) {
                 for (TyGNode n : frontier) {
                     if (tyGlrHas(t, List.of(n), 0, -1, -1)) {
-                        return tyGlrEval(t, n.edges.get(0), errors, max, maxDepth, lost, x);
+                        return tyGlrEval(t, n.edges.get(0), errors, max, maxDepth, lost, x, seen);
                     }
                 }
             }
@@ -3943,6 +3974,581 @@
         }
     }
 
+    // #if dialects
+    // ---------------- Other dialects ----------------
+    //
+    // After a syntax error the text is read with the tables of the other configurations of the features,
+    // the nearest first, until one takes all of it. What that one uses and the chosen one does not have is why
+    // the text is an error: see docs/DESIGN.md §7.7. Reading runs no actions and makes no values but those of
+    // tokens. Every runtime does the same.
+
+    /** Conditions are numbers, 0 for what is in every dialect. */
+    static final class TyDialects {
+        // The tables of a configuration
+        final java.util.function.IntFunction<TyParseTables> table;
+        final java.util.function.IntFunction<TyLexTables> lexer;
+        // What needs a condition ("": nothing to call it), and its text ("": something else is to blame)
+        final String[] what;
+        final String[] text;
+        // holds[when * configs + config]: 1 if it holds
+        final int[] holds;
+        final int configs;
+        // The condition of each production, and where it is in the grammar with those of its symbols
+        final int[] prods;
+        final int[] live;
+        final int[] terms;
+        // The conditions of the states of the lexer that accept a skip with one
+        final HashMap<Integer, Integer> skips = new HashMap<>();
+        // The configurations to try for each: as many for all
+        final int[] tries;
+
+        TyDialects(java.util.function.IntFunction<TyParseTables> table, java.util.function.IntFunction<TyLexTables> lexer, TyReader r) {
+            this.table = table;
+            this.lexer = lexer;
+            what = r.strs();
+            text = r.strs();
+            holds = r.ints();
+            configs = holds.length / what.length;
+            prods = r.ints();
+            live = r.ints();
+            terms = r.ints();
+            int[] pairs = r.ints();
+            for (int i = 0; i < pairs.length; i += 2) {
+                skips.put(pairs[i], pairs[i + 1]);
+            }
+            tries = r.ints();
+        }
+
+        boolean has(int when, int config) {
+            return when == 0 || holds[when * configs + config] != 0;
+        }
+
+        /** Whether the condition a is enough for b. */
+        boolean implies(int a, int b) {
+            for (int k = 0; k < configs; k++) {
+                if (has(a, k) && !has(b, k)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Adds a place that needs a condition, unless the chosen dialect has it. If something else that begins there
+         * needs one too, only the stronger one counts, by the better name.
+         */
+        void note(int chosen, ArrayList<TyNote> notes, Loc at, int w) {
+            if (has(w, chosen)) {
+                return;
+            }
+            for (int i = 0; i < notes.size(); i++) {
+                TyNote n = notes.get(i);
+                if (n.loc().start().offset() != at.start().offset()) {
+                    continue;
+                }
+                boolean enough = implies(n.when(), w), needed = implies(w, n.when());
+                if (needed && (!enough || !what[w].isEmpty())) {
+                    notes.set(i, new TyNote(n.loc(), w));
+                }
+                if (enough || needed) {
+                    return;
+                }
+            }
+            notes.add(new TyNote(at, w));
+        }
+    }
+
+    /** A place that needs a condition, by its number. */
+    record TyNote(Loc loc, int when) {}
+
+    /** The skips of a text that the chosen dialect does not have, as far as it was looked at. */
+    static final class TySkips {
+        final TyDialects d;
+        final int chosen;
+        final TyLexTables l;
+        final String text;
+        final ArrayList<TyNote> notes = new ArrayList<>();
+        Pos pos = START_POS;
+        //@if contexts
+        /** The lexical contexts that were entered. */
+        final ArrayList<Integer> stack = new ArrayList<>();
+        //@end
+
+        TySkips(TyDialects d, int chosen, TyLexTables l, String text) {
+            this.d = d;
+            this.chosen = chosen;
+            this.l = l;
+            this.text = text;
+        }
+
+        /** Looks at the text up to this token, which is the next one. */
+        void upto(Loc tok) {
+            Pos pos = this.pos;
+            this.pos = tok.end();
+            //@if contexts
+            // (The token may enter a context too)
+            int to = tok.end().offset();
+            //@else
+            //@- int to = tok.start().offset();
+            //@end
+            if (d.skips.isEmpty() || pos.offset() >= to) {
+                return;
+            }
+            byte[] data = tyUtf8(text.substring(pos.offset(), to));
+            for (int start = 0; start < data.length;) {
+                //@if contexts
+                int state = stack.isEmpty() ? l.start : l.starts[stack.get(stack.size() - 1)];
+                //@else
+                //@- int state = l.start;
+                //@end
+                int last = start, accepted = 0;
+                for (int i = start; i < data.length; i++) {
+                    state = l.trans[state * l.numClasses + l.byteClass[data[i] & 0xFF]];
+                    if (state == 0) {
+                        break;
+                    }
+                    if (l.accept[state] != 0) {
+                        last = i + 1;
+                        accepted = state;
+                    }
+                }
+                if (last == start) {
+                    return;
+                }
+                Pos end = tyAdvance(data, pos, start, last);
+                //@if contexts
+                int code = l.accept[accepted], step = code >= l.specialFrom ? l.special[code - l.specialFrom][2] : 0;
+                if (step > 1) {
+                    stack.add(step - 2);
+                } else if (step == 1 && !stack.isEmpty()) {
+                    stack.remove(stack.size() - 1);
+                }
+                //@end
+                int w = d.skips.getOrDefault(accepted, 0);
+                if (!d.has(w, chosen)) {
+                    notes.add(new TyNote(new Loc(pos, end), w));
+                }
+                start = last;
+                pos = end;
+            }
+        }
+    }
+
+    static List<Token> tyRelex(TyLexTables l, String text, Externs x) {
+        //@if kept
+        return tyLex(l, text, x, null);
+        //@else
+        //@- return tyLex(l, text, x);
+        //@end
+    }
+
+    // #end
+    // #if lr-dialects
+    /**
+     * A symbol of the text read as another dialect: a terminal k as k, a nonterminal n as -n - 1; the tokens from
+     * first to end that it stands for; and how many phrases were found up to its end.
+     */
+    record TySpan(int sym, int first, int end, int upto) {}
+
+    /** A phrase of a production that the chosen dialect does not have. from: the first phrase in it. */
+    record TyPhrase(int prod, TySpan span, TySpan[] parts, int from) {}
+
+    /** A phrase that the chosen dialect does not have, with the token where it fails (-1: its condition says nothing). */
+    record TyFound(int phrase, int at) {}
+
+    /** A token as the terminal that it is read as. */
+    record TyToken(int kind, Loc loc) {}
+
+    /** The text read as another dialect, against the tables of the chosen one. */
+    static final class TyReading {
+        final TyDialects d;
+        final int chosen;
+        final TyParseTables t;
+        final ArrayList<TyToken> tokens = new ArrayList<>();
+        /** Inner ones and those further left first. */
+        final ArrayList<TyPhrase> phrases = new ArrayList<>();
+        /** The symbols on the stack of the other dialect. */
+        final ArrayList<TySpan> symbols = new ArrayList<>();
+        /** Stacks of states: each state with the index of the one below it, the bottom with its own. */
+        int[] stacks = new int[64];
+        int size;
+        /**
+         * For each nonterminal, once it is known, a state that can go on after it and the one that this leads to
+         * (empty: none). What a phrase can be does not depend on the state.
+         */
+        final HashMap<Integer, int[]> starts = new HashMap<>();
+
+        TyReading(TyDialects d, int chosen) {
+            this.d = d;
+            this.chosen = chosen;
+            this.t = d.table.apply(chosen);
+        }
+
+        /** The other dialect reads the last token, as this terminal. */
+        void shift(int kind) {
+            symbols.add(new TySpan(kind, tokens.size() - 1, tokens.size(), phrases.size()));
+        }
+
+        /** The other dialect reads the last n symbols as the nonterminal, before the token at. */
+        void reduce(int prod, int lhs, int n, int at) {
+            List<TySpan> last = symbols.subList(symbols.size() - n, symbols.size());
+            TySpan[] parts = last.toArray(new TySpan[0]);
+            last.clear();
+            boolean unknown = !d.has(d.live[prod], chosen);
+            TySpan span = new TySpan(-lhs - 1, n > 0 ? parts[0].first() : at, at, phrases.size() + (unknown ? 1 : 0));
+            if (unknown) {
+                phrases.add(new TyPhrase(prod, span, parts, symbols.isEmpty() ? 0 : symbols.get(symbols.size() - 1).upto()));
+            }
+            symbols.add(span);
+        }
+
+        /** What the chosen dialect does not have, at most TY_MAX_ERRORS. */
+        ArrayList<TyNote> notes(int state) {
+            ArrayList<TyNote> notes = new ArrayList<>();
+            ArrayDeque<TyFound> todo = new ArrayDeque<>(read(state, -1, new TySpan(0, 0, tokens.size() - 1, phrases.size()), 0));
+            while (!todo.isEmpty() && notes.size() < TY_MAX_ERRORS) {
+                TyFound f = todo.pop();
+                TyPhrase p = phrases.get(f.phrase());
+                TySpan span = p.span();
+                int at = f.at();
+                if (at >= 0) {
+                    d.note(chosen, notes, span.first() <= at && at < span.end() ? tokens.get(at).loc() : loc(span), d.prods[p.prod()]);
+                }
+                ArrayList<TyFound> inner = new ArrayList<>();
+                int from = p.from();
+                for (TySpan part : p.parts()) {
+                    if (part.sym() >= 0) {
+                        d.note(chosen, notes, loc(part), d.terms[part.sym()]);
+                    } else {
+                        int[] start = start(-part.sym() - 1);
+                        if (start.length > 0) {
+                            inner.addAll(read(start[0], start[1], part, from));
+                        } else {
+                            // The chosen dialect does not have the nonterminal at all. So its productions are not what
+                            // is missing, but for the one with the token
+                            inner.add(new TyFound(part.upto() - 1, part.first() <= at && at < part.end() ? at : -1));
+                        }
+                    }
+                    from = part.upto();
+                }
+                for (int i = inner.size() - 1; i >= 0; i--) {
+                    todo.push(inner.get(i));
+                }
+            }
+            return notes;
+        }
+
+        int[] start(int nt) {
+            return starts.computeIfAbsent(nt, n -> {
+                for (int s = 0; s < t.gotoBase.length; s++) {
+                    int to = t.gotoOrNone(s, n);
+                    if (to >= 0) {
+                        return new int[] {s, to};
+                    }
+                }
+                return new int[0];
+            });
+        }
+
+        Loc loc(TySpan s) {
+            Pos start = tokens.get(s.first()).loc().start();
+            return new Loc(start, s.end() > s.first() ? tokens.get(s.end() - 1).loc().end() : start);
+        }
+
+        /**
+         * Reads the tokens of the span as the chosen dialect does, from the state, up to goal (-1: the whole text).
+         * Where that fails, a phrase of the other dialect is why, which counts as read then. Gives these, each with
+         * the token. from: the first phrase in the span.
+         */
+        ArrayList<TyFound> read(int state, int goal, TySpan span, int from) {
+            ArrayList<TyFound> found = new ArrayList<>();
+            size = 0;
+            push(state, 0);
+            // The stack before each token
+            int[] before = new int[span.end() - span.first() + 1];
+            int i = span.first();
+            while (found.size() < TY_MAX_ERRORS) {
+                int top = before[i - span.first()], kind = tokens.get(i).kind();
+                if (i < span.end()) {
+                    int after = take(top, kind, kind);
+                    if (after >= 0) {
+                        i++;
+                        before[i - span.first()] = after;
+                        continue;
+                    }
+                } else if (goal < 0 ? take(top, 0, 0) >= 0 : ends(top, goal, kind)) {
+                    break;
+                }
+                // The innermost phrase with this token, or up to it, that the chosen dialect knows by its name. A token
+                // that it does not have must be in the phrase
+                boolean unknown = i < span.end() && !d.has(d.terms[kind], chosen);
+                int after = -1, k = from;
+                for (; k < span.upto(); k++) {
+                    TySpan p = phrases.get(k).span();
+                    if (p.first() > i || p.end() < i || p.end() == i && unknown) {
+                        continue;
+                    }
+                    after = take(before[p.first() - span.first()], p.sym(), tokens.get(p.first()).kind());
+                    if (after >= 0) {
+                        break;
+                    }
+                }
+                if (after < 0) {
+                    // Only precedences differ
+                    break;
+                }
+                found.add(new TyFound(k, i));
+                from = k + 1;
+                i = phrases.get(k).span().end();
+                before[i - span.first()] = after;
+            }
+            return found;
+        }
+
+        int push(int state, int below) {
+            if (2 * size == stacks.length) {
+                stacks = Arrays.copyOf(stacks, 4 * size);
+            }
+            stacks[2 * size] = state;
+            stacks[2 * size + 1] = below;
+            return size++;
+        }
+
+        /**
+         * The stack after the symbol, or -1 if it does not fit. next: the terminal that causes the reductions before a
+         * nonterminal.
+         */
+        int take(int top, int sym, int next) {
+            for (int steps = 0; steps < TY_TRIAL_STEPS && top >= 0; steps++) {
+                int state = stacks[2 * top], code = t.act(state, next);
+                if (sym < 0) {
+                    int to = t.gotoOrNone(state, -sym - 1);
+                    if (to >= 0) {
+                        return push(to, top);
+                    }
+                } else if (code == TyParseTables.NONE) {
+                    return -1;
+                } else if (code == -1) {
+                    return top;
+                } else if (code >= 0) {
+                    return push(code, top);
+                }
+                top = reduced(top, code);
+            }
+            return -1;
+        }
+
+        /** Whether what is on the stack is a phrase that leads to the state goal. */
+        boolean ends(int top, int goal, int next) {
+            for (int steps = 0; steps < TY_TRIAL_STEPS && top >= 0; steps++) {
+                int state = stacks[2 * top];
+                if (state == goal && stacks[2 * top + 1] == 0 && top != 0) {
+                    return true;
+                }
+                top = reduced(top, t.act(state, next));
+            }
+            return false;
+        }
+
+        /**
+         * The stack after a reduction: by the code, if it is one, else by the production that the state reduces by most
+         * often (what follows a phrase may not be possible where it is read here). -1 if there is none, or not on this
+         * stack.
+         */
+        int reduced(int top, int code) {
+            int state = stacks[2 * top], prod = -1;
+            if (code <= -2 && code != TyParseTables.NONE) {
+                prod = -code - 2;
+            } else {
+                for (int k = 0; k < t.nterms && prod < 0; k++) {
+                    int c = t.act(state, k);
+                    if (c <= -2 && c != TyParseTables.NONE) {
+                        prod = t.actDefault[state];
+                    }
+                }
+                if (prod < 0) {
+                    return -1;
+                }
+            }
+            for (int i = t.prodLen(prod); i > 0; i--) {
+                if (top == 0) {
+                    return -1;
+                }
+                top = stacks[2 * top + 1];
+            }
+            int to = t.gotoOrNone(stacks[2 * top], t.prodLhs(prod));
+            return to < 0 ? -1 : push(to, top);
+        }
+    }
+
+    //@fx
+    /**
+     * Reads the text as the dialect other from the start state, and notes what the chosen one does not have.
+     * Null if it is an error there too. The actions run, since what a token is may depend on their effects, and an error
+     * of one is an error.
+     */
+    static ArrayList<TyNote> tyTry(TyDialects d, int chosen, int other, int state, String text, java.util.function.Supplier<TyHost> host) {
+        TyParseTables t = d.table.apply(other);
+        TyLexTables l = d.lexer.apply(other);
+        TyReading r = new TyReading(d, chosen);
+        TySkips skips = new TySkips(d, chosen, l, text);
+        TyHost x = host.get();
+        List<Token> tokens = tyRelex(l, text, x.x);
+        Checkpoint cp = tyStart(t, state, x);
+        while (true) {
+            if (cp instanceof InputNeeded c) {
+                Token tok = tokens.get(r.tokens.size());
+                if (tok.kind() == 1) {
+                    return null;
+                }
+                skips.upto(tok.loc());
+                r.tokens.add(new TyToken(tok.kind(), tok.loc()));
+                cp = tyOffer(c.env(), tok);
+            } else if (cp instanceof Shifting c) {
+                int kind = c.before().read, last = r.tokens.size() - 1;
+                r.tokens.set(last, new TyToken(kind, r.tokens.get(last).loc()));
+                r.shift(kind);
+                cp = c.resume();
+            } else if (cp instanceof AboutToReduce c) {
+                int prod = c.production();
+                r.reduce(prod, t.prodLhs(prod), t.prodLen(prod), r.tokens.size() - (c.env().lookahead == null ? 0 : 1));
+                cp = c.resume();
+            } else if (cp instanceof Accepted) {
+                skips.notes.addAll(r.notes(state));
+                return skips.notes;
+            } else {
+                return null;
+            }
+        }
+    }
+
+    //@plain
+    //- /**
+    //-  * Reads the text as the dialect other from the start state, and notes what the chosen one does not have.
+    //-  * Null if it is an error there too.
+    //-  */
+    //- static ArrayList<TyNote> tyTry(TyDialects d, int chosen, int other, int state, String text, Externs x) {
+    //-     TyParseTables t = d.table.apply(other);
+    //-     TyLexTables l = d.lexer.apply(other);
+    //-     TyReading r = new TyReading(d, chosen);
+    //-     TySkips skips = new TySkips(d, chosen, l, text);
+    //-     int[] stack = new int[64];
+    //-     int top = 0;
+    //-     stack[0] = state;
+    //-     for (Token tok : tyRelex(l, text, x)) {
+    //-         int kind = tok.kind(), at = r.tokens.size();
+    //-         if (kind == 1) {
+    //-             return null;
+    //-         }
+    //-         skips.upto(tok.loc());
+    //-         r.tokens.add(new TyToken(kind, tok.loc()));
+    //-         while (true) {
+    //-             int code = t.act(stack[top], kind);
+    //-             if (code == TyParseTables.NONE) {
+    //-                 return null;
+    //-             }
+    //-             if (code == -1) {
+    //-                 skips.notes.addAll(r.notes(state));
+    //-                 return skips.notes;
+    //-             }
+    //-             int to = code;
+    //-             if (code >= 0) {
+    //-                 r.shift(kind);
+    //-             } else {
+    //-                 int prod = -code - 2;
+    //-                 r.reduce(prod, t.prodLhs(prod), t.prodLen(prod), at);
+    //-                 top -= t.prodLen(prod);
+    //-                 to = t.gotoOf(stack[top], t.prodLhs(prod));
+    //-             }
+    //-             if (++top == stack.length) {
+    //-                 stack = Arrays.copyOf(stack, 2 * top);
+    //-             }
+    //-             stack[top] = to;
+    //-             if (code >= 0) {
+    //-                 break;
+    //-             }
+    //-         }
+    //-     }
+    //-     return null;
+    //- }
+    //-
+    //@end
+    // #end
+    // #if glr-dialects
+    /**
+     * Reads the text as the dialect other from the start state, and notes what the chosen one does not have.
+     * Null if it is an error there too. The actions do run: which reading is the best is known only then.
+     */
+    static ArrayList<TyNote> tyTry(TyDialects d, int chosen, int other, int state, String text, Externs x) {
+        ArrayList<TyNote> notes = new ArrayList<>();
+        TySeen seen = (token, i, loc) -> {
+            if (notes.size() < TY_MAX_ERRORS) {
+                d.note(chosen, notes, loc, token ? d.terms[i] : d.prods[i]);
+            }
+        };
+        TyLexTables l = d.lexer.apply(other);
+        List<Token> toks = tyRelex(l, text, x);
+        if (!tyGlrParse(d.table.apply(other), state, toks, 1, 0, 0, x, seen).errors().isEmpty()) {
+            return null;
+        }
+        TySkips skips = new TySkips(d, chosen, l, text);
+        for (Token tok : toks) {
+            skips.upto(tok.loc());
+        }
+        notes.addAll(skips.notes);
+        return notes;
+    }
+
+    // #end
+    // #if dialects
+    /**
+     * Parses the text as the chosen dialect, by {@code parse}. If it is of another one, the errors say so, or with
+     * a level it is parsed as that, and {@code first} gets the reports of that level.
+     */
+    //@fx
+    static TyParsed tyRunDialects(java.util.function.IntFunction<TyParsed> parse, TyDialects d, int chosen, int state, String text, int max, java.util.function.Supplier<TyHost> x, Level lenient, List<Report> first) {
+    //@plain
+    //- static TyParsed tyRunDialects(java.util.function.IntFunction<TyParsed> parse, TyDialects d, int chosen, int state, String text, int max, Externs x, Level lenient, List<Report> first) {
+    //@end
+        TyParsed r = parse.apply(chosen);
+        // (An error that an action made has no `found`)
+        List<SyntaxError> made = r.errors().stream().filter(e -> e.found().isEmpty()).toList();
+        if (made.size() == r.errors().size()) {
+            return r;
+        }
+        int n = d.tries.length / d.configs;
+        for (int k = chosen * n; k < chosen * n + n; k++) {
+            int other = d.tries[k];
+            ArrayList<TyNote> notes = tyTry(d, chosen, other, state, text, x);
+            if (notes == null || notes.isEmpty()) {
+                continue;
+            }
+            ArrayList<SyntaxError> why = new ArrayList<>();
+            for (TyNote note : notes) {
+                String what = d.what[note.when()], when = tyText(d.text[note.when()]);
+                String message = what.isEmpty() ? tyMsg("requires {0}", when) : tyMsg("{0} requires {1}", tyText(what), when);
+                why.add(tyError(note.loc(), message, List.of(), ""));
+            }
+            java.util.Comparator<SyntaxError> order = java.util.Comparator.comparingInt(e -> e.loc().start().offset());
+            why.sort(order);
+            if (lenient == Level.DEFAULT) {
+                why.addAll(made);
+                why.sort(order);
+                return new TyParsed(r.value(), r.ok(), tyFirst(why, max > 0 ? max : TY_MAX_ERRORS));
+            }
+            if (lenient != Level.NONE) {
+                TyReporter out = new TyReporter(null);
+                for (SyntaxError e : why) {
+                    out.add(lenient, null, tySaid(e), e.loc());
+                }
+                first.addAll(out.out);
+            }
+            return parse.apply(other);
+        }
+        return r;
+    }
+
+    // #end
     // ---------------- Actions for EBNF expansions ----------------
 
     /** A list under construction: a reversed linked list. */

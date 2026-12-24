@@ -1,0 +1,44 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+let a = 1;
+x -> x + 1;
+f(x -> 1, 2);
+let; # a comment
+1; # one\n2; # two\n 3;
+~ a skip ~ 1;
+1 ~ a ~ ~ b ~ + 2 ~ c ~ ; # d
+pragma once;
+pragma 100;
+100; pragma x; 5;
+!a; 200;
+{ let a = 1; do a } + 2;
+{ do { 1; do 2 } } ;
+{ let; do 2 };
+{ do ! 2 };
+f({ do x }) + !{ do y };
+for (1) 2; end
+for (let i = 0; i) f(i); end
+for (let i = 0; i -> 1) { 1; do 2 }; pragma x; # c\nend
+for (1) for (let i = 0; i) end end
+();
+1 + ();
+f(())(2);
+() ; pragma x;
+1 + ; + 2;
+1 + ; + 2 + ; + 3;
+x -> 1 + ; + 2;
+x -> ();
+let; ();
+let; 1 + ; + 2; ();
+// Errors in every dialect stay as they are
+let = 1; x -> 1;
+let 1;
+let; let
+? 1; !a;
+// Its errors in the actions too
+99999999999999999999; let;
+100; 1 +; let;
+let; 300; -> ;
+// A name for a token that is an identifier elsewhere
+let pragma = 1;
+pragma;
+let a = pragma; pragma b;

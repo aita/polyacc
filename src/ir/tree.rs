@@ -443,6 +443,22 @@ pub fn to_tree(ir: &Ir) -> Tree {
                 "locales",
                 list(&ir.locales, |l| rec("Locale", vec![("name", s(&l.name)), ("messages", list(&l.messages, |m| strs(&[m.0.clone(), m.1.clone()])))])),
             ),
+            (
+                "dialects",
+                opt(&ir.dialects, |d| {
+                    let condition = |w: &Condition| rec("Condition", vec![("what", s(&w.what)), ("text", s(&w.text)), ("holds", list(&w.holds, |h| Tree::Bool(*h)))]);
+                    rec(
+                        "Dialects",
+                        vec![
+                            ("conditions", list(&d.conditions, condition)),
+                            ("productions", list(&d.productions, |p| ints(&[p.0, p.1]))),
+                            ("terminals", ints(&d.terminals)),
+                            ("skips", list(&d.skips, |x| ints(x))),
+                            ("tries", list(&d.tries, |t| ints(t))),
+                        ],
+                    )
+                }),
+            ),
         ],
     )
 }

@@ -1,0 +1,96 @@
+// What an input requires that the chosen features do not have: tokens, skips, productions with and without a
+// name, whole rules, other readings of the same text, and several of them in one input.
+grammar Needs
+
+feature std = | v1 | v2 | v3
+feature ext
+
+type Expr =
+  | Num(int)
+  | Var(string)
+  | Bin(string, Expr, Expr)
+  | Call(Expr, List<Expr>)
+  | Lam(List<string>, Expr)
+  | Block(List<Stmt>, Expr)
+  | Bad(SyntaxError)
+
+type Stmt =
+  | Let(string, Expr)
+  | Do(Expr)
+  | Loop(Option<Stmt>, Expr, List<Stmt>)
+  | Pragma(string)
+  | Wrong
+
+diagnostic(R1) BigNumber(int)
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token NAME(string) = /[a-z]+/
+token "let" "do" "for" "end" "=" "+" "(" ")" "," ";" "{" "}"
+#[when(std >= v2)]
+token "->"
+#[when(std >= v3 || ext)]
+token "pragma"
+#[when(ext)]
+token "!"
+skip /[ \n]+/
+#[when(std >= v2)]
+skip /#[^\n]*/
+#[when(ext)]
+skip /~[^~]*~/
+
+precedence =
+  right "->"
+  left  "+"
+  right "!"
+  left  "("
+
+start program
+
+#[check(numbers)]
+rule program = | ss=stmt* -> ss
+
+rule stmt =
+  | "let" n=NAME "=" e=expr ";"        -> Let(n, e)
+  | e=expr ";"                         -> Do(e)
+  | #[when(std >= v2)] "let" ";"       -> Do(Num(0))
+  | l=loop                             -> l
+  | #[when(std >= v3 || ext)] p=pragma -> p
+  | error ";"                          -> Wrong
+
+// The head of a loop is another one from v2 on
+rule loop =
+  | #[when(std < v2)] "for" "(" c=expr ")" ss=body  -> Loop(None, c, ss)
+  | #[when(std >= v2)] #[name = "a loop with a declaration"]
+    "for" "(" "let" n=NAME "=" e=expr ";" c=expr ")" ss=body -> Loop(Some(Let(n, e)), c, ss)
+  | #[when(std >= v2)] "for" "(" c=expr ")" ss=body -> Loop(None, c, ss)
+
+rule body = | ss=stmt* "end" -> ss
+
+// Only where it is used
+rule pragma =
+  | "pragma" n=NAME ";"             -> Pragma(n)
+  | #[when(ext)] "pragma" n=NUM ";" -> Pragma(int_to_string(n))
+
+rule expr =
+  | n=NUM                                        -> Num(n)
+  | n=NAME                                       -> Var(n)
+  | a=expr "+" b=expr                            -> Bin("+", a, b)
+  | f=expr "(" xs=separated_list(",", expr) ")"  -> Call(f, xs)
+  | "(" e=expr ")"                               -> e
+  | #[when(std < v3)] "(" ")"                    -> Call(Num(0), [])
+  | n=NAME "->" e=expr                           -> Lam([n], e)
+  | #[when(ext)] #[name = "a block in an expression"] "{" ss=stmt* "do" e=expr "}" -> Block(ss, e)
+  | #[when(ext)] "!" e=expr                      -> Call(Var("not"), [e])
+  | #[when(std >= v3)] e=expr "+" ";" "+" b=expr -> Bin("++", e, b)
+
+fn numbers(ss: List<Stmt>) -> () =
+  match ss with
+  | [] -> ()
+  | [s, ..rest] ->
+      number(s)
+      numbers(rest)
+
+fn number(s: Stmt) -> () =
+  match s with
+  | Do(Num(n)) -> if n > 99 then warning(BigNumber(n), "a big number") else ()
+  | _ -> ()

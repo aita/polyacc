@@ -13,6 +13,6 @@ feature_errors.polypact:15:19: error: `c99` is not a value of feature `std`
 feature_errors.polypact:16:18: error: this alternative already has a `#[when]`
   note: combine the conditions with `&&` or `||`
 feature_errors.polypact:17:5: error: `#[when]` needs a condition, e.g. `#[when(gnu)]`
-feature_errors.polypact:18:5: error: `#[name]` names a rule, not an alternative
-  note: write it on the line before `rule`
+feature_errors.polypact:18:5: error: `#[name]` names an alternative only beside a `#[when]`, for the message that the input needs it
+  note: the name of a rule in messages is on the line before `rule`
 feature_errors.polypact:20:1: error: `#[when]` needs a condition, e.g. `#[when(gnu)]`

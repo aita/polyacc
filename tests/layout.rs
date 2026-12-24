@@ -188,7 +188,7 @@ fn layouts_decode_to_the_tables() {
         check_parse(&name, &c, &g, &v, &l);
         check_forms(&name, &g, &v, &l);
         if !c.lexers.is_empty() {
-            check_lexers(&name, &c, &lex_layout(&c));
+            check_lexers(&name, &c, &lex_layout(&c, None));
         }
     }
     assert!(n > 10, "only {} specs", n);

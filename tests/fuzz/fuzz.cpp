@@ -151,15 +151,18 @@ Copies copies;
         CHECK(result.ok() == want.ok());                                                                                             \
         if (want.ok()) CHECK(want.value && m::to_sexp(*result) == value);                                                            \
         else CHECK(!result.error().to_string().empty() && (!want.errors.empty() || CHECKED));                                        \
+        /* What a text of another dialect requires is told only of a text, and with what the actions said until the parse stopped */ \
+        const bool told = errors.find("requires ") != std::string::npos;                                                             \
         /* A parse that stops sooner finds the first of the same errors */                                                           \
         const size_t max = 1 + rnd_below(&r, 5);                                                                                     \
         options.max_errors = max;                                                                                                    \
         const auto some = m::parse_##rule(a, text PARSE_ARGS, options);                                                              \
-        CHECK(some.ok() == want.ok() && some.errors.size() == std::min(max, want.errors.size()));                                    \
-        CHECK(bool(some.value) == (want.value && want.errors.size() < max));                                                         \
+        CHECK(some.ok() == want.ok());                                                                                               \
+        CHECK(told ? !some.errors.empty() && some.errors.size() <= max : some.errors.size() == std::min(max, want.errors.size()));   \
+        CHECK(told || bool(some.value) == (want.value && want.errors.size() < max));                                                 \
         if (some.value) CHECK(m::to_sexp(*some.value) == value);                                                                     \
         /* (A repair is told in the message, but not if the parse stops there) */                                                    \
-        for (size_t i = 0; i + REPAIRS < some.errors.size(); i++) CHECK(some.errors[i] == want.errors[i]);                           \
+        for (size_t i = 0; !told && i + REPAIRS < some.errors.size(); i++) CHECK(some.errors[i] == want.errors[i]);                  \
         std::vector<m::Token> ts = m::tokenize(a, text TOKEN_ARGS);                                                                  \
         check_tokens(ts, text.size());                                                                                               \
         for (int round = 0; round < 2; round++) {                                                                                    \
@@ -167,7 +170,7 @@ Copies copies;
             const auto got = m::parse_##rule##_tokens(a, ts PARSE_ARGS, options);                                                    \
             const std::string got_value = got.value ? m::to_sexp(*got.value) : "";                                                   \
             /* (The second round has other tokens) */                                                                                \
-            if (round == 0) CHECK(bool(got.value) == bool(want.value) && errors_string(got.errors) == errors && got_value == value); \
+            if (round == 0) CHECK(bool(got.value) == bool(want.value) && (told || errors_string(got.errors) == errors) && got_value == value);\
             WITH_CHECKPOINTS(rule, ts, got, got_value)                                                                               \
             /* Without EOF at the end, a parse with errors goes on as if it were there */                                            \
             if (ts.size() > 1) {                                                                                                     \

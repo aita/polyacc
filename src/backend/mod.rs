@@ -42,6 +42,12 @@ pub fn select(code: &str, on: &[&str]) -> String {
     out
 }
 
+/// The names for `select`. `dialects`: the parsers try other dialects
+fn sections(c: &Checked, dialects: bool) -> Vec<&'static str> {
+    let all = [("locale", !c.locales.is_empty()), ("dialects", dialects), ("lr-dialects", dialects && !c.glr), ("glr-dialects", dialects && c.glr)];
+    all.into_iter().filter(|x| x.1).map(|x| x.0).collect()
+}
+
 /// Identifier names for terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...), then for the kept skips,
 /// whose kinds follow. Shared by all languages.
 pub fn terminal_idents(g: &Grammar, c: &Checked) -> Vec<String> {
@@ -107,9 +113,9 @@ pub fn kind_name<'a>(g: &'a Grammar, c: &'a Checked, kind: usize) -> &'a str {
 /// - `modes`: one of the last two
 /// - `pieces`: both
 ///
-/// What depends on locales has the marks of `select`.
-pub fn runtime_for(src: &str, c: &Checked) -> String {
-    let src = select(src, if c.locales.is_empty() { &[] } else { &["locale"] });
+/// What depends on locales and on trying other dialects (`dialects`) has the marks of `select`.
+pub fn runtime_for(src: &str, c: &Checked, dialects: bool) -> String {
+    let src = select(src, &sections(c, dialects));
     let (contexts, kept) = (c.uses_contexts(), !c.kept.is_empty());
     let on = |name: &str| match name {
         "fx" => c.has_effects(),

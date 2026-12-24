@@ -104,6 +104,15 @@ def main():
             except m.ParseError as e:
                 out.append("strict error " + str(e))
                 out += [f"in {l} {e.message_in(l)}" for l in m.LOCALES]
+            if errors:
+                notes = []
+                try:
+                    lenient = "ok " + m.to_sexp(m.parse(start, text, config, X, reports=notes, states=init, lenient="warning"))
+                except m.ParseError as e:
+                    lenient = "error " + str(e)
+                if notes and m.IR["dialects"] is not None:
+                    out.append("lenient " + lenient)
+                    out += [f"note {r.level} {r.loc.start} {r.message}" for r in notes]
             skipped = []
             tokens = m.tokenize(text, config, X, skipped)
             out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in tokens))

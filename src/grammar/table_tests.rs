@@ -50,7 +50,7 @@ fn grammar(text: &str, prec: &[(Assoc, &str)]) -> Grammar {
 }
 
 fn production(lhs: usize, rhs: Vec<GSym>, action: ProdAction, prec: Option<Prec>) -> Production {
-    Production { lhs, rhs, action, prec, when: None, prefer: false, idle: false, span: Span::default() }
+    Production { lhs, rhs, action, prec, when: None, construct: None, prefer: false, idle: false, span: Span::default() }
 }
 
 fn finish(terminals: Vec<Terminal>, nonterms: Vec<Nonterm>, prods: Vec<Production>) -> Grammar {

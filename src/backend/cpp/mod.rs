@@ -68,7 +68,8 @@ pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
     let p = Program::new(c, g, &style::CppStyle::new(c));
     let x = Cx::new(&p, g);
-    let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v), h: String::new(), out: String::new() };
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v, dialects.as_ref()), dialects, h: String::new(), out: String::new() };
     e.emit_all();
     let base = file_base(&c.name);
     vec![OutputFile { path: format!("{}.hpp", base), contents: e.h }, OutputFile { path: format!("{}.cpp", base), contents: e.out }]
@@ -93,7 +94,7 @@ fn runtime_names(c: &Checked) -> HashSet<String> {
     for src in [RUNTIME_HPP, RUNTIME_API_HPP, RUNTIME_CPP, STRINGS] {
         let mut cur = String::new();
         // Without comments and strings
-        let code: String = super::runtime_for(src, c)
+        let code: String = super::runtime_for(src, c, false)
             .lines()
             .map(|l| l.split("//").next().unwrap_or(""))
             .map(|l| l.split('"').step_by(2).collect::<Vec<_>>().join(" "))
@@ -168,6 +169,8 @@ fn comment(s: &str) -> String {
 // ---------------- Whole output ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     c: &'a Checked,
     g: &'a Grammar,
     v: &'a Variants,
@@ -208,7 +211,7 @@ impl<'a> Emitter<'a> {
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
-        self.h.push_str(&super::runtime_for(RUNTIME_HPP, c).replace("POLYPACT_NS", &n.ns));
+        self.h.push_str(&super::runtime_for(RUNTIME_HPP, c, false).replace("POLYPACT_NS", &n.ns));
         if !c.locales.is_empty() {
             let names: Vec<String> = c.locales.iter().map(|l| cpp_lit(&l.name)).collect();
             self.hl("");
@@ -224,7 +227,7 @@ impl<'a> Emitter<'a> {
         self.states();
         self.parse_options();
         self.value_type();
-        self.h.push_str(&super::runtime_for(RUNTIME_API_HPP, self.c));
+        self.h.push_str(&super::runtime_for(RUNTIME_API_HPP, self.c, false));
         self.hl("");
 
         self.line(crate::emit::line_header(&c.name, "// "));
@@ -232,6 +235,9 @@ impl<'a> Emitter<'a> {
         self.line("");
         for inc in ["algorithm", "chrono", "climits", "cmath", "cstdio", "cstdlib", "cstring", "deque", "limits", "random"] {
             self.line(format!("#include <{}>", inc));
+        }
+        if self.dialects.is_some() {
+            self.line("#include <iterator>");
         }
         self.line("");
         self.line(format!("namespace {} {{", n.ns));
@@ -242,8 +248,8 @@ impl<'a> Emitter<'a> {
         }
         self.line("");
         // Internal helpers may be unused by a given grammar
-        let strings = if self.x.p.code.uses_strings() { super::runtime_for(STRINGS, c) } else { String::new() };
-        let runtime = super::runtime_for(RUNTIME_CPP, c).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
+        let strings = if self.x.p.code.uses_strings() { super::runtime_for(STRINGS, c, false) } else { String::new() };
+        let runtime = super::runtime_for(RUNTIME_CPP, c, self.dialects.is_some()).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
         for l in runtime.lines().chain(strings.lines()) {
             if l.starts_with("static ") && l.contains('(') {
                 self.line(format!("[[maybe_unused]] {}", l));
@@ -255,6 +261,7 @@ impl<'a> Emitter<'a> {
         self.type_impls();
         self.actions_and_tables();
         self.lexer();
+        self.dialects();
         self.sexp();
         self.api();
         self.line(format!("}} // namespace {}", n.ns));
@@ -294,6 +301,11 @@ impl<'a> Emitter<'a> {
             self.hl("    /// How much work the parse may take, if the input is ambiguous: this many reductions for each");
             self.hl("    /// token read, and for 1000 more (0: 200; SIZE_MAX: no limit). An input that takes more is an error.");
             self.hl("    size_t glr_limit = 0;");
+        }
+        if self.dialects.is_some() {
+            self.hl("    /// If set, and the text is of another dialect, it is parsed as that, and what is not of the one that");
+            self.hl("    /// `features` chooses is reported at this level. By default these are syntax errors.");
+            self.hl("    std::optional<Level> lenient = {};");
         }
         if !self.c.handlers.is_empty() {
             self.hl("    /// The states of the handlers at the start (nothing: `initial_states`)");
@@ -770,6 +782,34 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `ty_dialects`
+    fn dialects(&mut self) {
+        let Some(d) = self.dialects.take() else { return };
+        let of = |all: &str, by: &[usize]| by.iter().map(|k| format!("&{}_{}", all, k)).collect::<Vec<_>>();
+        let nums = crate::backend::layout::dialect_nums(&d, self.tables.lex.as_ref().unwrap()).map(|n| n.values.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let [holds, prods, live, terms, skips, tries] = &nums;
+        let by = &self.v.by_config;
+        self.table("TyParseTables* const", "ty_dialect_tables", &of("ty_tables", by));
+        let states: Vec<String> = by.iter().map(|&t| self.tables.parse.configs[t].goto_base.values.len().to_string()).collect();
+        self.table("uint32_t", "ty_dialect_states", &states);
+        let lexers = if self.c.tokens_vary { of("ty_lexer", &self.c.lexer_by_config) } else { vec!["&ty_lexer".into(); by.len()] };
+        self.table("TyLexTables* const", "ty_dialect_lexers", &lexers);
+        let whens: Vec<String> = d.conditions.iter().flat_map(|w| [cpp_lit(&w.what), cpp_lit(&w.text)]).collect();
+        self.table("char* const", "ty_dialect_whens", &whens);
+        self.table("uint8_t", "ty_dialect_holds", holds);
+        self.table("uint16_t", "ty_dialect_prods", &prods.iter().zip(live).map(|(w, l)| format!("{}, {}", w, l)).collect::<Vec<_>>());
+        self.table("uint16_t", "ty_dialect_terms", terms);
+        self.table("uint32_t", "ty_dialect_skips", skips);
+        self.table("uint8_t", "ty_dialect_tries", tries);
+        self.line("static const TyDialects ty_dialects = {");
+        self.line(format!("    ty_dialect_tables, ty_dialect_states, ty_dialect_lexers, {},", by.len()));
+        self.line(format!("    ty_dialect_whens, ty_dialect_holds, ty_dialect_prods, ty_dialect_terms, ty_dialect_skips, {},", skips.len() / 2));
+        self.line(format!("    ty_dialect_tries, {},", tries.len() / by.len()));
+        self.line("};");
+        self.line("");
+        self.dialects = Some(d);
+    }
+
     /// `ty_lexer{suffix}`: lexer `i`
     fn lexer_tables(&mut self, suffix: &str, i: usize) {
         let l = self.tables.lex.as_ref().unwrap();
@@ -909,9 +949,11 @@ impl<'a> Emitter<'a> {
             // The parses of the tokens of a text and of an array differ in the type of the source
             let t_parse = format!("ty_parse_{}", names.base);
             let res = format!("Parsed<{}, {}>", rt, d);
-            self.line("template <class Src>");
-            self.line(format!("static {} {}(Arena& arena, Src&& tokens{}, const ParseOptions& options) {{", res, t_parse, externs));
             let (run, max) = if c.glr { ("ty_glr_run", "max_errors, options.glr_limit") } else { ("ty_run", "max_errors") };
+            // (With other dialects, the source is a function that parses)
+            let param = if self.dialects.is_some() { "const Src& parse" } else { "Src&& tokens" };
+            self.line("template <class Src>");
+            self.line(format!("static {} {}(Arena& arena, {}{}, const ParseOptions& options) {{", res, t_parse, param, externs));
             self.line(format!("    {} r;", res));
             let mut states = "";
             if c.has_effects() {
@@ -936,9 +978,18 @@ impl<'a> Emitter<'a> {
                 }
                 self.line("    }");
             }
-            self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{}, options.max_depth{});", run, otables, state, ext_arg, max, states));
+            if self.dialects.is_some() {
+                self.line(format!("    (void)arena, (void)options{};", if has_ext { ", (void)x" } else { "" }));
+                self.line(format!("    std::vector<Report<{}>> first;", d));
+                self.line(format!("    TyOutcome out = parse({}first);", states.strip_prefix(", ").map_or(String::new(), |s| format!("{}, ", s))));
+            } else {
+                self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{}, options.max_depth{});", run, otables, state, ext_arg, max, states));
+            }
             self.line(format!("    if (out.value) r.value.emplace(ty_get<{}>(*out.value));", rt));
             self.line("    r.errors = std::move(out.errors);");
+            if self.dialects.is_some() {
+                self.line("    r.diagnostics = std::move(first);");
+            }
             if let Some(f) = check {
                 self.line("    if (r.value) {");
                 if diags {
@@ -947,7 +998,11 @@ impl<'a> Emitter<'a> {
                 for l in self.run_check(f, "*r.value", ext_arg, diags) {
                     self.line(format!("        {}", l));
                 }
-                self.line("        r.diagnostics = std::move(rs);");
+                if self.dialects.is_some() {
+                    self.line("        r.diagnostics.insert(r.diagnostics.end(), std::make_move_iterator(rs.begin()), std::make_move_iterator(rs.end()));");
+                } else {
+                    self.line("        r.diagnostics = std::move(rs);");
+                }
                 self.line("    }");
             }
             self.line("    return r;");
@@ -957,11 +1012,36 @@ impl<'a> Emitter<'a> {
                 self.hl(format!("/// Parse the whole input as `{}`, into the arena.", r.name));
                 self.hl(format!("{} {}(Arena& arena, std::string_view text{}, const ParseOptions& options = {{}});", res, f_parse, externs));
                 self.line(format!("{} {}(Arena& arena, std::string_view text{}, const ParseOptions& options) {{", res, f_parse, externs));
-                if c.kept.is_empty() {
-                    self.line(format!("    return {}(arena, TyLexer(arena, {}, text, {}){});", t_parse, olex, ext_arg, args));
-                } else {
+                let skipped = if c.kept.is_empty() { "" } else { ", &skipped" };
+                if !skipped.is_empty() {
                     self.line("    SkippedList skipped;");
-                    self.line(format!("    auto r = {}(arena, TyLexer(arena, {}, text, {}, &skipped){});", t_parse, olex, ext_arg, args));
+                }
+                let source = if self.dialects.is_some() {
+                    self.line(format!("    const auto parse = [&]({}auto& first) {{", if c.has_effects() { "const TyStates& states, " } else { "" }));
+                    self.line("        const TyDialects& d = ty_dialects;");
+                    self.line("        const auto run = [&](size_t k) {");
+                    if !skipped.is_empty() {
+                        self.line("            skipped = SkippedList();");
+                    }
+                    let lexer = format!("TyLexer(arena, d.lexers[k], text, {}{})", ext_arg, skipped);
+                    self.line(format!("            return {}(arena, d.tables[k], {}, {}, {}, options.{}, options.max_depth{});", run, state, lexer, ext_arg, max, if c.has_effects() { ", states" } else { "" }));
+                    self.line("        };");
+                    self.line(format!(
+                        "        return ty_run_dialects<{}>(run, d, ty_config(options.features), {}, arena, text, {}{}, options.max_errors, options.lenient, first);",
+                        d,
+                        state,
+                        ext_arg,
+                        if c.has_effects() { ", states" } else { "" }
+                    ));
+                    self.line("    };");
+                    "parse".to_string()
+                } else {
+                    format!("TyLexer(arena, {}, text, {}{})", olex, ext_arg, skipped)
+                };
+                if skipped.is_empty() {
+                    self.line(format!("    return {}(arena, {}{});", t_parse, source, args));
+                } else {
+                    self.line(format!("    auto r = {}(arena, {}{});", t_parse, source, args));
                     self.line("    r.skipped = std::move(skipped);");
                     self.line("    return r;");
                 }
@@ -972,7 +1052,16 @@ impl<'a> Emitter<'a> {
             self.hl("/// EOF (kind 0) at the end. ERROR tokens are reported as errors.");
             self.hl(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{}, const ParseOptions& options = {{}});", res, f_parse_t, externs));
             self.line(format!("{} {}(Arena& arena, const std::vector<Token>& tokens{}, const ParseOptions& options) {{", res, f_parse_t, externs));
-            self.line(format!("    return {}(arena, TyTokens(arena, ({})->num_terms, tokens){});", t_parse, otables, args));
+            let source = format!("TyTokens(arena, ({})->num_terms, tokens)", otables);
+            if self.dialects.is_some() {
+                let (param, states) = if c.has_effects() { ("const TyStates& states, ", ", states") } else { ("", "") };
+                self.line(format!("    const auto parse = [&]({}auto&) {{", param));
+                self.line(format!("        return {}(arena, {}, {}, {}, {}, options.{}, options.max_depth{});", run, otables, state, source, ext_arg, max, states));
+                self.line("    };");
+                self.line(format!("    return {}(arena, parse{});", t_parse, args));
+            } else {
+                self.line(format!("    return {}(arena, {}{});", t_parse, source, args));
+            }
             self.line("}");
             self.line("");
             // `check_<rule>`: the check function on a value of the rule

@@ -2742,10 +2742,18 @@ static void ty_glr_scores(const TyParseTables* t, TyGss& g, size_t root) {
     }
 }
 
+/// Gets what the chosen readings are made of: the tokens (true) and productions (false)
+struct TySeen {
+    virtual void see(bool token, size_t i, Loc loc) = 0;
+
+protected:
+    ~TySeen() = default;
+};
+
 /// Run the actions of the chosen readings, children first and left to right. What has no value because of an
 /// error is void, and so is what it is a part of, whose action does not run. `errors` gets the errors, up to `max`.
 static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, std::vector<SyntaxError>& errors, size_t max,
-                                             uint32_t max_depth, const Externs* x) {
+                                             uint32_t max_depth, const Externs* x, TySeen* seen) {
     // After a syntax error, only the input as repaired may be ambiguous: the first reading does
     const bool first = !errors.empty();
     ty_glr_scores(t, g, root);
@@ -2762,6 +2770,7 @@ static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* 
             e.loc = e.leaf->loc;
             e.done = true;
             stack.pop_back();
+            if (seen) seen->see(true, (size_t)e.leaf->kind, e.loc);
             continue;
         }
         const TyGDeriv& d = e.derivs[e.best];
@@ -2789,6 +2798,7 @@ static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* 
                 e.is_void = e.is_void || kid.is_void;
             }
             e.loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
+            if (seen) seen->see(false, d.prod, e.loc);
             const TyProd& p = t->prods[d.prod];
             if (!e.is_void) e.depth = ty_depth(p, [&](size_t i) { return g.edges[d.kids[i]].depth; });
             if (!e.is_void && (e.depth > max_depth ? !ty_nested_too_deep(cx, max_depth, e.loc) : !p.fn(cx, vals.data(), locs.data(), e.loc, e.value))) {
@@ -2912,7 +2922,8 @@ struct TyGlr {
 
 /// Parse with the GLR parser, and go on after errors as ty_go_on, up to `max` of them. `limit`: reductions per
 /// token. (0: the default for both.)
-[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& src, const Externs* x, size_t max, size_t limit, size_t max_depth) {
+[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& src, const Externs* x, size_t max, size_t limit, size_t max_depth,
+                                               TySeen* seen = nullptr) {
     if (!max) max = TY_MAX_ERRORS;
     if (!limit) limit = TY_GLR_LIMIT;
     TyGlr p{arena, t};
@@ -2962,7 +2973,7 @@ struct TyGlr {
         if (kind == 0) {
             for (size_t n : p.frontier) {
                 if (!ty_glr_has(t, g, {n}, 0, false)) continue;
-                std::optional<StackValue> value = ty_glr_eval(arena, t, g, g.nodes[n].edges[0], errors, max, ty_max_depth(max_depth), x);
+                std::optional<StackValue> value = ty_glr_eval(arena, t, g, g.nodes[n].edges[0], errors, max, ty_max_depth(max_depth), x, seen);
                 if (lost) value.reset();
                 return TyOutcome{std::move(value), std::move(errors)};
             }
@@ -3011,6 +3022,461 @@ struct TyGlr {
     }
 }
 
+// #if dialects
+// ---------------- Other dialects ----------------
+//
+// After a syntax error the text is read with the tables of the other configurations of the features, the
+// nearest first, until one takes all of it. What that one uses and the chosen one does not have is why the
+// text is an error: see docs/DESIGN.md §7.7. Reading runs no actions and makes no values but those of
+// tokens. Every runtime does the same.
+
+/// A place that needs a condition, by its number: 0 for what is in every dialect
+struct TyNote {
+    Loc loc;
+    size_t when;
+};
+
+struct TyDialects {
+    // The tables of each configuration, and the number of their states
+    const TyParseTables* const* tables;
+    const uint32_t* states;
+    const TyLexTables* const* lexers;
+    size_t configs;
+    // What needs condition w at 2 * w ("": nothing to call it), then its text ("": something else is to blame)
+    const char* const* whens;
+    // holds[when * configs + config]: 1 if it holds
+    const uint8_t* holds;
+    // The condition of production p at 2 * p, then where it is in the grammar with those of its symbols
+    const uint16_t* prods;
+    const uint16_t* terms;
+    // States of the lexer that accept a skip with a condition, and the condition
+    const uint32_t* skips;
+    size_t nskips;
+    // The configurations to try for each: ntries for all
+    const uint8_t* tries;
+    size_t ntries;
+
+    bool has(size_t when, size_t config) const { return when == 0 || holds[when * configs + config] != 0; }
+    std::string_view what(size_t when) const { return whens[2 * when]; }
+    std::string_view text(size_t when) const { return whens[2 * when + 1]; }
+
+    /// Whether the condition a is enough for b
+    bool implies(size_t a, size_t b) const {
+        for (size_t k = 0; k < configs; k++)
+            if (has(a, k) && !has(b, k)) return false;
+        return true;
+    }
+
+    /// Add a place that needs a condition, unless the chosen dialect has it. If something else that begins there needs one
+    /// too, only the stronger one counts, by the better name.
+    void note(size_t chosen, std::vector<TyNote>& notes, Loc at, size_t w) const {
+        if (has(w, chosen)) return;
+        for (TyNote& n : notes) {
+            if (n.loc.start.offset != at.start.offset) continue;
+            const bool enough = implies(n.when, w), needed = implies(w, n.when);
+            if (needed && (!enough || !what(w).empty())) n.when = w;
+            if (enough || needed) return;
+        }
+        notes.push_back(TyNote{at, w});
+    }
+};
+
+/// The skips of a text that the chosen dialect does not have, as far as it was looked at
+struct TySkips {
+    const TyDialects& d;
+    size_t chosen;
+    const TyLexTables* l;
+    std::string_view text;
+    std::vector<TyNote>& notes;
+    Pos pos = START_POS;
+    //@if contexts
+    /// The lexical contexts that were entered
+    std::vector<size_t> stack = {};
+    //@end
+
+    /// Look at the text up to this token, which is the next one
+    void upto(Loc tok) {
+        Pos at = pos;
+        pos = tok.end;
+        //@if contexts
+        // (The token may enter a context too)
+        const size_t to = tok.end.offset;
+        //@else
+        //@- const size_t to = tok.start.offset;
+        //@end
+        while (d.nskips && at.offset < to) {
+            //@if contexts
+            size_t state = stack.empty() ? l->start : l->starts[stack.back()];
+            //@else
+            //@- size_t state = l->start;
+            //@end
+            size_t last = at.offset, accepted = 0, w = 0;
+            for (size_t i = at.offset; i < to; i++) {
+                state = ty_lex_step(l, state, text[i]);
+                if (state == 0) break;
+                if (l->accept[state]) {
+                    last = i + 1;
+                    accepted = state;
+                }
+            }
+            if (last == at.offset) return;
+            const Pos end = ty_advance(text.data(), at, last - at.offset);
+            //@if contexts
+            const int code = (int)l->accept[accepted], step = code >= l->special_from ? l->special[code - l->special_from][2] : 0;
+            if (step > 1) stack.push_back((size_t)step - 2);
+            if (step == 1 && !stack.empty()) stack.pop_back();
+            //@end
+            for (size_t k = 0; k < d.nskips; k++)
+                if (d.skips[2 * k] == accepted) w = d.skips[2 * k + 1];
+            if (!d.has(w, chosen)) notes.push_back(TyNote{Loc{at, end}, w});
+            at = end;
+        }
+    }
+};
+
+static TyLexer ty_relex(Arena& arena, const TyLexTables* l, std::string_view text, const Externs* x) {
+    //@if kept
+    return TyLexer(arena, l, text, x, nullptr);
+    //@else
+    //@- return TyLexer(arena, l, text, x);
+    //@end
+}
+
+// #end
+// #if lr-dialects
+/// A symbol of the text read as another dialect: a terminal k as k, a nonterminal n as -n - 1; the tokens from
+/// `first` to `end` that it stands for; and how many phrases were found up to its end
+struct TySpan {
+    int sym;
+    size_t first, end, upto;
+};
+
+/// A phrase of a production that the chosen dialect does not have. `from`: the first phrase in it
+struct TyPhrase {
+    size_t prod;
+    TySpan span;
+    std::vector<TySpan> parts;
+    size_t from;
+};
+
+/// A phrase that the chosen dialect does not have, with the token where it fails (none: its condition says nothing)
+struct TyFound {
+    size_t phrase;
+    std::optional<size_t> at;
+};
+
+/// The text read as another dialect, against the tables of the chosen one
+struct TyReading {
+    const TyDialects& d;
+    size_t chosen;
+    const TyParseTables* t = d.tables[chosen];
+    std::vector<std::pair<int, Loc>> tokens = {};
+    /// Inner ones and those further left first
+    std::vector<TyPhrase> phrases = {};
+    /// The symbols on the stack of the other dialect
+    std::vector<TySpan> symbols = {};
+    /// Stacks of states: each state with the index of the one below it, the bottom with its own
+    std::vector<std::pair<size_t, size_t>> stacks = {};
+    /// For each nonterminal, once it is known, a state that can go on after it (or SIZE_MAX). What a phrase can be
+    /// does not depend on the state
+    std::unordered_map<int, size_t> starts = {};
+
+    /// The other dialect reads the last token, as this terminal
+    void shift(int kind) { symbols.push_back(TySpan{kind, tokens.size() - 1, tokens.size(), phrases.size()}); }
+
+    /// The other dialect reads the last symbols by the production, before the token `at`
+    void reduce(size_t prod, const TyProd& p, size_t at) {
+        const auto first = symbols.end() - (std::ptrdiff_t)p.n;
+        TySpan span{-p.lhs - 1, p.n ? first->first : at, at, phrases.size()};
+        std::vector<TySpan> parts(first, symbols.end());
+        symbols.erase(first, symbols.end());
+        if (!d.has(d.prods[2 * prod + 1], chosen)) {
+            span.upto++;
+            phrases.push_back(TyPhrase{prod, span, std::move(parts), symbols.empty() ? 0 : symbols.back().upto});
+        }
+        symbols.push_back(span);
+    }
+
+    /// What the chosen dialect does not have, at most TY_MAX_ERRORS
+    std::vector<TyNote> notes(size_t state) {
+        std::vector<TyNote> notes;
+        // The first one last
+        std::vector<TyFound> todo, inner;
+        read(state, -1, TySpan{0, 0, tokens.size() - 1, phrases.size()}, 0, inner);
+        for (;;) {
+            todo.insert(todo.end(), inner.rbegin(), inner.rend());
+            inner.clear();
+            if (todo.empty() || notes.size() >= TY_MAX_ERRORS) return notes;
+            const TyFound f = todo.back();
+            todo.pop_back();
+            const TyPhrase& p = phrases[f.phrase];
+            if (f.at) d.note(chosen, notes, p.span.first <= *f.at && *f.at < p.span.end ? tokens[*f.at].second : loc(p.span), d.prods[2 * p.prod]);
+            size_t from = p.from;
+            for (const TySpan& part : p.parts) {
+                if (part.sym >= 0) {
+                    d.note(chosen, notes, loc(part), d.terms[part.sym]);
+                } else if (size_t s = start(-part.sym - 1); s != SIZE_MAX) {
+                    read(s, ty_goto_opt(t, s, -part.sym - 1), part, from, inner);
+                } else {
+                    // The chosen dialect does not have the nonterminal at all. So its productions are not what is missing,
+                    // but for the one with the token
+                    inner.push_back(TyFound{part.upto - 1, f.at && part.first <= *f.at && *f.at < part.end ? f.at : std::nullopt});
+                }
+                from = part.upto;
+            }
+        }
+    }
+
+    size_t start(int nt) {
+        const auto [it, added] = starts.emplace(nt, SIZE_MAX);
+        for (size_t s = 0; added && it->second == SIZE_MAX && s < d.states[chosen]; s++)
+            if (ty_goto_opt(t, s, nt) >= 0) it->second = s;
+        return it->second;
+    }
+
+    Loc loc(const TySpan& s) const {
+        const Pos start = tokens[s.first].second.start;
+        return Loc{start, s.end > s.first ? tokens[s.end - 1].second.end : start};
+    }
+
+    /// Read the tokens of the span as the chosen dialect does, from the state, up to `goal` (-1: the whole text). Where
+    /// that fails, a phrase of the other dialect is why, which counts as read then. Adds these to `found`, each with the
+    /// token. `from`: the first phrase in the span.
+    void read(size_t state, int32_t goal, const TySpan& span, size_t from, std::vector<TyFound>& found) {
+        stacks.assign(1, {state, 0});
+        // The stack before each token
+        std::vector<size_t> before(span.end - span.first + 1);
+        size_t i = span.first;
+        for (size_t n = 0; n < TY_MAX_ERRORS; n++) {
+            for (size_t top; i < span.end; before[++i - span.first] = top) {
+                top = before[i - span.first];
+                if (!take(top, tokens[i].first, tokens[i].first)) break;
+            }
+            const int kind = tokens[i].first;
+            size_t top = before[i - span.first], k = from;
+            if (i == span.end && (goal < 0 ? take(top, 0, 0) : ends(top, (size_t)goal, kind))) return;
+            // The innermost phrase with this token, or up to it, that the chosen dialect knows by its name. A token that it
+            // does not have must be in the phrase
+            const bool unknown = i < span.end && !d.has(d.terms[kind], chosen);
+            for (; k < span.upto; k++) {
+                const TySpan& p = phrases[k].span;
+                if (p.first > i || p.end < i || (p.end == i && unknown)) continue;
+                top = before[p.first - span.first];
+                if (take(top, p.sym, tokens[p.first].first)) break;
+            }
+            if (k == span.upto) return;  // only precedences differ
+            found.push_back(TyFound{k, i});
+            from = k + 1;
+            i = phrases[k].span.end;
+            before[i - span.first] = top;
+        }
+    }
+
+    bool push(size_t& top, int32_t state) {
+        stacks.emplace_back((size_t)state, top);
+        top = stacks.size() - 1;
+        return true;
+    }
+
+    /// The stack after the symbol; false if it does not fit. `next`: the terminal that causes the reductions before a
+    /// nonterminal
+    bool take(size_t& top, int sym, int next) {
+        for (int steps = 0; steps < TY_TRIAL_STEPS; steps++) {
+            const size_t state = stacks[top].first;
+            int32_t code = 0, to = -1;
+            const bool any = ty_action(t, state, next, &code);
+            if (sym < 0) to = ty_goto_opt(t, state, -sym - 1);
+            else if (!any) return false;
+            else if (code == -1) return true;
+            else to = code;
+            if (to >= 0) return push(top, to);
+            if (!reduced(top, any, code)) return false;
+        }
+        return false;
+    }
+
+    /// Whether what is on the stack is a phrase that leads to the state `goal`
+    bool ends(size_t top, size_t goal, int next) {
+        for (int steps = 0; steps < TY_TRIAL_STEPS; steps++) {
+            const auto [state, below] = stacks[top];
+            if (state == goal && below == 0 && top != 0) return true;
+            int32_t code = 0;
+            const bool any = ty_action(t, state, next, &code);
+            if (!reduced(top, any, code)) return false;
+        }
+        return false;
+    }
+
+    /// The stack after a reduction: by the code, if there is one (`any`) and it is that of a reduction, else by the
+    /// production that the state reduces by most often (what follows a phrase may not be possible where it is read here).
+    /// False if there is none, or not on this stack.
+    bool reduced(size_t& top, bool any, int32_t code) {
+        const size_t state = stacks[top].first;
+        for (int k = 0; !any || code > -2; k++) {
+            if (k == t->num_terms) return false;
+            any = ty_action(t, state, k, &code);
+            if (any && code <= -2) code = -(int32_t)t->act_default[state] - 2;
+        }
+        const TyProd& p = t->prods[-code - 2];
+        for (int i = 0; i < (int)p.n; i++) {
+            if (top == 0) return false;
+            top = stacks[top].second;
+        }
+        const int32_t to = ty_goto_opt(t, stacks[top].first, p.lhs);
+        return to >= 0 && push(top, to);
+    }
+};
+
+//@fx
+/// Read the text as the dialect `other` from the start state, and note what the chosen one does not have. False
+/// if it is an error there too. The actions run, since what a token is may depend on their effects, and an error of one is
+/// an error.
+static bool ty_try(const TyDialects& d, size_t chosen, size_t other, size_t state, Arena& arena, std::string_view text, const Externs* x,
+                   std::vector<TyNote>& notes, const TyStates& states) {
+    const TyParseTables* t = d.tables[other];
+    TyReading r{d, chosen};
+    TySkips skips{d, chosen, d.lexers[other], text, notes};
+    TyLexer lexer = ty_relex(arena, d.lexers[other], text, x);
+    Checkpoint cp = ty_start(arena, t, state, x, states);
+    for (;;) {
+        if (const auto* needed = cp.get_if<InputNeeded>()) {
+            const Token& tok = lexer.next();
+            if (tok.kind == 1) return false;
+            skips.upto(tok.loc);
+            r.tokens.emplace_back(tok.kind, tok.loc);
+            cp = ty_offer(needed->env, tok);
+        } else if (const auto* shifting = cp.get_if<Shifting>()) {
+            const int kind = shifting->before.ty_read - 1;
+            r.tokens.back().first = kind;
+            r.shift(kind);
+            cp = cp.resume();
+        } else if (const auto* reducing = cp.get_if<AboutToReduce>()) {
+            r.reduce(reducing->production, t->prods[reducing->production], r.tokens.size() - (reducing->env.ty_lookahead ? 1 : 0));
+            cp = cp.resume();
+        } else {
+            if (!cp.is<Accepted>()) return false;
+            const std::vector<TyNote> why = r.notes(state);
+            notes.insert(notes.end(), why.begin(), why.end());
+            return true;
+        }
+    }
+}
+
+//@plain
+//- /// Read the text as the dialect `other` from the start state, and note what the chosen one does not have. False
+//- /// if it is an error there too.
+//- static bool ty_try(const TyDialects& d, size_t chosen, size_t other, size_t state, Arena& arena, std::string_view text, const Externs* x,
+//-                    std::vector<TyNote>& notes) {
+//-     const TyParseTables* t = d.tables[other];
+//-     TyReading r{d, chosen};
+//-     TySkips skips{d, chosen, d.lexers[other], text, notes};
+//-     TyLexer lexer = ty_relex(arena, d.lexers[other], text, x);
+//-     std::vector<size_t> stack{state};
+//-     for (size_t at = 0;; at++) {
+//-         const Token& tok = lexer.next();
+//-         if (tok.kind == 1) return false;
+//-         skips.upto(tok.loc);
+//-         r.tokens.emplace_back(tok.kind, tok.loc);
+//-         for (;;) {
+//-             int32_t code;
+//-             if (!ty_action(t, stack.back(), tok.kind, &code)) return false;
+//-             if (code == -1) {
+//-                 const std::vector<TyNote> why = r.notes(state);
+//-                 notes.insert(notes.end(), why.begin(), why.end());
+//-                 return true;
+//-             }
+//-             if (code >= 0) {
+//-                 stack.push_back((size_t)code);
+//-                 r.shift(tok.kind);
+//-                 break;
+//-             }
+//-             const TyProd& p = t->prods[-code - 2];
+//-             r.reduce((size_t)(-code - 2), p, at);
+//-             stack.resize(stack.size() - (size_t)p.n);
+//-             stack.push_back(ty_goto(t, stack.back(), p.lhs));
+//-         }
+//-     }
+//- }
+//@end
+
+// #end
+// #if glr-dialects
+/// Read the text as the dialect `other` from the start state, and note what the chosen one does not have. False
+/// if it is an error there too. The actions do run: which reading is the best is known only then.
+static bool ty_try(const TyDialects& d, size_t chosen, size_t other, size_t state, Arena& arena, std::string_view text, const Externs* x, std::vector<TyNote>& notes) {
+    struct Noting final : TySeen {
+        const TyDialects& d;
+        size_t chosen;
+        std::vector<TyNote>& notes;
+
+        Noting(const TyDialects& d_, size_t chosen_, std::vector<TyNote>& notes_) : d(d_), chosen(chosen_), notes(notes_) {}
+        void see(bool token, size_t i, Loc loc) override {
+            if (notes.size() < TY_MAX_ERRORS) d.note(chosen, notes, loc, token ? d.terms[i] : d.prods[2 * i]);
+        }
+    } seen(d, chosen, notes);
+    const TyLexTables* l = d.lexers[other];
+    if (!ty_glr_run(arena, d.tables[other], state, ty_relex(arena, l, text, x), x, 1, 0, 0, &seen).errors.empty()) return false;
+    TySkips skips{d, chosen, l, text, notes};
+    TyLexer lexer = ty_relex(arena, l, text, x);
+    for (const Token* tok = &lexer.next();; tok = &lexer.next()) {
+        skips.upto(tok->loc);
+        if (tok->kind == 0) break;
+    }
+    return true;
+}
+
+// #end
+// #if dialects
+/// Parse the text as the chosen dialect, by `run`. If it is of another one, the errors say so, or with a level it is
+/// parsed as that, and `first` gets the reports of that level.
+template <class D, class Run>
+static TyOutcome ty_run_dialects(const Run& run, const TyDialects& d, size_t chosen, size_t state, Arena& arena, std::string_view text, const Externs* x,
+                                 //@fx
+                                 const TyStates& states,
+                                 //@end
+                                 size_t max, std::optional<Level> lenient, std::vector<Report<D>>& first) {
+    TyOutcome r = run(chosen);
+    // (An error that an action made has no `found`)
+    const auto made = [](const SyntaxError& e) { return e.found.empty(); };
+    if (std::all_of(r.errors.begin(), r.errors.end(), made)) return r;
+    const auto before = [](const SyntaxError& a, const SyntaxError& b) { return a.loc.start.offset < b.loc.start.offset; };
+    for (size_t k = 0; k < d.ntries; k++) {
+        const size_t other = d.tries[chosen * d.ntries + k];
+        std::vector<TyNote> notes;
+        {
+            TyScratch scratch(arena);
+            //@fx
+            if (!ty_try(d, chosen, other, state, scratch.arena(), text, x, notes, states) || notes.empty()) continue;
+            //@plain
+            //- if (!ty_try(d, chosen, other, state, scratch.arena(), text, x, notes) || notes.empty()) continue;
+            //@end
+        }
+        std::vector<SyntaxError> why;
+        for (const TyNote& n : notes) {
+            const std::string when = ty_text(d.text(n.when));
+            std::string message = d.what(n.when).empty() ? ty_msg("requires {0}", {when}) : ty_msg("{0} requires {1}", {ty_text(d.what(n.when)), when});
+            why.push_back(ty_error(n.loc, std::move(message), {}, ""));
+        }
+        std::stable_sort(why.begin(), why.end(), before);
+        if (!lenient) {
+            std::copy_if(r.errors.begin(), r.errors.end(), std::back_inserter(why), made);
+            std::stable_sort(why.begin(), why.end(), before);
+            const size_t most = max ? max : TY_MAX_ERRORS;
+            if (why.size() > most) why.erase(why.begin() + (ptrdiff_t)most, why.end());
+            r.errors = std::move(why);
+            return r;
+        }
+        if (*lenient != Level::None) {
+            TyReporter<D> rep{arena};
+            for (const SyntaxError& e : why) rep.add(*lenient, std::nullopt, ty_said(e), e.loc);
+            first = std::move(rep.out);
+        }
+        return run(other);
+    }
+    return r;
+}
+
+// #end
 // ---------------- Actions for EBNF expansions ----------------
 
 /// A list under construction: a reversed linked list in the arena

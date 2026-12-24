@@ -78,6 +78,7 @@ fn main() -> std::process::ExitCode {
   Version 10 added lexical contexts and kept skips: `Ir::contexts`, `Ir::kept`, `Lexer::starts`, and `context`,
   `step` and `convert` of `Pattern`.
   Version 11 added `Production::nesting`.
+  Version 12 added `Ir::dialects`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -335,6 +336,34 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The runtime makes its own messages in the same way, from the templates in "Syntax error messages" and
     of the other errors: names of terminals and categories, and `shown` of lexical contexts, are messages without
     arguments; the context of a syntax error, positions, numbers and quoted text of the input are text. The message of an extern is one without arguments.
+- **Other dialects.** `Ir::dialects`, if there, has what the parser needs to tell which other configuration an input is
+  of (DESIGN §7.7; `_try` in the runtimes is the reference). After a parse of a text with an error whose `found`
+  is not empty:
+  1. Read the text with each configuration of `tries`, without actions, until one accepts it with at least one
+     note. A note is a location and a condition that does not hold in the chosen configuration (`holds`). Those of
+     skips (`skips`, by lexer and pattern) are noted here. Keep the tokens, and as *phrases*, in the order of the
+     reductions, the productions where the second condition of `productions` does not hold in the chosen
+     configuration, with their symbols and the tokens of each.
+  2. Read the tokens with the chosen tables, from the start state. If a token does not fit, look for the first
+     phrase that contains it, or ends just before it (not if the token itself has a condition that does not hold),
+     and whose nonterminal fits where it begins, that is on the stack before its first token. The phrase is *found*
+     with this token; go on after it, with later phrases only. Without one, stop.
+     A symbol fits after the reductions that the token causes, or the first token of the phrase for a nonterminal. What
+     follows may not be possible there: then reduce by the most frequent production of the state (of equal ones that
+     with the smallest number).
+  3. Explain the phrases found, in order, and what is found in one before the next: note the first condition of its
+     production at the token that failed (at the phrase, if the token is not in it); note the conditions of its terminals; and read each nonterminal
+     in it as in 2, from the first state with a goto on it until only this nonterminal is left. If no state has a goto
+     on it, its own phrase is found, with the token if that is in it, otherwise without one: then its first condition is not noted.
+     A note is left out if there is one at the same start whose condition implies its own (holds in no configuration where
+     the other does not), and replaces one that its own implies; if both, the one with a `what` stays. Stop at 100 notes.
+  4. The message is `{0} requires {1}` with `what` and `text`, or `requires {0}`. The errors are those of the notes in the order of the
+     text and those with an empty `found`, at most `max_errors`.
+  5. With `lenient`, parse with that configuration instead, and give the notes as reports of this level before those of the check.
+
+  With effects or guarded terminals the actions run in step 1, an error of one counts as an error, and the tokens are those
+  that the guards chose. In a GLR parser the actions run too, and the notes are the tokens and the productions (by the first condition) of
+  the reading chosen.
 - **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
   - integers: decimal;
@@ -479,11 +508,16 @@ interpreter itself.
   state <handler> <sexp>               if accepted: the last state of each handler, in order
   error <SyntaxError sexp>             each syntax error, in order
   report <level> <l:c> <diag|-> <msg>  each report of #[check] (after an accepted parse)
+  in <locale> <msg>                    after each error, report and `strict error`: its message in each locale
   strict ok <sexp> | strict error <l:c>: <message>
                                        the parse with max_errors 1: the value if there is no error, else
                                        the first syntax error, or else the first error-level report.
                                        With n > 1 of both, " (and <n - 1> more errors)" follows
                                        ("error" if n is 2)
+  lenient ok <sexp> | lenient error <l:c>: <message>
+                                       if there are syntax errors, and the parse with `lenient` at the level
+                                       warning gives reports: that parse, and
+  note <level> <l:c> <msg>             each of its reports
   tokens <kind>:<l:c-l:c> ...          the tokens of the input, end of input included
   skipped <kind>:<l:c-l:c> <sexp>      if the spec has skips with names: each piece, in order
   around <b>,<a> ...                   and how many are before and after each token,
@@ -506,7 +540,7 @@ interpreter itself.
 `polypact-pyref` is polypact plus the `pyref` target.
 
 - **The generated module** is `<module>.py`. It holds the IR as JSON and a generic table-driven
-  runtime of about 1900 lines, which implements everything above by interpreting the IR. It
+  runtime of about 2100 lines, which implements everything above by interpreting the IR. It
   exposes `parse`, `tokenize` and `to_sexp`.
 - **Its driver** is a Python script that follows the driver protocol.
 - **It passes conformance on every spec of the manifest**, those with effects and guarded terminals

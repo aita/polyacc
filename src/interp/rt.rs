@@ -12,6 +12,7 @@ use std::rc::Rc as TyRc;
 
 use crate::backend::layout::ParseLayout;
 use crate::elab::Checked;
+use crate::grammar::dialects::Dialects;
 use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, Variants};
 use crate::ir::Nesting;
@@ -162,6 +163,9 @@ pub type GuardImpl = Box<dyn Fn(usize, &Value, Loc) -> Result<bool, ActionError>
 /// The conversion of a token's text to its value (None: the token has no value)
 pub type ConvertImpl = Box<dyn Fn(usize, &str, Loc) -> Option<Result<Value, ActionError>>>;
 
+// Conversions do not use the states
+thread_local!(static NO_STATES: &'static Host = Box::leak(Box::new(Host::new(std::cell::RefCell::new(unit())))));
+
 /// The parse tables of one configuration
 #[derive(Clone, Copy)]
 pub struct ParseTables(&'static TyParseTables, &'static Host);
@@ -308,8 +312,9 @@ pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTabl
 }
 
 /// The lexers, as `backend::rust` writes them (`lexer`).
-pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> {
-    let mut l = crate::backend::layout::lex_layout(c);
+/// Also the states that accept a skip with a condition.
+pub fn lex_tables(c: &Checked, d: Option<&Dialects>, convert: &'static ConvertImpl) -> (Vec<LexTables>, Vec<(usize, usize)>) {
+    let mut l = crate::backend::layout::lex_layout(c, d);
     l.widen();
     let (class, trans, accept) = (leak(l.class.bytes()), leak(l.trans.bytes()), leak(l.accept.bytes()));
     let special = leak(l.special.iter().map(|s| (s.kind, s.convert, s.step)).collect());
@@ -329,7 +334,47 @@ pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> 
         starts: leak(starts.clone()),
         contexts,
     };
-    l.context_starts.iter().map(|s| LexTables(Box::leak(Box::new(table(s))))).collect()
+    (l.context_starts.iter().map(|s| LexTables(Box::leak(Box::new(table(s))))).collect(), l.skips)
+}
+
+/// What the parser knows about other dialects
+#[derive(Clone, Copy)]
+pub struct OtherDialects(&'static TyDialects);
+
+pub fn dialects(d: &Dialects, c: &Checked, v: &Variants, tables: &[ParseTables], lexers: &[LexTables], skips: Vec<(usize, usize)>) -> OtherDialects {
+    let whens = d.conditions.iter().map(|w| (lstr(&w.what), lstr(&w.text))).collect();
+    let tries: Vec<&'static [u8]> = d.tries.iter().map(|t| leak(t.iter().map(|&x| x as u8).collect())).collect();
+    OtherDialects(Box::leak(Box::new(TyDialects {
+        tables: leak(tables.iter().map(|t| t.0).collect()),
+        by_config: leak(v.by_config.clone()),
+        lexers: leak(lexers.iter().map(|l| l.0).collect()),
+        lex_by_config: leak(c.lexer_by_config.clone()),
+        whens: leak(whens),
+        holds: leak(d.conditions.iter().flat_map(|w| w.holds.iter().map(|&h| h as u8)).collect()),
+        configs: d.tries.len(),
+        prods: leak(d.prod_when.iter().zip(&d.prod_live).map(|(&w, &l)| (w as u16, l as u16)).collect()),
+        terms: leak(d.term_when.iter().map(|&w| w as u16).collect()),
+        skips: leak(skips.into_iter().map(|(s, w)| (s as u32, w as u16)).collect()),
+        tries: leak(tries),
+        glr: c.glr,
+        fx: c.has_effects(),
+    })))
+}
+
+/// The nearest configuration that takes the text after these errors, and why the chosen one does not. `states`: of
+/// the handlers at the start
+pub fn dialect(d: OtherDialects, t: ParseTables, chosen: usize, state: usize, text: &str, errors: &[SyntaxError], states: Value) -> Option<(usize, Vec<SyntaxError>)> {
+    if ty_misread(errors) { ty_dialect(d.0, chosen, state, text, TyCx { x: &NO_EXTERNS, s: t.1 }, states) } else { None }
+}
+
+/// The errors with `why` in place of those of the grammar
+pub fn requires(errors: Vec<SyntaxError>, why: Vec<SyntaxError>, max_errors: usize) -> Vec<SyntaxError> {
+    ty_requires(errors, why, max_errors)
+}
+
+/// Such an error as a report
+pub fn lenient(e: SyntaxError, level: Level) -> Report<super::Val> {
+    ty_report(level, None, ty_unfailed(e))
 }
 
 /// A token without a value

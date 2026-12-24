@@ -1,7 +1,9 @@
 # 0
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "expected end of input, \"*\", \"+\" or \";\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
-strict error 1:8: expected end of input, "*", "+" or ";", found IDENT
+error {SyntaxError :loc @1:1-1:7 :message "\"lambda\" requires ext" :expected [] :found ""}
+strict error 1:1: "lambda" requires ext
+lenient ok [(Lam "x" (Bin "+" (Var "x") (Num 1)))]
+note warning 1:1 "lambda" requires ext
 tokens 3:1:1-1:7 3:1:8-1:9 8:1:9-1:10 3:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 1
 accepted
@@ -10,8 +12,10 @@ strict ok [(Lam "x" (Bin "+" (Var "x") (Num 1)))]
 tokens 10:1:1-1:7 3:1:8-1:9 8:1:9-1:10 3:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 2
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "expected end of input, \"*\", \"+\", \";\" or \"**\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
-strict error 1:8: expected end of input, "*", "+", ";" or "**", found IDENT
+error {SyntaxError :loc @1:1-1:7 :message "\"lambda\" requires ext" :expected [] :found ""}
+strict error 1:1: "lambda" requires ext
+lenient ok [(Lam "x" (Bin "+" (Var "x") (Num 1)))]
+note warning 1:1 "lambda" requires ext
 tokens 3:1:1-1:7 3:1:8-1:9 8:1:9-1:10 3:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 3
 accepted
@@ -40,15 +44,21 @@ strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 8
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected an expr after `*`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `*`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:4: expected an expr after `*`, found "*"
+error {SyntaxError :loc @1:3-1:5 :message "\"**\" requires level == full" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:10 :message "\"**\" requires level == full" :expected [] :found ""}
+strict error 1:3: "**" requires level == full
+lenient ok [(Bin "**" (Var "a") (Bin "**" (Var "b") (Var "c")))]
+note warning 1:3 "**" requires level == full
+note warning 1:8 "**" requires level == full
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 3:1:6-1:7 4:1:8-1:9 4:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 9
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected an expr after `*`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `*`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:4: expected an expr after `*`, found "*"
+error {SyntaxError :loc @1:3-1:5 :message "\"**\" requires level == full" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:10 :message "\"**\" requires level == full" :expected [] :found ""}
+strict error 1:3: "**" requires level == full
+lenient ok [(Bin "**" (Var "a") (Bin "**" (Var "b") (Var "c")))]
+note warning 1:3 "**" requires level == full
+note warning 1:8 "**" requires level == full
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 3:1:6-1:7 4:1:8-1:9 4:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 10
 accepted
@@ -102,8 +112,10 @@ strict error 1:6: expected an expr after `**`, found "*"
 tokens 3:1:1-1:2 11:1:3-1:5 4:1:6-1:7 3:1:8-1:9 0:1:9-1:9
 # 20
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:12 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Bin "+" (Var "x") (Num 1))]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:12 5:2:1-2:2 2:2:3-2:4 0:2:4-2:4
 # 21
 accepted
@@ -112,8 +124,10 @@ strict ok [(Bin "+" (Var "x") (Num 1))]
 tokens 3:1:1-1:2 5:2:1-2:2 2:2:3-2:4 0:2:4-2:4
 # 22
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:12 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Bin "+" (Var "x") (Num 1))]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:12 5:2:1-2:2 2:2:3-2:4 0:2:4-2:4
 # 23
 accepted
@@ -142,8 +156,10 @@ strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 8:1:14-1:15 10:1:16-1:22 0:1:22-1:22
 # 28
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\" or \")\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
-strict error 1:9: expected "*", "+" or ")" after `(...`, found IDENT
+error {SyntaxError :loc @1:2-1:8 :message "\"lambda\" requires ext" :expected [] :found ""}
+strict error 1:2: "lambda" requires ext
+lenient ok [(Bin "*" (Lam "y" (Var "y")) (Num 2))]
+note warning 1:2 "lambda" requires ext
 tokens 6:1:1-1:2 3:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 29
 accepted
@@ -152,8 +168,10 @@ strict ok [(Bin "*" (Lam "y" (Var "y")) (Num 2))]
 tokens 6:1:1-1:2 10:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 30
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
-strict error 1:9: expected "*", "+", ")" or "**" after `(...`, found IDENT
+error {SyntaxError :loc @1:2-1:8 :message "\"lambda\" requires ext" :expected [] :found ""}
+strict error 1:2: "lambda" requires ext
+lenient ok [(Bin "*" (Lam "y" (Var "y")) (Num 2))]
+note warning 1:2 "lambda" requires ext
 tokens 6:1:1-1:2 3:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 31
 accepted
@@ -244,8 +262,10 @@ strict error 2:2: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:2:2-2:3 11:2:4-2:6 9:2:7-2:8 11:2:9-2:11 11:2:12-2:14 7:2:15-2:16 3:2:17-2:18 11:2:19-2:21 3:2:22-2:23 10:2:24-2:30 0:2:30-2:30
 # 48
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:10 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Num 1)]
+note warning 1:3 requires ext
 tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 6:1:7-1:8 6:1:9-1:10 0:1:10-1:10
 # 49
 accepted
@@ -254,8 +274,10 @@ strict ok [(Num 1)]
 tokens 2:1:1-1:2 0:1:10-1:10
 # 50
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:10 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Num 1)]
+note warning 1:3 requires ext
 tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 6:1:7-1:8 6:1:9-1:10 0:1:10-1:10
 # 51
 accepted
@@ -2711,9 +2733,12 @@ strict error 1:1: expected a prog, found "**"
 tokens 11:1:1-1:3 7:1:4-1:5 9:1:6-1:7 3:1:8-1:9 6:1:10-1:11 0:1:11-1:11
 # 500
 rejected
-error {SyntaxError :loc @1:1-1:2 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:1: unexpected character '#'
+error {SyntaxError :loc @1:1-1:16 :message "requires ext" :expected [] :found ""}
+error {SyntaxError :loc @2:4-2:5 :message "requires ext" :expected [] :found ""}
+strict error 1:1: requires ext
+lenient ok [(Num 1)]
+note warning 1:1 requires ext
+note warning 2:4 requires ext
 tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 1:1:7-1:8 4:1:9-1:10 4:1:10-1:11 5:1:12-1:13 1:1:14-1:15 3:1:15-1:16 2:2:2-2:3 1:2:4-2:5 0:2:5-2:5
 # 501
 accepted
@@ -2722,9 +2747,12 @@ strict ok [(Num 1)]
 tokens 2:2:2-2:3 0:2:5-2:5
 # 502
 rejected
-error {SyntaxError :loc @1:1-1:2 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:1: unexpected character '#'
+error {SyntaxError :loc @1:1-1:16 :message "requires ext" :expected [] :found ""}
+error {SyntaxError :loc @2:4-2:5 :message "requires ext" :expected [] :found ""}
+strict error 1:1: requires ext
+lenient ok [(Num 1)]
+note warning 1:1 requires ext
+note warning 2:4 requires ext
 tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 1:1:7-1:8 11:1:9-1:11 5:1:12-1:13 1:1:14-1:15 3:1:15-1:16 2:2:2-2:3 1:2:4-2:5 0:2:5-2:5
 # 503
 accepted
@@ -7263,8 +7291,10 @@ strict error 1:1: expected a prog, found ":"
 tokens 8:1:1-1:2 7:1:3-1:4 6:1:5-1:6 7:1:7-1:8 7:2:2-2:3 0:2:3-2:3
 # 1320
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:20 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Num 1)]
+note warning 1:3 requires ext
 tokens 2:1:1-1:2 1:1:3-1:4 7:1:5-1:6 3:1:7-1:8 4:1:9-1:10 9:1:11-1:12 2:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 1321
 accepted
@@ -7273,8 +7303,10 @@ strict ok [(Num 1)]
 tokens 2:1:1-1:2 0:1:20-1:20
 # 1322
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:20 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Num 1)]
+note warning 1:3 requires ext
 tokens 2:1:1-1:2 1:1:3-1:4 7:1:5-1:6 3:1:7-1:8 4:1:9-1:10 9:1:11-1:12 2:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 1323
 accepted
@@ -7325,8 +7357,10 @@ strict error 1:1: expected a prog, found end of input
 tokens 0:1:1-1:1
 # 1332
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:6 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 1333
 accepted
@@ -7335,8 +7369,10 @@ strict ok [(Var "x")]
 tokens 3:1:1-1:2 0:1:6-1:6
 # 1334
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:6 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 1335
 accepted
@@ -7776,10 +7812,10 @@ strict error 2:2: expected a prog, found "*"
 tokens 4:2:2-2:3 0:2:3-2:3
 # 1412
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:5-1:6 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:9-1:10 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:11 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 6:1:7-1:8 1:1:9-1:10 3:1:10-1:11 0:2:1-2:1
 # 1413
 accepted
@@ -7788,10 +7824,10 @@ strict ok [(Var "x")]
 tokens 3:1:1-1:2 0:2:1-2:1
 # 1414
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:5-1:6 :message "unexpected character '#'" :expected [] :found "'#'"}
-error {SyntaxError :loc @1:9-1:10 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:11 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 6:1:7-1:8 1:1:9-1:10 3:1:10-1:11 0:2:1-2:1
 # 1415
 accepted
@@ -8847,8 +8883,10 @@ strict error 1:1: expected a prog, found ":"
 tokens 8:1:1-1:2 5:1:3-1:4 10:1:5-1:11 8:1:12-1:13 6:1:14-1:15 6:1:16-1:17 2:1:18-1:19 2:1:20-1:21 7:1:22-1:23 10:1:24-1:30 10:1:31-1:37 9:1:38-1:39 2:2:2-2:3 0:2:3-2:3
 # 1612
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:5 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 3:1:4-1:5 0:2:1-2:1
 # 1613
 accepted
@@ -8857,8 +8895,10 @@ strict ok [(Var "x")]
 tokens 3:1:1-1:2 0:2:1-2:1
 # 1614
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "unexpected character '#'" :expected [] :found "'#'"}
-strict error 1:3: unexpected character '#'
+error {SyntaxError :loc @1:3-1:5 :message "requires ext" :expected [] :found ""}
+strict error 1:3: requires ext
+lenient ok [(Var "x")]
+note warning 1:3 requires ext
 tokens 3:1:1-1:2 1:1:3-1:4 3:1:4-1:5 0:2:1-2:1
 # 1615
 accepted

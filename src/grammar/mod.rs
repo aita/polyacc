@@ -6,6 +6,7 @@
 pub mod classify;
 pub mod cycles;
 pub mod counterexample;
+pub mod dialects;
 pub mod errors;
 pub mod dot;
 pub mod ielr;
@@ -155,6 +156,8 @@ pub struct Production {
     pub prec: Option<Prec>,
     /// `#[when(...)]` of the rule and alternatives this production comes from
     pub when: Option<When>,
+    /// What needs `when`, if it has a name: the alternative's `#[name]`, or that of a rule with `#[when]`
+    pub construct: Option<String>,
     /// `#[prefer]` on the alternative (or an `#[inline]` alternative) this production comes from
     pub prefer: bool,
     /// An empty production whose action only makes a value: nobody sees when the parser reduces it
@@ -382,6 +385,7 @@ pub fn build(c: &Checked) -> Grammar {
             action: ProdAction::Accept,
             prec: None,
             when: None,
+            construct: None,
             prefer: false,
             idle: false,
             span: c.rules[s].span,
@@ -582,7 +586,7 @@ impl<'a> Builder<'a> {
         let n = self.add_nonterm(name, ty, NontermKind::Macro(m, args.clone()));
         self.macro_nt.insert(key, n);
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, construct: None, prefer: false, idle: false, span });
         match m {
             Macro::Option => {
                 prod(&mut self.g, vec![], ProdAction::OptNone);
@@ -594,7 +598,7 @@ impl<'a> Builder<'a> {
             }
             Macro::SeparatedList => {
                 let ne = self.macro_nonterm(Macro::SeparatedNonemptyList, args);
-                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
+                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, construct: None, prefer: false, idle: false, span });
                 prod(&mut self.g, vec![], ProdAction::ListEmpty);
                 prod(&mut self.g, vec![GSym::N(ne)], ProdAction::Identity);
             }
@@ -614,7 +618,7 @@ impl<'a> Builder<'a> {
         self.builder_nt.insert(key, n);
         let x = *args.last().unwrap();
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, construct: None, prefer: false, idle: false, span });
         match m {
             Macro::List => {
                 prod(&mut self.g, vec![], ProdAction::BuilderNil);
@@ -688,6 +692,8 @@ impl<'a> Builder<'a> {
             let alt_prec = self.c.rules[r].alts[a].prec.clone();
             let span = self.c.rules[r].alts[a].span;
             let own_when = When::and(self.c.rules[r].when.as_ref(), self.c.rules[r].alts[a].when.as_ref());
+            let rule = &self.c.rules[r];
+            let construct = rule.alts[a].name.clone().or_else(|| rule.when.as_ref().and(rule.display.clone()));
             for (rhs, slots, inner_prec, inner_when, inner_prefer) in self.expand_items(r, a) {
                 // Precedence: the alternative's #[prec] > the #[inline] side's #[prec] > rightmost terminal with a precedence
                 let prec = match alt_prec.clone().or(inner_prec) {
@@ -704,6 +710,7 @@ impl<'a> Builder<'a> {
                     action: ProdAction::User(UserAction { rule: r, alt: a, slots, range: (0, n) }),
                     prec,
                     when: When::and(own_when.as_ref(), inner_when.as_ref()),
+                    construct: construct.clone(),
                     prefer: self.c.rules[r].alts[a].prefer || inner_prefer,
                     idle: false,
                     span,

@@ -690,6 +690,9 @@ def _result(
     x: _t.Any = None,
     level_of: _t.Any = None,
     reports: "list[Report] | None" = None,
+    # #if dialects
+    first: "_abc.Sequence[Report]" = (),
+    # #end
 ) -> _t.Any:
     """What a parse function gives for the value (_VOID: none) and the errors. `check` is the function of
     `#[check(f)]`; its reports are added to `reports` too."""
@@ -697,8 +700,12 @@ def _result(
     diagnostics: FrozenList[Report] = _NIL
     if check is not None and v is not _VOID:
         diagnostics = _run_check(check, x, v, level_of)
-        if reports is not None:
-            reports.extend(diagnostics)
+    # #if dialects
+    if first:
+        diagnostics = FrozenList((*first, *diagnostics))
+    # #end
+    if reports is not None:
+        reports.extend(diagnostics)
     if errors or any(d.level is Level.ERROR for d in diagnostics):
         raise ParseError(errors, None if v is _VOID else v, diagnostics, v is not _VOID)
     return v
@@ -3229,10 +3236,10 @@ def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
         e.score = score
 
 
-def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limit: int, max_depth: int, externs: object) -> object:
+def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limit: int, max_depth: int, externs: object, seen: "_Seen | None") -> object:
     """Run the actions of the chosen readings, children first and left to right (as an LR parser would).
     What has no value because of an error is void, and so is what it is a part of, whose action does not
-    run. The value (_VOID: none); errors gets the errors, up to limit."""
+    run. The value (_VOID: none); errors gets the errors, up to limit, and seen what the readings are made of."""
     # After a syntax error, only the input as repaired may be ambiguous: the first reading does
     first = bool(errors)
     _glr_scores(t, root)
@@ -3247,6 +3254,8 @@ def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limi
             e.loc = e.leaf.loc
             e.done = True
             stack.pop()
+            if seen is not None:
+                seen(True, e.leaf.kind, e.loc)
             continue
         d = e.best
         info = None
@@ -3261,6 +3270,8 @@ def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limi
                 continue
             locs = [k.loc for k in d.kids]
             loc = e.loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+            if seen is not None:
+                seen(False, d.prod, loc)
             for k in d.kids:
                 if k.void:
                     e.void = True
@@ -3397,7 +3408,13 @@ class _Glr:
         return True
 
 
-def _glr_run(t: _ParseTables, state: int, tokens: _Tokens, max_errors: int, limit: int, max_depth: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+# Gets what the chosen readings are made of: the tokens (True) and productions (False)
+_Seen = _abc.Callable[[bool, int, Loc], None]
+
+
+def _glr_run(
+    t: _ParseTables, state: int, tokens: _Tokens, max_errors: int, limit: int, max_depth: int, externs: object, seen: _Seen | None = None
+) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
     """Parse with a GSS, and go on after errors as _go_on, up to max_errors of them: the value (_VOID: none)
     and the errors. limit: reductions per token. (0: the default for both.)"""
     limit = limit or _GLR_LIMIT
@@ -3452,7 +3469,7 @@ def _glr_run(t: _ParseTables, state: int, tokens: _Tokens, max_errors: int, limi
         if kind == 0:
             for n in nodes:
                 if -1 in _glr_actions(t, n.state, 0):
-                    value = _glr_eval(t, n.edges[0], errors, max_errors, max_depth, externs)
+                    value = _glr_eval(t, n.edges[0], errors, max_errors, max_depth, externs, seen)
                     return _VOID if lost else value, errors
         to = _glr_shift(t, nodes, tok, work)
         if to:
@@ -3492,6 +3509,449 @@ def _glr_run(t: _ParseTables, state: int, tokens: _Tokens, max_errors: int, limi
             return _VOID, errors
 
 
+# #if dialects
+# ---------------- Other dialects ----------------
+#
+# After a syntax error the text is read with the tables of the other configurations of the features,
+# the nearest first, until one takes all of it. What that one uses and the chosen one does not have is why the
+# text is an error: see docs/DESIGN.md §7.7. Reading runs no actions and makes no values but those of
+# tokens. Every runtime does the same.
+
+
+class _Dialects(_t.NamedTuple):
+    """Conditions are numbers, 0 for what is in every dialect."""
+
+    # The tables of a configuration
+    table: _abc.Callable[[int], _ParseTables]
+    lexer: _abc.Callable[[int], _LexTables]
+    # What needs the condition ("": nothing to call it), and its text ("": something else is to blame)
+    whens: tuple[tuple[str, str], ...]
+    configs: int
+    # holds[when * configs + config]: 1 if it holds
+    holds: "_array.array[int]"
+    # The condition of each production, and where it is in the grammar with those of its symbols
+    prods: "_array.array[int]"
+    live: "_array.array[int]"
+    terms: "_array.array[int]"
+    # The conditions of the states of the lexer that accept a skip with one
+    skips: dict[int, int]
+    # The configurations to try for each: as many for all
+    tries: "_array.array[int]"
+
+    def has(self, when: int, config: int) -> bool:
+        return when == 0 or self.holds[when * self.configs + config] != 0
+
+    def implies(self, a: int, b: int) -> bool:
+        """Whether the condition a is enough for b."""
+        return all(self.has(b, k) or not self.has(a, k) for k in range(self.configs))
+
+    def note(self, chosen: int, notes: "list[_Note]", at: Loc, w: int) -> None:
+        """Add a place that needs a condition, unless the chosen dialect has it. If something else that begins there
+        needs one too, only the stronger one counts, by the better name."""
+        if self.has(w, chosen):
+            return
+        for i, (loc, u) in enumerate(notes):
+            if loc.start.offset == at.start.offset:
+                enough, needed = self.implies(u, w), self.implies(w, u)
+                if needed and (not enough or self.whens[w][0]):
+                    notes[i] = (loc, w)
+                if enough or needed:
+                    return
+        notes.append((at, w))
+
+
+def _load_dialects(table: _abc.Callable[[int], _ParseTables], lexer: _abc.Callable[[int], _LexTables], whens: tuple[tuple[str, str], ...], data: str) -> _Dialects:
+    holds, prods, live, terms, skips, tries = _arrays(data)
+    return _Dialects(table, lexer, whens, len(holds) // len(whens), holds, prods, live, terms, dict(zip(skips[::2], skips[1::2])), tries)
+
+
+# A place that needs a condition, by its number
+_Note = tuple[Loc, int]
+
+
+class _Skips:
+    """The skips of a text that the chosen dialect does not have, as far as it was looked at."""
+
+    def __init__(self, d: _Dialects, chosen: int, l: _LexTables, text: str) -> None:
+        self.d, self.chosen, self.l, self.text = d, chosen, l, text
+        self.pos = START_POS
+        #@if contexts
+        # The lexical contexts that were entered
+        self.stack: list[int] = []
+        #@end
+        self.notes: list[_Note] = []
+
+    def upto(self, tok: Loc) -> None:
+        """Look at the text up to this token, which is the next one."""
+        d, l, pos = self.d, self.l, self.pos
+        self.pos = tok.end
+        #@if contexts
+        # (The token may enter a context too)
+        to = tok.end.offset
+        #@else
+        #@- to = tok.start.offset
+        #@end
+        if not d.skips or pos.offset >= to:
+            return
+        data = _encode(self.text[pos.offset : to])[0]
+        n = len(l.trans) // len(l.accept)
+        start = 0
+        while start < len(data):
+            #@if contexts
+            first = l.starts[self.stack[-1]] if self.stack else l.start
+            #@else
+            #@- first = l.start
+            #@end
+            state, last, accepted = first, start, 0
+            for i in range(start, len(data)):
+                state = l.trans[state * n + l.byte_class[data[i]]]
+                if state == 0:
+                    break
+                if l.accept[state]:
+                    last, accepted = i + 1, state
+            if last == start:
+                return
+            end = _advance(data, pos, start, last)
+            #@if contexts
+            code = l.accept[accepted]
+            step = l.special[code - l.special_from][2] if code >= l.special_from else 0
+            if step > 1:
+                self.stack.append(step - 2)
+            elif step and self.stack:
+                self.stack.pop()
+            #@end
+            w = d.skips.get(accepted, 0)
+            if not d.has(w, self.chosen):
+                self.notes.append((Loc(pos, end), w))
+            start, pos = last, end
+
+
+def _relex(l: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+    #@if kept
+    return _lex(l, text, externs, None)
+    #@else
+    #@- return _lex(l, text, externs)
+    #@end
+
+
+# #end
+# #if lr-dialects
+# A symbol of the text read as another dialect: a terminal k as k, a nonterminal n as -n - 1; the tokens it
+# stands for, from the first up to the second number; and how many phrases were found up to its end
+_Span = tuple[int, int, int, int]
+
+
+class _Phrase(_t.NamedTuple):
+    """A phrase of a production that the chosen dialect does not have."""
+
+    prod: int
+    span: _Span
+    parts: list[_Span]
+    # The first phrase in it
+    start: int
+
+
+class _Reading:
+    """The text read as another dialect, against the tables of the chosen one."""
+
+    def __init__(self, d: _Dialects, chosen: int) -> None:
+        self.d, self.chosen, self.t = d, chosen, d.table(chosen)
+        self.tokens: list[tuple[int, Loc]] = []
+        # Inner ones and those further left first
+        self.phrases: list[_Phrase] = []
+        # The symbols on the stack of the other dialect
+        self.symbols: list[_Span] = []
+        # Stacks of states: each state with the index of the one below it, the bottom with its own
+        self.stacks: list[tuple[int, int]] = []
+        # For each nonterminal, once it is known, a state that can go on after it and the one that this leads to.
+        # What a phrase can be does not depend on the state
+        self.starts: dict[int, tuple[int, int] | None] = {}
+
+    def shift(self, kind: int) -> None:
+        """The other dialect reads the last token, as this terminal."""
+        end = len(self.tokens)
+        self.symbols.append((kind, end - 1, end, len(self.phrases)))
+
+    def reduce(self, prod: int, lhs: int, n: int, at: int) -> None:
+        """The other dialect reads the last n symbols as the nonterminal, before the token at."""
+        symbols = self.symbols
+        base = len(symbols) - n
+        parts = symbols[base:]
+        del symbols[base:]
+        upto = len(self.phrases)
+        span = (-lhs - 1, parts[0][1] if n else at, at, upto)
+        if not self.d.has(self.d.live[prod], self.chosen):
+            span = (*span[:3], upto + 1)
+            self.phrases.append(_Phrase(prod, span, parts, symbols[-1][3] if symbols else 0))
+        symbols.append(span)
+
+    def notes(self, state: int, end: int) -> list[_Note]:
+        """What the chosen dialect does not have, at most _MAX_ERRORS. end: the number of tokens before the end of input."""
+        d, notes = self.d, _t.cast("list[_Note]", [])
+        # Phrases that the chosen dialect does not have, the first one last, each with the token where it fails (None:
+        # its condition says nothing)
+        todo = self.read(state, None, (0, 0, end, len(self.phrases)), 0)[::-1]
+        while todo and len(notes) < _MAX_ERRORS:
+            k, at = todo.pop()
+            prod, span, parts, start = self.phrases[k]
+            if at is not None:
+                d.note(self.chosen, notes, self.tokens[at][1] if span[1] <= at < span[2] else self.loc(span), d.prods[prod])
+            inner: list[tuple[int, int | None]] = []
+            for part in parts:
+                sym, first, last, upto = part
+                if sym >= 0:
+                    d.note(self.chosen, notes, self.loc(part), d.terms[sym])
+                else:
+                    known = self.start(-sym - 1)
+                    if known is not None:
+                        inner += self.read(*known, part, start)
+                    else:
+                        # The chosen dialect does not have the nonterminal at all. So its productions are not what is
+                        # missing, but for the one with the token
+                        inner.append((upto - 1, at if at is not None and first <= at < last else None))
+                start = upto
+            todo += reversed(inner)
+        return notes
+
+    def start(self, nt: int) -> "tuple[int, int] | None":
+        if nt not in self.starts:
+            t = self.t
+            self.starts[nt] = next(((s, _goto_row(t, s)[nt]) for s in range(len(t.goto_row)) if nt in _goto_row(t, s)), None)
+        return self.starts[nt]
+
+    def loc(self, span: _Span) -> Loc:
+        _, first, last, _ = span
+        start = self.tokens[first][1].start
+        return Loc(start, self.tokens[last - 1][1].end if last > first else start)
+
+    def read(self, state: int, goal: int | None, span: _Span, start: int) -> "list[tuple[int, int | None]]":
+        """Read the tokens of the span as the chosen dialect does, from the state, up to goal (None: the whole text).
+        Where that fails, a phrase of the other dialect is why, which counts as read then. Gives these, each with the
+        token. start: the first phrase in the span."""
+        found: list[tuple[int, int | None]] = []
+        self.stacks = [(state, 0)]
+        _, first, last, upto = span
+        # The stack before each token
+        before = [0] * (last - first + 1)
+        i = first
+        while len(found) < _MAX_ERRORS:
+            top, kind = before[i - first], self.tokens[i][0]
+            if i < last:
+                after = self.take(top, kind, kind)
+                if after is not None:
+                    i += 1
+                    before[i - first] = after
+                    continue
+            elif self.take(top, 0, 0) is not None if goal is None else self.ends(top, goal, kind):
+                break
+            # The innermost phrase with this token, or up to it, that the chosen dialect knows by its name. A token that
+            # it does not have must be in the phrase
+            new = i < last and not self.d.has(self.d.terms[kind], self.chosen)
+            for k in range(start, upto):
+                sym, f, e, _ = self.phrases[k].span
+                if f <= i <= e and not (e == i and new):
+                    after = self.take(before[f - first], sym, self.tokens[f][0])
+                    if after is not None:
+                        break
+            else:
+                # Only precedences differ
+                break
+            found.append((k, i))
+            start = k + 1
+            i = e
+            before[i - first] = after
+        return found
+
+    def take(self, top: int, sym: int, nxt: int) -> int | None:
+        """The stack after the symbol, or None if it does not fit. nxt: the terminal that causes the reductions before a
+        nonterminal."""
+        t = self.t
+        for _ in range(_TRIAL_STEPS):
+            state = self.stacks[top][0]
+            code = _row(t, state).get(nxt)
+            if sym < 0:
+                to = _goto_row(t, state).get(-sym - 1)
+            elif code is None:
+                return None
+            elif code == -1:
+                return top
+            else:
+                to = code if code >= 0 else None
+            if to is not None:
+                self.stacks.append((to, top))
+                return len(self.stacks) - 1
+            below = self.reduced(top, code)
+            if below is None:
+                return None
+            top = below
+        return None
+
+    def ends(self, top: int, goal: int, nxt: int) -> bool:
+        """Whether what is on the stack is a phrase that leads to the state goal."""
+        for _ in range(_TRIAL_STEPS):
+            state, below = self.stacks[top]
+            if state == goal and below == 0 and top != 0:
+                return True
+            after = self.reduced(top, _row(self.t, state).get(nxt))
+            if after is None:
+                return False
+            top = after
+        return False
+
+    def reduced(self, top: int, code: int | None) -> int | None:
+        """The stack after a reduction: by the code, if it is one, else by the production that the state reduces by most
+        often (what follows a phrase may not be possible where it is read here). None if there is none, or not on this
+        stack."""
+        t, state = self.t, self.stacks[top][0]
+        if code is not None and code <= -2:
+            prod = -code - 2
+        elif any(c <= -2 for c in _row(t, state).values()):
+            prod = t.act_default[state]
+        else:
+            return None
+        lhs, n, *_ = t.prods[prod]
+        for _i in range(n):
+            if top == 0:
+                return None
+            top = self.stacks[top][1]
+        to = _goto_row(t, self.stacks[top][0]).get(lhs)
+        if to is None:
+            return None
+        self.stacks.append((to, top))
+        return len(self.stacks) - 1
+
+
+#@fx
+def _try(d: _Dialects, chosen: int, other: int, state: int, text: str, x: _t.Any) -> list[_Note] | None:
+    """Read the text as the dialect `other` from the start state, and note what the chosen one does not have.
+    None if it is an error there too. The actions run, since what a token is may depend on their effects, and an error
+    of one is an error."""
+    t, l = d.table(other), d.lexer(other)
+    r, skips = _Reading(d, chosen), _Skips(d, chosen, l, text)
+    host = x()
+    tokens = iter(_relex(l, text, host[0]))
+    cp: Checkpoint = _start(t, state, host)
+    while True:
+        if isinstance(cp, InputNeeded):
+            tok = next(tokens)
+            if tok.kind == 1:
+                return None
+            skips.upto(tok.loc)
+            r.tokens.append((tok.kind, tok.loc))
+            cp = _decide(_offered(cp.env, tok))
+        elif isinstance(cp, Shifting):
+            kind = _t.cast(int, cp.before._read)
+            r.tokens[-1] = (kind, r.tokens[-1][1])
+            r.shift(kind)
+            cp = cp.resume()
+        elif isinstance(cp, AboutToReduce):
+            lhs, n, *_ = t.prods[cp.production]
+            r.reduce(cp.production, lhs, n, len(r.tokens) - (cp.env._lookahead is not None))
+            cp = cp.resume()
+        elif isinstance(cp, Accepted):
+            return skips.notes + r.notes(state, len(r.tokens) - 1)
+        else:
+            return None
+
+
+#@plain
+#- def _try(d: _Dialects, chosen: int, other: int, state: int, text: str, externs: object) -> list[_Note] | None:
+#-     """Read the text as the dialect `other` from the start state, and note what the chosen one does not have.
+#-     None if it is an error there too."""
+#-     t, l = d.table(other), d.lexer(other)
+#-     r, skips = _Reading(d, chosen), _Skips(d, chosen, l, text)
+#-     stack = [state]
+#-     for tok in _relex(l, text, externs):
+#-         kind, _, loc, _ = tok
+#-         if kind == 1:
+#-             return None
+#-         skips.upto(loc)
+#-         at = len(r.tokens)
+#-         r.tokens.append((kind, loc))
+#-         while True:
+#-             code = _row(t, stack[-1]).get(kind)
+#-             if code is None:
+#-                 return None
+#-             if code == -1:
+#-                 return skips.notes + r.notes(state, at)
+#-             if code >= 0:
+#-                 stack.append(code)
+#-                 r.shift(kind)
+#-                 break
+#-             lhs, n, *_ = t.prods[-code - 2]
+#-             r.reduce(-code - 2, lhs, n, at)
+#-             del stack[len(stack) - n :]
+#-             stack.append(_goto_row(t, stack[-1])[lhs])
+#-     return None
+#-
+#-
+#@end
+# #end
+# #if glr-dialects
+def _try(d: _Dialects, chosen: int, other: int, state: int, text: str, externs: object) -> list[_Note] | None:
+    """Read the text as the dialect `other` from the start state, and note what the chosen one does not have.
+    None if it is an error there too. The actions do run: which reading is the best is known only then."""
+    notes: list[_Note] = []
+
+    def seen(token: bool, i: int, loc: Loc) -> None:
+        if len(notes) < _MAX_ERRORS:
+            d.note(chosen, notes, loc, d.terms[i] if token else d.prods[i])
+
+    l = d.lexer(other)
+    if _glr_run(d.table(other), state, _relex(l, text, externs), 1, 0, 0, externs, seen)[1]:
+        return None
+    skips = _Skips(d, chosen, l, text)
+    for tok in _relex(l, text, externs):
+        skips.upto(tok.loc)
+    return notes + skips.notes
+
+
+# #end
+# #if dialects
+def _dialect(d: _Dialects, chosen: int, state: int, text: str, externs: object) -> tuple[int, list[SyntaxErrorInfo]] | None:
+    """The nearest dialect that takes the text, and why the chosen one does not, in the order of the text.
+    None if there is none."""
+    n = len(d.tries) // d.configs
+    for other in d.tries[chosen * n : chosen * n + n]:
+        notes: list[_Note] | None = _try(d, chosen, other, state, text, externs)
+        if not notes:
+            continue
+        notes.sort(key=lambda n: n[0].start.offset)
+        why = []
+        for loc, w in notes:
+            what, when = d.whens[w]
+            message = _msg("{0} requires {1}", _text(what), _text(when)) if what else _msg("requires {0}", _text(when))
+            why.append(_error(loc, message, (), ""))
+        return other, why
+    return None
+
+
+def _run_dialects(
+    parse: "_abc.Callable[[int], tuple[_t.Any, _abc.Sequence[SyntaxErrorInfo]]]", d: _Dialects, chosen: int, state: int, text: str, max_errors: int, x: object, lenient: Level | None
+) -> "tuple[tuple[_t.Any, _abc.Sequence[SyntaxErrorInfo]], list[Report]]":
+    """Parse the text as the chosen dialect. If it is of another one, the errors say so, or with a level it is
+    parsed as that: the value with the errors, and the reports of that level. x: what actions get, or a function
+    that makes it if there are effects."""
+    value, errors = r = parse(chosen)
+    # An error that an action made has no `found`
+    if all(not e.found for e in errors):
+        return r, []
+    other = _dialect(d, chosen, state, text, x)
+    if other is None:
+        return r, []
+    config, why = other
+    if lenient is None:
+        why += [e for e in errors if not e.found]
+        why.sort(key=lambda e: e.loc.start.offset)
+        return (value, FrozenList(why[: max_errors or _MAX_ERRORS])), []
+    out = _Reporter(None)
+    if lenient is not Level.NONE:
+        for e in why:
+            out.add(lenient, None, _said(e), e.loc)
+    return parse(config), out.out
+
+
+# #end
 # ---------------- Actions for EBNF expansions ----------------
 
 _Builder = _t.Any  # reversed linked list: None or (element, rest)

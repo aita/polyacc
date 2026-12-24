@@ -238,6 +238,14 @@ starts = ["expr"]
 vocab = ["a", "\"", "\"", ",", "(", ")", "\\(", "(*", "*)", "*", "”", "\\\"", "$"]
 configs = []
 
+[requires]
+path = tests/cross/requires.polypact
+inputs = tests/cross/requires.inputs
+expected = tests/cross/requires.expected
+starts = ["program"]
+vocab = ["let", "do", "for", "end", "=", "+", "(", ")", ",", ";", ";", ";", "{", "}", "->", "pragma", "!", "#c\n", "~s~", "1", "200", "x", "y"]
+configs = [[], ["std=v2"], ["std=v3"], ["ext=true"]]
+
 [params]
 path = tests/cross/params.polypact
 inputs = tests/cross/params.inputs

@@ -95,8 +95,9 @@ pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions
     let p = Program::new(c, g, &style::OcamlStyle);
     let x = Cx { p: &p, int64: opts.int64, policy: body::policy(opts.int64).or_flat() };
     let tables = layout::parse_layout(c, g, v);
-    let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c));
-    let mut e = Emitter { c, g, v, x: &x, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref()));
+    let mut e = Emitter { dialects, c, g, v, x: &x, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
     for r in e.tables.errors.clone() {
         e.intern(&r.ctx);
     }
@@ -283,6 +284,8 @@ fn bytes_literal(bytes: &[u8]) -> String {
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     c: &'a Checked,
     g: &'a Grammar,
     v: &'a Variants,
@@ -361,7 +364,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::block_header(&c.name, "(*", "*)"));
         self.line("[@@@ocaml.warning \"-4-9-23-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
-        let runtime = super::runtime_for(RUNTIME, c).replace("(*@@LOCALES@@*)\n", &locales(c));
+        let runtime = super::runtime_for(RUNTIME, c, self.dialects.is_some()).replace("(*@@LOCALES@@*)\n", &locales(c));
         let (base, engine) = runtime.split_once("(*@@ENGINE@@*)").unwrap();
         let numbers = self.number_functions();
         // What the functions on strings need of an int type is in its part of the runtime
@@ -866,6 +869,18 @@ impl<'a> Emitter<'a> {
             self.line("let ty_lexer_of (f : features) : ty_lex_tables = ty_all_lexers.(ty_lex_by_config.(ty_config f))");
         }
         self.line("");
+        let Some(d) = &self.dialects else { return };
+        let [holds, prods, live, terms, skips, tries] = layout::dialect_nums(d, self.lex.as_ref().unwrap()).map(|n| pack(n.values.iter().map(|&x| x as i64)));
+        let mut o = String::from("let ty_dialects : ty_dialects = {\n  d_tables = (fun k -> ty_all_tables.(ty_by_config.(k)));\n");
+        let states: Vec<String> = self.v.by_config.iter().map(|&t| self.tables.configs[t].goto_base.values.len().to_string()).collect();
+        let _ = writeln!(o, "  d_states = [| {} |];", states.join("; "));
+        let _ = writeln!(o, "  d_lexer = (fun {});\n  d_whens = [|", if c.tokens_vary { "k -> ty_all_lexers.(ty_lex_by_config.(k))" } else { "_ -> ty_all_lexers.(0)" });
+        for w in &d.conditions {
+            let _ = writeln!(o, "    ({}, {});", ml_str(&w.what), ml_str(&w.text));
+        }
+        let _ = writeln!(o, "  |];\n  d_holds = ty_unpack {};\n  d_prods = ty_unpack {};\n  d_live = ty_unpack {};\n  d_terms = ty_unpack {};", holds, prods, live, terms);
+        let _ = writeln!(o, "  d_skips = (let a = ty_unpack {} in List.init (Array.length a / 2) (fun i -> (a.(2 * i), a.((2 * i) + 1))));\n  d_tries = ty_unpack {};\n}}\n", skips, tries);
+        self.out.push_str(&o);
     }
 
     fn convert_fn(&mut self) {
@@ -944,18 +959,21 @@ impl<'a> Emitter<'a> {
         let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
         // A token is read when the parser needs it, so it dies young; but all are converted before any
         // action runs if an extern would see the difference
-        let skipped = if c.kept.is_empty() { "" } else { " skipped" };
-        let source = format!("(ty_lex {} ty_convert text {}{})", lex, xval, skipped);
-        let source = match layout::conversions(c).iter().any(|x| match x.2 {
+        let listed = layout::conversions(c).iter().any(|x| match x.2 {
             Convert::Extern(_) => true,
             Convert::Expr(k) => !self.x.p.code.fun(self.x.p.code.tokens[k]).flags.externs.is_empty(),
             _ => false,
-        }) {
-            true => format!("(ty_listed (ty_tokens {}))", source),
-            false => format!("{{ ty_list = []; ty_more = {} }}", source),
+        });
+        let skipped = if c.kept.is_empty() { "" } else { " skipped" };
+        let source = |lex: &str| {
+            let source = format!("(ty_lex {} ty_convert text {}{})", lex, xval, skipped);
+            let source = match listed {
+                true => format!("(ty_listed (ty_tokens {}))", source),
+                false => format!("{{ ty_list = []; ty_more = {} }}", source),
+            };
+            // With effects, a parse may start again
+            if fx { format!("(fun () -> {})", source) } else { source }
         };
-        // With effects, a parse may start again
-        let source = if fx { format!("(fun () -> {})", source) } else { source };
         let src_ty = if fx { "unit -> ty_input" } else { "ty_input" };
         // The states that a parse starts with
         let init = format!("initial_states{} ()", if has_ext { " ~externs" } else { "" });
@@ -984,28 +1002,42 @@ impl<'a> Emitter<'a> {
             let ret = x.ml(ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = &x.p.names.starts[k].base;
-            let (run, max) = if c.glr { ("ty_glr_run", "max_errors glr_limit") } else { ("ty_run", "max_errors") };
+            let (run_fn, max) = if c.glr { ("ty_glr_run", "max_errors glr_limit") } else { ("ty_run", "max_errors") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
-            self.line(format!("let ty_parse_{}{}{} (input : {}) : {} =", base, params, xparam, src_ty, ret));
+            // (With other dialects, the source is a function that parses)
+            let given_ty = match (self.dialects.is_some(), fx) {
+                (false, _) => src_ty.to_string(),
+                (_, fx) => format!("{} -> (Obj.t option * syntax_error list) * {} report list", if fx { "ty_states" } else { "unit" }, d),
+            };
+            self.line(format!("let ty_parse_{}{}{} (input : {}) : {} =", base, params, xparam, given_ty, ret));
             self.out.push_str(ext_let);
-            let run = format!("{} {} {} input {} max_depth {}", run, tables, state, max, xval);
+            let run = format!("{} {} {} input {} max_depth {}", run_fn, tables, state, max, xval);
+            let (run, result, failed) = match self.dialects.is_some() {
+                true => ("input".to_string(), "(v, errors), first", "((None, [ e ]), [])"),
+                false => (run, "v, errors", "(None, [ e ])"),
+            };
             if !fx {
-                self.line(format!("  let v, errors = {} in", run));
+                self.line(format!("  let {} = {} in", result, if self.dialects.is_some() { "input ()" } else { &run }));
             } else if states.is_empty() {
-                self.line(format!("  let v, errors = {} () in", run));
+                self.line(format!("  let {} = {} () in", result, run));
             } else if self.init_fails() {
-                self.line("  let v, errors =");
+                self.line(format!("  let {} =", result));
                 self.line(format!("    {}", given));
-                self.line("    | Error e -> (None, [ e ])");
+                self.line(format!("    | Error e -> {}", failed));
                 self.line(format!("    | Ok states -> {} states", run));
                 self.line("  in");
             } else {
                 self.line(format!("  {}", given));
-                self.line(format!("  let v, errors = {} states in", run));
+                self.line(format!("  let {} = {} states in", result, run));
             }
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
+                _ if self.dialects.is_some() => {
+                    let check = r.check.map_or("[]".to_string(), |f| format!("match value with Some v -> {} | None -> []", self.run_check(f, "v")));
+                    self.line(format!("  let diagnostics = first @ {} in", if r.check.is_some() { format!("({})", check) } else { check }));
+                    self.line("  Option.iter (fun r -> r := !r @ diagnostics) reports;");
+                }
                 Some(f) => {
                     self.line(format!("  let diagnostics = match value with Some v -> {} | None -> [] in", self.run_check(f, "v")));
                     self.line("  Option.iter (fun r -> r := !r @ diagnostics) reports;");
@@ -1019,14 +1051,41 @@ impl<'a> Emitter<'a> {
             if !c.lexers.is_empty() {
                 self.line(format!("(** Parse the whole input as [{}]. Raises [Parse_error] if it has errors. *)", r.name));
                 let sp = if c.kept.is_empty() { "" } else { " ?(skipped : skipped_list option)" };
-                self.line(format!("let parse_{}{}{}{} (text : string) : {} =", base, params, sp, xparam, ret));
-                self.line(format!("  ty_parse_{}{}{} {}", base, pass, xpass, source));
+                if self.dialects.is_some() {
+                    self.line("(* [lenient]: if the text is of another dialect, parse it as that, and report at this level what is not of the");
+                    self.line("   one that [features] chooses. Without it these are syntax errors. *)");
+                    self.line(format!("let parse_{}{} ?(lenient : Level.t option){}{} (text : string) : {} =", base, params, sp, xparam, ret));
+                    if !has_ext {
+                        self.line("  let externs = () in");
+                    }
+                    let (arg, pass_states) = if fx { ("states", " states") } else { ("()", "") };
+                    self.line(format!("  let source {} {} =", if c.kept.is_empty() { "_" } else { "again" }, if c.tokens_vary { "config" } else { "_" }));
+                    if !c.kept.is_empty() {
+                        self.line("    let skipped = if again then None else skipped in");
+                    }
+                    self.line(format!("    {}", source(if c.tokens_vary { "ty_all_lexers.(ty_lex_by_config.(config))" } else { "ty_all_lexers.(0)" })));
+                    self.line("  in");
+                    self.line(format!("  let parse {} =", arg));
+                    self.line(format!("    let run t input = {} t {} input {} max_depth externs{} in", run_fn, state, max, pass_states));
+                    self.line(format!("    ty_run_dialects run ty_dialects (ty_config features) {} text source max_errors externs{} lenient", state, pass_states));
+                    self.line("  in");
+                    self.line(format!("  ty_parse_{}{}{} parse", base, pass, xpass));
+                } else {
+                    self.line(format!("let parse_{}{}{}{} (text : string) : {} =", base, params, sp, xparam, ret));
+                    self.line(format!("  ty_parse_{}{}{} {}", base, pass, xpass, source(lex)));
+                }
                 self.line("");
             }
             self.line("(** Parse a token sequence produced by an external lexer; it may leave out EOF (kind 0) at the end.");
             self.line("    ERROR tokens are reported as errors. *)");
             self.line(format!("let parse_{}_tokens{}{} (tokens : token list) : {} =", base, params, xparam, ret));
-            self.line(format!("  ty_parse_{}{}{} ({}ty_listed tokens)", base, pass, xpass, if fx { "fun () -> " } else { "" }));
+            if self.dialects.is_some() {
+                let (arg, pass_states, thunk) = if fx { ("states", " states", "fun () -> ") } else { ("()", "", "") };
+                self.line(format!("  let parse {} = ({} {} {} ({}ty_listed tokens) {} max_depth {}{}, []) in", arg, run_fn, tables, state, thunk, max, xval, pass_states));
+                self.line(format!("  ty_parse_{}{}{} parse", base, pass, xpass));
+            } else {
+                self.line(format!("  ty_parse_{}{}{} ({}ty_listed tokens)", base, pass, xpass, if fx { "fun () -> " } else { "" }));
+            }
             self.line("");
             if let Some(f) = r.check {
                 let lp = if diags { " ?(levels = default_levels)" } else { "" };

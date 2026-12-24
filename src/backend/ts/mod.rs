@@ -55,7 +55,8 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = Program::new(c, g, &style::TsStyle);
-    let mut e = Emitter { x: &Cx { p: &p }, c, g, v, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
+    let mut e = Emitter { dialects, x: &Cx { p: &p }, c, g, v, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.ts", super::snake_case(&c.name)), contents: e.out }
 }
@@ -102,6 +103,8 @@ fn comment(s: &str) -> String {
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     x: &'a Cx<'a>,
     c: &'a Checked,
     g: &'a Grammar,
@@ -148,7 +151,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::line_header(&c.name, "// "));
         self.line("/* eslint-disable */");
         self.line("");
-        self.out.push_str(&super::runtime_for(RUNTIME, self.c));
+        self.out.push_str(&super::runtime_for(RUNTIME, self.c, self.dialects.is_some()));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -508,7 +511,7 @@ impl<'a> Emitter<'a> {
             convs.push(format!("{}: {}", code, conv));
         }
         // One table for all, loaded when first used
-        let l = layout::lex_layout(c);
+        let l = layout::lex_layout(c, self.dialects.as_ref());
         let mut data = Sections::default();
         l.sections(&mut data);
         let starts: Vec<String> = l.starts.iter().map(|s| s.to_string()).collect();
@@ -532,6 +535,19 @@ impl<'a> Emitter<'a> {
             self.line(format!("const $LEX_BY_CONFIG: readonly number[] = [{}];", by.join(", ")));
         }
         self.line("");
+        let Some(d) = &self.dialects else { return };
+        let mut data = Sections::default();
+        for nums in layout::dialect_nums(d, &l) {
+            data.nums(&nums);
+        }
+        let lexer = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[k]!)" } else { "$lexer(0)" };
+        let mut out = String::from("let $dialects: $Dialects | null = null;\nfunction $dia(): $Dialects {\n");
+        let _ = writeln!(out, "  return ($dialects ??= $loadDialects((k) => $tables($BY_CONFIG[k]!), (k) => {}, [", lexer);
+        for w in &d.conditions {
+            let _ = writeln!(out, "    [{}, {}],", ts_str(&w.what), ts_str(&w.text));
+        }
+        let _ = writeln!(out, "  ], {}));\n}}\n", Self::reader(&data));
+        self.out.push_str(&out);
     }
 
     fn api(&mut self) {
@@ -565,6 +581,10 @@ impl<'a> Emitter<'a> {
         if !names.states.is_empty() {
             self.line("  /** The states of the handlers at the start (absent: the initial ones of the spec) */");
             self.line(format!("  readonly states?: Partial<{}>;", names.states));
+        }
+        if self.dialects.is_some() {
+            self.line("  /** If the text is of another dialect, parse it as that, and report at this level what is not of the one that `features` chooses (absent: these are syntax errors). */");
+            self.line("  readonly lenient?: Level;");
         }
         self.line("  /** What the start rule's `#[check]` function reports is added to this array, also if the parse succeeds. */");
         self.line(format!("  readonly reports?: Report<{}>[];", dty));
@@ -609,7 +629,17 @@ impl<'a> Emitter<'a> {
             if !c.lexers.is_empty() {
                 self.line(format!("/** Parse the whole input as `{}`. Throws ParseError if it has errors. */", r.name));
                 self.line(format!("export function parse{}(text: string{}{}): {} {{", base, ext_param, opt_param, ret));
-                self.line(format!("  return {};", parse(&format!("$lex({}, text, {}{})", lex, ext_arg, skipped))));
+                if self.dialects.is_some() {
+                    let thunk = if c.has_effects() { "() => " } else { "" };
+                    self.line("  const first: Report[] = [];");
+                    self.line("  const d = $dia();");
+                    self.line("  const parse = (k: number): $Parsed =>");
+                    self.line(format!("    {}(d.table(k), {}, $lex(d.lexer(k), text, {}{}), {}, options.maxDepth ?? 0, {});", run, state, ext_arg, skipped, max, host));
+                    self.line(format!("  const r = $runDialects(parse, d, $config(options.features), {}, text, options.maxErrors ?? 0, {}{}, options.lenient, first);", state, thunk, host));
+                    self.line(format!("  return $value<{}>(r, options.reports, {}, {}, first);", ret, check.as_deref().unwrap_or("null"), level_of));
+                } else {
+                    self.line(format!("  return {};", parse(&format!("$lex({}, text, {}{})", lex, ext_arg, skipped))));
+                }
                 self.line("}");
                 self.line("");
             }

@@ -35,7 +35,7 @@ use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 pub use nesting::Nesting;
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 11;
+pub const IR_VERSION: u32 = 12;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -96,6 +96,33 @@ pub struct Ir {
     /// `locale` declarations. If there are some, the messages of `Fail` and of reports are sources
     /// (docs/IR.md, "Locales"). (Added in IR version 9)
     pub locales: Vec<Locale>,
+    /// What tells that an input is of another configuration, if there are different ones and the parsers can
+    /// try them (docs/IR.md, "Other dialects"). (Added in IR version 12)
+    pub dialects: Option<Dialects>,
+}
+
+/// Conditions are indexes into `conditions`, of which the first one always holds
+#[derive(Clone, Debug)]
+pub struct Dialects {
+    pub conditions: Vec<Condition>,
+    /// Of each production: its own condition, and where it is in the grammar with those of its symbols
+    pub productions: Vec<(usize, usize)>,
+    /// The condition of each terminal
+    pub terminals: Vec<usize>,
+    /// The condition of each pattern of each lexer that is a skip (0 for tokens)
+    pub skips: Vec<Vec<usize>>,
+    /// For each configuration, those to try, in this order
+    pub tries: Vec<Vec<usize>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Condition {
+    /// What needs it, as messages call it ("": there is no name)
+    pub what: String,
+    /// The condition as the spec writes it ("": that of something else tells more)
+    pub text: String,
+    /// The configurations where it holds
+    pub holds: Vec<bool>,
 }
 
 /// The messages in another language
@@ -1042,6 +1069,13 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             .iter()
             .map(|l| Locale { name: l.name.clone(), messages: l.entries.iter().map(|e| (e.key.clone(), e.text.clone())).collect() })
             .collect(),
+        dialects: crate::grammar::dialects::dialects(c, g, v).map(|d| Dialects {
+            conditions: d.conditions.into_iter().map(|w| Condition { what: w.what, text: w.text, holds: w.holds }).collect(),
+            productions: d.prod_when.into_iter().zip(d.prod_live).collect(),
+            terminals: d.term_when,
+            skips: c.lexers.iter().map(|l| l.decls.iter().map(|&k| d.skip_when[k]).collect()).collect(),
+            tries: d.tries,
+        }),
     }
 }
 

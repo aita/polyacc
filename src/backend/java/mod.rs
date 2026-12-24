@@ -69,6 +69,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = Program::new(c, g, &style::JavaStyle::new(c));
     let x = Cx { p: &p, class: class_name(&c.name) };
     let tables = layout::parse_layout(c, g, v);
+    let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter {
         x: &x,
         c,
@@ -79,7 +80,8 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
         act: (tables.act.columns(g.terminals.len()), tables.act.codes(-(g.prods.len() as i64) - 2)),
         goto: (tables.goto.columns(g.nonterms.len()), tables.goto.codes(0)),
         tables,
-        lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)),
+        lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())),
+        dialects,
     };
     e.emit_all();
     OutputFile { path: format!("{}/{}.java", package_name(&c.name), x.class), contents: e.out }
@@ -237,6 +239,8 @@ fn varint(out: &mut Vec<u8>, mut v: usize) {
 // ---------------- Whole file ----------------
 
 struct Emitter<'a> {
+    /// If a parser tries other configurations after a syntax error
+    dialects: Option<crate::grammar::dialects::Dialects>,
     x: &'a Cx<'a>,
     c: &'a Checked,
     g: &'a Grammar,
@@ -281,7 +285,7 @@ impl<'a> Emitter<'a> {
             types.push((code, if layout::signed_size(&cells.1) <= 2 { "short[]" } else { "int[]" }));
         }
         let states = &self.x.p.names.states;
-        let mut runtime = super::runtime_for(RUNTIME, c)
+        let mut runtime = super::runtime_for(RUNTIME, c, self.dialects.is_some())
             .replace("TyCx ", if c.has_effects() { "TyHost " } else { "Externs " })
             .replace("TyStates ", &format!("{} ", if states.is_empty() { "Unit" } else { states }));
         for (name, ty) in types {
@@ -722,7 +726,15 @@ impl<'a> Emitter<'a> {
             self.line(format!("private static final int[] TY_BY_CONFIG = {{{}}};", by.join(", ")));
             self.line("");
             self.line(format!("static TyParseTables tyTablesFor({} f) {{", self.x.p.names.features));
-            self.line("    return switch (TY_BY_CONFIG[tyConfig(f)]) {");
+            if self.dialects.is_some() {
+                self.line("    return tyConfigTables(tyConfig(f));");
+                self.line("}");
+                self.line("");
+                self.line("static TyParseTables tyConfigTables(int config) {");
+                self.line("    return switch (TY_BY_CONFIG[config]) {");
+            } else {
+                self.line("    return switch (TY_BY_CONFIG[tyConfig(f)]) {");
+            }
             for i in 0..self.v.tables.len() {
                 self.line(format!("        case {} -> TyTab{}.T;", i, i));
             }
@@ -762,6 +774,19 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
         }
+        if let Some(d) = &self.dialects {
+            let mut b = Blob::new();
+            b.strs(d.conditions.iter().map(|w| w.what.as_str()));
+            b.strs(d.conditions.iter().map(|w| w.text.as_str()));
+            for nums in layout::dialect_nums(d, self.lex.as_ref().unwrap()) {
+                b.tables.nums(&nums);
+            }
+            let lexer = if c.tokens_vary { "k -> TyLex.T[TY_LEX_BY_CONFIG[k]]" } else { "k -> TyLex.T[0]" };
+            self.line("private static final class TyDia {");
+            self.line(format!("    static final TyDialects T = new TyDialects(k -> tyConfigTables(k), {}, new TyReader({}));", lexer, b.finish()));
+            self.line("}");
+            self.line("");
+        }
     }
 
     /// `ParseOptions`: what a parse can be told, with the features and levels if the spec has some
@@ -796,6 +821,14 @@ impl<'a> Emitter<'a> {
         }
         if !names.states.is_empty() {
             fields.push((&names.states, "states", "null".into(), "The states of the handlers at the start (null: the initial ones of the spec)."));
+        }
+        if self.dialects.is_some() {
+            fields.push((
+                "Level",
+                "lenient",
+                "Level.DEFAULT".into(),
+                "If the text is of another dialect, parse it as that, and report at this level what is not of the one that the features choose. By default these are syntax errors.",
+            ));
         }
         fields.push((
             "List<Report>",
@@ -921,8 +954,19 @@ impl<'a> Emitter<'a> {
                     Some(f) => format!("v -> {}", run_check(f, &format!("({}) v", retb), "options.levels")),
                     None => "null".into(),
                 };
-                self.line(format!("    TyParsed r = {}({}, {}, {}, options.{}, options.maxDepth, {});", run, tables, state, tokens, max, if fx { self.host("options.states", xarg) } else { xarg.into() }));
-                self.line(format!("    return ({}) tyResult(r, {}, options.reports);", ret, check));
+                let host = if fx { self.host("options.states", xarg) } else { xarg.into() };
+                if self.dialects.is_none() || !suffix.is_empty() {
+                    self.line(format!("    TyParsed r = {}({}, {}, {}, options.{}, options.maxDepth, {});", run, tables, state, tokens, max, host));
+                    self.line(format!("    return ({}) tyResult(r, {}, {}options.reports);", ret, check, if self.dialects.is_some() { "List.of(), " } else { "" }));
+                } else {
+                    let skipped = if c.kept.is_empty() { "" } else { ", options.skipped" };
+                    self.line("    ArrayList<Report> first = new ArrayList<>();");
+                    self.line("    TyDialects d = TyDia.T;");
+                    self.line("    TyParsed r = tyRunDialects(");
+                    self.line(format!("        k -> {}(d.table.apply(k), {}, tyLex(d.lexer.apply(k), text, {}{}), options.{}, options.maxDepth, {}),", run, state, xarg, skipped, max, host));
+                    self.line(format!("        d, tyConfig(options.features), {}, text, options.maxErrors, {}{}, options.lenient, first);", state, if fx { "() -> " } else { "" }, host));
+                    self.line(format!("    return ({}) tyResult(r, {}, first, options.reports);", ret, check));
+                }
                 self.line("}");
                 self.line("");
             }
