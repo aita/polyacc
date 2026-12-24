@@ -1240,11 +1240,6 @@ impl Cx<'_> {
     fn check_bytes(&self, lang: &str, driver: &mut Command) {
         let r = driver.arg(self.bytes).run();
         assert!(r.status.success(), "{}: the {} driver failed on bytes that are not UTF-8:\n{}", self.name, lang, String::from_utf8_lossy(&r.stderr));
-        // (OCaml takes the bytes of an incomplete character together, as `Uchar.utf_decode_length` counts
-        // them, and prints them as they are; the others report each as U+FFFD)
-        if lang.starts_with("OCaml") {
-            return;
-        }
         self.bytes_out.lock().unwrap().push((lang.to_string(), decode(&r.stdout)));
     }
 

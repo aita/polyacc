@@ -123,9 +123,12 @@ let ty_chars (s : string) : string list =
     if i >= n then List.rev acc
     else
       let d = String.get_utf_8_uchar s i in
-      let len = Uchar.utf_decode_length d in
-      let c = if Uchar.utf_decode_is_valid d then String.sub s i len else "\xEF\xBF\xBD" in
-      go (i + len) (c :: acc)
+      (* Each byte that is in no character is U+FFFD (its [utf_decode_length] would take those of an
+         incomplete character together) *)
+      if Uchar.utf_decode_is_valid d then
+        let len = Uchar.utf_decode_length d in
+        go (i + len) (String.sub s i len :: acc)
+      else go (i + 1) ("\xEF\xBF\xBD" :: acc)
   in
   go 0 []
 
