@@ -184,6 +184,14 @@ starts = ["main", "other"]
 vocab = ["1", "x", "(", ")", "[", "]", "<", ">", "-", "!", ".", ";", ":", "~"]
 configs = []
 
+[far]
+path = tests/cross/far.polyacc
+inputs = tests/cross/far.inputs
+expected = tests/cross/far.expected
+starts = ["items"]
+vocab = ["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cé", "aaaaaaaaaaaaaaaa-", "\n"]
+configs = []
+
 [repair]
 path = tests/cross/repair.polyacc
 inputs = tests/cross/repair.inputs

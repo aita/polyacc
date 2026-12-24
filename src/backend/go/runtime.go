@@ -510,32 +510,90 @@ func tyConvert(conv tyConverter, s string, loc Loc, x Externs) (v any, err *Synt
 	return conv(s, loc, x), nil
 }
 
+func (t *tyLexTables) step(state int, b byte) int {
+	return int(t.trans[state*t.numClasses+int(t.byteClass[b])])
+}
+
+// tyFar is what lexing remembers. Matching the longest token may look far ahead for nothing: a comment
+// that is never closed is known to be none only at the end of the input. So that the next one does not do
+// the same again, what such a scan came through (every tyFarStep bytes, a position and state after which
+// no token ended) is remembered, and a scan that comes there stops. So lexing is linear (Reps,
+// "Maximal-munch tokenization in linear time").
+type tyFar struct {
+	states [][]int32 // at each multiple of tyFarStep (nil: nothing yet)
+	end    int       // up to where
+}
+
+const tyFarStep = 32
+
+// match is the longest match from start on, as in tyLex, using and extending what is remembered.
+func (f *tyFar) match(t *tyLexTables, data string, start int) (length int, acc tyLexAccept) {
+	state, i, last := t.start, start, start
+	lastState := state
+scan:
+	for i < len(data) {
+		state = t.step(state, data[i])
+		if state == 0 {
+			break
+		}
+		i++
+		if a := t.accept[state]; a != 0 {
+			last, lastState, acc = i, state, a
+		} else if i%tyFarStep == 0 && i < f.end {
+			for _, s := range f.states[i/tyFarStep] {
+				if int(s) == state {
+					break scan
+				}
+			}
+		}
+	}
+	if i-last > 2*tyFarStep {
+		if f.states == nil {
+			f.states = make([][]int32, len(data)/tyFarStep+1)
+		}
+		state = lastState
+		for j := last; j+1 < i; {
+			state = t.step(state, data[j])
+			j++
+			if j%tyFarStep == 0 {
+				f.states[j/tyFarStep] = append(f.states[j/tyFarStep], int32(state))
+			}
+		}
+		if f.end < i {
+			f.end = i
+		}
+	}
+	return last - start, acc
+}
+
 func tyLex(t *tyLexTables, data string, x Externs) []Token {
 	var out []Token
 	n := len(data)
 	pos := StartPos
+	var far tyFar
 	for pos.Offset < n {
 		start := pos.Offset
 		state := t.start
 		i := start
-		lastLen, lastAcc := -1, tyLexAccept(0)
-		for {
-			a := t.accept[state]
-			if a != 0 && i > start {
+		lastLen, lastAcc := 0, tyLexAccept(0)
+		if start < far.end {
+			i = n + 3*tyFarStep // (only far.match scans)
+		}
+		for i < n {
+			state = t.step(state, data[i])
+			if state == 0 {
+				break
+			}
+			i++
+			if a := t.accept[state]; a != 0 {
 				lastLen = i - start
 				lastAcc = a
 			}
-			if i >= n {
-				break
-			}
-			nxt := t.trans[state*t.numClasses+int(t.byteClass[data[i]])]
-			if nxt == 0 {
-				break
-			}
-			state = int(nxt)
-			i++
 		}
-		if lastLen < 0 {
+		if i-start-lastLen > 2*tyFarStep {
+			lastLen, lastAcc = far.match(t, data, start)
+		}
+		if lastLen == 0 {
 			// Lexical error: skip one character and hand an error token to the parser
 			// (an invalid byte is U+FFFD, of width 1; U+FFFD itself has width 3)
 			r, w := utf8.DecodeRuneInString(data[start:])

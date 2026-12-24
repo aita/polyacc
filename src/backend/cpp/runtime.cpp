@@ -396,6 +396,16 @@ static Pos ty_advance(const char* data, Pos pos, size_t n) {
     return Pos{end, line, col};
 }
 
+/// Matching the longest token may look far ahead for nothing: a comment that is never closed is known to
+/// be none only at the end of the input. So that the next one does not do the same again, what such a scan
+/// came through (every TY_FAR bytes, a position and state after which no token ended) is remembered, and
+/// a scan that comes there stops. So lexing is linear (Reps, "Maximal-munch tokenization in linear time").
+static constexpr size_t TY_FAR = 32;
+
+static inline size_t ty_lex_step(const TyLexTables* t, size_t state, char c) {
+    return t->trans[state * t->num_classes + t->byte_class[(unsigned char)c]];
+}
+
 /// The source of a parse's tokens. After EOF, `next` gives EOF again.
 struct TySource {
     virtual const Token& next() = 0;
@@ -413,6 +423,9 @@ struct TyLexer final : TySource {
     TyCtx cx;
     Pos pos = START_POS;
     Token tok;
+    // The states remembered at each multiple of TY_FAR (empty: nothing yet), and up to where
+    std::vector<std::vector<uint32_t>> far;
+    size_t far_end = 0;
 
     TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x)
         : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC} {}
@@ -423,27 +436,56 @@ struct TyLexer final : TySource {
         return tok;
     }
 
+    /// The length of the longest match from start on (0: none), as in `next`, using and extending what is
+    /// remembered
+    size_t match_far(size_t start, int& acc) {
+        size_t n = text.size(), i = start, last = start, state = t->start, last_state = state;
+        while (i < n) {
+            state = ty_lex_step(t, state, text[i]);
+            if (state == 0) break;
+            i++;
+            if (t->accept[state] != 0) {
+                last = i;
+                last_state = state;
+                acc = (int)t->accept[state];
+            } else if (i % TY_FAR == 0 && i < far_end) {
+                const std::vector<uint32_t>& f = far[i / TY_FAR];
+                if (std::find(f.begin(), f.end(), (uint32_t)state) != f.end()) break;
+            }
+        }
+        if (i - last > 2 * TY_FAR) {
+            far.resize(n / TY_FAR + 1);
+            state = last_state;
+            for (size_t j = last; j + 1 < i;) {
+                state = ty_lex_step(t, state, text[j++]);
+                if (j % TY_FAR == 0) far[j / TY_FAR].push_back((uint32_t)state);
+            }
+            far_end = std::max(far_end, i);
+        }
+        return last - start;
+    }
+
     const Token& next() override {
         const char* data = text.data();
         size_t n = text.size();
         while (pos.offset < n) {
             size_t start = pos.offset, i = start;
             size_t state = t->start;
-            size_t last_len = SIZE_MAX;
+            size_t last_len = 0;
             int last_acc = 0;
-            for (;;) {
+            if (start < far_end) i = n + 3 * TY_FAR;  // (only match_far scans)
+            while (i < n) {
+                state = ty_lex_step(t, state, data[i]);
+                if (state == 0) break;
+                i++;
                 int ac = (int)t->accept[state];
-                if (ac != 0 && i > start) {
+                if (ac != 0) {
                     last_len = i - start;
                     last_acc = ac;
                 }
-                if (i >= n) break;
-                size_t nxt = t->trans[state * t->num_classes + t->byte_class[(unsigned char)data[i]]];
-                if (nxt == 0) break;
-                state = nxt;
-                i++;
             }
-            if (last_len == SIZE_MAX) {
+            if (i - start - last_len > 2 * TY_FAR) last_len = match_far(start, last_acc);
+            if (last_len == 0) {
                 // Lexical error: skip one character and hand an error token to the parser. An invalid
                 // byte is reported as U+FFFD (as Go and Rust do)
                 size_t w = ty_utf8_len((const unsigned char*)data + start, n - start);

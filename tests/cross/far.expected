@@ -1,0 +1,2202 @@
+# 0
+accepted
+value [(Word "b") (Open "/") (Open "*") (Word "c")]
+strict ok [(Word "b") (Open "/") (Open "*") (Word "c")]
+tokens 2:1:9-1:10 3:1:11-1:12 3:1:12-1:13 2:1:14-1:15 0:1:15-1:15
+# 1
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "ccccccccccccccccccccccccccccccccc") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "x")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "ccccccccccccccccccccccccccccccccc") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "x")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:44 3:1:45-1:46 3:1:46-1:47 2:1:48-1:79 3:1:80-1:81 3:1:81-1:82 2:1:83-1:116 7:1:117-1:118 2:1:119-1:159 2:1:160-1:161 0:1:161-1:161
+# 2
+accepted
+value [(Word "x")]
+strict ok [(Word "x")]
+tokens 2:1:163-1:164 0:1:252-1:252
+# 3
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "ccccccccccccccccccccccccccccccccc") (Open "<") (Open "%") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "x")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "ccccccccccccccccccccccccccccccccc") (Open "<") (Open "%") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "x")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:44 3:1:45-1:46 3:1:46-1:47 2:1:48-1:79 3:1:80-1:81 3:1:81-1:82 2:1:83-1:116 3:1:117-1:118 3:1:118-1:119 7:1:120-1:121 2:1:122-1:162 2:1:163-1:164 0:1:164-1:164
+# 4
+accepted
+value [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*")]
+strict ok [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*")]
+tokens 3:1:169-1:170 3:1:170-1:171 2:1:172-1:212 2:1:213-1:253 3:1:254-1:255 3:1:255-1:256 0:1:256-1:256
+# 5
+accepted
+value [(Open "$") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ ccccccccccccccccccccccccccccccccc $ ; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "$") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ ccccccccccccccccccccccccccccccccc $ ; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 4:1:3-1:203 4:1:204-1:246 3:1:246-1:247 2:1:248-1:279 0:1:279-1:279
+# 6
+accepted
+value [(Open "$") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ ccccccccccccccccccccccccccccccccc $ ; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "$") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ ccccccccccccccccccccccccccccccccc $ ; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 4:1:3-1:203 2:1:204-1:244 0:1:244-1:244
+# 7
+accepted
+value [(Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé") (Open "$") (Word "ébbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Word "ccccccccccccccccccccccccccccccccc") (Open "$") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé")]
+strict ok [(Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé") (Open "$") (Word "ébbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Word "ccccccccccccccccccccccccccccccccc") (Open "$") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé")]
+tokens 3:1:1-1:2 2:1:3-1:44 3:1:45-1:46 2:1:47-1:79 3:1:80-1:81 2:1:82-1:115 3:1:116-1:117 7:1:118-1:119 2:1:120-1:160 3:1:161-1:162 2:1:163-1:204 0:1:204-1:204
+# 8
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "ccccccccccccccccccccccccccccccccc") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "ccccccccccccccccccccccccccccccccc") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:41 8:1:41-1:42 2:1:42-1:73 2:1:74-1:114 8:1:114-1:115 2:1:115-1:148 2:1:149-1:189 8:1:189-1:190 2:1:190-1:221 8:1:221-1:222 2:1:222-1:253 2:1:254-1:294 0:1:294-1:294
+# 9
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ccccccccccccccccccccccccccccccccc aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "ccccccccccccccccccccccccccccccccc")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ccccccccccccccccccccccccccccccccc aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other "-") (Word "ccccccccccccccccccccccccccccccccc")]
+tokens 4:1:1-1:295 2:1:296-1:336 8:1:336-1:337 2:1:337-1:368 2:1:369-1:409 8:1:409-1:410 2:1:410-1:443 0:1:443-1:443
+# 10
+accepted
+value [(Text "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* \"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "ccccccccccccccccccccccccccccccccc") (Text "\" /* aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"")]
+strict ok [(Text "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* \"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "ccccccccccccccccccccccccccccccccc") (Text "\" /* aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"")]
+tokens 5:1:1-2:37 2:2:38-2:78 2:2:79-2:112 5:2:113-2:201 0:2:201-2:201
+# 11
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:121 3:1:122-1:123 3:1:123-1:124 2:1:125-1:205 2:2:1-2:41 2:3:1-3:41 3:3:42-3:43 3:3:44-3:45 2:3:46-3:86 7:4:1-4:2 3:4:3-4:4 2:4:5-4:45 2:4:46-4:86 0:4:86-4:86
+# 12
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:166-1:167 3:1:167-1:168 2:1:168-1:328 0:1:328-1:328
+# 13
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:365-1:405 0:1:406-1:406
+# 14
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:63 7:1:64-1:65 3:1:66-1:67 3:1:67-1:68 2:1:68-1:128 0:1:128-1:128
+# 15
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:64 7:1:65-1:66 3:1:67-1:68 3:1:68-1:69 2:1:69-1:130 0:1:130-1:130
+# 16
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:65 7:1:66-1:67 3:1:68-1:69 3:1:69-1:70 2:1:70-1:132 0:1:132-1:132
+# 17
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:66 7:1:67-1:68 3:1:69-1:70 3:1:70-1:71 2:1:71-1:134 0:1:134-1:134
+# 18
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:67 7:1:68-1:69 3:1:70-1:71 3:1:71-1:72 2:1:72-1:136 0:1:136-1:136
+# 19
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:68 7:1:69-1:70 3:1:71-1:72 3:1:72-1:73 2:1:73-1:138 0:1:138-1:138
+# 20
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:69 7:1:70-1:71 3:1:72-1:73 3:1:73-1:74 2:1:74-1:140 0:1:140-1:140
+# 21
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:70 7:1:71-1:72 3:1:73-1:74 3:1:74-1:75 2:1:75-1:142 0:1:142-1:142
+# 22
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:71 7:1:72-1:73 3:1:74-1:75 3:1:75-1:76 2:1:76-1:144 0:1:144-1:144
+# 23
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:72 7:1:73-1:74 3:1:75-1:76 3:1:76-1:77 2:1:77-1:146 0:1:146-1:146
+# 24
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:73 7:1:74-1:75 3:1:76-1:77 3:1:77-1:78 2:1:78-1:148 0:1:148-1:148
+# 25
+accepted
+value [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+strict ok [(Open "/") (Open "*") (Word "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") (Other ";") (Open "/") (Open "*") (Word "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:3-1:74 7:1:75-1:76 3:1:77-1:78 3:1:78-1:79 2:1:79-1:150 0:1:150-1:150
+# 26
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:29 3:1:30-1:31 3:1:31-1:32 3:1:33-1:34 2:1:34-1:104 3:1:105-1:106 3:1:106-1:107 3:1:108-1:109 2:1:110-1:180 3:1:181-1:182 3:1:182-1:183 0:1:183-1:183
+# 27
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:30 3:1:31-1:32 3:1:32-1:33 3:1:34-1:35 2:1:35-1:105 3:1:106-1:107 3:1:107-1:108 3:1:109-1:110 2:1:111-1:181 3:1:182-1:183 3:1:183-1:184 0:1:184-1:184
+# 28
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:31 3:1:32-1:33 3:1:33-1:34 3:1:35-1:36 2:1:36-1:106 3:1:107-1:108 3:1:108-1:109 3:1:110-1:111 2:1:112-1:182 3:1:183-1:184 3:1:184-1:185 0:1:185-1:185
+# 29
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:32 3:1:33-1:34 3:1:34-1:35 3:1:36-1:37 2:1:37-1:107 3:1:108-1:109 3:1:109-1:110 3:1:111-1:112 2:1:113-1:183 3:1:184-1:185 3:1:185-1:186 0:1:186-1:186
+# 30
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:33 3:1:34-1:35 3:1:35-1:36 3:1:37-1:38 2:1:38-1:108 3:1:109-1:110 3:1:110-1:111 3:1:112-1:113 2:1:114-1:184 3:1:185-1:186 3:1:186-1:187 0:1:187-1:187
+# 31
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:34 3:1:35-1:36 3:1:36-1:37 3:1:38-1:39 2:1:39-1:109 3:1:110-1:111 3:1:111-1:112 3:1:113-1:114 2:1:115-1:185 3:1:186-1:187 3:1:187-1:188 0:1:188-1:188
+# 32
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:35 3:1:36-1:37 3:1:37-1:38 3:1:39-1:40 2:1:40-1:110 3:1:111-1:112 3:1:112-1:113 3:1:114-1:115 2:1:116-1:186 3:1:187-1:188 3:1:188-1:189 0:1:189-1:189
+# 33
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "$") (Word "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc") (Open "/") (Open "*")]
+tokens 2:1:1-1:36 3:1:37-1:38 3:1:38-1:39 3:1:40-1:41 2:1:41-1:111 3:1:112-1:113 3:1:113-1:114 3:1:115-1:116 2:1:117-1:187 3:1:188-1:189 3:1:189-1:190 0:1:190-1:190
+# 34
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:5: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 1:1:5-1:6 0:1:6-1:6
+# 35
+accepted
+value [(Open "<") (Open "%") (Open "!") (Open "!") (Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%") (Open "!") (Open "!") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 36
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:40 0:1:40-1:40
+# 37
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:5: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 1:1:5-1:6 4:2:2-2:88 3:2:89-2:90 3:3:2-3:3 0:3:12-3:12
+# 38
+accepted
+value [(Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/")]
+tokens 3:1:13-1:14 3:1:14-1:15 0:1:15-1:15
+# 39
+accepted
+value [(Open "\"") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Open "%") (Other "unexpected character '>'")]
+error {SyntaxError :loc @1:92-1:93 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:92: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:87 3:1:88-1:89 3:1:89-1:90 3:1:91-1:92 1:1:92-1:93 3:1:94-1:95 3:1:95-1:96 7:2:2-2:3 0:2:3-2:3
+# 40
+accepted
+value [(Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ /* !") (Open "!") (Other ";") (Open "$") (Word "cé")]
+strict ok [(Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ /* !") (Open "!") (Other ";") (Open "$") (Word "cé")]
+tokens 3:1:1-1:2 4:1:3-1:133 3:1:133-1:134 7:1:135-1:136 3:1:137-1:138 2:1:139-1:141 0:1:141-1:141
+# 41
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:2:1-2:1
+# 42
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:21: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:17-1:18 3:1:18-1:19 3:1:20-1:21 1:1:21-1:22 2:1:23-1:25 2:1:26-1:42 8:1:42-1:43 2:1:44-1:83 0:1:83-1:83
+# 43
+accepted
+value [(Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "cé") (Open "$")]
+strict ok [(Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "cé") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 2:2:2-2:84 3:2:85-2:86 2:2:87-2:89 3:2:90-2:91 0:2:91-2:91
+# 44
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 45
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "!") (Open "!") (Open "<") (Open "%")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "!") (Open "!") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:10-1:11 0:1:11-1:11
+# 46
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:4: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:4-1:5 3:1:6-1:7 3:1:7-1:8 4:2:2-2:6 2:3:2-3:41 0:3:41-3:41
+# 47
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "!") (Open "<") (Open "%") (Thirds "$ ! !!") (Open "!") (Open "*") (Open "/") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Open "$") (Open "/") (Open "*") (Open "/") (Open "*") (Open "!") (Open "!")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 6:1:11-1:17 3:1:18-1:19 3:1:20-1:21 3:1:21-1:22 4:1:23-1:42 3:1:42-1:43 3:1:44-1:45 3:1:46-1:47 3:1:47-1:48 3:1:49-1:50 3:1:50-1:51 3:1:52-1:53 3:1:53-1:54 0:1:54-1:54
+# 48
+accepted
+value [(Open "/") (Open "*") (Open "<") (Open "%") (Word "cé")]
+strict ok [(Open "/") (Open "*") (Open "<") (Open "%") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 2:1:7-1:9 0:1:9-1:9
+# 49
+accepted
+value [(Other ";") (Open "/") (Open "*")]
+strict ok [(Other ";") (Open "/") (Open "*")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 0:1:5-1:5
+# 50
+accepted
+value [(Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- */ ; $ !") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "\"") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- */ ; $ !") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "\"") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:30 3:1:31-1:32 3:1:32-1:33 3:1:34-1:35 3:1:35-1:36 2:1:37-1:76 3:1:77-1:78 3:1:78-1:79 3:1:80-1:81 3:1:82-1:83 2:1:84-1:123 0:1:123-1:123
+# 51
+accepted
+value [(Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 52
+accepted
+value [(Text "\" /* !! \"") (Open "<") (Open "%") (Open "!") (Word "cé") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+strict ok [(Text "\" /* !! \"") (Open "<") (Open "%") (Open "!") (Word "cé") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+tokens 5:1:1-1:10 3:1:11-1:12 3:1:12-1:13 3:1:14-1:15 2:1:16-1:18 7:1:19-1:20 2:1:21-1:103 3:1:104-1:105 3:1:105-1:106 0:1:106-1:106
+# 53
+accepted
+value [(Open "*") (Open "/") (Word "cé")]
+strict ok [(Open "*") (Open "/") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 0:1:6-1:6
+# 54
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "\"") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "\"") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:15-1:16 3:1:17-1:18 3:1:18-1:19 2:1:20-1:102 2:1:103-1:119 8:1:119-1:120 2:1:121-1:137 8:1:137-1:138 2:2:8-2:24 8:2:24-2:25 0:2:25-2:25
+# 55
+accepted
+value [(Open "!") (Open "!") (Open "!") (Other ";") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "!") (Open "!") (Open "!") (Other ";") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:3:5-3:6 3:3:6-3:7 3:3:8-3:9 7:3:10-3:11 3:3:12-3:13 3:3:13-3:14 3:3:15-3:16 3:3:16-3:17 3:3:18-3:19 3:3:19-3:20 2:3:21-3:37 8:3:37-3:38 0:3:38-3:38
+# 56
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 57
+accepted
+value [(Other ";") (Open "/") (Open "*") (Open "$") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";") (Other ";")]
+strict ok [(Other ";") (Open "/") (Open "*") (Open "$") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";") (Other ";")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 7:1:8-1:9 2:1:10-1:92 2:1:93-1:132 3:1:133-1:134 3:1:134-1:135 7:1:136-1:137 7:1:138-1:139 0:1:139-1:139
+# 58
+rejected
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:3: unexpected character '>'
+tokens 3:2:2-2:3 1:2:3-2:4 3:2:5-2:6 3:2:6-2:7 3:2:8-2:9 1:2:9-2:10 2:2:11-2:13 3:2:14-2:15 3:2:15-2:16 2:2:17-2:99 3:2:100-2:101 2:2:102-2:184 2:2:185-2:224 2:2:225-2:264 3:2:265-2:266 3:2:266-2:267 3:2:268-2:269 0:2:269-2:269
+# 59
+accepted
+value [(Other ";") (Thirds "$ ; !!") (Open "*") (Open "/") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%") (Open "\"") (Open "<") (Open "%") (Open "<") (Open "%") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Other ";") (Thirds "$ ; !!") (Open "*") (Open "/") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%") (Open "\"") (Open "<") (Open "%") (Open "<") (Open "%") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 7:1:1-1:2 6:1:3-1:9 3:1:10-1:11 3:1:11-1:12 7:1:13-1:14 3:1:15-1:16 3:1:16-1:17 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 3:2:13-2:14 2:2:15-2:31 8:2:31-2:32 0:2:32-2:32
+# 60
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 61
+accepted
+value [(Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 2:1:7-1:23 8:1:23-1:24 3:1:25-1:26 3:1:26-1:27 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:6-2:7 2:2:8-2:90 0:2:90-2:90
+# 62
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 63
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "cé") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "cé") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:88 2:1:89-1:105 8:1:105-1:106 2:1:107-1:109 2:1:110-1:112 3:1:113-1:114 2:1:115-1:131 8:1:131-1:132 2:2:8-2:24 8:2:24-2:25 0:2:25-2:25
+# 64
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:14: unexpected character '>'
+tokens 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 1:1:14-1:15 0:1:15-1:15
+# 65
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- <% !") (Open "!") (Open "/") (Open "*") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Other ";") (Other ";")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- <% !") (Open "!") (Open "/") (Open "*") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Other ";") (Other ";")]
+tokens 4:1:1-1:23 3:1:24-1:25 3:1:26-1:27 3:1:27-1:28 3:1:29-1:30 3:1:30-1:31 2:1:32-1:71 3:1:72-1:73 3:1:73-1:74 3:1:75-1:76 3:1:76-1:77 2:1:78-1:94 8:1:94-1:95 2:1:96-1:98 7:1:99-1:100 7:1:101-1:102 0:1:102-1:102
+# 66
+accepted
+value [(Open "!") (Open "/") (Open "*") (Open "!") (Open "%") (Other "unexpected character '>'") (Open "\"") (Open "!")]
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:15: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:12-1:13 3:1:14-1:15 1:1:15-1:16 7:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 67
+accepted
+value [(Text "\" cé /* <% $ \"") (Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaa- <% /* /* !") (Open "!") (Open "\"")]
+strict ok [(Text "\" cé /* <% $ \"") (Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaa- <% /* /* !") (Open "!") (Open "\"")]
+tokens 5:1:1-1:15 3:1:16-1:17 3:1:17-1:18 4:1:19-1:47 3:1:47-1:48 3:1:49-1:50 0:1:50-1:50
+# 68
+accepted
+value [(Open "!") (Open "*") (Open "/") (Text "\" /* \"") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Open "*") (Open "/") (Text "\" /* \"") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 5:1:6-1:12 2:1:13-1:15 2:3:2-3:41 0:3:41-3:41
+# 69
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé <% /* !") (Open "!") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé <% /* !") (Open "!") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:54 3:1:54-1:55 3:1:56-1:57 3:1:57-1:58 3:1:59-1:60 3:1:61-1:62 3:1:62-1:63 0:1:63-1:63
+# 70
+accepted
+value [(Open "\"") (Other ";")]
+strict ok [(Open "\"") (Other ";")]
+tokens 3:1:1-1:2 7:2:11-2:12 0:2:90-2:90
+# 71
+rejected
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 3:3: unexpected character '>'
+tokens 7:1:1-1:2 3:3:2-3:3 1:3:3-3:4 0:3:4-3:4
+# 72
+accepted
+value [(Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%")]
+tokens 3:2:110-2:111 3:2:111-2:112 0:2:112-2:112
+# 73
+accepted
+value [(Open "!") (Open "!") (Open "!") (UpTo "cé !") (Open "!") (Open "/") (Open "*") (Open "!")]
+strict ok [(Open "!") (Open "!") (Open "!") (UpTo "cé !") (Open "!") (Open "/") (Open "*") (Open "!")]
+tokens 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 4:2:7-2:11 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 3:2:16-2:17 0:3:1-3:1
+# 74
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:54-1:93 7:1:94-1:95 2:2:2-2:41 0:2:41-2:41
+# 75
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ $ \n \n \n !") (Open "!") (Open "!") (Open "%") (Other "unexpected character '>'") (Open "<") (Open "%")]
+error {SyntaxError :loc @4:8-4:9 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 4:8: unexpected character '>'
+tokens 4:1:1-4:3 3:4:3-4:4 3:4:5-4:6 3:4:7-4:8 1:4:8-4:9 2:4:10-4:92 7:4:93-4:94 3:4:95-4:96 3:4:96-4:97 0:4:97-4:97
+# 76
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% cé aaaaaaaaaaaaaaaa- /* aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "/") (Open "*")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% cé aaaaaaaaaaaaaaaa- /* aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "/") (Open "*")]
+tokens 4:1:1-1:152 3:1:153-1:154 3:1:154-1:155 0:1:164-1:164
+# 77
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "<") (Open "%") (Word "cé") (Open "\"")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "<") (Open "%") (Word "cé") (Open "\"")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:23 3:1:23-1:24 2:1:25-1:41 8:1:41-1:42 3:1:43-1:44 3:1:44-1:45 3:2:2-2:3 3:2:3-2:4 2:2:5-2:7 3:2:8-2:9 0:2:9-2:9
+# 78
+accepted
+value [(Open "*") (Open "/") (UpTo "cé aaaaaaaaaaaaaaaa- %> bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* \n aaaaaaaaaaaaaaaa- !") (Open "!") (Open "\"") (Word "cé") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "*") (Open "/") (UpTo "cé aaaaaaaaaaaaaaaa- %> bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* \n aaaaaaaaaaaaaaaa- !") (Open "!") (Open "\"") (Word "cé") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-2:21 3:2:21-2:22 3:2:23-2:24 2:2:25-2:27 3:2:28-2:29 2:2:30-2:46 8:2:46-2:47 2:3:2-3:84 0:3:84-3:84
+# 79
+accepted
+value [(UpTo "cé <% %> */ /* cé \n /* \" ; !") (Open "!") (Open "/") (Open "*")]
+strict ok [(UpTo "cé <% %> */ /* cé \n /* \" ; !") (Open "!") (Open "/") (Open "*")]
+tokens 4:1:7-2:10 3:2:10-2:11 3:2:12-2:13 3:2:13-2:14 0:2:14-2:14
+# 80
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 81
+accepted
+value [(Other ";")]
+strict ok [(Other ";")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 82
+accepted
+value [(Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:43 0:2:1-2:1
+# 83
+accepted
+value [(Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 84
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "$")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "$")]
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:42-1:43 3:1:44-1:45 0:1:45-1:45
+# 85
+rejected
+error {SyntaxError :loc @1:189-1:190 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:189: unexpected character '>'
+tokens 7:1:1-1:2 4:1:3-1:44 2:1:45-1:127 3:1:188-1:189 1:1:189-1:190 3:1:191-1:192 0:1:192-1:192
+# 86
+accepted
+value [(Word "cé") (Word "cé")]
+strict ok [(Word "cé") (Word "cé")]
+tokens 2:1:1-1:3 2:1:16-1:18 0:1:18-1:18
+# 87
+accepted
+value [(Open "!") (Word "cé") (Word "cé")]
+strict ok [(Open "!") (Word "cé") (Word "cé")]
+tokens 3:1:1-1:2 2:2:2-2:4 2:2:5-2:7 0:2:7-2:7
+# 88
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 89
+accepted
+value [(Open "\"") (Open "$") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- !")]
+strict ok [(Open "\"") (Open "$") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- !")]
+tokens 3:1:1-1:2 3:1:3-1:4 7:1:5-1:6 4:1:7-1:26 0:1:47-1:47
+# 90
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:6: unexpected character '>'
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:6-1:7 3:1:8-1:9 3:1:9-1:10 3:1:17-1:18 3:1:19-1:20 3:1:20-1:21 0:1:21-1:21
+# 91
+accepted
+value [(UpTo "cé !") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Open "$") (Word "cé") (Word "cé") (Open "$") (Open "$")]
+strict ok [(UpTo "cé !") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Open "$") (Word "cé") (Word "cé") (Open "$") (Open "$")]
+tokens 4:1:1-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 3:1:14-1:15 3:1:15-1:16 3:1:17-1:18 3:1:18-1:19 3:1:20-1:21 2:1:22-1:24 2:1:25-1:27 3:1:28-1:29 3:1:30-1:31 0:1:31-1:31
+# 92
+accepted
+value [(Other ";") (Open "<") (Open "%") (Word "cé") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Other ";") (Open "<") (Open "%") (Word "cé") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 2:1:6-1:8 3:1:9-1:10 3:1:10-1:11 2:1:12-1:94 0:1:94-1:94
+# 93
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- <% */ */ !") (Open "!") (Open "!") (Open "<") (Open "%")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- <% */ */ !") (Open "!") (Open "!") (Open "<") (Open "%")]
+tokens 4:1:1-1:29 3:1:29-1:30 3:1:31-1:32 3:1:33-1:34 3:1:34-1:35 0:1:35-1:35
+# 94
+accepted
+value [(Other ";") (Open "<") (Open "%")]
+strict ok [(Other ";") (Open "<") (Open "%")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 0:1:5-1:5
+# 95
+accepted
+value [(Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Open "<") (Open "%") (Open "$") (Other ";") (Open "<") (Open "%") (Open "$")]
+strict ok [(Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Open "<") (Open "%") (Open "$") (Other ";") (Open "<") (Open "%") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:12-1:13 3:1:13-1:14 3:1:15-1:16 7:1:17-1:18 3:1:19-1:20 3:1:20-1:21 3:1:22-1:23 0:2:1-2:1
+# 96
+accepted
+value [(Open "/") (Open "*") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 0:1:12-1:12
+# 97
+accepted
+value [(Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+strict ok [(Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 2:1:3-1:85 2:1:86-1:88 2:1:89-1:171 3:1:172-1:173 3:1:173-1:174 2:1:175-1:191 8:1:191-1:192 3:1:193-1:194 3:1:194-1:195 3:2:2-2:3 3:2:3-2:4 2:2:5-2:21 8:2:21-2:22 2:2:23-2:105 3:2:106-2:107 3:2:107-2:108 0:3:1-3:1
+# 98
+accepted
+value [(Open "*") (Open "/") (Open "<") (Open "%") (Open "!")]
+strict ok [(Open "*") (Open "/") (Open "<") (Open "%") (Open "!")]
+tokens 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:6-2:7 3:2:8-2:9 0:2:9-2:9
+# 99
+accepted
+value [(Open "/") (Open "*") (Open "/") (Open "*") (Open "\"") (Open "!") (Open "$")]
+strict ok [(Open "/") (Open "*") (Open "/") (Open "*") (Open "\"") (Open "!") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 100
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ /* <% !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ /* <% !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 4:1:1-1:93 3:1:93-1:94 2:1:95-1:177 0:1:177-1:177
+# 101
+accepted
+value [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% /* /* \n /* \" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% /* /* \n /* \" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-2:48 3:2:48-2:49 2:2:50-2:132 0:2:132-2:132
+# 102
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 103
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "$") (Word "cé")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "$") (Word "cé")]
+tokens 2:1:1-1:83 3:1:84-1:85 3:1:85-1:86 2:2:2-2:84 2:2:85-2:87 3:2:88-2:89 2:2:90-2:92 0:2:92-2:92
+# 104
+accepted
+value [(Open "!") (Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 2:1:7-1:89 2:2:2-2:18 8:2:18-2:19 3:2:20-2:21 3:2:21-2:22 2:2:23-2:39 8:2:39-2:40 7:2:41-2:42 2:2:43-2:125 0:2:125-2:125
+# 105
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 106
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:1:83-1:83
+# 107
+accepted
+value [(Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/")]
+tokens 3:1:22-1:23 3:1:23-1:24 0:1:24-1:24
+# 108
+accepted
+value [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:43 0:1:43-1:43
+# 109
+accepted
+value []
+strict ok []
+tokens 0:1:15-1:15
+# 110
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !") (Open "!")]
+tokens 4:1:1-1:45 3:1:45-1:46 0:1:46-1:46
+# 111
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- $ $ !") (Open "!") (Open "<") (Open "%") (Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- $ $ !") (Open "!") (Open "<") (Open "%") (Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*")]
+tokens 4:1:1-1:20 3:1:20-1:21 4:1:22-1:45 3:1:45-1:46 3:1:53-1:54 3:1:54-1:55 3:1:56-1:57 3:1:57-1:58 3:1:59-1:60 3:1:60-1:61 3:1:62-1:63 3:1:63-1:64 0:1:64-1:64
+# 112
+accepted
+value [(Open "*") (Open "/") (Word "cé") (Open "*") (Open "/") (Open "/") (Open "*") (Word "cé") (Word "cé") (Open "<") (Open "%") (Open "$")]
+strict ok [(Open "*") (Open "/") (Word "cé") (Open "*") (Open "/") (Open "/") (Open "*") (Word "cé") (Word "cé") (Open "<") (Open "%") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 2:1:13-1:15 2:1:16-1:18 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 0:2:6-2:6
+# 113
+accepted
+value [(Open "/") (Open "*") (Open "\"") (Open "!") (Open "!") (Open "!") (Open "!") (Open "!")]
+strict ok [(Open "/") (Open "*") (Open "\"") (Open "!") (Open "!") (Open "!") (Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 0:1:13-1:13
+# 114
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:2:1-2:1
+# 115
+accepted
+value [(Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/")]
+tokens 3:1:17-1:18 3:1:18-1:19 0:1:19-1:19
+# 116
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "*") (Open "/") (Open "\"") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "*") (Open "/") (Open "\"") (Word "cé")]
+tokens 3:1:10-1:11 3:1:11-1:12 3:2:2-2:3 3:2:4-2:5 3:2:5-2:6 3:2:7-2:8 2:2:9-2:11 0:2:11-2:11
+# 117
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 2:1:1-1:17 8:1:17-1:18 0:1:18-1:18
+# 118
+accepted
+value [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!")]
+strict ok [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:128 3:1:128-1:129 3:1:130-1:131 3:1:131-1:132 0:1:132-1:132
+# 119
+accepted
+value [(Open "*") (Open "/") (Open "<") (Open "%") (Open "\"") (UpTo "cé /* !") (Open "!") (Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/") (Open "<") (Open "%") (Open "\"") (UpTo "cé /* !") (Open "!") (Open "*") (Open "/")]
+tokens 3:1:10-1:11 3:1:11-1:12 3:1:26-1:27 3:1:27-1:28 3:1:29-1:30 4:1:31-1:38 3:1:38-1:39 3:1:40-1:41 3:1:41-1:42 0:1:42-1:42
+# 120
+accepted
+value [(Other ";") (Open "$") (Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé %> !") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Other ";") (Open "$") (Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé %> !") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 4:1:14-1:61 4:1:62-1:146 3:1:146-1:147 3:1:148-1:149 3:1:150-1:151 3:1:151-1:152 2:1:153-1:235 2:1:236-1:252 8:1:252-1:253 0:1:253-1:253
+# 121
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- %> <% !") (Open "%") (Other "unexpected character '>'") (Open "*") (Open "/") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Open "!")]
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:28: unexpected character '>'
+tokens 4:1:1-1:26 3:1:27-1:28 1:1:28-1:29 3:1:30-1:31 3:1:31-1:32 3:1:33-1:34 3:1:34-1:35 7:1:36-1:37 3:1:38-1:39 3:1:39-1:40 4:1:41-1:60 3:1:61-1:62 3:1:62-1:63 0:1:63-1:63
+# 122
+accepted
+value [(Other ";") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% /* $ !") (Open "!") (Other ";") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Open "*") (Open "/")]
+strict ok [(Other ";") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% /* $ !") (Open "!") (Other ";") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Open "*") (Open "/")]
+tokens 7:1:1-1:2 4:1:3-1:52 3:1:52-1:53 7:1:54-1:55 3:2:2-2:3 2:2:4-2:86 3:2:87-2:88 3:2:89-2:90 3:2:90-2:91 0:2:91-2:91
+# 123
+rejected
+error {SyntaxError :loc @2:116-2:117 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:116: unexpected character '>'
+tokens 4:1:1-2:21 3:2:22-2:23 3:2:23-2:24 5:2:25-2:31 2:2:32-2:114 3:2:115-2:116 1:2:116-2:117 2:3:2-3:84 0:3:84-3:84
+# 124
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaa- \n \n /* /* */ !") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- !")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaa- \n \n /* /* */ !") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- !")]
+tokens 4:1:1-3:12 3:3:12-3:13 4:3:14-3:33 0:3:33-3:33
+# 125
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 126
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "!") (Open "*") (Open "/") (Word "cé") (Other ";") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 2:1:11-1:13 7:1:14-1:15 3:1:16-1:17 2:1:18-1:57 3:1:58-1:59 3:1:59-1:60 0:2:1-2:1
+# 127
+accepted
+value [(Other ";") (Open "/") (Open "*")]
+strict ok [(Other ";") (Open "/") (Open "*")]
+tokens 7:1:58-1:59 3:1:60-1:61 3:1:61-1:62 0:1:62-1:62
+# 128
+accepted
+value [(Open "!") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 7:1:3-1:4 2:1:5-1:7 2:1:8-1:24 8:1:24-1:25 2:1:26-1:65 0:1:65-1:65
+# 129
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "<") (Open "%") (Open "*") (Open "/") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "<") (Open "%") (Open "*") (Open "/") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:128-1:129 3:1:129-1:130 7:1:131-1:132 2:1:133-1:215 2:1:216-1:232 8:1:232-1:233 0:1:233-1:233
+# 130
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:10-1:11 5:1:12-1:15 3:1:16-1:17 3:1:17-1:18 4:1:19-1:164 0:1:164-1:164
+# 131
+rejected
+error {SyntaxError :loc @2:92-2:93 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:92: unexpected character '>'
+tokens 2:1:1-1:40 2:1:41-1:57 8:1:57-1:58 2:1:59-1:75 8:1:75-1:76 3:1:77-1:78 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:6-2:7 2:2:8-2:90 3:2:91-2:92 1:2:92-2:93 0:2:93-2:93
+# 132
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "$") (Other ";") (Word "cé")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "$") (Other ";") (Word "cé")]
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:42-1:43 3:1:44-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 7:2:7-2:8 2:2:9-2:11 0:2:11-2:11
+# 133
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 134
+accepted
+value [(Open "$") (Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- /* cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> %> !") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "$") (Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaa- /* cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> %> !") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 4:1:6-1:77 3:1:78-1:79 3:1:79-1:80 2:1:81-1:120 0:1:120-1:120
+# 135
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 4:1:4-2:89 3:2:89-2:90 3:2:91-2:92 3:2:92-2:93 3:2:94-2:95 3:2:95-2:96 0:2:96-2:96
+# 136
+accepted
+value [(Open "!") (Open "$") (Open "*") (Open "/") (Open "$") (Open "<") (Open "%") (Open "<") (Open "%") (Open "!")]
+strict ok [(Open "!") (Open "$") (Open "*") (Open "/") (Open "$") (Open "<") (Open "%") (Open "<") (Open "%") (Open "!")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:6-1:7 3:1:21-1:22 3:1:23-1:24 3:1:24-1:25 3:1:26-1:27 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 137
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:10-1:11 3:1:12-1:13 3:1:14-1:15 3:1:15-1:16 3:1:17-1:18 3:1:18-1:19 3:1:20-1:21 3:1:21-1:22 0:1:22-1:22
+# 138
+accepted
+value [(Open "$") (UpTo "cé <% \" \" !") (Open "!") (Open "/") (Open "*") (Other ";") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Open "$") (UpTo "cé <% \" \" !") (Open "!") (Open "/") (Open "*") (Other ";") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 4:1:3-1:14 3:1:14-1:15 3:1:16-1:17 3:1:17-1:18 7:1:19-1:20 3:1:21-1:22 2:1:23-1:105 2:1:106-1:122 8:1:122-1:123 2:1:124-1:163 7:1:164-1:165 2:1:166-1:205 3:1:206-1:207 3:1:207-1:208 0:1:208-1:208
+# 139
+accepted
+value [(UpTo "cé */ aaaaaaaaaaaaaaaa- cé /* aaaaaaaaaaaaaaaa- !") (Open "!") (Open "!") (Open "!")]
+strict ok [(UpTo "cé */ aaaaaaaaaaaaaaaa- cé /* aaaaaaaaaaaaaaaa- !") (Open "!") (Open "!") (Open "!")]
+tokens 4:1:1-1:50 3:1:50-1:51 3:1:52-1:53 3:1:53-1:54 0:1:67-1:67
+# 140
+accepted
+value [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaa- ; */ !")]
+strict ok [(Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaa- ; */ !")]
+tokens 3:1:46-1:47 3:1:47-1:48 4:1:49-1:73 0:1:73-1:73
+# 141
+accepted
+value [(Open "<") (Open "%") (Open "*") (Open "/") (Other ";") (Open "\"")]
+strict ok [(Open "<") (Open "%") (Open "*") (Open "/") (Other ";") (Open "\"")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 7:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 142
+accepted
+value [(Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "$") (Open "<") (Open "%")]
+strict ok [(Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "$") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 2:1:3-1:85 2:1:86-1:102 8:1:102-1:103 3:1:104-1:105 3:1:105-1:106 3:1:107-1:108 3:1:109-1:110 3:1:110-1:111 0:2:1-2:1
+# 143
+rejected
+error {SyntaxError :loc @1:297-1:298 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:297: unexpected character '>'
+tokens 4:1:1-1:168 3:1:168-1:169 2:1:170-1:209 3:1:210-1:211 3:1:211-1:212 2:1:213-1:295 3:1:296-1:297 1:1:297-1:298 2:1:299-1:381 0:1:381-1:381
+# 144
+accepted
+value [(Other ";") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Other ";") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 7:1:1-1:2 2:1:3-1:19 8:1:19-1:20 2:1:21-1:60 3:1:61-1:62 3:1:62-1:63 2:1:64-1:80 8:1:80-1:81 0:1:81-1:81
+# 145
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 2:1:1-1:17 8:1:17-1:18 7:2:2-2:3 7:2:4-2:5 2:2:6-2:45 3:2:46-2:47 3:2:47-2:48 0:2:48-2:48
+# 146
+rejected
+error {SyntaxError :loc @1:121-1:122 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:121: unexpected character '>'
+tokens 2:1:1-1:83 3:1:120-1:121 1:1:121-1:122 2:2:2-2:4 3:3:2-3:3 3:3:3-3:4 0:3:4-3:4
+# 147
+rejected
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:20: unexpected character '>'
+tokens 3:2:2-2:3 3:2:4-2:5 3:2:6-2:7 3:2:8-2:9 3:2:10-2:11 3:2:12-2:13 3:2:13-2:14 3:2:15-2:16 3:2:17-2:18 3:2:19-2:20 1:2:20-2:21 0:2:21-2:21
+# 148
+accepted
+value [(UpTo "cé */ !") (Open "!") (Open "%") (Other "unexpected character '>'") (Word "cé")]
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:11: unexpected character '>'
+tokens 4:1:1-1:8 3:1:8-1:9 3:1:10-1:11 1:1:11-1:12 3:1:13-1:14 3:1:14-1:15 7:1:16-1:17 2:1:18-1:20 0:1:20-1:20
+# 149
+accepted
+value [(Open "!") (Open "*") (Open "/") (Open "$") (Open "*") (Open "/") (Open "*") (Open "/") (UpTo "aaaaaaaaaaaaaaaa- /* !")]
+strict ok [(Open "!") (Open "*") (Open "/") (Open "$") (Open "*") (Open "/") (Open "*") (Open "/") (UpTo "aaaaaaaaaaaaaaaa- /* !")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 4:1:14-1:36 0:1:36-1:36
+# 150
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:4: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:4-1:5 2:1:6-1:8 3:1:9-1:10 3:1:10-1:11 3:1:12-1:13 3:1:13-1:14 0:1:14-1:14
+# 151
+accepted
+value [(Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Open "\"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";")]
+strict ok [(Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Open "\"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:20 8:1:20-1:21 2:1:22-1:104 3:1:105-1:106 3:1:106-1:107 3:1:108-1:109 3:1:109-1:110 3:1:111-1:112 2:1:113-1:152 2:1:153-1:235 7:1:236-1:237 0:1:237-1:237
+# 152
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ; cé !") (Open "!")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ; cé !") (Open "!")]
+tokens 4:1:1-1:90 3:1:90-1:91 0:1:91-1:91
+# 153
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Other ";")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Other ";")]
+tokens 4:2:2-2:21 3:2:21-2:22 7:2:23-2:24 0:2:24-2:24
+# 154
+accepted
+value [(Open "$") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "/") (Open "*")]
+strict ok [(Open "$") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:2:13-2:14 2:3:2-3:41 3:3:42-3:43 3:3:43-3:44 3:3:45-3:46 3:3:46-3:47 0:3:47-3:47
+# 155
+accepted
+value [(Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*")]
+strict ok [(Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 156
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:6: unexpected character '>'
+tokens 3:1:1-1:2 7:1:3-1:4 3:1:5-1:6 1:1:6-1:7 4:1:8-2:3 3:2:4-2:5 3:2:5-2:6 2:2:7-2:89 2:2:90-2:129 0:2:129-2:129
+# 157
+rejected
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:6: unexpected character '>'
+tokens 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 1:2:6-2:7 0:2:7-2:7
+# 158
+accepted
+value [(UpTo "cé /* !") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ !") (Open "!") (Other ";") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "cé /* !") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb $ !") (Open "!") (Other ";") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:8 4:1:9-1:95 3:1:95-1:96 7:1:97-1:98 3:1:99-1:100 3:1:100-1:101 3:1:102-1:103 3:1:103-1:104 3:1:105-1:106 2:1:107-1:123 8:1:123-1:124 0:1:124-1:124
+# 159
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 160
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "<") (Open "%") (Open "/") (Open "*") (Word "cé")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "<") (Open "%") (Open "/") (Open "*") (Word "cé")]
+tokens 2:1:1-1:40 2:1:41-1:80 3:1:87-1:88 3:1:88-1:89 3:1:90-1:91 2:1:92-1:131 2:1:132-1:214 3:1:215-1:216 3:1:216-1:217 3:1:218-1:219 3:1:219-1:220 3:2:2-2:3 3:2:3-2:4 2:2:5-2:7 0:2:7-2:7
+# 161
+accepted
+value [(Open "<") (Open "%") (Open "!") (Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/")]
+strict ok [(Open "<") (Open "%") (Open "!") (Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/")]
+tokens 3:3:2-3:3 3:3:3-3:4 3:3:5-3:6 2:3:7-3:9 3:3:10-3:11 3:3:11-3:12 3:4:2-4:3 3:4:3-4:4 3:4:5-4:6 3:4:6-4:7 2:4:8-4:90 3:5:5-5:6 3:5:6-5:7 0:5:7-5:7
+# 162
+accepted
+value [(Open "$") (Open "$") (Other ";") (Open "<") (Open "%")]
+strict ok [(Open "$") (Open "$") (Other ";") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 163
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 164
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 165
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 3:1:5-1:6 4:1:7-1:16 3:1:16-1:17 2:1:18-1:34 8:1:34-1:35 0:1:35-1:35
+# 166
+accepted
+value [(Open "/") (Open "*") (Open "/") (Open "*") (Open "\"")]
+strict ok [(Open "/") (Open "*") (Open "/") (Open "*") (Open "\"")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 167
+accepted
+value [(Open "<") (Open "%") (Open "!") (Other ";")]
+strict ok [(Open "<") (Open "%") (Open "!") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 7:1:6-1:7 0:1:7-1:7
+# 168
+accepted
+value [(Open "<") (Open "%") (Open "<") (Open "%") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "*") (Open "/")]
+strict ok [(Open "<") (Open "%") (Open "<") (Open "%") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "*") (Open "/")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 2:1:10-1:49 3:1:50-1:51 3:1:51-1:52 3:1:53-1:54 3:1:54-1:55 0:1:55-1:55
+# 169
+accepted
+value [(Word "cé") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "$")]
+strict ok [(Word "cé") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "$")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 2:1:7-1:46 3:1:47-1:48 3:1:48-1:49 3:1:50-1:51 0:1:51-1:51
+# 170
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!")]
+tokens 4:2:2-2:43 3:2:43-2:44 3:2:45-2:46 3:2:46-2:47 3:2:48-2:49 3:2:49-2:50 7:2:51-2:52 3:2:53-2:54 3:2:54-2:55 4:2:56-2:161 3:2:161-2:162 0:2:162-2:162
+# 171
+accepted
+value [(Open "*") (Open "/") (Open "!") (Open "!") (Open "*") (Open "/") (Other ";") (Open "*") (Open "/") (Open "*") (Open "/") (Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/") (Open "!") (Open "!") (Open "*") (Open "/") (Other ";") (Open "*") (Open "/") (Open "*") (Open "/") (Open "*") (Open "/")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 7:1:10-1:11 3:1:12-1:13 3:1:13-1:14 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 0:1:26-1:26
+# 172
+accepted
+value [(Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 3:1:14-1:15 2:1:16-1:55 2:1:56-1:138 2:1:139-1:178 2:1:179-1:261 7:2:2-2:3 2:2:4-2:86 3:2:87-2:88 3:2:88-2:89 0:2:89-2:89
+# 173
+accepted
+value [(Open "!")]
+strict ok [(Open "!")]
+tokens 3:1:1-1:2 0:1:2-1:2
+# 174
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Open "$") (Text "\" ; cé \"")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Open "$") (Text "\" ; cé \"")]
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:43-1:44 5:1:45-1:53 0:1:53-1:53
+# 175
+accepted
+value [(Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (Other ";")]
+strict ok [(Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:86 3:1:87-1:88 3:1:89-1:90 3:1:90-1:91 2:1:92-1:174 3:2:2-2:3 3:2:4-2:5 3:2:5-2:6 7:2:7-2:8 3:2:9-2:10 3:2:10-2:11 7:2:12-2:13 0:2:13-2:13
+# 176
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* /* aaaaaaaaaaaaaaaa- !") (Open "!") (Open "<") (Open "%")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* /* aaaaaaaaaaaaaaaa- !") (Open "!") (Open "<") (Open "%")]
+tokens 4:1:1-1:109 3:1:109-1:110 3:1:111-1:112 3:1:112-1:113 0:1:113-1:113
+# 177
+accepted
+value [(Word "cé")]
+strict ok [(Word "cé")]
+tokens 2:1:1-1:3 0:1:3-1:3
+# 178
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 179
+accepted
+value [(Open "!") (Open "!") (Other ";")]
+strict ok [(Open "!") (Open "!") (Other ";")]
+tokens 3:1:304-1:305 3:1:305-1:306 7:1:307-1:308 0:1:308-1:308
+# 180
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 181
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:20 8:1:20-1:21 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 2:1:27-1:109 3:1:110-1:111 3:1:111-1:112 0:1:112-1:112
+# 182
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*")]
+tokens 2:1:1-1:83 3:1:84-1:85 3:1:85-1:86 0:1:86-1:86
+# 183
+accepted
+value [(Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Text "\" \"") (Word "cé")]
+strict ok [(Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Text "\" \"") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:12-1:13 3:1:13-1:14 5:1:15-1:18 2:1:19-1:21 0:1:21-1:21
+# 184
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 4:1:1-1:20 3:1:20-1:21 2:1:22-1:104 0:1:110-1:110
+# 185
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (UpTo "aaaaaaaaaaaaaaaa- <% \" !") (Open "!") (Open "\"") (Open "$")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (UpTo "aaaaaaaaaaaaaaaa- <% \" !") (Open "!") (Open "\"") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:211 4:2:2-2:26 3:2:26-2:27 3:2:28-2:29 3:2:30-2:31 0:2:31-2:31
+# 186
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!")]
+tokens 4:1:1-1:20 3:1:20-1:21 0:1:51-1:51
+# 187
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* */ aaaaaaaaaaaaaaaa- !") (UpTo "aaaaaaaaaaaaaaaa- $ !") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* */ aaaaaaaaaaaaaaaa- !") (UpTo "aaaaaaaaaaaaaaaa- $ !") (Open "*") (Open "/") (Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 4:1:1-1:127 4:1:128-1:149 3:1:150-1:151 3:1:151-1:152 3:1:153-1:154 3:1:154-1:155 3:1:156-1:157 2:1:158-1:197 3:1:198-1:199 3:1:199-1:200 0:1:200-1:200
+# 188
+accepted
+value [(Other ";") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Text "\" \"") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Other ";") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Text "\" \"") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:87 5:1:88-1:91 2:1:92-1:94 2:1:95-1:177 2:1:178-1:260 0:1:292-1:292
+# 189
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "\"") (Other ";") (Other ";") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "\"") (Other ";") (Other ";") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:63 3:1:63-1:64 2:1:65-1:81 8:1:81-1:82 3:1:83-1:84 7:1:85-1:86 7:1:87-1:88 2:1:89-1:105 8:1:105-1:106 0:1:106-1:106
+# 190
+accepted
+value [(Open "*") (Open "/") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(Open "*") (Open "/") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:16-1:17 3:1:17-1:18 2:1:25-1:107 2:1:108-1:190 3:1:191-1:192 3:1:192-1:193 3:1:194-1:195 3:1:196-1:197 3:1:197-1:198 3:1:199-1:200 3:1:200-1:201 0:1:201-1:201
+# 191
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "cé") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "cé") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$")]
+tokens 4:1:1-1:85 2:1:86-1:88 3:1:89-1:90 3:1:90-1:91 2:1:92-1:131 2:1:162-1:178 8:1:178-1:179 3:1:180-1:181 0:1:181-1:181
+# 192
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:10-1:11 3:1:12-1:13 3:1:13-1:14 0:2:1-2:1
+# 193
+accepted
+value [(Open "*") (Open "/") (Open "/") (Open "*")]
+strict ok [(Open "*") (Open "/") (Open "/") (Open "*")]
+tokens 3:1:36-1:37 3:1:37-1:38 3:1:39-1:40 3:1:40-1:41 0:1:41-1:41
+# 194
+rejected
+error {SyntaxError :loc @2:44-2:45 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:44: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:2:5-2:6 2:2:7-2:23 8:2:23-2:24 2:2:25-2:41 8:2:41-2:42 3:2:43-2:44 1:2:44-2:45 0:2:45-2:45
+# 195
+accepted
+value [(Open "<") (Open "%") (Open "$") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";")]
+strict ok [(Open "<") (Open "%") (Open "$") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:2:2-2:3 3:2:4-2:5 3:2:5-2:6 2:2:7-2:89 3:2:90-2:91 3:2:91-2:92 2:2:93-2:132 7:2:133-2:134 0:2:134-2:134
+# 196
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- */ !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- */ !") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 4:1:1-1:41 3:1:41-1:42 2:1:43-1:125 2:2:2-2:41 0:2:41-2:41
+# 197
+accepted
+value [(Open "\"") (Open "<") (Open "%") (Open "!") (Open "!")]
+strict ok [(Open "\"") (Open "<") (Open "%") (Open "!") (Open "!")]
+tokens 3:1:93-1:94 3:1:95-1:96 3:1:96-1:97 3:1:98-1:99 3:1:99-1:100 0:1:100-1:100
+# 198
+accepted
+value [(Open "<") (Open "%") (Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ !") (Open "!") (Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "\"") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "<") (Open "%") (Open "<") (Open "%") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ !") (Open "!") (Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "\"") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 4:1:7-1:50 3:1:51-1:52 3:1:52-1:53 3:1:54-1:55 3:1:55-1:56 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 2:2:7-2:89 2:2:90-2:129 0:2:129-2:129
+# 199
+rejected
+error {SyntaxError :loc @3:92-3:93 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @3:97-3:98 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 3:92: unexpected character '>'
+tokens 3:3:91-3:92 1:3:92-3:93 7:3:94-3:95 3:3:96-3:97 1:3:97-3:98 0:3:98-3:98
+# 200
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:17 8:1:17-1:18 2:1:19-1:101 0:1:101-1:101
+# 201
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 202
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* <% /* \n $ !") (Open "!") (Open "*") (Open "/") (Open "!") (Open "!") (Open "<") (Open "%") (Thirds "$ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* <% /* \n $ !") (Open "!") (Open "*") (Open "/") (Open "!") (Open "!") (Open "<") (Open "%") (Thirds "$ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !!")]
+tokens 4:1:1-2:5 3:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 6:2:16-2:103 0:2:103-2:103
+# 203
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \n <% %> !") (Open "!") (Open "!") (Word "cé")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \n <% %> !") (Open "!") (Open "!") (Word "cé")]
+tokens 4:1:1-2:9 3:2:10-2:11 3:2:12-2:13 2:2:14-2:16 0:2:16-2:16
+# 204
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:42-1:43 0:2:1-2:1
+# 205
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:177-1:178 3:1:178-1:179 3:2:2-2:3 3:2:4-2:5 3:2:5-2:6 2:2:7-2:89 0:2:89-2:89
+# 206
+rejected
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:5: unexpected character '>'
+tokens 3:2:2-2:3 3:2:4-2:5 1:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 2:2:16-2:18 3:2:19-2:20 3:2:20-2:21 0:2:21-2:21
+# 207
+rejected
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:9: unexpected character '>'
+tokens 4:1:1-1:93 3:1:93-1:94 3:2:2-2:3 3:2:3-2:4 2:2:5-2:7 3:2:8-2:9 1:2:9-2:10 3:2:11-2:12 3:2:12-2:13 3:2:14-2:15 0:2:15-2:15
+# 208
+accepted
+value [(Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*")]
+strict ok [(Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 2:1:10-1:12 3:1:13-1:14 3:1:14-1:15 3:1:16-1:17 3:1:17-1:18 0:1:18-1:18
+# 209
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:192-1:193 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:5: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 1:1:5-1:6 4:1:7-1:97 3:1:97-1:98 7:1:99-1:100 2:1:101-1:183 7:1:184-1:185 3:1:186-1:187 3:1:188-1:189 3:1:189-1:190 3:1:191-1:192 1:1:192-1:193 2:1:194-1:233 0:1:233-1:233
+# 210
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:58-1:59 3:1:59-1:60 0:1:60-1:60
+# 211
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 212
+rejected
+error {SyntaxError :loc @1:145-1:146 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:145: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 5:1:9-1:138 3:1:139-1:140 2:1:141-1:143 3:1:144-1:145 1:1:145-1:146 0:1:146-1:146
+# 213
+rejected
+error {SyntaxError :loc @1:94-1:95 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:94: unexpected character '>'
+tokens 6:1:1-1:7 4:1:8-1:92 3:1:93-1:94 1:1:94-1:95 3:1:96-1:97 0:1:97-1:97
+# 214
+accepted
+value [(Open "\"") (Open "$") (Open "!") (Open "<") (Open "%") (Open "<") (Open "%") (Open "$")]
+strict ok [(Open "\"") (Open "$") (Open "!") (Open "<") (Open "%") (Open "<") (Open "%") (Open "$")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:18-1:19 3:1:19-1:20 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 0:1:25-1:25
+# 215
+accepted
+value [(Open "*") (Open "/") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Other ";") (Word "cé")]
+strict ok [(Open "*") (Open "/") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Other ";") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 2:1:6-1:45 2:1:46-1:48 7:1:49-1:50 2:1:51-1:53 0:1:70-1:70
+# 216
+accepted
+value [(Open "*") (Open "/") (Open "<") (Open "%") (Open "*") (Open "/") (Open "<") (Open "%") (Open "*") (Open "/") (Open "!") (Open "!") (Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (Word "cé")]
+strict ok [(Open "*") (Open "/") (Open "<") (Open "%") (Open "*") (Open "/") (Open "<") (Open "%") (Open "*") (Open "/") (Open "!") (Open "!") (Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 3:1:14-1:15 3:1:16-1:17 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 2:1:27-1:29 0:1:29-1:29
+# 217
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé") (Open "\"") (Open "/") (Open "*") (Open "/") (Open "*")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "!") (Open "*") (Open "/") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé") (Open "\"") (Open "/") (Open "*") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 3:1:14-1:15 2:1:16-1:18 3:1:19-1:20 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 0:1:26-1:26
+# 218
+accepted
+value [(Other ";") (Word "cé") (Open "%") (Other "unexpected character '>'") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";")]
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:7: unexpected character '>'
+tokens 7:1:1-1:2 2:1:3-1:5 3:1:6-1:7 1:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:12-1:13 2:1:14-1:30 8:1:30-1:31 7:1:32-1:33 0:1:33-1:33
+# 219
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; <% !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; <% !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:47 2:1:48-1:64 8:1:64-1:65 0:1:65-1:65
+# 220
+rejected
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 3:6: unexpected character '>'
+tokens 4:2:2-2:46 3:2:46-2:47 7:2:48-2:49 3:2:50-2:51 3:2:51-2:52 3:3:2-3:3 3:3:3-3:4 3:3:5-3:6 1:3:6-3:7 3:3:8-3:9 3:3:10-3:11 3:3:11-3:12 3:3:13-3:14 0:4:1-4:1
+# 221
+rejected
+error {SyntaxError :loc @1:157-1:158 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:157: unexpected character '>'
+tokens 4:1:1-1:130 3:1:130-1:131 3:1:156-1:157 1:1:157-1:158 2:1:159-1:161 0:1:161-1:161
+# 222
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 223
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "\"")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "\"")]
+tokens 2:2:2-2:84 2:2:85-2:124 3:2:125-2:126 0:2:126-2:126
+# 224
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:40 0:1:46-1:46
+# 225
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 2:1:1-1:17 8:1:17-1:18 0:1:18-1:18
+# 226
+accepted
+value [(Open "\"")]
+strict ok [(Open "\"")]
+tokens 3:1:12-1:13 0:1:13-1:13
+# 227
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "/") (Open "*") (Other ";") (Open "\"")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "/") (Open "*") (Other ";") (Open "\"")]
+tokens 2:1:1-1:17 8:1:17-1:18 3:2:26-2:27 2:3:5-3:87 2:3:88-3:90 3:3:91-3:92 3:3:92-3:93 7:3:94-3:95 3:3:96-3:97 0:3:97-3:97
+# 228
+rejected
+error {SyntaxError :loc @1:51-1:52 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:51: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 3:1:50-1:51 1:1:51-1:52 3:1:53-1:54 3:1:54-1:55 3:1:56-1:57 3:1:57-1:58 3:1:59-1:60 3:1:60-1:61 0:1:61-1:61
+# 229
+accepted
+value [(UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* !") (Open "!") (Open "/") (Open "*") (Other ";")]
+strict ok [(UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* !") (Open "!") (Open "/") (Open "*") (Other ";")]
+tokens 4:1:1-1:48 3:1:48-1:49 3:1:50-1:51 3:1:51-1:52 7:1:53-1:54 0:1:54-1:54
+# 230
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 231
+rejected
+error {SyntaxError :loc @1:151-1:152 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:151: unexpected character '>'
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:42-1:43 2:1:44-1:126 2:1:127-1:129 3:1:130-1:131 3:1:131-1:132 3:1:133-1:134 3:1:134-1:135 3:1:136-1:137 3:1:137-1:138 7:1:139-1:140 3:1:150-1:151 1:1:151-1:152 2:1:153-1:155 0:1:155-1:155
+# 232
+accepted
+value [(Open "*") (Open "/") (Open "!") (Other ";") (Other ";") (UpTo "cé \n $ \n cé \" ; !") (Open "!") (Open "!") (Open "!")]
+strict ok [(Open "*") (Open "/") (Open "!") (Other ";") (Other ";") (UpTo "cé \n $ \n cé \" ; !") (Open "!") (Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 7:1:6-1:7 7:1:8-1:9 4:1:10-3:10 3:3:10-3:11 3:3:12-3:13 3:3:13-3:14 0:3:14-3:14
+# 233
+accepted
+value [(Open "<") (Open "%") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Open "<") (Open "%") (Open "\"")]
+strict ok [(Open "<") (Open "%") (Open "<") (Open "%") (Open "$") (Open "/") (Open "*") (Open "<") (Open "%") (Open "\"")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:10-1:11 3:1:12-1:13 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 234
+accepted
+value [(Open "/") (Open "*") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% %> %> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !")]
+strict ok [(Open "/") (Open "*") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% %> %> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !")]
+tokens 3:1:1-1:2 3:1:2-1:3 7:1:4-1:5 4:1:6-1:163 0:1:163-1:163
+# 235
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 236
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "!") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "!") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:80-1:81 3:1:81-1:82 2:1:83-1:85 0:1:85-1:85
+# 237
+accepted
+value [(Other ";")]
+strict ok [(Other ";")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 238
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:5-1:6 4:1:7-1:69 3:1:70-1:71 3:1:71-1:72 0:1:72-1:72
+# 239
+accepted
+value [(Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";")]
+strict ok [(Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";")]
+tokens 2:1:1-1:3 3:3:5-3:6 3:3:6-3:7 3:3:8-3:9 3:3:9-3:10 2:3:11-3:50 3:3:51-3:52 3:3:52-3:53 7:3:54-3:55 0:3:55-3:55
+# 240
+accepted
+value [(Other ";") (Text "\" <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% <% */ \"")]
+strict ok [(Other ";") (Text "\" <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% <% */ \"")]
+tokens 7:1:1-1:2 5:1:3-1:101 0:1:101-1:101
+# 241
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:40 0:2:1-2:1
+# 242
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:40 2:1:41-1:43 2:1:44-1:126 3:1:127-1:128 3:1:128-1:129 3:1:130-1:131 3:1:131-1:132 2:2:2-2:41 2:2:42-2:81 0:2:81-2:81
+# 243
+accepted
+value [(Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:7-1:8 3:1:8-1:9 2:1:10-1:92 0:1:92-1:92
+# 244
+accepted
+value [(Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 245
+rejected
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:44-1:45 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:20: unexpected character '>'
+tokens 2:1:1-1:17 8:1:17-1:18 3:1:19-1:20 1:1:20-1:21 3:1:22-1:23 1:1:23-1:24 2:1:25-1:41 8:1:41-1:42 3:1:43-1:44 1:1:44-1:45 3:1:46-1:47 3:1:47-1:48 0:1:48-1:48
+# 246
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> <% %> <% <% %> bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb %> ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* !") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> <% %> <% <% %> bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb %> ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* !") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:234 3:1:235-1:236 3:1:236-1:237 2:1:238-1:254 8:1:254-1:255 0:1:255-1:255
+# 247
+accepted
+value [(Open "$") (Other ";") (Open "\"") (Open "!") (Open "!")]
+strict ok [(Open "$") (Other ";") (Open "\"") (Open "!") (Open "!")]
+tokens 3:2:180-2:181 7:2:182-2:183 3:2:184-2:185 3:2:186-2:187 3:2:187-2:188 0:2:188-2:188
+# 248
+accepted
+value [(Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";")]
+strict ok [(Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:2:100-2:101 2:2:102-2:118 8:2:118-2:119 7:2:120-2:121 0:2:121-2:121
+# 249
+rejected
+error {SyntaxError :loc @1:139-1:140 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:139: unexpected character '>'
+tokens 4:1:1-1:10 2:1:11-1:93 3:1:94-1:95 2:1:96-1:135 3:1:136-1:137 3:1:138-1:139 1:1:139-1:140 0:1:140-1:140
+# 250
+rejected
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:3: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:43 3:1:44-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 3:2:2-2:3 1:2:3-2:4 2:2:5-2:7 3:2:8-2:9 2:2:10-2:12 0:2:12-2:12
+# 251
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 252
+rejected
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:8: unexpected character '>'
+tokens 5:1:1-2:6 3:2:7-2:8 1:2:8-2:9 3:2:10-2:11 3:2:11-2:12 0:2:12-2:12
+# 253
+accepted
+value [(Word "cé") (Other ";")]
+strict ok [(Word "cé") (Other ";")]
+tokens 2:1:1-1:3 7:1:4-1:5 0:1:5-1:5
+# 254
+accepted
+value [(Open "*") (Open "/") (UpTo "cé !") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Open "*") (Open "/") (Text "\" \"")]
+strict ok [(Open "*") (Open "/") (UpTo "cé !") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Open "*") (Open "/") (Text "\" \"")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:8 3:1:9-1:10 3:1:10-1:11 2:1:12-1:94 7:2:2-2:3 3:2:4-2:5 3:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 5:2:16-2:19 0:2:19-2:19
+# 255
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- /* /* cé cé !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "*") (Open "/")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- /* /* cé cé !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "*") (Open "/")]
+tokens 4:1:1-1:50 2:1:51-1:67 8:1:67-1:68 3:1:69-1:70 3:1:70-1:71 0:1:71-1:71
+# 256
+accepted
+value [(Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:9-1:9
+# 257
+accepted
+value [(Thirds "$ $ <% /* <% \" \n <% \" /* <% !! !!") (Open "/") (Open "*") (Open "\"")]
+strict ok [(Thirds "$ $ <% /* <% \" \n <% \" /* <% !! !!") (Open "/") (Open "*") (Open "\"")]
+tokens 6:1:1-2:18 3:2:19-2:20 3:2:20-2:21 3:2:22-2:23 0:2:23-2:23
+# 258
+rejected
+error {SyntaxError :loc @1:94-1:95 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:94: unexpected character '>'
+tokens 4:1:1-1:91 3:1:91-1:92 3:1:93-1:94 1:1:94-1:95 3:1:96-1:97 3:1:149-1:150 2:1:151-1:233 0:1:233-1:233
+# 259
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 2:3:94-3:176 7:3:177-3:178 2:3:179-3:218 3:3:219-3:220 3:3:220-3:221 0:3:221-3:221
+# 260
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* /* \" !") (Open "!") (Open "<") (Open "%") (Other ";") (Other ";") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* /* \" !") (Open "!") (Open "<") (Open "%") (Other ";") (Other ";") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 4:1:1-1:93 3:1:93-1:94 3:1:95-1:96 3:1:96-1:97 7:1:98-1:99 7:1:100-1:101 3:1:102-1:103 3:1:103-1:104 2:1:105-1:144 3:1:145-1:146 2:1:147-1:163 8:1:163-1:164 3:1:165-1:166 3:1:166-1:167 3:1:168-1:169 3:1:169-1:170 0:1:170-1:170
+# 261
+accepted
+value [(Open "*") (Open "/") (Open "*") (Open "/") (Open "*") (Open "/") (Open "$") (Open "!") (Open "!") (Open "!") (Open "<") (Open "%") (Open "/") (Open "*") (Open "$")]
+strict ok [(Open "*") (Open "/") (Open "*") (Open "/") (Open "*") (Open "/") (Open "$") (Open "!") (Open "!") (Open "!") (Open "<") (Open "%") (Open "/") (Open "*") (Open "$")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:2:93-2:94 3:2:95-2:96 3:2:96-2:97 3:2:98-2:99 3:2:99-2:100 3:2:101-2:102 3:2:102-2:103 3:2:104-2:105 0:2:105-2:105
+# 262
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !") (Open "!") (Open "<") (Open "%") (Open "!") (Open "!") (Open "!") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% !") (Open "!") (Open "<") (Open "%") (Open "!") (Open "!") (Open "!") (Open "!")]
+tokens 4:1:1-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 3:1:50-1:51 3:1:52-1:53 3:1:54-1:55 3:1:55-1:56 0:1:56-1:56
+# 263
+accepted
+value [(Other ";") (Open "$") (Open "!") (Open "!") (Open "$") (Open "<") (Open "%")]
+strict ok [(Other ";") (Open "$") (Open "!") (Open "!") (Open "$") (Open "<") (Open "%")]
+tokens 7:1:25-1:26 3:1:27-1:28 3:1:29-1:30 3:1:30-1:31 3:1:32-1:33 3:1:34-1:35 3:1:35-1:36 0:1:36-1:36
+# 264
+accepted
+value [(Text "\" \"") (Other ";") (Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ <% aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "$") (Open "<") (Open "%") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Text "\" \"") (Other ";") (Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa $ <% aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "$") (Open "<") (Open "%") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 5:1:1-1:4 7:1:5-1:6 3:1:7-1:8 4:1:9-1:156 3:1:157-1:158 3:1:159-1:160 3:1:160-1:161 3:1:162-1:163 3:1:163-1:164 2:1:165-1:181 8:1:181-1:182 2:1:183-1:222 0:1:222-1:222
+# 265
+accepted
+value [(Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 266
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "/") (Open "*") (Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* /* <% \n !") (Open "\"") (Open "<") (Open "%") (Other ";")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:10-1:11 4:2:2-3:3 3:3:4-3:5 3:3:6-3:7 3:3:7-3:8 7:3:9-3:10 0:3:10-3:10
+# 267
+accepted
+value []
+strict ok []
+tokens 0:1:8-1:8
+# 268
+accepted
+value [(Word "cé") (Open "*") (Open "/") (Word "cé") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Other ";")]
+strict ok [(Word "cé") (Open "*") (Open "/") (Word "cé") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Other ";")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 2:1:7-1:9 3:1:10-1:11 3:1:11-1:12 2:1:13-1:95 3:1:96-1:97 3:1:97-1:98 3:2:2-2:3 3:2:3-2:4 2:2:5-2:87 7:2:88-2:89 7:2:90-2:91 0:2:91-2:91
+# 269
+accepted
+value [(Open "!") (Open "!") (Open "!") (Open "!") (Open "!") (Open "\"") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Open "!") (Open "!") (Open "!") (Open "!") (Open "\"") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 2:1:14-1:53 7:2:2-2:3 3:2:4-2:5 2:2:6-2:22 8:2:22-2:23 3:2:24-2:25 3:2:25-2:26 2:2:27-2:29 2:2:30-2:69 0:2:69-2:69
+# 270
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (UpTo "cé bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ <% !") (Open "!") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (UpTo "cé bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb */ <% !") (Open "!") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 4:1:1-1:42 3:1:42-1:43 4:1:44-1:137 3:1:137-1:138 3:1:139-1:140 3:1:140-1:141 2:1:142-1:158 8:1:158-1:159 3:1:160-1:161 2:1:162-1:244 0:1:244-1:244
+# 271
+accepted
+value [(Open "!") (Open "!") (Word "cé") (Word "cé") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Open "!") (Word "cé") (Word "cé") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 2:1:7-1:9 3:1:10-1:11 3:1:11-1:12 2:1:13-1:95 0:1:95-1:95
+# 272
+accepted
+value [(Open "*") (Open "/") (Open "*") (Open "/") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(Open "*") (Open "/") (Open "*") (Open "/") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:12-1:13 3:1:13-1:14 3:1:15-1:16 3:1:16-1:17 3:1:18-1:19 3:1:19-1:20 0:1:20-1:20
+# 273
+accepted
+value [(Other ";") (Word "cé") (Open "$") (Word "cé") (Word "cé") (Other ";") (Open "*") (Open "/") (Open "<") (Open "%")]
+strict ok [(Other ";") (Word "cé") (Open "$") (Word "cé") (Word "cé") (Other ";") (Open "*") (Open "/") (Open "<") (Open "%")]
+tokens 7:1:1-1:2 2:1:3-1:5 3:1:6-1:7 2:1:8-1:10 2:2:2-2:4 7:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 0:3:1-3:1
+# 274
+accepted
+value [(Open "!") (Open "!")]
+strict ok [(Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:12-1:12
+# 275
+accepted
+value [(Open "*") (Open "/") (Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(Open "*") (Open "/") (Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:6-2:7 0:2:7-2:7
+# 276
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:5-1:6 3:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:12-1:13 3:1:14-1:15 1:1:15-1:16 3:1:17-1:18 3:1:18-1:19 0:1:19-1:19
+# 277
+accepted
+value [(Open "$")]
+strict ok [(Open "$")]
+tokens 3:1:1-1:2 0:1:2-1:2
+# 278
+accepted
+value [(Other ";") (Open "/") (Open "*") (Open "$") (Open "%") (Other "unexpected character '>'") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:9: unexpected character '>'
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:16-1:17 3:1:18-1:19 1:1:19-1:20 7:1:21-1:22 4:1:23-1:64 2:1:65-1:104 0:1:104-1:104
+# 279
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:1:83-1:83
+# 280
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 281
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 282
+accepted
+value [(Word "cé") (Open "<") (Open "%") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "cé") (Open "<") (Open "%") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 7:1:7-1:8 2:1:9-1:11 2:1:12-1:51 0:1:51-1:51
+# 283
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "cé")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "cé")]
+tokens 2:1:1-1:40 3:1:41-1:42 3:1:42-1:43 2:1:44-1:83 2:1:84-1:86 2:1:87-1:89 0:1:89-1:89
+# 284
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 0:1:5-1:5
+# 285
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- <% cé cé $ !") (Open "!")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- <% cé cé $ !") (Open "!")]
+tokens 3:1:97-1:98 3:1:98-1:99 4:1:100-1:130 3:1:130-1:131 0:1:131-1:131
+# 286
+accepted
+value [(Text "\" \n ; \"") (Open "$") (Open "*") (Open "/")]
+strict ok [(Text "\" \n ; \"") (Open "$") (Open "*") (Open "/")]
+tokens 5:2:2-3:5 3:3:6-3:7 3:5:2-5:3 3:5:3-5:4 0:5:4-5:4
+# 287
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "*") (Open "/")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "*") (Open "/")]
+tokens 4:1:1-1:85 3:1:85-1:86 3:1:87-1:88 3:1:89-1:90 3:1:90-1:91 0:1:91-1:91
+# 288
+rejected
+error {SyntaxError :loc @1:113-1:114 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:113: unexpected character '>'
+tokens 3:1:1-1:2 3:1:106-1:107 3:1:107-1:108 3:1:109-1:110 3:1:110-1:111 3:1:112-1:113 1:1:113-1:114 3:1:115-1:116 3:1:116-1:117 3:1:118-1:119 3:1:119-1:120 0:1:120-1:120
+# 289
+accepted
+value [(Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:86 2:1:87-1:89 0:1:89-1:89
+# 290
+accepted
+value [(Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Open "/") (Open "*")]
+strict ok [(Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Open "/") (Open "*")]
+tokens 7:1:1-1:2 2:1:3-1:42 2:1:43-1:45 3:1:46-1:47 3:1:47-1:48 0:1:48-1:48
+# 291
+accepted
+value [(Open "*") (Open "/") (Open "<") (Open "%") (Open "<") (Open "%") (Other ";") (Open "/") (Open "*")]
+strict ok [(Open "*") (Open "/") (Open "<") (Open "%") (Open "<") (Open "%") (Other ";") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 7:1:10-1:11 3:1:12-1:13 3:1:13-1:14 0:1:14-1:14
+# 292
+accepted
+value [(Open "!") (Open "!") (Open "<") (Open "%") (Open "*") (Open "/") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Open "<") (Open "%") (Open "*") (Open "/") (Word "cé")]
+tokens 3:1:12-1:13 3:1:13-1:14 3:1:15-1:16 3:1:16-1:17 3:1:18-1:19 3:1:19-1:20 2:1:21-1:23 0:1:23-1:23
+# 293
+accepted
+value [(UpTo "cé ; \" $ <% /* cé !") (Open "/") (Open "*") (Open "/") (Open "*") (Open "\"") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "cé ; \" $ <% /* cé !") (Open "/") (Open "*") (Open "/") (Open "*") (Open "\"") (Other ";") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:20 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 3:1:27-1:28 7:1:29-1:30 2:1:31-1:33 2:1:34-1:50 8:1:50-1:51 0:1:51-1:51
+# 294
+accepted
+value [(UpTo "cé /* <% $ /* */ !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "cé /* <% $ /* */ !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:19 2:1:20-1:36 8:1:36-1:37 0:1:37-1:37
+# 295
+accepted
+value [(Open "!") (Open "!")]
+strict ok [(Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 296
+accepted
+value [(Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (UpTo "cé ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !")]
+strict ok [(Open "\"") (Open "/") (Open "*") (Open "<") (Open "%") (UpTo "cé ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 4:1:9-1:181 0:1:181-1:181
+# 297
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- cé aaaaaaaaaaaaaaaa- $ \n !") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- cé aaaaaaaaaaaaaaaa- $ \n !") (Open "!")]
+tokens 4:2:2-3:3 3:3:3-3:4 0:3:4-3:4
+# 298
+accepted
+value [(Other ";") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Other ";") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 2:1:6-1:88 0:1:88-1:88
+# 299
+accepted
+value [(Open "<") (Open "%") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "<") (Open "%") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 2:1:7-1:46 2:1:47-1:129 2:1:130-1:212 3:1:213-1:214 2:1:215-1:231 8:1:231-1:232 0:1:232-1:232
+# 300
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:1:83-1:83
+# 301
+accepted
+value [(Open "!") (Open "!")]
+strict ok [(Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 302
+accepted
+value [(Open "/") (Open "*") (Other ";") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "\"") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Other ";") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "\"") (Open "/") (Open "*")]
+tokens 3:2:2-2:3 3:2:3-2:4 7:2:5-2:6 3:2:7-2:8 3:2:8-2:9 2:2:10-2:92 2:2:93-2:95 3:2:96-2:97 3:2:98-2:99 3:2:99-2:100 0:2:100-2:100
+# 303
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 4:1:10-1:206 3:1:207-1:208 0:1:208-1:208
+# 304
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 305
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaa- bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!")]
+tokens 3:1:56-1:57 3:1:57-1:58 4:1:59-1:161 3:1:162-1:163 3:1:163-1:164 0:1:164-1:164
+# 306
+accepted
+value [(Text "\" ; cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"") (Open "!") (Open "!") (Open "$") (UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* !") (Open "!")]
+strict ok [(Text "\" ; cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"") (Open "!") (Open "!") (Open "$") (UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* !") (Open "!")]
+tokens 5:1:1-1:49 3:1:50-1:51 3:1:51-1:52 3:1:53-1:54 4:1:55-1:225 3:1:225-1:226 0:2:1-2:1
+# 307
+accepted
+value [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:43 3:1:44-1:45 3:1:45-1:46 0:1:46-1:46
+# 308
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 309
+accepted
+value [(Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Open "!") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 2:2:2-2:84 0:2:84-2:84
+# 310
+accepted
+value [(Other ";") (UpTo "aaaaaaaaaaaaaaaa- /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!") (Open "!")]
+strict ok [(Other ";") (UpTo "aaaaaaaaaaaaaaaa- /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!") (Open "!")]
+tokens 7:1:1-1:2 4:1:3-1:108 3:1:108-1:109 3:1:110-1:111 3:1:111-1:112 3:3:31-3:32 0:3:32-3:32
+# 311
+accepted
+value [(Other ";")]
+strict ok [(Other ";")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 312
+accepted
+value [(Open "!") (Open "$") (Open "<") (Open "%") (Other ";") (Open "\"") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*")]
+strict ok [(Open "!") (Open "$") (Open "<") (Open "%") (Other ";") (Open "\"") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:2:2-2:3 3:2:4-2:5 3:2:5-2:6 7:2:7-2:8 3:2:9-2:10 7:2:11-2:12 2:2:13-2:52 3:2:53-2:54 3:2:54-2:55 0:2:55-2:55
+# 313
+accepted
+value [(Other ";") (Open "!") (Open "!") (Word "cé") (Word "cé") (Open "\"") (Open "/") (Open "*") (Other ";")]
+strict ok [(Other ";") (Open "!") (Open "!") (Word "cé") (Word "cé") (Open "\"") (Open "/") (Open "*") (Other ";")]
+tokens 7:1:1-1:2 3:2:2-2:3 3:2:3-2:4 2:2:5-2:7 2:2:8-2:10 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 7:2:16-2:17 0:2:17-2:17
+# 314
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- /* !") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Open "/") (Open "*")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- /* !") (Open "!") (Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Open "/") (Open "*")]
+tokens 4:1:1-1:23 3:1:23-1:24 3:1:25-1:26 2:2:2-2:84 3:2:85-2:86 3:2:86-2:87 3:3:2-3:3 3:3:3-3:4 0:3:4-3:4
+# 315
+accepted
+value [(Open "$")]
+strict ok [(Open "$")]
+tokens 3:2:2-2:3 0:2:3-2:3
+# 316
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- \" <% !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- \" <% !") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 4:1:1-1:25 3:1:25-1:26 2:1:27-1:43 8:1:43-1:44 2:1:45-1:61 8:1:61-1:62 2:1:63-1:102 3:1:103-1:104 3:1:104-1:105 3:2:2-2:3 3:2:3-2:4 2:2:5-2:44 2:2:45-2:61 8:2:61-2:62 0:2:62-2:62
+# 317
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:5: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 1:1:5-1:6 5:1:7-2:32 2:2:33-2:115 0:2:115-2:115
+# 318
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Other ";") (Open "<") (Open "%") (Open "<") (Open "%")]
+tokens 4:1:1-1:20 3:1:20-1:21 7:1:22-1:23 3:1:24-1:25 3:1:25-1:26 3:1:27-1:28 3:1:28-1:29 0:1:29-1:29
+# 319
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 320
+accepted
+value [(Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Open "$") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*")]
+strict ok [(Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Open "$") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 2:1:14-1:53 2:1:54-1:70 8:1:70-1:71 2:1:72-1:88 8:1:88-1:89 2:1:90-1:106 8:1:106-1:107 3:1:108-1:109 3:1:109-1:110 0:1:110-1:110
+# 321
+accepted
+value [(Text "\" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !! ; <% \"") (Open "!")]
+strict ok [(Text "\" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !! ; <% \"") (Open "!")]
+tokens 5:1:1-1:52 3:1:53-1:54 0:1:54-1:54
+# 322
+accepted
+value [(Other ";") (Open "$")]
+strict ok [(Other ";") (Open "$")]
+tokens 7:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 323
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- %> /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé !") (Open "\"") (Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* ; aaaaaaaaaaaaaaaa- %> <% !")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- %> /* bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé !") (Open "\"") (Open "!") (Open "!") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa /* ; aaaaaaaaaaaaaaaa- %> <% !")]
+tokens 4:1:1-1:112 3:1:113-1:114 3:1:115-1:116 3:1:116-1:117 4:1:118-1:188 0:1:188-1:188
+# 324
+accepted
+value [(Other ";") (Open "*") (Open "/") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Text "\" ; <% aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"") (Other ";") (Open "/") (Open "*")]
+strict ok [(Other ";") (Open "*") (Open "/") (Other ";") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Text "\" ; <% aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \"") (Other ";") (Open "/") (Open "*")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 7:1:6-1:7 2:1:8-1:90 2:2:2-2:4 3:2:5-2:6 3:2:6-2:7 3:2:8-2:9 3:2:9-2:10 5:2:11-2:59 7:2:60-2:61 3:2:62-2:63 3:2:63-2:64 0:2:64-2:64
+# 325
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 4:1:4-1:88 3:1:88-1:89 2:1:122-1:204 3:1:205-1:206 3:1:206-1:207 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:6-2:7 2:2:8-2:90 0:2:90-2:90
+# 326
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:9: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 1:1:9-1:10 3:1:11-1:12 3:1:12-1:13 0:1:13-1:13
+# 327
+accepted
+value [(Word "cé") (Open "<") (Open "%")]
+strict ok [(Word "cé") (Open "<") (Open "%")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 0:1:6-1:6
+# 328
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 329
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:83 0:1:83-1:83
+# 330
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 331
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "cé")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaa- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "cé")]
+tokens 4:1:1-1:161 3:1:161-1:162 3:1:163-1:164 3:1:164-1:165 2:1:166-1:205 3:1:206-1:207 3:1:207-1:208 2:1:209-1:291 2:1:292-1:308 8:1:308-1:309 2:1:310-1:312 2:1:313-1:329 8:1:329-1:330 3:1:331-1:332 3:1:332-1:333 2:1:334-1:336 0:2:1-2:1
+# 332
+accepted
+value [(Open "!") (Open "!") (Open "$") (Open "*") (Open "/") (Open "\"") (UpTo "cé %> !") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Open "$") (Open "*") (Open "/") (Open "\"") (UpTo "cé %> !") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 4:1:11-1:18 3:2:2-2:3 3:2:3-2:4 2:2:5-2:87 3:2:88-2:89 3:2:89-2:90 2:2:91-2:130 2:2:131-2:133 0:4:1-4:1
+# 333
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* <% /* aaaaaaaaaaaaaaaa- !") (Open "!") (Open "!") (Open "/") (Open "*")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:7-1:8 4:1:9-1:120 3:1:120-1:121 3:1:122-1:123 3:1:124-1:125 3:1:125-1:126 0:1:126-1:126
+# 334
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 335
+accepted
+value [(Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 3:2:2-2:3 3:2:3-2:4 2:2:5-2:87 0:2:87-2:87
+# 336
+accepted
+value [(Thirds "$ \" !!") (Text "\" $ ; cé ; /* \"") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Thirds "$ \" !!") (Text "\" $ ; cé ; /* \"") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 6:1:1-1:7 5:1:8-1:23 3:1:24-1:25 2:1:26-1:42 8:1:42-1:43 0:1:43-1:43
+# 337
+accepted
+value [(Open "%") (Other "unexpected character '>'")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:45-1:46 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 2:1:4-1:43 3:1:44-1:45 1:1:45-1:46 3:1:47-1:48 3:1:48-1:49 5:1:50-1:179 3:1:180-1:181 3:1:182-1:183 3:1:183-1:184 3:1:185-1:186 3:1:186-1:187 7:1:188-1:189 0:1:189-1:189
+# 338
+accepted
+value [(Open "$")]
+strict ok [(Open "$")]
+tokens 3:1:1-1:2 0:1:2-1:2
+# 339
+accepted
+value [(Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*")]
+tokens 3:2:2-2:3 3:2:3-2:4 0:2:4-2:4
+# 340
+accepted
+value [(Open "\"") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "\"") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:1-1:2 2:1:3-1:85 2:2:2-2:84 2:2:85-2:87 2:2:88-2:127 7:2:128-2:129 2:2:130-2:169 0:2:169-2:169
+# 341
+accepted
+value [(Open "!") (Open "!")]
+strict ok [(Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 342
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Text "\" \"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Text "\" \"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:83 2:1:84-1:100 8:1:100-1:101 2:1:102-1:118 8:1:118-1:119 2:1:120-1:136 8:1:136-1:137 3:1:138-1:139 3:1:139-1:140 2:1:141-1:223 5:1:224-1:227 2:1:228-1:244 8:1:244-1:245 2:2:2-2:41 3:2:42-2:43 3:2:43-2:44 3:2:45-2:46 3:2:46-2:47 2:3:2-3:41 0:3:41-3:41
+# 343
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé \" \" !") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "\"")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé \" \" !") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Open "<") (Open "%") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "\"")]
+tokens 4:1:1-1:92 3:2:2-2:3 3:2:3-2:4 2:2:5-2:44 3:2:45-2:46 3:2:46-2:47 2:2:48-2:130 3:2:131-2:132 3:2:132-2:133 3:2:134-2:135 3:2:135-2:136 3:2:137-2:138 3:2:138-2:139 2:2:140-2:156 8:2:156-2:157 3:2:158-2:159 0:2:159-2:159
+# 344
+accepted
+value [(Other ";") (Open "!") (Open "!") (Open "$") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé") (Open "<") (Open "%")]
+strict ok [(Other ";") (Open "!") (Open "!") (Open "$") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé") (Open "<") (Open "%")]
+tokens 7:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:9-1:10 3:1:11-1:12 3:1:12-1:13 2:1:14-1:16 3:1:17-1:18 3:1:18-1:19 0:1:19-1:19
+# 345
+accepted
+value [(Other ";") (Open "\"") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "*") (Open "/") (Open "<") (Open "%") (Open "<") (Open "%") (Open "/") (Open "*") (Other ";")]
+strict ok [(Other ";") (Open "\"") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "!") (Open "*") (Open "/") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "*") (Open "/") (Open "<") (Open "%") (Open "<") (Open "%") (Open "/") (Open "*") (Other ";")]
+tokens 7:1:1-1:2 3:1:3-1:4 4:1:5-1:89 3:1:89-1:90 3:1:91-1:92 3:1:92-1:93 2:1:94-1:176 7:1:177-1:178 3:1:179-1:180 3:1:180-1:181 3:1:182-1:183 3:1:183-1:184 3:1:185-1:186 3:1:186-1:187 3:1:188-1:189 3:1:189-1:190 7:1:191-1:192 0:2:1-2:1
+# 346
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Word "cé") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Word "cé") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "cé")]
+tokens 4:1:17-1:36 3:1:36-1:37 2:1:38-1:40 2:1:41-1:123 3:1:124-1:125 3:1:125-1:126 2:1:127-1:129 2:1:130-1:132 2:1:133-1:215 2:1:216-1:218 0:1:218-1:218
+# 347
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Open "\"") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";") (Open "\"") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 2:1:1-1:17 8:1:17-1:18 7:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:24-1:25 2:1:26-1:108 3:1:109-1:110 3:1:110-1:111 3:1:112-1:113 3:1:113-1:114 3:1:115-1:116 3:1:116-1:117 0:1:117-1:117
+# 348
+accepted
+value [(Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 349
+accepted
+value [(Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "\"") (Open "!") (Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Other ";")]
+strict ok [(Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Open "<") (Open "%") (Open "\"") (Open "!") (Open "!") (Open "!") (Open "!") (Open "/") (Open "*") (Open "/") (Open "*") (Other ";")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 3:1:10-1:11 3:1:12-1:13 3:1:14-1:15 3:1:16-1:17 3:1:18-1:19 3:1:19-1:20 3:1:21-1:22 3:1:22-1:23 3:1:24-1:25 3:1:25-1:26 7:1:27-1:28 0:1:28-1:28
+# 350
+accepted
+value [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; /* /* */ /* \n <% !")]
+strict ok [(UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; /* /* */ /* \n <% !")]
+tokens 4:1:1-2:6 0:2:6-2:6
+# 351
+accepted
+value [(Open "<") (Open "%") (Other ";") (Open "<") (Open "%") (Open "!") (UpTo "cé !") (Open "!") (Open "!") (Open "!")]
+strict ok [(Open "<") (Open "%") (Other ";") (Open "<") (Open "%") (Open "!") (UpTo "cé !") (Open "!") (Open "!") (Open "!")]
+tokens 3:1:7-1:8 3:1:8-1:9 7:1:10-1:11 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 4:2:7-2:11 3:2:11-2:12 3:2:13-2:14 3:2:14-2:15 0:2:15-2:15
+# 352
+accepted
+value [(Text "\" %> ! aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; \"") (Open "/") (Open "*") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "/") (Open "*")]
+strict ok [(Text "\" %> ! aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; \"") (Open "/") (Open "*") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "/") (Open "*")]
+tokens 5:1:1-1:51 3:1:52-1:53 3:1:53-1:54 3:2:2-2:3 3:2:3-2:4 2:2:5-2:87 7:2:88-2:89 3:2:90-2:91 3:2:91-2:92 0:2:92-2:92
+# 353
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 354
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Other ";") (Thirds "$ aaaaaaaaaaaaaaaa- <% %> */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% !!") (Open "/") (Open "*")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Open "!") (Other ";") (Thirds "$ aaaaaaaaaaaaaaaa- <% %> */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb <% !!") (Open "/") (Open "*")]
+tokens 4:1:1-1:42 3:1:42-1:43 7:1:44-1:45 6:1:46-1:163 3:1:164-1:165 3:1:165-1:166 0:1:166-1:166
+# 355
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:5: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 1:1:5-1:6 7:1:7-1:8 3:1:9-1:10 1:1:10-1:11 3:1:12-1:13 3:1:13-1:14 2:1:15-1:54 0:1:54-1:54
+# 356
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "cé") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Open "$")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%") (Word "cé") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*") (Open "/") (Open "*") (Open "$")]
+tokens 2:1:1-1:83 3:1:84-1:85 3:1:85-1:86 2:2:2-2:4 3:2:5-2:6 3:2:6-2:7 2:2:8-2:10 3:2:11-2:12 3:2:12-2:13 3:2:14-2:15 3:2:15-2:16 3:3:2-3:3 0:3:3-3:3
+# 357
+accepted
+value [(Word "cé") (Open "<") (Open "%")]
+strict ok [(Word "cé") (Open "<") (Open "%")]
+tokens 2:1:1-1:3 3:2:2-2:3 3:2:3-2:4 0:2:4-2:4
+# 358
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 359
+accepted
+value [(Open "!") (Open "!") (Other ";") (Open "/") (Open "*")]
+strict ok [(Open "!") (Open "!") (Other ";") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:7-1:8 0:1:8-1:8
+# 360
+accepted
+value [(Open "<") (Open "%") (Open "!") (Other ";") (Open "\"") (Word "cé")]
+strict ok [(Open "<") (Open "%") (Open "!") (Other ";") (Open "\"") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 7:1:6-1:7 3:1:8-1:9 2:1:10-1:12 0:1:12-1:12
+# 361
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%")]
+tokens 2:1:1-1:83 2:1:84-1:166 2:1:173-1:212 3:1:213-1:214 3:1:214-1:215 3:1:216-1:217 3:1:217-1:218 3:2:2-2:3 3:2:3-2:4 0:2:4-2:4
+# 362
+rejected
+error {SyntaxError :loc @1:210-1:211 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:210: unexpected character '>'
+tokens 4:1:1-1:62 3:1:62-1:63 4:1:64-1:190 2:1:191-1:207 8:1:207-1:208 3:1:209-1:210 1:1:210-1:211 0:1:211-1:211
+# 363
+accepted
+value [(Open "/") (Open "*") (Open "!") (Open "!") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Open "!") (Open "!") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 0:2:1-2:1
+# 364
+accepted
+value [(Open "!") (Open "!") (Open "*") (Open "/") (Open "!") (Open "/") (Open "*") (Open "%") (Other "unexpected character '>'") (Open "/") (Open "*") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*")]
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:19: unexpected character '>'
+tokens 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:16-1:17 3:1:18-1:19 1:1:19-1:20 3:1:21-1:22 3:1:22-1:23 7:1:24-1:25 3:1:26-1:27 3:1:27-1:28 3:1:29-1:30 3:1:30-1:31 3:1:32-1:33 3:1:34-1:35 3:1:35-1:36 0:1:36-1:36
+# 365
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 366
+accepted
+value [(Open "<") (Open "%") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "<") (Open "%") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:3:2-3:3 3:3:3-3:4 3:3:5-3:6 3:3:6-3:7 2:3:8-3:90 0:3:90-3:90
+# 367
+accepted
+value [(Open "\"") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Open "<") (Open "%")]
+strict ok [(Open "\"") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 4:1:3-1:44 2:1:45-1:61 8:1:61-1:62 2:1:72-1:154 3:1:155-1:156 3:1:168-1:169 3:1:169-1:170 0:1:170-1:170
+# 368
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Word "cé") (Open "/") (Open "*")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 2:1:4-1:43 3:1:44-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 3:1:50-1:51 3:1:51-1:52 3:1:53-1:54 3:1:54-1:55 7:2:2-2:3 2:2:4-2:6 3:2:7-2:8 3:2:8-2:9 0:2:9-2:9
+# 369
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Word "cé")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Open "\"") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Open "/") (Open "*") (Word "cé")]
+tokens 2:1:1-1:17 8:1:17-1:18 3:2:2-2:3 3:2:3-2:4 3:2:5-2:6 3:2:7-2:8 3:2:8-2:9 2:2:10-2:92 7:2:93-2:94 2:2:95-2:134 2:2:135-2:174 3:2:175-2:176 3:2:176-2:177 3:2:178-2:179 3:2:179-2:180 2:2:181-2:183 0:2:183-2:183
+# 370
+accepted
+value [(Open "<") (Open "%") (Word "cé") (Text "\" aaaaaaaaaaaaaaaa- \"") (Open "\"") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%") (Word "cé") (Text "\" aaaaaaaaaaaaaaaa- \"") (Open "\"") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:13-1:15 5:1:16-1:37 3:1:38-1:39 3:1:40-1:41 3:1:41-1:42 3:1:43-1:44 3:1:44-1:45 3:2:2-2:3 3:2:3-2:4 0:2:4-2:4
+# 371
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:40 0:1:198-1:198
+# 372
+accepted
+value [(Open "/") (Open "*") (Word "cé") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Word "cé") (Open "<") (Open "%") (Word "cé") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:6 3:1:7-1:8 3:1:8-1:9 2:1:10-1:12 3:1:13-1:14 3:1:14-1:15 0:1:15-1:15
+# 373
+accepted
+value [(Open "<") (Open "%") (UpTo "cé /* $ \" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% cé aaaaaaaaaaaaaaaa- !") (Open "$") (Open "*") (Open "/")]
+strict ok [(Open "<") (Open "%") (UpTo "cé /* $ \" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% cé aaaaaaaaaaaaaaaa- !") (Open "$") (Open "*") (Open "/")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:79 3:1:80-1:81 3:1:82-1:83 3:1:83-1:84 0:1:84-1:84
+# 374
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Open "/") (Open "*")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Open "/") (Open "*")]
+tokens 2:1:1-1:83 3:1:84-1:85 3:1:85-1:86 3:1:87-1:88 3:1:88-1:89 0:1:89-1:89
+# 375
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 4:1:6-1:130 3:1:130-1:131 3:1:132-1:133 2:1:134-1:150 8:1:150-1:151 3:1:152-1:153 3:1:153-1:154 3:1:155-1:156 3:1:157-1:158 3:1:158-1:159 2:1:160-1:176 8:1:176-1:177 3:1:178-1:179 3:1:179-1:180 3:1:181-1:182 3:1:182-1:183 0:2:1-2:1
+# 376
+accepted
+value [(Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%")]
+strict ok [(Open "!") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "/") (Open "*") (Other ";") (Open "/") (Open "*") (Open "<") (Open "%") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 2:1:3-1:85 3:1:86-1:87 3:1:87-1:88 7:1:89-1:90 3:1:91-1:92 3:1:92-1:93 3:1:94-1:95 3:1:95-1:96 3:1:97-1:98 3:1:98-1:99 0:1:99-1:99
+# 377
+accepted
+value [(Other ";") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé !") (Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";")]
+strict ok [(Other ";") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé !") (Open "!") (Open "!") (Open "!") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Other ";")]
+tokens 7:1:1-1:2 4:1:3-1:90 3:1:90-1:91 3:1:92-1:93 3:1:93-1:94 2:1:95-1:111 8:1:111-1:112 7:1:113-1:114 0:1:114-1:114
+# 378
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 379
+accepted
+value [(Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "cé") (Open "<") (Open "%") (Open "<") (Open "%") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:3 3:1:4-1:5 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 2:1:13-1:52 0:1:52-1:52
+# 380
+rejected
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:5-1:6 0:1:6-1:6
+# 381
+accepted
+value [(Other ";") (Word "cé") (Other ";") (Open "*") (Open "/") (Open "/") (Open "*")]
+strict ok [(Other ";") (Word "cé") (Other ";") (Open "*") (Open "/") (Open "/") (Open "*")]
+tokens 7:1:1-1:2 2:2:2-2:4 7:2:5-2:6 3:2:7-2:8 3:2:8-2:9 3:2:10-2:11 3:2:11-2:12 0:2:12-2:12
+# 382
+accepted
+value [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \" !") (Open "!") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+strict ok [(Open "/") (Open "*") (UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \" !") (Open "!") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:2:2-2:88 3:2:88-2:89 3:2:90-2:91 3:2:91-2:92 2:2:93-2:132 2:2:133-2:149 8:2:149-2:150 2:2:151-2:153 2:2:154-2:236 3:2:237-2:238 3:2:238-2:239 0:2:239-2:239
+# 383
+accepted
+value [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:20 8:1:20-1:21 0:1:21-1:21
+# 384
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+# 385
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Text "\" $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Other ";") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Text "\" $ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \"") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Other ";") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:2:2-2:18 8:2:18-2:19 3:2:20-2:21 5:2:22-2:110 2:3:2-3:41 2:3:42-3:81 3:3:82-3:83 3:3:83-3:84 7:3:85-3:86 3:3:87-3:88 3:3:88-3:89 2:3:90-3:129 0:3:129-3:129
+# 386
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "<") (Open "%")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 3:1:6-1:7 3:1:7-1:8 0:1:8-1:8
+# 387
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- cé /* /* !") (Open "!") (UpTo "cé ; /* %> !") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- cé /* /* !") (Open "!") (UpTo "cé ; /* %> !") (Open "/") (Open "*") (Open "/") (Open "*") (Word "cé")]
+tokens 4:1:1-1:29 3:1:29-1:30 4:1:31-1:43 3:1:44-1:45 3:1:45-1:46 3:1:47-1:48 3:1:48-1:49 2:2:2-2:4 0:2:4-2:4
+# 388
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 389
+accepted
+value [(Open "<") (Open "%") (Other ";") (Word "cé")]
+strict ok [(Open "<") (Open "%") (Other ";") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 7:1:4-1:5 2:1:6-1:8 0:1:8-1:8
+# 390
+accepted
+value [(Other ";") (UpTo "cé !") (Open "!") (UpTo "cé !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Other ";") (UpTo "cé !") (Open "!") (UpTo "cé !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 7:1:1-1:2 4:1:3-1:7 3:1:7-1:8 4:1:9-1:13 2:1:14-1:30 8:1:30-1:31 0:2:1-2:1
+# 391
+accepted
+value [(Open "\"")]
+strict ok [(Open "\"")]
+tokens 3:1:1-1:2 0:1:2-1:2
+# 392
+accepted
+value [(Open "<") (Open "%") (Text "\" \"") (Open "*") (Open "/") (Other ";") (Other ";") (Open "<") (Open "%") (Open "$") (Open "\"") (UpTo "cé !") (Open "/") (Open "*") (Open "<") (Open "%")]
+strict ok [(Open "<") (Open "%") (Text "\" \"") (Open "*") (Open "/") (Other ";") (Other ";") (Open "<") (Open "%") (Open "$") (Open "\"") (UpTo "cé !") (Open "/") (Open "*") (Open "<") (Open "%")]
+tokens 3:1:1-1:2 3:1:2-1:3 5:1:4-1:7 3:1:8-1:9 3:1:9-1:10 7:1:11-1:12 7:2:2-2:3 3:2:4-2:5 3:2:5-2:6 3:2:7-2:8 3:2:9-2:10 4:2:11-2:15 3:2:16-2:17 3:2:17-2:18 3:2:19-2:20 3:2:20-2:21 0:2:21-2:21
+# 393
+accepted
+value [(Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";")]
+strict ok [(Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Open "$") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 4:1:4-1:88 3:1:89-1:90 2:1:91-1:107 8:1:107-1:108 2:2:2-2:4 2:2:5-2:44 3:2:45-2:46 3:2:46-2:47 7:2:48-2:49 0:2:49-2:49
+# 394
+accepted
+value [(Open "\"") (Other ";") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "cé")]
+strict ok [(Open "\"") (Other ";") (Other ";") (UpTo "aaaaaaaaaaaaaaaa- !") (Open "!") (Word "cé")]
+tokens 3:1:1-1:2 7:1:3-1:4 7:1:5-1:6 4:1:7-1:26 3:1:26-1:27 2:2:9-2:11 0:2:11-2:11
+# 395
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 396
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Word "cé")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 7:1:4-1:5 2:3:2-3:4 0:3:4-3:4
+# 397
+accepted
+value [(Other ";")]
+strict ok [(Other ";")]
+tokens 7:1:1-1:2 0:1:2-1:2
+# 398
+accepted
+value [(Open "/") (Open "*") (Open "/") (Open "*") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+strict ok [(Open "/") (Open "*") (Open "/") (Open "*") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:2:8-2:9 3:2:9-2:10 4:3:2-3:86 2:3:87-3:103 8:3:103-3:104 0:3:104-3:104
+# 399
+accepted
+value [(Other ";") (Other ";") (Open "!") (Open "<") (Open "%") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Other ";") (Other ";") (Open "!") (Open "<") (Open "%") (Open "/") (Open "*") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 7:1:1-1:2 7:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 2:1:13-1:95 0:1:95-1:95
+# 400
+accepted
+value [(Open "*") (Open "/")]
+strict ok [(Open "*") (Open "/")]
+tokens 3:1:1-1:2 3:1:2-1:3 0:1:3-1:3
+# 401
+accepted
+value [(Text "\" \"")]
+strict ok [(Text "\" \"")]
+tokens 5:1:1-1:4 0:1:4-1:4
+# 402
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 403
+accepted
+value [(Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+strict ok [(Open "/") (Open "*") (Open "$") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "<") (Open "%")]
+tokens 3:2:31-2:32 3:2:32-2:33 3:2:34-2:35 2:2:36-2:75 3:2:76-2:77 3:2:77-2:78 0:2:78-2:78
+# 404
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:83 2:1:84-1:123 0:2:1-2:1
+# 405
+accepted
+value [(Open "*") (Open "/") (Open "*") (Open "/") (Word "cé")]
+strict ok [(Open "*") (Open "/") (Open "*") (Open "/") (Word "cé")]
+tokens 3:1:65-1:66 3:1:66-1:67 3:1:68-1:69 3:1:69-1:70 2:1:71-1:73 0:1:73-1:73
+# 406
+accepted
+value [(Open "%") (Other "unexpected character '>'") (Open "!") (Other ";") (Other ";")]
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:2: unexpected character '>'
+tokens 3:1:1-1:2 1:1:2-1:3 4:1:4-1:22 7:1:23-1:24 3:1:25-1:26 7:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 407
+accepted
+value [(Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Other ";") (Open "%") (Other "unexpected character '>'")]
+error {SyntaxError :loc @1:136-1:137 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:136: unexpected character '>'
+tokens 2:1:10-1:49 2:1:50-1:132 7:1:133-1:134 3:1:135-1:136 1:1:136-1:137 3:1:138-1:139 3:1:139-1:140 3:1:141-1:142 3:1:142-1:143 7:1:144-1:145 0:1:145-1:145
+# 408
+accepted
+value [(Open "<") (Open "%") (Open "!") (Open "!")]
+strict ok [(Open "<") (Open "%") (Open "!") (Open "!")]
+tokens 3:1:16-1:17 3:1:17-1:18 3:1:19-1:20 3:1:20-1:21 0:1:21-1:21
+# 409
+accepted
+value [(Open "!")]
+strict ok [(Open "!")]
+tokens 3:2:2-2:3 0:2:3-2:3
+# 410
+accepted
+value [(Open "$") (Open "/") (Open "*") (Open "!") (Open "$") (Open "$") (Other ";") (UpTo "cé /* !")]
+strict ok [(Open "$") (Open "/") (Open "*") (Open "!") (Open "$") (Open "$") (Other ";") (UpTo "cé /* !")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 3:1:6-1:7 3:1:8-1:9 3:1:10-1:11 7:1:12-1:13 4:1:14-1:21 0:1:21-1:21
+# 411
+accepted
+value [(Open "!") (Open "<") (Open "%") (Other ";") (UpTo "cé <% \n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Open "<") (Open "%") (Other ";") (UpTo "cé <% \n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 7:1:6-1:7 4:1:8-2:43 2:2:44-2:83 2:2:84-2:166 0:2:166-2:166
+# 412
+accepted
+value [(Other ";")]
+strict ok [(Other ";")]
+tokens 7:2:2-2:3 0:2:3-2:3
+# 413
+rejected
+error {SyntaxError :loc @1:128-1:129 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:128: unexpected character '>'
+tokens 7:1:1-1:2 4:1:3-1:126 3:1:127-1:128 1:1:128-1:129 2:1:130-1:132 0:1:132-1:132
+# 414
+accepted
+value [(Open "$") (Open "!") (Open "%") (Other "unexpected character '>'") (Word "aaaaaaaaaaaaaaaa") (Other "-")]
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:6: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:6-1:7 3:1:8-1:9 3:1:10-1:11 3:1:11-1:12 3:1:13-1:14 3:1:14-1:15 4:1:16-1:23 3:1:23-1:24 3:1:25-1:26 3:1:26-1:27 7:1:28-1:29 2:1:30-1:46 8:1:46-1:47 0:1:47-1:47
+# 415
+accepted
+value [(Open "!") (Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb %> aaaaaaaaaaaaaaaa- !") (Open "$") (Open "!") (Open "!") (Word "cé")]
+strict ok [(Open "!") (Open "!") (Open "!") (UpTo "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cé bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb %> aaaaaaaaaaaaaaaa- !") (Open "$") (Open "!") (Open "!") (Word "cé")]
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 4:1:6-1:197 3:1:198-1:199 3:1:200-1:201 3:1:201-1:202 2:1:203-1:205 0:1:205-1:205
+# 416
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:10: unexpected character '>'
+tokens 3:1:1-1:2 3:1:2-1:3 3:1:4-1:5 3:1:6-1:7 3:1:7-1:8 3:1:9-1:10 1:1:10-1:11 3:1:12-1:13 3:1:13-1:14 2:1:15-1:31 8:1:31-1:32 3:1:33-1:34 3:1:35-1:36 3:1:36-1:37 0:1:37-1:37
+# 417
+accepted
+value [(Text "\" aaaaaaaaaaaaaaaa- /* cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé /* \"") (Open "/") (Open "*")]
+strict ok [(Text "\" aaaaaaaaaaaaaaaa- /* cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cé /* \"") (Open "/") (Open "*")]
+tokens 5:1:49-1:122 3:1:123-1:124 3:1:124-1:125 0:1:125-1:125
+# 418
+accepted
+value [(Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Other ";") (Other ";")]
+strict ok [(Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "$") (Other ";") (Other ";")]
+tokens 3:1:1-1:2 3:1:2-1:3 2:1:4-1:86 3:1:87-1:88 7:1:89-1:90 7:1:91-1:92 0:1:92-1:92
+# 419
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 420
+accepted
+value [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 2:1:1-1:17 8:1:17-1:18 3:1:19-1:20 3:1:20-1:21 2:1:22-1:104 2:1:105-1:144 0:1:144-1:144
+# 421
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% <% cé %> /* !") (UpTo "aaaaaaaaaaaaaaaa- %> !") (Open "!") (Open "!") (Open "!")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <% <% cé %> /* !") (UpTo "aaaaaaaaaaaaaaaa- %> !") (Open "!") (Open "!") (Open "!")]
+tokens 4:2:2-2:58 4:2:59-2:81 3:2:81-2:82 3:2:83-2:84 3:2:84-2:85 0:2:85-2:85
+# 422
+accepted
+value [(UpTo "cé \" !") (Open "!") (Other ";") (Open "!") (Open "!") (Open "*") (Open "/") (Other ";") (Open "!")]
+strict ok [(UpTo "cé \" !") (Open "!") (Other ";") (Open "!") (Open "!") (Open "*") (Open "/") (Other ";") (Open "!")]
+tokens 4:1:1-1:7 3:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:12-1:13 3:1:14-1:15 3:1:15-1:16 7:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 423
+accepted
+value [(Open "!") (Open "!") (Open "!")]
+strict ok [(Open "!") (Open "!") (Open "!")]
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:4-1:5 0:2:1-2:1
+# 424
+rejected
+error {SyntaxError :loc @1:57-1:58 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:57: unexpected character '>'
+tokens 4:1:1-1:44 3:1:45-1:46 3:1:47-1:48 3:1:49-1:50 7:1:51-1:52 3:1:53-1:54 3:1:54-1:55 3:1:56-1:57 1:1:57-1:58 0:1:58-1:58
+# 425
+accepted
+value [(Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+strict ok [(Open "!") (Word "cé") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "\"") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "$") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+tokens 3:1:1-1:2 2:1:3-1:5 2:1:6-1:88 3:1:89-1:90 2:1:91-1:107 8:1:107-1:108 3:1:109-1:110 2:1:111-1:193 0:1:193-1:193
+# 426
+rejected
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 2:3: unexpected character '>'
+tokens 3:2:2-2:3 1:2:3-2:4 3:2:5-2:6 3:2:6-2:7 0:2:7-2:7
+# 427
+accepted
+value [(Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(Open "!") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Open "/") (Open "*") (Open "<") (Open "%") (Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "<") (Open "%") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 3:1:7-1:8 2:1:9-1:48 2:1:49-1:51 3:1:52-1:53 3:1:53-1:54 3:1:55-1:56 3:1:56-1:57 2:1:58-1:140 2:1:141-1:180 3:1:181-1:182 3:1:182-1:183 3:1:184-1:185 3:1:185-1:186 2:1:187-1:226 0:1:226-1:226
+# 428
+accepted
+value [(Open "$") (Text "\" ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaa- */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* %> */ <% \"") (Open "$")]
+strict ok [(Open "$") (Text "\" ; bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb aaaaaaaaaaaaaaaa- */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* %> */ <% \"") (Open "$")]
+tokens 3:1:1-1:2 5:1:3-1:207 3:2:2-2:3 0:2:3-2:3
+# 429
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '>'" :expected [] :found "'>'"}
+strict error 1:4: unexpected character '>'
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:4-1:5 0:1:5-1:5
+# 430
+accepted
+value [(UpTo "aaaaaaaaaaaaaaaa- <% */ <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+strict ok [(UpTo "aaaaaaaaaaaaaaaa- <% */ <% bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb !") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Word "cé") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+tokens 4:1:1-1:112 2:1:113-1:152 2:1:153-1:155 2:1:156-1:195 0:1:195-1:195
+# 431
+accepted
+value [(Open "$") (UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> \" /* !")]
+strict ok [(Open "$") (UpTo "cé aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa %> \" /* !")]
+tokens 3:1:1-1:2 4:1:3-2:91 0:2:91-2:91
+# 432
+accepted
+value [(Open "/") (Open "*") (Text "\" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; aaaaaaaaaaaaaaaa- \"") (Open "!") (Open "!") (Open "$") (Open "/") (Open "*")]
+strict ok [(Open "/") (Open "*") (Text "\" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ; aaaaaaaaaaaaaaaa- \"") (Open "!") (Open "!") (Open "$") (Open "/") (Open "*")]
+tokens 3:1:1-1:2 3:1:2-1:3 5:1:4-1:67 3:1:68-1:69 3:1:69-1:70 3:1:71-1:72 3:1:73-1:74 3:1:74-1:75 0:1:75-1:75
+# 433
+accepted
+value [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "\"") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%")]
+strict ok [(Word "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") (Open "*") (Open "/") (Word "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") (Open "/") (Open "*") (Open "\"") (Open "/") (Open "*") (Word "aaaaaaaaaaaaaaaa") (Other "-") (Open "<") (Open "%")]
+tokens 2:1:1-1:83 3:1:84-1:85 3:1:85-1:86 2:1:87-1:126 3:1:127-1:128 3:1:128-1:129 3:1:130-1:131 3:1:132-1:133 3:1:133-1:134 2:1:135-1:151 8:1:151-1:152 3:2:2-2:3 3:2:3-2:4 0:2:4-2:4

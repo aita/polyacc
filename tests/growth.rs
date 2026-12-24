@@ -27,17 +27,15 @@ struct Kind {
     /// The input: the second and the fourth part n times each, the others once. `~` is a line break,
     /// `@` the number of the repetition.
     text: [&'static str; 5],
-    /// Why it grows faster
-    known: Option<&'static str>,
 }
 
 const fn kind(name: &'static str, start: &'static str, text: [&'static str; 5]) -> Kind {
-    Kind { name, start, show: true, cap: 100_000, text, known: None }
+    Kind { name, start, show: true, cap: 100_000, text }
 }
 
 /// Values and stacks that nest: 8 * cap deep, only parsed, since what walks a value recurses
 const fn deep(name: &'static str, text: [&'static str; 5]) -> Kind {
-    Kind { name, start: "items", show: false, cap: 20_000, text, known: None }
+    Kind { name, start: "items", show: false, cap: 20_000, text }
 }
 
 const KINDS: &[Kind] = &[
@@ -65,10 +63,11 @@ const KINDS: &[Kind] = &[
     deep("open brackets", ["", "( ", "", "", ""]),
     deep("errors in depth", ["", "( ", "", ") ; x ; x ; ", ""]),
     deep("closing brackets", ["", ") ", "", "", ""]),
-    Kind {
-        known: Some("each `/` scans to the end of the input for the end of a comment"),
-        ..kind("open comments", "items", ["", "/*a;", "", "", ""])
-    },
+    // Each `/*` could begin a comment, and each `$` a mark, which is in one of seven states where the next begins
+    kind("open comments", "items", ["", "/*a;", "", "", ""]),
+    kind("open comments of two kinds", "items", ["", "/*a;<%b;", "", "", ""]),
+    kind("open comments and long tokens", "items", ["", "/*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a;", "", "", "\""]),
+    kind("open marks", "items", ["", "$a", "", "", ""]),
 ];
 
 /// Of the GLR parser of growth_glr.polyacc
@@ -83,7 +82,7 @@ const GLR_KINDS: &[Kind] = &[
     kind("brackets", "letters", ["", "(", "", ")", ""]),
 ];
 
-/// The same for some languages: what the name of the driver starts with, the kind, why, and whether to leave it out
+/// What is known to grow faster: what the name of the driver starts with, the kind, why, and whether to leave it out
 const KNOWN: &[(&str, &str, &str, bool)] = &[
     // DESIGN.md section 6.2
     ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies", false),
@@ -93,8 +92,7 @@ const KNOWN: &[(&str, &str, &str, bool)] = &[
 ];
 
 fn known(lang: &str, k: &Kind) -> Option<(&'static str, bool)> {
-    let of_lang = KNOWN.iter().find(|x| lang.starts_with(x.0) && x.1 == k.name).map(|x| (x.2, x.3));
-    k.known.map(|why| (why, false)).or(of_lang)
+    KNOWN.iter().find(|x| lang.starts_with(x.0) && x.1 == k.name).map(|x| (x.2, x.3))
 }
 
 /// The lines of the driver's input: the kinds, and the n to start with

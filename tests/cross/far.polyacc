@@ -1,0 +1,38 @@
+// Tokens for which the lexer looks far ahead, often for nothing, and remembers where it has been
+// (DESIGN.md section 6.7): comments and marks that may never be closed, in states that depend on where
+// they began, inside each other, and with shorter tokens at their beginning.
+grammar Far
+
+type Item =
+  | Word(string)
+  | Open(string)
+  | UpTo(string)
+  | Text(string)
+  | Thirds(string)
+  | Other(string)
+
+token WORD(string)   = /[a-zé]+/
+token OPEN(string)   = /[<\/\*$%!"]/
+// A word up to a mark, if there is one
+token UP_TO(string)  = /[a-z]+(-[^!]*)?!/
+token TEXT(string)   = /"[^"]*"/
+// Every third character counts
+token THIRDS(string) = /\$(.{2}[^!])*!!/
+token ";" "-"
+skip /[ \n]+/
+skip /\/\*([^*]|\*+[^*\/])*\*+\//
+skip /<%([^%]|%+[^%>])*%+>/
+
+start items
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | x=WORD      { Word(x) }
+  | x=OPEN      { Open(x) }
+  | x=UP_TO     { UpTo(x) }
+  | x=TEXT      { Text(x) }
+  | x=THIRDS    { Thirds(x) }
+  | ";"         { Other(";") }
+  | "-"         { Other("-") }
+  | e=error ";" { Other(e.message) }

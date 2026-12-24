@@ -2294,6 +2294,23 @@ fn cross_names() {
     });
 }
 
+/// Tokens that the lexer looks for far ahead
+#[test]
+fn cross_far() {
+    run_spec(&Spec {
+        path: "tests/cross/far.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cé", "aaaaaaaaaaaaaaaa-", "\n"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// A grammar whose tables need split states (LR(1), not LALR(1))
 #[test]
 fn cross_lr1() {

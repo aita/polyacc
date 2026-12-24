@@ -987,12 +987,14 @@ cdef class LexData:
     cdef int* accept
     cdef tuple convs
     cdef int start
+    cdef Py_ssize_t states
 
     def __init__(self, t):
         cdef Py_ssize_t states = len(t.accept), nc = len(t.trans) // states, s, b
         cdef const unsigned char* bc = t.byte_class
         cdef int* src = numbers(t.trans)
         cdef int to
+        self.states = states
         try:
             self.trans = ints(states * 256, -1)
             for s in range(states):
@@ -1390,6 +1392,9 @@ cdef class Lexer:
     cdef object value, first, last
     cdef Py_ssize_t start, end
     cdef bint done
+    # What lexing remembers (see _Far in the module), and up to where
+    cdef set seen
+    cdef Py_ssize_t far_end
 
     def __init__(self, LexData d not None, str text not None, externs):
         # (raw differs from data only where text has surrogates: see _encode in the module)
@@ -1412,6 +1417,8 @@ cdef class Lexer:
         self.start = 0
         self.end = 0
         self.done = False
+        self.seen = None
+        self.far_end = 0
 
     def __iter__(self):
         return self
@@ -1469,6 +1476,36 @@ cdef class Lexer:
         self.line = line
         self.col = col
 
+    cdef Py_ssize_t match_far(self, Py_ssize_t start, int* acc) except -2:
+        """_Far.match of the module."""
+        cdef const unsigned char* p = self.p
+        cdef const int* trans = self.d.trans
+        cdef Py_ssize_t i = start, last = start, j
+        cdef long long states = self.d.states
+        cdef int state = self.d.start, last_state = state
+        acc[0] = 0
+        while i < self.n:
+            state = trans[(state << 8) | p[i]]
+            if state < 0:
+                break
+            i += 1
+            if self.d.accept[state]:
+                last = i
+                last_state = state
+                acc[0] = self.d.accept[state]
+            elif i & 31 == 0 and i < self.far_end and i * states + state in self.seen:
+                break
+        if i - last > 64:
+            if self.seen is None:
+                self.seen = set()
+            state = last_state
+            for j in range(last + 1, i):
+                state = trans[(state << 8) | p[j - 1]]
+                if j & 31 == 0:
+                    self.seen.add(j * states + state)
+            self.far_end = max(self.far_end, i)
+        return last - start if last > start else -1
+
     cdef int advance(self) except -1:
         """Read the next token and return its kind."""
         cdef const unsigned char* p = self.p
@@ -1491,6 +1528,9 @@ cdef class Lexer:
             i = start
             last_len = -1
             last_acc = 0
+            if start < self.far_end:
+                # (Only match_far scans)
+                i = n + 99
             while i < n:
                 state = trans[(state << 8) | p[i]]
                 if state < 0:
@@ -1500,6 +1540,8 @@ cdef class Lexer:
                 if a:
                     last_len = i - start
                     last_acc = a
+            if i - start - last_len > 64:
+                last_len = self.match_far(start, &last_acc)
             if last_len < 0:
                 # Lexical error: skip one character and hand an error token to the parser
                 self.first = self.here()

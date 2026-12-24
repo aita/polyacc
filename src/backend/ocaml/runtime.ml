@@ -425,6 +425,51 @@ type ty_lex_tables = {
   start_state : int;
 }
 
+(* What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is
+   never closed is known to be none only at the end of the input. So that the next one does not do the
+   same again, what such a scan came through (every [ty_far_step] bytes, a position and state after which
+   no token ended) is remembered, and a scan that comes there stops. So lexing is linear (Reps,
+   Maximal-munch tokenization in linear time). *)
+type ty_far = {
+  mutable far_states : int list array;  (* at each multiple of [ty_far_step] (or empty: nothing yet) *)
+  mutable far_end : int;  (* up to where *)
+}
+
+let ty_far_step = 32
+
+(* The longest match from [start] on, as in [ty_lex]: its length (0: none) and accept code. Uses and
+   extends what is remembered. *)
+let ty_far_match (far : ty_far) (t : ty_lex_tables) (text : string) (start : int) : int * int =
+  let n = String.length text in
+  let step state i = ty_lex_trans t.trans ((state * t.num_classes) + ty_lex_class t.byte_class (Char.code text.[i])) in
+  let state = ref t.start_state and i = ref start in
+  let last = ref start and last_state = ref t.start_state and acc = ref 0 in
+  let continue = ref true in
+  while !continue && !i < n do
+    let nxt = step !state !i in
+    if nxt = 0 then continue := false
+    else begin
+      state := nxt;
+      incr i;
+      let a = ty_lex_accept t.accept nxt in
+      if a <> 0 then begin last := !i; last_state := nxt; acc := a end
+      else if !i mod ty_far_step = 0 && !i < far.far_end && List.mem nxt far.far_states.(!i / ty_far_step) then continue := false
+    end
+  done;
+  if !i - !last > 2 * ty_far_step then begin
+    if far.far_end = 0 then far.far_states <- Array.make ((n / ty_far_step) + 1) [];
+    state := !last_state;
+    for j = !last + 1 to !i - 1 do
+      state := step !state (j - 1);
+      if j mod ty_far_step = 0 then begin
+        let k = j / ty_far_step in
+        far.far_states.(k) <- !state :: far.far_states.(k)
+      end
+    done;
+    far.far_end <- max far.far_end !i
+  end;
+  (!last - start, !acc)
+
 let ty_advance (data : string) (pos : pos) (n : int) : pos =
   let line = ref pos.line and col = ref pos.col in
   let stop = pos.offset + n in
@@ -439,22 +484,29 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
   let out = ref [] in
   let pos = ref start_pos in
   let byte_class = t.byte_class and trans = t.trans and accept = t.accept and nc = t.num_classes in
+  let far = { far_states = [||]; far_end = 0 } in
   while !pos.offset < n do
     let p = !pos in
     let start = p.offset in
-    let state = ref t.start_state and i = ref start in
-    let last_len = ref (-1) and last_acc = ref 0 in
+    let state = ref t.start_state and i = ref (if start < far.far_end then n + (3 * ty_far_step) (* only [ty_far_match] scans *) else start) in
+    let last_len = ref 0 and last_acc = ref 0 in
     let continue = ref true in
-    while !continue do
-      let a = ty_lex_accept accept !state in
-      if a <> 0 && !i > start then begin last_len := !i - start; last_acc := a end;
-      if !i >= n then continue := false
+    while !continue && !i < n do
+      let nxt = ty_lex_trans trans ((!state * nc) + ty_lex_class byte_class (Char.code (String.unsafe_get text !i))) in
+      if nxt = 0 then continue := false
       else begin
-        let nxt = ty_lex_trans trans ((!state * nc) + ty_lex_class byte_class (Char.code (String.unsafe_get text !i))) in
-        if nxt = 0 then continue := false else begin state := nxt; incr i end
+        state := nxt;
+        incr i;
+        let a = ty_lex_accept accept nxt in
+        if a <> 0 then begin last_len := !i - start; last_acc := a end
       end
     done;
-    if !last_len < 0 then begin
+    if !i - start - !last_len > 2 * ty_far_step then begin
+      let len, acc = ty_far_match far t text start in
+      last_len := len;
+      last_acc := acc
+    end;
+    if !last_len = 0 then begin
       (* Lexical error: skip one character and hand an error token to the parser *)
       let d = String.get_utf_8_uchar text start in
       (* An invalid byte is reported as U+FFFD (as the other targets do) *)

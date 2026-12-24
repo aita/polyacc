@@ -8,6 +8,8 @@
 
 mod cst;
 pub mod json;
+#[cfg(test)]
+mod lex_tests;
 mod machine;
 mod map;
 #[cfg(test)]

@@ -744,6 +744,56 @@ def _lex_row(t: _LexTables, state: int) -> None:
     t.rows[state] = tuple(map(t.trans[state * n : (state + 1) * n].__getitem__, t.byte_class))
 
 
+class _Far:
+    """What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is never
+    closed is known to be none only at the end of the input. So that the next one does not do the same again,
+    what such a scan came through (every 32 bytes, a position and state after which no token ended) is
+    remembered, and a scan that comes there stops. So lexing is linear (Reps, "Maximal-munch tokenization in
+    linear time")."""
+
+    __slots__ = ("seen", "end")
+
+    def __init__(self) -> None:
+        # Pairs of position and state, as position * number of states + state
+        self.seen: set[int] = set()
+        # Up to where
+        self.end = 0
+
+    def match(self, t: _LexTables, data: bytes, start: int) -> tuple[int, int]:
+        """The longest match from start on, as in _lex_py: its end (start: none) and accept code. Uses
+        and extends what is remembered."""
+        rows, accept, seen = t.rows, t.accept, self.seen
+        states = len(accept)
+        state = last_state = t.start
+        i = last = start
+        acc = 0
+        n = len(data)
+        while i < n:
+            nxt = rows[state][data[i]]
+            if nxt <= 0:
+                if nxt:
+                    _lex_row(t, state)
+                    continue
+                break
+            state = nxt
+            i += 1
+            a = accept[state]
+            if a:
+                last = i
+                last_state = state
+                acc = a
+            elif not i & 31 and i * states + state in seen:
+                break
+        if i - last > 64:
+            state = last_state
+            for j in range(last + 1, i):
+                state = rows[state][data[j - 1]]
+                if j & 31 == 0:
+                    seen.add(j * states + state)
+            self.end = max(self.end, i)
+        return last, acc
+
+
 def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     """The tokens of text, read on demand. The last token is EOF."""
     if _SPEEDUPS is not None:
@@ -778,11 +828,14 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     rows, accept = t.rows, t.accept
     advance = _advance_ascii if data.isascii() else _advance
     pos = START_POS
+    far = None
+    far_end = 0
     while pos.offset < n:
         start = pos.offset
         state = t.start
-        i = start
-        last_len = -1
+        # (Where something is remembered, only _Far scans)
+        i = start if start >= far_end else n + 99
+        last = start
         last_acc = 0
         while i < n:
             nxt = rows[state][data[i]]
@@ -796,9 +849,14 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             i += 1
             a = accept[state]
             if a:
-                last_len = i - start
+                last = i
                 last_acc = a
-        if last_len < 0:
+        if i - last > 64:
+            if far is None:
+                far = _Far()
+            last, last_acc = far.match(t, data, start)
+            far_end = far.end
+        if last == start:
             # Lexical error: skip one character and hand an error token to the parser
             ch, width = _bad_char(raw, start)
             end = _advance(data, pos, width)
@@ -807,7 +865,7 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             yield Token(1, info, loc, ch)
             pos = end
             continue
-        end = advance(data, pos, last_len)
+        end = advance(data, pos, last - start)
         if last_acc > 1:
             lexeme = raw[start : end.offset].decode("utf-8", "surrogatepass")
             loc = Loc(pos, end)
