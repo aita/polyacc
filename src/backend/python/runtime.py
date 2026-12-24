@@ -649,7 +649,15 @@ def _py_repr(s: str) -> str:
 def _int_of_string(s: str, loc: Loc) -> int:
     if not _INT_RE.fullmatch(s):
         raise _ActionError(f"parse_int: invalid integer {_py_repr(s)}", loc)
-    v = int(s)
+    if len(s) <= 20:
+        v = int(s)
+    else:
+        # More than 19 digits after the zeros are out of range. (int() would take quadratic time for them, and
+        # raises a ValueError for more than sys.get_int_max_str_digits(), zeros included)
+        digits = s.lstrip("-0")
+        v = 2**64 if len(digits) > 19 else int(digits or "0")
+        if s[0] == "-":
+            v = -v
     if not -(2**63) <= v < 2**63:
         raise _ActionError(f"parse_int: integer out of range {_py_repr(s)}", loc)
     return v

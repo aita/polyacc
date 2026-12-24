@@ -22,9 +22,6 @@ bytes (C, C++, Go, OCaml), and lone surrogates where strings have them (Python, 
 characters are characters like others, in C too, whose strings carry their length; printing one with `%s`
 shows it up to the first NUL.
 
-One exception of this kind is known: in Python, an integer literal of more than 4300 digits raises the
-`ValueError` of `int()` (`sys.set_int_max_str_digits`) instead of a syntax error.
-
 **Time and memory are not limited.** The time of a parse grows with the length of the input, and what it needs
 of memory is a multiple of that, but nothing in the parser stops a long input. Exceptions to the first:
 

@@ -1051,10 +1051,16 @@ fn rust_features(f: &str) -> Vec<String> {
 /// Inputs too long for the `.inputs` files, which every language must agree on. tail: self tail calls
 /// on 200000 numbers (the targets run them with the default stack). c: nested blocks, whose empty
 /// rules make the parser's stack grow at a reduction. stacks: lists of 100000 elements of every kind,
-/// built by prepending one element at a time.
+/// built by prepending one element at a time. ints: numbers of 6000 digits.
 fn long_cases(name: &str) -> Vec<(String, String)> {
     if name == "c" {
         return vec![("translation_unit".to_string(), format!("void f(void) {{{}int a;{}}}", "{".repeat(200), "}".repeat(200)))];
+    }
+    if name == "ints" {
+        // (Python's `int` takes 4300)
+        let long = |sign: &str, first: &str, last: &str| format!("{}{}{}", sign, first.repeat(6000), last);
+        let nums = [long("", "9", ""), long("-", "9", ""), long("", "0", "42"), long("-", "0", "9223372036854775808"), long("", "0", "9223372036854775808"), long("", "1", "x")];
+        return nums.iter().flat_map(|n| [format!("{};", n), format!("'{};", n)]).map(|t| ("items".to_string(), t)).collect();
     }
     if name == "stacks" {
         let nums = |n: u64| (0..n).map(|i| format!(" {}", i * 7919 % 97)).collect::<String>();
@@ -2301,6 +2307,23 @@ fn cross_far() {
         path: "tests/cross/far.polyacc",
         starts: &[("items", "Items")],
         vocab: &["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cé", "aaaaaaaaaaaaaaaa-", "\n"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// Integer literals and `parse_int` at the limits, and of many digits
+#[test]
+fn cross_ints() {
+    run_spec(&Spec {
+        path: "tests/cross/ints.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &["9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "0", "-0", "00000000000000000000001", "'7", "'-0000000000000000000008", "'x", ";", ";", ";", "-"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
