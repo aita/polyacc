@@ -1287,13 +1287,18 @@ TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     return (TyPList_str){n, items};
 }
 
+/* The states a TyTrial holds without an allocation (a test makes it 1, to reach the allocations) */
+#ifndef TY_TRIAL_BUF
+#define TY_TRIAL_BUF 32
+#endif
+
 /* A stack to try terminals on, without values: the first ones of base, then the states of st. It uses no
  * memory of the arena, which would keep it: an error may be found at any token. */
 typedef struct {
     const TyFrame *base;
     int *st; /* buf, or from malloc */
     size_t n, cap;
-    int buf[32];
+    int buf[TY_TRIAL_BUF];
 } TyTrial;
 
 static void ty_trial_push(TyTrial *s, int state) {

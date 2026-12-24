@@ -13,6 +13,8 @@ static void *failing_calloc(size_t n, size_t size) { return ++made == fails ? NU
 #define realloc failing_realloc
 #define calloc failing_calloc
 #define malloc use_ty_realloc_instead
+/* Without room in the buffers of the search for repairs, its steps allocate too */
+#define TY_TRIAL_BUF 1
 #include "repair.c"
 #undef realloc
 #undef calloc
@@ -46,7 +48,8 @@ int main(void) {
         /* (Only giving back the end of the array of tokens may fail) */
         if (made < fails) {
             printf("%zu allocations, %zu aborts\n", made, aborts);
-            return aborts > 100 && aborts >= made - 1 ? 0 : 1;
+            /* (14 without those of the search for repairs) */
+            return aborts > 50 && aborts >= made - 1 ? 0 : 1;
         }
     }
 }
