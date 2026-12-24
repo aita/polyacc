@@ -3,7 +3,7 @@
 // Internal names start with `$`, which Pact identifiers cannot contain.
 // ---------------------------------------------------------------------------
 
-/** A source position. `offset` is a UTF-8 byte offset; `line` / `col` are 1-based (`col` counts characters). */
+/** A source position. `offset` is an index into the text, a string; `line` / `col` are 1-based (`col` counts characters: code points). */
 export class Pos {
   readonly offset: number;
   readonly line: number;
@@ -431,7 +431,7 @@ function $chars(s: string): readonly string[] {
   return Array.from(s);
 }
 
-/** Quote a string like Python's repr() does for printable text (only ASCII control characters are escaped). */
+/** Quote a string like Python's repr() does for printable text (only ASCII control characters and lone surrogates are escaped). */
 function $pyRepr(s: string): string {
   const q = s.includes("'") && !s.includes('"') ? '"' : "'";
   let out = q;
@@ -449,6 +449,8 @@ function $pyRepr(s: string): string {
       out += "\\r";
     } else if (c < 0x20 || c === 0x7f) {
       out += "\\x" + c.toString(16).padStart(2, "0");
+    } else if (c >= 0xd800 && c <= 0xdfff) {
+      out += "\\u" + c.toString(16);
     } else {
       out += ch;
     }
@@ -524,71 +526,6 @@ function $utf8(s: string): Uint8Array {
     }
   }
   return out.subarray(0, j);
-}
-
-/**
- * The code point at d[i] and the length of its encoding; an invalid sequence gives U+FFFD over its
- * maximal subpart (at least one byte), as Python's and the WHATWG decoders do.
- */
-function $utf8At(d: Uint8Array, i: number, end: number): [number, number] {
-  const b = d[i]!;
-  if (b < 0x80) {
-    return [b, 1];
-  }
-  let need: number;
-  let cp: number;
-  let lo = 0x80;
-  let hi = 0xbf;
-  if (b >= 0xc2 && b <= 0xdf) {
-    need = 1;
-    cp = b & 0x1f;
-  } else if (b >= 0xe0 && b <= 0xef) {
-    need = 2;
-    cp = b & 0x0f;
-    if (b === 0xe0) lo = 0xa0;
-    if (b === 0xed) hi = 0x9f;
-  } else if (b >= 0xf0 && b <= 0xf4) {
-    need = 3;
-    cp = b & 0x07;
-    if (b === 0xf0) lo = 0x90;
-    if (b === 0xf4) hi = 0x8f;
-  } else {
-    return [0xfffd, 1];
-  }
-  let k = 1;
-  for (; k <= need; k++) {
-    if (i + k >= end) {
-      return [0xfffd, k];
-    }
-    const c = d[i + k]!;
-    if (c < lo || c > hi) {
-      return [0xfffd, k];
-    }
-    lo = 0x80;
-    hi = 0xbf;
-    cp = (cp << 6) | (c & 0x3f);
-  }
-  return [cp, k];
-}
-
-/** Decode d[start:end] as UTF-8, replacing invalid sequences with U+FFFD. */
-function $decode(d: Uint8Array, start: number, end: number): string {
-  let out = "";
-  let i = start;
-  while (i < end) {
-    const b = d[i]!;
-    if (b < 0x80) {
-      let j = i + 1;
-      while (j < end && d[j]! < 0x80) j++;
-      out += String.fromCharCode(...d.subarray(i, j));
-      i = j;
-      continue;
-    }
-    const [cp, n] = $utf8At(d, i, end);
-    out += String.fromCodePoint(cp);
-    i += n;
-  }
-  return out;
 }
 
 // ---------------- Compressed tables ----------------
@@ -756,20 +693,27 @@ function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly 
   return starts.map((start) => ({ rows, accept, start, convert: conv }));
 }
 
-function $advance(data: Uint8Array, pos: Pos, n: number): Pos {
+/** The position of data[end], if pos is that of data[start]. Offsets count UTF-16 units, as strings do. */
+function $advance(data: Uint8Array, pos: Pos, start: number, end: number): Pos {
+  let offset = pos.offset + (end - start);
   let line = pos.line;
   let col = pos.col;
-  const end = pos.offset + n;
-  for (let i = pos.offset; i < end; i++) {
+  for (let i = start; i < end; i++) {
     const b = data[i]!;
     if (b === 10) {
       line++;
       col = 1;
-    } else if ((b & 0xc0) !== 0x80) {
+    } else if (b < 0x80) {
       col++;
+    } else if (b < 0xc0) {
+      offset--;
+    } else {
+      col++;
+      // Four bytes, two units
+      if (b >= 0xf0) offset++;
     }
   }
-  return new Pos(end, line, col);
+  return new Pos(offset, line, col);
 }
 
 /** What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is never
@@ -827,14 +771,14 @@ function $matchFar(far: $Far, t: $LexTables, data: Uint8Array, start: number): [
 function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   const data = $utf8(text);
   const n = data.length;
-  const ascii = n === text.length;
   const rows = t.rows;
   const accept = t.accept;
   const out: Token[] = [];
   const far: $Far = { states: new Map(), end: 0 };
   let pos = START_POS;
-  while (pos.offset < n) {
-    const start = pos.offset;
+  let next = 0;
+  while (next < n) {
+    const start = next;
     let state = t.start;
     let i = start;
     let lastLen = -1;
@@ -854,18 +798,20 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
     if (i - start - lastLen > 2 * $FAR) [lastLen, lastAcc] = $matchFar(far, t, data, start);
     if (lastLen < 0) {
       // Lexical error: skip one character and hand an error token to the parser
-      const [cp, w] = $utf8At(data, start, n);
-      const ch = String.fromCodePoint(cp);
-      const end = $advance(data, pos, w);
+      const b = data[start]!;
+      next = Math.min(n, start + (b < 0xc0 ? 1 : b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4));
+      const end = $advance(data, pos, start, next);
+      const ch = text.slice(pos.offset, end.offset);
       const loc = new Loc(pos, end);
       const info = $syntaxError(loc, `unexpected character ${$pyRepr(ch)}`, [], $pyRepr(ch));
-      out.push({ kind: 1, value: info, loc, text: $decode(data, start, end.offset) });
+      out.push({ kind: 1, value: info, loc, text: ch });
       pos = end;
       continue;
     }
-    const end = $advance(data, pos, lastLen);
+    next = start + lastLen;
+    const end = $advance(data, pos, start, next);
     if (lastAcc > 1) {
-      const lexeme = ascii ? text.slice(start, end.offset) : $decode(data, start, end.offset);
+      const lexeme = text.slice(pos.offset, end.offset);
       const loc = new Loc(pos, end);
       const conv = t.convert[lastAcc];
       let value: unknown = null;

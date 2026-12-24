@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 
 class Pos(_t.NamedTuple):
-    """A source position. offset is a UTF-8 byte offset; line / col are 1-based (col counts characters)."""
+    """A source position. offset is an index into the text, a str; line / col are 1-based (col counts characters)."""
 
     offset: int
     line: int
@@ -733,26 +733,28 @@ def _load_lexers(data: str, convert: dict[int, _Converter]) -> tuple[_LexTables,
     return tuple(_LexTables(bytes(classes.tolist()), trans, tuple(accept), convert, start, rows) for start in starts)
 
 
-def _advance(data: bytes, pos: Pos, n: int) -> Pos:
-    off, line, col = pos
-    end = off + n
-    for b in data[off:end]:
-        if b == 10:
-            line += 1
-            col = 1
-        elif b & 0xC0 != 0x80:
-            col += 1
-    return Pos(end, line, col)
+# The bytes in a character of UTF-8 after its first one
+_CONTINUATION = bytes(range(0x80, 0xC0))
 
 
-def _advance_ascii(data: bytes, pos: Pos, n: int) -> Pos:
-    """_advance for ASCII text: every byte is a character."""
-    off, line, col = pos
-    end = off + n
-    nl = data.count(10, off, end)
+def _advance(data: bytes, pos: Pos, start: int, end: int) -> Pos:
+    """The position of data[end], if pos is that of data[start]."""
+    offset, line, col = pos
+    chars = data[start:end].translate(None, _CONTINUATION)
+    n = len(chars)
+    nl = chars.count(10)
     if nl == 0:
-        return Pos(end, line, col + n)
-    return Pos(end, line + nl, end - data.rfind(10, off, end))
+        return Pos(offset + n, line, col + n)
+    return Pos(offset + n, line + nl, n - chars.rfind(10))
+
+
+def _advance_ascii(data: bytes, pos: Pos, start: int, end: int) -> Pos:
+    """_advance for ASCII text: every byte is a character."""
+    _, line, col = pos
+    nl = data.count(10, start, end)
+    if nl == 0:
+        return Pos(end, line, col + end - start)
+    return Pos(end, line + nl, end - data.rfind(10, start, end))
 
 
 def _lex_row(t: _LexTables, state: int) -> None:
@@ -846,13 +848,13 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     advance = _advance_ascii if data.isascii() else _advance
     pos = START_POS
     far = None
-    far_end = 0
-    while pos.offset < n:
-        start = pos.offset
+    # (Bytes from here on. Positions count characters)
+    last = far_end = 0
+    while last < n:
+        start = last
         state = t.start
         # (Where something is remembered, only _Far scans)
         i = start if start >= far_end else n + 99
-        last = start
         last_acc = 0
         while i < n:
             nxt = rows[state][data[i]]
@@ -876,15 +878,16 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
         if last == start:
             # Lexical error: skip one character and hand an error token to the parser
             ch, width = _bad_char(raw, start)
-            end = _advance(data, pos, width)
+            last = start + width
+            end = _advance(data, pos, start, last)
             loc = Loc(pos, end)
             info = SyntaxErrorInfo(loc, f"unexpected character {_py_repr(ch)}", FrozenList(), _py_repr(ch))
             yield Token(1, info, loc, ch)
             pos = end
             continue
-        end = advance(data, pos, last - start)
+        end = advance(data, pos, start, last)
         if last_acc > 1:
-            lexeme = raw[start : end.offset].decode("utf-8", "surrogatepass")
+            lexeme = raw[start:last].decode("utf-8", "surrogatepass")
             loc = Loc(pos, end)
             conv = t.convert.get(last_acc)
             try:

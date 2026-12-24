@@ -1423,8 +1423,9 @@ cdef class Lexer:
     cdef Py_ssize_t n
     cdef LexData d
     cdef object externs
-    # Where reading continues, and the Pos of offset pos_off (built when a token starts or ends there)
-    cdef Py_ssize_t off, line, col, pos_off, line_of
+    # Where reading continues (off counts bytes, chars characters), and the Pos of byte pos_off (built
+    # when a token starts or ends there)
+    cdef Py_ssize_t off, chars, line, col, pos_off, line_of
     cdef object pos, line_obj
     # The token read last: kind, value, the Pos of its start and end, and the byte range of its text
     cdef int kind
@@ -1444,6 +1445,7 @@ cdef class Lexer:
         self.d = d
         self.externs = externs
         self.off = 0
+        self.chars = 0
         self.line = 1
         self.col = 1
         self.pos = START_POS
@@ -1495,14 +1497,14 @@ cdef class Lexer:
             if self.line_of != self.line:
                 self.line_of = self.line
                 self.line_obj = self.line
-            self.pos = ty_new_pos(self.off, self.line_obj, self.col)
+            self.pos = ty_new_pos(self.chars, self.line_obj, self.col)
             self.pos_off = self.off
         return self.pos
 
     cdef inline void move(self, Py_ssize_t end) noexcept:
         """Move self.off to end, counting lines and characters (bytes that do not continue a UTF-8 sequence)."""
         cdef const unsigned char* p = self.p
-        cdef Py_ssize_t i, line = self.line, col = self.col
+        cdef Py_ssize_t i, line = self.line, col = self.col, inner = 0
         cdef unsigned char b
         for i in range(self.off, end):
             b = p[i]
@@ -1511,6 +1513,9 @@ cdef class Lexer:
                 col = 1
             elif b & 0xC0 != 0x80:
                 col += 1
+            else:
+                inner += 1
+        self.chars += end - self.off - inner
         self.off = end
         self.line = line
         self.col = col

@@ -775,16 +775,17 @@ class Token(_NamedTuple):
     text: str
 
 
-def _advance(data, pos, n):
+def _advance(data, pos, start, end):
+    """The position of data[end], if pos is that of data[start]. Offsets are indexes into the str."""
     off, line, col = pos
-    end = off + n
-    for b in data[off:end]:
+    for b in data[start:end]:
+        off += b & 0xC0 != 0x80
         if b == 10:
             line += 1
             col = 1
         elif b & 0xC0 != 0x80:
             col += 1
-    return Pos(end, line, col)
+    return Pos(off, line, col)
 
 
 def _convert(kind, text, loc, x):
@@ -807,8 +808,9 @@ def tokenize(text, config=0, x=None):
     n = len(data)
     pos = START_POS
     out = []
-    while pos.offset < n:
-        start = pos.offset
+    after = 0
+    while after < n:
+        start = after
         state = 0
         i = start
         last_len = -1
@@ -824,15 +826,17 @@ def tokenize(text, config=0, x=None):
         if last_len < 0:
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
             w = 1 if 0x80 <= data[start] < 0xC0 else len(ch.encode("utf-8"))
-            end = _advance(data, pos, w)
+            after = start + w
+            end = _advance(data, pos, start, after)
             loc = Loc(pos, end)
             info = SyntaxErrorInfo(loc, f"unexpected character {py_repr(ch)}", (), py_repr(ch))
-            out.append(Token(1, info, loc, data[start : end.offset].decode("utf-8", "replace")))
+            out.append(Token(1, info, loc, data[start:after].decode("utf-8", "replace")))
             pos = end
             continue
-        end = _advance(data, pos, last_len)
+        after = start + last_len
+        end = _advance(data, pos, start, after)
         if last_acc >= 0:
-            lexeme = data[start : end.offset].decode("utf-8", "replace")
+            lexeme = data[start:after].decode("utf-8", "replace")
             loc = Loc(pos, end)
             try:
                 value = _convert(last_acc, lexeme, loc, x)

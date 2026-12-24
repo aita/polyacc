@@ -88,7 +88,7 @@ prints it: `to_sexp` or the like.
 An error has
 
 - `loc`, its [location](rules.md#locations): a start and an end, each with `line` and `col` from 1
-  and a byte `offset` from 0,
+  and an `offset` from 0, an [index into the text](rules.md#locations),
 - [`message`](rules.md#error-messages), a text,
 - `found`, the token that did not fit (empty for errors that an action made),
 - `expected`, the tokens that would have fitted. It [may lack some](rules.md#error-messages).

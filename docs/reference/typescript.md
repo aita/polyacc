@@ -116,7 +116,7 @@ For a start rule `notes`. `externs` is there only if the spec has [externs](#ext
 | an enumeration | a union of strings: `"Low" \| "High"` |
 | a variant type | a union of interfaces with a `tag`: `part.tag === "Text"` |
 | a record | an interface, with a `tag` too |
-| `loc` | `Loc`, with `start` and `end`, two `Pos` with `offset`, `line` and `col` |
+| `loc` | `Loc`, with `start` and `end`, two `Pos` with `offset`, `line` and `col`. `text.slice(loc.start.offset, loc.end.offset)` is the text |
 
 - Fields without a name are `_0`, `_1` and so on.
 - Every value of a variant type has a `loc`.

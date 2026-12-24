@@ -189,7 +189,8 @@ to get wrong; the two Python runtimes named at the top are the precise reference
     `unexpected character 'c'` (Python `repr` quoting); `found` is the quoted character.
   - A failing conversion (`parse_int: invalid integer '...'`, an extern error) also produces an
     ERROR token, with that message.
-  - Columns count characters and lines start at 1.
+  - Columns count characters and lines start at 1. Offsets are indexes into the text, in the units of
+    the language's strings (bytes, UTF-16 units or characters).
   - The end-of-input token is empty and sits at the end.
 - **LR driving.**
   - Checkpoints are InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted and Rejected.

@@ -99,7 +99,7 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 | an enumeration | an `Enum`: `Priority.High` |
 | a variant type | a base class `Part`, and a frozen dataclass for each constructor: `Text`, `Link`, `Line` |
 | a record | a frozen dataclass |
-| `loc` | `Loc(start, end)`, of two `Pos(offset, line, col)` |
+| `loc` | `Loc(start, end)`, of two `Pos(offset, line, col)`. `text[loc.start.offset : loc.end.offset]` is the text |
 
 - Fields without a name are `_0`, `_1` and so on. `match` can take them by position: `case Text(s)`.
 - Every constructor of a variant has a `loc`. If you make a value yourself, it is a keyword

@@ -2,7 +2,7 @@
     // polypact runtime (Java). Generated code; do not edit.
     // ---------------------------------------------------------------------------
 
-    /** A source position. {@code offset} is a UTF-8 byte offset; {@code line} and {@code col} are 1-based ({@code col} counts characters). */
+    /** A source position. {@code offset} is an index into the text, a String; {@code line} and {@code col} are 1-based ({@code col} counts characters: code points). */
     public record Pos(int offset, int line, int col) {
         @Override
         public String toString() {
@@ -485,7 +485,7 @@
         return i == n;
     }
 
-    /** Quotes a string the way Python's repr does (only ASCII control characters are escaped). */
+    /** Quotes a string the way Python's repr does (only ASCII control characters and lone surrogates are escaped). */
     static String tyPyRepr(String s) {
         char q = s.indexOf('\'') >= 0 && s.indexOf('"') < 0 ? '"' : '\'';
         StringBuilder b = new StringBuilder();
@@ -503,6 +503,8 @@
                 b.append("\\r");
             } else if (r < 0x20 || r == 0x7f) {
                 b.append("\\x").append(Character.forDigit(r >> 4, 16)).append(Character.forDigit(r & 15, 16));
+            } else if (r >= 0xD800 && r <= 0xDFFF) {
+                b.append("\\u").append(Integer.toHexString(r));
             } else {
                 b.appendCodePoint(r);
             }
@@ -935,19 +937,27 @@
         }
     }
 
-    static Pos tyAdvance(byte[] data, Pos pos, int n) {
-        int line = pos.line(), col = pos.col();
-        int end = pos.offset() + n;
-        for (int i = pos.offset(); i < end; i++) {
+    /** The position of data[end], if pos is that of data[start]. Offsets count the chars of a String. */
+    static Pos tyAdvance(byte[] data, Pos pos, int start, int end) {
+        int offset = pos.offset() + (end - start), line = pos.line(), col = pos.col();
+        for (int i = start; i < end; i++) {
             byte b = data[i];
             if (b == '\n') {
                 line++;
                 col = 1;
-            } else if ((b & 0xC0) != 0x80) {
+            } else if (b >= 0) {
                 col++;
+            } else if ((b & 0xC0) == 0x80) {
+                offset--;
+            } else {
+                col++;
+                if ((b & 0xF8) == 0xF0) {
+                    // Four bytes, two chars
+                    offset++;
+                }
             }
         }
-        return new Pos(end, line, col);
+        return new Pos(offset, line, col);
     }
 
     /** The text in UTF-8. A surrogate that is not one of a pair is U+FFFD ({@code getBytes} makes it a {@code ?}). */
@@ -975,13 +985,14 @@
         ArrayList<Token> out = new ArrayList<>();
         int n = data.length;
         Pos pos = START_POS;
+        int next = 0;
         TyLexAccept[] accept = t.accept;
         TyLexTrans[] trans = t.trans;
         TyLexClass[] byteClass = t.byteClass;
         int nc = t.numClasses;
         TyFar far = new TyFar(t, data);
-        while (pos.offset() < n) {
-            int start = pos.offset();
+        while (next < n) {
+            int start = next;
             int state = t.start, i = start;
             int lastLen = -1, lastAcc = 0;
             if (start < far.end) {
@@ -1010,18 +1021,20 @@
                 int b0 = data[start] & 0xFF;
                 int w = b0 < 0x80 ? 1 : b0 >= 0xF0 ? 4 : b0 >= 0xE0 ? 3 : b0 >= 0xC0 ? 2 : 1;
                 w = Math.min(w, n - start);
-                Pos end = tyAdvance(data, pos, w);
+                next = start + w;
+                Pos end = tyAdvance(data, pos, start, next);
                 Loc loc = new Loc(pos, end);
-                String chs = new String(data, start, w, java.nio.charset.StandardCharsets.UTF_8);
+                String chs = text.substring(pos.offset(), end.offset());
                 String ch = tyPyRepr(chs);
                 SyntaxError info = new SyntaxError(loc, "unexpected character " + ch, List.of(), ch);
                 out.add(new Token(1, info, loc, chs));
                 pos = end;
                 continue;
             }
-            Pos end = tyAdvance(data, pos, lastLen);
+            next = start + lastLen;
+            Pos end = tyAdvance(data, pos, start, next);
             if (lastAcc > 1) {
-                String lexeme = new String(data, start, lastLen, java.nio.charset.StandardCharsets.UTF_8);
+                String lexeme = text.substring(pos.offset(), end.offset());
                 Loc loc = new Loc(pos, end);
                 Object value;
                 try {

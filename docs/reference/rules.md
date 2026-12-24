@@ -313,8 +313,13 @@ All but the lists are inline. If your spec has a rule with one of these names, y
 A location is a range of the input: where something starts, and where it ends (the end is not part
 of it). Both are positions with
 
-- a line and a column, which count from 1. Columns count characters (code points).
-- an offset, which counts from 0. Offsets count bytes in UTF-8.
+- a line and a column, which count from 1. Columns count characters (code points), in every language.
+- an offset, which counts from 0 and is an index into the text, in what the strings of the language
+  are made of: characters in Python, UTF-16 units in Java and TypeScript, and bytes in Go, Rust, C,
+  C++, OCaml and `polypact run`.
+
+So the text of a phrase is a slice of the input, such as `text[loc.start.offset : loc.end.offset]`
+in Python.
 
 A location is written as `1:5-1:8`: from line 1, column 5, to just before column 8.
 

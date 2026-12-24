@@ -111,8 +111,10 @@ def emit(start: str, src: str) -> None:
         out.append("strict ok " + sexp(v))
     except m.ParseError as e:
         out.append("strict error " + plain(str(e)))
-    toks = [f"{t.kind}:{t.loc}" for t in m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))]
-    out.append("tokens " + " ".join(toks))
+    toks = m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))
+    out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in toks))
+    for t in toks:
+        assert src[t.loc.start.offset : t.loc.end.offset] == t.text, t
     print("\n".join(out))
 
 for i, line in enumerate(open(sys.argv[1], encoding="utf-8")):
@@ -182,6 +184,10 @@ CASES
 	var toks []string
 	for _, t := range m.Tokenize(src TXARG) {
 		toks = append(toks, fmt.Sprintf("%d:%s", t.Kind, t.Loc))
+		// (The texts of tokens have U+FFFD for bytes that are not UTF-8)
+		if s := src[t.Loc.Start.Offset:t.Loc.End.Offset]; s != t.Text && string([]rune(s)) != t.Text {
+			panic("not the text of the token: " + s)
+		}
 	}
 	out = append(out, "tokens "+strings.Join(toks, " "))
 	fmt.Println(strings.Join(out, "\n"))
@@ -303,7 +309,11 @@ CASES
         out.push(d);
     }
     out.push(strict);
-    let toks: Vec<String> = m::tokenize(arena, src TXARG).iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    let toks = m::tokenize(arena, src TXARG);
+    for t in toks.iter() {
+        assert_eq!(&src[t.loc.start.offset..t.loc.end.offset], t.text);
+    }
+    let toks: Vec<String> = toks.iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
     out.push(format!("tokens {}", toks.join(" ")));
     println!("{}", out.join("\n"));
 }
@@ -393,6 +403,8 @@ CASES
     printf("tokens");
     for (size_t i = 0; i < toks.len; i++) {
         printf("%s%d:%s", i ? " " : " ", toks.items[i].kind, P_loc_string(a, toks.items[i].loc));
+        size_t from = toks.items[i].loc.start.offset, to = toks.items[i].loc.end.offset;
+        if (to - from != toks.items[i].text.len || memcmp(src + from, toks.items[i].text.ptr, to - from)) abort();
     }
     printf("\n");
     if (!reuse) P_arena_free(a);
@@ -470,7 +482,12 @@ FEATSETUP
   (match start with
 CASES
   | _ -> failwith ("unknown start " ^ start));
-  let toks = List.map (fun (t : token) -> string_of_int t.kind ^ ":" ^ string_of_loc t.loc) (tokenize TXARG src) in
+  let show (t : token) =
+    let from = t.loc.start.offset in
+    if String.sub src from (t.loc.end_.offset - from) <> t.text then failwith ("not the text of the token: " ^ t.text);
+    string_of_int t.kind ^ ":" ^ string_of_loc t.loc
+  in
+  let toks = List.map show (tokenize TXARG src) in
   add ("tokens " ^ String.concat " " toks);
   print_string (Buffer.contents out)
 
@@ -508,6 +525,17 @@ function outcome<T>(parse: (reports: NonNullable<m.ParseOptions["reports"]>) => 
   }
 }
 
+const SURROGATES = process.argv[2]!.endsWith("surrogates.jsonl");
+
+/** As in the Python driver */
+function plain(text: string, escaped = /[\ud800-\udfff]|\\ud[89a-f][0-9a-f]{2}/gu): string {
+  return SURROGATES ? text.replace(/\b(55296|57343)\b/g, "65533").replace(escaped, "\ufffd") : text;
+}
+
+function sexp(text: string): string {
+  return plain(text, /[\ud800-\udfff]|\\\\ud[89a-f][0-9a-f]{2}/gu);
+}
+
 function emit(start: string, src: string): string {
 FEATSETUP
   const out: string[] = [];
@@ -522,17 +550,21 @@ CASES
       throw new Error("unknown start " + start);
   }
   if (accepted) {
-    out.push("accepted", "value " + value);
+    out.push("accepted", "value " + sexp(value));
   } else {
     out.push("rejected");
   }
-  for (const e of errors) out.push("error " + m.toSexp(e));
+  for (const e of errors) out.push("error " + sexp(m.toSexp(e)));
   for (const d of diags) {
-    const ds = d.diagnostic === null ? "-" : m.toSexp(d.diagnostic);
-    out.push(`report ${d.level} ${d.loc.start} ${ds} ${d.message}`);
+    const ds = d.diagnostic === null ? "-" : sexp(m.toSexp(d.diagnostic));
+    out.push(`report ${d.level} ${d.loc.start} ${ds} ${plain(d.message)}`);
   }
-  out.push(strict);
-  out.push("tokens " + m.tokenize(src TXARG).map((t) => `${t.kind}:${t.loc}`).join(" "));
+  out.push(strict.startsWith("strict ok") ? sexp(strict) : plain(strict));
+  const toks = m.tokenize(src TXARG);
+  for (const t of toks) {
+    if (src.slice(t.loc.start.offset, t.loc.end.offset) !== t.text) throw new Error("not the text of the token: " + t.text);
+  }
+  out.push("tokens " + toks.map((t) => `${t.kind}:${t.loc}`).join(" "));
   return out.join("\n");
 }
 
@@ -644,6 +676,23 @@ EXTERNS
 FEATS
 
     static PrintStream out;
+    static boolean surrogates;
+
+    /** As in the Python driver */
+    static String plain(String text, String escaped) {
+        if (!surrogates) {
+            return text;
+        }
+        return text.replaceAll("\\b(55296|57343)\\b", "65533").replaceAll("[\\x{d800}-\\x{dfff}]|" + escaped + "ud[89a-f][0-9a-f]{2}", "\ufffd");
+    }
+
+    static String plain(String text) {
+        return plain(text, "\\\\");
+    }
+
+    static String sexp(String text) {
+        return plain(text, "\\\\\\\\");
+    }
 
     static void emit(String start, String src) {
 FEATSETUP
@@ -659,21 +708,24 @@ CASES
         }
         if (accepted) {
             lines.add("accepted");
-            lines.add("value " + CLASS.toSexp(value));
+            lines.add("value " + sexp(CLASS.toSexp(value)));
         } else {
             lines.add("rejected");
         }
         for (SyntaxError e : errs) {
-            lines.add("error " + CLASS.toSexp(e));
+            lines.add("error " + sexp(CLASS.toSexp(e)));
         }
         for (Report d : diags) {
             String ds = d.diagnostic().map(CLASS::toSexp).orElse("-");
-            lines.add("report " + d.level() + " " + d.loc().start() + " " + ds + " " + d.message());
+            lines.add("report " + d.level() + " " + d.loc().start() + " " + sexp(ds) + " " + plain(d.message()));
         }
-        lines.add(strict);
+        lines.add(strict.startsWith("strict ok") ? sexp(strict) : plain(strict));
         StringBuilder toks = new StringBuilder("tokens");
         for (Token t : CLASS.tokenize(src TXARG)) {
             toks.append(' ').append(t.kind()).append(':').append(t.loc());
+            if (!src.substring(t.loc().start().offset(), t.loc().end().offset()).equals(t.text())) {
+                throw new AssertionError("not the text of the token: " + t.text());
+            }
         }
         lines.add(toks.toString());
         out.println(String.join("\n", lines));
@@ -716,6 +768,7 @@ CASES
 
     public static void main(String[] args) throws Exception {
         out = new PrintStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16), false, StandardCharsets.UTF_8);
+        surrogates = args[0].endsWith("surrogates.jsonl");
         int i = 0;
         for (String line : Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8)) {
             String[] c = jsonPair(line);
@@ -862,7 +915,10 @@ CASES
     }
     std::vector<m::Token> toks = m::tokenize(arena, src TXARG);
     std::cout << "tokens";
-    for (const m::Token& t : toks) std::cout << " " << t.kind << ":" << t.loc;
+    for (const m::Token& t : toks) {
+        std::cout << " " << t.kind << ":" << t.loc;
+        if (src.substr(t.loc.start.offset, t.loc.end.offset - t.loc.start.offset) != t.text) std::abort();
+    }
     std::cout << "\n";
 }
 

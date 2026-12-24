@@ -203,9 +203,9 @@ assert feat.parse_one("pair ~i ~i", SubExt()) == I(77)
 assert feat.parse_one("pair ~i ~x", SubExt()) == P(MyP(S("x"), MyI(7)), MyI(7))
 
 # Surrogates (undecodable bytes read with surrogateescape), which UTF-8 cannot encode: to the lexer they are
-# U+FFFD, three bytes and one column, and the text of tokens keeps them
+# U+FFFD, and the text of tokens keeps them
 toks = [(feat.TokenKind(t.kind).name, t.text, t.loc.start.offset, t.loc.start.col) for t in feat.tokenize("ab \udcff\ud800 c -- \udc80", X)]
-assert toks == [("W", "ab", 0, 1), ("ERROR", "\udcff", 3, 4), ("ERROR", "\ud800", 6, 5), ("W", "c", 10, 7), ("EOF", "", 18, 13)], toks
+assert toks == [("W", "ab", 0, 1), ("ERROR", "\udcff", 3, 4), ("ERROR", "\ud800", 4, 5), ("W", "c", 6, 7), ("EOF", "", 12, 13)], toks
 assert err("\udcff").message == "unexpected character '\\udcff'", err("\udcff").message
 
 # Public type names

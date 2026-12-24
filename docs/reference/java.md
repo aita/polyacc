@@ -108,7 +108,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | an enumeration | an `enum`: `Priority.HIGH` |
 | a variant type | a sealed interface `Part`, with a record in it for each constructor: `Part.Text`, `Part.Link`, `Part.Line` |
 | a record | a record |
-| `loc` | a record `Loc(start, end)`, of two `Pos(offset, line, col)` |
+| `loc` | a record `Loc(start, end)`, of two `Pos(offset, line, col)`. `text.substring(loc.start().offset(), loc.end().offset())` is the text |
 
 - Fields without a name are `f0`, `f1` and so on. Names like `short_name` become `shortName`.
 - The last component of a constructor's record is its location, `loc`. `equals` leaves it out. If
