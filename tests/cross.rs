@@ -1257,16 +1257,9 @@ impl Cx<'_> {
         let r = driver.arg(self.surrogates).run();
         assert!(r.status.success(), "{}: the {} driver failed on surrogates:\n{}", self.name, lang, java_stderr(&r.stderr));
         let out = String::from_utf8(r.stdout).unwrap();
-        // Known: Java's lexer reads one as `?` (`String.getBytes`)
-        if lang != "Java" || out != self.surrogates_as("?") {
-            compare(self.name, &format!("{} (surrogates)", lang), &[], &self.surrogates_as("\u{fffd}"), &out);
-        }
-    }
-
-    /// The interpreter's output for these inputs with another text in place of each surrogate
-    fn surrogates_as(&self, text: &str) -> String {
-        let cases: Vec<_> = self.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, text))).collect();
-        big_stack(&|| interpret(self.spec, self.src, &cases))
+        let cases: Vec<_> = self.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, "\u{fffd}"))).collect();
+        let want = big_stack(&|| interpret(self.spec, self.src, &cases));
+        compare(self.name, &format!("{} (surrogates)", lang), &cases, &want, &out);
     }
 }
 
