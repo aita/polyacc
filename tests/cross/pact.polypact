@@ -27,7 +27,7 @@ type Out =
   | Us(List<U>, List<loc>)
   | Bad
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token WORD(string) = /[a-z]+/
 token "n" "g" "u" "f" "(" ")" "," ";" "l" "e" "i" "o" "k" "p" "s" "z" "v"
 skip /\s+/

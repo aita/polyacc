@@ -38,7 +38,7 @@ extern note_str(string) -> string
 extern note_bool(bool) -> bool
 extern note(int) -> ()
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token ID(string) = /[a-z]+/
 token ";" "(" ")" "#" "%" "!" "?" "&" "="
 skip /[ \n]+/

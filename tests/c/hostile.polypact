@@ -4,7 +4,7 @@ grammar Hostile
 type Item = Name(string) | Text(string) | Group(List<Item>) | Bad(string)
 
 token NAME(string) = /[A-Za-z_][A-Za-z_0-9]*/
-token NUM(int)     = /-?[0-9]+/
+token NUM(int)     = /-?[0-9]+/ -> parse_int($text)
 token TEXT(string) = /"[^"]*"/
 token ";" "(" ")" "+"
 skip /[ \n]+/

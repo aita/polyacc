@@ -23,7 +23,7 @@ type Doc =
 diagnostic(TL01) Same(int)
 diagnostic(TL02) Big { value: int }
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token WORD(string) = /[a-z]+/
 token "(" ")"
 skip /\s+/

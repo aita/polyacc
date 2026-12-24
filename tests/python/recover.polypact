@@ -14,7 +14,7 @@ type Expr =
   | Paren(Expr)
   | ErrExpr(string)
 
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 token IDENT(string) = /[a-z]+/
 token "print" "=" "+" "(" ")" ";" "check"
 skip /[ \t\r\n]+/

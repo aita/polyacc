@@ -30,7 +30,7 @@ handler Hc(n: int = 0) : C =
 fn f(x: int) -> int = x
 fn g(x: int) -> int = x + get()
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 rule s = | n=NUM -> put(n, n); put("a"); get() + ask()

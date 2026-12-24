@@ -9,7 +9,7 @@ type E =
   | Seq(List<E>)
   | Tagged(string, E)
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token WORD(string) = /[a-z]+/
 token "(" ")" "[" "]" "{" "}" "," ";" ":" "=" "pair" "tag"
 skip /[ \t\n]+/

@@ -9,7 +9,7 @@ use common::{have, Run as _, SANITIZE};
 
 /// Lists of numbers, with commas that a rule without symbols lets the user leave out
 const SPEC: &str = "grammar Kinds
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token \",\"
 skip / +/
 start main

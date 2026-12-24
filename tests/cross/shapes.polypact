@@ -8,7 +8,7 @@ type Shape =
   | If(Option<Shape>)
 type Pos = { fn: string, while: Option<(int, Shape)>, len: bool }
 
-token N(int)    = /[0-9]+/
+token N(int)    = /[0-9]+/ -> parse_int($text)
 token W(string) = /[a-z]+/
 token "(" ")" "," "?" "box" "tag" "if" "dot" "pos"
 skip /\s+/

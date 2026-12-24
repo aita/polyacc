@@ -5,7 +5,7 @@ type Expr =
   | Named { name: string, value: Expr }
 type Pair = { left: Expr, right: Expr }
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token ID(string) = /[a-z]+/
 token "+"
 

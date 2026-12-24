@@ -4,7 +4,7 @@ grammar Optstart
 
 type Units = Units(List<()>)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "none" "a" "b"
 skip /[ \n]+/
 

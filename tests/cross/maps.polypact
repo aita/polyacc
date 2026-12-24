@@ -16,7 +16,7 @@ type Out = {
 }
 
 token WORD(string) = /[a-z]+/
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token "set" "del" "get" "peek" "undo" "paint" "red" "green" "blue"
 skip /[ \t\n]+/
 

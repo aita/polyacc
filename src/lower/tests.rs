@@ -66,7 +66,7 @@ fn every_spec_verifies() {
 
 /// The text of all functions of a spec with these declarations and alternatives of the start rule
 fn show(decls: &str, alts: &str) -> String {
-    let src = format!("grammar T\n\ntype V = A(int) | B(int) | C(string, V) | D\n\ntoken ID(string) = /[a-z]+/\ntoken NUM(int) = /[0-9]+/\ntoken \"a\" \"b\"\nskip /[ \\n]+/\n\nstart main\n\n{}\n\nrule main =\n{}\n", decls, alts);
+    let src = format!("grammar T\n\ntype V = A(int) | B(int) | C(string, V) | D\n\ntoken ID(string) = /[a-z]+/\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\ntoken \"a\" \"b\"\nskip /[ \\n]+/\n\nstart main\n\n{}\n\nrule main =\n{}\n", decls, alts);
     let (c, g) = load(&src).unwrap_or_else(|e| panic!("{}", e));
     let code = lower(&c, &g, false);
     verify(&code).unwrap();
@@ -226,7 +226,7 @@ fn actions_are_shared() {
 /// `verify` finds what is wrong: code changed by `change` is refused with this message
 #[test]
 fn wrong_code_is_refused() {
-    let src = "grammar T\ntype V = A(int) | C(V, int)\ntoken NUM(int) = /[0-9]+/\nstart main\nfn f(v: V, k: int) -> int =\n  match v with\n  | C(w, n) if n == 1 -> f(w, n)\n  | A(n) | C(_, n) -> n + k\nrule main = | n=NUM m=NUM -> f(A(n), m)\n";
+    let src = "grammar T\ntype V = A(int) | C(V, int)\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\nstart main\nfn f(v: V, k: int) -> int =\n  match v with\n  | C(w, n) if n == 1 -> f(w, n)\n  | A(n) | C(_, n) -> n + k\nrule main = | n=NUM m=NUM -> f(A(n), m)\n";
     let (c, g) = load(src).unwrap_or_else(|e| panic!("{}", e));
     let good = lower(&c, &g, false);
     fn arms(c: &mut Code) -> &mut Vec<Arm> {

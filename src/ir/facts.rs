@@ -220,7 +220,7 @@ type P = { x: X }
 extern make(int) -> List<R>
 extern make_int(int) -> int
 fn inner(xs: List<Option<float>>) -> List<Option<float>> = xs
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / /
 start main
 rule main = | n=NUM -> let _ = make(n) in let _ = inner([]) in let ys: List<bool> = [] in let k = make_int(len(ys)) in N(k, [])

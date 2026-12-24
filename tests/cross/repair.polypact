@@ -16,7 +16,7 @@ type Expr =
   | Call(string, List<Expr>)
   | Missing
 
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 #[missing = "_"]
 token IDENT(string) = /[a-z]+/
 token "let" "print" "=" ";" "," "(" ")" "{" "}" "+" "*"

@@ -10,7 +10,7 @@ type Stmt =
   | Sum(int)
 
 token NAME(string) = /[a-z]+/
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token ";" "(" ")" "+"
 skip /[ \n]+/
 

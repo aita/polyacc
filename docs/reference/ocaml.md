@@ -170,7 +170,7 @@ Pact's `int`:
 ```pact file=numbers.polypact
 grammar Numbers
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 
 start number
 

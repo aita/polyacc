@@ -12,7 +12,7 @@ type Shape =
   | Circle(int)
   | Rect { width: int, height: int }
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "circle" "x"
 skip / /
 
@@ -116,7 +116,7 @@ There is no arithmetic on `float`.
 
 <!-- context
 grammar T
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 start s
 -->
 ```pact
@@ -265,7 +265,7 @@ fn max(a: int, b: int) -> int = if a > b then a else b
 ```pact file=endless.polypact error
 grammar Endless
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 
 start s
 
@@ -374,7 +374,7 @@ grammar Dates
 
 type Date = { month: int, day: int }
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "/"
 
 start date
@@ -415,7 +415,7 @@ diagnostic(CH01) UnknownName(string)
 diagnostic(CH02) SmallNumber { name: string, value: int }
 
 token NAME(string) = /[a-z]+/
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token "=" ";"
 skip /[ \n]+/
 

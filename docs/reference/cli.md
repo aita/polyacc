@@ -26,7 +26,7 @@ type Expr = Num(int) | Add(Expr, Expr) | Sub(Expr, Expr)
 
 diagnostic(S1) Large(int)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" ";"
 skip /[ \n]+/
 
@@ -312,7 +312,7 @@ width.
 
 ```pact file=messy.polypact messy
 grammar Messy
-token NUM(int)=/[0-9]+/
+token NUM(int)=/[0-9]+/ -> parse_int($text)
 token   "+"
 start s
 rule s=|a=NUM "+" b=NUM-> a+b|n=NUM-> n
@@ -327,7 +327,7 @@ messy.polypact
 $ polypact fmt messy.polypact
 $ cat messy.polypact
 grammar Messy
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 start s
 rule s = | a=NUM "+" b=NUM -> a + b | n=NUM -> n

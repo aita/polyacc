@@ -10,7 +10,7 @@ fn rec(x: int) -> int = rec(x + 1)
 extern size(string) -> int
 fn f(x: int) -> int = x + get()
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 #[missing = get()]
 token ID(int) = /[a-z]/ -> size($text)
 skip / +/

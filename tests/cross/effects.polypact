@@ -73,7 +73,7 @@ fn has(xs: List<string>, x: string) -> bool =
 fn checked(n: string) -> bool = if n == "boom" then fail("no label can be named boom") else true
 
 token IDENT(string) = /[A-Za-z]+/
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 token ";" "{" "}" "(" ")" "+" "=" ":" "#" "typedef" "for" "int" "goto" "leave"
 skip /[ \n]+/
 

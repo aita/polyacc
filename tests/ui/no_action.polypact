@@ -1,7 +1,7 @@
 // Alternatives without an action: which value is meant must be clear
 grammar NoAction
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "-" "," "(" ")"
 skip /[ ]+/

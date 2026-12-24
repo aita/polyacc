@@ -5,7 +5,7 @@ type P = { x: int, y: int, name: string }
 type Q = { x: int, z: bool }
 type V = | C { x: int } | D
 
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 token "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "v"
 
 start s

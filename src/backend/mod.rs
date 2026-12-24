@@ -359,7 +359,7 @@ mod tests {
     /// Names that begin like generated ones: adding `_` at the end until they do not went on forever
     #[test]
     fn names_like_generated_ones() {
-        let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/\ntoken \"x\"\nstart main\nrule main =\n  \
+        let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\ntoken \"x\"\nstart main\nrule main =\n  \
                    | n=NUM -> Tokenish(n)\n  | #[when(with_mode)] \"x\" -> TokNUM\n  | #[when(mode)] \"x\" \"x\" -> TokNUM\n";
         let (c, (g, v)) = {
             let out = crate::check("a.polypact", src);

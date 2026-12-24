@@ -44,7 +44,7 @@ diagnostic Same_as(int)
 diagnostic Get(int)
 diagnostic Set(int)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "rec" "auto" "auto_" "own" "x" "_x" "_X" "red" "RED" "red_" "redX" "red_x" "f" ";" "(" ")"
 skip /[ \n]+/
 

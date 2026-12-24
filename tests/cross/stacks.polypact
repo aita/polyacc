@@ -9,7 +9,7 @@ type Rec = { id: int, name: string }
 type Tree = Leaf(int) | Fork(Tree, Tree)
 type Doc = Doc(string, List<bool>, List<float>)
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token WORD(string) = /[a-z]+/
 skip /\s+/
 

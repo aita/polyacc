@@ -9,6 +9,6 @@ handler Counter(n: int = 0) : Count =
   | tell() -> n; ()
   | get()  -> let x = (n := 1) in n
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 start s
 rule s = | n=NUM -> put("a"); tell(); next() + get()

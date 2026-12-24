@@ -36,7 +36,7 @@ handler H(s: int = 0) : Fx =
       | _ -> s := s + 1; s
   | put(n) -> s := match n with 0 -> 50 | _ -> n
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "a" "b" "c" "g" "p" "_"
 skip / +/
 

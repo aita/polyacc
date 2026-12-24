@@ -3,7 +3,7 @@ grammar MatchGuards
 
 type T = | A(int) | B | C
 
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 token "a" "bb" "c" "d" "e" "f" "g" "h" "i" "j" "b"
 
 start s

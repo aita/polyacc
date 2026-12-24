@@ -224,7 +224,7 @@ fn python_nested_options() {
 /// Without them, the module has no class `Some`, and a type of the spec may have the name
 #[test]
 fn python_type_some() {
-    let head = "grammar Opt\ntype Some = Is(Option<int>) | Not\ntoken NUM(int) = /[0-9]+/\nstart top\n";
+    let head = "grammar Opt\ntype Some = Is(Option<int>) | Not\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\nstart top\n";
     let plain = format!("{}rule top = | n=NUM -> Is(Some(n))\n", head);
     let nested = format!("{}rule top = | n=NUM -> (Is(None), Some(Some(n)))\n", head);
     for (src, class) in [(plain, "\nclass Some:"), (nested, "\nclass Some_:")] {

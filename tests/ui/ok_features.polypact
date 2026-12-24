@@ -9,9 +9,9 @@ type V =
   | P(V, V)
   | R { k: Kind, items: List<V>, tag: Option<string>, at: loc }
 type Info = { name: string, label: string, size: int }
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 token W(string) = /[a-z]+/
-token F(float) = /[0-9]+\.[0-9]+/
+token F(float) = /[0-9]+\.[0-9]+/ -> parse_float($text)
 token "," "(" ")" "[" "]" "?" "!" "*" "#"
 extern mk(string, int) -> V
 skip /\s+/

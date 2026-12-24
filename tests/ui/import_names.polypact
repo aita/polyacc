@@ -5,7 +5,7 @@ import "parts/tokens.polypact"
 import "parts/../parts/tokens.polypact"  // once
 
 type Color = Blue
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 
 start main
 rule main = | n=NUM "+" m=item -> n + m

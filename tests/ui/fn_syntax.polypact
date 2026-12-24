@@ -3,7 +3,7 @@ grammar FnSyntax
 
 type P = { a: int }
 
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 
 start s
 

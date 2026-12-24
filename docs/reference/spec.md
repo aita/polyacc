@@ -13,7 +13,7 @@ type Item =
   | Name(string)
   | Sub(List<Item>)
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "[" "]" ","
 skip /[ \n]+/
@@ -59,7 +59,7 @@ list.polypact:23:1: test items "[1, two]" ... ok
 | `grammar` | `grammar Calc` | The name of the parser. Comes first, exactly once |
 | `import` | `import "tokens.polypact"` | [The declarations of another file](#import) |
 | `type` | `type Expr = Num(int) \| Neg(Expr)` | [A type](#type) of the tree |
-| `token` | `token NUM(int) = /[0-9]+/` | [A token](#token-and-skip) |
+| `token` | `token NUM(int) = /[0-9]+/ -> parse_int($text)` | [A token](#token-and-skip) |
 | `skip` | `skip /[ \n]+/` | [Text between tokens](#token-and-skip) |
 | `precedence` | `precedence = left "+"  left "*"` | [Precedences](rules.md#precedence) of operators |
 | `start` | `start program` | [Where parsing starts](#start) |
@@ -106,7 +106,7 @@ Lines and columns show what belongs together, as in Python or Haskell.
 
 <!-- context
 grammar T
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "/"
 start ratio
 type Ratio = { num: int, den: int }
@@ -252,14 +252,14 @@ The pages of the targets say what each becomes in [C](c.md#types), [C++](cpp.md#
 ```pact file=tokens.polypact
 grammar Tokens
 
-token NUM(int)     = /[0-9]+/                     // a pattern, and a value made from the text
-token RATIO(float) = /[0-9]+\.[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)  // a pattern, and a value made from the text
+token RATIO(float) = /[0-9]+\.[0-9]+/ -> parse_float($text)
 token NAME(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX(int)     = /0x[0-9a-f]+/ -> hex($text)  // the value is made by the function `hex`
-token ELLIPSIS     = /\.\.+/                      // no value
-token "let" "=" ";"                               // literals
-token ARROW        = "->"                         // a literal with a name
-token LBRACKET     = "[" | "<:"                   // a literal with another spelling
+token HEX(int)     = /0x[0-9a-f]+/ -> hex($text)   // the value is made by the function `hex`
+token ELLIPSIS     = /\.\.+/                       // no value
+token "let" "=" ";"                                // literals
+token ARROW        = "->"                          // a literal with a name
+token LBRACKET     = "[" | "<:"                    // a literal with another spelling
 token "]"
 
 skip /[ \t\n]+/
@@ -306,18 +306,18 @@ $ polypact run tokens.polypact --tokens --table -e 'let letter = <: 1.5 -> ... ]
 
 ### Values of tokens
 
-`token X(string)` has the matched text as its value, `token X(int)` the text read by `parse_int`,
-and `token X(float)` by `parse_float`. A number that does not fit is a syntax error at the token:
+`token X(string)` has the matched text as its value. For any other type, write the value after the
+pattern and `->`, as an [expression](expressions.md), in which `$text` is the matched text, a `string`,
+and `$loc` its location: `token NUM(int) = /[0-9]+/ -> parse_int($text)`. An error in it is a syntax
+error at the token:
 
 ```console exit=1
 $ polypact run tokens.polypact -e '99999999999999999999'
 <-e>:1:1: error: parse_int: integer out of range '99999999999999999999'
 ```
 
-For any other type, or another way to make the value, write an [expression](expressions.md) after the
-pattern and `->`, as in `token HEX(int) = /0x[0-9a-f]+/ -> hex($text)`. In it, `$text` is the matched
-text, a `string`, and `$loc` its location. It can call functions, an [`extern`](#extern) like `hex`
-among them, but no [operations of effects](effects.md), since the lexer may be ahead of the parser.
+The expression can call functions and [externs](#extern), but no [operations of effects](effects.md),
+since the lexer may be ahead of the parser.
 
 ```pact file=words.polypact
 grammar Words
@@ -453,7 +453,7 @@ fit in a reasonable amount of memory.
 ```pact file=starts.polypact
 grammar Starts
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 skip / /
 
@@ -635,7 +635,7 @@ feature minus
 
 type Expr = Num(int) | Add(Expr, Expr) | Sub(Expr, Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "-"
 skip / /
 

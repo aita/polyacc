@@ -1193,7 +1193,7 @@ type Types =
   | Tg7(Types7)
   | Tg8(Types8)
 
-token NUM(int)  = /[0-9]+/
+token NUM(int)  = /[0-9]+/ -> parse_int($text)
 token EOF       = /EOF!/
 token ERROR     = /ERROR!/
 token NULL      = /NULL!/

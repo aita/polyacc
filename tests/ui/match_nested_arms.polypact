@@ -1,7 +1,7 @@
 // On one line, a `match` without parentheses in an arm of another takes the outer one's arms
 grammar NestedArms
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 

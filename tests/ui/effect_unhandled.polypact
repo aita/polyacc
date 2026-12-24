@@ -9,7 +9,7 @@ handler Hb(n: int = 0) : B =
   | tick() -> let old = n in n := n + 1; old
   | tock() -> n
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 rule s = | n=NUM -> put(n); n + get() + tick()

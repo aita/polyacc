@@ -17,5 +17,6 @@ token G(Option<string>) = /g+/ -> if $text == "g" then None else Some($text)
 token H(string) = /h+/ -> "h" ++ $text
 token I(loc) = /i+/ -> $loc
 token J(Option<int>) = /j+/
+token K(int) = /k+/
 start s
-rule s = | A B C D E F G H I J -> ()
+rule s = | A B C D E F G H I J K -> ()

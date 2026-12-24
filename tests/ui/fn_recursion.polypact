@@ -3,7 +3,7 @@ grammar FnRecursion
 
 type Tree = | Leaf(int) | Node(Tree, Tree)
 
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 
 start s
 

@@ -1,7 +1,7 @@
 // What a guard may be, and where
 grammar GuardErrors
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token IDENT(string) = /[a-z]+/
 token "," ";"
 skip / +/

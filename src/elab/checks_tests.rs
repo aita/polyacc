@@ -284,7 +284,7 @@ fn long_cycles() {
 fn rule_types(rules: &str) -> Result<Vec<String>, Vec<String>> {
     let src = format!(
         "grammar T\ntype E = Num(int) | Neg(E) | Block(List<E>)\ntype P = {{ x: int, y: Option<string> }}\n\
-         token N(int) = /[0-9]+/\ntoken S(string) = /[a-z]+/\ntoken \",\" \"-\" \"(\" \")\"\nskip / /\nstart s\n{}",
+         token N(int) = /[0-9]+/ -> parse_int($text)\ntoken S(string) = /[a-z]+/\ntoken \",\" \"-\" \"(\" \")\"\nskip / /\nstart s\n{}",
         rules
     );
     let out = check("t", &src);

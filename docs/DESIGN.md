@@ -76,7 +76,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Imports | `import "tokens.polypact"` | The declarations of another file (below) |
 | Variant types | `type Expr = Num(int) \| ...` | Algebraic data types (§3.2) |
 | Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
-| Tokens | `token NUM(int) = /[0-9]+/` | Value type and pattern (§3.6) |
+| Tokens | `token NUM(int) = /[0-9]+/ -> parse_int($text)` | Value type and pattern (§3.6) |
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
 | Precedence | `precedence = left "+" "-"  right UMINUS` | As yacc's `%left` / `%right` / `%nonassoc`; later levels bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
@@ -319,7 +319,7 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
 ### 3.6 Lexing
 
 ```rust
-token NUM(int)      = /[0-9]+/                 // value made by the default conversion parse_int
+token NUM(int)      = /[0-9]+/ -> parse_int($text)                 // a value, made from the text
 token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
 token HEX(int)      = /0x[0-9a-f]+/ -> hex($text)  // the value, an expression
 token "+" "let"                                // literals: the text is the pattern
@@ -334,7 +334,7 @@ skip /#[^\n]*/
 - `/.../` is a regex literal; `//` and `/*` start comments.
 - **Longest match.** For equal lengths, **literal > regex**, then **declaration order** (tokens and `skip` patterns together). So `"let"` beats IDENT, and `letx` is an IDENT.
 - **Literals and names.** `token "+" "-"` declares literals, any number of them; `token NAME = ...` defines one token, by a pattern or by a literal, which can have other spellings after it, literals or patterns, with `|` (C's digraphs: `"[" | "<:"`). Rules write the first literal or the name, and error messages show the literal. A token without a name has no `=` and no `|`: what it is called and what it matches would not be told apart.
-- **Values.** `-> e` after the pattern is the value of the token, an expression of its type with `$text`, the matched text, and `$loc`. Without it, `int`, `float` and `string` tokens are converted by default. The expression is pure and cannot call operations: the lexer may be ahead of the parser. (`-> f($text)` with an extern `f` is `Convert::Extern` in the IR, and the only form that the generated parsers support yet; `Convert::Expr`, the general one, runs in the interpreter.)
+- **Values.** `-> e` after the pattern is the value of the token, an expression of its type with `$text`, the matched text, and `$loc`. Only a `string` token can do without it: its value is the text. The expression is pure and cannot call operations: the lexer may be ahead of the parser. (`-> f($text)` with an extern `f` is `Convert::Extern` in the IR, and the only form that the generated parsers support yet; `Convert::Expr`, the general one, runs in the interpreter.)
 - Regexes match characters. Supported: `. [..] [^..] ( ) | * + ? {n} {n,} {n,m}`, `\n \t \r \0 \xHH \u{H...} \d \w \s \D \W \S`, `\p{..} \P{..}`, and escaped punctuation. No anchors. `\d \w \s` are ASCII-only. `.` (any character but a newline), a class, `[^...]` and `\D \W \S` match one whole character.
 - **Unicode.** Any character may appear, as a literal and in classes, and `\u{3B1}` names one by its code point. `\p{...}` is a Unicode property and `\P{...}` its complement (Unicode 15.1):
   - a general category by its short or long name (`L`, `Letter`, `Lu`, `Uppercase_Letter`, `Nd`, `Sm`, `Zs`, ..., or with its key, `gc=Lu`; not `Cn` or `Cs`); a one-letter category can be written `\pL`;
@@ -352,7 +352,7 @@ skip /#[^\n]*/
   - Patterns whose automata would be too large are errors: a repetition count above 1000, more than 200,000 NFA states with the repetitions written out (`/((a{1000}){1000}){1000}/`), a lexer of more than 50,000 DFA states (`/(a|b)*a(a|b){22}/`; the C grammar's has 1100), parentheses and repetitions nested deeper than 200.
   - A token that **can never be produced** because it always loses on priority is warned about, naming the winner (e.g. `/abc/` shadowed by an earlier IDENT).
   - Mixing pattern-less tokens with the generated lexer is warned about.
-  - Conversion functions must have type `(string) -> T`; types without a default conversion need one.
+  - Conversion functions must have type `(string) -> T`; types other than `string` need one.
 - Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
 - `polypact lex spec.polypact input` runs the DFA directly. It is the reference implementation for cross-language tests.
 

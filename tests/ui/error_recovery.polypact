@@ -2,7 +2,7 @@ grammar G
 type Stmt =
   | Expr(int)
   | Bad { loc: loc, msg: string, expected: List<string> }
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 token ";"
 start stmts
 rule stmts = | ss=list(stmt) -> ss

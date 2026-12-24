@@ -9,7 +9,7 @@ type Item =
   | Bad(string)
 
 token NAME(string) = /[a-z_][a-z_0-9]*/
-token NUM(int)     = /-?[0-9]+/
+token NUM(int)     = /-?[0-9]+/ -> parse_int($text)
 token TEXT(string) = /"[^"]*"/
 token ";" "(" ")" "fail" "/" "*" "?" "!"
 skip /[ \n]+/

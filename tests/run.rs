@@ -461,7 +461,7 @@ fn trace_shows_every_error() {
     // `nonassoc` leaves such a reduction to the recovery.
     let dir = polypact::files::temp_dir(&format!("polypact-run-trace-{}", std::process::id())).unwrap();
     let spec = dir.join("less.polypact");
-    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
+    let src = "grammar Less\ntoken N(int) = /[0-9]+/ -> parse_int($text)\ntoken \"<\" \";\"\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
                rule s = | e=e \";\" -> e | error \";\" -> 0\nrule e = | n=N -> n | e \"<\" e -> if true then fail(\"no\") else 1\n";
     std::fs::write(&spec, src).unwrap();
     let (_, _, err) = polypact(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);
@@ -635,7 +635,7 @@ fn imports_and_their_root() {
     std::fs::create_dir_all(dir.join("a/b")).unwrap();
     let main = dir.join("a/b/main.polypact");
     std::fs::write(&main, "grammar G\nimport \"../lex.polypact\"\nstart s\nrule s = | n=N+ -> n\n").unwrap();
-    std::fs::write(dir.join("a/lex.polypact"), "import \"b/skip.polypact\"\ntoken N(int) = /[0-9]+/\n").unwrap();
+    std::fs::write(dir.join("a/lex.polypact"), "import \"b/skip.polypact\"\ntoken N(int) = /[0-9]+/ -> parse_int($text)\n").unwrap();
     std::fs::write(dir.join("a/b/skip.polypact"), "skip / /\n").unwrap();
     let (main, a) = (main.to_str().unwrap(), dir.join("a"));
     let (code, _, err) = polypact(&["run", main, "-e", "1 2"], None);
@@ -660,7 +660,7 @@ fn library_imports() {
         fn read(&self, from: &str, path: &str) -> Result<File, String> {
             assert_eq!(from, "main");
             match path {
-                "lex" => Ok(File { name: "lex".into(), id: "lex".into(), src: "token N(int) = /[0-9]+/".into() }),
+                "lex" => Ok(File { name: "lex".into(), id: "lex".into(), src: "token N(int) = /[0-9]+/ -> parse_int($text)".into() }),
                 _ => Err("no such file".into()),
             }
         }
@@ -679,7 +679,7 @@ fn long_list_patterns_stay_small() {
     let dir = polypact::files::temp_dir("polypact-pattern-test").unwrap();
     let spec = dir.join("s.polypact");
     let size = |n: usize, target: &str| {
-        let src = format!("grammar G\ntoken N(int) = /[0-9]/\nstart s\nrule s = | xs=list(N) -> match xs with [{}, ..r] -> len(r) | _ -> 0\n", vec!["1"; n].join(", "));
+        let src = format!("grammar G\ntoken N(int) = /[0-9]/ -> parse_int($text)\nstart s\nrule s = | xs=list(N) -> match xs with [{}, ..r] -> len(r) | _ -> 0\n", vec!["1"; n].join(", "));
         std::fs::write(&spec, src).unwrap();
         let out = dir.join(format!("{}{}", target, n));
         let (code, _, err) = polypact(&["build", spec.to_str().unwrap(), "-t", target, "-o", out.to_str().unwrap()], None);

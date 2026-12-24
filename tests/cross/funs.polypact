@@ -31,7 +31,7 @@ diagnostic(FN01) Unlucky(int)
 diagnostic Lucky { leaf: int }
 diagnostic(FN02) Zero
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 #[missing = fill("w")]
 token WORD(string) = /[a-z]+/
 token "(" ")" "<" ">" "," ";" "tree" "mirror" "evens" "rev" "pt" "num" "check" "cls" "x" "name"

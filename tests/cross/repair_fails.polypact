@@ -11,7 +11,7 @@ type Item =
   | Bad(string)
   | Missing
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "a" "b" "c" "d" "e" ";" "(" ")" ","
 skip /[ \n]+/
 

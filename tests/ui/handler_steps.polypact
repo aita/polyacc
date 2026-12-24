@@ -23,7 +23,7 @@ handler Counter(n: int = 0) : Count =
 
 fn f(x: int) -> int = x := 1; x
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 rule s =

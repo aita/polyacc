@@ -4,7 +4,7 @@ grammar TokenValues
 type Item = Num(int) | Word(string, int) | Str(Option<string>)
 
 token HEX(int)           = /0x[0-9]+/ -> if $text == "0x0" then 0 else parse_int(tail($text))
-token NUM(int)           = /[0-9]+/
+token NUM(int)           = /[0-9]+/ -> parse_int($text)
 token WORD(string)       = /[a-z]+/ -> "w:" ++ $text
 token EMPTY(Option<int>) = "_" | "none" -> None
 skip / +/

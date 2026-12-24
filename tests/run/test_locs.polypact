@@ -2,7 +2,7 @@
 grammar TestLocs
 type E = { n: int, loc: loc, at: Option<loc> }
 type V = V { e: E, loc: loc } | P(loc, int)
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "-"
 skip / /
 start v

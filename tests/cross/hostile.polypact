@@ -12,7 +12,7 @@ type Item =
   | Bad(string)
   | Warn(int)
 
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 #[missing = "a\npwned(1);#"]
 token NL(string)    = /<nl>/
 #[missing = "b\rpwned(2);#"]

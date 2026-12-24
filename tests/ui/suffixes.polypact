@@ -3,7 +3,7 @@ grammar Suffixes
 
 type E = Num(int) | Neg(E)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "-" "," "(" ")" "a" "b"
 skip /[ ]+/
 

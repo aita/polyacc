@@ -1,7 +1,7 @@
 // Imported by the specs of this directory
 type Color = Red | Green
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "-"
 skip /[ ]+/
 

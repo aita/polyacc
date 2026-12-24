@@ -7,7 +7,7 @@ effect A = | get() -> int
 handler H(n: int = 0) : A =
   | get() -> let old = n in n := n + 1; old
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 skip / +/
 start e

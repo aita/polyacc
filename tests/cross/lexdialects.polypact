@@ -11,7 +11,7 @@ type Expr =
   | Lam(string, Expr)
   | Bin(string, Expr, Expr)
 
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 token IDENT(string) = /[a-z]+/
 token "*" "+" "(" ")" ":" ";"
 #[when(ext)]

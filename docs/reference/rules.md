@@ -9,7 +9,7 @@ type Value =
   | Num(int)
   | Pair { key: string, value: Value }
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "(" ")" ":"
 skip / /
@@ -65,7 +65,7 @@ grammar Sums
 
 type Expr = Num(int) | Add(Expr, Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "(" ")"
 skip / /
 
@@ -134,7 +134,7 @@ grammar Calls
 
 type Call = { name: string, args: List<int>, comment: Option<string> }
 
-token NUM(int)        = /[0-9]+/
+token NUM(int)        = /[0-9]+/ -> parse_int($text)
 token NAME(string)    = /[a-z]+/
 token COMMENT(string) = /#[^\n]*/
 token "(" ")" "," ";"
@@ -174,7 +174,7 @@ type Expr =
 
 type Let = { name: string, ty: Option<string>, value: Expr }
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "let" "=" ":" "+" "-"
 skip / /
@@ -214,7 +214,7 @@ type Op = Add | Mul
 
 type Expr = Num(int) | Bin(Op, Expr, Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "*"
 skip / /
 
@@ -249,7 +249,7 @@ A rule can have parameters, which stand for symbols:
 ```pact file=parameters.polypact
 grammar Parameters
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "(" ")" "," "="
 skip / /
@@ -289,7 +289,7 @@ These rules with parameters are there in every spec:
 ```pact file=objects.polypact
 grammar Objects
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "{" "}" ":" ","
 skip /[ \n]+/
@@ -436,7 +436,7 @@ type Expr =
   | Bin(string, Expr, Expr)
   | Neg(Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "==" "+" "-" "*" "**"
 skip / /
 
@@ -498,7 +498,7 @@ type Stmt = Print(Expr) | If(Expr, Stmt, Option<Stmt>)
 
 type Expr = Num(int) | Add(Expr, Expr) | Mul(Expr, Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "if" "then" "else" "+" "*"
 skip /[ \n]+/
 
@@ -582,7 +582,7 @@ $ polypact run casts.polypact -e '(a - b) - c'
 #[expect(1)]
 grammar Ambiguous
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "-"
 skip / /
 
@@ -615,7 +615,7 @@ that were *expected*. polypact writes the messages from the grammar. With this o
 ```pact file=messages.polypact
 grammar Messages
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "if" "(" ")" "=" ";" "{" "}" "+"
 skip / /
@@ -696,7 +696,7 @@ type Stmt =
   | Set(string, int)
   | Bad { message: string, skipped: loc }
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z]+/
 token "=" ";"
 skip /[ \n]+/
@@ -748,7 +748,7 @@ type Stmt = Set(string, Expr) | Bad(string)
 
 type Expr = Num(int) | Add(Expr, Expr) | Missing
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 #[missing = "?"]
 token NAME(string) = /[a-z]+/
 token "=" ";" "+"

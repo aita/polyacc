@@ -20,6 +20,6 @@ fn h(a: Option<int>, b: Option<int>) -> int =
   match a with Some(x) -> match b with Some(y) -> x + y | None -> x
   | None -> 0
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 start s
 rule s = | n=NUM -> f(Some(n), None) + g(None, Some(n))

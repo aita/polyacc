@@ -7,7 +7,7 @@ type Item =
   | Parsed(int)
   | Bad(string)
 
-token NUM(int)     = /-?[0-9]+/
+token NUM(int)     = /-?[0-9]+/ -> parse_int($text)
 // Text for parse_int, after the quote
 token TEXT(string) = /'[0-9a-z-]*/
 token ";"

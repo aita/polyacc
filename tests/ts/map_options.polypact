@@ -3,7 +3,7 @@
 grammar MapOptions
 
 token WORD(string) = /[^ \t\n0-9]+/
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 skip /[ \t\n]+/
 
 start main

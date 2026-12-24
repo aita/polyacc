@@ -37,7 +37,7 @@ puts the tokens together. One spec describes both. Make a directory and write th
 ```pact file=calc.polypact
 grammar Calc
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip /[ \t\r\n]+/
 
 start program
@@ -47,7 +47,7 @@ rule program = | n=NUM -> n
 <!-- state calc.polypact = docs/tutorial/step1.polypact -->
 
 - `grammar Calc` names the generated module. It comes first in every spec.
-- `token NUM(int) = /[0-9]+/` declares a token by a regular expression. It carries an `int`, made
+- `token NUM(int) = /[0-9]+/ -> parse_int($text)` declares a token by a regular expression. It carries an `int`, made
   from the matched text.
 - `skip` declares what is thrown away between tokens.
 - `start program` says where parsing starts: at the rule `program`, which for now is a single
@@ -109,7 +109,7 @@ spec calculates while it parses:
 ```pact file=calc.polypact
 grammar Calc
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 
@@ -228,7 +228,7 @@ grammar Wrong
 
 type Expr = Num(int) | Neg(Expr)
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "-"
 
 start expr
@@ -310,7 +310,7 @@ type Expr =
   | Neg(Expr)
   | Bin { op: Op, lhs: Expr, rhs: Expr }
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 
@@ -485,7 +485,7 @@ type Expr =
   | Neg(Expr)
   | Bin { op: Op, lhs: Expr, rhs: Expr }
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z][a-z0-9_]*/
 token "let" "print" "=" ";"
 token "+" "-" "*" "/" "(" ")"
@@ -946,7 +946,7 @@ type Op = Add | Sub | Mul | Div | Pow
 the first. The attribute `#[when(...)]` makes tokens, rules and alternatives depend on them:
 
 ```pact edit=calc.polypact before=precedence
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z][a-z0-9_]*/
 token "let" "print" "=" ";"
 token "+" "-" "*" "/" "(" ")"

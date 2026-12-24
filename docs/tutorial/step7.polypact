@@ -15,7 +15,7 @@ type Expr =
   | Bin { op: Op, lhs: Expr, rhs: Expr }
   | Missing
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z][a-z0-9_]*/
 token "let" "print" "=" ";"
 token "+" "-" "*" "/" "(" ")"

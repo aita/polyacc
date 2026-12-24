@@ -15,7 +15,7 @@ extern pair(int) -> (int, Tree)
 extern opt(int) -> Option<Rec>
 extern many(int) -> List<Tree>
 
-token NUM(int)        = /[0-9]+/
+token NUM(int)        = /[0-9]+/ -> parse_int($text)
 token LIST(List<int>) = /#/ -> tokens($text)
 extern tokens(string) -> List<int>
 token "tree" "rec" "with" "list" "pair" "opt" "many" "more" "cons" "app"

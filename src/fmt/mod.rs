@@ -184,8 +184,8 @@ mod tests {
 
     #[test]
     fn token_patterns_align_within_a_run() {
-        let src = "grammar G\ntoken NUM(int) = /[0-9]+/\ntoken IDENT(string) = /[a-z]+/  // names\n\ntoken X = /x/\n";
-        assert_eq!(fmt(src), "grammar G\ntoken NUM(int)      = /[0-9]+/\ntoken IDENT(string) = /[a-z]+/  // names\n\ntoken X = /x/\n");
+        let src = "grammar G\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\ntoken IDENT(string) = /[a-z]+/  // names\n\ntoken X = /x/\n";
+        assert_eq!(fmt(src), "grammar G\ntoken NUM(int)      = /[0-9]+/ -> parse_int($text)\ntoken IDENT(string) = /[a-z]+/  // names\n\ntoken X = /x/\n");
     }
 
     #[test]

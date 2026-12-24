@@ -5,7 +5,7 @@
 grammar RepairGlr
 
 #[missing = 0]
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 
 start e

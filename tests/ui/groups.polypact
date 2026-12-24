@@ -1,7 +1,7 @@
 // Groups: errors
 grammar Groups
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "-" "," "(" ")" "a" "b" "c"
 skip /[ ]+/
 

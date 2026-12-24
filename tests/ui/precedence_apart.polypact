@@ -1,6 +1,6 @@
 // Levels of different declarations are not compared; a named one is told by its name
 grammar G
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "*" "-"
 precedence sums =
   left "+"

@@ -33,7 +33,7 @@ fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
 
 #[missing = "_"]
 token IDENT(string) = /[A-Za-z]+/
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 token ";" "," "=" "(" ")" "{" "}" "var" "type"
 skip /[ \n]+/
 

@@ -59,7 +59,7 @@ type Entry =
   | Set { name: string, value: Value }
   | Bad
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token NAME(string) = /[a-z_]+/
 token "=" "[" "]" "," ";"
 skip /[ \n]+/

@@ -27,7 +27,7 @@ handler Hh(s: int = 0) : B =
   | put(n) -> (match n with | 0 -> () | _ -> s := n
   | get() -> s
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 rule s = | n=separated_list(",", NUM if true) { n }

@@ -22,10 +22,10 @@ type Def = { name: string, params: List<string>, body: Expr, loc: loc }
 
 // ---------- Tokens ----------
 
-token NUM(int)      = /[0-9]+/                 // token with a value: lexeme converted to int
+token NUM(int)      = /[0-9]+/ -> parse_int($text)  // token with a value, made from the text
 token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
 token "+" "-" "*" "/" "(" ")" "," "="
-token "let" "in" "if" "then" "else" "def" ";"  // keywords take priority over IDENT
+token "let" "in" "if" "then" "else" "def" ";"       // keywords take priority over IDENT
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 

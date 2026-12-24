@@ -5,7 +5,7 @@ type Shape =
   | Rect { w: int, h: int }
 
 token C(string) = /c/
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 start top
 rule top =
   | c=col n=N   -> match c with Red -> Circle(n) | Green -> Circle(0)

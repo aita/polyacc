@@ -183,7 +183,7 @@ fn names_of_the_interface() {
     let names = std::fs::read_to_string(root().join("tests/cross/reserved.polypact")).unwrap();
     let names: Vec<&str> = names.lines().filter_map(|l| l.strip_prefix("fn ")?.split_once(": int) -> int =")?.0.split('(').next()).collect();
     assert!(names.len() > 300, "{}", names.len());
-    let mut src = "grammar Interface\n\nfeature class\nfeature delete = | new | int | __proto__ | none\nfeature with_import\nfeature constructor = | a | b\n\ntoken NUM(int) = /[0-9]+/\nskip /[ \\n]+/\nstart top\n".to_string();
+    let mut src = "grammar Interface\n\nfeature class\nfeature delete = | new | int | __proto__ | none\nfeature with_import\nfeature constructor = | a | b\n\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\nskip /[ \\n]+/\nstart top\n".to_string();
     for (i, n) in names.iter().enumerate() {
         src += &format!("extern {}(int, string) -> int\n", n);
         src += &format!("token \"@{}\"\n", i);
@@ -267,7 +267,7 @@ fn names_of_the_runtimes() {
     assert!(names.contains("TyStack") && names.len() > 60, "{:?}", names);
     // Each is a variant type with a constructor of the same name, then a record
     for record in [false, true] {
-        let mut src = "grammar Runtimes\n\ntoken NUM(int) = /[0-9]+/\nskip / /\nstart top\n".to_string();
+        let mut src = "grammar Runtimes\n\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\nskip / /\nstart top\n".to_string();
         let mut top = String::new();
         for n in &names {
             src += &if record { format!("type {} = {{ n: int, ns: List<{}> }}\n", n, n) } else { format!("type {} = {}(int, List<{}>) | {}No\n", n, n, n, n) };

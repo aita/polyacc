@@ -1011,12 +1011,15 @@ impl<'d> Elab<'d> {
         }
         match ty {
             Ty::String => Some(Convert::Identity),
-            Ty::Int => Some(Convert::Builtin(Builtin::IntOfString)),
-            Ty::Float => Some(Convert::Builtin(Builtin::FloatOfString)),
             _ => {
                 let span = t.ty.as_ref().map(|t| t.span).unwrap_or(t.span);
-                let d = Diagnostic::error(span, format!("no default conversion from the matched text to `{}`", self.types.show(ty)))
-                    .note(format!("write its value after the pattern, e.g. `{{ f($text) }}` with `extern f(string) -> {}`", self.types.show(ty)));
+                let show = self.types.show(ty);
+                let note = match ty {
+                    Ty::Int => "write how it is made from the text, after the pattern: `-> parse_int($text)`".to_string(),
+                    Ty::Float => "write how it is made from the text, after the pattern: `-> parse_float($text)`".to_string(),
+                    _ => format!("write how it is made from the text, after the pattern: `-> f($text)`, where `f` is a function from `string` to `{}`", show),
+                };
+                let d = Diagnostic::error(span, format!("this token has a value of type `{}`, but nothing says which", show)).note(note);
                 self.diags.push(d);
                 None
             }

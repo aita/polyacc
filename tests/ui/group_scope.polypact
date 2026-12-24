@@ -1,7 +1,7 @@
 // An action in a group sees the names of its own alternative
 grammar GroupScope
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token ","
 
 start main

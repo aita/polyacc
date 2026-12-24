@@ -2,7 +2,7 @@
 // built-in ones are taken
 grammar StdRules
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "(" ")" ","
 start main
 rule main =

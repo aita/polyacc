@@ -3,7 +3,7 @@ grammar FnErrors
 
 type T = | A | B(int)
 
-token N(int) = /[0-9]+/
+token N(int) = /[0-9]+/ -> parse_int($text)
 token W(string) = /[a-z]+/
 
 extern ext(string) -> int

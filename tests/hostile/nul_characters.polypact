@@ -4,7 +4,7 @@ grammar NulCharacters
 
 type T = A(string, int) | B
 
-token NUM(int)    = /[0-9]+/
+token NUM(int)    = /[0-9]+/ -> parse_int($text)
 #[missing = "a\0b"]
 token STR(string) = /'[a-z"\0]*'/
 token "a\0b" "\0" "f" "zz\0b"

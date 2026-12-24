@@ -753,7 +753,7 @@ pub fn spec(rng: &mut Rng) -> String {
             out += &format!("type {} = | {}\n", d.name, d.ctors.iter().map(|c| c.name.clone() + &fields(c)).collect::<Vec<_>>().join(" | "));
         }
     }
-    out += "token NUM(int) = /[0-9]+/\ntoken WORD(string) = /[a-z]+/\ntoken \"A0\" \"A1\" \"A2\" \"B0\" \"B1\"\nskip / /\nstart s\n";
+    out += "token NUM(int) = /[0-9]+/ -> parse_int($text)\ntoken WORD(string) = /[a-z]+/\ntoken \"A0\" \"A1\" \"A2\" \"B0\" \"B1\"\nskip / /\nstart s\n";
     for i in 0..3 {
         let params: Vec<T> = (0..1 + g.rng.below(2)).map(|_| g.ty(1)).collect();
         let ret = g.ty(1);

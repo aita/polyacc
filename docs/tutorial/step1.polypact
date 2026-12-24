@@ -1,6 +1,6 @@
 grammar Calc
 
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip /[ \t\r\n]+/
 
 start program

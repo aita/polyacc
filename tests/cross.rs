@@ -2832,7 +2832,7 @@ fn go_test(name: &str, spec: &str, test: &str) {
 
 /// Lists of numbers, with commas that a rule without symbols lets the user leave out
 const KINDS: &str = "grammar Kinds
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token \",\"
 skip / +/
 start main
@@ -2884,7 +2884,7 @@ func TestKinds(t *testing.T) {
 /// A grammar that goes on after an error with a value, and whose check warns
 const VALUES: &str = "grammar Values
 diagnostic(VA01) Big(int)
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token \";\"
 skip / +/
 start main
@@ -2943,7 +2943,7 @@ fn go_nested_externs() {
 type Node = Leaf(int)
 extern flip(Option<Option<int>>) -> Option<Option<int>>
 extern nodes(Map<string, Option<Node>>) -> Option<Option<Node>>
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token \"none\"
 skip / +/
 start main
@@ -3517,7 +3517,7 @@ for (const kind of [-Infinity, -(2 ** 40), -65535, -1, -0.5, 0.5, count, 0x7fff,
 fn ts_extern_errors() {
     let spec = "grammar Inlined
 extern f(int) -> int
-token NUM(int) = /[0-9]+/
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token \"a\"
 skip / +/
 start main

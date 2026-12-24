@@ -13,7 +13,7 @@ type Expr =
   | Call { fn: string, args: List<Expr> }
   | Cond { test: Expr, yes: Expr, no: Expr }
 
-token NUM(int)      = /[0-9]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
 token IDENT(string) = /[a-z]+/
 token "+" "-" "%" "*" "**" "(" ")" "," "?" ":" ";"
 skip /[ \t\n]+/

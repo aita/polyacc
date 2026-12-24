@@ -20,7 +20,7 @@ feature some = | off | on
 extern flip(Option<Option<int>>) -> Option<Option<int>>
 extern nodes(Map<string, Option<Node>>) -> Option<Option<Node>>
 
-token NUM(int)     = /[0-9]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
 token WORD(string) = /[a-z]+/
 token "?" "#" "=" "!" "&" "@" "none" "," "(" ")"
 skip /[ \n]+/
