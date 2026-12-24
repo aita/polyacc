@@ -19,3 +19,7 @@ rule empty = | "x" -> A
 #[name = "an inline thing"]
 #[inline]
 rule inl = | "x" -> A
+// No warning: the name is that of the guarded "x"
+#[name = "a guarded x"]
+#[inline]
+rule guarded = | "x" if true -> A

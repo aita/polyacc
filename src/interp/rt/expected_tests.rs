@@ -71,7 +71,8 @@ fn compare(name: &str, inputs: usize) -> (usize, usize, usize) {
                 read.push(wrong[rng.below(wrong.len())]);
                 let (at, e) = p.error(&read).unwrap();
                 assert_eq!(at, read.len() - 1);
-                let want: Vec<&str> = possible.iter().map(|&k| p.t.0.term_names[k]).collect();
+                // (A hidden terminal is not named beside its token)
+                let want: Vec<&str> = ty_named(p.t.0, &possible).iter().map(|&k| p.t.0.term_names[k]).collect();
                 let not = e.expected.iter().find(|x| !want.contains(&x.as_str()));
                 assert!(not.is_none(), "{}: {:?} cannot take {:?}", name, read, not);
                 errors += 1;

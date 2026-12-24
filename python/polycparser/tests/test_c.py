@@ -1,23 +1,26 @@
-"""End-to-end test of the C grammar (examples/c/c.polypact) with the typedef-aware driver.
+"""End-to-end test of the C grammar (examples/c/c.polypact).
 
 Checks the AST of expressions, declarations and statements, typedef names and their scopes, which
 dialect accepts what (C89 to C23, with and without GNU extensions), and error messages.
 """
 
-from polycparser import c
-from polycparser import driver as c_driver
+from polycparser import _parse_unit, c
 from polycparser.c import FuncDef, ParseError, Std
 
 ALL = [(std, gnu) for std in Std for gnu in (False, True)]
 
 
+def parse(src: str, std: Std = Std.C17, gnu: bool = False, typedefs: tuple[str, ...] = ()) -> c.TranslationUnit:
+    return _parse_unit(src, c.Features(std=std, gnu=gnu), typedefs)
+
+
 def sx(src: str, std: Std = Std.C17, gnu: bool = False, typedefs: tuple[str, ...] = ()) -> str:
-    return c.to_sexp(c_driver.parse(src, std=std, gnu=gnu, typedefs=typedefs))
+    return c.to_sexp(parse(src, std=std, gnu=gnu, typedefs=typedefs))
 
 
 def body(src: str, std: Std = Std.C17, gnu: bool = False, typedefs: tuple[str, ...] = ()) -> list[str]:
     """The block items of `void f(void) { src }`."""
-    u = c_driver.parse("void f(void) {" + src + "}", std=std, gnu=gnu, typedefs=typedefs)
+    u = parse("void f(void) {" + src + "}", std=std, gnu=gnu, typedefs=typedefs)
     f = u.decls[0]
     assert isinstance(f, FuncDef)
     return [c.to_sexp(b) for b in f._0.body]
@@ -31,7 +34,7 @@ def expr(e: str, typedefs: tuple[str, ...] = (), std: Std = Std.C17, gnu: bool =
 
 def accepts(src: str, std: Std, gnu: bool) -> bool:
     try:
-        c_driver.parse(src, std=std, gnu=gnu)
+        parse(src, std=std, gnu=gnu)
         return True
     except ParseError:
         return False
@@ -234,25 +237,18 @@ for src in [
 # ---------------- Errors ----------------
 
 try:
-    c_driver.parse("int f(void) { return 1 }")
+    parse("int f(void) { return 1 }")
     raise AssertionError("expected an error")
 except ParseError as e:
     assert str(e) == '1:24: expected ";" before "}"', str(e)
 
 try:
-    c_driver.parse("void f(void) { f(); int x; }", std=Std.C89)
+    parse("void f(void) { f(); int x; }", std=Std.C89)
     raise AssertionError("expected an error")
 except ParseError as e:
     assert str(e) == "1:15: a declaration after a statement needs C99 or GNU C", str(e)
 
-# Without the driver a typedef name is just an identifier
-try:
-    c.parse_translation_unit("typedef int T; T x;")
-    raise AssertionError("plain parse should not know typedef names")
-except ParseError:
-    pass
-
-# ---------------- The driver's command line ----------------
+# ---------------- A whole file ----------------
 
 # A file of every kind of declaration, in each dialect that accepts its features
 sample = """
@@ -263,7 +259,7 @@ static int cmp(const void *a, const void *b) { return ((const entry *)a)->value 
 int lookup(const char *k, cmp_fn f) { entry e = { k, 0 }; (void)f; return e.value; }
 """
 for std, gnu in ALL:
-    u = c_driver.parse(sample, std=std, gnu=gnu)
+    u = parse(sample, std=std, gnu=gnu)
     assert len(u.decls) == 5, (std, gnu)
 
 print("test_c: ok")

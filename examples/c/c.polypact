@@ -25,13 +25,12 @@
    types. Attributes, asm and the other extensions appear in the AST too.
 
    Typedef names. Whether an identifier names a type depends on the declarations seen so far ("the
-   lexer hack"). Actions are pure, so typedef names arrive as the token TYPE_NAME, which the lexer
-   never produces; a driver classifies identifiers (python/polycparser/src/polycparser/driver.py does it, with scopes).
-   Specifier lists are written so that a typedef name is a type specifier only before any other
-   type specifier (after Jourdan and Leroy, "A simple, possibly correct LR parser for C11"): the
-   parser itself then knows that `T` declares a variable in `unsigned T;` or `T T;`. So the driver
-   only has to offer TYPE_NAME where the parser accepts one and the name is a typedef name in
-   scope.
+   lexer hack"). The effect `Scope` keeps the scopes: the rules that open and close scopes and
+   declare names perform its operations, and `IDENT if is_typedef(x)` is an identifier that is a
+   typedef name in scope. Specifier lists are written so that a typedef name is a type specifier
+   only before any other type specifier (after Jourdan and Leroy, "A simple, possibly correct LR
+   parser for C11"): the parser itself then knows that `T` declares a variable in `unsigned T;` or
+   `T T;`, and takes the identifier without asking.
 
    Preprocessing. The input is C after preprocessing, or C whose directives sit between
    declarations and statements: a `#` line is a token (DIRECTIVE) that may stand where an external
@@ -287,12 +286,96 @@ type Dialect = { std: Edition, gnu: bool }
 
 type TranslationUnit = { dialect: Dialect, decls: List<External> }
 
+// ---------- Scopes of ordinary identifiers ----------
+
+// The names that are declared in a scope or around it, and whether each is a typedef name. (An inner scope
+// starts with the map of the outer one, so that a lookup takes the same time at any depth.)
+// in_typedef: in a declaration with `typedef`, after the keyword
+type NameScope = { names: Map<string, bool>, in_typedef: bool }
+// The scopes, innermost first; params: the parameters of the function whose body comes next
+type NameScopes = { scopes: List<NameScope>, params: List<string> }
+
+effect Scope =
+  | enter_scope() -> ()                           // a block, a `for` statement or a parenthesis in a declarator
+  | leave_scope() -> ()
+  | start_typedef() -> ()                         // `typedef` ...
+  | end_declaration() -> ()                       // ... holds up to here
+  | declare_declarator(Option<string>) -> ()      // by an init-declarator, maybe as a typedef name
+  | declare_name(Option<string>) -> ()            // as another ordinary identifier
+  | function(Option<string>, List<string>) -> ()  // declares a function; its body comes next
+  | is_typedef(string) -> bool
+
+handler Scopes(
+  s: NameScopes =
+    NameScopes { scopes: [NameScope { names: predefined(), in_typedef: false }], params: [] }
+) : Scope =
+  | enter_scope() ->
+      s := NameScopes {
+        scopes: [NameScope { names: hide(visible(s), s.params), in_typedef: false }, ..s.scopes],
+        params: [],
+      }
+  | leave_scope() ->
+      s := match s.scopes with [_, up, ..rest] -> { s with scopes: [up, ..rest] } | _ -> s
+  | start_typedef()       -> s := set_typedef(s, true)
+  | end_declaration()     -> s := set_typedef(s, false)
+  | declare_declarator(x) ->
+      s := match s.scopes with [top, .._] -> set_name(s, x, top.in_typedef) | [] -> s
+  | declare_name(x)       -> s := set_name(s, x, false)
+  | function(x, params)   -> s := { set_name(set_typedef(s, false), x, false) with params: params }
+  | is_typedef(x) -> match map_get(visible(s), x) with Some(typedef) -> typedef | None -> false
+
+// Typedef names GCC predefines (in every mode, as the names are reserved)
+fn predefined() -> Map<string, bool> =
+  map_set(
+    map_set(
+      map_set(map_set(map_empty(), "__builtin_va_list", true), "__builtin_ms_va_list", true),
+      "__int128_t",
+      true
+    ),
+    "__uint128_t",
+    true
+  )
+
+fn hide(names: Map<string, bool>, xs: List<string>) -> Map<string, bool> =
+  match xs with
+  | [] -> names
+  | [x, ..rest] -> hide(map_set(names, x, false), rest)
+
+fn set_typedef(s: NameScopes, on: bool) -> NameScopes =
+  match s.scopes with
+  | [top, ..up] -> { s with scopes: [{ top with in_typedef: on }, ..up] }
+  | [] -> s
+
+fn set_name(s: NameScopes, x: Option<string>, typedef: bool) -> NameScopes =
+  match (x, s.scopes) with
+  | (Some(x), [top, ..up]) ->
+      { s with scopes: [{ top with names: map_set(top.names, x, typedef) }, ..up] }
+  | _ -> s
+
+fn visible(s: NameScopes) -> Map<string, bool> =
+  match s.scopes with [top, .._] -> top.names | [] -> map_empty()
+
+// The names of the parameters of the function a declarator declares: those of the parameter list
+// applied directly to the name (in `int (*f(int a))(int b)`, that is `a`)
+fn parameter_names(d: Direct) -> List<string> =
+  match d with
+  | DName(_) | DAbstract -> []
+  | DParen(Declarator { direct, .. }) -> parameter_names(direct)
+  | DFunc(d, ps) -> if names_directly(d) then names_of(ps.params) else parameter_names(d)
+  | DOldFunc(d, xs) -> if names_directly(d) then xs else parameter_names(d)
+  | DArray(d, _) | DAttrs(d, _) -> parameter_names(d)
+
+fn names_of(ps: List<Param>) -> List<string> =
+  match ps with
+  | [] -> []
+  | [p, ..rest] ->
+      match odname(p.decl) with Some(x) -> [x, ..names_of(rest)] | None -> names_of(rest)
+
 // ---------- Tokens ----------
 
 // Identifiers: letters, digits, `_`, `$` (GCC), universal character names and Unicode XID letters
 token IDENT(string) =
   /([a-zA-Z_$\p{XID_Start}]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]|\\U[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])([a-zA-Z0-9_$\p{XID_Continue}]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]|\\U[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])*/
-token TYPE_NAME(string)  // supplied by the driver (see above)
 // Integers: decimal, octal, hex, binary (C23 / GNU), digit separators (C23), suffixes u l ll wb (C23)
 // and the GNU imaginary i / j
 token I_CONSTANT(string) =
@@ -427,11 +510,14 @@ rule compound_literal_storage =
   | "constexpr" -> Constexpr | "register" -> Register | "static" -> Static
   | "thread_local" -> ThreadLocal
 
+// Messages call a typedef name by the name of this rule, the first that has one
+#[inline]
+#[name = "a typedef name"]
+rule typedef_ident = | x=IDENT if is_typedef(x) -> x
+
 // Members, tags and labels live in their own name spaces, so a typedef name may appear there too
 #[name = "a name"]
-rule member_name =
-  | x=IDENT     -> x
-  | x=TYPE_NAME -> x
+rule member_name = | x=IDENT -> x | x=typedef_ident -> x
 
 #[name = "an expression"]
 rule unary_expression =
@@ -587,8 +673,8 @@ rule attribute_tokens = | "(" ts=balanced_token* ")" -> AttrTokens(ts)
 // Attribute names may be keywords too (`__attribute__((const))`, `[[gnu::const]]`)
 #[name = "an attribute name"]
 rule attribute_name =
-  | x=IDENT     -> x
-  | x=TYPE_NAME -> x
+  | x=IDENT                  -> x
+  | x=IDENT if is_typedef(x) -> x
   | "const" -> "const" | "__const" -> "__const" | "__const__" -> "__const__"
   | "volatile" -> "volatile" | "__volatile__" -> "__volatile__" | "inline" -> "inline"
   | "__inline" -> "__inline" | "__inline__" -> "__inline__" | "restrict" -> "restrict"
@@ -596,7 +682,7 @@ rule attribute_name =
   | "extern" -> "extern" | "auto" -> "auto" | "register" -> "register" | "signed" -> "signed"
   | "unsigned" -> "unsigned" | "char" -> "char" | "short" -> "short" | "int" -> "int"
   | "long" -> "long" | "float" -> "float" | "double" -> "double" | "void" -> "void"
-  | "_Noreturn" -> "_Noreturn"
+  | "_Noreturn"              -> "_Noreturn"
 
 // Arguments of a standard attribute: any tokens with balanced brackets
 #[name = "a token"]
@@ -605,7 +691,7 @@ rule balanced_token =
   | "[" ts=balanced_token* "]"     -> AGroup("[", ts)
   | "{" ts=balanced_token* "}"     -> AGroup("{", ts)
   | x=IDENT                        -> ATok(x)
-  | x=TYPE_NAME                    -> ATok(x)
+  | x=IDENT if is_typedef(x)       -> ATok(x)
   | x=I_CONSTANT                   -> ATok(x)
   | x=F_CONSTANT                   -> ATok(x)
   | x=CHAR_CONSTANT                -> ATok(x)
@@ -684,9 +770,11 @@ rule leading_rev =
 #[name = "a declaration"]
 rule declaration =
   | a=leading p=declaration_specifiers_ext ";" ->
+      end_declaration()
       let (x, s) = p
       Declaration { attrs: a, specs: s, inits: [], extension: x, loc: $loc }
   | a=leading p=declaration_specifiers_ext is=init_declarator_list ";" ->
+      end_declaration()
       let (x, s) = p
       Declaration { attrs: a, specs: s, inits: is, extension: x, loc: $loc }
   | x=static_assert_declaration -> StaticAssertDecl(x)
@@ -796,12 +884,13 @@ rule sq_spec =
   | a=attribute_specifier -> SAttr(a)
 
 #[name = "a type"]
-rule typedef_name = | x=TYPE_NAME -> SType(TypedefName(x))
+rule typedef_name = | x=IDENT if is_typedef(x) -> SType(TypedefName(x))
 
 #[name = "a storage class"]
 rule storage_class_specifier =
-  | "typedef" -> Typedef | "extern" -> Extern | "static" -> Static | "register" -> Register
-  | "_Thread_local" -> ThreadLocal | "thread_local" -> ThreadLocal | "__thread" -> GnuThread
+  | "typedef" -> start_typedef(); Typedef | "extern" -> Extern | "static" -> Static
+  | "register" -> Register | "_Thread_local" -> ThreadLocal | "thread_local" -> ThreadLocal
+  | "__thread"  -> GnuThread
   | "constexpr" -> Constexpr
 
 #[name = "a type"]
@@ -936,8 +1025,11 @@ rule enumerator_rev =
 
 #[name = "an enumerator"]
 rule enumerator =
-  | x=IDENT as=attribute_specifier* -> Enumerator { name: x, attrs: as, value: None }
+  | x=IDENT as=attribute_specifier* ->
+      declare_name(Some(x))
+      Enumerator { name: x, attrs: as, value: None }
   | x=IDENT as=attribute_specifier* "=" e=constant_expression ->
+      declare_name(Some(x))
       Enumerator { name: x, attrs: as, value: Some(e) }
 
 #[name = "a type qualifier"]
@@ -959,7 +1051,7 @@ rule alignment_specifier =
 #[inline]
 rule alignas_keyword = | "_Alignas" -> () | "alignas" -> ()
 
-// Reduced before the `=`, `,` or `;` after a declarator: the driver declares the name then (its
+// Reduced before the `=`, `,` or `;` after a declarator: the name is declared then (its
 // scope starts right after the declarator).
 #[name = "a declarator"]
 rule init_declarator_list = | xs=init_declarator_rev -> reverse(xs)
@@ -985,7 +1077,7 @@ rule init_declarator =
       InitDeclarator { decl: d, asm_name: Some(n), attrs: as, init: Some(i) }
 
 #[name = "a declarator"]
-rule declarator_varname = | d=declarator -> d
+rule declarator_varname = | d=declarator -> declare_declarator(dname(d)); d
 
 // GNU `int x asm("name");`
 #[name = "an asm label"]
@@ -996,19 +1088,27 @@ rule declarator =
   | ps=pointer d=direct_declarator -> Declarator { pointers: ps, direct: d }
   | d=direct_declarator            -> Declarator { pointers: [], direct: d }
 
+// A new scope: the parameters', and just as well any parenthesis' in a declarator. An empty rule,
+// reduced when the token after the `(` or `{` arrives.
+rule open = | -> enter_scope()
+
 #[name = "a declarator"]
 rule direct_declarator =
-  | x=IDENT                                            -> DName(x)
-  | "(" d=declarator ")"                               -> DParen(d)
-  | d=direct_declarator "[" b=array_bound "]"          -> DArray(d, b)
-  | d=direct_declarator "(" ps=parameter_type_list ")" -> DFunc(d, ps)
+  | x=IDENT                                                 -> DName(x)
+  | "(" open d=declarator ")"                               -> leave_scope(); DParen(d)
+  | d=direct_declarator "[" b=array_bound "]"               -> DArray(d, b)
+  | d=direct_declarator "(" open ps=parameter_type_list ")" -> leave_scope(); DFunc(d, ps)
   | #[when(std <= c17)]
-    d=direct_declarator "(" xs=separated_list(",", IDENT) ")" -> DOldFunc(d, xs)
+    d=direct_declarator "(" open xs=separated_list(",", IDENT) ")" -> leave_scope(); DOldFunc(d, xs)
   | #[when(std >= c23 && gnu)]  // GCC keeps K&R definitions in gnu23 (`()` is `(void)`)
-    d=direct_declarator "(" xs=separated_nonempty_list(",", IDENT) ")" -> DOldFunc(d, xs)
+    d=direct_declarator "(" open xs=separated_nonempty_list(",", IDENT) ")" ->
+      leave_scope()
+      DOldFunc(d, xs)
   | #[when(std >= c23)]
-    d=direct_declarator "(" ")" -> DFunc(d, Params { params: [], variadic: false })
-  | d=direct_declarator a=attribute_specifier          -> DAttrs(d, [a])
+    d=direct_declarator "(" open ")" ->
+      leave_scope()
+      DFunc(d, Params { params: [], variadic: false })
+  | d=direct_declarator a=attribute_specifier               -> DAttrs(d, [a])
 
 // Everything between `[` and `]` of an array declarator
 #[name = "an array size"]
@@ -1059,10 +1159,12 @@ rule parameter_rev =
 
 #[name = "a parameter declaration"]
 rule parameter_declaration =
-  | a=leading s=declaration_specifiers d=declarator -> Param { attrs: a, specs: s, decl: Some(d) }
+  | a=leading s=declaration_specifiers d=declarator ->
+      declare_name(dname(d))
+      Param { attrs: a, specs: s, decl: Some(d) }
   | a=leading s=declaration_specifiers d=abstract_declarator ->
       Param { attrs: a, specs: s, decl: Some(d) }
-  | a=leading s=declaration_specifiers              -> Param { attrs: a, specs: s, decl: None }
+  | a=leading s=declaration_specifiers -> Param { attrs: a, specs: s, decl: None }
 
 #[name = "a type"]
 rule type_name =
@@ -1083,15 +1185,18 @@ rule abstract_declarator =
 
 #[name = "a declarator"]
 rule direct_abstract_declarator =
-  | "(" d=abstract_declarator ")"                      -> DParen(d)
+  | "(" open d=abstract_declarator ")"                 -> leave_scope(); DParen(d)
   | "[" b=array_bound "]"                              -> DArray(DAbstract, b)
   | d=direct_abstract_declarator "[" b=array_bound "]" -> DArray(d, b)
-  | "(" ps=parameter_type_list ")"                     -> DFunc(DAbstract, ps)
-  | d=direct_abstract_declarator "(" ps=parameter_type_list ")" -> DFunc(d, ps)
-  | #[when(std <= c17)] "(" ")"                        -> DOldFunc(DAbstract, [])
-  | #[when(std <= c17)] d=direct_abstract_declarator "(" ")" -> DOldFunc(d, [])
-  | #[when(std >= c23)] "(" ")" -> DFunc(DAbstract, Params { params: [], variadic: false })
-  | #[when(std >= c23)] d=direct_abstract_declarator "(" ")" ->
+  | "(" open ps=parameter_type_list ")"                -> leave_scope(); DFunc(DAbstract, ps)
+  | d=direct_abstract_declarator "(" open ps=parameter_type_list ")" -> leave_scope(); DFunc(d, ps)
+  | #[when(std <= c17)] "(" open ")"                   -> leave_scope(); DOldFunc(DAbstract, [])
+  | #[when(std <= c17)] d=direct_abstract_declarator "(" open ")" -> leave_scope(); DOldFunc(d, [])
+  | #[when(std >= c23)] "(" open ")" ->
+      leave_scope()
+      DFunc(DAbstract, Params { params: [], variadic: false })
+  | #[when(std >= c23)] d=direct_abstract_declarator "(" open ")" ->
+      leave_scope()
       DFunc(d, Params { params: [], variadic: false })
 
 #[name = "an initializer"]
@@ -1157,6 +1262,11 @@ rule label =
     "case" a=constant_expression "..." b=constant_expression -> LCaseRange(a, b)
   | "default"                    -> LDefault
 
+// A typedef name may be a label too. In a block, where a declaration may start, it is read as a type
+// name until the `:` comes; elsewhere no type can stand, so it is a plain identifier.
+#[name = "a label"]
+rule typedef_label = | x=IDENT if is_typedef(x) -> LName(x)
+
 #[name = "a statement"]
 rule unlabeled_statement =
   | b=compound_statement                              -> Compound(b)
@@ -1166,15 +1276,19 @@ rule unlabeled_statement =
   | "switch" "(" e=expression ")" s=statement         -> Switch(e, s)
   | "while" "(" c=expression ")" s=statement          -> While(c, s)
   | "do" s=statement "while" "(" c=expression ")" ";" -> DoWhile(s, c)
-  | "for" "(" i=expression_statement c=expression_statement ")" s=statement ->
+  | "for" "(" open i=expression_statement c=expression_statement ")" s=statement ->
+      leave_scope()
       For { init: ForExpr(i), cond: c, step: None, body: s }
-  | "for" "(" i=expression_statement c=expression_statement e=expression ")" s=statement ->
+  | "for" "(" open i=expression_statement c=expression_statement e=expression ")" s=statement ->
+      leave_scope()
       For { init: ForExpr(i), cond: c, step: Some(e), body: s }
   | #[when(std >= c99)]
-    "for" "(" d=for_declaration c=expression_statement ")" s=statement ->
+    "for" "(" open d=for_declaration c=expression_statement ")" s=statement ->
+      leave_scope()
       For { init: ForDecl(d), cond: c, step: None, body: s }
   | #[when(std >= c99)]
-    "for" "(" d=for_declaration c=expression_statement e=expression ")" s=statement ->
+    "for" "(" open d=for_declaration c=expression_statement e=expression ")" s=statement ->
+      leave_scope()
       For { init: ForDecl(d), cond: c, step: Some(e), body: s }
   | "goto" x=member_name ";"                          -> Goto(x)
   | #[when(gnu)] "goto" "*" e=expression ";"          -> GotoPtr(e)
@@ -1198,9 +1312,9 @@ rule for_declaration =
 #[name = "a block"]
 rule compound_statement =
   | #[when(std == c89 && !gnu)]  // C90: declarations first
-    "{" p=c89_items "}"    -> let (xs, _) = p in reverse(xs)
+    "{" open p=c89_items "}"    -> leave_scope(); let (xs, _) = p in reverse(xs)
   | #[when(std >= c99 || gnu)]
-    "{" bs=block_item* "}" -> bs
+    "{" open bs=block_item* "}" -> leave_scope(); bs
 
 // The items of a C90 block, reversed, and whether a statement has been seen. Declarations and
 // statements both start with attributes, so the order is checked here rather than in the grammar.
@@ -1214,6 +1328,9 @@ rule c89_items =
       else
         ([BDecl(d), ..xs], false)
   | p=c89_items s=statement -> let (xs, _) = p in ([BStmt(s), ..xs], true)
+  | p=c89_items a=leading l=typedef_label ":" s=statement ->
+      let (xs, _) = p
+      ([BStmt(match a with [] -> Labeled(l, s) | _ -> Attributed(a, Labeled(l, s))), ..xs], true)
   | p=c89_items d=directive -> let (xs, stmts) = p in ([BDirective(d), ..xs], stmts)
 
 #[name = "a declaration or statement"]
@@ -1222,8 +1339,13 @@ rule block_item =
   | d=directive                                            -> BDirective(d)
   | #[when(std <= c17 && !gnu)]
     s=statement                                            -> BStmt(s)
+  | #[when(std <= c17 && !gnu)]
+    a=leading l=typedef_label ":" s=statement ->
+      BStmt(match a with [] -> Labeled(l, s) | _ -> Attributed(a, Labeled(l, s)))
   | #[when(std >= c23 || gnu)]  // a label is an item of its own
     a=leading l=label ":"                                  -> BLabel { attrs: a, label: l }
+  | #[when(std >= c23 || gnu)]
+    a=leading l=typedef_label ":"                          -> BLabel { attrs: a, label: l }
   | #[when(std >= c23 || gnu)]
     a=leading s=unlabeled_statement -> BStmt(match a with [] -> s | _ -> Attributed(a, s))
   | #[when(gnu)]
@@ -1335,10 +1457,11 @@ rule implicit_int_function_definition =
         loc: $loc,
       }
 
-// Reduced right before the body: the driver opens the function's scope with its parameters then.
+// Reduced right before the body, whose scope starts with the function's parameters
 #[name = "a declaration"]
 rule function_head =
   | a=leading p=declaration_specifiers_ext d=declarator k=kr_declarations ->
+      function(dname(d), parameter_names(d.direct))
       let (x, s) = p
       (a, x, s, d, k)
 
@@ -1346,7 +1469,9 @@ rule function_head =
 #[name = "a declaration"]
 rule implicit_int_function_head =
   | #[when(std == c89 || gnu)]
-    a=leading d=declarator k=kr_declarations -> (a, false, [], d, k)
+    a=leading d=declarator k=kr_declarations ->
+      function(dname(d), parameter_names(d.direct))
+      (a, false, [], d, k)
 
 // K&R parameter declarations (up to c17, and with gnu)
 #[name = "a parameter declaration"]

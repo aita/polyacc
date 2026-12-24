@@ -217,9 +217,6 @@ results. On Lua's `lvm.c` with glibc's headers (230 KiB preprocessed, Python 3.1
 | plain Python | 0.58 s | 0.88 s |
 | with the extensions | 0.55 s | 0.54 s |
 
-Most of the time left in the parse is the driver that tells typedef names from identifiers: it steps the
-parser through its checkpoint API, in Python.
-
 `POLYPACT_NO_SPEEDUPS=1` turns them off at run time.
 
 ## Building

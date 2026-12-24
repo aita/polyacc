@@ -1272,7 +1272,8 @@ impl<'d> Elab<'d> {
                         self.diags.error(arg.span, "the name used in error messages must not be empty");
                         continue;
                     }
-                    if r.inline {
+                    // (The first occurrence of a guard gets the name of its rule)
+                    if r.inline && !r.alts.iter().flat_map(|a| &a.items).any(|i| i.guard.is_some()) {
                         self.diags.push(
                             crate::diag::Diagnostic::warning(a.span, "`#[name]` has no effect on an `#[inline]` rule")
                                 .note("an `#[inline]` rule is expanded into the rules that use it, so error messages never name it"),

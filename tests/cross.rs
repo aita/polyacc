@@ -2482,30 +2482,6 @@ fn cross_guards() {
 }
 
 #[test]
-fn cross_c_effects() {
-    run_spec(&Spec {
-        path: "examples/c/c_effects.polypact",
-        starts: &[("translation_unit", "TranslationUnit")],
-        vocab: &[
-            "int", "T", "T", "U", "x", "y", "f", "1", "*", "+", "=", ":", ",", ";", ";", "(", ")", "(", ")", "[", "]", "{", "}", "struct",
-            "enum", "typedef", "typedef", "static", "sizeof", "if", "for", "return", "case",
-        ],
-        py_externs: "X: tuple[object, ...] = ()",
-        go_externs: "",
-        rs_externs: "",
-        c_externs: "",
-        ml_externs: "",
-        ml_features: &["{ std = `C89; gnu = false }", "{ std = `C17; gnu = false }", "{ std = `C17; gnu = true }", "{ std = `C23; gnu = true }"],
-        features: &[
-            ["m.Features(std=m.Std.C89)", "m.Features{Std: m.StdC89}", "m::Features { std: m::Std::C89, gnu: false }", "{.std = C_STD_C89}"],
-            ["m.Features(std=m.Std.C17)", "m.Features{Std: m.StdC17}", "m::Features { std: m::Std::C17, gnu: false }", "{.std = C_STD_C17}"],
-            ["m.Features(std=m.Std.C17, gnu=True)", "m.Features{Std: m.StdC17, Gnu: true}", "m::Features { std: m::Std::C17, gnu: true }", "{.std = C_STD_C17, .gnu = true}"],
-            ["m.Features(std=m.Std.C23, gnu=True)", "m.Features{Std: m.StdC23, Gnu: true}", "m::Features { std: m::Std::C23, gnu: true }", "{.std = C_STD_C23, .gnu = true}"],
-        ],
-    });
-}
-
-#[test]
 fn cross_calc() {
     run_spec(&Spec {
         path: "examples/calc/calc.polypact",
@@ -2642,7 +2618,7 @@ fn cross_c() {
         path: "examples/c/c.polypact",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
-            "int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
+            "int", "char", "T", "T", "U", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
             "(", ")", "[", "]", "{", "}", ".", "->", "++", "struct", "enum", "union", "typedef", "static", "const", "_Atomic",
             "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "auto",
             "[[", "::", "__attribute__", "asm", "typeof", "constexpr", "#if 1", "$",
@@ -2655,11 +2631,18 @@ fn cross_c() {
         ml_features: &[
             "default_features",
             "{ default_features with std = `C17 }",
+            "{ std = `C17; gnu = true }",
             "{ std = `C23; gnu = true }",
         ],
         features: &[
             ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
             ["m.Features(std=m.Std.C17)", "m.Features{Std: m.StdC17}", "m::Features { std: m::Std::C17, gnu: false }", "{.std = C_STD_C17}"],
+            [
+                "m.Features(std=m.Std.C17, gnu=True)",
+                "m.Features{Std: m.StdC17, Gnu: true}",
+                "m::Features { std: m::Std::C17, gnu: true }",
+                "{.std = C_STD_C17, .gnu = true}",
+            ],
             [
                 "m.Features(std=m.Std.C23, gnu=True)",
                 "m.Features{Std: m.StdC23, Gnu: true}",

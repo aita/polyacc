@@ -8,11 +8,9 @@
 # tests/conformance.rs checks that the interpreter reproduces every <expected> from it.
 
 #
-# The specs with effects and guarded terminals run only in the interpreter so far: other targets
-# skip them (`Backend::supports_effects`), and tests/cross.rs does not list them until the built-in
-# backends support them. Their <expected> is the interpreter's output, checked by hand:
-# `BLESS=1 polypact conformance --target interp --spec effects` rewrites it. Cases whose start rule
-# is written with a `!` start with the states of <init> (settings as for `polypact run --init`).
+# A target that does not support effects and guarded terminals (`Backend::supports_effects`) skips the
+# specs that have them. Cases whose start rule is written with a `!` start with the states of <init>
+# (settings as for `polypact run --init`).
 
 root = ../..
 
@@ -69,8 +67,8 @@ path = examples/c/c.polypact
 inputs = tests/cross/c.inputs
 expected = tests/cross/c.expected
 starts = ["translation_unit"]
-vocab = ["int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";", "(", ")", "[", "]", "{", "}", ".", "->", "++", "struct", "enum", "union", "typedef", "static", "const", "_Atomic", "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "auto", "[[", "::", "__attribute__", "asm", "typeof", "constexpr", "#if 1", "$"]
-configs = [[], ["std=c17", "gnu=false"], ["std=c23", "gnu=true"]]
+vocab = ["int", "char", "T", "T", "U", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";", "(", ")", "[", "]", "{", "}", ".", "->", "++", "struct", "enum", "union", "typedef", "static", "const", "_Atomic", "sizeof", "if", "else", "while", "for", "return", "break", "case", "default", "switch", "...", "_Generic", "auto", "[[", "::", "__attribute__", "asm", "typeof", "constexpr", "#if 1", "$"]
+configs = [[], ["std=c17", "gnu=false"], ["std=c17", "gnu=true"], ["std=c23", "gnu=true"]]
 
 [c_pp]
 path = examples/c/c_pp.polypact
@@ -370,14 +368,6 @@ expected = tests/cross/guards.expected
 starts = ["stmts", "expr"]
 vocab = ["0", "0", "1", "2", "12", "13", "1.5", "2.5", "x", "nil", "-", "(", ")", ",", ";", ";", "=", "#", "#", "!", "$"]
 configs = []
-
-[c_effects]
-path = examples/c/c_effects.polypact
-inputs = tests/cross/c_effects.inputs
-expected = tests/cross/c_effects.expected
-starts = ["translation_unit"]
-vocab = ["int", "T", "T", "U", "x", "y", "f", "1", "*", "+", "=", ":", ",", ";", ";", "(", ")", "(", ")", "[", "]", "{", "}", "struct", "enum", "typedef", "typedef", "static", "sizeof", "if", "for", "return", "case"]
-configs = [["std=c89", "gnu=false"], ["std=c17", "gnu=false"], ["std=c17", "gnu=true"], ["std=c23", "gnu=true"]]
 
 [pact_glr]
 path = tests/cross/pact_glr.polypact

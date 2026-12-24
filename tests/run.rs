@@ -627,7 +627,7 @@ fn concrete_syntax_tree() {
     // GLR: the reading that wins; repairs: what they put in; effects
     assert_eq!(run("tests/cross/glr.polypact", &[], "T(x);").1, "(program 1 [(stmt 1 (decl 2 (IDENT \"T\") \"(\" (ptr 1) (IDENT \"x\") \")\") \";\" (semis 1 []))])\n");
     assert_eq!(run("tests/cross/repair.polypact", &[], "let = 3; let x = 1").1, "(prog 1 [(stmt 1 \"let\" (missing IDENT) \"=\" (expr 3 (NUM \"3\")) \";\") (stmt 1 \"let\" (IDENT \"x\") \"=\" (expr 3 (NUM \"1\")) (\";\" \"\"))])\n");
-    let (code, out, _) = run("examples/c/c_effects.polypact", &[], "typedef int T; T x;");
+    let (code, out, _) = run("examples/c/c.polypact", &[], "typedef int T; T x;");
     assert_eq!(code, 0);
     assert!(out.contains("(typedef_name 1 (IDENT \"T\"))"), "{}", out);
     // No tree without a value

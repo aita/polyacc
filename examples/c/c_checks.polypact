@@ -1,4 +1,4 @@
-/* The semantic checks of the C grammars, c.polypact and c_effects.polypact, which import this file.
+/* The semantic checks of the C grammar, c.polypact, which imports this file.
 
    The constraints of the C standard (and GCC's own rules) that the grammar cannot express, checked
    on the tree of a successful parse (`#[check(check_unit)]` on the start rule): storage classes

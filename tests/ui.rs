@@ -46,17 +46,10 @@ fn ui() {
 #[test]
 fn examples_check() {
     let specs = common::specs(&["examples/calc", "examples/c", "examples/cpp17"]);
-    assert!(specs.len() >= 5, "{:?}", specs);
+    assert!(specs.len() >= 4, "{:?}", specs);
     for path in specs {
         let out = polypact::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());
-        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c/c.polypact)
-        let msgs: Vec<String> = out
-            .diags
-            .items
-            .iter()
-            .map(|d| polypact::diag::render_short(&out.file, d))
-            .filter(|m| !m.contains("has no pattern, so the generated lexer never produces it"))
-            .collect();
+        let msgs: Vec<String> = out.diags.items.iter().map(|d| polypact::diag::render_short(&out.file, d)).collect();
         assert!(out.checked.is_some() && msgs.is_empty(), "{}:\n{}", path.display(), msgs.join("\n"));
     }
 }

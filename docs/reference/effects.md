@@ -222,5 +222,5 @@ reduce  program -> list(stmt)
 accept  [(Typedef "a") (Declare "a" "b")]
 ```
 
-[`examples/c/c_effects.polypact`](../../examples/c/c_effects.polypact) is a grammar of C that keeps track
+[`examples/c/c.polypact`](../../examples/c/c.polypact) is a grammar of C that keeps track
 of `typedef` names in this way.

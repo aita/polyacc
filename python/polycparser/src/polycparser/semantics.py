@@ -30,17 +30,19 @@ __all__ = ["check", "levels"]
 
 def check(unit: TranslationUnit, *, text: str = "", filename: str = "<stdin>",
           origin: t.Callable[[int], tuple[str, int]] | None = None, levels: Levels | None = None,
-          werror: bool = False) -> list[Diagnostic]:
+          reports: t.Iterable[c.Report] | None = None, werror: bool = False) -> list[Diagnostic]:
     """The diagnostics (errors and warnings) of unit, a translation unit parsed from text.
 
     text (the parser's input) gives, through its linemarkers, the system headers; origin maps a
     line of text to its source (file, line), as Preprocessed.origin does (by default, from the
-    linemarkers in text, or filename and the line). levels sets the level of diagnostics; with
+    linemarkers in text, or filename and the line). levels sets the level of diagnostics; reports
+    are those of the parse, which has run the checks (else they run here); with
     werror, warnings are reported as errors. The diagnostics are in the order of the source."""
     # The check function recurses as deep as the AST, and along lists (GCC's limits tests nest
     # declarators by the thousand, and have 100000 declarations)
-    with recursion_limit(AST_DEPTH):
-        reports = c.check_translation_unit(unit, levels=levels)
+    if reports is None:
+        with recursion_limit(AST_DEPTH):
+            reports = c.check_translation_unit(unit, levels=levels)
     lines = _Lines(text, filename)
     found: list[tuple[int, int, Diagnostic]] = []
     seen: set[tuple[int, int, str, str]] = set()

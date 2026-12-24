@@ -2,7 +2,7 @@
 //! tests/cross/effects.polypact and effects_repair.polypact hold the cases that the generated parsers
 //! will be compared on; tests/conformance.rs runs them.
 
-use polypact::interp::{cross_output, Interp};
+use polypact::interp::Interp;
 use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -33,41 +33,6 @@ fn parse(it: &Interp, start: &str, text: &str) -> String {
         Ok(v) => it.to_sexp(&v),
         Err(e) => format!("{}: {}", e.loc.start, e.message),
     }
-}
-
-/// Without typedef names, examples/c/c_effects.polypact and c.polypact give the same results.
-/// (tests/cross/c_effects.inputs has the cases with typedef names.)
-#[test]
-fn c_effects_is_c() {
-    let work = || {
-        let inputs: Vec<(String, String)> = read("tests/cross/c.inputs")
-            .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with("//"))
-            .map(|l| ("translation_unit".to_string(), l.replace("\\n", "\n")))
-            .collect();
-        let its = ["examples/c/c.polypact", "examples/c/c_effects.polypact"].map(|p| interp(p, &read(p)));
-        for settings in [&[][..], &["std=c17", "gnu=false"][..], &["std=c23", "gnu=true"][..]] {
-            let [a, b] = its.each_ref().map(|it| {
-                let config = it.config(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
-                let out = cross_output(it, &|s| (s.to_string(), config), &inputs);
-                // Token kinds are numbered differently, and TYPE_NAME is called "a name", in another place
-let drop = |l: &str| ["\"TYPE_NAME\" ", " \"TYPE_NAME\"", " \"a name\"", "TYPE_NAME, "].iter().fold(l.to_string(), |l, x| l.replace(x, ""));
-                // What is found after an error depends on the token that a repair takes, which may be a TYPE_NAME
-                let mut error = false;
-                let first = |l: &&str| {
-                    let again = error && l.starts_with("error ");
-                    error = !l.starts_with("# ") && (error || l.starts_with("error "));
-                    !again && !l.starts_with("tokens ") && !l.starts_with("state ")
-                };
-                out.lines().filter(first).map(drop).collect::<Vec<_>>()
-            });
-            for (x, y) in a.iter().zip(&b) {
-                assert_eq!(x, y, "{:?}", settings);
-            }
-            assert_eq!(a.len(), b.len());
-        }
-    };
-    std::thread::Builder::new().stack_size(256 << 20).spawn(work).unwrap().join().unwrap();
 }
 
 #[test]
@@ -108,7 +73,7 @@ fn trace_shows_guards_and_states() {
 
 #[test]
 fn json_output() {
-    let (code, out, _) = polypact(&["run", "examples/c/c_effects.polypact", "-e", "typedef int T; T x;", "--json", "--compact"]);
+    let (code, out, _) = polypact(&["run", "examples/c/c.polypact", "-e", "typedef int T; T x;", "--json", "--compact"]);
     assert_eq!(code, 0);
     assert!(out.contains("{\"ctor\":\"TypedefName\",\"args\":[\"T\"]"), "{}", out);
 }
