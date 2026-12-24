@@ -503,6 +503,9 @@ impl<'d> Parser<'d> {
         if matches!(self.peek(), Tok::LIdent(s) if s == "handler") {
             return self.handler_decl();
         }
+        if self.at_word("locale") {
+            return self.locale_decl();
+        }
         match self.peek().clone() {
             Tok::LIdent(s) if s == "type" => self.type_decl(),
             Tok::LIdent(s) if s == "token" => self.token_decl(),
@@ -880,6 +883,29 @@ impl<'d> Parser<'d> {
         let ctor = self.ctor_def()?;
         let span = kw.to(self.prev_span());
         Ok(Decl::Diagnostic(DiagnosticDecl { code, ctor, span }))
+    }
+
+    /// `locale ja = | "message" -> "translation" | ...`
+    fn locale_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span; // locale
+        let name = match self.peek().clone() {
+            Tok::Str(s) | Tok::UIdent(s) => Spanned::new(s, self.bump().span),
+            _ => self.lident("the name of a language, as in `locale ja =`")?,
+        };
+        self.expect(&Tok::Eq, "`=` and the messages, e.g. `locale ja = | \"unexpected {0}\" -> \"...\"`")?;
+        let entries = self.bars(false, |p| {
+            let key = p.message("a message in English, as a string")?;
+            p.expect(&Tok::Arrow, "`->` and its translation")?;
+            Ok(LocaleEntry { key, text: p.message("the translation, as a string")? })
+        })?;
+        Ok(Decl::Locale(LocaleDecl { name, entries, span: kw.to(self.prev_span()) }))
+    }
+
+    fn message(&mut self, what: &str) -> PResult<Spanned<String>> {
+        match self.peek().clone() {
+            Tok::Str(s) => Ok(Spanned::new(s, self.bump().span)),
+            _ => self.err(what),
+        }
     }
 
     /// `effect E = | op(T, ...) -> R | ...`

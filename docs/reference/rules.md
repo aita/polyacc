@@ -681,7 +681,77 @@ $ polypact run messages.polypact -e 'x = 1 }'
 - If trying a token takes more than 1000 steps, because something very deep ends there, it counts as
   expected.
 
-<!-- soon: messages in other languages -->
+### Messages in other languages
+
+`locale` gives a parser messages in another language, by the English ones. A file of its own is a good
+place for it, which the spec [imports](spec.md#import):
+
+```pact file=ja.polypact part
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "expected {0} after {1}, found {2}" -> "{1}の後には{0}が必要ですが、{2}があります"
+  | "expected {0} before {1}" -> "{1}の前に{0}が必要です"
+  | "expected {0} at end of input" -> "入力の終わりに{0}が必要です"
+  | "unexpected {0}" -> "予期しない{0}です"
+  | "unexpected {0} after {1}" -> "{1}の後に予期しない{0}があります"
+  | "{0}; {1} at {2} has no matching {3}" -> "{0}（{2}の{1}に対応する{3}がありません）"
+  | "{0}, {1}" -> "{0}、{1}"
+  | "{0} or {1}" -> "{0}か{1}"
+  | "end of input" -> "入力の終わり"
+  | "{0} (and 1 more error)" -> "{0}（他に1個のエラー）"
+  | "{0} (and {1} more errors)" -> "{0}（他に{1}個のエラー）"
+  | "unexpected character {0}" -> "予期しない文字{0}です"
+  | "parse_int: invalid integer {0}" -> "{0}は整数ではありません"
+  | "parse_int: integer out of range {0}" -> "整数{0}は大きすぎます"
+  | "a program" -> "プログラム"
+  | "a statement" -> "文"
+  | "a sum" -> "和"
+  | "a value" -> "値"
+  | "NUM" -> "整数"
+  | "NAME" -> "名前"
+```
+
+```pact edit=messages.polypact before=token
+import "ja.polypact"
+```
+
+```console exit=1
+$ polypact run messages.polypact -e 'if (a) ;' --locale ja
+<-e>:1:8: error: `if (...)`の後には文が必要ですが、";"があります
+```
+
+```console exit=1
+$ polypact run messages.polypact -e 'x = (1 + 2;' --locale ja
+<-e>:1:11: error: ";"の前に")"が必要です（1:5の"("に対応する")"がありません）
+```
+
+The message of an error stays English, and [the generated parsers](api.md#messages-in-other-languages)
+translate it when the program asks for it. So one parser can have several languages.
+
+- `{0}`, `{1}` stand for the parts of a message. They can come in any order. (The text `{0}` itself is
+  written `{{0}`.)
+- What has to be translated are the messages of the parser, the names of rules and tokens in them, and
+  those that the spec makes: the texts of `fail` and of the reports of [checks](expressions.md#checks).
+- A message that the spec puts together has a placeholder for each value.
+  `"there is no month " ++ int_to_string(m)` is `"there is no month {0}"`, and `x ++ " is not " ++ y`
+  is `"{0} is not {1}"`. This is also so if a function of the spec makes the message. A value that
+  is text of the spec, such as that of `if feminine then "she" else "he"`, is translated by itself. Values from the input are not.
+- "a, b or c" is `"{0} or {1}"` with `"{0}, {1}"` in place of its `{0}`.
+- The message of an extern is translated as a whole.
+- What a locale does not translate stays English.
+- A locale can have several declarations. A name that is no word is written as a string, `locale "pt-BR"`.
+
+`polypact check` warns if a message has no translation, if a translation is for no message of the parser
+(unless the spec has externs, whose messages polypact does not know), and if one leaves out a placeholder. A
+placeholder that the message does not have is an error. `polypact locale` prints what is missing, to be
+translated and pasted:
+
+```console
+$ polypact locale messages.polypact de
+locale de =
+  | "expected {0}, found {1}" -> "expected {0}, found {1}"
+...
+```
 
 ## Recovery
 

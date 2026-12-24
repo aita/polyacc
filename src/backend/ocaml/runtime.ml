@@ -25,16 +25,143 @@ type 'k node = { kind : 'k; loc : loc }
 (** One lexical, syntax, or semantic-action error. It is also the value of the [error] symbol in
     actions (the spec type [SyntaxError]). [found] is the display name of the offending token
     ("" for action errors). *)
-type syntax_error = { loc : loc; message : string; expected : string list; found : string }
+type syntax_error = {
+  loc : loc;
+  message : string;
+  expected : string list;
+  found : string;
+  (* #if locale *)
+  source : string;  (** The message for [message_in]: its template and arguments. *)
+  (* #end *)
+}
 
 (** [line:col: message] *)
 let string_of_syntax_error (e : syntax_error) = string_of_pos e.loc.start ^ ": " ^ e.message
+
+(* ---------------- Messages ---------------- *)
+
+(* A template with its arguments in place of [{0}], [{1}], ...; [{{0}] stands for the text [{0}] *)
+let ty_fill (template : string) (args : string list) : string =
+  let b = Buffer.create 64 and n = String.length template in
+  let at i c = i < n && template.[i] = c in
+  let rec digits j k = if j < n && template.[j] >= '0' && template.[j] <= '9' then digits (j + 1) (min ((k * 10) + Char.code template.[j] - 48) 1000) else (j, k) in
+  let rec go i =
+    if i < n then begin
+      let quoted = at (i + 1) '{' in
+      let from = if quoted then i + 2 else i + 1 in
+      let j, k = if at i '{' then digits from 0 else (from, 0) in
+      if j > from && at j '}' then begin
+        let arg = if quoted then None else List.nth_opt args k in
+        Buffer.add_string b
+          (match arg with
+           | Some a -> a
+           | None -> if quoted then String.sub template (i + 1) (j - i) else String.sub template i (j + 1 - i));
+        go (j + 1)
+      end
+      else begin
+        Buffer.add_char b template.[i];
+        go (i + 1)
+      end
+    end
+  in
+  go 0;
+  Buffer.contents b
+
+(* #if locale *)
+(* A message from its source, which keeps what [message_in] translates apart from the rest: \001 t \003 is
+   the message t, \001 t \002 a \002 b \003 the template t with the arguments a and b, which are sources too.
+   What is outside of them is the same in all languages. \001 to \004 themselves are written as \004 and A
+   to D. *)
+let ty_render (source : string) (translate : string -> string) : string =
+  let n = String.length source in
+  (* [parts]: those before the one in [b], the last first; [outer]: the same around the template *)
+  let rec go i b parts outer =
+    if i >= n then Buffer.contents b
+    else
+      match source.[i] with
+      | '\001' -> go (i + 1) (Buffer.create 64) [] ((b, parts) :: outer)
+      | '\002' -> go (i + 1) (Buffer.create 64) (Buffer.contents b :: parts) outer
+      | '\003' -> (
+          let text =
+            match List.rev (Buffer.contents b :: parts) with
+            | [ t ] -> translate t
+            | t :: args -> ty_fill (translate t) args
+            | [] -> ""
+          in
+          match outer with
+          | (b, parts) :: outer ->
+              Buffer.add_string b text;
+              go (i + 1) b parts outer
+          | [] -> text)
+      | '\004' ->
+          Buffer.add_char b (Char.chr (Char.code source.[i + 1] land 7));
+          go (i + 2) b parts outer
+      | c ->
+          Buffer.add_char b c;
+          go (i + 1) b parts outer
+  in
+  go 0 (Buffer.create 64) [] []
+
+(* #end *)
+(* Text that is not translated, as an argument of [ty_msg] *)
+let ty_quote (s : string) : string =
+  (* #if locale *)
+  if String.exists (fun c -> c >= '\001' && c <= '\004') s then begin
+    let b = Buffer.create (String.length s + 8) in
+    String.iter
+      (fun c ->
+        if c >= '\001' && c <= '\004' then begin
+          Buffer.add_char b '\004';
+          Buffer.add_char b (Char.chr (Char.code c + 0x40))
+        end
+        else Buffer.add_char b c)
+      s;
+    Buffer.contents b
+  end
+  else
+  (* #end *)
+  s
+
+(* A message or a name without arguments *)
+let ty_text (s : string) : string =
+  (* #if locale *)
+  "\001" ^ ty_quote s ^ "\003"
+  (* #end *)
+  (* #if !locale *)
+  s
+  (* #end *)
+
+(* A message: a template and its arguments, from [ty_msg], [ty_text] and [ty_quote] *)
+let ty_msg (template : string) (args : string list) : string =
+  (* #if locale *)
+  "\001" ^ String.concat "\002" (template :: args) ^ "\003"
+  (* #end *)
+  (* #if !locale *)
+  ty_fill template args
+  (* #end *)
+
+(* An error with a message that [ty_text] or [ty_msg] made *)
+let ty_error (loc : loc) (message : string) (expected : string list) (found : string) : syntax_error =
+  (* #if locale *)
+  { loc; message = ty_render message Fun.id; expected; found; source = message }
+  (* #end *)
+  (* #if !locale *)
+  { loc; message; expected; found }
+  (* #end *)
+
+(* The message of an error as an argument of another *)
+let ty_said (e : syntax_error) : string =
+  (* #if locale *)
+  if e.source <> "" then e.source else
+  (* #end *)
+  ty_text e.message
 
 (** Raised by extern implementations to report an error at the rule being reduced (or the token
     being converted). *)
 exception Action_error of string
 
-(* An error of an action, a conversion or a function, with its location *)
+(* An error of an action, a conversion or a function, with its location. The message is one that [ty_text]
+   or [ty_msg] made *)
 exception Ty_error of string * loc
 
 (** The level of a report of a [#\[check\]] function. *)
@@ -57,7 +184,15 @@ type diagnostic_info = { code : string; name : string }
 
 (** What a [#\[check\]] function reported: the level (never [None]), the diagnostic if one was
     given, the message and where. *)
-type 'd report = { level : Level.t; diagnostic : 'd option; message : string; loc : loc }
+type 'd report = {
+  level : Level.t;
+  diagnostic : 'd option;
+  message : string;
+  loc : loc;
+  (* #if locale *)
+  source : string;  (** As in [syntax_error]. *)
+  (* #end *)
+}
 
 (* The collector of the reports of a check function *)
 type 'd ty_reporter = { level_of : 'd -> Level.t option; mutable out : 'd report list }
@@ -70,14 +205,19 @@ let ty_report_level (r : 'd ty_reporter) (level : Level.t) (d : 'd option) : Lev
 
 (* Record a report at the level [ty_report_level] gave *)
 let ty_report_add (r : 'd ty_reporter) (level : Level.t) (diagnostic : 'd option) (message : string) (loc : loc) : unit =
+  (* #if locale *)
+  r.out <- { level; diagnostic; message = ty_render message Fun.id; loc; source = message } :: r.out
+  (* #end *)
+  (* #if !locale *)
   r.out <- { level; diagnostic; message; loc } :: r.out
+  (* #end *)
 
 (* Run a check function: the reports in order, an error it raises last *)
 let ty_run_check (level_of : 'd -> Level.t option) (f : 'd ty_reporter -> unit) : 'd report list =
   let r = { level_of; out = [] } in
   (match f r with
    | () -> ()
-   | exception Ty_error (message, loc) -> r.out <- { level = Level.Error; diagnostic = None; message; loc } :: r.out);
+   | exception Ty_error (message, loc) -> ty_report_add r Level.Error None message loc);
   List.rev r.out
 
 (** Why a parse failed: [errors] are the syntax errors, in input order, and [diagnostics] what the start
@@ -105,6 +245,38 @@ let string_of_parse_error (e : (_, _) parse_error) : string =
   | [], first :: _ -> string_of_pos first.loc.start ^ ": " ^ first.message ^ more
   | [], [] -> ""
 
+(* #if locale *)
+(*@@LOCALES@@*)
+(** The languages of [message_in] *)
+let locales : string list = List.map fst ty_locales
+
+let ty_translate (locale : string) : string -> string =
+  match List.assoc_opt locale ty_locales with
+  | Some table -> fun t -> Option.value (Hashtbl.find_opt (Lazy.force table) t) ~default:t
+  | None -> Fun.id
+
+(** The message of an error in a language of [locales]. What that does not translate stays English. *)
+let message_in (locale : string) (e : syntax_error) : string = ty_render (ty_said e) (ty_translate locale)
+
+(** [message_in] of a report *)
+let report_message_in (locale : string) (r : _ report) : string = ty_render r.source (ty_translate locale)
+
+(** [string_of_parse_error] in a language of [locales] *)
+let parse_error_message_in (locale : string) (e : (_, _) parse_error) : string =
+  let reports = List.filter (fun (r : _ report) -> r.level = Level.Error) e.diagnostics in
+  let first = match (e.errors, reports) with e :: _, _ -> Some (e.loc, ty_said e) | [], r :: _ -> Some (r.loc, r.source) | [], [] -> None in
+  match first with
+  | None -> ""
+  | Some (loc, m) ->
+      let m =
+        match List.length e.errors + List.length reports - 1 with
+        | 0 -> m
+        | 1 -> ty_msg "{0} (and 1 more error)" [ m ]
+        | n -> ty_msg "{0} (and {1} more errors)" [ m; string_of_int n ]
+      in
+      string_of_pos loc.start ^ ": " ^ ty_render m (ty_translate locale)
+
+(* #end *)
 (* Whether a parse has neither syntax errors nor error-level reports *)
 let ty_fine (errors : syntax_error list) (reports : 'd report list) : bool =
   errors = [] && List.for_all (fun (r : 'd report) -> r.level <> Level.Error) reports
@@ -122,7 +294,7 @@ let ty_unit : Obj.t = Obj.repr ()
    action failed. (A block of its own, so no value is the same) *)
 let ty_void : Obj.t = Obj.repr (ref 0)
 
-let ty_error_of (message : string) (loc : loc) : syntax_error = { loc; message; expected = []; found = "" }
+let ty_error_of (message : string) (loc : loc) : syntax_error = ty_error loc message [] ""
 
 (* ---------------- Built-ins ---------------- *)
 
@@ -203,10 +375,10 @@ let ty_is_float_syntax (s : string) (i : int) : bool =
 
 let ty_float_of_string (s : string) (loc : loc) : float =
   let from = if String.length s > 0 && (s.[0] = '+' || s.[0] = '-') then 1 else 0 in
-  if not (ty_is_float_syntax s from) then raise (Ty_error ("parse_float: invalid float " ^ ty_py_repr s, loc));
+  if not (ty_is_float_syntax s from) then raise (Ty_error (ty_msg "parse_float: invalid float {0}" [ ty_py_repr s ], loc));
   match float_of_string_opt s with
   | Some f -> f
-  | None -> raise (Ty_error ("parse_float: invalid float " ^ ty_py_repr s, loc))
+  | None -> raise (Ty_error (ty_msg "parse_float: invalid float {0}" [ ty_py_repr s ], loc))
 
 (* The location from the start of one to the end of another, and the empty one at a position *)
 let ty_range_loc (a : loc) (b : loc) : loc = { start = a.start; end_ = b.end_ }
@@ -528,7 +700,7 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
       let e = ty_advance text p len in
       let loc = { start = p; end_ = e } in
       let r = ty_py_repr (if valid then ch else "\xEF\xBF\xBD") in
-      let info : syntax_error = { loc; message = "unexpected character " ^ r; expected = []; found = r } in
+      let info = ty_error loc (ty_msg "unexpected character {0}" [ r ]) [] r in
       out := ({ kind = 1; value = Obj.repr info; loc; text = ch } : token) :: !out;
       pos := e
     end
@@ -542,7 +714,7 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
           match convert kind lexeme loc x with
           | v -> { kind; value = v; loc; text = lexeme }
           | exception Ty_error (m, l) ->
-              let info : syntax_error = { loc = l; message = m; expected = []; found = ty_py_repr lexeme } in
+              let info = ty_error l m [] (ty_py_repr lexeme) in
               { kind = 1; value = Obj.repr info; loc; text = lexeme }
         in
         out := tok :: !out
@@ -826,7 +998,7 @@ let ty_start (t : ty_tables) (state : int) (x : externs) : 'a checkpoint =
 
 let ty_token_error (tok : token) : syntax_error =
   if tok.kind = 1 then (Obj.obj tok.value : syntax_error)
-  else { loc = tok.loc; message = "invalid token"; expected = []; found = ty_py_repr tok.text }
+  else ty_error tok.loc (ty_text "invalid token") [] (ty_py_repr tok.text)
 
 (* With more alternatives than this, a message does not name what is expected *)
 let ty_max_alternatives = 8
@@ -849,14 +1021,26 @@ let ty_describe (t : ty_tables) (rs : int list) (kinds : int list) : string * bo
   in
   let names, rest = List.fold_left add ([], kinds) (List.concat_map categories rs) in
   let all = List.rev_append (List.map (fun k -> t.term_names.(k)) rest) names in
+  let rec say = function
+    | [] -> ""
+    | [ x ] -> ty_text x
+    | last :: init -> ty_msg "{0}, {1}" [ say init; ty_text last ]
+  in
   match all with
   | [] -> ("", false)
-  | [ x ] -> (x, rest = [])
-  | last :: init ->
-      if List.length all > ty_max_alternatives then ("", false) else (String.concat ", " (List.rev init) ^ " or " ^ last, false)
+  | [ x ] -> (ty_text x, rest = [])
+  | last :: init -> if List.length all > ty_max_alternatives then ("", false) else (ty_msg "{0} or {1}" [ say init; ty_text last ], false)
 
 (* Of an error record: what was just read *)
 let ty_err_ctx (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_ctx r)
+
+(* The message about a token where [desc] ("": too much to say) is expected after [ctx] *)
+let ty_unexpected (desc : string) (ctx : string) (found : string) : string =
+  match (desc, ty_quote ctx) with
+  | "", "" -> ty_msg "unexpected {0}" [ found ]
+  | "", ctx -> ty_msg "unexpected {0} after {1}" [ found; ctx ]
+  | desc, "" -> ty_msg "expected {0}, found {1}" [ desc; found ]
+  | desc, ctx -> ty_msg "expected {0} after {1}, found {2}" [ desc; ctx; found ]
 
 let ty_syntax_error (env : env) : syntax_error =
   let la = match env.lookahead with Some la -> la | None -> assert false in
@@ -871,11 +1055,9 @@ let ty_syntax_error (env : env) : syntax_error =
   let msg =
     match fits with
     | [ k ] when not single ->
-        let place = if la.kind = 0 then "at end of input" else "before " ^ found in
-        "expected " ^ t.term_names.(k) ^ " " ^ place
-    | _ ->
-        if desc <> "" then "expected " ^ desc ^ ty_err_ctx t r ^ ", found " ^ found
-        else "unexpected " ^ found ^ ty_err_ctx t r
+        let missing = ty_text t.term_names.(k) in
+        if la.kind = 0 then ty_msg "expected {0} at end of input" [ missing ] else ty_msg "expected {0} before {1}" [ missing; ty_text found ]
+    | _ -> ty_unexpected desc (ty_err_ctx t r) (ty_text found)
   in
   (* The innermost unclosed bracket, if inserting its closing bracket would fix the error *)
   let msg = ref msg in
@@ -890,14 +1072,14 @@ let ty_syntax_error (env : env) : syntax_error =
           | c :: rest -> if c = b then scan below rest
           | [] ->
               if List.mem b fits then begin
-                let p = fr.floc.start in
-                msg := Printf.sprintf "%s; %s at %d:%d has no matching %s" !msg (ty_symbol t fr.fstate) p.line p.col t.term_names.(b)
+                let args = [ !msg; ty_text (ty_symbol t fr.fstate); string_of_pos fr.floc.start; ty_text t.term_names.(b) ] in
+                msg := ty_msg "{0}; {1} at {2} has no matching {3}" args
               end
         end
         else scan below pending
   in
   scan env.top [];
-  { loc = la.loc; message = !msg; expected = List.map (fun k -> t.term_names.(k)) kinds; found }
+  ty_error la.loc !msg (List.map (fun k -> t.term_names.(k)) kinds) found
 
 let ty_decide (env : env) : 'a checkpoint =
   let t = env.tables and s = env.top.fstate in
@@ -1292,18 +1474,18 @@ let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list r
       with
       | exception Ty_error _ -> None
       | inserted ->
-          let names = List.map (fun c -> if c >= 0 then t.term_names.(c) else t.nt_names.(-c - 1)) seq in
+          let names = List.map (fun c -> ty_text (if c >= 0 then t.term_names.(c) else t.nt_names.(-c - 1))) seq in
           let deleted =
-            Array.to_list (Array.map (fun (tk : token) -> if tk.kind = 0 then "end of input" else t.term_names.(tk.kind)) (Array.sub toks 0 d))
+            Array.to_list (Array.map (fun (tk : token) -> ty_text (if tk.kind = 0 then "end of input" else t.term_names.(tk.kind))) (Array.sub toks 0 d))
           in
           let how =
-            if deleted = [] then "inserting " ^ String.concat " " names
-            else if names = [] then "deleting " ^ String.concat " " deleted
-            else "replacing " ^ String.concat " " deleted ^ " with " ^ String.concat " " names
+            if deleted = [] then ty_msg "inserting {0}" [ String.concat " " names ]
+            else if names = [] then ty_msg "deleting {0}" [ String.concat " " deleted ]
+            else ty_msg "replacing {0} with {1}" [ String.concat " " deleted; String.concat " " names ]
           in
           let e =
             match h.error with
-            | Some err -> ty_add_err e (if keep then { err with message = err.message ^ " (repaired by " ^ how ^ ")" } else err)
+            | Some err -> ty_add_err e (if keep then ty_error err.loc (ty_msg "{0} (repaired by {1})" [ ty_said err; how ]) err.expected err.found else err)
             | None -> e
           in
           if d > 0 then buf := List.filteri (fun i _ -> i >= d - 1) !buf else buf := la :: !buf;
@@ -1557,11 +1739,7 @@ let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (live
   let kinds = List.filter (fun k -> k <> 1 && ty_glr_takes t g live k) (List.init (Array.length t.term_names) Fun.id) in
   let expected = List.map (fun k -> t.term_names.(k)) kinds in
   let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds in
-  let msg =
-    if desc <> "" then "expected " ^ desc ^ ty_err_ctx t r ^ ", found " ^ found
-    else "unexpected " ^ found ^ ty_err_ctx t r
-  in
-  { loc = tok.loc; message = msg; expected; found }
+  ty_error tok.loc (ty_unexpected desc (ty_err_ctx t r) (ty_text found)) expected found
 
 let rec ty_glr_span_end (g : ty_gss) (e : int) (last : bool) : pos =
   let ed = ty_edge g e in
@@ -1614,7 +1792,7 @@ let ty_glr_choose (t : ty_tables) (g : ty_gss) (e : int) : ty_gderiv =
   | ds, _ ->
       let name = t.nt_names.(t.prod_lhs.((List.hd ds).dprod)) in
       let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
-      raise (Ty_syntax_error (ty_error_of (Printf.sprintf "ambiguous input: %d ways to read this as %s" ed.ties name) loc))
+      raise (Ty_syntax_error (ty_error_of (ty_msg "ambiguous input: {0} ways to read this as {1}" [ string_of_int ed.ties; ty_text name ]) loc))
 
 let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t =
   ty_glr_scores t g root;
@@ -1694,7 +1872,7 @@ let ty_glr_parse (t : ty_tables) (state : int) (src : ty_source) (limit : int) (
       let lhs = t.prod_lhs.(p) and size = t.prod_len.(p) in
       let paths = ty_glr_paths w n size via bound in
       if w.work > w.work_max then
-        raise (Ty_syntax_error (ty_error_of (Printf.sprintf "too ambiguous: gave up after %d reductions" w.work_max) tok.loc));
+        raise (Ty_syntax_error (ty_error_of (ty_msg "too ambiguous: gave up after {0} reductions" [ string_of_int w.work_max ]) tok.loc));
       List.iter
         (fun (pred, kids) ->
           let s2 = ty_goto t (ty_node g pred).gstate lhs in

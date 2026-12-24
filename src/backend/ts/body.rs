@@ -865,6 +865,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => fun("$sexpFloat"),
             Prim::CharCode => fun("$charCode"),
             Prim::CharOf => fun("$charOf"),
+            Prim::Quote => fun("$quote"),
             Prim::LocOf => match self.atom_ty(&xs[0]).map(|t| x.types().get(t)) {
                 Some(Type::Named(d)) => call_of(format!("$loc_{}", d), &self.atoms(xs)),
                 t => unreachable!("the location of {:?}", t),

@@ -9,6 +9,7 @@ mod desugar;
 mod diagnostics;
 pub mod effects;
 mod funs;
+pub mod locale;
 pub mod params;
 pub mod tail;
 pub mod texpr;
@@ -302,6 +303,11 @@ pub struct Checked {
     /// The built-in variant type `Diagnostic`, whose constructors are the `diagnostic`
     /// declarations, when the spec has some
     pub diagnostic_type: Option<TypeId>,
+    /// `locale` declarations. If there are some, the messages of `fail(...)` and of reports are
+    /// sources (see `locale`)
+    pub locales: Vec<locale::LocaleInfo>,
+    /// With locales, the messages of the spec's own
+    pub templates: Vec<locale::Template>,
 }
 
 impl Checked {
@@ -397,6 +403,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         checks: vec![],
         diagnostics: vec![],
         diagnostic_type: None,
+        locales: vec![],
         expect: None,
         prefers: vec![],
         error_uses: vec![],
@@ -406,8 +413,12 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         deferred: vec![],
     };
     e.run(spec);
+    let mut templates = vec![];
     if !e.diags.has_errors() {
         e.desugar();
+        if !e.locales.is_empty() {
+            templates = e.message_sources();
+        }
         for (i, f) in e.funs.iter_mut().enumerate() {
             f.looped = tail::analyze(i, f);
         }
@@ -442,6 +453,8 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         tokens_vary,
         diagnostics: e.diagnostics,
         diagnostic_type: e.diagnostic_type,
+        locales: e.locales,
+        templates,
     }
 }
 
@@ -484,6 +497,7 @@ struct Elab<'d> {
     checks: Vec<(usize, ast::Name, Span)>,
     diagnostics: Vec<DiagnosticInfo>,
     diagnostic_type: Option<TypeId>,
+    locales: Vec<locale::LocaleInfo>,
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
@@ -599,6 +613,7 @@ impl<'d> Elab<'d> {
                 self.declare_feature(f);
             }
         }
+        self.declare_locales(spec);
         for (t, anns) in lexical_attrs {
             let what = match t {
                 LexTarget::Token(k) => format!("token `{}`", self.tokens[k].display()),

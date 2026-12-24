@@ -122,32 +122,24 @@ static int ty_digit(char c) {
     return 99;
 }
 
-/* An error about s: what, and s quoted */
-static bool ty_bad_text(TyCtx *cx, const char *what, tyP_str s, TyPLoc loc) {
-    TyBuf b = {cx->arena, 0, 0, 0};
-    ty_buf_str(&b, what);
-    ty_buf_text(&b, ty_py_repr(cx->arena, s));
-    return ty_fail(cx, ty_buf_done(&b), loc);
+/* An error with the message template, in which {0} is s quoted */
+static bool ty_bad_text(TyCtx *cx, const char *template, tyP_str s, TyPLoc loc) {
+    return ty_fail(cx, ty_msg(cx->arena, template, TY_ARGS(ty_py_repr(cx->arena, s))), loc);
 }
 
 static bool ty_int_of_base(TyCtx *cx, tyP_str s, int64_t base, TyPLoc loc, int64_t *out) {
-    if (base < 2 || base > 36) {
-        TyBuf b = {cx->arena, 0, 0, 0};
-        ty_buf_str(&b, "parse_int: the base ");
-        ty_buf_text(&b, ty_string_of_int(cx->arena, base));
-        ty_buf_str(&b, " is not between 2 and 36");
-        return ty_fail(cx, ty_buf_done(&b), loc);
-    }
+    if (base < 2 || base > 36)
+        return ty_fail(cx, ty_msg(cx->arena, "parse_int: the base {0} is not between 2 and 36", TY_ARGS(ty_string_of_int(cx->arena, base))), loc);
     bool neg = s.len && s.ptr[0] == '-', over = false;
     uint64_t v = 0, most = (uint64_t)INT64_MAX + neg;
     for (size_t i = neg; i < s.len; i++) {
         uint64_t d = (uint64_t)ty_digit(s.ptr[i]);
-        if (d >= (uint64_t)base) return ty_bad_text(cx, "parse_int: invalid integer ", s, loc);
+        if (d >= (uint64_t)base) return ty_bad_text(cx, "parse_int: invalid integer {0}", s, loc);
         if (over || v > (most - d) / (uint64_t)base) over = true;
         else v = v * (uint64_t)base + d;
     }
-    if (s.len == (size_t)neg) return ty_bad_text(cx, "parse_int: invalid integer ", s, loc);
-    if (over) return ty_bad_text(cx, "parse_int: integer out of range ", s, loc);
+    if (s.len == (size_t)neg) return ty_bad_text(cx, "parse_int: invalid integer {0}", s, loc);
+    if (over) return ty_bad_text(cx, "parse_int: integer out of range {0}", s, loc);
     *out = neg ? (int64_t)(0 - v) : (int64_t)v;
     return true;
 }
@@ -211,7 +203,7 @@ static bool ty_hex_float(TyCtx *cx, tyP_str s, TyPLoc loc, double *out) {
         }
         e += neg ? -n : n;
     }
-    if (!some || i < s.len) return ty_bad_text(cx, "parse_float: invalid float ", s, loc);
+    if (!some || i < s.len) return ty_bad_text(cx, "parse_float: invalid float {0}", s, loc);
     *out = ty_scaled(m, e, more);
     if (s.ptr[0] == '-') *out = -*out;
     return true;
@@ -281,7 +273,7 @@ static bool ty_unescape(TyCtx *cx, tyP_str s, TyPLoc loc, tyP_str *out) {
             break;
         default: break;
         }
-        if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return ty_bad_text(cx, "unescape: invalid escape ", name, loc);
+        if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return ty_bad_text(cx, "unescape: invalid escape {0}", name, loc);
         ty_buf_text(&b, ty_char_of(cx->arena, c));
     }
     ty_buf_add(&b, s.ptr + i, s.len - i);

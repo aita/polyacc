@@ -1406,6 +1406,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => fun("repr"),
             Prim::CharCode => fun("_char_code"),
             Prim::CharOf => fun("_char_of"),
+            Prim::Quote => fun("_quote"),
             Prim::LocOf => self.loc_of(&xs[0]),
             Prim::SameStart => {
                 let (l, m) = (a(0), a(1));

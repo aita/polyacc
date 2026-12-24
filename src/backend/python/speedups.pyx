@@ -633,6 +633,7 @@ cdef extern from "Python.h":
 cdef bint NO = False
 cdef dict NS = None
 cdef object NO_LOC, START_POS, FrozenInstanceError, newobj
+cdef object host_error, action_error, char_error, quote
 cdef object ActionError, ActionError_, Unreachable, Level, Map, SyntaxErrorInfo
 cdef object Some, map_some
 # (Only in a module whose spec uses them)
@@ -966,7 +967,7 @@ cdef object located(object loc, object f, tuple args):
     try:
         return f(*args)
     except ActionError as e:
-        raise ActionError_(e.message, loc) from None
+        raise host_error(e, loc) from None
 
 @FUNCS@
 
@@ -1217,6 +1218,7 @@ cdef class Runtime:
     def functions(self, prods):
         """Called when the module's runtime, types and functions are complete: _PRODS with compiled actions."""
         global Some, map_some
+        global host_error, action_error, char_error, quote
         global ActionError, ActionError_, Unreachable, Level, SyntaxErrorInfo, int_of_string, float_of_string, int_div, int_rem
         global int_shl, int_shr, char_code, char_of, at, py_deep, Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of
         global conv_str, conv_int
@@ -1224,6 +1226,10 @@ cdef class Runtime:
         global str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
         cdef int i
         ns = NS
+        host_error = ns["_host_error"]
+        action_error = ns["_action_error"]
+        char_error = ns["_char_error"]
+        quote = ns["_quote"]
         ActionError = ns["ActionError"]
         ActionError_ = ns["_ActionError"]
         Unreachable = ns["_Unreachable"]
@@ -1615,7 +1621,7 @@ cdef class Lexer:
                 self.move(start + w)
                 self.last = self.here()
                 self.kind = 1
-                self.value = SyntaxErrorInfo(self.loc(), f"unexpected character {py_repr(ch)}", FrozenList(), py_repr(ch))
+                self.value = char_error(self.loc(), ch)
                 self.end = start + w
                 return 1
             if last_acc == 1:
@@ -1649,10 +1655,10 @@ cdef class Lexer:
                 try:
                     self.value = conv(lexeme, loc, self.externs)
                 except ActionError as ae:
-                    raise ActionError_(ae.message, loc) from None
+                    raise host_error(ae, loc) from None
             except ActionError_ as e:
                 self.kind = 1
-                self.value = SyntaxErrorInfo(e.loc, e.message, FrozenList(), py_repr(lexeme))
+                self.value = action_error(e, loc, py_repr(lexeme))
             return self.kind
 
 
@@ -1775,7 +1781,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                     r = ty_act_loc(&a)
                     rloc = <object>r
                     Py_XDECREF(r)
-                    info = SyntaxErrorInfo(ex.loc if isinstance(ex, ActionError_) else rloc, ex.message, FrozenList(), "")
+                    info = action_error(ex, rloc)
                     if held and lx is not None:
                         tok = lx.token()
                     return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, p, False), None
@@ -1888,7 +1894,7 @@ cdef tuple reduce_unwatched(ParseData d, top, int kind, watch, externs):
             rloc = <object>ty_act_loc(&a)
         except (ActionError, ActionError_) as ex:
             if not isinstance(ex, ActionError_):
-                ex = ActionError_(ex.message, <object>ty_act_loc(&a))
+                ex = host_error(ex, <object>ty_act_loc(&a))
             return top, p, ex
         finally:
             Py_XDECREF(a.loc)

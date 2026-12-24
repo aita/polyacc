@@ -165,6 +165,19 @@ fn ml_str(s: &str) -> String {
 }
 
 /// An integer literal; without `int64` it must fit 63 bits
+/// `ty_locales`: the languages, and the messages of each by the English ones
+fn locales(c: &Checked) -> String {
+    let mut out = String::from("let ty_locales : (string * (string, string) Hashtbl.t Lazy.t) list =\n  let table entries = lazy (Hashtbl.of_seq (List.to_seq entries)) in\n  [\n");
+    for l in &c.locales {
+        out.push_str(&format!("    ({},\n     table [\n", ml_str(&l.name)));
+        for e in &l.entries {
+            out.push_str(&format!("       ({}, {});\n", ml_str(&e.key), ml_str(&e.text)));
+        }
+        out.push_str("     ]);\n");
+    }
+    out + "  ]\n\n"
+}
+
 fn ml_int(n: i64, int64: bool) -> String {
     debug_assert!(int64 || fits63(n));
     let l = if int64 { "L" } else { "" };
@@ -348,7 +361,8 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::block_header(&c.name, "(*", "*)"));
         self.line("[@@@ocaml.warning \"-4-9-23-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
-        let (base, engine) = RUNTIME.split_once("(*@@ENGINE@@*)").unwrap();
+        let runtime = crate::backend::select(RUNTIME, &crate::backend::parts(c)).replace("(*@@LOCALES@@*)\n", &locales(c));
+        let (base, engine) = runtime.split_once("(*@@ENGINE@@*)").unwrap();
         let numbers = self.number_functions();
         // What the functions on strings need of an int type is in its part of the runtime
         let (int, positions) = if self.x.int64 { INT_INT64 } else { INT_NATIVE }.split_once("\n(*@@STRINGS@@*)\n").unwrap();
@@ -529,7 +543,7 @@ impl<'a> Emitter<'a> {
             let params: String = f.params.iter().zip(&vars).map(|(t, v)| format!(" ({} : {})", v, x.ml(*t))).collect();
             let (params, args) = if vars.is_empty() { (" ()".to_string(), "()".to_string()) } else { (params, vars.join(" ")) };
             self.line(format!("let ty_x_{} (x : externs) (loc : loc){} : {} =", name, params, x.ml(f.ret)));
-            self.line(format!("  try x.{} {} with Action_error m -> raise (Ty_error (m, loc))", name, args));
+            self.line(format!("  try x.{} {} with Action_error m -> raise (Ty_error (ty_text m, loc))", name, args));
             self.line("");
         }
     }

@@ -615,6 +615,9 @@ impl Emitter<'_> {
                         Kind::SyntaxError => {
                             self.line(format!("    r->message = {};", strdup("v->message")));
                             self.line(format!("    r->found = {};", strdup("v->found")));
+                            if !x.p.c.locales.is_empty() {
+                                self.line(format!("    r->ty_source = {};", strdup("v->ty_source")));
+                            }
                             self.line("    r->expected.items = ty_alloc_n(a, v->expected.len ? v->expected.len : 1, sizeof *r->expected.items);");
                             self.line(format!("    for (size_t i = 0; i < v->expected.len; i++) r->expected.items[i] = {};", strdup("v->expected.items[i]")));
                         }

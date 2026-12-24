@@ -28,18 +28,18 @@ fn ty_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
 
 fn ty_int_of_base(s: &str, base: i64, loc: Loc) -> TyResult<i64> {
     if !(2..=36).contains(&base) {
-        return Err(ty_err(&format!("parse_int: the base {} is not between 2 and 36", base), loc));
+        return Err(ty_fail(&ty_msg("parse_int: the base {0} is not between 2 and 36", &[&base.to_string()]), loc));
     }
     let digits = s.strip_prefix('-').unwrap_or(s);
     if digits.is_empty() || !digits.chars().all(|c| c.is_digit(base as u32)) {
-        return Err(ty_err(&format!("parse_int: invalid integer {}", ty_py_repr(s)), loc));
+        return Err(ty_fail(&ty_msg("parse_int: invalid integer {0}", &[&ty_py_repr(s)]), loc));
     }
-    i64::from_str_radix(s, base as u32).map_err(|_| ty_err(&format!("parse_int: integer out of range {}", ty_py_repr(s)), loc))
+    i64::from_str_radix(s, base as u32).map_err(|_| ty_fail(&ty_msg("parse_int: integer out of range {0}", &[&ty_py_repr(s)]), loc))
 }
 
 /// `[-+]?(0x)?H*(.H*)?(p[-+]?D+)?` with a digit, to the nearest number
 fn ty_hex_float(s: &str, loc: Loc) -> TyResult<f64> {
-    let bad = || ty_err(&format!("parse_float: invalid float {}", ty_py_repr(s)), loc);
+    let bad = || ty_fail(&ty_msg("parse_float: invalid float {0}", &[&ty_py_repr(s)]), loc);
     let t = s.strip_prefix(['+', '-']).unwrap_or(s);
     let t = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).unwrap_or(t);
     let (digits, exp) = t.split_once(['p', 'P']).map_or((t, None), |(d, e)| (d, Some(e)));
@@ -109,7 +109,7 @@ fn ty_unescape(s: &str, loc: Loc) -> TyResult<String> {
         out.push_str(&rest[..i]);
         rest = &rest[i + 1..];
         let c = rest.chars().next();
-        let bad = || ty_err(&format!("unescape: invalid escape {}", ty_py_repr(&format!("\\{}", c.map_or(String::new(), String::from)))), loc);
+        let bad = || ty_fail(&ty_msg("unescape: invalid escape {0}", &[&ty_py_repr(&format!("\\{}", c.map_or(String::new(), String::from)))]), loc);
         let c = c.ok_or_else(bad)?;
         rest = &rest[c.len_utf8()..];
         // The number of the next n hexadecimal digits

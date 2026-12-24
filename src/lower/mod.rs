@@ -702,6 +702,7 @@ impl<'l, 'c> Body<'l, 'c> {
                     Builtin::Chars => Op::Prim(Prim::Chars, xs),
                     Builtin::CharCode => Op::Prim(Prim::CharCode, xs),
                     Builtin::CharOf => Op::Prim(Prim::CharOf, xs),
+                    Builtin::Quote => Op::Prim(Prim::Quote, xs),
                     Builtin::MapEmpty => return Ok(Atom::Lit(Lit::MapEmpty(self.l.ty(&e.ty)))),
                     Builtin::MapGet => Op::Prim(Prim::MapGet, xs),
                     Builtin::MapSet => Op::Prim(Prim::MapSet, xs),

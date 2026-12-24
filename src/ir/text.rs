@@ -360,6 +360,7 @@ fn prim(p: &Prim, types: &Types) -> String {
         Prim::ToUpper => "to_upper",
         Prim::Split => "split",
         Prim::JoinWith => "join_with",
+        Prim::Quote => "quote",
         Prim::LocOf => "loc_of",
         Prim::WithLoc => "with_loc",
         Prim::SameStart => "same_start",

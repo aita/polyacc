@@ -5,7 +5,8 @@
 //! - `expects`: the grammar categories among what the state expects. When the terminals of its row
 //!   include FIRST(N) of a rule N that the state is about to parse, they are shown as "an
 //!   initializer" rather than listed one by one.
-//! - `ctx`: what was just read, from the state's kernel item, e.g. " after `if (...)`".
+//! - `ctx`: what was just read, from the state's kernel item, e.g. "`if (...)`", or "" if nothing is worth a
+//!   word.
 //! - `bracket`: whether the state's accessing symbol is an opening (+close terminal) or a
 //!   closing (-close terminal) bracket, so the runtime can find an unclosed one on the stack.
 //!   Bracket pairs are inferred from the grammar (see `bracket_pairs`), not from token text.
@@ -209,7 +210,7 @@ fn context(g: &Grammar, kernel: &[(usize, usize)], marker: &[bool], literals: &[
     if out.contains('`') {
         return String::new();
     }
-    format!(" after `{}`", out)
+    format!("`{}`", out)
 }
 
 /// Bracket pairs (open, close) inferred from the grammar: terminals that nest like brackets

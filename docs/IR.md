@@ -74,6 +74,7 @@ fn main() -> std::process::ExitCode {
   these fields empty. Version 4 removed `ErrorTable::message`, the hand-written messages of states.
   Version 5 replaced `ErrorTable::desc` and `ErrorTable::single` with `categories` and `expects`.
   Version 6 added the location of `ExprKind::Fail` and `Table::reducing`.
+  Version 9 added `Ir::locales` and the built-in `quote`; `ctx` of `ErrorTable` has no " after " in front.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -132,7 +133,7 @@ fn main() -> std::process::ExitCode {
     - `trace` (the identity), `loc_of`, `at`, `same_start` (whether two locations have equal starts),
       `map_empty`, `map_get`, `map_set`, `map_remove`;
     - `reverse`, `len` (of a list or a string: see the type of the argument), `concat`, `chars`,
-      `char_code`, `char_of`, `int_to_string`, `parse_int`, `parse_float`;
+      `char_code`, `char_of`, `int_to_string`, `parse_int`, `parse_float`, `quote` (see "Locales");
     - `int_to_float`, `float_to_string`, `parse_int_base` (`parse_int(s, base: n)`: the string and the
       base), `parse_hex_float` (`parse_float(s, base: 16)`), `unescape`, `contains`, `starts_with`,
       `ends_with`, `slice` (always three arguments), `replace`, `trim`, `trim_start`, `trim_end`,
@@ -251,7 +252,8 @@ to get wrong; the two Python runtimes named at the top are the precise reference
      `a, b or c`, else it is empty.
   3. If exactly one expected terminal, inserted, lets the parser take the lookahead, and the names are
      not a single category: `expected X before Y` (`at end of input` at the end).
-  4. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `<desc>` is empty.
+  4. Otherwise `expected <desc> after <ctx>, found Y`, or `unexpected Y after <ctx>` when `<desc>` is empty; without
+     ` after <ctx>` if `ctx` is empty.
   5. In every case, an unclosed bracket whose closing token fits adds
      `; X at l:c has no matching Y`.
 
@@ -275,6 +277,17 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - It runs on every accepted value, including `None` from a start rule of an option type.
   - An action error inside it becomes a last `error` report at its location.
   - An `error`-level report makes the parse fail, as a syntax error does; the caller also gets the value.
+- **Locales.** If `Ir::locales` is not empty, the messages that the spec makes (the first argument of `Fail`,
+  the message of a report) are *sources*, in which a template and its arguments are apart:
+  - `\1 t \3` is the message t, `\1 t \2 a \2 b \3` the template t with the arguments a and b, which are
+    sources themselves. Outside of these is text that is not translated. In such text `quote` writes the
+    characters `\1` to `\4` as `\4` and `A` to `D`, and there and in templates they have to be read so.
+  - The message in English is that with every template filled in, from the inside out. In a template with
+    arguments `{0}` is the first, and `{{0}` the text `{0}`. In that of a locale the template is replaced first by its
+    translation in `messages`, if it has one.
+  - The runtime makes its own messages in the same way, from the templates in "Syntax error messages" and
+    of the other errors: names of terminals and categories are messages without arguments, the context, positions, numbers and
+    quoted text of the input are text. The message of an extern is one without arguments.
 - **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
   - integers: decimal;

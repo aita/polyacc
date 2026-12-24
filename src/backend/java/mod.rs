@@ -280,11 +280,12 @@ impl<'a> Emitter<'a> {
             types.push((col, if cells.0.bits <= 16 { "char[]" } else { "int[]" }));
             types.push((code, if layout::signed_size(&cells.1) <= 2 { "short[]" } else { "int[]" }));
         }
-        let mut runtime = RUNTIME.to_string();
+        let mut runtime = crate::backend::select(RUNTIME, &crate::backend::parts(c));
         for (name, ty) in types {
             runtime = runtime.replace(&format!("{}[]", name), ty);
         }
         self.out.push_str(&runtime);
+        self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
             self.out.push_str(STRINGS);
@@ -303,6 +304,40 @@ impl<'a> Emitter<'a> {
         self.sexp();
         self.api();
         self.out.push_str("}\n");
+    }
+
+    /// `LOCALES` and the messages
+    fn locales(&mut self) {
+        let c = self.c;
+        if c.locales.is_empty() {
+            return;
+        }
+        let names: Vec<String> = c.locales.iter().map(|l| java_str(&l.name)).collect();
+        self.line("");
+        self.line("/** The languages of {@code messageIn}. */");
+        self.line(format!("public static final List<String> LOCALES = List.of({});", names.join(", ")));
+        for (k, l) in c.locales.iter().enumerate() {
+            self.line("");
+            self.line("/** The messages of a language. (A class, so that they are made when they are needed) */");
+            self.line(format!("static final class TyLocale{} {{", k));
+            self.line("    static final java.util.HashMap<String, String> TABLE = new java.util.HashMap<>();");
+            self.line("");
+            self.line("    static {");
+            for e in &l.entries {
+                self.line(format!("        TABLE.put({}, {});", java_str(&e.key), java_str(&e.text)));
+            }
+            self.line("    }");
+            self.line("}");
+        }
+        self.line("");
+        self.line("static java.util.Map<String, String> tyLocale(String locale) {");
+        self.line("    return switch (locale) {");
+        for (k, name) in names.iter().enumerate() {
+            self.line(format!("        case {} -> TyLocale{}.TABLE;", name, k));
+        }
+        self.line("        default -> java.util.Map.of();");
+        self.line("    };");
+        self.line("}");
     }
 
     fn token_kinds(&mut self) {

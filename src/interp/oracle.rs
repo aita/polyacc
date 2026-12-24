@@ -130,7 +130,7 @@ impl Model {
                 if level != rt::Level::None {
                     let Val::Str(message) = self.eval(&args[1], cx, env)? else { unreachable!() };
                     let Val::Loc(loc) = self.eval(&args[2], cx, env)? else { unreachable!() };
-                    self.reports.borrow_mut().push(rt::Report { level, diagnostic, message: message.to_string(), loc });
+                    self.reports.borrow_mut().push(rt::report(level, diagnostic, self.failure(&message, loc)));
                 }
                 Val::Unit
             }
@@ -213,7 +213,7 @@ impl Model {
             TExprKind::Fail(msg, at) => {
                 let Val::Str(m) = self.eval(msg, cx, env)? else { unreachable!() };
                 let Val::Loc(at) = self.eval(at, cx, env)? else { unreachable!() };
-                return Err(rt::error(&m, at));
+                return Err(self.failure(&m, at));
             }
             TExprKind::Loc(None) => Val::Loc(cx.loc),
             TExprKind::Loc(Some(i)) => Val::Loc(cx.locs[*i]),
@@ -399,6 +399,7 @@ impl Model {
                 Val::Int(n) => Val::str(&u32::try_from(n).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}').to_string()),
                 _ => unreachable!(),
             },
+            Callee::Builtin(Builtin::Quote) => Val::str(&rt::quote(&s(&a[0]))),
             Callee::Builtin(Builtin::Trace) => {
                 self.trace_value(&a[0], loc);
                 a[0].clone()

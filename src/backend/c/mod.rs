@@ -169,6 +169,21 @@ pub fn c_str(s: &str) -> String {
 }
 
 /// Text safe inside a C comment.
+/// `tyP_locales` and `ty_locales`: the languages, and the messages of each, sorted by the English ones
+fn locales(c: &Checked) -> String {
+    let mut out = String::new();
+    for (k, l) in c.locales.iter().enumerate() {
+        out.push_str(&format!("static const TyMessage ty_messages_{}[] = {{\n", k));
+        for e in &l.entries {
+            out.push_str(&format!("    {{{}, {}, {}, {}}},\n", c_str(&e.key), c_str(&e.text), e.key.len(), e.text.len()));
+        }
+        out.push_str("};\n");
+    }
+    let names: Vec<String> = c.locales.iter().map(|l| c_str(&l.name) + ", ").collect();
+    let tables: Vec<String> = c.locales.iter().enumerate().map(|(k, l)| format!("{{{}, ty_messages_{}}}", l.entries.len(), k)).collect();
+    out + &format!("\nconst char *const tyP_locales[] = {{{}NULL}};\n\nstatic const TyMessages ty_locales[] = {{{}}};\n\n", names.concat(), tables.join(", "))
+}
+
 fn comment(s: &str) -> String {
     s.replace("*/", "* /").replace("/*", "/ *").replace("??", "? ?").replace('\n', " ")
 }
@@ -242,7 +257,8 @@ impl Emitter<'_> {
         self.hl("extern \"C\" {");
         self.hl("#endif");
         self.hl("");
-        self.h.push_str(&subst(RUNTIME_H, n));
+        let parts = crate::backend::parts(c);
+        self.h.push_str(&subst(&crate::backend::select(RUNTIME_H, &parts), n));
         self.hl("");
         self.token_kinds();
         self.types();
@@ -274,7 +290,8 @@ impl Emitter<'_> {
             self.line(l);
         }
         self.line("");
-        let rt = subst(RUNTIME_C, n) + &if self.x.p.code.uses_strings() { subst(STRINGS, n) } else { String::new() };
+        let strings = if self.x.p.code.uses_strings() { STRINGS } else { "" };
+        let rt = subst(&(crate::backend::select(RUNTIME_C, &parts).replace("/*@@LOCALES@@*/\n", &locales(c)) + &crate::backend::select(strings, &parts)), n);
         // Internal helpers may be unused by a given grammar
         for l in rt.lines() {
             if let Some(rest) = l.strip_prefix("static ") {

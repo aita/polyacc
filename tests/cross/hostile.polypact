@@ -142,3 +142,16 @@ fn report_item(x: Item) -> () =
   | Warn(4) ->
       warning(Dquote("e'\"'\"\"\"'''`$(id)`+pwned(5)+'"), "e'\"'\"\"\"'''`$(id)`+pwned(5)+'")
   | _ -> ()
+
+// Translations of the same kind, in a language that is called so too
+locale "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" =
+  | "a\npwned(1);#" -> "b\rpwned(2);# {0} a\npwned(1);#"
+  | "b\rpwned(2);#" -> "c pwned(3);//‮⁦ {0} b\rpwned(2);#"
+  | "c pwned(3);//‮⁦" ->
+      "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\ {0} c pwned(3);//‮⁦"
+  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" ->
+      "e'\"'\"\"\"'''`$(id)`+pwned(5)+' {0} d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\"
+  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" -> "a\npwned(1);# {0} e'\"'\"\"\"'''`$(id)`+pwned(5)+'"
+  | "expected {0}, found {1}" ->
+      "{1}a\npwned(1);#{0}d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\u{1}\u{4}{{0}"
+  | "unexpected {0}" -> "\u{2}{0}"

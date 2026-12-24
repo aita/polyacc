@@ -1,0 +1,13 @@
+locales.polypact:20:8: warning: locale `de` does not translate 16 messages, such as "expected {0}, found {1}"
+  note: `polypact locale <spec> de` prints what is missing
+locales.polypact:21:37: error: there is no `{2}` in the message
+  21:5: it has `{0}`, `{1}`
+locales.polypact:23:5: warning: no message of the parser is "to large"
+  note: did you mean "too large"?
+locales.polypact:24:25: warning: the translation leaves out `{0}`
+locales.polypact:25:5: warning: no message of the parser is "{{0} is escaped"
+locales.polypact:27:8: warning: locale `pt-BR` does not translate 18 messages, such as "expected {0}, found {1}"
+  note: `polypact locale <spec> pt-BR` prints what is missing
+locales.polypact:28:14: warning: there is no `{0}` in the message, so this is text
+parts/locale.polypact:1:8: warning: locale `fr` does not translate 18 messages, such as "expected {0}, found {1}"
+  note: `polypact locale <spec> fr` prints what is missing

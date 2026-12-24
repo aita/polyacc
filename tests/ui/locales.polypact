@@ -1,0 +1,28 @@
+// Locales: translations of nothing, missing ones, placeholders, and names
+grammar Locales
+
+import "parts/locale.polypact"
+
+type Date = { month: int, day: int }
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "/"
+skip / /
+
+start date
+
+rule date =
+  | m=NUM "/" d=NUM ->
+      if m > 12 then fail("there is no month " ++ int_to_string(m) ++ ": " ++ of(m)) else Date { month: m, day: d }
+
+fn of(n: int) -> string = if n > 100 then "much too large" else "too large"
+
+locale de =
+  | "there is no month {0}: {1}" -> "den Monat {2} gibt es nicht"
+  | "too large" -> "zu groß"
+  | "to large" -> "zu groß"
+  | "unexpected {0}" -> "unerwartet"
+  | "{{0} is escaped" -> "{0}"
+
+locale "pt-BR" =
+  | "NUM" -> "número {0}"

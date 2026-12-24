@@ -103,14 +103,23 @@ def emit(start: str, src: str) -> None:
         out.append("value " + sexp(v))
     for e in errors:
         out.append("error " + sexp(e))
+        # #if locale
+        out += [f"in {l} {plain(e.message_in(l))}" for l in m.LOCALES]
+        # #end
     for d in reports:
         ds = "-" if d.diagnostic is None else sexp(d.diagnostic)
         out.append(f"report {d.level} {d.loc.start} {ds} {plain(d.message)}")
+        # #if locale
+        out += [f"in {l} {plain(d.message_in(l))}" for l in m.LOCALES]
+        # #end
     try:
         v = parse(src, *X, max_errors=1, **kw)
         out.append("strict ok " + sexp(v))
     except m.ParseError as e:
         out.append("strict error " + plain(str(e)))
+        # #if locale
+        out += [f"in {l} {plain(e.message_in(l))}" for l in m.LOCALES]
+        # #end
     toks = m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))
     out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in toks))
     for t in toks:
@@ -169,6 +178,11 @@ CASES
 STATES
 	for _, e := range errs {
 		out = append(out, "error "+m.ToSexp(e))
+		// #if locale
+		for _, l := range m.Locales {
+			out = append(out, "in "+l+" "+e.MessageIn(l))
+		}
+		// #end
 	}
 	for _, d := range diags {
 		ds := "-"
@@ -176,9 +190,19 @@ STATES
 			ds = m.ToSexp(d.Diagnostic)
 		}
 		out = append(out, fmt.Sprintf("report %s %s %s %s", d.Level, d.Loc.Start, ds, d.Message))
+		// #if locale
+		for _, l := range m.Locales {
+			out = append(out, "in "+l+" "+d.MessageIn(l))
+		}
+		// #end
 	}
 	if serr != nil {
 		out = append(out, "strict error "+serr.Error())
+		// #if locale
+		for _, l := range m.Locales {
+			out = append(out, "in "+l+" "+serr.(*m.ParseError).MessageIn(l))
+		}
+		// #end
 	} else {
 		out = append(out, "strict ok "+m.ToSexp(sv))
 	}
@@ -289,6 +313,12 @@ FEATS
 fn owned_like<T: m::Family>(_v: &m::Owned<T>, f: impl for<'a> FnOnce(&'a m::Arena) -> m::Parsed<T::At<'a>, DIAG_A>) -> m::Parsed<m::Owned<T>, m::Owned<DIAG_S>> {
     m::Owned::new_parsed(f)
 }
+
+// #if locale
+fn locales(message: impl Fn(&str) -> String) -> String {
+    m::LOCALES.iter().map(|l| format!("\nin {} {}", l, message(l))).collect()
+}
+// #end
 
 fn emit(arena: &m::Arena, start: &str, src: &str) {
 FEATSETUPEXTSETUP
@@ -545,7 +575,7 @@ FEATSETUP
   let value: string;
   let errors: readonly m.SyntaxErrorInfo[];
   let diags: readonly m.Report[];
-  let strict: string;
+  let strict: string | m.ParseError;
   switch (start) {
 CASES
     default:
@@ -556,12 +586,18 @@ CASES
   } else {
     out.push("rejected");
   }
-  for (const e of errors) out.push("error " + sexp(m.toSexp(e)));
+  // #if locale
+  const locales = (e: m.SyntaxErrorInfo | m.Report | m.ParseError) => m.LOCALES.map((l) => `\nin ${l} ${plain(m.messageIn(e, l))}`).join("");
+  // #end
+  // #if !locale
+  const locales = (_: unknown) => "";
+  // #end
+  for (const e of errors) out.push("error " + sexp(m.toSexp(e)) + locales(e));
   for (const d of diags) {
     const ds = d.diagnostic === null ? "-" : sexp(m.toSexp(d.diagnostic));
-    out.push(`report ${d.level} ${d.loc.start} ${ds} ${plain(d.message)}`);
+    out.push(`report ${d.level} ${d.loc.start} ${ds} ${plain(d.message)}${locales(d)}`);
   }
-  out.push(strict.startsWith("strict ok") ? sexp(strict) : plain(strict));
+  out.push(strict instanceof m.ParseError ? plain("strict error " + strict.message) + locales(strict) : sexp(strict));
   const toks = m.tokenize(src TXARG);
   for (const t of toks) {
     if (src.slice(t.loc.start.offset, t.loc.end.offset) !== t.text) throw new Error("not the text of the token: " + t.text);
@@ -724,10 +760,20 @@ CASES
         }
         for (SyntaxError e : errs) {
             lines.add("error " + sexp(CLASS.toSexp(e)));
+            // #if locale
+            for (String l : CLASS.LOCALES) {
+                lines.add("in " + l + " " + plain(e.messageIn(l)));
+            }
+            // #end
         }
         for (Report d : diags) {
             String ds = d.diagnostic().map(CLASS::toSexp).orElse("-");
             lines.add("report " + d.level() + " " + d.loc().start() + " " + sexp(ds) + " " + plain(d.message()));
+            // #if locale
+            for (String l : CLASS.LOCALES) {
+                lines.add("in " + l + " " + plain(d.messageIn(l)));
+            }
+            // #end
         }
         lines.add(strict.startsWith("strict ok") ? sexp(strict) : plain(strict));
         StringBuilder toks = new StringBuilder("tokens");
@@ -1379,6 +1425,8 @@ struct Cx<'a> {
     multi: bool,
     /// The spec has `diagnostic` declarations: its parse functions take the levels too
     diags: bool,
+    /// The spec has `locale` declarations
+    locales: bool,
     /// `tokenize` takes the features too
     vary: bool,
     /// The handlers of the spec, whose states the drivers print
@@ -1396,6 +1444,11 @@ struct Cx<'a> {
 impl Cx<'_> {
     fn gen(&self, target: &str) -> Vec<polypact::backend::OutputFile> {
         polypact::compile_target(target, self.spec.path, self.src).unwrap_or_else(|e| panic!("{}", e.join("\n")))
+    }
+
+    /// The parts of a driver for this spec, as in the runtimes
+    fn select(&self, driver: String) -> String {
+        polypact::backend::select(&driver, if self.locales { &["locale"] } else { &[] })
     }
 
     /// The configurations, in one of the languages of `Spec::features`
@@ -1494,7 +1547,7 @@ fn run_spec(spec: &Spec) {
     let n = want.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
     let checked = polypact::check(spec.path, &src).checked.unwrap();
-    let (diags, vary, repair) = (!checked.diagnostics.is_empty(), checked.tokens_vary, checked.repair);
+    let (diags, locales, vary, repair) = (!checked.diagnostics.is_empty(), !checked.locales.is_empty(), checked.tokens_vary, checked.repair);
     let handlers: Vec<String> = checked.handlers.iter().map(|h| h.name.clone()).collect();
     // Inputs that are not Unicode text
     let line = |(start, text): &(String, String)| format!("[{}, {}]\n", json_str(start), json_str(text));
@@ -1522,7 +1575,7 @@ fn run_spec(spec: &Spec) {
 
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
     let bytes_out = std::sync::Mutex::new(Vec::new());
-    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary, handlers, repair, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
+    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, locales, vary, handlers, repair, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
     if miri {
         check_miri(&cx);
         eprintln!("{}: {} cases pass under Miri", name, n);
@@ -1633,7 +1686,7 @@ fn check_python(cx: &Cx) {
         .replace("MODULE", module)
         .replace("EXTERNS", cx.spec.py_externs)
         .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", cx.feats(0).join(", "), if cx.vary { "True" } else { "False" }));
-    std::fs::write(dir.join("driver.py"), driver).unwrap();
+    std::fs::write(dir.join("driver.py"), cx.select(driver)).unwrap();
     cx.check("Python", Command::new("python3").arg("driver.py").current_dir(dir));
     cx.check_surrogates("Python", Command::new("python3").arg("driver.py").current_dir(dir));
     if common::install_extension(Path::new(cx.spec.path), module, dir) {
@@ -1693,6 +1746,7 @@ fn check_go(cx: &Cx) {
         .replace("CASES\n", &cases_go)
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
         .replace(" XARG", xarg);
+    let driver = cx.select(driver);
     let source = format!("{}/{}", pkg, go.path);
     let dir = build(
         &format!("{}-go", cx.name),
@@ -1782,14 +1836,14 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
             r#"        {rule:?} => {{
             let o = {opts};
             let r = o.parse_{rule}(arena, src{xarg});
-            let strict = match (m::ParseOptions {{ max_errors: 1, ..o.clone() }}).parse_{rule}(arena, src{xarg}).into_result() {{ Ok(v) => format!("strict ok {{}}", m::to_sexp(&v)), Err(e) => format!("strict error {{}}", e) }};
-            let res = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+            let strict = match (m::ParseOptions {{ max_errors: 1, ..o.clone() }}).parse_{rule}(arena, src{xarg}).into_result() {{ Ok(v) => format!("strict ok {{}}", m::to_sexp(&v)), Err(e) => format!("strict error {{}}{{}}", e, locales(|l| e.message_in(l))) }};
+            let res = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e) + &locales(|l| e.message_in(l))).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}{{}}", d.level, d.loc.start, {ds}, d.message, locales(|l| d.message_in(l)))).collect::<Vec<_>>());
             if let Some(v) = r.value {{
                 let c = m::to_owned(v);
                 assert_eq!(Some(m::to_sexp(&c)), res.1, "to_owned");
                 assert!(m::to_sexp(&v).contains("NaN") || c.get() == v, "to_owned: not equal");
                 let r = owned_like(&c, |arena| ({opts}).parse_{rule}(arena, src{xarg}));
-                let own = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+                let own = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e) + &locales(|l| e.message_in(l))).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}{{}}", d.level, d.loc.start, {ds}, d.message, locales(|l| d.message_in(l)))).collect::<Vec<_>>());
                 assert_eq!(own, res, "Owned");
             }}
             (res.0, res.1, res.2, res.3, strict)
@@ -1817,7 +1871,9 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
         .replace("CASES\n", &cases_rs)
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", f" } else { "" }))
         .replace(" XARG", xarg);
-    (rs, driver)
+    // Without locales there is no message_in
+    let driver = if cx.locales { driver } else { driver.replace("e, locales(|l| e.message_in(l))", "e, \"\"").replace("locales(|l| e.message_in(l))", "\"\"").replace("locales(|l| d.message_in(l))", "\"\"") };
+    (rs, cx.select(driver))
 }
 
 fn check_rust(cx: &Cx) {
@@ -1849,7 +1905,8 @@ fn check_c(cx: &Cx) {
         let _ = writeln!(cases_c, "        if (ok != (*{}parse_error_string(a, &r) == 0) || (ok && !r.has_value)) abort();", lower);
         let _ = writeln!(cases_c, "        if (r.has_value) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, v));", lower, rule);
         let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
-        let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
+        let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) {{\n            printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
+        let _ = writeln!(cases_c, "/* #if locale */\n            for (const char *const *l = {}locales; *l; l++) printf(\"in %s %s\\n\", *l, {}message_in(a, r.errors.items[i], *l).ptr);\n/* #end */\n        }}", lower, lower);
         let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
         let _ = writeln!(cases_c, "            const {}Report *d = &r.diagnostics.items[i];", camel);
         let _ = writeln!(
@@ -1857,10 +1914,12 @@ fn check_c(cx: &Cx) {
             "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message.ptr);",
             lower, ds
         );
+        let _ = writeln!(cases_c, "/* #if locale */\n            for (const char *const *l = {}locales; *l; l++) printf(\"in %s %s\\n\", *l, {}report_message_in(a, d, *l).ptr);\n/* #end */", lower, lower);
         let _ = writeln!(cases_c, "        }}");
         let _ = writeln!(cases_c, "        o.max_errors = 1;");
         let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &o, &s, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s));", lower, rule, xarg, lower, rule);
-        let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}parse_error_string(a, &e));", lower);
+        let _ = writeln!(cases_c, "        else {{\n            printf(\"strict error %s\\n\", {}parse_error_string(a, &e));", lower);
+        let _ = writeln!(cases_c, "/* #if locale */\n            for (const char *const *l = {}locales; *l; l++) printf(\"in %s %s\\n\", *l, {}parse_error_string_in(a, &e, *l));\n/* #end */\n        }}", lower, lower);
         let _ = writeln!(cases_c, "    }}");
     }
     let (fdecl, fsetup) = if cx.multi {
@@ -1883,6 +1942,7 @@ fn check_c(cx: &Cx) {
         .replace("PArena", &format!("{}Arena", camel))
         .replace("PTokens", &format!("{}Tokens", camel))
         .replace("P_", &lower);
+    let driver = cx.select(driver);
     // With the sanitizers if they are available. The one that reads long inputs is built as users
     // build it: the test is about the stack
     let mut gcc = vec!["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "main.c", &files[1].path, "-o", "driver"];
@@ -1921,16 +1981,20 @@ fn check_ocaml(cx: &Cx, int64: bool) {
             tag, other
         );
         let _ = writeln!(cases_ml, "      (match value with Some v -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | None -> add \"rejected\");", rule);
-        let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) errors;");
+        let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e){}) errors;", if cx.locales { "; List.iter (fun l -> add (\"in \" ^ l ^ \" \" ^ message_in l e)) locales" } else { "" });
         let _ = writeln!(
             cases_ml,
-            "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) !reports;",
-            ds
+            "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message){}) !reports;",
+            ds,
+            if cx.locales { "; List.iter (fun l -> add (\"in \" ^ l ^ \" \" ^ report_message_in l d)) locales" } else { "" }
         );
         let _ = writeln!(
             cases_ml,
-            "      (match parse_{}{} ~max_errors:1 src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_parse_error e))",
-            rule, fxarg, rule
+            "      (match parse_{}{} ~max_errors:1 src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_parse_error e){})",
+            rule,
+            fxarg,
+            rule,
+            if cx.locales { "; List.iter (fun l -> add (\"in \" ^ l ^ \" \" ^ parse_error_message_in l e)) locales" } else { "" }
         );
     }
     let module_cap = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
@@ -1979,7 +2043,7 @@ fn check_ts(cx: &Cx) {
         let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}, {{ {}maxErrors: 1 }}));", gname, gname, xarg, features);
         let _ = writeln!(cases_ts, "      }} catch (e) {{");
         let _ = writeln!(cases_ts, "        if (!(e instanceof m.ParseError)) throw e;");
-        let _ = writeln!(cases_ts, "        strict = \"strict error \" + e.message;");
+        let _ = writeln!(cases_ts, "        strict = e;");
         let _ = writeln!(cases_ts, "      }}");
         let _ = writeln!(cases_ts, "      break;");
         let _ = writeln!(cases_ts, "    }}");
@@ -2000,6 +2064,7 @@ fn check_ts(cx: &Cx) {
         .replace("EXTERNS", externs)
         .replace("CASES\n", &cases_ts)
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", { features: F }" } else { "" }));
+    let driver = cx.select(driver);
     let files = [(ts.path.as_str(), ts.contents.as_str()), ("package.json", "{\"type\": \"module\"}\n"), ("node.d.ts", TS_NODE_DECLS), ("driver.ts", &driver)];
     let dir = build(&format!("{}-ts", cx.name), &files, &[[&TSC[..], &["driver.ts", "node.d.ts"]].concat()]);
     let node = || {
@@ -2039,6 +2104,7 @@ fn check_java(cx: &Cx) {
         let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}, {}.maxErrors(1)));", base, xarg, opts);
         let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
         let _ = writeln!(cases_java, "                    s = \"strict error \" + e.getMessage();");
+        let _ = writeln!(cases_java, "// #if locale\n                    for (String l : CLASS.LOCALES) {{\n                        s += \"\\nin \" + l + \" \" + e.messageIn(l);\n                    }}\n// #end");
         let _ = writeln!(cases_java, "                }}");
         let _ = writeln!(cases_java, "                strict = s;");
         let _ = writeln!(cases_java, "            }}");
@@ -2059,6 +2125,7 @@ fn check_java(cx: &Cx) {
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
         .replace("PKG", pkg)
         .replace("CLASS", class);
+    let driver = cx.select(driver);
     let javac = vec!["javac", "-Xlint:all", "-Werror", "-encoding", "UTF-8", "-d", "classes", "Main.java", &jf.path];
     let dir = build(&format!("{}-java", cx.name), &[(&jf.path, &jf.contents), ("Main.java", &driver)], &[javac]);
     cx.check("Java", Command::new("java").arg("-cp").arg(dir.join("classes")).arg("Main"));
@@ -2083,17 +2150,19 @@ fn check_cpp(cx: &Cx) {
         let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
         let _ = writeln!(cases_cpp, "        }}");
         let _ = writeln!(cases_cpp, "        else std::cout << \"rejected\\n\";");
-        let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) std::cout << \"error \" << m::to_sexp(e) << \"\\n\";");
+        let locales = |e: &str| if cx.locales { format!(" for (const auto& l : m::LOCALES) std::cout << \"in \" << l << \" \" << {}.message_in(l) << \"\\n\";", e) } else { String::new() };
+        let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) {{ std::cout << \"error \" << m::to_sexp(e) << \"\\n\";{} }}", locales("e"));
         let _ = writeln!(
             cases_cpp,
-            "        for (const auto& d : r.diagnostics) std::cout << \"report \" << d.level << \" \" << d.loc.start << \" \" << {} << \" \" << d.message << \"\\n\";",
-            ds
+            "        for (const auto& d : r.diagnostics) {{ std::cout << \"report \" << d.level << \" \" << d.loc.start << \" \" << {} << \" \" << d.message << \"\\n\";{} }}",
+            ds,
+            locales("d")
         );
         // The owned tier: a copy that outlives the arena prints the same
         let _ = writeln!(cases_cpp, "        if (r.value) owned_check(m::to_owned(*r.value), sx);");
         let _ = writeln!(cases_cpp, "        options.max_errors = 1;\n        auto s = m::parse_{}(arena, src{}, options).into_result();", rule, xarg);
         let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
-        let _ = writeln!(cases_cpp, "        else std::cout << \"strict error \" << s.error().to_string() << \"\\n\";");
+        let _ = writeln!(cases_cpp, "        else {{ std::cout << \"strict error \" << s.error().to_string() << \"\\n\";{} }}", locales("s.error()"));
         let _ = writeln!(cases_cpp, "    }}");
     }
     let (fdecl, fsetup) = if cx.multi {
@@ -2837,6 +2906,38 @@ fn cross_repair() {
         path: "tests/cross/repair.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["let", "print", "x", "f", "1", "=", ";", ",", "(", ")", "{", "}", "+", "*"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_locales() {
+    run_spec(&Spec {
+        path: "tests/cross/locales.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["x", "it", "all", "=", ";", "1", "13", "100", "1.5", "0x", "\"\"", "\"a\"", "(", ")", "/", "%", "<<", "day", ",", "check", "!", "$", "2_12", "37_0", "'a?'", "'a\\\\q'"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_glr_locale() {
+    run_spec(&Spec {
+        path: "tests/cross/glr_locale.polypact",
+        starts: &[("program", "Program")],
+        vocab: &["x", "1", "+", "-", "(", ")", ";", "$"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",

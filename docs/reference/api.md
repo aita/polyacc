@@ -95,6 +95,26 @@ An error has
 
 Errors of the lexer, of actions and of externs have the same form.
 
+### Messages in other languages
+
+If the spec has [locales](rules.md#messages-in-other-languages), the messages are English all the same, and there
+is a function that gives them in another language. It is given an error, a report of the check, or all
+that is wrong with the input (then it gives the message in one line). `LOCALES` lists the languages. With a name
+that is not among them, the message is in English.
+
+| | |
+|---|---|
+| Python | `error.message_in("ja")` |
+| TypeScript | `messageIn(error, "ja")` |
+| Go | `err.MessageIn("ja")`, and `Locales` |
+| Java | `error.messageIn("ja")` |
+| OCaml | `message_in "ja" error`, `report_message_in "ja" report`, `parse_error_message_in "ja" error`, and `locales` |
+| Rust, C++ | `error.message_in("ja")` |
+| C | `x_message_in(arena, error, "ja")`, `x_report_message_in(arena, report, "ja")`, `x_parse_error_string_in(arena, &error, "ja")`, and `x_locales`, with `NULL` at its end |
+| `polypact run` | `--locale ja` |
+
+Without locales in the spec, a parser has none of this.
+
 ## Features and levels
 
 If a spec has [features](spec.md#feature), the parse functions take a value of the type

@@ -57,6 +57,24 @@ pub enum Decl {
     Missing(Symbol, Expr, Span),
     /// `test rule "input" = expr` / `test rule "input" fails`
     Test(TestDecl),
+    /// `locale ja = | "message" -> "translation" | ...`
+    Locale(LocaleDecl),
+}
+
+/// `locale ja = | "expected {0}, found {1}" -> "..." | ...`: messages in another language, by their
+/// English texts
+#[derive(Debug, Clone)]
+pub struct LocaleDecl {
+    /// `ja`, or a string (`"pt-BR"`)
+    pub name: Name,
+    pub entries: Vec<LocaleEntry>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct LocaleEntry {
+    pub key: Spanned<String>,
+    pub text: Spanned<String>,
 }
 
 /// `#[features(gnu, std = c11)] test expr "1 + 2" = Add(Num(1), Num(2))`: parsing the input from

@@ -74,11 +74,11 @@ let ty_digit (c : char) : int =
 
 (* As an Int64; [base] is an int *)
 let ty_int64_of_base (s : string) (base : int) (loc : loc) : int64 =
-  if base < 2 || base > 36 then raise (Ty_error (Printf.sprintf "parse_int: the base %d is not between 2 and 36" base, loc));
+  if base < 2 || base > 36 then raise (Ty_error (ty_msg "parse_int: the base {0} is not between 2 and 36" [ string_of_int base ], loc));
   let n = String.length s in
   let from = if n > 0 && s.[0] = '-' then 1 else 0 in
   let rec valid i = i >= n || (ty_digit s.[i] < base && valid (i + 1)) in
-  if n = from || not (valid from) then raise (Ty_error ("parse_int: invalid integer " ^ ty_py_repr s, loc));
+  if n = from || not (valid from) then raise (Ty_error (ty_msg "parse_int: invalid integer {0}" [ ty_py_repr s ], loc));
   let base = Int64.of_int base in
   let limit = Int64.div Int64.min_int base in
   (* Negative, as there is one more of these *)
@@ -86,13 +86,13 @@ let ty_int64_of_base (s : string) (base : int) (loc : loc) : int64 =
     if i >= n then v
     else begin
       let next = Int64.sub (Int64.mul v base) (Int64.of_int (ty_digit s.[i])) in
-      if v < limit || next > 0L then raise (Ty_error ("parse_int: integer out of range " ^ ty_py_repr s, loc));
+      if v < limit || next > 0L then raise (Ty_error (ty_msg "parse_int: integer out of range {0}" [ ty_py_repr s ], loc));
       go (i + 1) next
     end
   in
   let v = go from 0L in
   if from = 1 then v
-  else if v = Int64.min_int then raise (Ty_error ("parse_int: integer out of range " ^ ty_py_repr s, loc))
+  else if v = Int64.min_int then raise (Ty_error (ty_msg "parse_int: integer out of range {0}" [ ty_py_repr s ], loc))
   else Int64.neg v
 
 (* The number nearest to m * 2^e (and a bit more if [more], with m >= 2^56), to even if there are two *)
@@ -123,7 +123,7 @@ let ty_scaled (m : int64) (e : int) (more : bool) : float =
    there. To the nearest number *)
 let ty_hex_float (s : string) (loc : loc) : float =
   let n = String.length s in
-  let bad () = raise (Ty_error ("parse_float: invalid float " ^ ty_py_repr s, loc)) in
+  let bad () = raise (Ty_error (ty_msg "parse_float: invalid float {0}" [ ty_py_repr s ], loc)) in
   let is i c = i < n && s.[i] = c in
   let sign i = if is i '+' || is i '-' then i + 1 else i in
   let from = sign 0 in
@@ -208,7 +208,7 @@ let ty_unescape (s : string) (loc : loc) : string =
           if h asr 10 = 0x36 && l asr 10 = 0x37 then (0x10000 + ((h land 0x3FF) lsl 10) + (l land 0x3FF), after + 6) else (h, after)
         | _ -> (-1, next)
       in
-      if not (Uchar.is_valid c) then raise (Ty_error ("unescape: invalid escape " ^ ty_py_repr ("\\" ^ String.sub s i ((if i < n then ty_after s i else i) - i)), loc));
+      if not (Uchar.is_valid c) then raise (Ty_error (ty_msg "unescape: invalid escape {0}" [ ty_py_repr ("\\" ^ String.sub s i ((if i < n then ty_after s i else i) - i)) ], loc));
       Buffer.add_utf_8_uchar b (Uchar.of_int c);
       go next
   in

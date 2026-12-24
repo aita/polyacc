@@ -51,19 +51,19 @@ function $digit(c: string): number {
 
 function $intOfBase(s: string, base: bigint, loc: Loc): bigint {
   if (base < 2n || base > 36n) {
-    throw new $ActionError(`parse_int: the base ${base} is not between 2 and 36`, loc);
+    throw new $ActionError($msg("parse_int: the base {0} is not between 2 and 36", String(base)), loc);
   }
   const from = s.startsWith("-") ? 1 : 0;
   let v = 0n;
   for (let i = from; i < s.length; i++) {
     const d = $digit(s[i]!);
-    if (d >= Number(base)) throw new $ActionError(`parse_int: invalid integer ${$pyRepr(s)}`, loc);
+    if (d >= Number(base)) throw new $ActionError($msg("parse_int: invalid integer {0}", $pyRepr(s)), loc);
     // (Once it is out of range it stays so)
     if (v <= $I64_MAX + 1n) v = v * base + BigInt(d);
   }
-  if (s.length === from) throw new $ActionError(`parse_int: invalid integer ${$pyRepr(s)}`, loc);
+  if (s.length === from) throw new $ActionError($msg("parse_int: invalid integer {0}", $pyRepr(s)), loc);
   if (from > 0) v = -v;
-  if (v < $I64_MIN || v > $I64_MAX) throw new $ActionError(`parse_int: integer out of range ${$pyRepr(s)}`, loc);
+  if (v < $I64_MIN || v > $I64_MAX) throw new $ActionError($msg("parse_int: integer out of range {0}", $pyRepr(s)), loc);
   return v;
 }
 
@@ -72,7 +72,7 @@ function $hexFloat(s: string, loc: Loc): number {
   const parts = /^([-+]?)(?:0[xX])?([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?(?:[pP]([-+]?[0-9]+))?$/.exec(s);
   const digits = parts ? parts[2]! + (parts[3] ?? "") : "";
   if (!parts || digits === "") {
-    throw new $ActionError(`parse_float: invalid float ${$pyRepr(s)}`, loc);
+    throw new $ActionError($msg("parse_float: invalid float {0}", $pyRepr(s)), loc);
   }
   // The number is m * 2^e, and a bit more if `more`
   const first = digits.replace(/^0+/, "");
@@ -131,6 +131,6 @@ function $unescape(s: string, loc: Loc): string {
       const c = parseInt(hex, 16);
       if (c <= 0x10ffff && !(c >= 0xd800 && c <= 0xdfff)) return String.fromCodePoint(c);
     }
-    throw new $ActionError(`unescape: invalid escape ${$pyRepr("\\" + (name ?? (x === undefined ? "u" : "x")))}`, loc);
+    throw new $ActionError($msg("unescape: invalid escape {0}", $pyRepr("\\" + (name ?? (x === undefined ? "u" : "x")))), loc);
   });
 }

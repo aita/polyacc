@@ -78,24 +78,24 @@ def _str_join(xs: _abc.Iterable[str], sep: str) -> str:
 
 def _int_of_base(s: str, base: int, loc: Loc) -> int:
     if not 2 <= base <= 36:
-        raise _ActionError(f"parse_int: the base {base} is not between 2 and 36", loc)
+        raise _ActionError(_msg("parse_int: the base {0} is not between 2 and 36", str(base)), loc)
     digits = s[1:] if s[:1] == "-" else s
     if not (digits.isascii() and digits.isalnum() and int(max(digits.lower()), 36) < base):
-        raise _ActionError(f"parse_int: invalid integer {_py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: invalid integer {0}", _py_repr(s)), loc)
     digits = digits.lstrip("0")
     # (int() may refuse, or take long for, many digits)
     v = 2**64 if len(digits) > 64 else int(digits or "0", base)
     if s[0] == "-":
         v = -v
     if not -(2**63) <= v < 2**63:
-        raise _ActionError(f"parse_int: integer out of range {_py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: integer out of range {0}", _py_repr(s)), loc)
     return v
 
 
 def _hex_float(s: str, loc: Loc) -> float:
     m = _HEX_RE.fullmatch(s)
     if not m:
-        raise _ActionError(f"parse_float: invalid float {_py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_float: invalid float {0}", _py_repr(s)), loc)
     sign, number, minus, exp = m.groups()
     exp = (exp or "0").lstrip("0")
     try:
@@ -117,6 +117,6 @@ def _unescape(s: str, loc: Loc) -> str:
         elif name in _ESCAPES:
             return _ESCAPES[name]
         name = "\\" + name
-        raise _ActionError(f"unescape: invalid escape {_py_repr(name)}", loc)
+        raise _ActionError(_msg("unescape: invalid escape {0}", _py_repr(name)), loc)
 
     return _ESCAPE_RE.sub(one, s)

@@ -203,6 +203,7 @@ fn check_here(name: &str, src: &str, files: &dyn imports::Files) -> CheckOutput 
                                 .note("the token causes the reduction in one reading but not in another, so the guard, which picks the reading, comes first"),
                         );
                     }
+                    elab::locale::check(&c, &g, &v, &mut diags);
                     if !diags.has_errors() {
                         checked = Some(c);
                         gram = Some((g, v));

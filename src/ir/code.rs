@@ -608,6 +608,8 @@ pub enum Prim {
     Split,
     /// Of a list of strings, with a separator
     JoinWith,
+    /// Escapes `\u{1}` to `\u{4}`, which mean something in the source of a message (docs/IR.md)
+    Quote,
     LocOf,
     /// `at(l, x)`
     WithLoc,

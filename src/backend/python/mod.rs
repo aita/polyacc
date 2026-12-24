@@ -40,7 +40,7 @@ const RESERVED: &[&str] = &[
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
     "StackElement", "LrItem", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "Map",
-    "tokenize", "to_sexp", "diagnostic_info",
+    "tokenize", "to_sexp", "diagnostic_info", "LOCALES",
 ];
 
 /// There is nothing in a spec that Python cannot have, other than effects
@@ -226,7 +226,8 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.line("");
         let (_, abi) = cython::generate(self.x);
-        self.out.push_str(&RUNTIME.replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
+        self.locales();
+        self.out.push_str(&crate::backend::select(RUNTIME, &crate::backend::parts(c)).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -541,6 +542,26 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `LOCALES`, the messages in other languages
+    fn locales(&mut self) {
+        let c = self.c;
+        if c.locales.is_empty() {
+            return;
+        }
+        self.line("# The languages of `message_in`, with their messages by the English ones");
+        self.line("LOCALES: dict[str, dict[str, str]] = {");
+        for l in &c.locales {
+            self.line(format!("    {}: {{", py_str(&l.name)));
+            for e in &l.entries {
+                self.line(format!("        {}: {},", py_str(&e.key), py_str(&e.text)));
+            }
+            self.line("    },");
+        }
+        self.line("}");
+        self.line("");
+        self.line("");
+    }
+
     fn api(&mut self) {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
@@ -569,6 +590,9 @@ impl<'a> Emitter<'a> {
                     all.push(f.ty.clone());
                 }
             }
+        }
+        if !c.locales.is_empty() {
+            all.push("LOCALES".into());
         }
         if has_ext {
             all.push("Externs".into());
@@ -683,7 +707,7 @@ impl<'a> Emitter<'a> {
 /// The names the runtime defines at module level (functions, classes and constants), and the
 /// modules it imports.
 fn runtime_globals() -> Vec<String> {
-    let mut out: Vec<String> = ["_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
+    let mut out: Vec<String> = ["LOCALES", "_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
     for l in RUNTIME.lines().chain(SOME.lines()).chain(STRINGS.lines()) {
         let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);
         let end = l.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(l.len());

@@ -39,11 +39,150 @@
      * symbol in actions (the spec type {@code SyntaxError}). {@code found} is the display name of
      * the offending token ("" for action errors).
      */
+    // #if !locale
     public record SyntaxError(Loc loc, String message, List<String> expected, String found) {
+    // #end
+    // #if locale
+    // (source is the message for messageIn: its template and arguments)
+    public record SyntaxError(Loc loc, String message, List<String> expected, String found, String source) {
+        public SyntaxError(Loc loc, String message, List<String> expected, String found) {
+            this(loc, message, expected, found, "");
+        }
+
+        /** The message in a language of {@code LOCALES}. What that does not translate stays English. */
+        public String messageIn(String locale) {
+            return tyRender(tySaid(this), tyLocale(locale));
+        }
+
+    // #end
         @Override
         public String toString() {
             return loc.start() + ": " + message;
         }
+    }
+
+    /** An error with a message that tyText or tyMsg made. */
+    static SyntaxError tyError(Loc loc, String message, List<String> expected, String found) {
+        // #if locale
+        return new SyntaxError(loc, tyRender(message, java.util.Map.of()), expected, found, message);
+        // #end
+        // #if !locale
+        return new SyntaxError(loc, message, expected, found);
+        // #end
+    }
+
+    /** The message of an error as an argument of another. */
+    static String tySaid(SyntaxError e) {
+        // #if locale
+        if (!e.source.isEmpty()) {
+            return e.source;
+        }
+        // #end
+        return tyText(e.message);
+    }
+
+    /** A template with its arguments in place of {0}, {1}, ...; {{0} stands for the text {0}. */
+    static String tyFill(String template, List<String> args) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < template.length(); i++) {
+            if (template.charAt(i) == '{') {
+                boolean quoted = i + 1 < template.length() && template.charAt(i + 1) == '{';
+                int from = quoted ? i + 2 : i + 1, j = from, k = 0;
+                for (; j < template.length() && template.charAt(j) >= '0' && template.charAt(j) <= '9'; j++) {
+                    k = Math.min(k * 10 + template.charAt(j) - '0', args.size());
+                }
+                if (j > from && j < template.length() && template.charAt(j) == '}') {
+                    b.append(quoted ? template.substring(i + 1, j + 1) : k < args.size() ? args.get(k) : template.substring(i, j + 1));
+                    i = j;
+                    continue;
+                }
+            }
+            b.append(template.charAt(i));
+        }
+        return b.toString();
+    }
+
+    // #if locale
+    /**
+     * Makes a message from its source, which keeps what messageIn translates apart from the rest:
+     * \1 t \3 is the message t, \1 t \2 a \2 b \3 the template t with the arguments a and b, which are
+     * sources too. What is outside of them is the same in all languages. \1 to \4 themselves are written as
+     * \4 and A to D.
+     */
+    static String tyRender(String source, java.util.Map<String, String> table) {
+        java.util.ArrayDeque<ArrayList<String>> outer = new java.util.ArrayDeque<>();
+        ArrayList<String> parts = new ArrayList<>();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            switch (c) {
+                case 1 -> {
+                    parts.add(b.toString());
+                    outer.push(parts);
+                    parts = new ArrayList<>();
+                    b.setLength(0);
+                }
+                case 2 -> {
+                    parts.add(b.toString());
+                    b.setLength(0);
+                }
+                case 3 -> {
+                    parts.add(b.toString());
+                    String t = table.getOrDefault(parts.get(0), parts.get(0));
+                    if (parts.size() > 1) {
+                        t = tyFill(t, parts.subList(1, parts.size()));
+                    }
+                    parts = outer.pop();
+                    b.setLength(0);
+                    b.append(parts.remove(parts.size() - 1)).append(t);
+                }
+                case 4 -> {
+                    i++;
+                    b.append((char) (source.charAt(i) & 7));
+                }
+                default -> b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    // #end
+    /** Text that is not translated, as an argument of tyMsg. */
+    static String tyQuote(String s) {
+        // #if locale
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) >= 1 && s.charAt(i) <= 4) {
+                StringBuilder b = new StringBuilder();
+                for (char c : s.toCharArray()) {
+                    if (c >= 1 && c <= 4) {
+                        b.append((char) 4).append((char) (c + 0x40));
+                    } else {
+                        b.append(c);
+                    }
+                }
+                return b.toString();
+            }
+        }
+        // #end
+        return s;
+    }
+
+    /** A message or a name without arguments. */
+    static String tyText(String s) {
+        // #if locale
+        s = "\001" + tyQuote(s) + "\003";
+        // #end
+        return s;
+    }
+
+    /** A message: a template and its arguments, from tyMsg, tyText and tyQuote. */
+    static String tyMsg(String template, String... args) {
+        // #if locale
+        return "\001" + template + "\002" + String.join("\002", args) + "\003";
+        // #end
+        // #if !locale
+        return tyFill(template, List.of(args));
+        // #end
     }
 
     /**
@@ -103,6 +242,32 @@
             }
             return first + (more == 0 ? "" : more == 1 ? " (and 1 more error)" : " (and " + more + " more errors)");
         }
+        // #if locale
+
+        /** {@code getMessage()} in a language of {@code LOCALES}. */
+        public String messageIn(String locale) {
+            String first = errors.isEmpty() ? null : tySaid(errors.get(0));
+            Loc loc = errors.isEmpty() ? NO_LOC : errors.get(0).loc();
+            int more = Math.max(errors.size() - 1, 0);
+            for (Report r : diagnostics) {
+                if (r.level() != Level.ERROR) {
+                    continue;
+                }
+                if (first == null) {
+                    first = r.source();
+                    loc = r.loc();
+                } else {
+                    more++;
+                }
+            }
+            if (more == 1) {
+                first = tyMsg("{0} (and 1 more error)", first);
+            } else if (more > 1) {
+                first = tyMsg("{0} (and {1} more errors)", first, Integer.toString(more));
+            }
+            return loc.start() + ": " + tyRender(first, tyLocale(locale));
+        }
+        // #end
     }
 
     /**
@@ -117,7 +282,10 @@
         }
     }
 
-    /** An error raised by generated code ({@code fail}, {@code parse_int}, ...), with its location. */
+    /**
+     * An error raised by generated code ({@code fail}, {@code parse_int}, ...), with its location. Its
+     * message is one that tyText or tyMsg made.
+     */
     static final class TyActionFailure extends RuntimeException {
         private static final long serialVersionUID = 1L;
         final transient Loc loc;
@@ -148,7 +316,17 @@
      * What a {@code #[check]} function reported: the level (never NONE or DEFAULT), the diagnostic
      * if one was given, the message and where.
      */
+    // #if !locale
     public record Report(Level level, Optional<Diagnostic> diagnostic, String message, Loc loc) {}
+    // #end
+    // #if locale
+    public record Report(Level level, Optional<Diagnostic> diagnostic, String message, Loc loc, String source) {
+        /** {@code SyntaxError.messageIn} */
+        public String messageIn(String locale) {
+            return tyRender(source, tyLocale(locale));
+        }
+    }
+    // #end
 
     /** Collects the reports of a check function; {@code levelOf} gives the host's override (DEFAULT: none). */
     static final class TyReporter {
@@ -172,7 +350,12 @@
 
         /** Records a report at the level that level() gave (the message is built only then). */
         void add(Level level, Diagnostic d, String message, Loc loc) {
+            // #if locale
+            out.add(new Report(level, Optional.ofNullable(d), tyRender(message, java.util.Map.of()), loc, message));
+            // #end
+            // #if !locale
             out.add(new Report(level, Optional.ofNullable(d), message, loc));
+            // #end
         }
     }
 
@@ -182,9 +365,9 @@
         try {
             f.accept(r);
         } catch (TyActionFailure e) {
-            r.out.add(new Report(Level.ERROR, Optional.empty(), e.getMessage(), e.loc));
+            r.add(Level.ERROR, null, e.getMessage(), e.loc);
         } catch (ActionError e) {
-            r.out.add(new Report(Level.ERROR, Optional.empty(), e.getMessage(), NO_LOC));
+            r.add(Level.ERROR, null, tyText(e.getMessage()), NO_LOC);
         }
         return List.copyOf(r.out);
     }
@@ -222,7 +405,7 @@
         try {
             return call.get();
         } catch (ActionError e) {
-            throw new TyActionFailure(e.getMessage(), loc);
+            throw new TyActionFailure(tyText(e.getMessage()), loc);
         }
     }
 
@@ -370,31 +553,31 @@
     // outside 0..63 are errors. (+, - and * wrap in Java as in Pact.)
     static long tyIntDiv(long a, long b, Loc loc) {
         if (b == 0) {
-            throw new TyActionFailure("division by zero", loc);
+            throw new TyActionFailure(tyText("division by zero"), loc);
         }
         if (b == -1 && a == Long.MIN_VALUE) {
-            throw new TyActionFailure("integer overflow in division", loc);
+            throw new TyActionFailure(tyText("integer overflow in division"), loc);
         }
         return a / b;
     }
 
     static long tyIntRem(long a, long b, Loc loc) {
         if (b == 0) {
-            throw new TyActionFailure("division by zero", loc);
+            throw new TyActionFailure(tyText("division by zero"), loc);
         }
         return b == -1 ? 0 : a % b;
     }
 
     static long tyIntShl(long a, long b, Loc loc) {
         if (b < 0 || b > 63) {
-            throw new TyActionFailure("shift count out of range: " + b, loc);
+            throw new TyActionFailure(tyMsg("shift count out of range: {0}", Long.toString(b)), loc);
         }
         return a << b;
     }
 
     static long tyIntShr(long a, long b, Loc loc) {
         if (b < 0 || b > 63) {
-            throw new TyActionFailure("shift count out of range: " + b, loc);
+            throw new TyActionFailure(tyMsg("shift count out of range: {0}", Long.toString(b)), loc);
         }
         return a >> b;
     }
@@ -432,12 +615,12 @@
 
     static long tyIntOfString(String s, Loc loc) {
         if (!tyIsDigits(s, s.startsWith("-") ? 1 : 0)) {
-            throw new TyActionFailure("parse_int: invalid integer " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_int: invalid integer {0}", tyPyRepr(s)), loc);
         }
         try {
             return Long.parseLong(s);
         } catch (NumberFormatException e) {
-            throw new TyActionFailure("parse_int: integer out of range " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_int: integer out of range {0}", tyPyRepr(s)), loc);
         }
     }
 
@@ -447,7 +630,7 @@
             k++;
         }
         if (k > 1 || !tyIsFloatSyntax(s.substring(k))) {
-            throw new TyActionFailure("parse_float: invalid float " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_float: invalid float {0}", tyPyRepr(s)), loc);
         }
         return Double.parseDouble(s);
     }
@@ -1026,7 +1209,7 @@
                 Loc loc = new Loc(pos, end);
                 String chs = text.substring(pos.offset(), end.offset());
                 String ch = tyPyRepr(chs);
-                SyntaxError info = new SyntaxError(loc, "unexpected character " + ch, List.of(), ch);
+                SyntaxError info = tyError(loc, tyMsg("unexpected character {0}", ch), List.of(), ch);
                 out.add(new Token(1, info, loc, chs));
                 pos = end;
                 continue;
@@ -1040,11 +1223,11 @@
                 try {
                     value = tyConvertToken(lastAcc, lexeme, loc, x);
                 } catch (TyActionFailure e) {
-                    out.add(new Token(1, new SyntaxError(e.loc, e.getMessage(), List.of(), tyPyRepr(lexeme)), loc, lexeme));
+                    out.add(new Token(1, tyError(e.loc, e.getMessage(), List.of(), tyPyRepr(lexeme)), loc, lexeme));
                     pos = end;
                     continue;
                 } catch (ActionError e) {
-                    out.add(new Token(1, new SyntaxError(loc, e.getMessage(), List.of(), tyPyRepr(lexeme)), loc, lexeme));
+                    out.add(new Token(1, tyError(loc, tyText(e.getMessage()), List.of(), tyPyRepr(lexeme)), loc, lexeme));
                     pos = end;
                     continue;
                 }
@@ -1270,9 +1453,9 @@
             try {
                 return tyDecide(tyReduce(env, production));
             } catch (TyActionFailure e) {
-                info = new SyntaxError(e.loc, e.getMessage(), List.of(), "");
+                info = tyError(e.loc, e.getMessage(), List.of(), "");
             } catch (ActionError e) {
-                info = new SyntaxError(tyRhsLoc(env, production), e.getMessage(), List.of(), "");
+                info = tyError(tyRhsLoc(env, production), tyText(e.getMessage()), List.of(), "");
             }
             return new HandlingError(env, Optional.of(info), info, env.tables.prodLen(production), production, false);
         }
@@ -1330,7 +1513,7 @@
     }
 
     static Token tyUnknown(Token tok) {
-        SyntaxError e = new SyntaxError(tok.loc(), "unknown token kind " + tok.kind(), List.of(), tyPyRepr(tok.text()));
+        SyntaxError e = tyError(tok.loc(), tyMsg("unknown token kind {0}", Integer.toString(tok.kind())), List.of(), tyPyRepr(tok.text()));
         return new Token(1, e, tok.loc(), tok.text());
     }
 
@@ -1338,7 +1521,7 @@
         if (tok.value() instanceof SyntaxError e) {
             return e;
         }
-        return new SyntaxError(tok.loc(), "invalid token", List.of(), tyPyRepr(tok.text()));
+        return tyError(tok.loc(), tyText("invalid token"), List.of(), tyPyRepr(tok.text()));
     }
 
     /**
@@ -1526,8 +1709,8 @@
                     top = tyReduce(e.withTop(top), red).top;
                 } catch (TyActionFailure | ActionError x) {
                     SyntaxError info = x instanceof TyActionFailure f
-                        ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
-                        : new SyntaxError(tyRhsLoc(e.withTop(top), red), x.getMessage(), List.of(), "");
+                        ? tyError(f.loc, f.getMessage(), List.of(), "")
+                        : tyError(tyRhsLoc(e.withTop(top), red), tyText(x.getMessage()), List.of(), "");
                     errors = new TyErrList(info, errors);
                     for (int i = t.prodLen(red); i > 0; i--) {
                         cover.accept(top.loc);
@@ -1660,8 +1843,20 @@
         if (n == 0 || n > TY_MAX_ALTERNATIVES) {
             return new TyExpects("", false);
         }
-        String last = names.get(n - 1);
-        return new TyExpects(n == 1 ? last : String.join(", ", names.subList(0, n - 1)) + " or " + last, single);
+        String desc = tyText(names.get(0));
+        for (int i = 1; i < n; i++) {
+            desc = tyMsg(i + 1 < n ? "{0}, {1}" : "{0} or {1}", desc, tyText(names.get(i)));
+        }
+        return new TyExpects(desc, single);
+    }
+
+    /** The message about a token where desc ("": too much to say) is expected after ctx. */
+    static String tyUnexpected(String desc, String ctx, String found) {
+        ctx = tyQuote(ctx);
+        if (desc.isEmpty()) {
+            return ctx.isEmpty() ? tyMsg("unexpected {0}", found) : tyMsg("unexpected {0} after {1}", found, ctx);
+        }
+        return ctx.isEmpty() ? tyMsg("expected {0}, found {1}", desc, found) : tyMsg("expected {0} after {1}, found {2}", desc, ctx, found);
     }
 
     static SyntaxError tySyntaxError(Env env) {
@@ -1681,17 +1876,13 @@
                 }
             }
         }
-        String msg = "";
-        if (!expects.single() && fits.size() == 1) {
-            String place = la.kind() == 0 ? "at end of input" : "before " + found;
-            msg = "expected " + t.sh.termNames[fits.get(0)] + " " + place;
-        }
-        if (msg.isEmpty()) {
-            if (!expects.desc().isEmpty()) {
-                msg = "expected " + expects.desc() + t.sh.errCtx[r] + ", found " + found;
-            } else {
-                msg = "unexpected " + found + t.sh.errCtx[r];
-            }
+        String msg;
+        if (expects.single() || fits.size() != 1) {
+            msg = tyUnexpected(expects.desc(), t.sh.errCtx[r], tyText(found));
+        } else if (la.kind() == 0) {
+            msg = tyMsg("expected {0} at end of input", tyText(t.sh.termNames[fits.get(0)]));
+        } else {
+            msg = tyMsg("expected {0} before {1}", tyText(t.sh.termNames[fits.get(0)]), tyText(found));
         }
         // The innermost unclosed bracket, if inserting its closing bracket would fix the error
         ArrayList<Integer> pending = new ArrayList<>();
@@ -1709,13 +1900,13 @@
                 }
                 for (int k : fits) {
                     if (k == b) {
-                        msg += "; " + t.symbol(fr.state) + " at " + fr.loc.start() + " has no matching " + t.sh.termNames[b];
+                        msg = tyMsg("{0}; {1} at {2} has no matching {3}", msg, tyText(t.symbol(fr.state)), fr.loc.start().toString(), tyText(t.sh.termNames[b]));
                     }
                 }
                 break;
             }
         }
-        return new SyntaxError(la.loc(), msg, tyNames(t, kinds), found);
+        return tyError(la.loc(), msg, tyNames(t, kinds), found);
     }
 
     /** The token cursor and the result of the fast loop. */
@@ -1828,8 +2019,8 @@
                 value = tyAction(p, values, locs, base, loc, x);
             } catch (TyActionFailure | ActionError e) {
                 SyntaxError info = e instanceof TyActionFailure f
-                    ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
-                    : new SyntaxError(loc, e.getMessage(), List.of(), "");
+                    ? tyError(f.loc, f.getMessage(), List.of(), "")
+                    : tyError(loc, tyText(e.getMessage()), List.of(), "");
                 Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
                 c.cp = new HandlingError(env, Optional.of(info), info, n, p, false);
                 return null;
@@ -2202,24 +2393,24 @@
         }
         ArrayList<String> names = new ArrayList<>(), deleted = new ArrayList<>();
         for (int c : seq) {
-            names.add(c >= 0 ? t.sh.termNames[c] : t.sh.ntNames[-c - 1]);
+            names.add(tyText(c >= 0 ? t.sh.termNames[c] : t.sh.ntNames[-c - 1]));
         }
         for (Token tok : toks.subList(0, d)) {
-            deleted.add(tok.kind() == 0 ? "end of input" : t.sh.termNames[tok.kind()]);
+            deleted.add(tyText(tok.kind() == 0 ? "end of input" : t.sh.termNames[tok.kind()]));
         }
         String how;
         if (deleted.isEmpty()) {
-            how = "inserting " + String.join(" ", names);
+            how = tyMsg("inserting {0}", String.join(" ", names));
         } else if (names.isEmpty()) {
-            how = "deleting " + String.join(" ", deleted);
+            how = tyMsg("deleting {0}", String.join(" ", deleted));
         } else {
-            how = "replacing " + String.join(" ", deleted) + " with " + String.join(" ", names);
+            how = tyMsg("replacing {0} with {1}", String.join(" ", deleted), String.join(" ", names));
         }
         Env c = e;
         if (h.error.isPresent()) {
             SyntaxError info = h.error.get();
             if (keep) {
-                info = new SyntaxError(info.loc(), info.message() + " (repaired by " + how + ")", info.expected(), info.found());
+                info = tyError(info.loc(), tyMsg("{0} (repaired by {1})", tySaid(info), how), info.expected(), info.found());
             }
             c = c.withErrors(new TyErrList(info, c.errors));
         }
@@ -2421,7 +2612,7 @@
                 int lhs = t.prodLhs(it.p());
                 w.paths(it, t.prodLen(it.p()));
                 if (w.work > w.max) {
-                    throw new TyGFailure(new SyntaxError(tok.loc(), "too ambiguous: gave up after " + w.max + " reductions", List.of(), ""));
+                    throw new TyGFailure(tyError(tok.loc(), tyMsg("too ambiguous: gave up after {0} reductions", String.valueOf(w.max)), List.of(), ""));
                 }
                 for (TyGPath path : w.out) {
                     TyGNode pred = path.pred();
@@ -2569,8 +2760,7 @@
             at.add(n.state);
         }
         String desc = tyDescribe(t, at, kinds).desc();
-        String msg = !desc.isEmpty() ? "expected " + desc + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
-        return new SyntaxError(tok.loc(), msg, tyNames(t, kinds), found);
+        return tyError(tok.loc(), tyUnexpected(desc, t.sh.errCtx[r], tyText(found)), tyNames(t, kinds), found);
     }
 
     static Pos tyGlrSpanEnd(TyGEdge e, boolean last) {
@@ -2639,7 +2829,7 @@
         }
         String name = t.sh.ntNames[t.prodLhs(e.best.prod())];
         Loc loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
-        throw new TyGFailure(new SyntaxError(loc, "ambiguous input: " + e.ties + " ways to read this as " + name, List.of(), ""));
+        throw new TyGFailure(tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), ""));
     }
 
     static Object tyGlrEval(TyParseTables t, TyGEdge root, Externs x) {
@@ -2681,9 +2871,9 @@
             try {
                 e.value = tyAction(d.prod(), vals, locs, 0, loc, x);
             } catch (TyActionFailure f) {
-                throw new TyGFailure(new SyntaxError(f.loc, f.getMessage(), List.of(), ""));
+                throw new TyGFailure(tyError(f.loc, f.getMessage(), List.of(), ""));
             } catch (ActionError f) {
-                throw new TyGFailure(new SyntaxError(loc, f.getMessage(), List.of(), ""));
+                throw new TyGFailure(tyError(loc, tyText(f.getMessage()), List.of(), ""));
             }
             e.loc = loc;
             e.done = true;

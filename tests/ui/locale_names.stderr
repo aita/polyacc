@@ -1,0 +1,3 @@
+locale_names.polypact:14:5: error: locale `fr` translates "NUM" more than once
+  parts/locale.polypact:2:5: first translated here
+locale_names.polypact:16:8: error: a locale needs a name, such as `ja`

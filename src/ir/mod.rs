@@ -86,6 +86,17 @@ pub struct Ir {
     pub handlers: Vec<Handler>,
     /// The distinct guarded occurrences of tokens, `IDENT if e`, in the order of the spec
     pub guards: Vec<Guard>,
+    /// `locale` declarations. If there are some, the messages of `Fail` and of reports are sources
+    /// (docs/IR.md, "Locales"). (Added in IR version 9)
+    pub locales: Vec<Locale>,
+}
+
+/// The messages in another language
+#[derive(Clone, Debug)]
+pub struct Locale {
+    pub name: String,
+    /// The English messages and their translations, sorted by the first
+    pub messages: Vec<(String, String)>,
 }
 
 impl Ir {
@@ -973,6 +984,11 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             .guards
             .iter()
             .map(|x| Guard { terminal: x.hidden + crate::grammar::FIRST_TOKEN, token: x.token + crate::grammar::FIRST_TOKEN, expr: expr(&x.expr), effects: x.effects.clone() })
+            .collect(),
+        locales: c
+            .locales
+            .iter()
+            .map(|l| Locale { name: l.name.clone(), messages: l.entries.iter().map(|e| (e.key.clone(), e.text.clone())).collect() })
             .collect(),
     }
 }

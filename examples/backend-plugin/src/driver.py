@@ -78,13 +78,16 @@ def main():
                 out.append("rejected")
             for e in errors:
                 out.append("error " + m.sexp(e))
+                out += [f"in {l} {e.message_in(l)}" for l in m.LOCALES]
             for r in reports:
                 d = "-" if r.diagnostic is None else m.to_sexp(r.diagnostic)
                 out.append(f"report {r.level} {r.loc.start} {d} {r.message}")
+                out += [f"in {l} {r.message_in(l)}" for l in m.LOCALES]
             try:
                 out.append("strict ok " + m.to_sexp(m.parse(start, text, config, X, max_errors=1)))
             except m.ParseError as e:
                 out.append("strict error " + str(e))
+                out += [f"in {l} {e.message_in(l)}" for l in m.LOCALES]
             out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in m.tokenize(text, config, X)))
     print("\n".join(out))
 

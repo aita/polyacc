@@ -8,7 +8,7 @@
 //! meant if it knows the type that is expected, or that of the record. Here `known` says that it
 //! does; where it does not, the type is written.
 
-use super::types::Cx;
+use super::types::{Cx, Kind};
 use super::{comment, ml_float, ml_int, ml_str, KEYWORDS};
 use crate::emit::{locals, logic, nest, Conditional, Def, EffectsInExpr, NestPolicy, Place, Plan};
 use crate::elab::Level;
@@ -642,7 +642,10 @@ impl<'a> Body<'a> {
                     None => e(format!("ty_node_of_{} ({})", x.name(*ty), kind), APPLY),
                 }
             }
-            Op::Record { ty, fields: xs } => e(format!("{{ {} }}", fields(&x.p.names.types[*ty].record.fields, xs)), ATOM),
+            Op::Record { ty, fields: xs } => {
+                let source = if x.kind(*ty) == Kind::SyntaxError && !x.p.c.locales.is_empty() { "; source = \"\"" } else { "" };
+                e(format!("{{ {}{} }}", fields(&x.p.names.types[*ty].record.fields, xs), source), ATOM)
+            }
             Op::Field { of, ty, field } => e(format!("{}.{}", self.typed(of).at(ATOM), x.p.names.types[*ty].record.fields[*field]), ATOM),
             Op::Tuple(xs) => e(format!("({})", self.atoms(xs, known, OR).join(", ")), ATOM),
             Op::List(xs) => e(format!("[{}]", self.atoms(xs, known, OR).join("; ")), ATOM),
@@ -720,6 +723,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => apply("ty_sexp_float", &[0]),
             Prim::CharCode => apply("ty_char_code", &[0]),
             Prim::CharOf => apply("ty_char_of", &[0]),
+            Prim::Quote => apply("ty_quote", &[0]),
             Prim::LocOf => match own(0) {
                 Some(t) => e(format!("ty_loc_of_{} {}", t, self.typed(&xs[0]).at(ATOM)), APPLY),
                 None => e(format!("{}.loc", self.typed(&xs[0]).at(ATOM)), ATOM),

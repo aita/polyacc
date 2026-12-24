@@ -1,0 +1,16 @@
+// The Japanese messages of tests/cross/locales.polypact, a file of its own
+
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "expected {0} after {1}, found {2}" -> "{1}の後には{0}が必要ですが、{2}があります"
+  | "expected {0} before {1}" -> "{1}の前に{0}が必要です"
+  | "expected {0} at end of input" -> "入力の終わりに{0}が必要です"
+  | "unexpected {0}" -> "予期しない{0}です"
+  | "unexpected {0} after {1}" -> "{1}の後に予期しない{0}があります"
+  | "{0}, {1}" -> "{0}、{1}"
+  | "{0} or {1}" -> "{0}か{1}"
+  | "{0}; {1} at {2} has no matching {3}" -> "{0}（{2}の{1}に対応する{3}がありません）"
+  | "end of input" -> "入力の終わり"
+  | "parse_int: the base {0} is not between 2 and 36" -> "{0}は2から36までの基数ではありません"
+  | "unescape: invalid escape {0}" -> "{0}というエスケープはありません"
+  | "a question in {0}" -> "{0}に疑問符があります"

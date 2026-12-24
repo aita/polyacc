@@ -1,0 +1,53 @@
+// The messages of GLR parsers in another language
+#[glr]
+#[expect(1)]
+grammar GlrLocale
+
+type Expr = Num(int) | Var(string) | Add(Expr, Expr) | Sub(Expr, Expr)
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token NAME(string) = /[a-z]+/
+token "+" "-" "(" ")" ";"
+skip /[ \n]+/
+
+start program
+
+rule program = | es=list(line) -> es
+
+rule line = | e=expr ";" -> e
+
+#[name = "an expression"]
+rule expr =
+  | n=NUM ->
+      if n == 13 then
+        fail("13 is " ++ (if n > 12 then "a bad" else "a good") ++ " number")
+      else
+        Num(n)
+  | x=NAME                     -> Var(x)
+  | a=expr "+" b=expr          -> Add(a, b)
+  | #[prefer] a=expr "-" b=NUM -> Sub(a, Num(b))
+  | "(" e=expr ")"             -> e
+
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "expected {0} after {1}, found {2}" -> "{1}の後には{0}が必要ですが、{2}があります"
+  | "unexpected {0}" -> "予期しない{0}です"
+  | "unexpected {0} after {1}" -> "{1}の後に予期しない{0}があります"
+  | "{0}, {1}" -> "{0}、{1}"
+  | "{0} or {1}" -> "{0}か{1}"
+  | "end of input" -> "入力の終わり"
+  | "{0} (and 1 more error)" -> "{0}（他に1個のエラー）"
+  | "{0} (and {1} more errors)" -> "{0}（他に{1}個のエラー）"
+  | "ambiguous input: {0} ways to read this as {1}" -> "曖昧な入力です: {1}として{0}通りに読めます"
+  | "too ambiguous: gave up after {0} reductions" -> "曖昧すぎます: {0}回の還元で諦めました"
+  | "unexpected character {0}" -> "予期しない文字{0}です"
+  | "parse_int: invalid integer {0}" -> "{0}は整数ではありません"
+  | "parse_int: integer out of range {0}" -> "整数{0}は大きすぎます"
+  | "a program" -> "プログラム"
+  | "a line" -> "行"
+  | "an expression" -> "式"
+  | "NUM" -> "整数"
+  | "NAME" -> "名前"
+  | "13 is {0} number" -> "13は{0}数です"
+  | "a bad" -> "悪い"
+  | "a good" -> "良い"

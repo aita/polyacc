@@ -64,7 +64,7 @@ fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
 /// of the grammar's becomes an error token: the tables have no rows for it.
 fn ty_check_token<'a>(t: &TyParseTables, cx: TyCx<'a>, tok: Token<'a>) -> Token<'a> {
     if tok.kind >= t.term_names.len() {
-        let e = SyntaxError { loc: tok.loc, message: format!("unknown token kind {}", tok.kind), expected: vec![], found: ty_py_repr(tok.text) };
+        let e = ty_error(tok.loc, ty_msg("unknown token kind {0}", &[&tok.kind.to_string()]), vec![], ty_py_repr(tok.text));
         return Token { kind: 1, value: ty_err_val(cx, &e), ..tok };
     }
     assert!(ty_token_ok(&tok), "polypact: the value of a token of kind {} has the wrong type", tok.kind);
@@ -78,6 +78,51 @@ fn ty_check_tokens<'a>(t: &TyParseTables, cx: TyCx<'a>, tokens: Vec<Token<'a>>) 
         tokens.push(ty_end(tokens.last()));
     }
     tokens.into_iter()
+}
+
+"#;
+
+/// The messages in the languages of the `locale` declarations, `TY_LOCALES`
+const LOCALES: &str = r#"
+/// The messages of a locale (none, if there is no such locale)
+fn ty_locale(name: &str) -> &'static [(&'static str, &'static str)] {
+    TY_LOCALES.iter().find(|l| l.0 == name).map_or(&[], |l| l.1)
+}
+
+impl SyntaxError {
+    /// The message in a language of `LOCALES`. What that does not translate stays English.
+    pub fn message_in(&self, locale: &str) -> String {
+        ty_render(&ty_said(self), ty_locale(locale))
+    }
+}
+
+impl ErrorValue<'_> {
+    /// `SyntaxError::message_in`
+    pub fn message_in(&self, locale: &str) -> String {
+        self.to_error().message_in(locale)
+    }
+}
+
+impl<D> Report<D> {
+    /// `SyntaxError::message_in`
+    pub fn message_in(&self, locale: &str) -> String {
+        ty_render(&self.source, ty_locale(locale))
+    }
+}
+
+impl ParseError {
+    /// The text of the error, as `to_string` gives it, in a language of `LOCALES`
+    pub fn message_in(&self, locale: &str) -> String {
+        let reports = self.diagnostics.iter().filter(|r| r.level == Level::Error);
+        let mut all = self.errors.iter().map(|e| (e.loc, ty_said(e))).chain(reports.map(|r| (r.loc, r.source.clone())));
+        let Some((loc, first)) = all.next() else { return String::new() };
+        let message = match all.count() {
+            0 => first,
+            1 => ty_msg("{0} (and 1 more error)", &[&first]),
+            n => ty_msg("{0} (and {1} more errors)", &[&first, &n.to_string()]),
+        };
+        format!("{}: {}", loc.start, ty_render(&message, ty_locale(locale)))
+    }
 }
 
 "#;
@@ -238,7 +283,7 @@ impl<'a> Emitter<'a> {
         self.line("use std::fmt;");
         self.line("use std::rc::Rc as TyRc;");
         self.line("");
-        let runtime = |text| super::runtime(text, "//", c.has_effects());
+        let runtime = |text: &str| super::runtime(text, "//", c.has_effects());
         self.out.push_str(&runtime(GLUE));
         if !c.externs.is_empty() {
             self.out.push_str(&runtime(TY_CX_FN));
@@ -248,9 +293,11 @@ impl<'a> Emitter<'a> {
         self.line(format!("type TyDiag<'a> = {};", diag));
         self.line("");
         self.table_types();
-        self.out.push_str(&runtime(RUNTIME));
+        let select = |text| crate::backend::select(text, &crate::backend::parts(c));
+        self.out.push_str(&runtime(&select(RUNTIME)));
         self.line("");
-        self.out.push_str(&runtime(ARENA_RUNTIME));
+        self.out.push_str(&runtime(&select(ARENA_RUNTIME)));
+        self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
             self.out.push_str(STRINGS);
@@ -267,6 +314,29 @@ impl<'a> Emitter<'a> {
         self.token_ok();
         self.sexp();
         self.api();
+    }
+
+    /// `LOCALES` and the messages, sorted
+    fn locales(&mut self) {
+        let c = self.c;
+        if c.locales.is_empty() {
+            return;
+        }
+        let names: Vec<String> = c.locales.iter().map(|l| rs_str(&l.name)).collect();
+        self.line("");
+        self.line("/// The languages of `message_in`");
+        self.line(format!("pub const LOCALES: &[&str] = &[{}];", names.join(", ")));
+        self.line("");
+        self.line("static TY_LOCALES: &[(&str, &[(&str, &str)])] = &[");
+        for (l, name) in c.locales.iter().zip(names) {
+            self.line(format!("    ({}, &[", name));
+            for e in &l.entries {
+                self.line(format!("        ({}, {}),", rs_str(&e.key), rs_str(&e.text)));
+            }
+            self.line("    ]),");
+        }
+        self.line("];");
+        self.out.push_str(LOCALES);
     }
 
     /// The number types of the tables, which the runtime uses

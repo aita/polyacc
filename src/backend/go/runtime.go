@@ -41,9 +41,140 @@ type SyntaxError struct {
 	Message  string
 	Expected []string
 	Found    string
+	// #if locale
+	// The message for MessageIn: its template and arguments
+	source string
+	// #end
 }
 
 func (e *SyntaxError) Error() string { return e.Loc.Start.String() + ": " + e.Message }
+
+// #if locale
+// MessageIn is the message in a language of Locales. What that does not translate stays English.
+func (e *SyntaxError) MessageIn(locale string) string {
+	return tyRender(tySaid(e), tyLocales[locale])
+}
+
+// #end
+
+// tyError is an error with a message that tyText or tyMsg made.
+func tyError(loc Loc, message string, expected []string, found string) *SyntaxError {
+	// #if locale
+	return &SyntaxError{loc, tyRender(message, nil), expected, found, message}
+	// #end
+	// #if !locale
+	return &SyntaxError{loc, message, expected, found}
+	// #end
+}
+
+// tySaid is the message of an error as an argument of another.
+func tySaid(e *SyntaxError) string {
+	// #if locale
+	if e.source != "" {
+		return e.source
+	}
+	// #end
+	return tyText(e.Message)
+}
+
+// tyFill is a template with its arguments in place of {0}, {1}, ...; {{0} stands for the text {0}.
+func tyFill(template string, args []string) string {
+	var b strings.Builder
+	for i := 0; i < len(template); i++ {
+		if template[i] == '{' {
+			j := i + 1
+			quoted := j < len(template) && template[j] == '{'
+			if quoted {
+				j++
+			}
+			k, from := 0, j
+			for ; j < len(template) && template[j] >= '0' && template[j] <= '9'; j++ {
+				k = min(k*10+int(template[j]-'0'), len(args))
+			}
+			if j > from && j < len(template) && template[j] == '}' {
+				if quoted {
+					b.WriteString(template[i+1 : j+1])
+				} else if k < len(args) {
+					b.WriteString(args[k])
+				} else {
+					b.WriteString(template[i : j+1])
+				}
+				i = j
+				continue
+			}
+		}
+		b.WriteByte(template[i])
+	}
+	return b.String()
+}
+
+// #if locale
+// tyRender makes a message from its source, which keeps what MessageIn translates apart from the rest:
+// \1 t \3 is the message t, \1 t \2 a \2 b \3 the template t with the arguments a and b, which are sources
+// too. What is outside of them is the same in all languages. \1 to \4 themselves are written as \4 and A to D.
+func tyRender(source string, table map[string]string) string {
+	open := [][]string{{""}}
+	for from, i := 0, 0; ; i++ {
+		if i < len(source) && (source[i] == 0 || source[i] > 4) {
+			continue
+		}
+		top := open[len(open)-1]
+		top[len(top)-1] += source[from:i]
+		if i == len(source) {
+			return top[0]
+		}
+		switch source[i] {
+		case 1:
+			open = append(open, []string{""})
+		case 2:
+			open[len(open)-1] = append(top, "")
+		case 3:
+			t := top[0]
+			if x, ok := table[t]; ok {
+				t = x
+			}
+			if len(top) > 1 {
+				t = tyFill(t, top[1:])
+			}
+			open = open[:len(open)-1]
+			top = open[len(open)-1]
+			top[len(top)-1] += t
+		case 4:
+			i++
+			top[len(top)-1] += string(rune(source[i] & 7))
+		}
+		from = i + 1
+	}
+}
+
+var tyQuoted = strings.NewReplacer("\x01", "\x04A", "\x02", "\x04B", "\x03", "\x04C", "\x04", "\x04D")
+
+// #end
+// tyQuote is text that is not translated, as an argument of tyMsg.
+func tyQuote(s string) string {
+	// #if locale
+	s = tyQuoted.Replace(s)
+	// #end
+	return s
+}
+
+// tyText is a message or a name without arguments.
+func tyText(s string) string {
+	// #if locale
+	s = "\x01" + tyQuote(s) + "\x03"
+	// #end
+	return s
+}
+
+// tyMsg is a message: a template and its arguments, from tyMsg, tyText and tyQuote.
+func tyMsg(template string, args ...string) string {
+	// #if locale
+	return "\x01" + template + "\x02" + strings.Join(args, "\x02") + "\x03"
+	// #end
+	// #if !locale
+	return tyFill(template, args)
+	// #end
+}
 
 // Level is the level of a report of a `#[check]` function. LevelDefault, in Levels, keeps the
 // level the check function reports a diagnostic at.
@@ -82,7 +213,16 @@ type Report struct {
 	Diagnostic any
 	Message    string
 	Loc        Loc
+	// #if locale
+	source string
+	// #end
 }
+
+// #if locale
+// MessageIn is SyntaxError.MessageIn.
+func (r Report) MessageIn(locale string) string { return tyRender(r.source, tyLocales[locale]) }
+
+// #end
 
 // tyReporter collects the reports of a check function; levelOf gives the level a diagnostic is
 // overridden to (LevelDefault: none).
@@ -103,7 +243,12 @@ func (r *tyReporter) level(level Level, d any) Level {
 
 // add records a report at the level that level() gave (the message is built only then)
 func (r *tyReporter) add(level Level, d any, message string, loc Loc) {
+	// #if locale
+	r.out = append(r.out, Report{level, d, tyRender(message, nil), loc, message})
+	// #end
+	// #if !locale
 	r.out = append(r.out, Report{level, d, message, loc})
+	// #end
 }
 
 // tyRunCheck runs a check function with a collector of reports; an error raised in it (`fail`)
@@ -114,9 +259,9 @@ func tyRunCheck(levelOf func(any) Level, f func(r *tyReporter)) (out []Report) {
 		if p := recover(); p != nil {
 			switch e := p.(type) {
 			case *tyActionError:
-				r.out = append(r.out, Report{LevelError, nil, e.message, e.loc})
+				r.add(LevelError, nil, e.message, e.loc)
 			case *ActionError:
-				r.out = append(r.out, Report{LevelError, nil, e.Message, NoLoc})
+				r.add(LevelError, nil, tyText(e.Message), NoLoc)
 			default:
 				panic(p)
 			}
@@ -163,6 +308,33 @@ func (e *ParseError) Error() string {
 	return msg
 }
 
+// #if locale
+// MessageIn is Error() in a language of Locales.
+func (e *ParseError) MessageIn(locale string) string {
+	msg := ""
+	var loc Loc
+	n := len(e.Errors)
+	if n > 0 {
+		msg, loc = tySaid(e.Errors[0]), e.Errors[0].Loc
+	}
+	for _, r := range e.Diagnostics {
+		if r.Level == LevelError {
+			if n == 0 {
+				msg, loc = r.source, r.Loc
+			}
+			n++
+		}
+	}
+	switch {
+	case n == 2:
+		msg = tyMsg("{0} (and 1 more error)", msg)
+	case n > 2:
+		msg = tyMsg("{0} (and {1} more errors)", msg, strconv.Itoa(n-1))
+	}
+	return loc.Start.String() + ": " + tyRender(msg, tyLocales[locale])
+}
+
+// #end
 // Unwrap returns the syntax errors.
 func (e *ParseError) Unwrap() []error {
 	out := make([]error, len(e.Errors))
@@ -201,6 +373,7 @@ type Token struct {
 	Text  string
 }
 
+// tyActionError is an error with a message that tyText or tyMsg made.
 type tyActionError struct {
 	message string
 	loc     Loc
@@ -215,7 +388,7 @@ func tyExternAt[T any](loc Loc, call func() T) T {
 		switch e := recover().(type) {
 		case nil:
 		case *ActionError:
-			panic(&tyActionError{e.Message, loc})
+			panic(&tyActionError{tyText(e.Message), loc})
 		default:
 			panic(e)
 		}
@@ -332,17 +505,17 @@ func tyIntMul(a, b int64) int64 { return a * b }
 // outside 0..63 are errors.
 func tyIntDiv(a, b int64, loc Loc) int64 {
 	if b == 0 {
-		panic(&tyActionError{"division by zero", loc})
+		panic(&tyActionError{tyText("division by zero"), loc})
 	}
 	if b == -1 && a == math.MinInt64 {
-		panic(&tyActionError{"integer overflow in division", loc})
+		panic(&tyActionError{tyText("integer overflow in division"), loc})
 	}
 	return a / b
 }
 
 func tyIntRem(a, b int64, loc Loc) int64 {
 	if b == 0 {
-		panic(&tyActionError{"division by zero", loc})
+		panic(&tyActionError{tyText("division by zero"), loc})
 	}
 	if b == -1 {
 		return 0
@@ -352,14 +525,14 @@ func tyIntRem(a, b int64, loc Loc) int64 {
 
 func tyIntShl(a, b int64, loc Loc) int64 {
 	if b < 0 || b > 63 {
-		panic(&tyActionError{"shift count out of range: " + strconv.FormatInt(b, 10), loc})
+		panic(&tyActionError{tyMsg("shift count out of range: {0}", strconv.FormatInt(b, 10)), loc})
 	}
 	return a << uint(b)
 }
 
 func tyIntShr(a, b int64, loc Loc) int64 {
 	if b < 0 || b > 63 {
-		panic(&tyActionError{"shift count out of range: " + strconv.FormatInt(b, 10), loc})
+		panic(&tyActionError{tyMsg("shift count out of range: {0}", strconv.FormatInt(b, 10)), loc})
 	}
 	return a >> uint(b)
 }
@@ -402,11 +575,11 @@ func tyIsDigits(s string) bool {
 func tyIntOfString(s string, loc Loc) int64 {
 	d := strings.TrimPrefix(s, "-")
 	if !tyIsDigits(d) {
-		panic(&tyActionError{"parse_int: invalid integer " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_int: invalid integer {0}", tyPyRepr(s)), loc})
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		panic(&tyActionError{"parse_int: integer out of range " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_int: integer out of range {0}", tyPyRepr(s)), loc})
 	}
 	return n
 }
@@ -414,11 +587,11 @@ func tyIntOfString(s string, loc Loc) int64 {
 func tyFloatOfString(s string, loc Loc) float64 {
 	t := strings.TrimLeft(s, "+-")
 	if len(t) < len(s)-1 || !tyIsFloatSyntax(t) {
-		panic(&tyActionError{"parse_float: invalid float " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_float: invalid float {0}", tyPyRepr(s)), loc})
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil && !strings.Contains(err.Error(), "range") {
-		panic(&tyActionError{"parse_float: invalid float " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_float: invalid float {0}", tyPyRepr(s)), loc})
 	}
 	return f
 }
@@ -542,9 +715,9 @@ func tyConvert(conv tyConverter, s string, loc Loc, x Externs) (v any, err *Synt
 		if r := recover(); r != nil {
 			switch e := r.(type) {
 			case *tyActionError:
-				err = &SyntaxError{e.loc, e.message, []string{}, tyPyRepr(s)}
+				err = tyError(e.loc, e.message, []string{}, tyPyRepr(s))
 			case *ActionError:
-				err = &SyntaxError{loc, e.Message, []string{}, tyPyRepr(s)}
+				err = tyError(loc, tyText(e.Message), []string{}, tyPyRepr(s))
 			default:
 				panic(r)
 			}
@@ -643,7 +816,7 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 			end := tyAdvance(data, pos, w)
 			loc := Loc{pos, end}
 			ch := tyPyRepr(string(r))
-			info := &SyntaxError{loc, "unexpected character " + ch, []string{}, ch}
+			info := tyError(loc, tyMsg("unexpected character {0}", ch), []string{}, ch)
 			out = append(out, Token{1, info, loc, data[start:end.Offset]})
 			pos = end
 			continue
@@ -823,7 +996,7 @@ func (t *tyParseTables) check(tok *Token) *Token {
 }
 
 func tyUnknown(tok *Token) *Token {
-	e := &SyntaxError{tok.Loc, "unknown token kind " + strconv.Itoa(tok.Kind), []string{}, tyPyRepr(tok.Text)}
+	e := tyError(tok.Loc, tyMsg("unknown token kind {0}", strconv.Itoa(tok.Kind)), []string{}, tyPyRepr(tok.Text))
 	return &Token{1, e, tok.Loc, tok.Text}
 }
 
@@ -1250,9 +1423,9 @@ search:
 func tyErrorOf(r any, loc Loc) *SyntaxError {
 	switch e := r.(type) {
 	case *tyActionError:
-		return &SyntaxError{e.loc, e.message, []string{}, ""}
+		return tyError(e.loc, e.message, []string{}, "")
 	case *ActionError:
-		return &SyntaxError{loc, e.Message, []string{}, ""}
+		return tyError(loc, tyText(e.Message), []string{}, "")
 	}
 	panic(r)
 }
@@ -1291,7 +1464,7 @@ func tyTokenError(tok *Token) *SyntaxError {
 	if e, ok := tok.Value.(*SyntaxError); ok {
 		return e
 	}
-	return &SyntaxError{tok.Loc, "invalid token", []string{}, tyPyRepr(tok.Text)}
+	return tyError(tok.Loc, tyText("invalid token"), []string{}, tyPyRepr(tok.Text))
 }
 
 func tyDecide(env *Env) Checkpoint {
@@ -1651,13 +1824,32 @@ func tyDescribe(t *tyParseTables, at []int, kinds, named []int) (string, bool) {
 		}
 	}
 	n := len(names)
-	switch {
-	case n == 0 || n > tyMaxAlternatives:
+	if n == 0 || n > tyMaxAlternatives {
 		return "", false
-	case n == 1:
-		return names[0], cats == 1
 	}
-	return strings.Join(names[:n-1], ", ") + " or " + names[n-1], false
+	desc := tyText(names[0])
+	for i, name := range names[1:] {
+		if i+2 < n {
+			desc = tyMsg("{0}, {1}", desc, tyText(name))
+		} else {
+			desc = tyMsg("{0} or {1}", desc, tyText(name))
+		}
+	}
+	return desc, n == 1 && cats == 1
+}
+
+// tyUnexpected is the message about a token where desc ("": too much to say) is expected after ctx.
+func tyUnexpected(desc, ctx, found string) string {
+	ctx = tyQuote(ctx)
+	switch {
+	case desc == "" && ctx == "":
+		return tyMsg("unexpected {0}", found)
+	case desc == "":
+		return tyMsg("unexpected {0} after {1}", found, ctx)
+	case ctx == "":
+		return tyMsg("expected {0}, found {1}", desc, found)
+	}
+	return tyMsg("expected {0} after {1}, found {2}", desc, ctx, found)
 }
 
 func tySyntaxError(env *Env) *SyntaxError {
@@ -1687,20 +1879,14 @@ func tySyntaxError(env *Env) *SyntaxError {
 			fits = append(fits, k)
 		}
 	}
-	msg := ""
-	if !single && len(fits) == 1 {
-		place := "before " + found
-		if la.Kind == 0 {
-			place = "at end of input"
-		}
-		msg = "expected " + t.termNames[fits[0]] + " " + place
-	}
-	if msg == "" {
-		if desc != "" {
-			msg = "expected " + desc + info.ctx + ", found " + found
-		} else {
-			msg = "unexpected " + found + info.ctx
-		}
+	var msg string
+	switch {
+	case single || len(fits) != 1:
+		msg = tyUnexpected(desc, info.ctx, tyText(found))
+	case la.Kind == 0:
+		msg = tyMsg("expected {0} at end of input", tyText(t.termNames[fits[0]]))
+	default:
+		msg = tyMsg("expected {0} before {1}", tyText(t.termNames[fits[0]]), tyText(found))
 	}
 	// The innermost unclosed bracket, if inserting its closing bracket would fix the error
 	var pending []int
@@ -1719,13 +1905,13 @@ func tySyntaxError(env *Env) *SyntaxError {
 			}
 			for _, k := range fits {
 				if k == b {
-					msg += "; " + t.symbol(fr.state) + " at " + fr.loc.Start.String() + " has no matching " + t.termNames[b]
+					msg = tyMsg("{0}; {1} at {2} has no matching {3}", msg, tyText(t.symbol(fr.state)), fr.loc.Start.String(), tyText(t.termNames[b]))
 				}
 			}
 			break
 		}
 	}
-	return &SyntaxError{la.Loc, msg, tyNamesOf(t, named), found}
+	return tyError(la.Loc, msg, tyNamesOf(t, named), found)
 }
 
 //@fx
@@ -2341,34 +2527,34 @@ func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token,
 	var names, deleted []string
 	for _, c := range seq {
 		if c >= 0 {
-			names = append(names, t.termNames[c])
+			names = append(names, tyText(t.termNames[c]))
 		} else {
-			names = append(names, t.ntNames[-c-1])
+			names = append(names, tyText(t.ntNames[-c-1]))
 		}
 	}
 	for _, tok := range toks[:d] {
 		if tok.Kind == 0 {
-			deleted = append(deleted, "end of input")
+			deleted = append(deleted, tyText("end of input"))
 		} else {
-			deleted = append(deleted, t.termNames[tok.Kind])
+			deleted = append(deleted, tyText(t.termNames[tok.Kind]))
 		}
 	}
 	var how string
 	switch {
 	case len(deleted) == 0:
-		how = "inserting " + strings.Join(names, " ")
+		how = tyMsg("inserting {0}", strings.Join(names, " "))
 	case len(names) == 0:
-		how = "deleting " + strings.Join(deleted, " ")
+		how = tyMsg("deleting {0}", strings.Join(deleted, " "))
 	default:
-		how = "replacing " + strings.Join(deleted, " ") + " with " + strings.Join(names, " ")
+		how = tyMsg("replacing {0} with {1}", strings.Join(deleted, " "), strings.Join(names, " "))
 	}
 	c := e.unread(e.top)
 	if h.Error != nil {
-		info := *h.Error
+		info := h.Error
 		if keep {
-			info.Message += " (repaired by " + how + ")"
+			info = tyError(info.Loc, tyMsg("{0} (repaired by {1})", tySaid(info), how), info.Expected, info.Found)
 		}
-		c.errors = c.errors.add(&info)
+		c.errors = c.errors.add(info)
 	}
 	if d > 0 {
 		*buf = (*buf)[d-1:]
@@ -2540,7 +2726,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x tyCx) 
 				w.find(it.n, p.n)
 			}
 			if w.work > w.max {
-				return nil, &SyntaxError{tok.Loc, "too ambiguous: gave up after " + strconv.Itoa(w.max) + " reductions", []string{}, ""}
+				return nil, tyError(tok.Loc, tyMsg("too ambiguous: gave up after {0} reductions", strconv.Itoa(w.max)), []string{}, "")
 			}
 			for _, path := range w.out {
 				pred := path.pred
@@ -2698,18 +2884,12 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, live int, tok *Toke
 			kinds = append(kinds, k)
 		}
 	}
-	var msg string
-	info := t.errInfo(s)
 	at := []int{s}
 	for _, n := range frontier {
 		at = append(at, n.state)
 	}
-	if desc, _ := tyDescribe(t, at, kinds, kinds); desc != "" {
-		msg = "expected " + desc + info.ctx + ", found " + found
-	} else {
-		msg = "unexpected " + found + info.ctx
-	}
-	return &SyntaxError{tok.Loc, msg, tyNamesOf(t, kinds), found}
+	desc, _ := tyDescribe(t, at, kinds, kinds)
+	return tyError(tok.Loc, tyUnexpected(desc, t.errInfo(s).ctx, tyText(found)), tyNamesOf(t, kinds), found)
 }
 
 func tyGlrSpanEnd(e *tyGEdge, last bool) Pos {
@@ -2789,7 +2969,7 @@ func tyGlrChoose(t *tyParseTables, e *tyGEdge) (*tyGDeriv, *SyntaxError) {
 	}
 	name := t.ntNames[t.prods[e.best.prod].lhs]
 	loc := Loc{tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true)}
-	return nil, &SyntaxError{loc, "ambiguous input: " + strconv.Itoa(e.ties) + " ways to read this as " + name, []string{}, ""}
+	return nil, tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", strconv.Itoa(e.ties), tyText(name)), []string{}, "")
 }
 
 func tyGlrEval(t *tyParseTables, root *tyGEdge, x tyCx) (any, *SyntaxError) {

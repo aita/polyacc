@@ -463,6 +463,7 @@ impl Verify<'_> {
                     Prim::Trim | Prim::TrimStart | Prim::TrimEnd | Prim::ToLower | Prim::ToUpper => (vec![Str], Str),
                     Prim::Split => (vec![Str, Str], Type::List(find(Str).ok_or("no type string")?)),
                     Prim::JoinWith => (vec![Type::List(find(Str).ok_or("no type string")?), Str], Str),
+                    Prim::Quote => (vec![Str], Str),
                     Prim::Chars => (vec![Str], Type::List(find(Str).ok_or("no type string")?)),
                     Prim::Join => (vec![Type::List(find(Str).ok_or("no type string")?)], Str),
                     Prim::Append | Prim::Reverse | Prim::Len => {

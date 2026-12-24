@@ -68,6 +68,7 @@ list.polypact:23:1: test items "[1, two]" ... ok
 | `fn` | `fn double(n: int) -> int = 2 * n` | [A function](expressions.md#functions) |
 | `diagnostic` | `diagnostic(E001) UnknownName(string)` | [A kind of report](expressions.md#checks) of a check |
 | `effect`, `handler` | | [Effects](effects.md) |
+| `locale` | `locale ja = \| "end of input" -> "入力の終わり"` | [Messages in another language](rules.md#messages-in-other-languages) |
 | `feature` | `feature gnu` | [A choice between dialects](#feature) |
 | `test` | `test program "1 + 2" = 3` | [A test](#test) |
 

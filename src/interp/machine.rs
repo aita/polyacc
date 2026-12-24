@@ -368,7 +368,7 @@ impl Model {
                 }
             }
             at = match end {
-                End::Fail { message, at } => return Err(rt::error(str_(f.get(message, &regs)), loc_of(at, &f, rhs, &regs))),
+                End::Fail { message, at } => return Err(self.failure(str_(f.get(message, &regs)), loc_of(at, &f, rhs, &regs))),
                 End::If { cond, then, else_ } => {
                     let block = if matches!(f.get(cond, &regs), Val::Bool(true)) { then } else { else_ };
                     At { block, stmt: 0 }
@@ -403,9 +403,8 @@ impl Model {
                     Some(Next::Guard(m, k)) if matches!(f.get(&xs[0], &regs), Val::Bool(true)) => At { block: &m.arms[k].body, stmt: 0 },
                     Some(Next::Guard(m, k)) => self.take(m, k + 1, &f, rhs, &mut regs, &mut next),
                     Some(Next::Report(level, diagnostic, back)) => {
-                        let message = str_(f.get(&xs[0], &regs)).to_string();
-                        let loc = loc_of(&xs[1], &f, rhs, &regs);
-                        self.reports.borrow_mut().push(rt::Report { level, diagnostic, message, loc });
+                        let e = self.failure(str_(f.get(&xs[0], &regs)), loc_of(&xs[1], &f, rhs, &regs));
+                        self.reports.borrow_mut().push(rt::report(level, diagnostic, e));
                         back
                     }
                 },
@@ -558,6 +557,7 @@ impl Model {
             }
             Prim::CharCode => Val::Int(str_(x(0)).chars().next().map_or(-1, |c| c as i64)),
             Prim::CharOf => Val::str(&u32::try_from(int(x(0))).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}').to_string()),
+            Prim::Quote => Val::str(&rt::quote(str_(x(0)))),
             Prim::LocOf => match x(0) {
                 Val::Ctor { loc, .. } => Val::Loc(*loc),
                 _ => unreachable!("loc_of of a non-variant value"),

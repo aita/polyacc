@@ -452,7 +452,7 @@ impl<'a> Body<'a> {
                 out
             }
             End::Fail { message, at } => {
-                let error = format!("Err(ty_err({}, {}))", self.atom(message, true).s, self.atom(at, true).s);
+                let error = format!("Err(ty_fail({}, {}))", self.atom(message, true).s, self.atom(at, true).s);
                 vec![if matches!(to, To::Return { word: false, .. }) { error } else { format!("return {}", error) }]
             }
             End::If { .. } if self.plan.is_logic(x) => {
@@ -667,7 +667,10 @@ impl<'a> Body<'a> {
             Op::Record { ty, fields: xs } => {
                 let fields = fields(&x.p.names.types[*ty].record.fields, xs);
                 match x.kind(*ty) {
-                    Kind::SyntaxError => e(format!("ErrorValue {{ {} }}", fields), OPEN),
+                    Kind::SyntaxError => {
+                        let source = if x.p.c.locales.is_empty() { "" } else { ", source: \"\"" };
+                        e(format!("ErrorValue {{ {}{} }}", fields, source), OPEN)
+                    },
                     _ => new(&format!("{}::new", x.name(*ty)), vec![format!("{} {{ {} }}", x.inner(*ty), fields)]),
                 }
             }
@@ -754,6 +757,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => made("alloc_str", call("ty_sexp_float", self.atoms(xs, true))),
             Prim::CharCode => call("ty_char_code", self.atoms(xs, true)),
             Prim::CharOf => new("ty_char_of"),
+            Prim::Quote => new("ty_quote_in"),
             Prim::LocOf => of(0, "loc"),
             Prim::SameStart => e(format!("{} == {}", of(0, "start").s, of(1, "start").s), COMPARE),
             Prim::WithLoc => new(&format!("ty_at_{}", snake_case(self.x.name(def(1))))),
@@ -810,6 +814,8 @@ impl<'a> Body<'a> {
             Pat::Record { ty, fields } => {
                 let all = self.fields(&x.p.names.types[*ty].record.fields, fields, rests);
                 match x.kind(*ty) {
+                    // (With locales it has another field)
+                    Kind::SyntaxError if !x.p.c.locales.is_empty() && !all.ends_with(".. }") => format!("ErrorValue {}, .. }}", all.trim_end_matches(" }")),
                     Kind::SyntaxError => format!("ErrorValue {}", all),
                     _ => format!("{}(&{} {})", x.name(*ty), x.inner(*ty), all),
                 }

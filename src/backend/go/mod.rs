@@ -33,7 +33,7 @@ const RESERVED: &[&str] = &[
     "real", "recover", "math", "sort", "strconv", "strings", "sync", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
     "ParseError", "ParseOptions", "Token", "ActionError", "StackElement", "LrItem", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
-    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map", "NewStates",
+    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map", "NewStates", "Locales",
 ];
 
 /// Every construct can be represented in Go.
@@ -143,7 +143,8 @@ impl<'a> Emitter<'a> {
         self.line(")");
         self.line("");
         self.table_types();
-        self.out.push_str(&super::runtime(RUNTIME, "//", c.has_effects()));
+        self.out.push_str(&super::runtime(&crate::backend::select(RUNTIME, &crate::backend::parts(self.c)), "//", c.has_effects()));
+        self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
             self.out.push_str(STRINGS);
@@ -160,6 +161,29 @@ impl<'a> Emitter<'a> {
         self.lexer();
         self.sexp();
         self.api();
+    }
+
+    /// `Locales` and the messages
+    fn locales(&mut self) {
+        let c = self.c;
+        if c.locales.is_empty() {
+            return;
+        }
+        let names: Vec<String> = c.locales.iter().map(|l| go_str(&l.name)).collect();
+        self.line("");
+        self.line("// Locales are the languages of MessageIn.");
+        self.line(format!("var Locales = []string{{{}}}", names.join(", ")));
+        self.line("");
+        self.line("var tyLocales = map[string]map[string]string{");
+        for (l, name) in c.locales.iter().zip(names) {
+            self.line(format!("\t{}: {{", name));
+            for e in &l.entries {
+                self.line(format!("\t\t{}: {},", go_str(&e.key), go_str(&e.text)));
+            }
+            self.line("\t},");
+        }
+        self.line("}");
+        self.line("");
     }
 
     fn token_kinds(&mut self) {

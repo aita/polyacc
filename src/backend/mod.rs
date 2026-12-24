@@ -20,6 +20,33 @@ pub struct OutputFile {
     pub contents: String,
 }
 
+/// The code of a runtime without the parts that the parser does not need: from a comment
+/// `#if name` to `#end` if `on` does not have the name, and with `#if !name` if it has it. Such parts do not nest.
+pub fn select(code: &str, on: &[&str]) -> String {
+    let mut out = String::with_capacity(code.len());
+    let mut keep = true;
+    for line in code.split_inclusive('\n') {
+        let mark = ["//", "#", "/*", "(*"].iter().find_map(|c| line.trim_start().strip_prefix(c)).unwrap_or("").trim_start();
+        let mark = mark.strip_prefix('#').unwrap_or("").trim_end().trim_end_matches(['*', '/', ')']).trim_end();
+        if mark == "end" {
+            keep = true;
+        } else if let Some(name) = mark.strip_prefix("if ") {
+            keep = match name.strip_prefix('!') {
+                Some(name) => !on.contains(&name),
+                None => on.contains(&name),
+            };
+        } else if keep {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// The parts of the runtimes (`select`) that a spec needs
+pub fn parts(c: &Checked) -> Vec<&'static str> {
+    if c.locales.is_empty() { vec![] } else { vec!["locale"] }
+}
+
 /// Identifier names for terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...). Shared by all languages.
 pub fn terminal_idents(g: &Grammar, c: &Checked) -> Vec<String> {
     let mut used: HashSet<String> = HashSet::new();

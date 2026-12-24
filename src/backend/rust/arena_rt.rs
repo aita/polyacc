@@ -455,12 +455,7 @@ impl<T: Family> Owned<T> {
     pub fn new_parsed(f: impl for<'a> FnOnce(&'a Arena) -> Parsed<T::At<'a>, TyDiag<'a>>) -> Parsed<Owned<T>, Owned<TyDiag<'static>>> {
         let shared = TyArc::new(TyShared(Arena::new()));
         let r = f(ty_shared_arena(&shared));
-        let diagnostics = r.diagnostics.into_iter().map(|d| Report {
-            level: d.level,
-            diagnostic: d.diagnostic.map(|v| Owned { value: TyMaybeUninit::new(v), shared: shared.clone() }),
-            message: d.message,
-            loc: d.loc,
-        });
+        let diagnostics = r.diagnostics.into_iter().map(|d| d.ty_map(|v| Some(Owned { value: TyMaybeUninit::new(v), shared: shared.clone() })));
         let diagnostics = diagnostics.collect();
         Parsed { value: r.value.map(|v| Owned { value: TyMaybeUninit::new(v), shared }), errors: r.errors, diagnostics }
     }
@@ -627,6 +622,11 @@ pub struct ErrorValue<'a> {
     pub message: &'a str,
     pub expected: &'a [&'a str],
     pub found: &'a str,
+    // #if locale
+    /// As in `SyntaxError`
+    #[doc(hidden)]
+    pub source: &'a str,
+    // #end
 }
 
 unsafe impl Family for ErrorValue<'static> {
@@ -644,6 +644,9 @@ unsafe impl<'a> ArenaValue<'a> for ErrorValue<'a> {
             message: self.message.copy_into(arena),
             expected: self.expected.copy_into(arena),
             found: self.found.copy_into(arena),
+            // #if locale
+            source: self.source.copy_into(arena),
+            // #end
         }
     }
 }
@@ -656,6 +659,9 @@ impl<'a> ErrorValue<'a> {
             message: a.alloc_str(&e.message),
             expected: a.alloc_slice_with(e.expected.len(), |i| a.alloc_str(&e.expected[i])),
             found: a.alloc_str(&e.found),
+            // #if locale
+            source: a.alloc_str(&e.source),
+            // #end
         }
     }
 
@@ -666,6 +672,9 @@ impl<'a> ErrorValue<'a> {
             message: self.message.to_string(),
             expected: self.expected.iter().map(|x| x.to_string()).collect(),
             found: self.found.to_string(),
+            // #if locale
+            source: self.source.to_string(),
+            // #end
         }
     }
 }
@@ -714,7 +723,7 @@ impl<'r, 'a> TyReporter<'r, 'a> {
     /// Record a report at the level `level()` gave (the message is built only then).
     fn add(&self, level: Level, diagnostic: Option<TyDiag<'_>>, message: &str, loc: Loc) {
         let diagnostic = diagnostic.map(|d| d.copy_into(self.a));
-        self.out.borrow_mut().push(Report { level, diagnostic, message: message.to_string(), loc });
+        self.out.borrow_mut().push(ty_report(level, diagnostic, ty_fail(message, loc)));
     }
 
     /// The reports, in the order they were made; an error raised in the check function (`r`)
@@ -722,7 +731,7 @@ impl<'r, 'a> TyReporter<'r, 'a> {
     fn finish(self, r: TyResult<()>) -> Vec<Report<TyDiag<'a>>> {
         let mut out = self.out.into_inner();
         if let Err(e) = r {
-            out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
+            out.push(ty_report(Level::Error, None, e));
         }
         out
     }
@@ -1023,6 +1032,12 @@ fn ty_chars<'a>(a: &'a Arena, s: &'a str) -> &'a [&'a str] {
 fn ty_char_code(s: &str) -> i64 {
     s.chars().next().map_or(-1, |c| c as i64)
 }
+
+// #if locale
+fn ty_quote_in<'a>(a: &'a Arena, s: &'a str) -> &'a str {
+    if s.bytes().any(|b| (1..=4).contains(&b)) { a.alloc_str(&ty_quote(s)) } else { s }
+}
+// #end
 
 fn ty_char_of(a: &Arena, n: i64) -> &str {
     let c = u32::try_from(n).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}');

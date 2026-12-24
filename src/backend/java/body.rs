@@ -631,6 +631,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => fun("tySexpFloat"),
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
+            Prim::Quote => fun("tyQuote"),
             Prim::LocOf => method("loc"),
             Prim::SameStart => {
                 let start = |i: usize| a(i).call("start", &[]);

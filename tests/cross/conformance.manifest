@@ -378,3 +378,19 @@ expected = tests/cross/pact_glr.expected
 starts = ["prog"]
 vocab = ["a", "bad", "boom", "(", ")", ";", "!"]
 configs = [[], ["ext=true"]]
+
+[locales]
+path = tests/cross/locales.polypact
+inputs = tests/cross/locales.inputs
+expected = tests/cross/locales.expected
+starts = ["items"]
+vocab = ["x", "it", "all", "=", ";", "1", "13", "100", "1.5", "0x", "\"\"", "\"a\"", "(", ")", "/", "%", "<<", "day", ",", "check", "!", "$", "2_12", "37_0", "'a?'", "'a\\\\q'"]
+configs = []
+
+[glr_locale]
+path = tests/cross/glr_locale.polypact
+inputs = tests/cross/glr_locale.inputs
+expected = tests/cross/glr_locale.expected
+starts = ["program"]
+vocab = ["x", "1", "+", "-", "(", ")", ";", "$"]
+configs = []

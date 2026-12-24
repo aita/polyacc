@@ -2,8 +2,148 @@
 // polypact runtime (C++17), internal part. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
+// ---------------- Messages ----------------
+
+/// A template with its arguments in place of {0}, {1}, ...; {{0} stands for the text {0}
+static std::string ty_fill(std::string_view t, const std::string* args, size_t n) {
+    std::string out;
+    for (size_t i = 0; i < t.size(); i++) {
+        if (t[i] == '{') {
+            bool quoted = i + 1 < t.size() && t[i + 1] == '{';
+            size_t first = quoted ? i + 2 : i + 1, j = first, k = 0;
+            for (; j < t.size() && t[j] >= '0' && t[j] <= '9'; j++)
+                if (k < n) k = k * 10 + (size_t)(t[j] - '0');
+            if (j > first && j < t.size() && t[j] == '}') {
+                if (quoted) out += t.substr(i + 1, j - i);
+                else if (k < n) out += args[k];
+                else out += t.substr(i, j + 1 - i);
+                i = j;
+                continue;
+            }
+        }
+        out += t[i];
+    }
+    return out;
+}
+
+// #if locale
+struct TyMessage {
+    std::string_view key, text;
+};
+
+struct TyMessages {
+    std::string_view name;
+    const TyMessage* items;  // sorted by key
+    size_t len;
+};
+
+/// A message from its source, which keeps what message_in translates apart from the rest: \1 t \3 is the
+/// message t, \1 t \2 a \2 b \3 the template t with the arguments a and b, which are sources too. What is
+/// outside of them is the same in all languages. \1 to \4 themselves are written as \4 and A to D.
+static std::string ty_render(std::string_view source, const TyMessages* l) {
+    std::vector<std::vector<std::string>> open{{""}};
+    for (size_t i = 0; i < source.size(); i++) {
+        char c = source[i];
+        std::string& part = open.back().back();
+        if (c == 1) {
+            open.push_back({""});
+        } else if (c == 2) {
+            open.back().emplace_back();
+        } else if (c == 3) {
+            std::vector<std::string> parts = std::move(open.back());
+            open.pop_back();
+            std::string_view t = parts[0];
+            if (l) {
+                const TyMessage* end = l->items + l->len;
+                const TyMessage* m = std::lower_bound(l->items, end, t, [](const TyMessage& x, std::string_view k) { return x.key < k; });
+                if (m != end && m->key == t) t = m->text;
+            }
+            open.back().back() += parts.size() > 1 ? ty_fill(t, &parts[1], parts.size() - 1) : std::string(t);
+        } else if (c == 4) {
+            part += (char)(source[++i] & 7);
+        } else {
+            part += c;
+        }
+    }
+    return std::move(open[0][0]);
+}
+
+/*@@LOCALES@@*/
+std::string ty_message_in(std::string_view source, std::string_view locale) {
+    for (const TyMessages& l : ty_locales)
+        if (l.name == locale) return ty_render(source, &l);
+    return ty_render(source, nullptr);
+}
+
+// #end
+/// Text that is not translated, as an argument of ty_msg
+static std::string ty_quote(std::string_view s) {
+    // #if locale
+    std::string out;
+    for (char c : s) {
+        if (c >= 1 && c <= 4) {
+            out += (char)4;
+            out += (char)(c + 0x40);
+        } else {
+            out += c;
+        }
+    }
+    return out;
+    // #end
+    // #if !locale
+    return std::string(s);
+    // #end
+}
+
+/// A message or a name without arguments
+static std::string ty_text(std::string_view s) {
+    // #if locale
+    return "\1" + ty_quote(s) + "\3";
+    // #end
+    // #if !locale
+    return std::string(s);
+    // #end
+}
+
+/// A message: a template and its arguments, from ty_msg, ty_text and ty_quote
+static std::string ty_msg(std::string_view t, std::initializer_list<std::string> args) {
+    // #if locale
+    std::string out = "\1";
+    out += t;
+    for (const std::string& a : args) out += "\2" + a;
+    return out + "\3";
+    // #end
+    // #if !locale
+    return ty_fill(t, args.begin(), args.size());
+    // #end
+}
+
+/// An error with a message that ty_text or ty_msg made
+static SyntaxError ty_error(Loc loc, std::string message, std::vector<std::string> expected, std::string found) {
+    // #if locale
+    return SyntaxError{loc, ty_render(message, nullptr), std::move(expected), std::move(found), message};
+    // #end
+    // #if !locale
+    return SyntaxError{loc, std::move(message), std::move(expected), std::move(found)};
+    // #end
+}
+
+/// The message of an error as an argument of another
+static std::string ty_said(const SyntaxError& e) {
+    // #if locale
+    if (!e.ty_source.empty()) return e.ty_source;
+    // #end
+    return ty_text(e.message);
+}
+
+// #if locale
+std::string SyntaxError::message_in(std::string_view locale) const { return ty_message_in(ty_said(*this), locale); }
+
+[[maybe_unused]] static std::string_view ty_quote_in(Arena& a, std::string_view s) { return a.str(ty_quote(s)); }
+
+// #end
 /// The context of an action, a function or a conversion: the arena values are made in, the
-/// externs, and the error it failed with.
+/// externs, and the error it failed with (its message from ty_text or ty_msg).
 struct TyCtx {
     Arena* a;
     const Externs* x;
@@ -20,7 +160,7 @@ struct TyCtx {
 /// The result of an extern: its value goes to out; false with its error, at loc, if it failed
 template <class T>
 [[maybe_unused]] static bool ty_ok(TyCtx& cx, const Result<T, std::string>& r, Loc loc, T& out) {
-    if (!r) return ty_fail(cx, r.error(), loc);
+    if (!r) return ty_fail(cx, ty_text(r.error()), loc);
     out = *r;
     return true;
 }
@@ -45,14 +185,19 @@ struct TyReporter {
 
     /// Record a report at the level `level()` gave (the message is built only then).
     Unit add(Level level, const std::optional<D>& d, std::string_view message, Loc loc) {
+        // #if locale
+        out.push_back(Report<D>{level, ty_copy(a, d), ty_render(message, nullptr), loc, std::string(message)});
+        // #end
+        // #if !locale
         out.push_back(Report<D>{level, ty_copy(a, d), std::string(message), loc});
+        // #end
         return Unit{};
     }
 
     /// The reports, in the order they were made; an error raised in the check function (`ok` is
     /// false) is the last, at level `Error`.
     std::vector<Report<D>> finish(bool ok, TyCtx& cx) {
-        if (!ok) out.push_back(Report<D>{Level::Error, std::nullopt, std::move(cx.err_msg), cx.err_loc});
+        if (!ok) add(Level::Error, std::nullopt, cx.err_msg, cx.err_loc);
         return std::move(out);
     }
 };
@@ -60,15 +205,32 @@ struct TyReporter {
 ParseError::ParseError(std::vector<SyntaxError> e, std::vector<Report<DiagnosticInfo>> d) : errors(std::move(e)), diagnostics(std::move(d)) {
     size_t n = errors.size();
     if (n) what_ = errors[0].to_string();
+    // #if locale
+    Loc loc;
+    if (n) {
+        loc = errors[0].loc;
+        ty_source_ = ty_said(errors[0]);
+    }
+    // #end
     for (const auto& r : diagnostics) {
         if (r.level != Level::Error) continue;
-        if (n++ == 0) what_ = SyntaxError{r.loc, r.message, {}, ""}.to_string();
+        if (n++) continue;
+        what_ = POLYPACT_NS::to_string(r.loc.start) + ": " + r.message;
+        // #if locale
+        loc = r.loc;
+        ty_source_ = r.ty_source;
+        // #end
     }
     if (n > 1) what_ += " (and " + std::to_string(n - 1) + (n == 2 ? " more error)" : " more errors)");
+    // #if locale
+    if (n == 2) ty_source_ = ty_msg("{0} (and 1 more error)", {ty_source_});
+    if (n > 2) ty_source_ = ty_msg("{0} (and {1} more errors)", {ty_source_, std::to_string(n - 1)});
+    if (n) ty_source_ = POLYPACT_NS::to_string(loc.start) + ": " + ty_source_;
+    // #end
 }
 
 /// The SyntaxError of an action error.
-static SyntaxError ty_action_error(TyCtx& cx) { return SyntaxError{cx.err_loc, cx.err_msg, {}, ""}; }
+static SyntaxError ty_action_error(TyCtx& cx) { return ty_error(cx.err_loc, cx.err_msg, {}, ""); }
 
 // ---------------- The hash function of maps ----------------
 
@@ -181,16 +343,16 @@ template <class T>
 /// outside 0..63 are errors. The result goes to out.
 static bool ty_int_op(TyCtx& cx, char op, int64_t a, int64_t b, Loc loc, int64_t& out) {
     if (op == '/' || op == '%') {
-        if (b == 0) return ty_fail(cx, "division by zero", loc);
+        if (b == 0) return ty_fail(cx, ty_text("division by zero"), loc);
         if (b == -1) {
-            if (op == '/' && a == INT64_MIN) return ty_fail(cx, "integer overflow in division", loc);
+            if (op == '/' && a == INT64_MIN) return ty_fail(cx, ty_text("integer overflow in division"), loc);
             out = op == '/' ? (int64_t)(0 - (uint64_t)a) : 0;
             return true;
         }
         out = op == '/' ? a / b : a % b;
         return true;
     }
-    if (b < 0 || b > 63) return ty_fail(cx, "shift count out of range: " + std::to_string(b), loc);
+    if (b < 0 || b > 63) return ty_fail(cx, ty_msg("shift count out of range: {0}", {std::to_string(b)}), loc);
     // `>>` of a negative number is arithmetic on every compiler polypact supports
     out = op == '<' ? (int64_t)((uint64_t)a << b) : a >> b;
     return true;
@@ -335,12 +497,12 @@ static bool ty_is_digits(std::string_view s) {
 [[maybe_unused]] static bool ty_int_of_string(TyCtx& cx, std::string_view s, Loc loc, int64_t& out) {
     bool neg = !s.empty() && s[0] == '-';
     std::string_view d = neg ? s.substr(1) : s;
-    if (!ty_is_digits(d)) return ty_fail(cx, "parse_int: invalid integer " + ty_py_repr(s), loc);
+    if (!ty_is_digits(d)) return ty_fail(cx, ty_msg("parse_int: invalid integer {0}", {ty_py_repr(s)}), loc);
     uint64_t v = 0;
     uint64_t lim = neg ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
     for (char ch : d) {
         unsigned dig = (unsigned)(ch - '0');
-        if (v > (lim - dig) / 10) return ty_fail(cx, "parse_int: integer out of range " + ty_py_repr(s), loc);
+        if (v > (lim - dig) / 10) return ty_fail(cx, ty_msg("parse_int: integer out of range {0}", {ty_py_repr(s)}), loc);
         v = v * 10 + dig;
     }
     out = neg ? (int64_t)(0 - v) : (int64_t)v;
@@ -369,7 +531,7 @@ static bool ty_is_float_syntax(std::string_view s) {
 
 [[maybe_unused]] static bool ty_float_of_string(TyCtx& cx, std::string_view s, Loc loc, double& out) {
     std::string_view t = !s.empty() && (s[0] == '+' || s[0] == '-') ? s.substr(1) : s;
-    if (!ty_is_float_syntax(t)) return ty_fail(cx, "parse_float: invalid float " + ty_py_repr(s), loc);
+    if (!ty_is_float_syntax(t)) return ty_fail(cx, ty_msg("parse_float: invalid float {0}", {ty_py_repr(s)}), loc);
     std::string z(s);
     out = std::strtod(z.c_str(), nullptr);
     return true;
@@ -515,7 +677,7 @@ struct TyLexer final : TySource {
                 Loc loc{pos, ty_advance(data, pos, w)};
                 pos = loc.end;
                 std::string r = ty_py_repr(ch);
-                return error(SyntaxError{loc, "unexpected character " + r, {}, r}, loc, text.substr(start, w));
+                return error(ty_error(loc, ty_msg("unexpected character {0}", {r}), {}, r), loc, text.substr(start, w));
             }
             Loc loc{pos, ty_advance(data, pos, last_len)};
             pos = loc.end;
@@ -524,7 +686,7 @@ struct TyLexer final : TySource {
             tok.kind = last_acc;
             tok.loc = loc;
             tok.text = lexeme;
-            if (!t->convert(cx, last_acc, lexeme, loc, tok.value)) return error(SyntaxError{cx.err_loc, cx.err_msg, {}, ty_py_repr(lexeme)}, loc, lexeme);
+            if (!t->convert(cx, last_acc, lexeme, loc, tok.value)) return error(ty_error(cx.err_loc, cx.err_msg, {}, ty_py_repr(lexeme)), loc, lexeme);
             return tok;
         }
         tok = Token{0, StackValue(), Loc{pos, pos}, std::string_view()};
@@ -546,7 +708,7 @@ static bool ty_known(int terms, int kind) { return kind >= 0 && kind < terms; }
 
 static void ty_check_token(int terms, Arena& a, Token& tok) {
     if (ty_known(terms, tok.kind)) return;
-    SyntaxError e{tok.loc, "unknown token kind " + std::to_string(tok.kind), {}, ty_py_repr(tok.text)};
+    SyntaxError e = ty_error(tok.loc, ty_msg("unknown token kind {0}", {std::to_string(tok.kind)}), {}, ty_py_repr(tok.text));
     tok.kind = 1;
     ty_put(a, tok.value, ErrorValue::of(a, e));
 }
@@ -873,7 +1035,7 @@ std::string LrItem::to_string() const {
 
 static SyntaxError ty_token_error(const Token& tok) {
     if (const ErrorValue* e = value_as<ErrorValue>(tok.value)) return e->to_error();
-    return SyntaxError{tok.loc, "invalid token", {}, ty_py_repr(tok.text)};
+    return ty_error(tok.loc, ty_text("invalid token"), {}, ty_py_repr(tok.text));
 }
 
 /// With more alternatives than this, a message does not name what is expected
@@ -902,10 +1064,17 @@ static std::pair<std::string, bool> ty_describe(const TyParseTables* t, const st
     }
     bool single = names.size() == 1 && rest.empty();
     for (int k : rest) names.push_back(t->term_names[k]);
-    std::string desc;
-    if (names.size() > TY_MAX_ALTERNATIVES) return {desc, false};
-    for (size_t i = 0; i < names.size(); i++) desc += (i == 0 ? "" : i + 1 == names.size() ? " or " : ", ") + names[i];
+    if (names.empty() || names.size() > TY_MAX_ALTERNATIVES) return {"", false};
+    std::string desc = ty_text(names[0]);
+    for (size_t i = 1; i < names.size(); i++) desc = ty_msg(i + 1 == names.size() ? "{0} or {1}" : "{0}, {1}", {desc, ty_text(names[i])});
     return {desc, single};
+}
+
+/// The message about a token where desc ("": too much to say) is expected after what was just read
+static std::string ty_unexpected(const std::string& desc, const char* read, const std::string& found) {
+    const std::string ctx = ty_quote(read);
+    if (desc.empty()) return ctx.empty() ? ty_msg("unexpected {0}", {found}) : ty_msg("unexpected {0} after {1}", {found, ctx});
+    return ctx.empty() ? ty_msg("expected {0}, found {1}", {desc, found}) : ty_msg("expected {0} after {1}, found {2}", {desc, ctx, found});
 }
 
 static SyntaxError ty_syntax_error(const Env& env) {
@@ -921,12 +1090,12 @@ static SyntaxError ty_syntax_error(const Env& env) {
     for (int k : kinds)
         if (k > 1 && ty_feed(t, ty_feed(t, env.ty_top, k), la.kind)) fits.push_back(k);
     std::string msg;
-    if (!single && fits.size() == 1) {
-        msg = std::string("expected ") + t->term_names[fits[0]] + (la.kind == 0 ? " at end of input" : " before " + found);
-    } else if (!desc.empty()) {
-        msg = "expected " + desc + info.ctx + ", found " + found;
+    if (single || fits.size() != 1) {
+        msg = ty_unexpected(desc, info.ctx, ty_text(found));
+    } else if (la.kind == 0) {
+        msg = ty_msg("expected {0} at end of input", {ty_text(t->term_names[fits[0]])});
     } else {
-        msg = "unexpected " + found + info.ctx;
+        msg = ty_msg("expected {0} before {1}", {ty_text(t->term_names[fits[0]]), ty_text(found)});
     }
     // The innermost unclosed bracket, if inserting its closing bracket would fix the error
     std::vector<int32_t> pending;
@@ -942,13 +1111,13 @@ static SyntaxError ty_syntax_error(const Env& env) {
                 continue;
             }
             if (std::find(fits.begin(), fits.end(), br) != fits.end()) {
-                msg += std::string("; ") + ty_state_symbol(t, fr->state) + " at " + std::to_string(fr->loc.start.line) + ":" +
-                       std::to_string(fr->loc.start.col) + " has no matching " + t->term_names[br];
+                const std::string open = ty_text(ty_state_symbol(t, fr->state)), close = ty_text(t->term_names[br]);
+                msg = ty_msg("{0}; {1} at {2} has no matching {3}", {msg, open, to_string(fr->loc.start), close});
             }
             break;
         }
     }
-    return SyntaxError{la.loc, std::move(msg), ty_names_of(t, kinds), std::move(found)};
+    return ty_error(la.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));
 }
 
 /// `reduce`: the production whose action failed, or -1
@@ -1487,19 +1656,13 @@ static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhe
     if (h.error) {
         SyntaxError info = *h.error;
         if (keep) {
-            std::string& b = info.message;
-            b += " (repaired by ";
-            b += d == 0 ? "inserting" : r.inserted.empty() ? "deleting" : "replacing";
-            for (size_t k = 0; k < d; k++) {
-                b += ' ';
-                b += toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind];
-            }
-            if (d > 0 && !r.inserted.empty()) b += " with";
-            for (int k : r.inserted) {
-                b += ' ';
-                b += k >= 0 ? t->term_names[k] : t->nt_names[-k - 1];
-            }
-            b += ')';
+            std::string del, add;
+            for (size_t k = 0; k < d; k++) del += (k ? " " : "") + ty_text(toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind]);
+            for (int k : r.inserted) add += (add.empty() ? "" : " ") + ty_text(k >= 0 ? t->term_names[k] : t->nt_names[-k - 1]);
+            const std::string how = del.empty()   ? ty_msg("inserting {0}", {add})
+                                    : add.empty() ? ty_msg("deleting {0}", {del})
+                                                  : ty_msg("replacing {0} with {1}", {del, add});
+            info = ty_error(info.loc, ty_msg("{0} (repaired by {1})", {ty_said(info), how}), info.expected, info.found);
         }
         c.ty_errors = ty_errs_push(std::move(info), c.ty_errors);
     }
@@ -1793,11 +1956,9 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, TyGss& g, const s
     std::vector<size_t> at{s};
     for (size_t n : frontier) at.push_back(g.nodes[n].state);
     const std::string desc = ty_describe(t, at, kinds).first;
-    const TyErrInfo& info = t->errors[t->state_error[s]];
-    std::string msg;
-    if (!desc.empty()) msg = "expected " + desc + info.ctx + ", found " + found;
-    else msg = "unexpected " + found + info.ctx;
-    return SyntaxError{tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found)};
+    const char* ctx = t->errors[t->state_error[s]].ctx;
+    std::string msg = ty_unexpected(desc, ctx, ty_text(found));
+    return ty_error(tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));
 }
 
 static Pos ty_glr_span_end(const TyGss& g, size_t e, bool last) {
@@ -1854,7 +2015,7 @@ static bool ty_glr_choose(const TyParseTables* t, const TyGss& g, size_t e, size
     if (ties == 1) return true;
     const char* name = t->nt_names[t->prods[g.edges[e].derivs[0].prod].lhs];
     Loc loc{ty_glr_span_end(g, e, false), ty_glr_span_end(g, e, true)};
-    err = SyntaxError{loc, "ambiguous input: " + std::to_string(ties) + " ways to read this as " + name, {}, ""};
+    err = ty_error(loc, ty_msg("ambiguous input: {0} ways to read this as {1}", {std::to_string(ties), ty_text(name)}), {}, "");
     return false;
 }
 
@@ -1946,7 +2107,7 @@ static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseT
             w.out.clear();
             if (job.via == SIZE_MAX) w.walk(job.node, (size_t)pr.n);
             else w.find(job.node, (size_t)pr.n);
-            if (w.work > w.max) return Err<SyntaxError>{SyntaxError{tok.loc, "too ambiguous: gave up after " + std::to_string(w.max) + " reductions", {}, ""}};
+            if (w.work > w.max) return Err<SyntaxError>{ty_error(tok.loc, ty_msg("too ambiguous: gave up after {0} reductions", {std::to_string(w.max)}), {}, "")};
             for (auto& [pred, pkids] : w.out) {
                 size_t s2 = ty_goto(t, g.nodes[pred].state, pr.lhs);
                 TyGDeriv d{job.prod, std::move(pkids), g.nodes[pred].end};

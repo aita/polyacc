@@ -306,7 +306,7 @@ pub fn generate(x: &Cx) -> (String, String) {
         let passed: String = (0..n).map(|k| format!(", x{}", k)).collect();
         let _ = write!(
             funcs,
-            "\ncdef object located_{0}(ty_act* a, object at_{1}):\n    try:\n        return fn_{0}(a{2})\n    except ActionError as e:\n        raise ActionError_(e.message, at_) from None\n\n",
+            "\ncdef object located_{0}(ty_act* a, object at_{1}):\n    try:\n        return fn_{0}(a{2})\n    except ActionError as e:\n        raise host_error(e, at_) from None\n\n",
             i, declared, passed
         );
     }

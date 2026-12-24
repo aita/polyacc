@@ -1,0 +1,159 @@
+// Messages in other languages: templates whose arguments change places, lists of alternatives,
+// messages that functions put together, and input that looks like a template
+#[repair]
+grammar Locales
+
+import "parts/ja.polypact"
+
+type Item =
+  | Set(string, Expr)
+  | Text(string)
+  | Bad(string)
+  | Made(SyntaxError)
+
+type Expr = Num(int) | Var(string) | Div(Expr, int) | Real(float) | Day(int, int)
+
+diagnostic(LC01) Unknown(string)
+diagnostic(LC02) Large(int)
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token REAL(float)  = /[0-9]+\.[0-9]+(e[0-9]+)?/ -> parse_float($text)
+token NAME(string) = /[a-z]+/
+token TEXT(string) = /"[^"\n]*"/
+token HEX(int)     = /0x[0-9]*/ -> parse_int($text)
+token BASED(int)   = /[0-9]+_[0-9a-z]*/ ->
+    match split($text, "_") with
+    | [base, n] -> parse_int(n, base: parse_int(base))
+    | _ -> 0
+token ESC(string)  = /'[^'\n]*'/ ->
+    if contains($text, "?") then
+      fail("a question in " ++ $text)
+    else
+      unescape(slice($text, 1, len($text) - 1))
+token "=" ";" "(" ")" "/" "%" "<<" "day" "," "check" "!"
+skip /[ \n]+/
+
+start items
+
+#[check(check_items)]
+rule items = | xs=item* -> xs
+
+rule item =
+  | x=NAME "=" e=expr ";" -> Set(x, e)
+  | t=ESC ";"             -> Text(t)
+  | t=TEXT ";"            -> if t == "\"\"" then fail("an empty text") else Text(t)
+  | "check" t=TEXT ";"    -> fail("{0} is no placeholder, but " ++ t ++ " is one {of these}: {1}")
+  | "!" x=NAME ";"        -> fail(refusal(x))
+  | "!" n=NUM ";"         -> fail(int_to_string(n))
+  | "!" t=TEXT ";"        -> fail(t ++ t)
+  | e=error ";"           -> Bad(e.message)
+  | "(" ")" ";" -> Made(SyntaxError { loc: $loc, message: "made", expected: [], found: "" })
+  | "(" e=error ")" ->
+      match e with
+      | SyntaxError { found: "\"/\"", .. } -> Bad("no division")
+      | _ -> Made(e)
+
+#[name = "an expression"]
+rule expr =
+  | n=NUM                         -> Num(n)
+  | n=HEX                         -> Num(n)
+  | n=BASED                       -> Num(n)
+  | r=REAL                        -> Real(r)
+  | x=NAME                        -> Var(x)
+  | e=expr "/" d=divisor          -> Div(e, d)
+  | "(" e=expr ")"                -> e
+  | "day" "(" m=NUM "," d=NUM ")" -> day(m, d)
+
+rule divisor =
+  | n=NUM      -> 100 / n
+  | "%" n=NUM  -> 100 % n
+  | "<<" n=NUM -> 1 << n
+
+fn day(m: int, d: int) -> Expr =
+  if m < 1 || m > 12 then
+    fail("there is no month " ++ int_to_string(m))
+  else if d < 1 || d > 31 then
+    fail("there is no day " ++ int_to_string(d) ++ " in " ++ month(m))
+  else
+    Day(m, d)
+
+fn month(m: int) -> string =
+  match m with
+  | 1 -> "January"
+  | 2 -> "February"
+  | _ -> "month " ++ int_to_string(m)
+
+// Says why, in one of several ways: a text, a template, a function that calls itself
+fn refusal(x: string) -> string =
+  if x == "it" then
+    "not it"
+  else if x == "all" then
+    let xs = chars(x)
+    "none of " ++ join_names(xs)
+  else
+    x ++ " is refused"
+
+fn join_names(xs: List<string>) -> string =
+  match xs with
+  | [] -> "nothing"
+  | [x] -> x
+  | [x, ..rest] -> x ++ " and " ++ join_names(rest)
+
+fn check_items(xs: List<Item>) -> () =
+  match xs with
+  | [] -> ()
+  | [i @ Set(x, e), ..rest] ->
+      match e with
+      | Var(y) -> error(Unknown(y), "unknown name " ++ y ++ " in " ++ x, loc: loc_of(e))
+      | Num(n) if n > 99 -> warning(Large(n), "a large number", loc: loc_of(e))
+      | Num(n) if n == 13 -> fail("13 is not a number for " ++ x)
+      | _ -> ()
+      check_items(rest)
+  | [_, ..rest] -> check_items(rest)
+
+locale ja =
+  | "{0} (repaired by {1})" -> "{0}（修復: {1}）"
+  | "inserting {0}" -> "{0}を挿入"
+  | "deleting {0}" -> "{0}を削除"
+  | "replacing {0} with {1}" -> "{0}を{1}に置換"
+  | "{0} (and 1 more error)" -> "{0}（他に1個のエラー）"
+  | "{0} (and {1} more errors)" -> "{0}（他に{1}個のエラー）"
+  | "unexpected character {0}" -> "予期しない文字{0}です"
+  | "parse_int: invalid integer {0}" -> "{0}は整数ではありません"
+  | "parse_int: integer out of range {0}" -> "整数{0}は大きすぎます"
+  | "parse_float: invalid float {0}" -> "{0}は数ではありません"
+  | "division by zero" -> "0で割ることはできません"
+  | "integer overflow in division" -> "割り算の結果が大きすぎます"
+  | "shift count out of range: {0}" -> "{0}ビットのシフトはできません"
+  // Names
+  | "an expression" -> "式"
+  | "a divisor" -> "除数"
+  | "NUM" -> "整数"
+  | "REAL" -> "実数"
+  | "NAME" -> "名前"
+  | "TEXT" -> "文字列"
+  | "HEX" -> "16進数"
+  // Of the actions
+  | "an empty text" -> "空の文字列です"
+  | "{{0} is no placeholder, but {0} is one {of these}: {{1}" ->
+      "{0}は{of these}: {{1}の1つですが、{{0}は違います"
+  | "there is no month {0}" -> "{0}月はありません"
+  | "there is no day {0} in {1}" -> "{1}に{0}日はありません"
+  | "January" -> "1月"
+  | "February" -> "2月"
+  | "month {0}" -> "{0}月"
+  | "not it" -> "それは駄目です"
+  | "none of {0}" -> "{0}のどれも駄目です"
+  | "{0} is refused" -> "{0}は駄目です"
+  | "{0} and {1}" -> "{0}と{1}"
+  | "nothing" -> "何も"
+  // Of the check
+  | "unknown name {0} in {1}" -> "{1}の{0}は知らない名前です"
+  | "a large number" -> "大きな数です"
+  | "13 is not a number for {0}" -> "13は{0}に使えません"
+
+// Only a few messages: the others stay English
+locale "x-short" =
+  | "expected {0}, found {1}" -> "{1}? {0}!"
+  | "end of input" -> ""
+  | "none of {0}" -> "{0} {0}"

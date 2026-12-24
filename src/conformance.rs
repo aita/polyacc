@@ -286,8 +286,8 @@ pub fn run_spec(e: &SpecEntry, target: &Target, keep: Option<&Path>) -> Outcome 
         set_conformance_externs(&it);
         interp_output(&it, &cases, &e.init)
     };
-    // The expected output of a spec that the generated parsers do not run yet is the interpreter's
-    let bless = matches!(target, Target::Interp) && std::env::var_os("BLESS").is_some() && c.has_effects();
+    // The expected output is the interpreter's
+    let bless = matches!(target, Target::Interp) && std::env::var_os("BLESS").is_some();
     let want = match &e.expected {
         Some(p) => match std::fs::read_to_string(p) {
             Ok(s) => s,

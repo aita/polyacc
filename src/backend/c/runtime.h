@@ -64,6 +64,10 @@ typedef struct TyPSyntaxError {
     tyP_str message;
     TyPList_str expected;
     tyP_str found;
+    /* #if locale */
+    /* private: the message for tyP_message_in, its template and arguments */
+    tyP_str ty_source;
+    /* #end */
 } TyPSyntaxError;
 
 /* List of errors, in input order. */
@@ -94,6 +98,10 @@ typedef struct {
     void *diagnostic;
     tyP_str message;
     TyPLoc loc;
+    /* #if locale */
+    /* private: as in TyPSyntaxError */
+    tyP_str ty_source;
+    /* #end */
 } TyPReport;
 
 /* Reports, in the order the check function made them. */
@@ -116,6 +124,18 @@ typedef struct {
 /* The first syntax error, or else the first error-level report, as "line:col: message", and how many more
  * there are (" (and 2 more errors)"); in the arena. "" if there is none. */
 const char *tyP_parse_error_string(TyPArena *a, const TyPParseError *e);
+
+/* #if locale */
+/* The languages of the functions that follow, with NULL after them. */
+extern const char *const tyP_locales[];
+/* The message of an error in one of these languages, in the arena. What that does not translate stays
+ * English. */
+tyP_str tyP_message_in(TyPArena *a, const TyPSyntaxError *e, const char *locale);
+/* The same for a report. */
+tyP_str tyP_report_message_in(TyPArena *a, const TyPReport *r, const char *locale);
+/* tyP_parse_error_string in one of these languages. */
+const char *tyP_parse_error_string_in(TyPArena *a, const TyPParseError *e, const char *locale);
+/* #end */
 
 /* "line:col: message" in the arena, up to the first NUL character of the message. */
 const char *tyP_error_string(TyPArena *a, const TyPSyntaxError *e);

@@ -57,3 +57,24 @@ rule expr =
   | n=IDENT                                      -> Name(n)
   | n=NUM                                        -> Num(n)
   | n=IDENT "(" xs=separated_list(",", expr) ")" -> Call(n, xs)
+
+// The messages of the parsers with effects, guards and repairs, in another language too
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "expected {0} after {1}, found {2}" -> "{1}の後には{0}が必要ですが、{2}があります"
+  | "expected {0} before {1}" -> "{1}の前に{0}が必要です"
+  | "expected {0} at end of input" -> "入力の終わりに{0}が必要です"
+  | "unexpected {0}" -> "予期しない{0}です"
+  | "unexpected {0} after {1}" -> "{1}の後に予期しない{0}があります"
+  | "{0}; {1} at {2} has no matching {3}" -> "{0}（{2}の{1}に対応する{3}がありません）"
+  | "{0}, {1}" -> "{0}、{1}"
+  | "{0} or {1}" -> "{0}か{1}"
+  | "{0} (repaired by {1})" -> "{0}（{1}して直しました）"
+  | "inserting {0}" -> "{0}を挿入"
+  | "deleting {0}" -> "{0}を削除"
+  | "replacing {0} with {1}" -> "{0}を{1}に置換"
+  | "end of input" -> "入力の終わり"
+  | "an item" -> "項目"
+  | "an expr" -> "式"
+  | "IDENT" -> "名前"
+  | "NUM" -> "整数"

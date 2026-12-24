@@ -371,6 +371,8 @@ pub enum Builtin {
     CharCode,
     /// `char_of(n)`: the one-character string of code point `n` (U+FFFD if not a valid one)
     CharOf,
+    /// A string as a part of the source of a message (see `locale`). A spec cannot write it
+    Quote,
     /// `map_empty()`: the empty `Map<K, V>`
     MapEmpty,
     /// `map_get(m, k)`: `Some` of the value of `k`, or `None`
@@ -454,6 +456,7 @@ impl Builtin {
             Builtin::Chars => "chars",
             Builtin::CharCode => "char_code",
             Builtin::CharOf => "char_of",
+            Builtin::Quote => "quote",
             Builtin::MapEmpty => "map_empty",
             Builtin::MapGet => "map_get",
             Builtin::MapSet => "map_set",
@@ -512,6 +515,7 @@ impl Builtin {
             Builtin::Chars => (vec![Ty::String], Ty::list(Ty::String)),
             Builtin::CharCode => (vec![Ty::String], Ty::Int),
             Builtin::CharOf => (vec![Ty::Int], Ty::String),
+            Builtin::Quote => (vec![Ty::String], Ty::String),
             Builtin::MapEmpty | Builtin::MapGet | Builtin::MapSet | Builtin::MapRemove => {
                 let k = u.fresh();
                 let v = u.fresh();

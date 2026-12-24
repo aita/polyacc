@@ -1506,6 +1506,22 @@ There is one function per start rule (and one for tokens). It goes on after an e
 - **Options** are named arguments in Python and OCaml, and a value `ParseOptions` whose zero is the default elsewhere: `max_errors`, `features`, `levels`, `glr_limit`, and `reports`, a list for the reports, where a successful parse gives nothing but the value.
 - **Not here:** GLR parsers stop at the first error (§6.8), and the checkpoint API leaves going on to its caller, but for `resume` of `HandlingError` (§7.2).
 
+### 7.6 Messages in other languages
+
+```rust
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "an expression" -> "式"
+```
+
+- **Keys are the English texts**: the templates of the runtimes (`elab/locale.rs` lists them), the names of rules and tokens, the messages of `fail` and of reports. So a spec needs no identifiers for its messages, and without a translation the English text is there. Entries come from any number of declarations, also in imported files.
+- **Every message is made of templates**, also in English and without locales: `ty_msg("expected {0} after {1}, found {2}", ...)`. What depends on the state only (the names of categories, the context) is a table, as before, but the context is the text alone (`` `if (...)` ``), not ``after `if (...)` ``. Lists are put together from two templates, `"{0}, {1}"` and `"{0} or {1}"`.
+- **The source of a message.** In a parser with locales, an error keeps beside its message the *source*, a string with its template and arguments apart: `\1 t \3` is the message t, and `\1 t \2 a \2 b \3` the template t with the arguments a and b, which are sources too. What is outside of these is not translated; `\1` to `\4` in it are written as `\4` and `A` to `D`. The English message is made from it at once, and the others on request (`ty_render`), so errors know no language. A structure of nodes would say the same with a type of its own in every target, in arenas for some.
+- **Messages of the spec.** The elaborator turns the argument of `fail` and of reports into its source (`Elab::message_sources`): a chain of literals and values becomes a template, `if` and `match` have one in each branch, and a function that gives a message gets a second version, `f_message`, that gives its source. The result is an expression like others (`++` on strings, and the built-in `quote`), so the backends print it without knowing about locales. An argument is translated only if it is text of the spec: what comes from the input is never looked up.
+- **No cost without locales.** The runtimes have the code for sources between `#if locale` and `#end`, and `backend::select` leaves it out if a spec has no locale: the errors have no other field, and the tables are the same. The English message goes through a template then, too, which takes a small part of what an error costs (its expected tokens). The interpreter always has it.
+- **Checks.** Missing translations and translations of nothing are warnings, since what is not translated stays English; an extern may make any message, so with externs there is no warning of the second kind. A placeholder that is not in the message is an error, one that is left out a warning. The levels of reports and `line:col` are not translated.
+- **Tests.** `tests/cross/locales.polypact` in all targets: every message in English and in two locales.
+
 ## 8. Interactive API (like Menhir's incremental / inspection API)
 
 The parser is exposed as a **value**, not a loop. Uses: editor integration, completion, custom error recovery, multi-line input in a REPL.

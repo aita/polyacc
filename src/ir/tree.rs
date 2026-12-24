@@ -423,6 +423,10 @@ pub fn to_tree(ir: &Ir) -> Tree {
                 "guards",
                 list(&ir.guards, |g| rec("Guard", vec![("terminal", int(g.terminal)), ("token", int(g.token)), ("expr", expr(&g.expr)), ("effects", ints(&g.effects))])),
             ),
+            (
+                "locales",
+                list(&ir.locales, |l| rec("Locale", vec![("name", s(&l.name)), ("messages", list(&l.messages, |m| strs(&[m.0.clone(), m.1.clone()])))])),
+            ),
         ],
     )
 }

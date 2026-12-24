@@ -152,14 +152,72 @@ def _builder_items(b):
     return items
 
 
-class SyntaxErrorInfo:
-    __slots__ = ("loc", "message", "expected", "found")
+# ---------------- Messages ----------------
 
-    def __init__(self, loc, message, expected=(), found=""):
+# The messages in other languages, by the English ones. With some, a message is made as a source that keeps
+# its template and arguments apart (docs/IR.md, "Locales")
+LOCALES = {l["name"]: {e[0]: e[1] for e in l["messages"]} for l in IR["locales"]}
+
+
+def _fill(template, args):
+    """The template with its arguments in place of {0}, {1}, ...; {{0} stands for the text {0}"""
+
+    def place(m):
+        if m[1]:
+            return m[0][1:]
+        k = int(m[2])
+        return args[k] if k < len(args) else m[0]
+
+    return _re.sub(r"\{(\{?)([0-9]+)\}", place, template)
+
+
+def _quote(s):
+    """Text that is not translated, as an argument of _msg"""
+    return _re.sub("[\x01-\x04]", lambda m: "\x04" + chr(ord(m[0]) + 0x40), s) if LOCALES else s
+
+
+def _text(s):
+    """A message or a name without arguments"""
+    return f"\x01{_quote(s)}\x03" if LOCALES else s
+
+
+def _msg(template, *args):
+    """A message: a template and its arguments, from _msg, _text and _quote"""
+    return "\x01" + "\x02".join((template, *args)) + "\x03" if LOCALES else _fill(template, args)
+
+
+def _render(source, table):
+    if not LOCALES:
+        return source
+    stack = [[""]]
+    for part in _re.split("([\x01-\x03]|\x04.)", source):
+        if part == "\x01":
+            stack.append([""])
+        elif part == "\x02":
+            stack[-1].append("")
+        elif part == "\x03":
+            t, *args = stack.pop()
+            t = table.get(t, t)
+            stack[-1][-1] += _fill(t, args) if args else t
+        else:
+            stack[-1][-1] += chr(ord(part[1]) - 0x40) if part[:1] == "\x04" else part
+    return stack[0][0]
+
+
+class SyntaxErrorInfo:
+    """`source`: a message that _text or _msg made"""
+
+    __slots__ = ("loc", "source", "message", "expected", "found")
+
+    def __init__(self, loc, source, expected=(), found=""):
         self.loc = loc
-        self.message = message
+        self.source = source
+        self.message = _render(source, {})
         self.expected = tuple(expected)
         self.found = found
+
+    def message_in(self, locale):
+        return _render(self.source, LOCALES.get(locale, {}))
 
     def with_message(self, m):
         return SyntaxErrorInfo(self.loc, m, self.expected, self.found)
@@ -173,9 +231,16 @@ class ParseError(Exception):
 
     def __init__(self, errors, reports, has_value, value):
         self.errors, self.reports, self.has_value, self.value = errors, reports, has_value, value
-        found = [str(e) for e in errors] + [f"{r.loc.start}: {r.message}" for r in reports if r.level == "error"]
+        found = [*errors, *(r for r in reports if r.level == "error")]
         more = len(found) - 1
-        super().__init__(found[0] + (f" (and {more} more error{'s' if more > 1 else ''})" if more else ""))
+        m = found[0].source
+        if more:
+            m = _msg("{0} (and 1 more error)", m) if more == 1 else _msg("{0} (and {1} more errors)", m, str(more))
+        self.loc, self.source = found[0].loc, m
+        super().__init__(self.message_in(None))
+
+    def message_in(self, locale):
+        return f"{self.loc.start}: {_render(self.source, LOCALES.get(locale, {}))}"
 
 
 class ActionError(Exception):
@@ -187,6 +252,8 @@ class ActionError(Exception):
 
 
 class _ActionError(Exception):
+    """`message`: from _text or _msg"""
+
     def __init__(self, message, loc):
         super().__init__(message)
         self.message = message
@@ -196,8 +263,15 @@ class _ActionError(Exception):
 class Report(_NamedTuple):
     level: str
     diagnostic: object
-    message: str
+    source: str
     loc: Loc
+
+    @property
+    def message(self):
+        return _render(self.source, {})
+
+    def message_in(self, locale):
+        return _render(self.source, LOCALES.get(locale, {}))
 
 
 def equals(a, b):
@@ -307,16 +381,16 @@ def py_repr(s):
 
 def _int_of_string(s, loc):
     if not _INT_RE.fullmatch(s):
-        raise _ActionError(f"parse_int: invalid integer {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: invalid integer {0}", py_repr(s)), loc)
     v = int(s)
     if not -(2**63) <= v < 2**63:
-        raise _ActionError(f"parse_int: integer out of range {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: integer out of range {0}", py_repr(s)), loc)
     return v
 
 
 def _float_of_string(s, loc):
     if not _FLOAT_RE.fullmatch(s):
-        raise _ActionError(f"parse_float: invalid float {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_float: invalid float {0}", py_repr(s)), loc)
     return float(s)
 
 
@@ -370,24 +444,24 @@ def _str_upper(s):
 
 def _int_of_base(s, base, loc):
     if not 2 <= base <= 36:
-        raise _ActionError(f"parse_int: the base {base} is not between 2 and 36", loc)
+        raise _ActionError(_msg("parse_int: the base {0} is not between 2 and 36", str(base)), loc)
     digits = s[1:] if s[:1] == "-" else s
     if not (digits.isascii() and digits.isalnum() and int(max(digits.lower()), 36) < base):
-        raise _ActionError(f"parse_int: invalid integer {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: invalid integer {0}", py_repr(s)), loc)
     digits = digits.lstrip("0")
     # (int() may refuse, or take long for, many digits)
     v = 2**64 if len(digits) > 64 else int(digits or "0", base)
     if s[0] == "-":
         v = -v
     if not -(2**63) <= v < 2**63:
-        raise _ActionError(f"parse_int: integer out of range {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_int: integer out of range {0}", py_repr(s)), loc)
     return v
 
 
 def _hex_float(s, loc):
     m = _HEX_RE.fullmatch(s)
     if not m:
-        raise _ActionError(f"parse_float: invalid float {py_repr(s)}", loc)
+        raise _ActionError(_msg("parse_float: invalid float {0}", py_repr(s)), loc)
     sign, number, minus, exp = m.groups()
     exp = (exp or "0").lstrip("0")
     try:
@@ -409,7 +483,7 @@ def _unescape(s, loc):
         elif name in _ESCAPES:
             return _ESCAPES[name]
         name = "\\" + name
-        raise _ActionError(f"unescape: invalid escape {py_repr(name)}", loc)
+        raise _ActionError(_msg("unescape: invalid escape {0}", py_repr(name)), loc)
 
     return _ESCAPE_RE.sub(one, s)
 
@@ -420,23 +494,23 @@ def _i64(x):
 
 def _int_div(a, b, loc):
     if b == 0:
-        raise _ActionError("division by zero", loc)
+        raise _ActionError(_text("division by zero"), loc)
     if b == -1 and a == -(2**63):
-        raise _ActionError("integer overflow in division", loc)
+        raise _ActionError(_text("integer overflow in division"), loc)
     q = abs(a) // abs(b)
     return -q if (a < 0) != (b < 0) else q
 
 
 def _int_rem(a, b, loc):
     if b == 0:
-        raise _ActionError("division by zero", loc)
+        raise _ActionError(_text("division by zero"), loc)
     r = abs(a) % abs(b)
     return -r if a < 0 else r
 
 
 def _shift_count(b, loc):
     if not 0 <= b < 64:
-        raise _ActionError(f"shift count out of range: {b}", loc)
+        raise _ActionError(_msg("shift count out of range: {0}", str(b)), loc)
     return b
 
 
@@ -513,6 +587,7 @@ BUILTINS = {
     "split": lambda a, loc: Lst(a[0].split(a[1]) if a[1] else [a[0]]),
     "join": lambda a, loc: a[1].join(a[0]),
     "unescape": lambda a, loc: _unescape(a[0], loc),
+    "quote": lambda a, loc: _quote(a[0]),
     "map_empty": lambda a, loc: Map(),
     "map_get": lambda a, loc: a[0].get(a[1]),
     "map_set": lambda a, loc: a[0].set(a[1], a[2]),
@@ -730,11 +805,11 @@ def _call_extern(i, a, loc, x):
     name = EXTERNS[i]["name"]
     f = getattr(x, name, None)
     if f is None:
-        raise _ActionError(f"extern `{name}` is not implemented", loc)
+        raise _ActionError(_text(f"extern `{name}` is not implemented"), loc)
     try:
         return f(*a)
     except ActionError as e:
-        raise _ActionError(e.message, loc) from None
+        raise _ActionError(_text(e.message), loc) from None
 
 
 def _range_loc(locs, lo, hi, loc):
@@ -942,7 +1017,7 @@ def tokenize(text, config=0, x=None):
             after = start + w
             end = _advance(data, pos, start, after)
             loc = Loc(pos, end)
-            info = SyntaxErrorInfo(loc, f"unexpected character {py_repr(ch)}", (), py_repr(ch))
+            info = SyntaxErrorInfo(loc, _msg("unexpected character {0}", py_repr(ch)), (), py_repr(ch))
             out.append(Token(1, info, loc, data[start:after].decode("utf-8", "replace")))
             pos = end
             continue
@@ -1117,7 +1192,7 @@ def start(t, state):
 def _token_error(tok):
     if isinstance(tok.value, SyntaxErrorInfo):
         return tok.value
-    return SyntaxErrorInfo(tok.loc, "invalid token", (), py_repr(tok.text))
+    return SyntaxErrorInfo(tok.loc, _text("invalid token"), (), py_repr(tok.text))
 
 
 def _decide(env):
@@ -1169,7 +1244,7 @@ def _reduce_frame(t, f, prod):
     try:
         value = t.act(prod, vals, locs, loc)
     except ActionError as e:
-        raise _ActionError(e.message, loc) from None
+        raise _ActionError(_text(e.message), loc) from None
     return _Frame(t.goto[f.state][lhs], value, loc, f)
 
 
@@ -1331,7 +1406,18 @@ def _describe(t, at, kinds):
     names += [TERM_NAMES[k] for k in sorted(rest)]
     if not names or len(names) > 8:
         return "", False
-    return (", ".join(names[:-1]) + " or " if names[1:] else "") + names[-1], single
+    desc = _text(names[0])
+    for i, name in enumerate(names[1:], 2):
+        desc = _msg("{0}, {1}" if i < len(names) else "{0} or {1}", desc, _text(name))
+    return desc, single
+
+
+def _unexpected(desc, ctx, found):
+    """The message about a token where desc ("": too much to say) is expected after ctx"""
+    ctx = _quote(ctx)
+    if not desc:
+        return _msg("unexpected {0} after {1}", found, ctx) if ctx else _msg("unexpected {0}", found)
+    return _msg("expected {0} after {1}, found {2}", desc, ctx, found) if ctx else _msg("expected {0}, found {1}", desc, found)
 
 
 def _syntax_error(env):
@@ -1347,15 +1433,12 @@ def _syntax_error(env):
             f = _feed(t, env.top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    msg = ""
-    if not single and len(fits) == 1:
-        where = "at end of input" if la.kind == 0 else "before " + found
-        msg = f"expected {TERM_NAMES[fits[0]]} {where}"
-    if not msg:
-        if desc:
-            msg = f"expected {desc}{t.err_ctx[s]}, found {found}"
-        else:
-            msg = f"unexpected {found}{t.err_ctx[s]}"
+    if single or len(fits) != 1:
+        msg = _unexpected(desc, t.err_ctx[s], _text(found))
+    elif la.kind == 0:
+        msg = _msg("expected {0} at end of input", _text(TERM_NAMES[fits[0]]))
+    else:
+        msg = _msg("expected {0} before {1}", _text(TERM_NAMES[fits[0]]), _text(found))
     pending = []
     fr = env.top
     while fr is not None and fr.below is not None:
@@ -1366,7 +1449,7 @@ def _syntax_error(env):
             if not pending:
                 if b in fits:
                     p = fr.loc.start
-                    msg += f"; {t.state_symbols[fr.state]} at {p.line}:{p.col} has no matching {TERM_NAMES[b]}"
+                    msg = _msg("{0}; {1} at {2} has no matching {3}", msg, _text(t.state_symbols[fr.state]), str(p), _text(TERM_NAMES[b]))
                 break
             if pending.pop() != b:
                 break
@@ -1616,17 +1699,17 @@ def _try_repair(h, keep, pending, buf, read):
                 inserted.append(_Insert(-c - 1, t.act(p, [], [], loc), loc))
     except (ActionError, _ActionError):
         return None
-    names = [TERM_NAMES[c] if c >= 0 else NT_NAMES[-c - 1] for c in seq]
-    deleted = [TERM_NAMES[tok.kind] for tok in toks[:d]]
+    names = " ".join([_text(TERM_NAMES[c] if c >= 0 else NT_NAMES[-c - 1]) for c in seq])
+    deleted = " ".join([_text(TERM_NAMES[tok.kind]) for tok in toks[:d]])
     if not deleted:
-        how = "inserting " + " ".join(names)
+        how = _msg("inserting {0}", names)
     elif not names:
-        how = "deleting " + " ".join(deleted)
+        how = _msg("deleting {0}", deleted)
     else:
-        how = "replacing " + " ".join(deleted) + " with " + " ".join(names)
+        how = _msg("replacing {0} with {1}", deleted, names)
     errors = e.errors
     if h.error is not None:
-        errors = _add_err(errors, h.error.with_message(f"{h.error.message} (repaired by {how})") if keep else h.error)
+        errors = _add_err(errors, h.error.with_message(_msg("{0} (repaired by {1})", h.error.source, how)) if keep else h.error)
     if d > 0:
         del buf[: d - 1]
     else:
@@ -1748,7 +1831,7 @@ def _glr_parse(t, state, tokens):
                         if code <= -2 and t.prod(-code - 2)[1] > 0:
                             queue.append((x, -code - 2, e))
             if work > limit:
-                raise _GlrFail(SyntaxErrorInfo(tok.loc, f"too ambiguous: gave up after {limit} reductions", (), ""))
+                raise _GlrFail(SyntaxErrorInfo(tok.loc, _msg("too ambiguous: gave up after {0} reductions", str(limit)), (), ""))
         if kind == 0:
             for n in frontier:
                 if -1 in _glr_actions(t, n.state, 0):
@@ -1802,11 +1885,7 @@ def _glr_syntax_error(t, frontier, live, tok):
     found = TERM_NAMES[kind]
     kinds = [k for k in range(len(TERM_NAMES)) if k != 1 and _glr_takes(t, live, k)]
     desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds)
-    if desc:
-        msg = f"expected {desc}{t.err_ctx[s]}, found {found}"
-    else:
-        msg = f"unexpected {found}{t.err_ctx[s]}"
-    return SyntaxErrorInfo(tok.loc, msg, [TERM_NAMES[k] for k in kinds], found)
+    return SyntaxErrorInfo(tok.loc, _unexpected(desc, t.err_ctx[s], _text(found)), [TERM_NAMES[k] for k in kinds], found)
 
 
 def _glr_span(e):
@@ -1853,7 +1932,7 @@ def _glr_choose(t, e):
     if len(cands) == 1:
         return cands[0]
     name = NT_NAMES[t.prod(ds[0].prod)[0]]
-    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), f"ambiguous input: {len(cands)} ways to read this as {name}", (), ""))
+    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), _msg("ambiguous input: {0} ways to read this as {1}", str(len(cands)), _text(name)), (), ""))
 
 
 def _glr_eval(t, root):
@@ -1881,7 +1960,7 @@ def _glr_eval(t, root):
         try:
             e.value = t.act(d.prod, vals, locs, loc)
         except (ActionError, _ActionError) as ex:
-            raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message, (), "")) from None
+            raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message if isinstance(ex, _ActionError) else _text(ex.message), (), "")) from None
         e.loc = loc
         e.done = True
         stack.pop()

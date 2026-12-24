@@ -9,7 +9,9 @@ accepted
 value [(Var "T" "x" 0) (Type "U") (Var "U" "y" 1)]
 state Scopes {State :scopes [(Map ("T" true) ("U" true) ("x" false) ("y" false))] :ticks 2}
 error {SyntaxError :loc @1:9-1:13 :message "expected \";\" before \"type\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（";"を挿入して直しました）
 strict error 1:9: expected ";" before "type"
+in ja 1:9: "type"の前に";"が必要です
 tokens 11:1:1-1:4 2:1:5-1:6 2:1:7-1:8 12:1:9-1:13 2:1:14-1:15 6:1:16-1:17 2:1:18-1:19 4:1:19-1:20 11:1:21-1:24 2:1:25-1:26 2:1:27-1:28 4:1:28-1:29 0:1:29-1:29
 # 2
 accepted
@@ -22,84 +24,113 @@ accepted
 value [(Block [(Var "T" "T" 0) (Expr (Call "T" [(Num 1) Missing]))]) (Var "T" "y" 1)]
 state Scopes {State :scopes [(Map ("T" true) ("y" false))] :ticks 2}
 error {SyntaxError :loc @1:17-1:18 :message "expected an expr after `,`, found \";\" (repaired by inserting an expr \")\")" :expected ["IDENT" "NUM"] :found "\";\""}
+in ja `,`の後には式が必要ですが、";"があります（式 ")"を挿入して直しました）
 strict error 1:17: expected an expr after `,`, found ";"
+in ja 1:17: `,`の後には式が必要ですが、";"があります
 tokens 9:1:1-1:2 11:1:3-1:6 2:1:7-1:8 2:1:9-1:10 4:1:10-1:11 2:1:12-1:13 7:1:13-1:14 3:1:14-1:15 5:1:15-1:16 4:1:17-1:18 10:1:19-1:20 11:1:21-1:24 2:1:25-1:26 2:1:27-1:28 4:1:28-1:29 0:1:29-1:29
 # 4
 rejected
 error {SyntaxError :loc @1:23-1:24 :message "expected \";\" before \"}\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"}\""}
+in ja "}"の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:29-1:30 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:23: expected ";" before "}"
+in ja 1:23: "}"の前に";"が必要です
 tokens 9:1:1-1:2 12:1:3-1:7 2:1:8-1:9 6:1:10-1:11 2:1:12-1:13 4:1:13-1:14 11:1:15-1:18 2:1:19-1:20 2:1:21-1:22 10:1:23-1:24 11:1:25-1:28 2:1:29-1:30 2:1:31-1:32 4:1:32-1:33 0:1:33-1:33
 # 5
 accepted
 value [(Block [(Type "U") (Var "U" "x" 0)])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 1}
 error {SyntaxError :loc @1:14-1:17 :message "expected \";\" before \"var\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"var\""}
+in ja "var"の前に";"が必要です（";"を挿入して直しました）
 strict error 1:14: expected ";" before "var"
+in ja 1:14: "var"の前に";"が必要です
 tokens 9:1:1-1:2 12:1:3-1:7 2:1:8-1:9 6:1:10-1:11 2:1:12-1:13 11:1:14-1:17 2:1:18-1:19 2:1:20-1:21 4:1:21-1:22 10:1:23-1:24 0:1:24-1:24
 # 6
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:5: expected a type before IDENT
+in ja 1:5: 名前の前にa typeが必要です
 tokens 11:1:1-1:4 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 0:1:9-1:9
 # 7
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:5: expected a type before IDENT
+in ja 1:5: 名前の前にa typeが必要です
 tokens 11:1:1-1:4 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 11:1:10-1:13 2:1:14-1:15 2:1:16-1:17 4:1:17-1:18 0:1:18-1:18
 # 8
 rejected
 error {SyntaxError :loc @1:14-1:15 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:14: expected a type before IDENT
+in ja 1:14: 名前の前にa typeが必要です
 tokens 11:1:1-1:4 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 11:1:10-1:13 2:1:14-1:15 2:1:16-1:17 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 9
 accepted
 value [(Type "U") (Var "U" "x" 0)]
 state Scopes {State :scopes [(Map ("T" true) ("U" true) ("x" false))] :ticks 1}
 error {SyntaxError :loc @1:8-1:9 :message "expected \"=\" after `type ...`, found IDENT (repaired by inserting \"=\")" :expected ["\"=\""] :found "IDENT"}
+in ja `type ...`の後には"="が必要ですが、名前があります（"="を挿入して直しました）
 strict error 1:8: expected "=" after `type ...`, found IDENT
+in ja 1:8: `type ...`の後には"="が必要ですが、名前があります
 tokens 12:1:1-1:5 2:1:6-1:7 2:1:8-1:9 4:1:9-1:10 11:1:11-1:14 2:1:15-1:16 2:1:17-1:18 4:1:18-1:19 0:1:19-1:19
 # 10
 accepted
 value [(Type "_") (Var "T" "x" 0)]
 state Scopes {State :scopes [(Map ("T" true) ("_" true) ("x" false))] :ticks 1}
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT before \"=\" (repaired by inserting IDENT)" :expected ["IDENT"] :found "\"=\""}
+in ja "="の前に名前が必要です（名前を挿入して直しました）
 strict error 1:6: expected IDENT before "="
+in ja 1:6: "="の前に名前が必要です
 tokens 12:1:1-1:5 6:1:6-1:7 2:1:8-1:9 4:1:9-1:10 11:1:11-1:14 2:1:15-1:16 2:1:17-1:18 4:1:18-1:19 0:1:19-1:19
 # 11
 accepted
 value [(Var "T" "_" 0) (Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true) ("_" false))] :ticks 1}
 error {SyntaxError :loc @1:7-1:8 :message "expected IDENT before \";\" (repaired by inserting IDENT)" :expected ["IDENT"] :found "\";\""}
+in ja ";"の前に名前が必要です（名前を挿入して直しました）
 strict error 1:7: expected IDENT before ";"
+in ja 1:7: ";"の前に名前が必要です
 tokens 11:1:1-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 4:1:10-1:11 0:1:11-1:11
 # 12
 rejected
 error {SyntaxError :loc @1:12-1:15 :message "expected \";\" before \"var\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"var\""}
+in ja "var"の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:16-1:17 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:12: expected ";" before "var"
+in ja 1:12: "var"の前に";"が必要です
 tokens 9:1:1-1:2 11:1:3-1:6 2:1:7-1:8 2:1:9-1:10 11:1:12-1:15 2:1:16-1:17 2:1:18-1:19 4:1:19-1:20 10:1:21-1:22 0:1:22-1:22
 # 13
 accepted
 value [(Expr (Call "f" [(Name "T") (Name "x")])) (Block [(Expr (Call "f" [(Num 1) (Num 2)]))])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:7-1:8 :message "expected \")\" before \";\"; \"(\" at 1:2 has no matching \")\" (repaired by inserting \")\")" :expected ["\",\"" "\")\""] :found "\";\""}
+in ja ";"の前に")"が必要です（1:2の"("に対応する")"がありません）（")"を挿入して直しました）
 error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before NUM (repaired by inserting \",\")" :expected ["\",\"" "\")\""] :found "NUM"}
+in ja 整数の前に","が必要です（","を挿入して直しました）
 strict error 1:7: expected ")" before ";"; "(" at 1:2 has no matching ")"
+in ja 1:7: ";"の前に")"が必要です（1:2の"("に対応する")"がありません）
 tokens 2:1:1-1:2 7:1:2-1:3 2:1:3-1:4 5:1:4-1:5 2:1:6-1:7 4:1:7-1:8 9:1:9-1:10 2:1:11-1:12 7:1:12-1:13 3:1:13-1:14 3:1:15-1:16 8:1:16-1:17 4:1:17-1:18 10:1:19-1:20 0:1:20-1:20
 # 14
 accepted
 value [(Block [(Block [(Var "T" "x" 0)])])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 1}
 error {SyntaxError :loc @1:13-1:13 :message "expected \"}\" after `{ ...`, found end of input (repaired by inserting \"}\" \"}\")" :expected ["\"}\""] :found "end of input"}
+in ja `{ ...`の後には"}"が必要ですが、入力の終わりがあります（"}" "}"を挿入して直しました）
 strict error 1:13: expected "}" after `{ ...`, found end of input
+in ja 1:13: `{ ...`の後には"}"が必要ですが、入力の終わりがあります
 tokens 9:1:1-1:2 9:1:3-1:4 11:1:5-1:8 2:1:9-1:10 2:1:11-1:12 4:1:12-1:13 0:1:13-1:13
 # 15
 accepted
 value [(Block [(Block [])]) (Var "T" "x" 0)]
 state Scopes {State :scopes [(Map ("T" true) ("x" false))] :ticks 1}
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by inserting \"{\" \"{\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"{" "{"を挿入して直しました）
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 10:1:3-1:4 11:1:5-1:8 2:1:9-1:10 2:1:11-1:12 4:1:12-1:13 0:1:13-1:13
 # 16
 accepted
@@ -112,51 +143,69 @@ accepted
 value [(Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\" (repaired by replacing \")\" IDENT with \";\")" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります（")" 名前を";"に置換して直しました）
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 18
 accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 0:1:2-1:2
 # 19
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:7: expected ";", found ","
+in ja 1:7: ";"が必要ですが、","があります
 tokens 9:1:1-1:2 10:1:3-1:4 3:1:5-1:6 5:1:7-1:8 12:1:9-1:13 7:1:14-1:15 11:1:16-1:19 3:1:20-1:21 12:1:22-1:26 2:1:27-1:28 8:1:29-1:30 9:1:31-1:32 0:1:32-1:32
 # 20
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 9:1:7-1:8 9:1:9-1:10 0:1:10-1:10
 # 21
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+in ja `type`の後には名前が必要ですが、"("があります
 strict error 1:6: expected IDENT after `type`, found "("
+in ja 1:6: `type`の後には名前が必要ですが、"("があります
 tokens 12:1:1-1:5 7:1:6-1:7 5:1:8-1:9 9:1:10-1:11 10:1:12-1:13 2:1:14-1:15 3:1:16-1:17 4:1:18-1:19 0:1:19-1:19
 # 22
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 4:1:3-1:4 5:1:5-1:6 9:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:14 11:1:15-1:18 6:1:19-1:20 0:1:20-1:20
 # 23
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\" NUM)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（"," 整数を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 24
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \")\"" :expected ["IDENT"] :found "\")\""}
+in ja `type`の後には名前が必要ですが、")"があります
 strict error 1:6: expected IDENT after `type`, found ")"
+in ja 1:6: `type`の後には名前が必要ですが、")"があります
 tokens 12:1:1-1:5 8:1:6-1:7 11:1:8-1:11 2:1:12-1:13 8:1:14-1:15 9:1:16-1:17 8:1:18-1:19 10:1:20-1:21 6:1:22-1:23 3:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 25
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 5:1:7-1:8 12:1:9-1:13 6:1:14-1:15 11:1:16-1:19 0:1:19-1:19
 # 26
 accepted
@@ -167,66 +216,89 @@ tokens 0:1:1-1:1
 # 27
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 7:1:3-1:4 8:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 28
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 6:1:9-1:10 7:1:11-1:12 3:1:13-1:14 4:1:15-1:16 0:1:16-1:16
 # 29
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 11:1:9-1:12 7:1:13-1:14 8:1:15-1:16 7:1:17-1:18 9:1:19-1:20 3:1:21-1:22 8:1:23-1:24 11:1:25-1:28 2:1:29-1:30 2:1:31-1:32 8:1:33-1:34 0:1:34-1:34
 # 30
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT \"=\" with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前 "="を";"に置換して直しました）
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 0:1:6-1:6
 # 31
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 32
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 3:1:3-1:4 9:1:5-1:6 4:1:7-1:8 11:1:9-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 12:1:23-1:27 11:1:28-1:31 4:1:32-1:33 0:1:33-1:33
 # 33
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 2:1:1-1:2 0:1:2-1:2
 # 34
 rejected
 error {SyntaxError :loc @1:8-1:9 :message "expected \"=\" after `type ...`, found \")\"" :expected ["\"=\""] :found "\")\""}
+in ja `type ...`の後には"="が必要ですが、")"があります
 strict error 1:8: expected "=" after `type ...`, found ")"
+in ja 1:8: `type ...`の後には"="が必要ですが、")"があります
 tokens 12:1:1-1:5 2:1:6-1:7 8:1:8-1:9 12:1:10-1:14 2:1:15-1:16 7:1:17-1:18 6:1:19-1:20 4:1:21-1:22 5:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 35
 accepted
 value [(Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \"=\" (repaired by replacing \"=\" with \"}\")" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります（"="を"}"に置換して直しました）
 strict error 1:3: expected an item or "}" after `{`, found "="
+in ja 1:3: `{`の後には項目か"}"が必要ですが、"="があります
 tokens 9:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 # 36
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 12:1:11-1:15 8:1:16-1:17 5:1:18-1:19 3:1:20-1:21 3:1:22-1:23 3:1:24-1:25 2:1:26-1:27 10:1:28-1:29 3:1:30-1:31 0:1:31-1:31
 # 37
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \",\" before IDENT (repaired by inserting \")\" \";\")" :expected ["\",\"" "\")\""] :found "IDENT"}
+in ja 名前の前に","が必要です（")" ";"を挿入して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:7: expected "," before IDENT
+in ja 1:7: 名前の前に","が必要です
 tokens 2:1:1-1:2 7:1:3-1:4 3:1:5-1:6 2:1:7-1:8 4:1:9-1:10 3:1:11-1:12 3:1:13-1:14 9:1:15-1:16 8:1:17-1:18 7:1:19-1:20 4:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 38
 accepted
@@ -237,18 +309,25 @@ tokens 0:1:1-1:1
 # 39
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 11:1:5-1:8 4:1:9-1:10 5:1:11-1:12 4:1:13-1:14 2:1:15-1:16 4:1:17-1:18 4:1:19-1:20 0:1:20-1:20
 # 40
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"}\" (repaired by inserting \";\" \"{\")" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります（";" "{"を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected an item or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か入力の終わりが必要ですが、"="があります
 strict error 1:3: expected ";", found "}"
+in ja 1:3: ";"が必要ですが、"}"があります
 tokens 3:1:1-1:2 10:1:3-1:4 9:1:5-1:6 10:1:7-1:8 6:1:9-1:10 9:1:11-1:12 5:1:13-1:14 12:1:15-1:19 5:1:20-1:21 4:1:22-1:23 4:1:24-1:25 2:1:26-1:27 11:1:28-1:31 0:1:31-1:31
 # 41
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 11:1:3-1:6 4:1:7-1:8 8:1:9-1:10 9:1:11-1:12 4:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 12:1:21-1:25 2:1:26-1:27 2:1:28-1:29 7:1:30-1:31 3:1:32-1:33 0:1:33-1:33
 # 42
 accepted
@@ -259,7 +338,9 @@ tokens 0:1:1-1:1
 # 43
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 0:1:16-1:16
 # 44
 accepted
@@ -270,88 +351,123 @@ tokens 0:1:1-1:1
 # 45
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 9:1:3-1:4 7:1:5-1:6 3:1:7-1:8 6:1:9-1:10 6:1:11-1:12 12:1:13-1:17 3:1:18-1:19 3:1:20-1:21 2:1:22-1:23 10:1:24-1:25 3:1:26-1:27 0:1:27-1:27
 # 46
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 10:1:9-1:10 0:1:10-1:10
 # 47
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 7:1:5-1:6 7:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 6:1:21-1:22 4:1:23-1:24 4:1:25-1:26 0:1:26-1:26
 # 48
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 10:1:7-1:8 7:1:9-1:10 10:1:11-1:12 4:1:13-1:14 12:1:15-1:19 7:1:20-1:21 0:1:21-1:21
 # 49
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT before \"=\"" :expected ["IDENT"] :found "\"=\""}
+in ja "="の前に名前が必要です
 strict error 1:6: expected IDENT before "="
+in ja 1:6: "="の前に名前が必要です
 tokens 12:1:1-1:5 6:1:6-1:7 2:1:8-1:9 2:1:10-1:11 11:1:12-1:15 12:1:16-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 8:1:31-1:32 12:1:33-1:37 0:1:37-1:37
 # 50
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"("を削除して直しました）
 error {SyntaxError :loc @1:12-1:16 :message "expected \"=\" after `type ...`, found \"type\"" :expected ["\"=\""] :found "\"type\""}
+in ja `type ...`の後には"="が必要ですが、"type"があります
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 9:1:3-1:4 12:1:5-1:9 2:1:10-1:11 12:1:12-1:16 6:1:17-1:18 3:1:19-1:20 3:1:21-1:22 4:1:23-1:24 0:1:24-1:24
 # 51
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か入力の終わりが必要ですが、"="があります
 strict error 1:5: expected an item or end of input, found "="
+in ja 1:5: 項目か入力の終わりが必要ですが、"="があります
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:14 12:1:15-1:19 2:1:20-1:21 0:1:21-1:21
 # 52
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found NUM" :expected ["IDENT"] :found "NUM"}
+in ja `type`の後には名前が必要ですが、整数があります
 strict error 1:6: expected IDENT after `type`, found NUM
+in ja 1:6: `type`の後には名前が必要ですが、整数があります
 tokens 12:1:1-1:5 3:1:6-1:7 2:1:8-1:9 8:1:10-1:11 10:1:12-1:13 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 4:1:20-1:21 6:1:22-1:23 4:1:24-1:25 2:1:26-1:27 3:1:28-1:29 9:1:30-1:31 10:1:32-1:33 0:1:33-1:33
 # 53
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 3:1:5-1:6 10:1:7-1:8 0:1:8-1:8
 # 54
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 10:1:11-1:12 2:1:13-1:14 5:1:15-1:16 12:1:17-1:21 4:1:22-1:23 2:1:24-1:25 9:1:26-1:27 2:1:28-1:29 0:1:29-1:29
 # 55
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 7:1:5-1:6 6:1:7-1:8 8:1:9-1:10 2:1:11-1:12 7:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 56
 rejected
 error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"var\"" :expected ["\";\"" "\"(\""] :found "\"var\""}
+in ja "var"の前に";"が必要です
 strict error 1:3: expected ";" before "var"
+in ja 1:3: "var"の前に";"が必要です
 tokens 2:1:1-1:2 11:1:3-1:6 6:1:7-1:8 7:1:9-1:10 4:1:11-1:12 10:1:13-1:14 4:1:15-1:16 4:1:17-1:18 3:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 57
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 11:1:3-1:6 11:1:7-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 8:1:17-1:18 7:1:19-1:20 10:1:21-1:22 5:1:23-1:24 4:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 58
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 6:1:5-1:6 3:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 0:1:22-1:22
 # 59
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 6:1:15-1:16 12:1:17-1:21 0:1:21-1:21
 # 60
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります
 strict error 1:3: expected an item or "}" after `{`, found "="
+in ja 1:3: `{`の後には項目か"}"が必要ですが、"="があります
 tokens 9:1:1-1:2 6:1:3-1:4 3:1:5-1:6 10:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 8:1:17-1:18 12:1:19-1:23 6:1:24-1:25 11:1:26-1:29 3:1:30-1:31 3:1:32-1:33 5:1:34-1:35 0:1:35-1:35
 # 61
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です
 strict error 1:3: expected ";" before "{"
+in ja 1:3: "{"の前に";"が必要です
 tokens 2:1:1-1:2 9:1:3-1:4 6:1:5-1:6 2:1:7-1:8 10:1:9-1:10 9:1:11-1:12 2:1:13-1:14 6:1:15-1:16 3:1:17-1:18 2:1:19-1:20 12:1:21-1:25 4:1:26-1:27 8:1:28-1:29 2:1:30-1:31 0:1:31-1:31
 # 62
 accepted
@@ -364,45 +480,61 @@ accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 0:1:2-1:2
 # 64
 accepted
 value [(Expr (Call "_" [])) (Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by inserting IDENT \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（名前 "("を挿入して直しました）
 error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 4:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 65
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 2:1:1-1:2 0:1:2-1:2
 # 66
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前 "var"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 11:1:5-1:8 0:1:8-1:8
 # 67
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 7:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 12:1:15-1:19 2:1:20-1:21 4:1:22-1:23 2:1:24-1:25 9:1:26-1:27 10:1:28-1:29 11:1:30-1:33 0:1:33-1:33
 # 68
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by inserting \"type\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"type" 名前を挿入して直しました）
 error {SyntaxError :loc @1:3-1:4 :message "expected a type after `type ... =`, found IDENT" :expected ["a type"] :found "IDENT"}
+in ja `type ... =`の後にはa typeが必要ですが、名前があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 12:1:9-1:13 10:1:14-1:15 6:1:16-1:17 0:1:17-1:17
 # 69
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 3:1:3-1:4 6:1:5-1:6 6:1:7-1:8 0:1:8-1:8
 # 70
 accepted
@@ -413,76 +545,105 @@ tokens 0:1:1-1:1
 # 71
 rejected
 error {SyntaxError :loc @1:6-1:9 :message "expected IDENT after `type`, found \"var\"" :expected ["IDENT"] :found "\"var\""}
+in ja `type`の後には名前が必要ですが、"var"があります
 strict error 1:6: expected IDENT after `type`, found "var"
+in ja 1:6: `type`の後には名前が必要ですが、"var"があります
 tokens 12:1:1-1:5 11:1:6-1:9 4:1:10-1:11 3:1:12-1:13 7:1:14-1:15 2:1:16-1:17 2:1:18-1:19 8:1:20-1:21 2:1:22-1:23 2:1:24-1:25 2:1:26-1:27 10:1:28-1:29 0:1:29-1:29
 # 72
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 12:1:3-1:7 10:1:8-1:9 2:1:10-1:11 2:1:12-1:13 10:1:14-1:15 7:1:16-1:17 2:1:18-1:19 0:1:19-1:19
 # 73
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 12:1:7-1:11 2:1:12-1:13 2:1:14-1:15 2:1:16-1:17 11:1:18-1:21 6:1:22-1:23 6:1:24-1:25 11:1:26-1:29 11:1:30-1:33 0:1:33-1:33
 # 74
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by replacing \";\" with \"type\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";"を"type"に置換して直しました）
 error {SyntaxError :loc @1:7-1:8 :message "expected a type after `type ... =`, found IDENT" :expected ["a type"] :found "IDENT"}
+in ja `type ... =`の後にはa typeが必要ですが、名前があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 # 75
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 9:1:5-1:6 9:1:7-1:8 8:1:9-1:10 7:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 76
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 77
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 9:1:3-1:4 2:1:5-1:6 11:1:7-1:10 2:1:11-1:12 11:1:13-1:16 4:1:17-1:18 2:1:19-1:20 11:1:21-1:24 3:1:25-1:26 0:1:26-1:26
 # 78
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\"" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 79
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \",\"" :expected ["a type"] :found "\",\""}
+in ja `var`の後にはa typeが必要ですが、","があります
 strict error 1:5: expected a type after `var`, found ","
+in ja 1:5: `var`の後にはa typeが必要ですが、","があります
 tokens 11:1:1-1:4 5:1:5-1:6 6:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 5:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 80
 accepted
 value [(Expr (Num 2)) (Block [(Expr (Call "x" []))])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"{\""}
+in ja "{"の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:8-1:8 :message "expected an expr or \")\" after `(`, found end of input (repaired by inserting \")\" \";\" \"}\")" :expected ["IDENT" "NUM" "\")\""] :found "end of input"}
+in ja `(`の後には式か")"が必要ですが、入力の終わりがあります（")" ";" "}"を挿入して直しました）
 strict error 1:3: expected ";" before "{"
+in ja 1:3: "{"の前に";"が必要です
 tokens 3:1:1-1:2 9:1:3-1:4 2:1:5-1:6 7:1:7-1:8 0:1:8-1:8
 # 81
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 12:1:5-1:9 7:1:10-1:11 11:1:12-1:15 0:1:15-1:15
 # 82
 accepted
 value [(Var "T" "x" 0)]
 state Scopes {State :scopes [(Map ("T" true) ("x" false))] :ticks 1}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（","を削除して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" after `var ...`, found \")\" (repaired by replacing \")\" \",\" with \";\")" :expected ["\";\""] :found "\")\""}
+in ja `var ...`の後には";"が必要ですが、")"があります（")" ","を";"に置換して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 11:1:3-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 5:1:13-1:14 0:1:14-1:14
 # 83
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:7: expected ";" or "(", found IDENT
+in ja 1:7: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 12:1:15-1:19 4:1:20-1:21 8:1:22-1:23 5:1:24-1:25 0:1:25-1:25
 # 84
 accepted
@@ -493,12 +654,16 @@ tokens 0:1:1-1:1
 # 85
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 5:1:7-1:8 6:1:9-1:10 11:1:11-1:14 6:1:15-1:16 0:1:16-1:16
 # 86
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 6:1:3-1:4 5:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 4:1:15-1:16 5:1:17-1:18 0:1:18-1:18
 # 87
 accepted
@@ -511,12 +676,16 @@ accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（","を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 0:1:2-1:2
 # 89
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 7:1:7-1:8 12:1:9-1:13 2:1:14-1:15 7:1:16-1:17 10:1:18-1:19 9:1:20-1:21 0:1:21-1:21
 # 90
 accepted
@@ -527,95 +696,130 @@ tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
 # 91
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 0:1:10-1:10
 # 92
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前 ")"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 0:1:6-1:6
 # 93
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 3:1:5-1:6 11:1:7-1:10 11:1:11-1:14 8:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 8:1:23-1:24 9:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 94
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります
 strict error 1:3: expected an item or "}" after `{`, found "="
+in ja 1:3: `{`の後には項目か"}"が必要ですが、"="があります
 tokens 9:1:1-1:2 6:1:3-1:4 9:1:5-1:6 2:1:7-1:8 6:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 11:1:17-1:20 0:1:20-1:20
 # 95
 accepted
 value [(Expr (Call "T" [(Call "_" [])]))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\" (repaired by replacing \"type\" with \"(\" IDENT)" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type"を"(" 名前に置換して直しました）
 error {SyntaxError :loc @1:13-1:13 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 2:1:1-1:2 12:1:3-1:7 7:1:8-1:9 8:1:10-1:11 8:1:12-1:13 0:1:13-1:13
 # 96
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\" NUM)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（"," 整数を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 97
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 11:1:5-1:8 4:1:9-1:10 2:1:11-1:12 9:1:13-1:14 9:1:15-1:16 0:1:16-1:16
 # 98
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\"" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 10:1:5-1:6 8:1:7-1:8 2:1:9-1:10 4:1:11-1:12 12:1:13-1:17 4:1:18-1:19 9:1:20-1:21 3:1:22-1:23 7:1:24-1:25 9:1:26-1:27 12:1:28-1:32 6:1:33-1:34 0:1:34-1:34
 # 99
 accepted
 value [(Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 3:1:1-1:2 0:1:2-1:2
 # 100
 accepted
 value [(Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \",\" (repaired by deleting \",\" \")\" \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja 項目か入力の終わりが必要ですが、","があります（"," ")" ")"を削除して直しました）
 strict error 1:5: expected an item or end of input, found ","
+in ja 1:5: 項目か入力の終わりが必要ですが、","があります
 tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 8:1:7-1:8 8:1:9-1:10 0:1:10-1:10
 # 101
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前を";"に置換して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected an item or \"}\", found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か"}"が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 9:1:7-1:8 2:1:9-1:10 4:1:11-1:12 6:1:13-1:14 11:1:15-1:18 9:1:19-1:20 2:1:21-1:22 12:1:23-1:27 6:1:28-1:29 2:1:30-1:31 8:1:32-1:33 9:1:34-1:35 0:1:35-1:35
 # 102
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 11:1:3-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 4:1:13-1:14 6:1:15-1:16 10:1:17-1:18 7:1:19-1:20 5:1:21-1:22 8:1:23-1:24 7:1:25-1:26 2:1:27-1:28 5:1:29-1:30 3:1:31-1:32 0:1:32-1:32
 # 103
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"}\" (repaired by inserting \";\" \"{\")" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります（";" "{"を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected an expr or \")\" after `(`, found \"}\"" :expected ["IDENT" "NUM" "\")\""] :found "\"}\""}
+in ja `(`の後には式か")"が必要ですが、"}"があります
 strict error 1:3: expected ";", found "}"
+in ja 1:3: ";"が必要ですが、"}"があります
 tokens 3:1:1-1:2 10:1:3-1:4 2:1:5-1:6 7:1:7-1:8 10:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 9:1:17-1:18 3:1:19-1:20 7:1:21-1:22 8:1:23-1:24 0:1:24-1:24
 # 104
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 11:1:9-1:12 8:1:13-1:14 4:1:15-1:16 3:1:17-1:18 11:1:19-1:22 5:1:23-1:24 12:1:25-1:29 9:1:30-1:31 0:1:31-1:31
 # 105
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:6 6:1:7-1:8 3:1:9-1:10 3:1:11-1:12 7:1:13-1:14 8:1:15-1:16 12:1:17-1:21 2:1:22-1:23 12:1:24-1:28 5:1:29-1:30 10:1:31-1:32 3:1:33-1:34 5:1:35-1:36 0:1:36-1:36
 # 106
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 9:1:13-1:14 8:1:15-1:16 3:1:17-1:18 7:1:19-1:20 0:1:20-1:20
 # 107
 accepted
@@ -626,40 +830,55 @@ tokens 0:1:1-1:1
 # 108
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 7:1:5-1:6 9:1:7-1:8 6:1:9-1:10 4:1:11-1:12 11:1:13-1:16 4:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 109
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\" (repaired by deleting \"=\")" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります（"="を削除して直しました）
 error {SyntaxError :loc @1:16-1:17 :message "expected \"=\" after `type ...`, found \"}\"" :expected ["\"=\""] :found "\"}\""}
+in ja `type ...`の後には"="が必要ですが、"}"があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 4:1:5-1:6 9:1:7-1:8 12:1:9-1:13 2:1:14-1:15 10:1:16-1:17 4:1:18-1:19 2:1:20-1:21 0:1:21-1:21
 # 110
 accepted
 value [(Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\" \";\" \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"(" ";" "="を削除して直しました）
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:8 4:1:9-1:10 0:1:10-1:10
 # 111
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 9:1:21-1:22 9:1:23-1:24 4:1:25-1:26 5:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 112
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 10:1:3-1:4 7:1:5-1:6 2:1:7-1:8 12:1:9-1:13 12:1:14-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:24 5:1:25-1:26 2:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 113
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 3:1:5-1:6 11:1:7-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 10:1:19-1:20 0:1:20-1:20
 # 114
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 11:1:13-1:16 4:1:17-1:18 6:1:19-1:20 0:1:20-1:20
 # 115
 accepted
@@ -670,137 +889,189 @@ tokens 0:1:1-1:1
 # 116
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \")\"" :expected ["a type"] :found "\")\""}
+in ja `var`の後にはa typeが必要ですが、")"があります
 strict error 1:5: expected a type after `var`, found ")"
+in ja 1:5: `var`の後にはa typeが必要ですが、")"があります
 tokens 11:1:1-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 6:1:11-1:12 4:1:13-1:14 10:1:15-1:16 10:1:17-1:18 7:1:19-1:20 2:1:21-1:22 4:1:23-1:24 0:1:24-1:24
 # 117
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 11:1:15-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 5:1:25-1:26 8:1:27-1:28 8:1:29-1:30 2:1:31-1:32 0:1:32-1:32
 # 118
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 11:1:3-1:6 9:1:7-1:8 2:1:9-1:10 12:1:11-1:15 2:1:16-1:17 4:1:18-1:19 10:1:20-1:21 11:1:22-1:25 2:1:26-1:27 2:1:28-1:29 7:1:30-1:31 0:1:31-1:31
 # 119
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 2:1:3-1:4 9:1:5-1:6 7:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 120
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \"=\"" :expected ["a type"] :found "\"=\""}
+in ja `var`の後にはa typeが必要ですが、"="があります
 strict error 1:5: expected a type after `var`, found "="
+in ja 1:5: `var`の後にはa typeが必要ですが、"="があります
 tokens 11:1:1-1:4 6:1:5-1:6 2:1:7-1:8 12:1:9-1:13 12:1:14-1:18 8:1:19-1:20 2:1:21-1:22 4:1:23-1:24 7:1:25-1:26 5:1:27-1:28 3:1:29-1:30 4:1:31-1:32 4:1:33-1:34 4:1:35-1:36 2:1:37-1:38 0:1:38-1:38
 # 121
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 9:1:3-1:4 3:1:5-1:6 6:1:7-1:8 2:1:9-1:10 3:1:11-1:12 8:1:13-1:14 8:1:15-1:16 2:1:17-1:18 12:1:19-1:23 4:1:24-1:25 10:1:26-1:27 9:1:28-1:29 0:1:29-1:29
 # 122
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:14 2:1:15-1:16 9:1:17-1:18 10:1:19-1:20 2:1:21-1:22 3:1:23-1:24 4:1:25-1:26 9:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 123
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です
 strict error 1:3: expected ";" before "{"
+in ja 1:3: "{"の前に";"が必要です
 tokens 2:1:1-1:2 9:1:3-1:4 4:1:5-1:6 12:1:7-1:11 0:1:11-1:11
 # 124
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 5:1:3-1:4 3:1:5-1:6 2:1:7-1:8 11:1:9-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 125
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 2:1:13-1:14 5:1:15-1:16 10:1:17-1:18 5:1:19-1:20 0:1:20-1:20
 # 126
 accepted
 value [(Expr (Name "_")) (Expr (Num 1)) (Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected \";\" or \"(\", found NUM (repaired by replacing NUM with \";\")" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります（整数を";"に置換して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 127
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 128
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 2:1:13-1:14 10:1:15-1:16 10:1:17-1:18 3:1:19-1:20 6:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 129
 rejected
 error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"var\"" :expected ["\";\""] :found "\"var\""}
+in ja "var"の前に";"が必要です
 strict error 1:3: expected ";" before "var"
+in ja 1:3: "var"の前に";"が必要です
 tokens 3:1:1-1:2 11:1:3-1:6 7:1:7-1:8 11:1:9-1:12 7:1:13-1:14 11:1:15-1:18 8:1:19-1:20 12:1:21-1:25 7:1:26-1:27 10:1:28-1:29 0:1:29-1:29
 # 130
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 9:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 4:1:11-1:12 6:1:13-1:14 0:1:14-1:14
 # 131
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\" \"{\" \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"(" "{" "var"を削除して直しました）
 error {SyntaxError :loc @1:15-1:16 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 9:1:3-1:4 11:1:5-1:8 9:1:9-1:10 9:1:11-1:12 3:1:13-1:14 2:1:15-1:16 7:1:17-1:18 0:1:18-1:18
 # 132
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 10:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 133
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:5: expected ";", found ","
+in ja 1:5: ";"が必要ですが、","があります
 tokens 9:1:1-1:2 3:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 12:1:11-1:15 4:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
 # 134
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 4:1:3-1:4 6:1:5-1:6 8:1:7-1:8 0:1:8-1:8
 # 135
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM (repaired by deleting NUM \")\")" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です（整数 ")"を削除して直しました）
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 8:1:5-1:6 4:1:7-1:8 0:1:8-1:8
 # 136
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found NUM" :expected ["a type"] :found "NUM"}
+in ja `var`の後にはa typeが必要ですが、整数があります
 strict error 1:5: expected a type after `var`, found NUM
+in ja 1:5: `var`の後にはa typeが必要ですが、整数があります
 tokens 11:1:1-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 12:1:11-1:15 9:1:16-1:17 11:1:18-1:21 3:1:22-1:23 4:1:24-1:25 2:1:26-1:27 2:1:28-1:29 0:1:29-1:29
 # 137
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by deleting \")\" IDENT IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（")" 名前 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 138
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \";\"" :expected ["a type"] :found "\";\""}
+in ja `var`の後にはa typeが必要ですが、";"があります
 strict error 1:5: expected a type after `var`, found ";"
+in ja 1:5: `var`の後にはa typeが必要ですが、";"があります
 tokens 11:1:1-1:4 4:1:5-1:6 10:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 12:1:19-1:23 3:1:24-1:25 7:1:26-1:27 2:1:28-1:29 5:1:30-1:31 4:1:32-1:33 0:1:33-1:33
 # 139
 accepted
 value [(Expr (Num 2)) (Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT (repaired by replacing IDENT with \";\" \"{\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（名前を";" "{"に置換して直しました）
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 10:1:5-1:6 0:1:6-1:6
 # 140
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 7:1:5-1:6 5:1:7-1:8 11:1:9-1:12 8:1:13-1:14 4:1:15-1:16 9:1:17-1:18 2:1:19-1:20 11:1:21-1:24 3:1:25-1:26 0:1:26-1:26
 # 141
 accepted
@@ -811,17 +1082,23 @@ tokens 0:1:1-1:1
 # 142
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 9:1:7-1:8 2:1:9-1:10 11:1:11-1:14 4:1:15-1:16 5:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 6:1:27-1:28 0:1:28-1:28
 # 143
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 7:1:7-1:8 6:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 2:1:21-1:22 6:1:23-1:24 3:1:25-1:26 9:1:27-1:28 9:1:29-1:30 0:1:30-1:30
 # 144
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected a type after `var`, found \"var\"" :expected ["a type"] :found "\"var\""}
+in ja `var`の後にはa typeが必要ですが、"var"があります
 strict error 1:5: expected a type after `var`, found "var"
+in ja 1:5: `var`の後にはa typeが必要ですが、"var"があります
 tokens 11:1:1-1:4 11:1:5-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 145
 accepted
@@ -834,86 +1111,118 @@ accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 3:1:1-1:2 0:1:2-1:2
 # 147
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 2:1:3-1:4 6:1:5-1:6 11:1:7-1:10 2:1:11-1:12 8:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 148
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT \"type\" with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前 "type"を";"に置換して直しました）
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 12:1:5-1:9 0:1:9-1:9
 # 149
 accepted
 value [(Expr (Call "u" []))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\" (repaired by inserting \")\")" :expected ["IDENT" "NUM" "\")\""] :found "\";\""}
+in ja ";"の前に")"が必要です（1:3の"("に対応する")"がありません）（")"を挿入して直しました）
 strict error 1:5: expected ")" before ";"; "(" at 1:3 has no matching ")"
+in ja 1:5: ";"の前に")"が必要です（1:3の"("に対応する")"がありません）
 tokens 2:1:1-1:2 7:1:3-1:4 4:1:5-1:6 0:1:6-1:6
 # 150
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 4:1:7-1:8 2:1:9-1:10 9:1:11-1:12 0:1:12-1:12
 # 151
 accepted
 value [(Expr (Name "x")) (Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by deleting \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"="を削除して直しました）
 error {SyntaxError :loc @1:9-1:12 :message "expected \";\" before \"var\" (repaired by replacing \"var\" with \";\")" :expected ["\";\"" "\"(\""] :found "\"var\""}
+in ja "var"の前に";"が必要です（"var"を";"に置換して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 11:1:9-1:12 0:1:12-1:12
 # 152
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \")\" (repaired by deleting \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja 項目か入力の終わりが必要ですが、")"があります（")"を削除して直しました）
 error {SyntaxError :loc @1:15-1:16 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:5: expected an item or end of input, found ")"
+in ja 1:5: 項目か入力の終わりが必要ですが、")"があります
 tokens 3:1:1-1:2 4:1:3-1:4 8:1:5-1:6 9:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 5:1:19-1:20 8:1:21-1:22 0:1:22-1:22
 # 153
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \")\" (repaired by replacing \")\" \"{\" with IDENT)" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja `{`の後には項目か"}"が必要ですが、")"があります（")" "{"を名前に置換して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"{\" (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:18-1:18 :message "expected an item or \"}\" after `{`, found end of input" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "end of input"}
+in ja `{`の後には項目か"}"が必要ですが、入力の終わりがあります
 strict error 1:3: expected an item or "}" after `{`, found ")"
+in ja 1:3: `{`の後には項目か"}"が必要ですが、")"があります
 tokens 9:1:1-1:2 8:1:3-1:4 9:1:5-1:6 4:1:7-1:8 9:1:9-1:10 2:1:11-1:12 9:1:13-1:14 9:1:15-1:16 9:1:17-1:18 0:1:18-1:18
 # 154
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:12 5:1:13-1:14 4:1:15-1:16 5:1:17-1:18 3:1:19-1:20 4:1:21-1:22 5:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 155
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"("を削除して直しました）
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 0:1:2-1:2
 # 156
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 11:1:3-1:6 11:1:7-1:10 12:1:11-1:15 4:1:16-1:17 6:1:18-1:19 12:1:20-1:24 0:1:24-1:24
 # 157
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 2:1:1-1:2 5:1:3-1:4 12:1:5-1:9 9:1:10-1:11 5:1:12-1:13 3:1:14-1:15 11:1:16-1:19 2:1:20-1:21 4:1:22-1:23 2:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 158
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 159
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by deleting \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"="を削除して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 0:1:2-1:2
 # 160
 accepted
@@ -924,7 +1233,9 @@ tokens 0:1:1-1:1
 # 161
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja 項目か入力の終わりが必要ですが、","があります
 strict error 1:5: expected an item or end of input, found ","
+in ja 1:5: 項目か入力の終わりが必要ですが、","があります
 tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 6:1:7-1:8 8:1:9-1:10 7:1:11-1:12 5:1:13-1:14 5:1:15-1:16 10:1:17-1:18 8:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 162
 accepted
@@ -937,168 +1248,234 @@ accepted
 value [(Expr (Call "T" [(Name "x") (Name "u")]))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM (repaired by replacing NUM \"var\" with \"(\")" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります（整数 "var"を"("に置換して直しました）
 error {SyntaxError :loc @1:14-1:14 :message "expected \",\", \"(\" or \")\", found end of input (repaired by inserting \")\" \";\")" :expected ["\",\"" "\"(\"" "\")\""] :found "end of input"}
+in ja ","、"("か")"が必要ですが、入力の終わりがあります（")" ";"を挿入して直しました）
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 11:1:5-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 164
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（"," 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 165
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 11:1:7-1:10 2:1:11-1:12 12:1:13-1:17 12:1:18-1:22 6:1:23-1:24 0:1:24-1:24
 # 166
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 5:1:5-1:6 2:1:7-1:8 10:1:9-1:10 0:1:10-1:10
 # 167
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja 項目か入力の終わりが必要ですが、","があります
 strict error 1:5: expected an item or end of input, found ","
+in ja 1:5: 項目か入力の終わりが必要ですが、","があります
 tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 5:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 12:1:17-1:21 8:1:22-1:23 12:1:24-1:28 11:1:29-1:32 0:1:32-1:32
 # 168
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\" (repaired by replacing \")\" with \";\")" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります（")"を";"に置換して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" before IDENT (repaired by inserting \";\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:17-1:18 :message "expected \")\" before \";\"; \"(\" at 1:13 has no matching \")\"" :expected ["\",\"" "\")\""] :found "\";\""}
+in ja ";"の前に")"が必要です（1:13の"("に対応する")"がありません）
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 2:1:5-1:6 7:1:7-1:8 8:1:9-1:10 2:1:11-1:12 7:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:24 10:1:25-1:26 0:1:26-1:26
 # 169
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 3:1:1-1:2 5:1:3-1:4 2:1:5-1:6 9:1:7-1:8 3:1:9-1:10 7:1:11-1:12 3:1:13-1:14 11:1:15-1:18 7:1:19-1:20 9:1:21-1:22 2:1:23-1:24 11:1:25-1:28 4:1:29-1:30 2:1:31-1:32 0:1:32-1:32
 # 170
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 12:1:7-1:11 12:1:12-1:16 6:1:17-1:18 5:1:19-1:20 5:1:21-1:22 2:1:23-1:24 11:1:25-1:28 6:1:29-1:30 6:1:31-1:32 3:1:33-1:34 10:1:35-1:36 0:1:36-1:36
 # 171
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"}\"" :expected ["end of input"] :found "\"}\""}
+in ja 入力の終わりが必要ですが、"}"があります
 strict error 1:5: expected end of input, found "}"
+in ja 1:5: 入力の終わりが必要ですが、"}"があります
 tokens 3:1:1-1:2 4:1:3-1:4 10:1:5-1:6 8:1:7-1:8 3:1:9-1:10 12:1:11-1:15 4:1:16-1:17 4:1:18-1:19 3:1:20-1:21 0:1:21-1:21
 # 172
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:5: expected ";", found ")"
+in ja 1:5: ";"が必要ですが、")"があります
 tokens 9:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 10:1:9-1:10 8:1:11-1:12 2:1:13-1:14 9:1:15-1:16 5:1:17-1:18 5:1:19-1:20 2:1:21-1:22 11:1:23-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 173
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 7:1:3-1:4 6:1:5-1:6 9:1:7-1:8 4:1:9-1:10 2:1:11-1:12 6:1:13-1:14 3:1:15-1:16 2:1:17-1:18 9:1:19-1:20 3:1:21-1:22 11:1:23-1:26 0:1:26-1:26
 # 174
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 2:1:3-1:4 9:1:5-1:6 12:1:7-1:11 8:1:12-1:13 3:1:14-1:15 0:1:15-1:15
 # 175
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:6 9:1:7-1:8 6:1:9-1:10 2:1:11-1:12 10:1:13-1:14 9:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 176
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:14 3:1:15-1:16 10:1:17-1:18 11:1:19-1:22 3:1:23-1:24 3:1:25-1:26 10:1:27-1:28 0:1:28-1:28
 # 177
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 11:1:5-1:8 9:1:9-1:10 5:1:11-1:12 2:1:13-1:14 4:1:15-1:16 4:1:17-1:18 0:1:18-1:18
 # 178
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:6 8:1:7-1:8 5:1:9-1:10 3:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 179
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 10:1:7-1:8 12:1:9-1:13 2:1:14-1:15 8:1:16-1:17 0:1:17-1:17
 # 180
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（";"を挿入して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected a type after `var`, found \"(\"" :expected ["a type"] :found "\"(\""}
+in ja `var`の後にはa typeが必要ですが、"("があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 11:1:7-1:10 7:1:11-1:12 8:1:13-1:14 8:1:15-1:16 3:1:17-1:18 2:1:19-1:20 12:1:21-1:25 5:1:26-1:27 4:1:28-1:29 0:1:29-1:29
 # 181
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\"" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 3:1:5-1:6 12:1:7-1:11 3:1:12-1:13 6:1:14-1:15 5:1:16-1:17 10:1:18-1:19 10:1:20-1:21 4:1:22-1:23 10:1:24-1:25 0:1:25-1:25
 # 182
 accepted
 value [(Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\" (repaired by replacing \",\" with \";\")" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります（","を";"に置換して直しました）
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 3:1:1-1:2 5:1:3-1:4 0:1:4-1:4
 # 183
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 3:1:1-1:2 0:1:2-1:2
 # 184
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 11:1:11-1:14 8:1:15-1:16 9:1:17-1:18 8:1:19-1:20 2:1:21-1:22 11:1:23-1:26 5:1:27-1:28 8:1:29-1:30 0:1:30-1:30
 # 185
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 3:1:3-1:4 2:1:5-1:6 10:1:7-1:8 7:1:9-1:10 7:1:11-1:12 7:1:13-1:14 6:1:15-1:16 0:1:16-1:16
 # 186
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT NUM)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前 整数を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 187
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\"" :expected ["IDENT" "NUM" "\")\""] :found "\";\""}
+in ja ";"の前に")"が必要です（1:3の"("に対応する")"がありません）
 strict error 1:5: expected ")" before ";"; "(" at 1:3 has no matching ")"
+in ja 1:5: ";"の前に")"が必要です（1:3の"("に対応する")"がありません）
 tokens 2:1:1-1:2 7:1:3-1:4 4:1:5-1:6 8:1:7-1:8 9:1:9-1:10 3:1:11-1:12 9:1:13-1:14 3:1:15-1:16 5:1:17-1:18 10:1:19-1:20 8:1:21-1:22 3:1:23-1:24 7:1:25-1:26 2:1:27-1:28 5:1:29-1:30 0:1:30-1:30
 # 188
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\"" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 3:1:1-1:2 12:1:3-1:7 10:1:8-1:9 9:1:10-1:11 8:1:12-1:13 2:1:14-1:15 6:1:16-1:17 2:1:18-1:19 0:1:19-1:19
 # 189
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 error {SyntaxError :loc @1:7-1:8 :message "expected an item or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 11:1:9-1:12 2:1:13-1:14 8:1:15-1:16 3:1:17-1:18 8:1:19-1:20 6:1:21-1:22 10:1:23-1:24 2:1:25-1:26 11:1:27-1:30 0:1:30-1:30
 # 190
 accepted
 value [(Type "u")]
 state Scopes {State :scopes [(Map ("T" true) ("u" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by replacing \"=\" IDENT with \"type\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"=" 名前を"type"に置換して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" before IDENT (repaired by replacing IDENT with \";\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（名前を";"に置換して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 191
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja 項目か入力の終わりが必要ですが、","があります
 strict error 1:5: expected an item or end of input, found ","
+in ja 1:5: 項目か入力の終わりが必要ですが、","があります
 tokens 9:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 9:1:9-1:10 8:1:11-1:12 4:1:13-1:14 5:1:15-1:16 4:1:17-1:18 11:1:19-1:22 2:1:23-1:24 10:1:25-1:26 4:1:27-1:28 0:1:28-1:28
 # 192
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 2:1:3-1:4 3:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 9:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 193
 accepted
@@ -1109,56 +1486,78 @@ tokens 0:1:1-1:1
 # 194
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 11:1:5-1:8 12:1:9-1:13 4:1:14-1:15 4:1:16-1:17 4:1:18-1:19 10:1:20-1:21 6:1:22-1:23 12:1:24-1:28 11:1:29-1:32 6:1:33-1:34 10:1:35-1:36 0:1:36-1:36
 # 195
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected a type after `var`, found \"var\"" :expected ["a type"] :found "\"var\""}
+in ja `var`の後にはa typeが必要ですが、"var"があります
 strict error 1:5: expected a type after `var`, found "var"
+in ja 1:5: `var`の後にはa typeが必要ですが、"var"があります
 tokens 11:1:1-1:4 11:1:5-1:8 8:1:9-1:10 5:1:11-1:12 7:1:13-1:14 10:1:15-1:16 11:1:17-1:20 0:1:20-1:20
 # 196
 rejected
 error {SyntaxError :loc @1:6-1:9 :message "expected IDENT after `type`, found \"var\"" :expected ["IDENT"] :found "\"var\""}
+in ja `type`の後には名前が必要ですが、"var"があります
 strict error 1:6: expected IDENT after `type`, found "var"
+in ja 1:6: `type`の後には名前が必要ですが、"var"があります
 tokens 12:1:1-1:5 11:1:6-1:9 7:1:10-1:11 2:1:12-1:13 4:1:14-1:15 2:1:16-1:17 9:1:18-1:19 2:1:20-1:21 2:1:22-1:23 11:1:24-1:27 0:1:27-1:27
 # 197
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected IDENT before \"(\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:3: expected IDENT before "("
+in ja 1:3: "("の前に名前が必要です
 tokens 9:1:1-1:2 7:1:3-1:4 4:1:5-1:6 6:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 12:1:15-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 9:1:26-1:27 0:1:27-1:27
 # 198
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です
 strict error 1:5: expected ";" before "{"
+in ja 1:5: "{"の前に";"が必要です
 tokens 9:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 9:1:9-1:10 8:1:11-1:12 12:1:13-1:17 2:1:18-1:19 2:1:20-1:21 6:1:22-1:23 0:1:23-1:23
 # 199
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 8:1:3-1:4 9:1:5-1:6 2:1:7-1:8 2:1:9-1:10 6:1:11-1:12 12:1:13-1:17 2:1:18-1:19 2:1:20-1:21 0:1:21-1:21
 # 200
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 6:1:3-1:4 10:1:5-1:6 4:1:7-1:8 9:1:9-1:10 3:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 201
 accepted
 value [(Expr (Name "_")) (Expr (Call "x" [(Num 1)]))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by replacing \";\" with IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";"を名前に置換して直しました）
 error {SyntaxError :loc @1:10-1:10 :message "expected \",\" or \")\", found end of input (repaired by inserting \")\" \";\")" :expected ["\",\"" "\")\""] :found "end of input"}
+in ja ","か")"が必要ですが、入力の終わりがあります（")" ";"を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 202
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \")\" (repaired by inserting \";\" IDENT \"(\")" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります（";" 名前 "("を挿入して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:7: expected ";", found ")"
+in ja 1:7: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 8:1:7-1:8 4:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 10:1:17-1:18 11:1:19-1:22 8:1:23-1:24 12:1:25-1:29 3:1:30-1:31 0:1:31-1:31
 # 203
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 12:1:5-1:9 3:1:10-1:11 12:1:12-1:16 11:1:17-1:20 2:1:21-1:22 2:1:23-1:24 4:1:25-1:26 8:1:27-1:28 2:1:29-1:30 3:1:31-1:32 10:1:33-1:34 10:1:35-1:36 6:1:37-1:38 0:1:38-1:38
 # 204
 accepted
@@ -1169,41 +1568,55 @@ tokens 0:1:1-1:1
 # 205
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 3:1:1-1:2 5:1:3-1:4 4:1:5-1:6 12:1:7-1:11 0:1:11-1:11
 # 206
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" IDENT \"{\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" 名前 "{"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 9:1:5-1:6 0:1:6-1:6
 # 207
 accepted
 value [(Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 3:1:1-1:2 0:1:2-1:2
 # 208
 rejected
 error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"var\"" :expected ["\";\"" "\"(\""] :found "\"var\""}
+in ja "var"の前に";"が必要です
 strict error 1:3: expected ";" before "var"
+in ja 1:3: "var"の前に";"が必要です
 tokens 2:1:1-1:2 11:1:3-1:6 2:1:7-1:8 10:1:9-1:10 12:1:11-1:15 0:1:15-1:15
 # 209
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 10:1:9-1:10 11:1:11-1:14 2:1:15-1:16 3:1:17-1:18 9:1:19-1:20 5:1:21-1:22 6:1:23-1:24 2:1:25-1:26 4:1:27-1:28 12:1:29-1:33 0:1:33-1:33
 # 210
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \";\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja `{`の後には項目か"}"が必要ですが、";"があります
 strict error 1:3: expected an item or "}" after `{`, found ";"
+in ja 1:3: `{`の後には項目か"}"が必要ですが、";"があります
 tokens 9:1:1-1:2 4:1:3-1:4 8:1:5-1:6 2:1:7-1:8 10:1:9-1:10 8:1:11-1:12 8:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 211
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
 # 212
 accepted
@@ -1214,29 +1627,40 @@ tokens 0:1:1-1:1
 # 213
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 9:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 2:1:17-1:18 6:1:19-1:20 10:1:21-1:22 10:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 214
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected IDENT before \"(\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:3: expected IDENT before "("
+in ja 1:3: "("の前に名前が必要です
 tokens 9:1:1-1:2 7:1:3-1:4 4:1:5-1:6 4:1:7-1:8 6:1:9-1:10 3:1:11-1:12 11:1:13-1:16 3:1:17-1:18 6:1:19-1:20 12:1:21-1:25 4:1:26-1:27 8:1:28-1:29 8:1:30-1:31 0:1:31-1:31
 # 215
 accepted
 value [(Expr (Name "u")) (Var "T" "u" 0)]
 state Scopes {State :scopes [(Map ("T" true) ("u" false))] :ticks 1}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前を";"に置換して直しました）
 error {SyntaxError :loc @1:13-1:17 :message "expected \";\" before \"type\" (repaired by replacing \"type\" with \";\")" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type"を";"に置換して直しました）
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 11:1:5-1:8 2:1:9-1:10 2:1:11-1:12 12:1:13-1:17 0:1:17-1:17
 # 216
 accepted
 value [(Expr (Name "T")) (Expr (Num 1)) (Expr (Call "_" [(Name "T") (Name "x")])) (Expr (Call "x" []))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before IDENT (repaired by inserting \";\" IDENT \"(\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（";" 名前 "("を挿入して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected \",\", \"(\" or \")\", found \"}\" (repaired by replacing \"}\" \"}\" with \")\")" :expected ["\",\"" "\"(\"" "\")\""] :found "\"}\""}
+in ja ","、"("か")"が必要ですが、"}"があります（"}" "}"を")"に置換して直しました）
 error {SyntaxError :loc @1:22-1:22 :message "expected an expr or \")\" after `(`, found end of input (repaired by inserting \")\" \";\")" :expected ["IDENT" "NUM" "\")\""] :found "end of input"}
+in ja `(`の後には式か")"が必要ですが、入力の終わりがあります（")" ";"を挿入して直しました）
 strict error 1:7: expected ";" before IDENT
+in ja 1:7: 名前の前に";"が必要です
 tokens 2:1:1-1:2 4:1:3-1:4 3:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 10:1:13-1:14 10:1:15-1:16 4:1:17-1:18 2:1:19-1:20 7:1:21-1:22 0:1:22-1:22
 # 217
 accepted
@@ -1247,87 +1671,121 @@ tokens 0:1:1-1:1
 # 218
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 11:1:5-1:8 12:1:9-1:13 4:1:14-1:15 3:1:16-1:17 4:1:18-1:19 2:1:20-1:21 8:1:22-1:23 10:1:24-1:25 8:1:26-1:27 6:1:28-1:29 0:1:29-1:29
 # 219
 accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 0:1:2-1:2
 # 220
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by inserting \"{\" \"{\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"{" "{"を挿入して直しました）
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"{\"" :expected ["\";\""] :found "\"{\""}
+in ja "{"の前に";"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 10:1:3-1:4 3:1:5-1:6 9:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 221
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 5:1:13-1:14 2:1:15-1:16 3:1:17-1:18 9:1:19-1:20 2:1:21-1:22 2:1:23-1:24 4:1:25-1:26 2:1:27-1:28 4:1:29-1:30 0:1:30-1:30
 # 222
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 error {SyntaxError :loc @1:10-1:11 :message "expected \"=\" after `type ...`, found \",\"" :expected ["\"=\""] :found "\",\""}
+in ja `type ...`の後には"="が必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 12:1:3-1:7 2:1:8-1:9 5:1:10-1:11 2:1:12-1:13 2:1:14-1:15 9:1:16-1:17 12:1:18-1:22 0:1:22-1:22
 # 223
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 12:1:9-1:13 10:1:14-1:15 3:1:16-1:17 0:1:17-1:17
 # 224
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 6:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 4:1:13-1:14 4:1:15-1:16 0:1:16-1:16
 # 225
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:3: expected ";" or "(", found "}"
+in ja 1:3: ";"か"("が必要ですが、"}"があります
 tokens 2:1:1-1:2 10:1:3-1:4 2:1:5-1:6 5:1:7-1:8 0:1:8-1:8
 # 226
 accepted
 value [(Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \"}\" at end of input; \"{\" at 1:1 has no matching \"}\" (repaired by inserting \"}\")" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "end of input"}
+in ja 入力の終わりに"}"が必要です（1:1の"{"に対応する"}"がありません）（"}"を挿入して直しました）
 strict error 1:2: expected "}" at end of input; "{" at 1:1 has no matching "}"
+in ja 1:2: 入力の終わりに"}"が必要です（1:1の"{"に対応する"}"がありません）
 tokens 9:1:1-1:2 0:1:2-1:2
 # 227
 accepted
 value [(Expr (Num 1)) (Block [(Block [])]) (Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"}\" (repaired by inserting \";\" \"{\" \"{\")" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります（";" "{" "{"を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected \";\", found \"}\" (repaired by replacing \"}\" IDENT with \";\")" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります（"}" 名前を";"に置換して直しました）
 strict error 1:3: expected ";", found "}"
+in ja 1:3: ";"が必要ですが、"}"があります
 tokens 3:1:1-1:2 10:1:3-1:4 10:1:5-1:6 3:1:7-1:8 10:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 228
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting \"{\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（"{" 名前を挿入して直しました）
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 10:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:14 5:1:15-1:16 10:1:17-1:18 4:1:19-1:20 5:1:21-1:22 2:1:23-1:24 7:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 229
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 9:1:7-1:8 5:1:9-1:10 9:1:11-1:12 5:1:13-1:14 10:1:15-1:16 11:1:17-1:20 4:1:21-1:22 12:1:23-1:27 8:1:28-1:29 0:1:29-1:29
 # 230
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 10:1:5-1:6 3:1:7-1:8 2:1:9-1:10 5:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 7:1:21-1:22 3:1:23-1:24 4:1:25-1:26 0:1:26-1:26
 # 231
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 4:1:3-1:4 9:1:5-1:6 7:1:7-1:8 5:1:9-1:10 11:1:11-1:14 4:1:15-1:16 11:1:17-1:20 10:1:21-1:22 0:1:22-1:22
 # 232
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:7: expected ";" or "(", found IDENT
+in ja 1:7: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 10:1:11-1:12 6:1:13-1:14 12:1:15-1:19 6:1:20-1:21 0:1:21-1:21
 # 233
 accepted
@@ -1338,159 +1796,220 @@ tokens 0:1:1-1:1
 # 234
 rejected
 error {SyntaxError :loc @1:8-1:9 :message "expected \"=\" after `type ...`, found \"{\" (repaired by replacing \"{\" with \"=\")" :expected ["\"=\""] :found "\"{\""}
+in ja `type ...`の後には"="が必要ですが、"{"があります（"{"を"="に置換して直しました）
 error {SyntaxError :loc @1:18-1:19 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:8: expected "=" after `type ...`, found "{"
+in ja 1:8: `type ...`の後には"="が必要ですが、"{"があります
 tokens 12:1:1-1:5 2:1:6-1:7 9:1:8-1:9 2:1:10-1:11 4:1:12-1:13 9:1:14-1:15 2:1:16-1:17 3:1:18-1:19 6:1:20-1:21 12:1:22-1:26 10:1:27-1:28 8:1:29-1:30 0:1:30-1:30
 # 235
 accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by replacing \"=\" with IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"="を名前に置換して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 4:1:3-1:4 0:1:4-1:4
 # 236
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります
 strict error 1:3: expected an item or "}" after `{`, found "="
+in ja 1:3: `{`の後には項目か"}"が必要ですが、"="があります
 tokens 9:1:1-1:2 6:1:3-1:4 7:1:5-1:6 8:1:7-1:8 5:1:9-1:10 3:1:11-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 12:1:23-1:27 12:1:28-1:32 0:1:32-1:32
 # 237
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 6:1:11-1:12 7:1:13-1:14 3:1:15-1:16 9:1:17-1:18 0:1:18-1:18
 # 238
 accepted
 value [(Expr (Name "T")) (Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT with \";\" \"{\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前を";" "{"に置換して直しました）
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 0:1:6-1:6
 # 239
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected a type after `var`, found \"var\"" :expected ["a type"] :found "\"var\""}
+in ja `var`の後にはa typeが必要ですが、"var"があります
 strict error 1:5: expected a type after `var`, found "var"
+in ja 1:5: `var`の後にはa typeが必要ですが、"var"があります
 tokens 11:1:1-1:4 11:1:5-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 12:1:15-1:19 3:1:20-1:21 2:1:22-1:23 12:1:24-1:28 2:1:29-1:30 2:1:31-1:32 8:1:33-1:34 8:1:35-1:36 2:1:37-1:38 12:1:39-1:43 0:1:43-1:43
 # 240
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 9:1:3-1:4 2:1:5-1:6 8:1:7-1:8 10:1:9-1:10 11:1:11-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 7:1:21-1:22 9:1:23-1:24 12:1:25-1:29 5:1:30-1:31 0:1:31-1:31
 # 241
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 12:1:7-1:11 2:1:12-1:13 12:1:14-1:18 3:1:19-1:20 2:1:21-1:22 5:1:23-1:24 2:1:25-1:26 10:1:27-1:28 5:1:29-1:30 4:1:31-1:32 4:1:33-1:34 2:1:35-1:36 0:1:36-1:36
 # 242
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 12:1:7-1:11 8:1:12-1:13 2:1:14-1:15 4:1:16-1:17 4:1:18-1:19 2:1:20-1:21 4:1:22-1:23 11:1:24-1:27 3:1:28-1:29 2:1:30-1:31 2:1:32-1:33 0:1:33-1:33
 # 243
 rejected
 error {SyntaxError :loc @1:11-1:12 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:11: expected a type before IDENT
+in ja 1:11: 名前の前にa typeが必要です
 tokens 9:1:1-1:2 9:1:3-1:4 9:1:5-1:6 11:1:7-1:10 2:1:11-1:12 3:1:13-1:14 7:1:15-1:16 5:1:17-1:18 6:1:19-1:20 10:1:21-1:22 7:1:23-1:24 8:1:25-1:26 2:1:27-1:28 2:1:29-1:30 11:1:31-1:34 0:1:34-1:34
 # 244
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:10 7:1:11-1:12 8:1:13-1:14 0:1:14-1:14
 # 245
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 11:1:5-1:8 8:1:9-1:10 11:1:11-1:14 2:1:15-1:16 2:1:17-1:18 12:1:19-1:23 10:1:24-1:25 4:1:26-1:27 11:1:28-1:31 8:1:32-1:33 11:1:34-1:37 2:1:38-1:39 0:1:39-1:39
 # 246
 rejected
 error {SyntaxError :loc @1:6-1:10 :message "expected IDENT after `type`, found \"type\"" :expected ["IDENT"] :found "\"type\""}
+in ja `type`の後には名前が必要ですが、"type"があります
 strict error 1:6: expected IDENT after `type`, found "type"
+in ja 1:6: `type`の後には名前が必要ですが、"type"があります
 tokens 12:1:1-1:5 12:1:6-1:10 4:1:11-1:12 7:1:13-1:14 4:1:15-1:16 11:1:17-1:20 2:1:21-1:22 3:1:23-1:24 5:1:25-1:26 7:1:27-1:28 11:1:29-1:32 2:1:33-1:34 8:1:35-1:36 3:1:37-1:38 4:1:39-1:40 0:1:40-1:40
 # 247
 accepted
 value [(Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 2:1:1-1:2 0:1:2-1:2
 # 248
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 7:1:21-1:22 12:1:23-1:27 2:1:28-1:29 4:1:30-1:31 0:1:31-1:31
 # 249
 accepted
 value [(Expr (Call "u" [])) (Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:6 :message "expected an expr or \")\" after `(`, found \"}\" (repaired by inserting \")\" \";\" \"{\")" :expected ["IDENT" "NUM" "\")\""] :found "\"}\""}
+in ja `(`の後には式か")"が必要ですが、"}"があります（")" ";" "{"を挿入して直しました）
 strict error 1:5: expected an expr or ")" after `(`, found "}"
+in ja 1:5: `(`の後には式か")"が必要ですが、"}"があります
 tokens 2:1:1-1:2 7:1:3-1:4 10:1:5-1:6 0:1:6-1:6
 # 250
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 9:1:3-1:4 6:1:5-1:6 9:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 5:1:17-1:18 4:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 251
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by inserting IDENT \"(\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（名前 "(" 名前を挿入して直しました）
 error {SyntaxError :loc @1:7-1:11 :message "expected \";\" before \"type\" (repaired by replacing \"type\" with \";\")" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type"を";"に置換して直しました）
 error {SyntaxError :loc @1:24-1:25 :message "expected a type after `var`, found NUM" :expected ["a type"] :found "NUM"}
+in ja `var`の後にはa typeが必要ですが、整数があります
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 8:1:3-1:4 8:1:5-1:6 12:1:7-1:11 2:1:12-1:13 4:1:14-1:15 3:1:16-1:17 4:1:18-1:19 11:1:20-1:23 3:1:24-1:25 2:1:26-1:27 6:1:28-1:29 4:1:30-1:31 0:1:31-1:31
 # 252
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 8:1:3-1:4 6:1:5-1:6 5:1:7-1:8 9:1:9-1:10 2:1:11-1:12 8:1:13-1:14 2:1:15-1:16 3:1:17-1:18 11:1:19-1:22 5:1:23-1:24 0:1:24-1:24
 # 253
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 6:1:3-1:4 6:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 # 254
 accepted
 value [(Block [(Expr (Name "x"))]) (Block [(Expr (Name "T"))])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:9 :message "expected \";\" before \"type\" (repaired by replacing \"type\" with \";\")" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type"を";"に置換して直しました）
 error {SyntaxError :loc @1:16-1:17 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT with \";\" \"}\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前を";" "}"に置換して直しました）
 strict error 1:5: expected ";" before "type"
+in ja 1:5: "type"の前に";"が必要です
 tokens 9:1:1-1:2 2:1:3-1:4 12:1:5-1:9 10:1:10-1:11 9:1:12-1:13 2:1:14-1:15 2:1:16-1:17 0:1:17-1:17
 # 255
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 6:1:3-1:4 11:1:5-1:8 6:1:9-1:10 3:1:11-1:12 6:1:13-1:14 4:1:15-1:16 9:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 256
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 9:1:7-1:8 0:1:8-1:8
 # 257
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an item or \"}\" after `{`, found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります
 strict error 1:3: expected an item or "}" after `{`, found "="
+in ja 1:3: `{`の後には項目か"}"が必要ですが、"="があります
 tokens 9:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 258
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by inserting \"{\" \"{\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"{" "{"を挿入して直しました）
 error {SyntaxError :loc @1:10-1:11 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 10:1:3-1:4 12:1:5-1:9 4:1:10-1:11 2:1:12-1:13 10:1:14-1:15 2:1:16-1:17 0:1:17-1:17
 # 259
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected a type after `var`, found end of input" :expected ["a type"] :found "end of input"}
+in ja `var`の後にはa typeが必要ですが、入力の終わりがあります
 strict error 1:4: expected a type after `var`, found end of input
+in ja 1:4: `var`の後にはa typeが必要ですが、入力の終わりがあります
 tokens 11:1:1-1:4 0:1:4-1:4
 # 260
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 11:1:5-1:8 10:1:9-1:10 12:1:11-1:15 11:1:16-1:19 8:1:20-1:21 10:1:22-1:23 4:1:24-1:25 4:1:26-1:27 7:1:28-1:29 4:1:30-1:31 0:1:31-1:31
 # 261
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（","を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 0:1:2-1:2
 # 262
 accepted
@@ -1507,135 +2026,186 @@ tokens 0:1:1-1:1
 # 264
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by inserting \"type\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"type" 名前を挿入して直しました）
 error {SyntaxError :loc @1:3-1:4 :message "expected a type after `type ... =`, found IDENT" :expected ["a type"] :found "IDENT"}
+in ja `type ... =`の後にはa typeが必要ですが、名前があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 4:1:9-1:10 0:1:10-1:10
 # 265
 accepted
 value [(Expr (Name "_")) (Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 error {SyntaxError :loc @1:7-1:8 :message "expected an item or end of input, found \"=\" (repaired by deleting \"=\" \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か入力の終わりが必要ですが、"="があります（"=" "="を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 6:1:9-1:10 0:1:10-1:10
 # 266
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by deleting \"}\" \"type\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"}" "type"を削除して直しました）
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 12:1:3-1:7 0:1:7-1:7
 # 267
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 2:1:1-1:2 5:1:3-1:4 12:1:5-1:9 4:1:10-1:11 2:1:12-1:13 10:1:14-1:15 2:1:16-1:17 3:1:18-1:19 2:1:20-1:21 6:1:22-1:23 6:1:24-1:25 11:1:26-1:29 8:1:30-1:31 0:1:31-1:31
 # 268
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\" (repaired by replacing \"type\" with \";\")" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type"を";"に置換して直しました）
 error {SyntaxError :loc @1:17-1:20 :message "expected IDENT after `type`, found \"var\"" :expected ["IDENT"] :found "\"var\""}
+in ja `type`の後には名前が必要ですが、"var"があります
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 3:1:1-1:2 12:1:3-1:7 3:1:8-1:9 4:1:10-1:11 12:1:12-1:16 11:1:17-1:20 3:1:21-1:22 3:1:23-1:24 9:1:25-1:26 0:1:26-1:26
 # 269
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 8:1:3-1:4 7:1:5-1:6 9:1:7-1:8 0:1:8-1:8
 # 270
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（名前を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected \",\", \"(\" or \")\", found IDENT" :expected ["\",\"" "\"(\"" "\")\""] :found "IDENT"}
+in ja ","、"("か")"が必要ですが、名前があります
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 2:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:16 9:1:17-1:18 9:1:19-1:20 2:1:21-1:22 10:1:23-1:24 8:1:25-1:26 8:1:27-1:28 0:1:28-1:28
 # 271
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by deleting \")\" \",\" \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（")" "," "="を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 5:1:3-1:4 6:1:5-1:6 0:1:6-1:6
 # 272
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 273
 accepted
 value [(Block [(Expr (Name "u")) (Expr (Name "u")) (Expr (Name "T"))])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\" or \"(\", found IDENT (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（";"を挿入して直しました）
 error {SyntaxError :loc @1:10-1:10 :message "expected \";\" or \"(\", found end of input (repaired by inserting \";\" \"}\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja ";"か"("が必要ですが、入力の終わりがあります（";" "}"を挿入して直しました）
 strict error 1:5: expected ";" or "(", found IDENT
+in ja 1:5: ";"か"("が必要ですが、名前があります
 tokens 9:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 274
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です
 strict error 1:7: expected ";" before "{"
+in ja 1:7: "{"の前に";"が必要です
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 9:1:7-1:8 8:1:9-1:10 2:1:11-1:12 9:1:13-1:14 6:1:15-1:16 0:1:16-1:16
 # 275
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by deleting \"=\" \";\" \"type\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"=" ";" "type"を削除して直しました）
 error {SyntaxError :loc @1:14-1:15 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 4:1:3-1:4 12:1:5-1:9 11:1:10-1:13 2:1:14-1:15 2:1:16-1:17 6:1:18-1:19 7:1:20-1:21 2:1:22-1:23 2:1:24-1:25 12:1:26-1:30 4:1:31-1:32 6:1:33-1:34 3:1:35-1:36 0:1:36-1:36
 # 276
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 11:1:7-1:10 2:1:11-1:12 9:1:13-1:14 7:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 277
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by deleting \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（")"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 0:1:2-1:2
 # 278
 rejected
 error {SyntaxError :loc @1:8-1:9 :message "expected \"=\" after `type ...`, found IDENT" :expected ["\"=\""] :found "IDENT"}
+in ja `type ...`の後には"="が必要ですが、名前があります
 strict error 1:8: expected "=" after `type ...`, found IDENT
+in ja 1:8: `type ...`の後には"="が必要ですが、名前があります
 tokens 12:1:1-1:5 2:1:6-1:7 2:1:8-1:9 6:1:10-1:11 4:1:12-1:13 5:1:14-1:15 5:1:16-1:17 7:1:18-1:19 0:1:19-1:19
 # 279
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 6:1:5-1:6 3:1:7-1:8 11:1:9-1:12 3:1:13-1:14 8:1:15-1:16 0:1:16-1:16
 # 280
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" \"{\" \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" "{" ","を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 9:1:3-1:4 5:1:5-1:6 0:1:6-1:6
 # 281
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 2:1:1-1:2 8:1:3-1:4 4:1:5-1:6 5:1:7-1:8 5:1:9-1:10 12:1:11-1:15 3:1:16-1:17 0:1:17-1:17
 # 282
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（","を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 0:1:2-1:2
 # 283
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by deleting \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（")"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 0:1:2-1:2
 # 284
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT (repaired by inserting \";\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 12:1:13-1:17 2:1:18-1:19 0:1:19-1:19
 # 285
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 8:1:3-1:4 2:1:5-1:6 5:1:7-1:8 10:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 4:1:17-1:18 5:1:19-1:20 7:1:21-1:22 11:1:23-1:26 0:1:26-1:26
 # 286
 accepted
@@ -1646,19 +2216,25 @@ tokens 0:1:1-1:1
 # 287
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected an expr or \")\" after `(`, found \"var\"" :expected ["IDENT" "NUM" "\")\""] :found "\"var\""}
+in ja `(`の後には式か")"が必要ですが、"var"があります
 strict error 1:5: expected an expr or ")" after `(`, found "var"
+in ja 1:5: `(`の後には式か")"が必要ですが、"var"があります
 tokens 2:1:1-1:2 7:1:3-1:4 11:1:5-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 9:1:15-1:16 2:1:17-1:18 3:1:19-1:20 5:1:21-1:22 7:1:23-1:24 8:1:25-1:26 0:1:26-1:26
 # 288
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:6: expected IDENT after `type`, found ";"
+in ja 1:6: `type`の後には名前が必要ですが、";"があります
 tokens 12:1:1-1:5 4:1:6-1:7 6:1:8-1:9 4:1:10-1:11 12:1:12-1:16 8:1:17-1:18 11:1:19-1:22 6:1:23-1:24 4:1:25-1:26 5:1:27-1:28 4:1:29-1:30 2:1:31-1:32 8:1:33-1:34 3:1:35-1:36 0:1:36-1:36
 # 289
 accepted
 value [(Expr (Name "x")) (Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:6: expected ";" at end of input
+in ja 1:6: 入力の終わりに";"が必要です
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 290
 accepted
@@ -1669,60 +2245,82 @@ tokens 0:1:1-1:1
 # 291
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 5:1:7-1:8 0:1:8-1:8
 # 292
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 8:1:9-1:10 8:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:24 6:1:25-1:26 9:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 293
 accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 0:1:2-1:2
 # 294
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\" NUM \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"(" 整数 "var"を削除して直しました）
 error {SyntaxError :loc @1:18-1:19 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 3:1:3-1:4 11:1:5-1:8 2:1:9-1:10 4:1:11-1:12 12:1:13-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 0:1:23-1:23
 # 295
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 8:1:5-1:6 6:1:7-1:8 6:1:9-1:10 12:1:11-1:15 2:1:16-1:17 4:1:18-1:19 0:1:19-1:19
 # 296
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:8 3:1:9-1:10 5:1:11-1:12 9:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 297
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"var\" (repaired by replacing \"var\" with \";\")" :expected ["\";\""] :found "\"var\""}
+in ja "var"の前に";"が必要です（"var"を";"に置換して直しました）
 strict error 1:3: expected ";" before "var"
+in ja 1:3: "var"の前に";"が必要です
 tokens 3:1:1-1:2 11:1:3-1:6 0:1:6-1:6
 # 298
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\"" :expected ["\";\""] :found "\"type\""}
+in ja "type"の前に";"が必要です
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 3:1:1-1:2 12:1:3-1:7 2:1:8-1:9 8:1:10-1:11 3:1:12-1:13 3:1:14-1:15 4:1:16-1:17 2:1:18-1:19 3:1:20-1:21 2:1:22-1:23 4:1:24-1:25 3:1:26-1:27 0:1:27-1:27
 # 299
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 10:1:3-1:4 12:1:5-1:9 3:1:10-1:11 2:1:12-1:13 2:1:14-1:15 10:1:16-1:17 4:1:18-1:19 3:1:20-1:21 12:1:22-1:26 5:1:27-1:28 0:1:28-1:28
 # 300
 accepted
 value [(Expr (Num 1)) (Expr (Call "_" [])) (Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\" (repaired by inserting \";\" IDENT \"(\")" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります（";" 名前 "("を挿入して直しました）
 error {SyntaxError :loc @1:9-1:10 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前を";"に置換して直しました）
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 301
 accepted
@@ -1733,46 +2331,62 @@ tokens 0:1:1-1:1
 # 302
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 11:1:7-1:10 2:1:11-1:12 4:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 303
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:6: expected IDENT after `type`, found ";"
+in ja 1:6: `type`の後には名前が必要ですが、";"があります
 tokens 12:1:1-1:5 4:1:6-1:7 8:1:8-1:9 4:1:10-1:11 2:1:12-1:13 12:1:14-1:18 7:1:19-1:20 0:1:20-1:20
 # 304
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" "var"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 11:1:3-1:6 0:1:6-1:6
 # 305
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"}\"" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります
 strict error 1:3: expected ";", found "}"
+in ja 1:3: ";"が必要ですが、"}"があります
 tokens 3:1:1-1:2 10:1:3-1:4 2:1:5-1:6 5:1:7-1:8 6:1:9-1:10 7:1:11-1:12 12:1:13-1:17 8:1:18-1:19 4:1:20-1:21 2:1:22-1:23 4:1:24-1:25 3:1:26-1:27 10:1:28-1:29 2:1:30-1:31 7:1:32-1:33 0:1:33-1:33
 # 306
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 9:1:3-1:4 4:1:5-1:6 5:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 12:1:17-1:21 4:1:22-1:23 2:1:24-1:25 4:1:26-1:27 12:1:28-1:32 4:1:33-1:34 2:1:35-1:36 0:1:36-1:36
 # 307
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 7:1:13-1:14 3:1:15-1:16 9:1:17-1:18 5:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 5:1:29-1:30 0:1:30-1:30
 # 308
 rejected
 error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"var\"" :expected ["\";\"" "\"(\""] :found "\"var\""}
+in ja "var"の前に";"が必要です
 strict error 1:3: expected ";" before "var"
+in ja 1:3: "var"の前に";"が必要です
 tokens 2:1:1-1:2 11:1:3-1:6 11:1:7-1:10 10:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 309
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by deleting \"=\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"=" 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 310
 accepted
@@ -1785,7 +2399,9 @@ accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（","を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 0:1:2-1:2
 # 312
 accepted
@@ -1796,17 +2412,23 @@ tokens 0:1:1-1:1
 # 313
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 5:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 2:1:15-1:16 5:1:17-1:18 3:1:19-1:20 6:1:21-1:22 3:1:23-1:24 2:1:25-1:26 6:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 314
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 11:1:3-1:6 9:1:7-1:8 12:1:9-1:13 6:1:14-1:15 10:1:16-1:17 7:1:18-1:19 3:1:20-1:21 2:1:22-1:23 5:1:24-1:25 2:1:26-1:27 4:1:28-1:29 6:1:30-1:31 3:1:32-1:33 3:1:34-1:35 0:1:35-1:35
 # 315
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 8:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 8:1:17-1:18 7:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 316
 accepted
@@ -1817,103 +2439,142 @@ tokens 0:1:1-1:1
 # 317
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 # 318
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected a type after `var`, found \"type\"" :expected ["a type"] :found "\"type\""}
+in ja `var`の後にはa typeが必要ですが、"type"があります
 strict error 1:5: expected a type after `var`, found "type"
+in ja 1:5: `var`の後にはa typeが必要ですが、"type"があります
 tokens 11:1:1-1:4 12:1:5-1:9 8:1:10-1:11 12:1:12-1:16 11:1:17-1:20 4:1:21-1:22 6:1:23-1:24 4:1:25-1:26 2:1:27-1:28 12:1:29-1:33 7:1:34-1:35 3:1:36-1:37 0:1:37-1:37
 # 319
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by replacing \"}\" with \"{\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"}"を"{" 名前に置換して直しました）
 error {SyntaxError :loc @1:9-1:13 :message "expected \";\" before \"type\"" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 10:1:5-1:6 2:1:7-1:8 12:1:9-1:13 2:1:14-1:15 5:1:16-1:17 4:1:18-1:19 12:1:20-1:24 12:1:25-1:29 2:1:30-1:31 2:1:32-1:33 4:1:34-1:35 0:1:35-1:35
 # 320
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected a type after `var`, found end of input" :expected ["a type"] :found "end of input"}
+in ja `var`の後にはa typeが必要ですが、入力の終わりがあります
 strict error 1:4: expected a type after `var`, found end of input
+in ja 1:4: `var`の後にはa typeが必要ですが、入力の終わりがあります
 tokens 11:1:1-1:4 0:1:4-1:4
 # 321
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT (repaired by replacing IDENT with \";\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（名前を";"に置換して直しました）
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 322
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \",\"" :expected ["IDENT"] :found "\",\""}
+in ja `type`の後には名前が必要ですが、","があります
 strict error 1:6: expected IDENT after `type`, found ","
+in ja 1:6: `type`の後には名前が必要ですが、","があります
 tokens 12:1:1-1:5 5:1:6-1:7 3:1:8-1:9 5:1:10-1:11 6:1:12-1:13 4:1:14-1:15 4:1:16-1:17 4:1:18-1:19 0:1:19-1:19
 # 323
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by deleting \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（")"を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 0:1:2-1:2
 # 324
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 5:1:11-1:12 12:1:13-1:17 12:1:18-1:22 3:1:23-1:24 3:1:25-1:26 4:1:27-1:28 2:1:29-1:30 2:1:31-1:32 3:1:33-1:34 4:1:35-1:36 0:1:36-1:36
 # 325
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 6:1:3-1:4 12:1:5-1:9 12:1:10-1:14 7:1:15-1:16 3:1:17-1:18 8:1:19-1:20 4:1:21-1:22 9:1:23-1:24 5:1:25-1:26 2:1:27-1:28 2:1:29-1:30 2:1:31-1:32 3:1:33-1:34 12:1:35-1:39 0:1:39-1:39
 # 326
 accepted
 value [(Var "T" "T" 0)]
 state Scopes {State :scopes [(Map ("T" false))] :ticks 1}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by deleting \";\" \")\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";" ")"を削除して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected \";\" after `var ...`, found \"=\" (repaired by replacing \"=\" IDENT with \";\")" :expected ["\";\""] :found "\"=\""}
+in ja `var ...`の後には";"が必要ですが、"="があります（"=" 名前を";"に置換して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 8:1:3-1:4 11:1:5-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 327
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 12:1:3-1:7 5:1:8-1:9 8:1:10-1:11 9:1:12-1:13 5:1:14-1:15 4:1:16-1:17 9:1:18-1:19 2:1:20-1:21 2:1:22-1:23 2:1:24-1:25 4:1:26-1:27 3:1:28-1:29 0:1:29-1:29
 # 328
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\"" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 4:1:5-1:6 2:1:7-1:8 11:1:9-1:12 10:1:13-1:14 3:1:15-1:16 8:1:17-1:18 6:1:19-1:20 5:1:21-1:22 9:1:23-1:24 6:1:25-1:26 6:1:27-1:28 5:1:29-1:30 6:1:31-1:32 0:1:32-1:32
 # 329
 rejected
 error {SyntaxError :loc @1:12-1:13 :message "expected \"=\" after `type ...`, found \",\"" :expected ["\"=\""] :found "\",\""}
+in ja `type ...`の後には"="が必要ですが、","があります
 strict error 1:12: expected "=" after `type ...`, found ","
+in ja 1:12: `type ...`の後には"="が必要ですが、","があります
 tokens 3:1:1-1:2 4:1:3-1:4 12:1:5-1:9 2:1:10-1:11 5:1:12-1:13 2:1:14-1:15 2:1:16-1:17 2:1:18-1:19 0:1:19-1:19
 # 330
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 2:1:1-1:2 0:1:2-1:2
 # 331
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 12:1:9-1:13 7:1:14-1:15 7:1:16-1:17 8:1:18-1:19 2:1:20-1:21 2:1:22-1:23 4:1:24-1:25 0:1:25-1:25
 # 332
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 7:1:19-1:20 0:1:20-1:20
 # 333
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\" (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "\"{\""}
+in ja "{"の前に";"が必要です（";"を挿入して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before "{"
+in ja 1:3: "{"の前に";"が必要です
 tokens 2:1:1-1:2 9:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:10 2:1:11-1:12 7:1:13-1:14 6:1:15-1:16 8:1:17-1:18 8:1:19-1:20 0:1:20-1:20
 # 334
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \"}\"" :expected ["IDENT"] :found "\"}\""}
+in ja `type`の後には名前が必要ですが、"}"があります
 strict error 1:6: expected IDENT after `type`, found "}"
+in ja 1:6: `type`の後には名前が必要ですが、"}"があります
 tokens 12:1:1-1:5 10:1:6-1:7 7:1:8-1:9 4:1:10-1:11 4:1:12-1:13 12:1:14-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 5:1:25-1:26 4:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 335
 accepted
@@ -1924,25 +2585,34 @@ tokens 0:1:1-1:1
 # 336
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by replacing \";\" with IDENT \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";"を名前 "("に置換して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected a type after `var`, found NUM" :expected ["a type"] :found "NUM"}
+in ja `var`の後にはa typeが必要ですが、整数があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 8:1:3-1:4 4:1:5-1:6 11:1:7-1:10 3:1:11-1:12 2:1:13-1:14 10:1:15-1:16 9:1:17-1:18 5:1:19-1:20 2:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 337
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:3: expected ";" or "(", found "}"
+in ja 1:3: ";"か"("が必要ですが、"}"があります
 tokens 2:1:1-1:2 10:1:3-1:4 4:1:5-1:6 10:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
 # 338
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 6:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 11:1:19-1:22 0:1:22-1:22
 # 339
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by deleting \"=\" NUM IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"=" 整数 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 340
 accepted
@@ -1955,34 +2625,48 @@ accepted
 value [(Expr (Call "_" [])) (Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\" (repaired by inserting IDENT \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります（名前 "("を挿入して直しました）
 error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 342
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\"" :expected ["IDENT" "NUM" "\")\""] :found "\";\""}
+in ja ";"の前に")"が必要です（1:3の"("に対応する")"がありません）
 strict error 1:5: expected ")" before ";"; "(" at 1:3 has no matching ")"
+in ja 1:5: ";"の前に")"が必要です（1:3の"("に対応する")"がありません）
 tokens 2:1:1-1:2 7:1:3-1:4 4:1:5-1:6 12:1:7-1:11 6:1:12-1:13 0:1:13-1:13
 # 343
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 10:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 344
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \";\" (repaired by replacing \";\" with IDENT \"(\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja 項目か入力の終わりが必要ですが、";"があります（";"を名前 "("に置換して直しました）
 error {SyntaxError :loc @1:15-1:16 :message "expected a type after `var`, found \",\"" :expected ["a type"] :found "\",\""}
+in ja `var`の後にはa typeが必要ですが、","があります
 strict error 1:5: expected an item or end of input, found ";"
+in ja 1:5: 項目か入力の終わりが必要ですが、";"があります
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:5-1:6 8:1:7-1:8 4:1:9-1:10 11:1:11-1:14 5:1:15-1:16 7:1:17-1:18 3:1:19-1:20 10:1:21-1:22 0:1:22-1:22
 # 345
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 346
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:3: expected ";" or "(", found "}"
+in ja 1:3: ";"か"("が必要ですが、"}"があります
 tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 9:1:7-1:8 7:1:9-1:10 2:1:11-1:12 10:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 2:1:21-1:22 12:1:23-1:27 2:1:28-1:29 0:1:29-1:29
 # 347
 accepted
@@ -1993,134 +2677,184 @@ tokens 0:1:1-1:1
 # 348
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \",\", \"(\" or \")\", found NUM" :expected ["\",\"" "\"(\"" "\")\""] :found "NUM"}
+in ja ","、"("か")"が必要ですが、整数があります
 strict error 1:7: expected ",", "(" or ")", found NUM
+in ja 1:7: ","、"("か")"が必要ですが、整数があります
 tokens 2:1:1-1:2 7:1:3-1:4 2:1:5-1:6 3:1:7-1:8 9:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 0:1:18-1:18
 # 349
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:6: expected IDENT after `type`, found ";"
+in ja 1:6: `type`の後には名前が必要ですが、";"があります
 tokens 12:1:1-1:5 4:1:6-1:7 7:1:8-1:9 3:1:10-1:11 2:1:12-1:13 2:1:14-1:15 10:1:16-1:17 5:1:18-1:19 11:1:20-1:23 2:1:24-1:25 2:1:26-1:27 11:1:28-1:31 9:1:32-1:33 2:1:34-1:35 0:1:35-1:35
 # 350
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 3:1:13-1:14 4:1:15-1:16 6:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 351
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 12:1:7-1:11 2:1:12-1:13 5:1:14-1:15 4:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 2:1:24-1:25 6:1:26-1:27 0:1:27-1:27
 # 352
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 9:1:7-1:8 6:1:9-1:10 12:1:11-1:15 3:1:16-1:17 12:1:18-1:22 12:1:23-1:27 2:1:28-1:29 2:1:30-1:31 3:1:32-1:33 2:1:34-1:35 0:1:35-1:35
 # 353
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by replacing \";\" with \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（";"を"var"に置換して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:10 2:1:11-1:12 5:1:13-1:14 4:1:15-1:16 2:1:17-1:18 9:1:19-1:20 0:1:20-1:20
 # 354
 accepted
 value [(Expr (Name "T")) (Type "x")]
 state Scopes {State :scopes [(Map ("T" true) ("x" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\" (repaired by replacing \"=\" with \";\" \"type\")" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります（"="を";" "type"に置換して直しました）
 error {SyntaxError :loc @1:10-1:10 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 355
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"=\"" :expected ["\";\"" "\"(\""] :found "\"=\""}
+in ja ";"か"("が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found "="
+in ja 1:3: ";"か"("が必要ですが、"="があります
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 11:1:7-1:10 12:1:11-1:15 4:1:16-1:17 2:1:18-1:19 6:1:20-1:21 3:1:22-1:23 7:1:24-1:25 11:1:26-1:29 9:1:30-1:31 0:1:31-1:31
 # 356
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\" \"{\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（"," "{" 名前を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 9:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 357
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 11:1:3-1:6 5:1:7-1:8 4:1:9-1:10 8:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 11:1:19-1:22 2:1:23-1:24 3:1:25-1:26 9:1:27-1:28 2:1:29-1:30 3:1:31-1:32 0:1:32-1:32
 # 358
 accepted
 value [(Expr (Name "T")) (Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\" \",\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"(" ","を削除して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" or \"(\", found IDENT (repaired by replacing IDENT IDENT with \";\")" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります（名前 名前を";"に置換して直しました）
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 359
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 5:1:3-1:4 6:1:5-1:6 8:1:7-1:8 8:1:9-1:10 3:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 360
 accepted
 value [(Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"}\" (repaired by replacing \"}\" NUM with \";\")" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります（"}" 整数を";"に置換して直しました）
 strict error 1:3: expected ";" or "(", found "}"
+in ja 1:3: ";"か"("が必要ですが、"}"があります
 tokens 2:1:1-1:2 10:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 361
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\" (repaired by replacing \"=\" IDENT with \"var\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります（"=" 名前を"var"に置換して直しました）
 error {SyntaxError :loc @1:5-1:6 :message "expected a type before IDENT" :expected ["a type"] :found "IDENT"}
+in ja 名前の前にa typeが必要です
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 0:1:10-1:10
 # 362
 accepted
 value [(Block [(Block [])])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by inserting \"{\" \"{\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"{" "{"を挿入して直しました）
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 10:1:3-1:4 0:1:4-1:4
 # 363
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 3:1:3-1:4 6:1:5-1:6 4:1:7-1:8 9:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 364
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります（";"を挿入して直しました）
 error {SyntaxError :loc @1:16-1:17 :message "expected IDENT after `type`, found \")\" (repaired by replacing \")\" with IDENT \"=\")" :expected ["IDENT"] :found "\")\""}
+in ja `type`の後には名前が必要ですが、")"があります（")"を名前 "="に置換して直しました）
 error {SyntaxError :loc @1:18-1:19 :message "expected a type after `type ... =`, found IDENT" :expected ["a type"] :found "IDENT"}
+in ja `type ... =`の後にはa typeが必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 12:1:11-1:15 8:1:16-1:17 2:1:18-1:19 4:1:20-1:21 3:1:22-1:23 6:1:24-1:25 5:1:26-1:27 2:1:28-1:29 0:1:29-1:29
 # 365
 accepted
 value [(Expr (Name "T"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM (repaired by replacing NUM with \";\")" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります（整数を";"に置換して直しました）
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 366
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+in ja 入力の終わりに";"が必要です（";"を挿入して直しました）
 strict error 1:2: expected ";" at end of input
+in ja 1:2: 入力の終わりに";"が必要です
 tokens 3:1:1-1:2 0:1:2-1:2
 # 367
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+in ja 整数の前に";"が必要です
 strict error 1:3: expected ";" before NUM
+in ja 1:3: 整数の前に";"が必要です
 tokens 3:1:1-1:2 3:1:3-1:4 11:1:5-1:8 12:1:9-1:13 11:1:14-1:17 5:1:18-1:19 12:1:20-1:24 3:1:25-1:26 4:1:27-1:28 4:1:29-1:30 2:1:31-1:32 4:1:33-1:34 2:1:35-1:36 4:1:37-1:38 0:1:38-1:38
 # 368
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by deleting \"}\" \";\" IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"}" ";" 名前を削除して直しました）
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 369
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"=\"" :expected ["\";\""] :found "\"=\""}
+in ja ";"が必要ですが、"="があります
 strict error 1:3: expected ";", found "="
+in ja 1:3: ";"が必要ですが、"="があります
 tokens 3:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 8:1:9-1:10 6:1:11-1:12 4:1:13-1:14 2:1:15-1:16 10:1:17-1:18 7:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 6:1:27-1:28 0:1:28-1:28
 # 370
 accepted
@@ -2133,33 +2867,46 @@ accepted
 value [(Expr (Name "x"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \"=\" (repaired by deleting \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja 項目か入力の終わりが必要ですが、"="があります（"="を削除して直しました）
 strict error 1:5: expected an item or end of input, found "="
+in ja 1:5: 項目か入力の終わりが必要ですが、"="があります
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 0:1:6-1:6
 # 372
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 6:1:3-1:4 8:1:5-1:6 6:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 373
 rejected
 error {SyntaxError :loc @1:5-1:5 :message "expected IDENT after `type`, found end of input" :expected ["IDENT"] :found "end of input"}
+in ja `type`の後には名前が必要ですが、入力の終わりがあります
 strict error 1:5: expected IDENT after `type`, found end of input
+in ja 1:5: `type`の後には名前が必要ですが、入力の終わりがあります
 tokens 12:1:1-1:5 0:1:5-1:5
 # 374
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\" (repaired by deleting \"type\" \"type\" \"{\")" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です（"type" "type" "{"を削除して直しました）
 error {SyntaxError :loc @1:23-1:26 :message "expected \";\" before \"var\"" :expected ["\";\"" "\"(\""] :found "\"var\""}
+in ja "var"の前に";"が必要です
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 2:1:1-1:2 12:1:3-1:7 12:1:8-1:12 9:1:13-1:14 4:1:15-1:16 3:1:17-1:18 4:1:19-1:20 2:1:21-1:22 11:1:23-1:26 12:1:27-1:31 6:1:32-1:33 7:1:34-1:35 2:1:36-1:37 2:1:38-1:39 0:1:39-1:39
 # 375
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 5:1:3-1:4 7:1:5-1:6 11:1:7-1:10 3:1:11-1:12 3:1:13-1:14 6:1:15-1:16 4:1:17-1:18 2:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 376
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \";\"" :expected ["IDENT"] :found "\";\""}
+in ja `type`の後には名前が必要ですが、";"があります
 strict error 1:6: expected IDENT after `type`, found ";"
+in ja 1:6: `type`の後には名前が必要ですが、";"があります
 tokens 12:1:1-1:5 4:1:6-1:7 4:1:8-1:9 3:1:10-1:11 8:1:12-1:13 2:1:14-1:15 10:1:16-1:17 2:1:18-1:19 3:1:20-1:21 11:1:22-1:25 7:1:26-1:27 9:1:28-1:29 6:1:30-1:31 0:1:31-1:31
 # 377
 accepted
@@ -2170,36 +2917,48 @@ tokens 0:1:1-1:1
 # 378
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 8:1:9-1:10 10:1:11-1:12 8:1:13-1:14 2:1:15-1:16 8:1:17-1:18 8:1:19-1:20 2:1:21-1:22 3:1:23-1:24 9:1:25-1:26 3:1:27-1:28 6:1:29-1:30 0:1:30-1:30
 # 379
 accepted
 value [(Expr (Name "_"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\" (repaired by inserting IDENT)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります（名前を挿入して直しました）
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 0:1:2-1:2
 # 380
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:10 3:1:11-1:12 5:1:13-1:14 7:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 381
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 5:1:11-1:12 0:1:12-1:12
 # 382
 accepted
 value [(Block [])]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:2-1:2 :message "expected \"}\" at end of input; \"{\" at 1:1 has no matching \"}\" (repaired by inserting \"}\")" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "end of input"}
+in ja 入力の終わりに"}"が必要です（1:1の"{"に対応する"}"がありません）（"}"を挿入して直しました）
 strict error 1:2: expected "}" at end of input; "{" at 1:1 has no matching "}"
+in ja 1:2: 入力の終わりに"}"が必要です（1:1の"{"に対応する"}"がありません）
 tokens 9:1:1-1:2 0:1:2-1:2
 # 383
 rejected
 error {SyntaxError :loc @1:6-1:10 :message "expected IDENT after `type`, found \"type\"" :expected ["IDENT"] :found "\"type\""}
+in ja `type`の後には名前が必要ですが、"type"があります
 strict error 1:6: expected IDENT after `type`, found "type"
+in ja 1:6: `type`の後には名前が必要ですが、"type"があります
 tokens 12:1:1-1:5 12:1:6-1:10 0:1:10-1:10
 # 384
 accepted
@@ -2210,54 +2969,75 @@ tokens 0:1:1-1:1
 # 385
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\" (repaired by replacing \")\" with \";\")" :expected ["\";\""] :found "\")\""}
+in ja ";"が必要ですが、")"があります（")"を";"に置換して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:3: expected ";", found ")"
+in ja 1:3: ";"が必要ですが、")"があります
 tokens 2:1:1-1:2 8:1:3-1:4 3:1:5-1:6 4:1:7-1:8 2:1:9-1:10 10:1:11-1:12 3:1:13-1:14 9:1:15-1:16 2:1:17-1:18 11:1:19-1:22 4:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 386
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\" (repaired by deleting \",\" \";\" NUM)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります（"," ";" 整数を削除して直しました）
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 387
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found NUM (repaired by inserting \";\")" :expected ["\";\"" "\"(\""] :found "NUM"}
+in ja ";"か"("が必要ですが、整数があります（";"を挿入して直しました）
 error {SyntaxError :loc @1:13-1:14 :message "expected an item or \"}\" after `{`, found \"=\"" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja `{`の後には項目か"}"が必要ですが、"="があります
 strict error 1:3: expected ";" or "(", found NUM
+in ja 1:3: ";"か"("が必要ですが、整数があります
 tokens 2:1:1-1:2 3:1:3-1:4 4:1:5-1:6 9:1:7-1:8 9:1:9-1:10 9:1:11-1:12 6:1:13-1:14 0:1:14-1:14
 # 388
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\" (repaired by deleting \"}\" \"=\")" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"}\""}
+in ja "}"の前に"{"が必要です（"}" "="を削除して直しました）
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:1: expected "{" before "}"
+in ja 1:1: "}"の前に"{"が必要です
 tokens 10:1:1-1:2 6:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:14 7:1:15-1:16 4:1:17-1:18 7:1:19-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
 # 389
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 4:1:7-1:8 5:1:9-1:10 4:1:11-1:12 10:1:13-1:14 9:1:15-1:16 2:1:17-1:18 4:1:19-1:20 0:1:20-1:20
 # 390
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:3: expected ";" or "(", found IDENT
+in ja 1:3: ";"か"("が必要ですが、名前があります
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 10:1:9-1:10 2:1:11-1:12 8:1:13-1:14 0:1:14-1:14
 # 391
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"(\" (repaired by replacing \"(\" with \";\")" :expected ["\";\""] :found "\"(\""}
+in ja ";"が必要ですが、"("があります（"("を";"に置換して直しました）
 strict error 1:3: expected ";", found "("
+in ja 1:3: ";"が必要ですが、"("があります
 tokens 3:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 # 392
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected IDENT after `var ...`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+in ja `var ...`の後には名前が必要ですが、"("があります
 strict error 1:7: expected IDENT after `var ...`, found "("
+in ja 1:7: `var ...`の後には名前が必要ですが、"("があります
 tokens 11:1:1-1:4 2:1:5-1:6 7:1:7-1:8 11:1:9-1:12 11:1:13-1:16 4:1:17-1:18 6:1:19-1:20 2:1:21-1:22 7:1:23-1:24 0:1:24-1:24
 # 393
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 2:1:9-1:10 3:1:11-1:12 4:1:13-1:14 7:1:15-1:16 4:1:17-1:18 5:1:19-1:20 0:1:20-1:20
 # 394
 accepted
@@ -2268,35 +3048,48 @@ tokens 3:1:1-1:2 4:1:3-1:4 0:1:4-1:4
 # 395
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja a progか入力の終わりが必要ですが、";"があります
 strict error 1:1: expected a prog or end of input, found ";"
+in ja 1:1: a progか入力の終わりが必要ですが、";"があります
 tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 7:1:11-1:12 10:1:13-1:14 6:1:15-1:16 0:1:16-1:16
 # 396
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \"(\"" :expected ["a type"] :found "\"(\""}
+in ja `var`の後にはa typeが必要ですが、"("があります
 strict error 1:5: expected a type after `var`, found "("
+in ja 1:5: `var`の後にはa typeが必要ですが、"("があります
 tokens 11:1:1-1:4 7:1:5-1:6 10:1:7-1:8 7:1:9-1:10 8:1:11-1:12 2:1:13-1:14 6:1:15-1:16 9:1:17-1:18 8:1:19-1:20 2:1:21-1:22 4:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 397
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \")\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\")\""}
+in ja a progか入力の終わりが必要ですが、")"があります
 strict error 1:1: expected a prog or end of input, found ")"
+in ja 1:1: a progか入力の終わりが必要ですが、")"があります
 tokens 8:1:1-1:2 7:1:3-1:4 5:1:5-1:6 6:1:7-1:8 5:1:9-1:10 10:1:11-1:12 3:1:13-1:14 7:1:15-1:16 11:1:17-1:20 8:1:21-1:22 6:1:23-1:24 0:1:24-1:24
 # 398
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\"" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 2:1:1-1:2 12:1:3-1:7 2:1:8-1:9 10:1:10-1:11 2:1:12-1:13 3:1:14-1:15 11:1:16-1:19 2:1:20-1:21 0:1:21-1:21
 # 399
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \";\" (repaired by inserting an expr)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\";\""}
+in ja 項目か入力の終わりが必要ですが、";"があります（式を挿入して直しました）
 error {SyntaxError :loc @1:14-1:15 :message "expected IDENT after `type`, found NUM" :expected ["IDENT"] :found "NUM"}
+in ja `type`の後には名前が必要ですが、整数があります
 strict error 1:5: expected an item or end of input, found ";"
+in ja 1:5: 項目か入力の終わりが必要ですが、";"があります
 tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 9:1:7-1:8 12:1:9-1:13 3:1:14-1:15 2:1:16-1:17 6:1:18-1:19 4:1:20-1:21 6:1:22-1:23 2:1:24-1:25 12:1:26-1:30 2:1:31-1:32 0:1:32-1:32
 # 400
 accepted
 value [(Expr (Name "u"))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\" (repaired by deleting \",\" \"var\" \";\")" :expected ["\";\""] :found "\",\""}
+in ja ";"が必要ですが、","があります（"," "var" ";"を削除して直しました）
 strict error 1:3: expected ";", found ","
+in ja 1:3: ";"が必要ですが、","があります
 tokens 2:1:1-1:2 5:1:3-1:4 11:1:5-1:8 4:1:9-1:10 4:1:11-1:12 0:1:12-1:12
 # 401
 accepted
@@ -2309,74 +3102,102 @@ accepted
 value [(Expr (Num 1))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT (repaired by deleting IDENT \",\")" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です（名前 ","を削除して直しました）
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 4:1:7-1:8 0:1:8-1:8
 # 403
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" or \"(\", found IDENT" :expected ["\";\"" "\"(\""] :found "IDENT"}
+in ja ";"か"("が必要ですが、名前があります
 strict error 1:7: expected ";" or "(", found IDENT
+in ja 1:7: ";"か"("が必要ですが、名前があります
 tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 10:1:11-1:12 2:1:13-1:14 7:1:15-1:16 3:1:17-1:18 10:1:19-1:20 8:1:21-1:22 8:1:23-1:24 0:1:24-1:24
 # 404
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \"=\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"=\""}
+in ja a progか入力の終わりが必要ですが、"="があります
 strict error 1:1: expected a prog or end of input, found "="
+in ja 1:1: a progか入力の終わりが必要ですが、"="があります
 tokens 6:1:1-1:2 12:1:3-1:7 8:1:8-1:9 4:1:10-1:11 8:1:12-1:13 9:1:14-1:15 4:1:16-1:17 7:1:18-1:19 0:1:19-1:19
 # 405
 accepted
 value []
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\" (repaired by deleting \"(\" \")\" NUM)" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です（"(" ")" 整数を削除して直しました）
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 8:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 406
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 10:1:7-1:8 7:1:9-1:10 11:1:11-1:14 7:1:15-1:16 11:1:17-1:20 4:1:21-1:22 2:1:23-1:24 10:1:25-1:26 0:1:26-1:26
 # 407
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected IDENT before \"(\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\"(\""}
+in ja "("の前に名前が必要です
 strict error 1:1: expected IDENT before "("
+in ja 1:1: "("の前に名前が必要です
 tokens 7:1:1-1:2 6:1:3-1:4 5:1:5-1:6 12:1:7-1:11 3:1:12-1:13 11:1:14-1:17 5:1:18-1:19 0:1:19-1:19
 # 408
 accepted
 value [(Expr (Num 2))]
 state Scopes {State :scopes [(Map ("T" true))] :ticks 0}
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"}\" (repaired by replacing \"}\" IDENT with \";\")" :expected ["\";\""] :found "\"}\""}
+in ja ";"が必要ですが、"}"があります（"}" 名前を";"に置換して直しました）
 strict error 1:3: expected ";", found "}"
+in ja 1:3: ";"が必要ですが、"}"があります
 tokens 3:1:1-1:2 10:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 409
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"(\", found \"}\"" :expected ["\";\"" "\"(\""] :found "\"}\""}
+in ja ";"か"("が必要ですが、"}"があります
 strict error 1:3: expected ";" or "(", found "}"
+in ja 1:3: ";"か"("が必要ですが、"}"があります
 tokens 2:1:1-1:2 10:1:3-1:4 7:1:5-1:6 4:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 4:1:17-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 0:1:24-1:24
 # 410
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected a type after `var`, found \"type\"" :expected ["a type"] :found "\"type\""}
+in ja `var`の後にはa typeが必要ですが、"type"があります
 strict error 1:5: expected a type after `var`, found "type"
+in ja 1:5: `var`の後にはa typeが必要ですが、"type"があります
 tokens 11:1:1-1:4 12:1:5-1:9 4:1:10-1:11 5:1:12-1:13 3:1:14-1:15 9:1:16-1:17 5:1:18-1:19 2:1:20-1:21 10:1:22-1:23 9:1:24-1:25 2:1:26-1:27 12:1:28-1:32 3:1:33-1:34 11:1:35-1:38 0:1:38-1:38
 # 411
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected IDENT after `type`, found \"}\"" :expected ["IDENT"] :found "\"}\""}
+in ja `type`の後には名前が必要ですが、"}"があります
 strict error 1:6: expected IDENT after `type`, found "}"
+in ja 1:6: `type`の後には名前が必要ですが、"}"があります
 tokens 12:1:1-1:5 10:1:6-1:7 0:1:7-1:7
 # 412
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before IDENT" :expected ["\";\""] :found "IDENT"}
+in ja 名前の前に";"が必要です
 strict error 1:3: expected ";" before IDENT
+in ja 1:3: 名前の前に";"が必要です
 tokens 3:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 4:1:13-1:14 6:1:15-1:16 4:1:17-1:18 0:1:18-1:18
 # 413
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a type after `var`, found \"=\"" :expected ["a type"] :found "\"=\""}
+in ja `var`の後にはa typeが必要ですが、"="があります
 strict error 1:5: expected a type after `var`, found "="
+in ja 1:5: `var`の後にはa typeが必要ですが、"="があります
 tokens 11:1:1-1:4 6:1:5-1:6 4:1:7-1:8 3:1:9-1:10 4:1:11-1:12 4:1:13-1:14 10:1:15-1:16 12:1:17-1:21 2:1:22-1:23 7:1:24-1:25 0:1:25-1:25
 # 414
 rejected
 error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"type\"" :expected ["\";\"" "\"(\""] :found "\"type\""}
+in ja "type"の前に";"が必要です
 strict error 1:3: expected ";" before "type"
+in ja 1:3: "type"の前に";"が必要です
 tokens 2:1:1-1:2 12:1:3-1:7 4:1:8-1:9 4:1:10-1:11 3:1:12-1:13 12:1:14-1:18 8:1:19-1:20 11:1:21-1:24 2:1:25-1:26 0:1:26-1:26
 # 415
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a prog or end of input, found \",\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"var\"" "\"type\""] :found "\",\""}
+in ja a progか入力の終わりが必要ですが、","があります
 strict error 1:1: expected a prog or end of input, found ","
+in ja 1:1: a progか入力の終わりが必要ですが、","があります
 tokens 5:1:1-1:2 9:1:3-1:4 4:1:5-1:6 2:1:7-1:8 12:1:9-1:13 2:1:14-1:15 3:1:16-1:17 3:1:18-1:19 2:1:20-1:21 0:1:21-1:21

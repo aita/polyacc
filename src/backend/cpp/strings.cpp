@@ -98,17 +98,17 @@ static int ty_digit(char c) {
 }
 
 static bool ty_int_of_base(TyCtx& cx, std::string_view s, int64_t base, Loc loc, int64_t& out) {
-    if (base < 2 || base > 36) return ty_fail(cx, "parse_int: the base " + std::to_string(base) + " is not between 2 and 36", loc);
+    if (base < 2 || base > 36) return ty_fail(cx, ty_msg("parse_int: the base {0} is not between 2 and 36", {std::to_string(base)}), loc);
     bool neg = !s.empty() && s[0] == '-', over = false;
     uint64_t v = 0, most = (uint64_t)INT64_MAX + neg;
     for (size_t i = neg; i < s.size(); i++) {
         uint64_t d = (uint64_t)ty_digit(s[i]);
-        if (d >= (uint64_t)base) return ty_fail(cx, "parse_int: invalid integer " + ty_py_repr(s), loc);
+        if (d >= (uint64_t)base) return ty_fail(cx, ty_msg("parse_int: invalid integer {0}", {ty_py_repr(s)}), loc);
         if (over || v > (most - d) / (uint64_t)base) over = true;
         else v = v * (uint64_t)base + d;
     }
-    if (s.size() == (size_t)neg) return ty_fail(cx, "parse_int: invalid integer " + ty_py_repr(s), loc);
-    if (over) return ty_fail(cx, "parse_int: integer out of range " + ty_py_repr(s), loc);
+    if (s.size() == (size_t)neg) return ty_fail(cx, ty_msg("parse_int: invalid integer {0}", {ty_py_repr(s)}), loc);
+    if (over) return ty_fail(cx, ty_msg("parse_int: integer out of range {0}", {ty_py_repr(s)}), loc);
     out = neg ? (int64_t)(0 - v) : (int64_t)v;
     return true;
 }
@@ -168,7 +168,7 @@ static bool ty_hex_float(TyCtx& cx, std::string_view s, Loc loc, double& out) {
         for (; i < s.size() && ty_digit(s[i]) < 10; i++) n = std::min(n * 10 + ty_digit(s[i]), (int64_t)1 << 50);
         e += neg ? -n : n;
     }
-    if (!some || i < s.size()) return ty_fail(cx, "parse_float: invalid float " + ty_py_repr(s), loc);
+    if (!some || i < s.size()) return ty_fail(cx, ty_msg("parse_float: invalid float {0}", {ty_py_repr(s)}), loc);
     out = ty_scaled(m, e, more);
     if (s[0] == '-') out = -out;
     return true;
@@ -233,7 +233,7 @@ static bool ty_unescape(TyCtx& cx, std::string_view s, Loc loc, std::string_view
                 break;
             default: break;
         }
-        if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return ty_fail(cx, "unescape: invalid escape " + ty_py_repr(name), loc);
+        if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return ty_fail(cx, ty_msg("unescape: invalid escape {0}", {ty_py_repr(name)}), loc);
         r += ty_char_string(c);
     }
     r += s.substr(i);

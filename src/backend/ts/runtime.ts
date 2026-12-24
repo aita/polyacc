@@ -58,10 +58,105 @@ export interface SyntaxErrorInfo {
   readonly message: string;
   readonly expected: readonly string[];
   readonly found: string;
+  // #if locale
+  /** The message for `messageIn`: its template and arguments */
+  readonly $source?: string;
+  // #end
 }
 
+/** An error with a message that $text or $msg made. */
 function $syntaxError(loc: Loc, message: string, expected: readonly string[], found: string): SyntaxErrorInfo {
+  // #if locale
+  return { tag: "SyntaxError", loc, message: $render(message), expected, found, $source: message };
+  // #end
+  // #if !locale
   return { tag: "SyntaxError", loc, message, expected, found };
+  // #end
+}
+
+/** The message of an error as an argument of another. */
+function $said(e: SyntaxErrorInfo | Report): string {
+  // #if locale
+  if (e.$source !== undefined) return e.$source;
+  // #end
+  return $text(e.message);
+}
+
+/** A template with its arguments in place of {0}, {1}, ...; {{0} stands for the text {0}. */
+function $fill(template: string, args: readonly string[]): string {
+  return template.replace(/\{(\{?)([0-9]+)\}/g, (all: string, quoted: string, k: string) => (quoted ? all.slice(1) : args[Number(k)] ?? all));
+}
+
+// #if locale
+/**
+ * Makes a message from its source, which keeps what messageIn translates apart from the rest: \1 t \3 is
+ * the message t, \1 t \2 a \2 b \3 the template t with the arguments a and b, which are sources too. What is
+ * outside of them is the same in all languages. \1 to \4 themselves are written as \4 and A to D.
+ */
+function $render(source: string, table?: ReadonlyMap<string, string>): string {
+  const outer: string[][] = [];
+  let parts = [""];
+  // eslint-disable-next-line no-control-regex
+  for (const x of source.split(/([\x01-\x03]|\x04.)/)) {
+    if (x === "\x01") {
+      outer.push(parts);
+      parts = [""];
+    } else if (x === "\x02") {
+      parts.push("");
+    } else if (x === "\x03") {
+      const t = table?.get(parts[0]!) ?? parts[0]!;
+      const text = parts.length > 1 ? $fill(t, parts.slice(1)) : t;
+      parts = outer.pop()!;
+      parts[parts.length - 1] += text;
+    } else {
+      parts[parts.length - 1] += x.startsWith("\x04") ? String.fromCharCode(x.charCodeAt(1) & 7) : x;
+    }
+  }
+  return parts[0]!;
+}
+
+/**
+ * The message of an error or a report in a language of `LOCALES`. What that does not translate stays
+ * English.
+ */
+export function messageIn(e: SyntaxErrorInfo | Report | ParseError, locale: string): string {
+  const table = $LOCALES.get(locale);
+  if (!(e instanceof ParseError)) return $render($said(e), table);
+  const all = [...e.errors, ...e.diagnostics.filter((r) => r.level === "error")];
+  const first = all[0];
+  if (first === undefined) return "";
+  let m = $said(first);
+  if (all.length === 2) m = $msg("{0} (and 1 more error)", m);
+  if (all.length > 2) m = $msg("{0} (and {1} more errors)", m, String(all.length - 1));
+  return `${first.loc.start}: ${$render(m, table)}`;
+}
+
+// #end
+/** Text that is not translated, as an argument of $msg. */
+function $quote(s: string): string {
+  // #if locale
+  // eslint-disable-next-line no-control-regex
+  s = s.replace(/[\x01-\x04]/g, (c) => "\x04" + String.fromCharCode(c.charCodeAt(0) + 0x40));
+  // #end
+  return s;
+}
+
+/** A message or a name without arguments. */
+function $text(s: string): string {
+  // #if locale
+  s = "\x01" + $quote(s) + "\x03";
+  // #end
+  return s;
+}
+
+/** A message: a template and its arguments, from $msg, $text and $quote. */
+function $msg(template: string, ...args: string[]): string {
+  // #if locale
+  return "\x01" + [template, ...args].join("\x02") + "\x03";
+  // #end
+  // #if !locale
+  return $fill(template, args);
+  // #end
 }
 
 /**
@@ -100,7 +195,10 @@ export class ActionError extends Error {
   }
 }
 
-/** An error raised by an action, located (not an Error: it never escapes the runtime). */
+/**
+ * An error raised by an action, located (not an Error: it never escapes the runtime). Its message is one
+ * that $text or $msg made.
+ */
 class $ActionError {
   readonly message: string;
   readonly loc: Loc;
@@ -138,6 +236,10 @@ export interface Report<D = unknown> {
   readonly diagnostic: D | null;
   readonly message: string;
   readonly loc: Loc;
+  // #if locale
+  /** The message for `messageIn`: its template and arguments */
+  readonly $source?: string;
+  // #end
 }
 
 /** The collector of the reports of a check function. `levelOf` gives the level a diagnostic is overridden to, or null. */
@@ -159,7 +261,12 @@ class $Reporter {
 
   /** Record a report at the level `level()` gave (the message is built only then). */
   add(level: Level, d: unknown, message: string, loc: Loc): Unit {
+    // #if locale
+    this.out.push({ level, diagnostic: d, message: $render(message), loc, $source: message });
+    // #end
+    // #if !locale
     this.out.push({ level, diagnostic: d, message, loc });
+    // #end
     return undefined;
   }
 }
@@ -182,9 +289,9 @@ function $runCheck<T, D>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level |
     f(r, v);
   } catch (e) {
     if (e instanceof $ActionError) {
-      r.out.push({ level: "error", diagnostic: null, message: e.message, loc: e.loc });
+      r.add("error", null, e.message, e.loc);
     } else if (e instanceof ActionError) {
-      r.out.push({ level: "error", diagnostic: null, message: e.message, loc: NO_LOC });
+      r.add("error", null, $text(e.message), NO_LOC);
     } else {
       throw e;
     }
@@ -353,23 +460,23 @@ function $i64(x: bigint): bigint {
 // `/` truncates and `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a
 // shift count outside 0..63 are errors (reported at `loc`).
 function $intDiv(a: bigint, b: bigint, loc: Loc): bigint {
-  if (b === 0n) return $fail("division by zero", loc);
-  if (b === -1n && a === -0x8000000000000000n) return $fail("integer overflow in division", loc);
+  if (b === 0n) return $fail($text("division by zero"), loc);
+  if (b === -1n && a === -0x8000000000000000n) return $fail($text("integer overflow in division"), loc);
   return a / b;
 }
 
 function $intRem(a: bigint, b: bigint, loc: Loc): bigint {
-  if (b === 0n) return $fail("division by zero", loc);
+  if (b === 0n) return $fail($text("division by zero"), loc);
   return a % b;
 }
 
 function $intShl(a: bigint, b: bigint, loc: Loc): bigint {
-  if (!(0n <= b && b < 64n)) return $fail(`shift count out of range: ${b}`, loc);
+  if (!(0n <= b && b < 64n)) return $fail($msg("shift count out of range: {0}", String(b)), loc);
   return BigInt.asIntN(64, a << b);
 }
 
 function $intShr(a: bigint, b: bigint, loc: Loc): bigint {
-  if (!(0n <= b && b < 64n)) return $fail(`shift count out of range: ${b}`, loc);
+  if (!(0n <= b && b < 64n)) return $fail($msg("shift count out of range: {0}", String(b)), loc);
   return a >> b;
 }
 
@@ -465,18 +572,18 @@ const $I64_MAX = 2n ** 63n - 1n;
 
 function $intOfString(s: string, loc: Loc): bigint {
   if (!$INT_RE.test(s)) {
-    throw new $ActionError(`parse_int: invalid integer ${$pyRepr(s)}`, loc);
+    throw new $ActionError($msg("parse_int: invalid integer {0}", $pyRepr(s)), loc);
   }
   const v = BigInt(s);
   if (v < $I64_MIN || v > $I64_MAX) {
-    throw new $ActionError(`parse_int: integer out of range ${$pyRepr(s)}`, loc);
+    throw new $ActionError($msg("parse_int: integer out of range {0}", $pyRepr(s)), loc);
   }
   return v;
 }
 
 function $floatOfString(s: string, loc: Loc): number {
   if (!$FLOAT_RE.test(s)) {
-    throw new $ActionError(`parse_float: invalid float ${$pyRepr(s)}`, loc);
+    throw new $ActionError($msg("parse_float: invalid float {0}", $pyRepr(s)), loc);
   }
   return Number(s);
 }
@@ -803,7 +910,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
       const end = $advance(data, pos, start, next);
       const ch = text.slice(pos.offset, end.offset);
       const loc = new Loc(pos, end);
-      const info = $syntaxError(loc, `unexpected character ${$pyRepr(ch)}`, [], $pyRepr(ch));
+      const info = $syntaxError(loc, $msg("unexpected character {0}", $pyRepr(ch)), [], $pyRepr(ch));
       out.push({ kind: 1, value: info, loc, text: ch });
       pos = end;
       continue;
@@ -823,7 +930,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
           if (e instanceof $ActionError) {
             err = e;
           } else if (e instanceof ActionError) {
-            err = new $ActionError(e.message, loc);
+            err = new $ActionError($text(e.message), loc);
           } else {
             throw e;
           }
@@ -844,7 +951,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
 function $known(t: $Tables, tok: Token): Token {
   const kind = tok.kind;
   if (kind >>> 0 === kind && kind < t.nTerms) return tok;
-  return { kind: 1, value: $syntaxError(tok.loc, `unknown token kind ${kind}`, [], $pyRepr(tok.text)), loc: tok.loc, text: tok.text };
+  return { kind: 1, value: $syntaxError(tok.loc, $msg("unknown token kind {0}", String(kind)), [], $pyRepr(tok.text)), loc: tok.loc, text: tok.text };
 }
 
 /** What gives the next token. After the last one it gives EOF. */
@@ -1279,7 +1386,7 @@ type $Cp = Checkpoint<unknown>;
 /** An error thrown by an action or extern, located at loc if it carries no location. */
 function $asActionError(e: unknown, loc: Loc): $ActionError {
   if (e instanceof $ActionError) return e;
-  if (e instanceof ActionError) return new $ActionError(e.message, loc);
+  if (e instanceof ActionError) return new $ActionError($text(e.message), loc);
   throw e;
 }
 
@@ -1299,7 +1406,7 @@ function $start<T>(t: $Tables, state: number, x: unknown): InputNeeded<T> {
 function $tokenError(tok: Token): SyntaxErrorInfo {
   const v = tok.value as { tag?: unknown } | null;
   if (v !== null && typeof v === "object" && v.tag === "SyntaxError") return v as SyntaxErrorInfo;
-  return $syntaxError(tok.loc, "invalid token", [], $pyRepr(tok.text));
+  return $syntaxError(tok.loc, $text("invalid token"), [], $pyRepr(tok.text));
 }
 
 function $decide(env: Env): $Cp {
@@ -1552,10 +1659,19 @@ function $describe(t: $Tables, at: readonly number[], kinds: readonly number[]):
   }
   const single = names.length === 1 && rest.length === 0;
   names.push(...rest.map((k) => t.termNames[k]!));
-  if (names.length > $MAX_ALTERNATIVES) return ["", false];
-  const last = names.pop();
-  if (last === undefined) return ["", false];
-  return [names.length === 0 ? last : names.join(", ") + " or " + last, single];
+  if (names.length === 0 || names.length > $MAX_ALTERNATIVES) return ["", false];
+  let desc = $text(names[0]!);
+  for (let i = 1; i < names.length; i++) {
+    desc = $msg(i + 1 < names.length ? "{0}, {1}" : "{0} or {1}", desc, $text(names[i]!));
+  }
+  return [desc, single];
+}
+
+/** The message about a token where desc ("": too much to say) is expected after ctx. */
+function $unexpected(desc: string, ctx: string, found: string): string {
+  ctx = $quote(ctx);
+  if (!desc) return ctx ? $msg("unexpected {0} after {1}", found, ctx) : $msg("unexpected {0}", found);
+  return ctx ? $msg("expected {0} after {1}, found {2}", desc, ctx, found) : $msg("expected {0}, found {1}", desc, found);
 }
 
 function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
@@ -1572,13 +1688,13 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
   }
   const [desc, single] = $describe(t, [s], kinds);
   const r = t.stateError[s]!;
-  let msg = "";
-  if (!single && fits.length === 1) {
-    const where = la.kind === 0 ? "at end of input" : "before " + found;
-    msg = `expected ${t.termNames[fits[0]!]} ${where}`;
-  }
-  if (!msg) {
-    msg = desc ? `expected ${desc}${t.errCtx[r]}, found ${found}` : `unexpected ${found}${t.errCtx[r]}`;
+  let msg: string;
+  if (single || fits.length !== 1) {
+    msg = $unexpected(desc, t.errCtx[r]!, $text(found));
+  } else if (la.kind === 0) {
+    msg = $msg("expected {0} at end of input", $text(t.termNames[fits[0]!]!));
+  } else {
+    msg = $msg("expected {0} before {1}", $text(t.termNames[fits[0]!]!), $text(found));
   }
   // The innermost unclosed bracket, if inserting its closing bracket would fix the error
   const pending: number[] = [];
@@ -1590,7 +1706,7 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
       if (pending.length === 0) {
         if (fits.includes(b)) {
           const p = fr.loc.start;
-          msg += `; ${$symbol(t, fr.state)} at ${p.line}:${p.col} has no matching ${t.termNames[b]}`;
+          msg = $msg("{0}; {1} at {2} has no matching {3}", msg, $text($symbol(t, fr.state)), `${p.line}:${p.col}`, $text(t.termNames[b]!));
         }
         break;
       }
@@ -1972,20 +2088,20 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
     if (ex instanceof $ActionError || ex instanceof ActionError) return null;
     throw ex;
   }
-  const names = seq.map((c) => (c >= 0 ? t.termNames[c]! : t.ntNames[-c - 1]!));
-  const deleted = toks.slice(0, d).map((tok) => (tok.kind !== 0 ? t.termNames[tok.kind]! : "end of input"));
+  const names = seq.map((c) => $text(c >= 0 ? t.termNames[c]! : t.ntNames[-c - 1]!));
+  const deleted = toks.slice(0, d).map((tok) => $text(tok.kind !== 0 ? t.termNames[tok.kind]! : "end of input"));
   let how: string;
   if (deleted.length === 0) {
-    how = "inserting " + names.join(" ");
+    how = $msg("inserting {0}", names.join(" "));
   } else if (names.length === 0) {
-    how = "deleting " + deleted.join(" ");
+    how = $msg("deleting {0}", deleted.join(" "));
   } else {
-    how = "replacing " + deleted.join(" ") + " with " + names.join(" ");
+    how = $msg("replacing {0} with {1}", deleted.join(" "), names.join(" "));
   }
   let errors = e.$errors;
   if (h.error !== null) {
     const er = h.error;
-    errors = $addErr(errors, keep ? $syntaxError(er.loc, `${er.message} (repaired by ${how})`, er.expected, er.found) : er);
+    errors = $addErr(errors, keep ? $syntaxError(er.loc, $msg("{0} (repaired by {1})", $said(er), how), er.expected, er.found) : er);
   }
   // The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
   if (d > 0) {
@@ -2179,7 +2295,7 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: nu
       const [n, p, via, bound] = queue[qi]!;
       const [lhs, size] = t.prods[p]!;
       const paths = $glrPaths(n, size, via, bound, empty, work);
-      if (work.done > work.max) throw new $GlrFail($syntaxError(tok.loc, `too ambiguous: gave up after ${work.max} reductions`, [], ""));
+      if (work.done > work.max) throw new $GlrFail($syntaxError(tok.loc, $msg("too ambiguous: gave up after {0} reductions", String(work.max)), [], ""));
       for (const [pred, kids] of paths) {
         const s2 = $goto(t, pred.state, lhs);
         const d: $GDeriv = { prod: p, kids, end: pred.end };
@@ -2280,13 +2396,7 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly
     if (k !== 1 && $glrTakes(t, live, k)) kinds.push(k);
   }
   const [desc] = $describe(t, [dead[0]!, ...frontier].map((n) => n.state), kinds);
-  let msg: string;
-  if (desc) {
-    msg = `expected ${desc}${t.errCtx[r]}, found ${found}`;
-  } else {
-    msg = `unexpected ${found}${t.errCtx[r]}`;
-  }
-  return $syntaxError(tok.loc, msg, kinds.map((k) => t.termNames[k]!), found);
+  return $syntaxError(tok.loc, $unexpected(desc, t.errCtx[r]!, $text(found)), kinds.map((k) => t.termNames[k]!), found);
 }
 
 /** The input an edge covers, following its first reading (for ambiguity reports). */
@@ -2343,7 +2453,7 @@ function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
   const d = e.best!;
   if (e.ties === 1) return d;
   const name = t.ntNames[t.prods[d.prod]![0]];
-  throw new $GlrFail($syntaxError($glrSpan(e), `ambiguous input: ${e.ties} ways to read this as ${name}`, [], ""));
+  throw new $GlrFail($syntaxError($glrSpan(e), $msg("ambiguous input: {0} ways to read this as {1}", String(e.ties), $text(name!)), [], ""));
 }
 
 /** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */

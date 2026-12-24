@@ -258,6 +258,12 @@ struct Model {
 type Res<T> = Result<T, ActionError>;
 
 impl Model {
+    /// The error or report of a message that the spec makes. With locales it is in the form of
+    /// `elab::locale`.
+    fn failure(&self, message: &str, loc: Loc) -> ActionError {
+        if self.c.locales.is_empty() { rt::error(message, loc) } else { rt::error_of(message, loc) }
+    }
+
     /// A value on the runtime's stack: one built here, a token's (`()` or converted here) or `error`'s.
     fn val(&self, v: &Value) -> Val {
         if let Some(x) = v.downcast_ref::<Val>() {
@@ -636,12 +642,13 @@ impl Outcome {
     }
 
     /// The value, or the first syntax error or error-level report (an error with its message)
+    #[allow(clippy::result_large_err)]
     pub fn into_result(self) -> Result<Val, SyntaxError> {
         if let Some(e) = self.errors.into_iter().next() {
             return Err(e);
         }
         match self.diagnostics.into_iter().find(|r| r.level == Level::Error) {
-            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: vec![], found: String::new() }),
+            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: vec![], found: String::new(), source: r.source }),
             None => Ok(self.value.expect("no error, so a value")),
         }
     }
@@ -810,12 +817,13 @@ impl Interp {
     }
 
     /// The states a parse starts with. An initial value that raises an error fails the parse.
+    #[allow(clippy::result_large_err)]
     fn initial_states(&self) -> Result<Vec<Val>, SyntaxError> {
         let state = |h: usize| match self.initial.borrow().get(&h) {
             Some(v) => Ok(v.clone()),
             None => self.m.init(h),
         };
-        (0..self.m.c.handlers.len()).map(state).collect::<Res<Vec<Val>>>().map_err(|e| SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() })
+        (0..self.m.c.handlers.len()).map(state).collect::<Res<Vec<Val>>>().map_err(rt::syntax_error)
     }
 
     /// The type and number of a constructor, to build values (`Val::Ctor`) in externs.
@@ -832,6 +840,31 @@ impl Interp {
 
     pub fn grammar(&self) -> &Grammar {
         &self.m.g
+    }
+
+    /// The message of an error in the language of a `locale` of the spec (unknown: in English)
+    pub fn message_in(&self, e: &SyntaxError, locale: &str) -> String {
+        self.translate(&e.source, locale)
+    }
+
+    /// `message_in` of a report
+    pub fn report_in(&self, r: &Report, locale: &str) -> String {
+        self.translate(&r.source, locale)
+    }
+
+    /// What is wrong with the input in one line, as the errors of the parsers show it: the first error
+    /// and how many there are after it. Empty if nothing is wrong.
+    pub fn outcome_in(&self, r: &Outcome, locale: &str) -> String {
+        let reports = r.diagnostics.iter().filter(|d| d.level == Level::Error).map(|d| (d.loc, &d.source));
+        let mut all = r.errors.iter().map(|e| (e.loc, &e.source)).chain(reports);
+        let Some((loc, first)) = all.next() else { return String::new() };
+        format!("{}: {}", loc.start, self.translate(&rt::and_more(first, all.count()), locale))
+    }
+
+    fn translate(&self, source: &str, locale: &str) -> String {
+        let l = self.m.c.locales.iter().find(|l| l.name == locale);
+        let table: Vec<(&str, &str)> = l.iter().flat_map(|l| &l.entries).map(|e| (e.key.as_str(), e.text.as_str())).collect();
+        rt::translate(source, &table)
     }
 
     /// The configuration number of feature settings `name` / `name=value`; unset features take
@@ -927,7 +960,7 @@ impl Interp {
         let r = self.m.check(f, v);
         let mut out = std::mem::take(&mut *self.m.reports.borrow_mut());
         if let Err(e) = r {
-            out.push(Report { level: Level::Error, diagnostic: None, message: e.message, loc: e.loc });
+            out.push(rt::report(Level::Error, None, e));
         }
         out
     }
@@ -1260,14 +1293,22 @@ pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str,
     } else {
         out.push_str("rejected\n");
     }
+    let locales: Vec<&str> = it.checked().locales.iter().map(|l| l.name.as_str()).collect();
     for e in &r.errors {
         let _ = writeln!(out, "error {}", it.error_sexp(e));
+        for l in &locales {
+            let _ = writeln!(out, "in {} {}", l, it.message_in(e, l));
+        }
     }
     for d in &r.diagnostics {
         let _ = writeln!(out, "report {}", it.report_line(d));
+        for l in &locales {
+            let _ = writeln!(out, "in {} {}", l, it.report_in(d, l));
+        }
     }
     let r = it.parse(config, start, text, 1).expect("cross case");
     let reports = r.diagnostics.iter().filter(|r| r.level == Level::Error).count();
+    let strict: Vec<String> = locales.iter().map(|l| it.outcome_in(&r, l)).collect();
     match r.into_result() {
         Ok(v) => {
             let _ = writeln!(out, "strict ok {}", it.to_sexp(&v));
@@ -1277,6 +1318,9 @@ pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str,
             let more = reports.saturating_sub(1);
             let more = if more == 0 { String::new() } else { format!(" (and {} more error{})", more, if more == 1 { "" } else { "s" }) };
             let _ = writeln!(out, "strict error {}{}", e, more);
+            for (l, m) in locales.iter().zip(strict) {
+                let _ = writeln!(out, "in {} {}", l, m);
+            }
         }
     }
     let toks: Vec<String> = it.tokenize(config, text).expect("cross case").iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();

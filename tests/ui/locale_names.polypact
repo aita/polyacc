@@ -1,0 +1,17 @@
+// Locales without a name, and a message with two translations
+grammar LocaleNames
+
+import "parts/locale.polypact"
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+
+start number
+
+rule number = | n=NUM -> n
+
+locale fr =
+  | "end of input" -> "fin"
+  | "NUM" -> "numéro"
+
+locale "" =
+  | "NUM" -> "Zahl"

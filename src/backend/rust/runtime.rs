@@ -40,6 +40,143 @@ pub struct SyntaxError {
     pub message: String,
     pub expected: Vec<String>,
     pub found: String,
+    // #if locale
+    /// The message for `message_in`: its template and arguments
+    #[doc(hidden)]
+    pub source: String,
+    // #end
+}
+
+/// An error with a message that ty_text or ty_msg made
+fn ty_error(loc: Loc, message: String, expected: Vec<String>, found: String) -> SyntaxError {
+    let mut e = SyntaxError {
+        loc,
+        message,
+        expected,
+        found,
+        // #if locale
+        source: String::new(),
+        // #end
+    };
+    // #if locale
+    e.source = std::mem::take(&mut e.message);
+    e.message = ty_render(&e.source, &[]);
+    // #end
+    e
+}
+
+/// The message of an error as an argument of another
+fn ty_said(e: &SyntaxError) -> String {
+    // #if locale
+    if !e.source.is_empty() {
+        return e.source.clone();
+    }
+    // #end
+    ty_text(&e.message)
+}
+
+// ---------------- Messages ----------------
+
+/// A template with its arguments in place of `{0}`, `{1}`, ...; `{{0}` stands for the text `{0}`
+fn ty_fill(template: &str, args: &[&str]) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i + 1..];
+        let inner = rest.strip_prefix('{').unwrap_or(rest);
+        let n = inner.bytes().take_while(u8::is_ascii_digit).count();
+        if n == 0 || !inner[n..].starts_with('}') {
+            out.push('{');
+        } else if inner.len() < rest.len() {
+            // {{0}
+            out.push_str(&rest[..n + 2]);
+            rest = &inner[n + 1..];
+        } else {
+            match inner[..n].parse::<usize>().ok().and_then(|k| args.get(k)) {
+                Some(a) => out.push_str(a),
+                None => {
+                    out.push('{');
+                    out.push_str(&inner[..n + 1]);
+                }
+            }
+            rest = &inner[n + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+// #if locale
+// The source of a message keeps what `message_in` translates apart from the rest: `\1 t \3` is the
+// message t, `\1 t \2 a \2 b \3` the template t with the arguments a and b, which are sources too. What
+// is outside of them is the same in all languages. \1 to \4 themselves are written as \4 and A to D.
+
+fn ty_render(source: &str, table: &[(&str, &str)]) -> String {
+    let mut open: Vec<Vec<String>> = vec![vec![String::new()]];
+    let mut rest = source;
+    while let Some(i) = rest.find(|c| ('\u{1}'..='\u{4}').contains(&c)) {
+        let nested = open.len() > 1;
+        let parts = open.last_mut().unwrap();
+        parts.last_mut().unwrap().push_str(&rest[..i]);
+        let mark = rest.as_bytes()[i];
+        rest = &rest[i + 1..];
+        match mark {
+            1 => open.push(vec![String::new()]),
+            2 => parts.push(String::new()),
+            3 if nested => {
+                let parts = open.pop().unwrap();
+                let t = table.binary_search_by(|e| e.0.cmp(&parts[0])).map_or(parts[0].as_str(), |i| table[i].1);
+                let args: Vec<&str> = parts[1..].iter().map(|x| x.as_str()).collect();
+                let text = if args.is_empty() { t.to_string() } else { ty_fill(t, &args) };
+                open.last_mut().unwrap().last_mut().unwrap().push_str(&text);
+            }
+            _ => {
+                if let Some(&b) = rest.as_bytes().first() {
+                    parts.last_mut().unwrap().push((b & 7) as char);
+                    rest = &rest[1..];
+                }
+            }
+        }
+    }
+    let mut out = open.swap_remove(0).swap_remove(0);
+    out.push_str(rest);
+    out
+}
+// #end
+
+/// Text that is not translated, as an argument of ty_msg
+fn ty_quote(s: &str) -> String {
+    // #if locale
+    if s.bytes().any(|b| (1..=4).contains(&b)) {
+        return s.chars().fold(String::new(), |mut out, c| {
+            if ('\u{1}'..='\u{4}').contains(&c) {
+                out.push('\u{4}');
+                out.push((c as u8 + 0x40) as char);
+            } else {
+                out.push(c);
+            }
+            out
+        });
+    }
+    // #end
+    s.to_string()
+}
+
+/// A message or a name without arguments
+fn ty_text(s: &str) -> String {
+    // #if locale
+    return format!("\u{1}{}\u{3}", ty_quote(s));
+    // #end
+    s.to_string()
+}
+
+/// A message: a template and its arguments, from ty_msg, ty_text and ty_quote
+fn ty_msg(template: &str, args: &[&str]) -> String {
+    // #if locale
+    return format!("\u{1}{}\u{2}{}\u{3}", template, args.join("\u{2}"));
+    // #end
+    ty_fill(template, args)
 }
 
 impl fmt::Display for SyntaxError {
@@ -97,6 +234,39 @@ pub struct Report<D = ()> {
     pub diagnostic: Option<D>,
     pub message: String,
     pub loc: Loc,
+    // #if locale
+    /// As in `SyntaxError`
+    #[doc(hidden)]
+    pub source: String,
+    // #end
+}
+
+/// A report with the message and location of `e`
+fn ty_report<D>(level: Level, diagnostic: Option<D>, e: ActionError) -> Report<D> {
+    Report {
+        level,
+        diagnostic,
+        message: e.message,
+        loc: e.loc,
+        // #if locale
+        source: e.source,
+        // #end
+    }
+}
+
+impl<D> Report<D> {
+    /// The report with something else as its diagnostic
+    fn ty_map<E>(self, f: impl FnOnce(D) -> Option<E>) -> Report<E> {
+        Report {
+            level: self.level,
+            diagnostic: self.diagnostic.and_then(f),
+            message: self.message,
+            loc: self.loc,
+            // #if locale
+            source: self.source,
+            // #end
+        }
+    }
 }
 
 /// What a parse gives: the value and what is wrong with the input. A parser goes on after an error to
@@ -122,7 +292,7 @@ impl<T, D: TyInfo> Parsed<T, D> {
     /// from `diagnostics` first.
     pub fn into_result(self) -> Result<T, ParseError> {
         if !self.ok() {
-            let diagnostics = self.diagnostics.into_iter().map(|r| Report { level: r.level, diagnostic: r.diagnostic.and_then(|d| d.ty_info()), message: r.message, loc: r.loc });
+            let diagnostics = self.diagnostics.into_iter().map(|r| r.ty_map(|d| d.ty_info()));
             return Err(ParseError { errors: self.errors, diagnostics: diagnostics.collect() });
         }
         Ok(self.value.expect("polypact: no error and no value"))
@@ -188,17 +358,46 @@ impl fmt::Debug for Token<'_> {
 pub struct ActionError {
     pub message: String,
     pub loc: Loc,
+    // #if locale
+    /// As in `SyntaxError`
+    #[doc(hidden)]
+    pub source: String,
+    // #end
 }
 
 type TyResult<T> = Result<T, ActionError>;
 
+/// An error of a message without arguments
 fn ty_err(message: &str, loc: Loc) -> ActionError {
-    ActionError { message: message.to_string(), loc }
+    ty_fail(&ty_text(message), loc)
 }
 
-/// An action error as a syntax error (an error raised by a `#[check]` function).
+/// An error of a message that ty_text or ty_msg made
+fn ty_fail(message: &str, loc: Loc) -> ActionError {
+    let mut e = ActionError {
+        message: message.to_string(),
+        loc,
+        // #if locale
+        source: message.to_string(),
+        // #end
+    };
+    // #if locale
+    e.message = ty_render(message, &[]);
+    // #end
+    e
+}
+
+/// An action error as a syntax error
 fn ty_action_error(e: ActionError) -> SyntaxError {
-    SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() }
+    SyntaxError {
+        loc: e.loc,
+        message: e.message,
+        expected: vec![],
+        found: String::new(),
+        // #if locale
+        source: e.source,
+        // #end
+    }
 }
 
 // The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign
@@ -217,11 +416,11 @@ fn ty_int_rem(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
 }
 
 fn ty_int_shl(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
-    if (0..64).contains(&b) { Ok(a.wrapping_shl(b as u32)) } else { Err(ty_err(&format!("shift count out of range: {}", b), loc)) }
+    if (0..64).contains(&b) { Ok(a.wrapping_shl(b as u32)) } else { Err(ty_fail(&ty_msg("shift count out of range: {0}", &[&b.to_string()]), loc)) }
 }
 
 fn ty_int_shr(a: i64, b: i64, loc: Loc) -> TyResult<i64> {
-    if (0..64).contains(&b) { Ok(a >> b) } else { Err(ty_err(&format!("shift count out of range: {}", b), loc)) }
+    if (0..64).contains(&b) { Ok(a >> b) } else { Err(ty_fail(&ty_msg("shift count out of range: {0}", &[&b.to_string()]), loc)) }
 }
 
 fn ty_is_digits(s: &str) -> bool {
@@ -230,9 +429,9 @@ fn ty_is_digits(s: &str) -> bool {
 
 fn ty_int_of_string(s: &str, loc: Loc) -> TyResult<i64> {
     if !ty_is_digits(s.strip_prefix('-').unwrap_or(s)) {
-        return Err(ty_err(&format!("parse_int: invalid integer {}", ty_py_repr(s)), loc));
+        return Err(ty_fail(&ty_msg("parse_int: invalid integer {0}", &[&ty_py_repr(s)]), loc));
     }
-    s.parse::<i64>().map_err(|_| ty_err(&format!("parse_int: integer out of range {}", ty_py_repr(s)), loc))
+    s.parse::<i64>().map_err(|_| ty_fail(&ty_msg("parse_int: integer out of range {0}", &[&ty_py_repr(s)]), loc))
 }
 
 /// `[0-9]+(\.[0-9]*)? | \.[0-9]+`, then an optional exponent
@@ -268,9 +467,9 @@ fn ty_is_float_syntax(s: &[u8]) -> bool {
 fn ty_float_of_string(s: &str, loc: Loc) -> TyResult<f64> {
     let t = s.strip_prefix(['+', '-']).unwrap_or(s);
     if !ty_is_float_syntax(t.as_bytes()) {
-        return Err(ty_err(&format!("parse_float: invalid float {}", ty_py_repr(s)), loc));
+        return Err(ty_fail(&ty_msg("parse_float: invalid float {0}", &[&ty_py_repr(s)]), loc));
     }
-    s.parse::<f64>().map_err(|_| ty_err(&format!("parse_float: invalid float {}", ty_py_repr(s)), loc))
+    s.parse::<f64>().map_err(|_| ty_fail(&ty_msg("parse_float: invalid float {0}", &[&ty_py_repr(s)]), loc))
 }
 
 /// Quote a string the way Python's repr does (for messages identical across languages).
@@ -498,7 +697,7 @@ impl<'a> Iterator for TyLexer<'a> {
                 let end = ty_advance(data, pos, ch.len_utf8());
                 let loc = Loc { start: pos, end };
                 let r = ty_py_repr(&ch.to_string());
-                let info = SyntaxError { loc, message: format!("unexpected character {}", r), expected: vec![], found: r };
+                let info = ty_error(loc, ty_msg("unexpected character {0}", &[&r]), vec![], r);
                 self.pos = end;
                 return Some(Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text: &text[start..end.offset] });
             }
@@ -514,7 +713,7 @@ impl<'a> Iterator for TyLexer<'a> {
                 None => Token { kind, value: ty_unit(), loc, text: lexeme },
                 Some(Ok(v)) => Token { kind, value: v, loc, text: lexeme },
                 Some(Err(e)) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: ty_py_repr(lexeme) };
+                    let info = SyntaxError { found: ty_py_repr(lexeme), ..ty_action_error(e) };
                     Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text: lexeme }
                 }
             });
@@ -536,7 +735,7 @@ impl<'a> Iterator for TyLexer<'a> {
 struct TyErrInfo {
     // where the list of the categories it expects starts in cats
     expects: usize,
-    // what was just read
+    // what was just read ("": nothing to name)
     ctx: &'static str,
     // +close / -close for bracket states
     bracket: i32,
@@ -1027,7 +1226,7 @@ impl<'a> Checkpoint<'a> {
             Checkpoint::AboutToReduce { env, production } => match ty_reduce(env, *production) {
                 Ok(e) => ty_decide(e),
                 Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
+                    let info = ty_action_error(e);
                     let n = env.tables.prods[*production].1;
                     Checkpoint::HandlingError(HandlingError { env: env.clone(), error: Some(info.clone()), info, pop: n, reduce: Some(*production), consume: false })
                 }
@@ -1075,7 +1274,7 @@ fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>, states: T
 fn ty_token_error(tok: &Token<'_>) -> SyntaxError {
     match ty_val_err(&tok.value) {
         Some(e) => e,
-        None => SyntaxError { loc: tok.loc, message: "invalid token".into(), expected: vec![], found: ty_py_repr(tok.text) },
+        None => ty_error(tok.loc, ty_text("invalid token"), vec![], ty_py_repr(tok.text)),
     }
 }
 
@@ -1246,7 +1445,7 @@ fn ty_try_recover<'a>(h: &HandlingError<'a>) -> Result<Checkpoint<'a>, TyErrs> {
             match ty_reduce(&env, red) {
                 Ok(next) => top = next.top,
                 Err(err) => {
-                    let info = SyntaxError { loc: err.loc, message: err.message, expected: vec![], found: String::new() };
+                    let info = ty_action_error(err);
                     errors = ty_add_err(errors, info);
                     for _ in 0..t.prods[red].1 {
                         cover(top.loc);
@@ -1393,12 +1592,26 @@ fn ty_describe(t: &TyParseTables, at: &[usize], kinds: &[usize], named: &[usize]
     }
     let single = names.len() == 1 && rest.is_empty();
     names.extend(rest.iter().map(|&k| t.term_names[k]));
-    let desc = match names.split_last() {
-        Some((last, init)) if !init.is_empty() && names.len() <= TY_MAX_ALTERNATIVES => format!("{} or {}", init.join(", "), last),
-        Some((last, [])) => last.to_string(),
-        _ => String::new(),
-    };
+    if names.is_empty() || names.len() > TY_MAX_ALTERNATIVES {
+        return (String::new(), single);
+    }
+    let mut desc = ty_text(names[0]);
+    for (i, name) in names.iter().enumerate().skip(1) {
+        let t = if i + 1 < names.len() { "{0}, {1}" } else { "{0} or {1}" };
+        desc = ty_msg(t, &[&desc, &ty_text(name)]);
+    }
     (desc, single)
+}
+
+/// The message about a token where `desc` ("": too much to say) is expected after `ctx`
+fn ty_unexpected(desc: &str, ctx: &str, found: &str) -> String {
+    let ctx = &ty_quote(ctx);
+    match (desc, ctx.as_str()) {
+        ("", "") => ty_msg("unexpected {0}", &[found]),
+        ("", _) => ty_msg("unexpected {0} after {1}", &[found, ctx]),
+        (_, "") => ty_msg("expected {0}, found {1}", &[desc, found]),
+        _ => ty_msg("expected {0} after {1}, found {2}", &[desc, ctx, found]),
+    }
 }
 
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
@@ -1423,18 +1636,13 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
         .copied()
         .filter(|&k| k > 1 && ty_feed(t, env.top.clone(), k, TY_TRIAL_STEPS).and_then(|f| ty_feed(t, f, la.kind, TY_TRIAL_STEPS)).is_some())
         .collect();
-    let mut msg = String::new();
-    if !single && fits.len() == 1 {
-        let place = if la.kind == 0 { "at end of input".to_string() } else { format!("before {}", found) };
-        msg = format!("expected {} {}", t.term_names[fits[0]], place);
-    }
-    if msg.is_empty() {
-        msg = if !desc.is_empty() {
-            format!("expected {}{}, found {}", desc, info.ctx, found)
-        } else {
-            format!("unexpected {}{}", found, info.ctx)
-        };
-    }
+    let mut msg = if single || fits.len() != 1 {
+        ty_unexpected(&desc, info.ctx, &ty_text(&found))
+    } else if la.kind == 0 {
+        ty_msg("expected {0} at end of input", &[&ty_text(t.term_names[fits[0]])])
+    } else {
+        ty_msg("expected {0} before {1}", &[&ty_text(t.term_names[fits[0]]), &ty_text(&found)])
+    };
     // The innermost unclosed bracket, if inserting its closing bracket would fix the error
     let mut pending: Vec<i32> = Vec::new();
     let mut fr = env.top.clone();
@@ -1450,14 +1658,15 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
             } else {
                 if fits.contains(&(b as usize)) {
                     let p = fr.loc.start;
-                    msg.push_str(&format!("; {} at {}:{} has no matching {}", t.symbol(fr.state), p.line, p.col, t.term_names[b as usize]));
+                    let args = [&msg, &ty_text(t.symbol(fr.state)), &p.to_string(), &ty_text(t.term_names[b as usize])];
+                    msg = ty_msg("{0}; {1} at {2} has no matching {3}", &args.map(|a| a.as_str()));
                 }
                 break;
             }
         }
         fr = below;
     }
-    SyntaxError { loc: la.loc, message: msg, expected: expected, found }
+    ty_error(la.loc, msg, expected, found)
 }
 
 /// Where the fast loop stopped
@@ -1522,7 +1731,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
                 Err(_) => return TyFastEnd::Stopped,
                 //@plain
                 //- Err(e) => {
-                //-     let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
+                //-     let info = ty_action_error(e);
                 //-     let env = ty_env_of(t, &states, &values, &locs, $tok, x);
                 //-     return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, reduce: Some($prod), consume: false }), None);
                 //- }
@@ -1988,20 +2197,20 @@ fn ty_try_repair<'a>(
             inserted.push(TyInsert { nt: Some(nt), tok: Token { kind: 0, value, loc, text: "" } });
         }
     }
-    let names: Vec<&str> = seq.iter().map(|&c| if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] }).collect();
-    let deleted: Vec<&str> = toks[..d].iter().map(|tok| if tok.kind == 0 { "end of input" } else { t.term_names[tok.kind] }).collect();
+    let names: Vec<String> = seq.iter().map(|&c| ty_text(if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] })).collect();
+    let deleted: Vec<String> = toks[..d].iter().map(|tok| ty_text(if tok.kind == 0 { "end of input" } else { t.term_names[tok.kind] })).collect();
     let how = if deleted.is_empty() {
-        format!("inserting {}", names.join(" "))
+        ty_msg("inserting {0}", &[&names.join(" ")])
     } else if names.is_empty() {
-        format!("deleting {}", deleted.join(" "))
+        ty_msg("deleting {0}", &[&deleted.join(" ")])
     } else {
-        format!("replacing {} with {}", deleted.join(" "), names.join(" "))
+        ty_msg("replacing {0} with {1}", &[&deleted.join(" "), &names.join(" ")])
     };
     let mut c = e.clone();
     if let Some(err) = &h.error {
         let mut info = err.clone();
         if keep {
-            info.message = format!("{} (repaired by {})", info.message, how);
+            info = ty_error(info.loc, ty_msg("{0} (repaired by {1})", &[&ty_said(&info), &how]), info.expected, info.found);
         }
         c.errors = ty_add_err(c.errors.take(), info);
     }
@@ -2189,8 +2398,8 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
             work = w.work;
             let paths = w.out;
             if work > max {
-                let message = format!("too ambiguous: gave up after {} reductions", max);
-                return Err(SyntaxError { loc: tok.loc, message, expected: vec![], found: String::new() });
+                let message = ty_msg("too ambiguous: gave up after {0} reductions", &[&max.to_string()]);
+                return Err(ty_error(tok.loc, message, vec![], String::new()));
             }
             for (pred, kids) in paths {
                 let s2 = t.goto(g.nodes[pred].state, lhs);
@@ -2324,13 +2533,7 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &[usize],
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
     let at: Vec<usize> = dead[..1].iter().chain(frontier).map(|&n| g.nodes[n].state).collect();
     let (desc, _) = ty_describe(t, &at, &kinds, &kinds);
-    let info = t.error(s);
-    let msg = if !desc.is_empty() {
-        format!("expected {}{}, found {}", desc, info.ctx, found)
-    } else {
-        format!("unexpected {}{}", found, info.ctx)
-    };
-    SyntaxError { loc: tok.loc, message: msg, expected: expected, found }
+    ty_error(tok.loc, ty_unexpected(&desc, t.error(s).ctx, &ty_text(&found)), expected, found)
 }
 
 fn ty_glr_span_end(g: &TyGss<'_>, mut e: usize, last: bool) -> Pos {
@@ -2389,7 +2592,8 @@ fn ty_glr_choose(t: &TyParseTables, g: &TyGss<'_>, e: usize) -> Result<usize, Sy
     }
     let name = t.nt_names[t.prods[edge.derivs[0].prod].0];
     let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
-    Err(SyntaxError { loc, message: format!("ambiguous input: {} ways to read this as {}", edge.ties, name), expected: vec![], found: String::new() })
+    // (The names of symbols that are no words are in backquotes)
+    Err(ty_error(loc, ty_msg("ambiguous input: {0} ways to read this as {1}", &[&edge.ties.to_string(), &ty_text(name)]), vec![], String::new()))
 }
 
 fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
@@ -2418,7 +2622,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
         let fun = t.prods[d.prod].2;
         match fun(&vals, &locs, loc, x) {
             Ok(v) => g.edges[e].value = Some((v, loc)),
-            Err(err) => return Err(SyntaxError { loc: err.loc, message: err.message, expected: vec![], found: String::new() }),
+            Err(err) => return Err(ty_action_error(err)),
         }
         stack.pop();
     }

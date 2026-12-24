@@ -724,6 +724,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => new("ty_float_to_string".into()),
             Prim::CharCode => fun("ty_char_code", self.atoms(xs)),
             Prim::CharOf => new("ty_char_of".into()),
+            Prim::Quote => new("ty_quote_in".into()),
             Prim::LocOf => method(0, "loc", vec![]),
             Prim::SameStart => fun("ty_same_start", self.atoms(xs)),
             Prim::WithLoc => method(1, "with_loc", vec![self.arena(), a(0).s]),

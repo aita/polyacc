@@ -139,6 +139,7 @@ What to parse, and how:
 | `--max-errors <n>` | Stop at the n-th syntax error. The default is to [go on](rules.md#recovery) up to 100 errors, like the generated parsers |
 | `-W <diagnostic>=<level>` | Report a [diagnostic](expressions.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
 | `--werror` | Report warnings as errors |
+| `--locale <name>` | Print the messages in the language of this [`locale`](rules.md#messages-in-other-languages) of the spec |
 | `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200 |
 | `--init <handler>=<expression>` | Start with this state of the handler of an [effect](effects.md#on-the-command-line). Can be given several times |
 
@@ -251,6 +252,12 @@ accept  [(Add (Num 1) (Num 2))]
 ```
 
 It does not make [repairs](rules.md#repair), and GLR parsers cannot be traced.
+
+## `polypact locale`
+
+`polypact locale <spec> <name>` prints a [`locale`](rules.md#messages-in-other-languages) declaration with the
+messages that the spec's locale of this name does not translate, or all if there is none. The translations
+are the English texts, to be replaced.
 
 ## `polypact lex`
 

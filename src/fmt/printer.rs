@@ -431,6 +431,7 @@ impl<'a> Printer<'a> {
             Decl::Rule(r) => self.tok_idx(r.span.lo as usize),
             Decl::Effect(e) => self.tok_idx(e.span.lo as usize),
             Decl::Handler(h) => self.tok_idx(h.span.lo as usize),
+            Decl::Locale(l) => self.tok_idx(l.span.lo as usize),
             Decl::Feature(f) => self.tok_idx(f.span.lo as usize),
             Decl::Test(t) => self.tok_idx(t.rule.span.lo as usize) - 1,
             Decl::Prec(_, _, sp) => self.tok_idx(sp.lo as usize),
@@ -450,6 +451,7 @@ impl<'a> Printer<'a> {
             Decl::Rule(r) => r.span.hi,
             Decl::Effect(e) => e.span.hi,
             Decl::Handler(h) => h.span.hi,
+            Decl::Locale(l) => l.span.hi,
             Decl::Feature(f) => f.span.hi,
             Decl::Test(t) => t.span.hi,
             Decl::Prec(_, _, sp) | Decl::Glr(sp) | Decl::Expect(_, sp) | Decl::Repair(sp) | Decl::Missing(_, _, sp) => sp.hi,
@@ -634,6 +636,7 @@ impl<'a> Printer<'a> {
             Decl::Rule(r) => self.rule(r),
             Decl::Effect(e) => self.effect(e, run_block),
             Decl::Handler(h) => self.handler(h),
+            Decl::Locale(l) => self.locale(l),
             Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) | Decl::Prec(..) => Doc::Nil,
         }
     }
@@ -1050,6 +1053,32 @@ impl<'a> Printer<'a> {
             self.bar_row(o.span.lo as usize, &mut first, &mut out);
             out.push(text(format!("  | {}", s)));
             out.push(self.trailing(o.span.hi as usize, block));
+        }
+        concat(out)
+    }
+
+    /// Each message on a line of its own, its translation below it if they do not fit on one
+    fn locale(&mut self, l: &'a LocaleDecl) -> Doc {
+        let block = self.new_block();
+        let eq = self.toks[self.tok_idx(l.name.span.hi as usize)].span.hi as usize;
+        // Comments in the head go before it
+        let lead = concat(self.leading_inner(self.toks[self.tok_idx(eq) - 1].span.lo as usize));
+        let mut out = vec![lead, text(format!("locale {} =", self.slice(l.name.span))), self.trailing(eq, block)];
+        let mut first = true;
+        for e in &l.entries {
+            self.bar_row(e.key.span.lo as usize, &mut first, &mut out);
+            let inner = self.leading_inner(e.text.span.lo as usize);
+            out.extend(indent_comments(inner, 2));
+            let (key, translation) = (self.slice(e.key.span), self.slice(e.text.span));
+            let flat = format!("  | {} -> {}", key, translation);
+            if width(&flat) <= self.width {
+                out.push(text(flat));
+            } else {
+                out.push(text(format!("  | {} ->", key)));
+                out.push(Doc::HardLine);
+                out.push(text(format!("      {}", translation)));
+            }
+            out.push(self.trailing(e.text.span.hi as usize, block));
         }
         concat(out)
     }

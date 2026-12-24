@@ -84,7 +84,7 @@
 
     static long tyIntOfBase(String s, long base, Loc loc) {
         if (base < 2 || base > 36) {
-            throw new TyActionFailure("parse_int: the base " + base + " is not between 2 and 36", loc);
+            throw new TyActionFailure(tyMsg("parse_int: the base {0} is not between 2 and 36", Long.toString(base)), loc);
         }
         int from = s.startsWith("-") ? 1 : 0;
         boolean ok = s.length() > from;
@@ -92,12 +92,12 @@
             ok = tyDigit(s.charAt(i), (int) base) >= 0;
         }
         if (!ok) {
-            throw new TyActionFailure("parse_int: invalid integer " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_int: invalid integer {0}", tyPyRepr(s)), loc);
         }
         try {
             return Long.parseLong(s, (int) base);
         } catch (NumberFormatException e) {
-            throw new TyActionFailure("parse_int: integer out of range " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_int: integer out of range {0}", tyPyRepr(s)), loc);
         }
     }
 
@@ -127,7 +127,7 @@
             ok = (s.charAt(i) | 0x20) == 'p' && tyIsDigits(exp, exp.startsWith("+") || exp.startsWith("-") ? 1 : 0);
         }
         if (!ok) {
-            throw new TyActionFailure("parse_float: invalid float " + tyPyRepr(s), loc);
+            throw new TyActionFailure(tyMsg("parse_float: invalid float {0}", tyPyRepr(s)), loc);
         }
         return Double.parseDouble(sign + "0x" + number + "p" + exp);
     }
@@ -189,7 +189,7 @@
                 default -> { }
             }
             if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
-                throw new TyActionFailure("unescape: invalid escape " + tyPyRepr("\\" + (name < 0 ? "" : Character.toString(name))), loc);
+                throw new TyActionFailure(tyMsg("unescape: invalid escape {0}", tyPyRepr("\\" + (name < 0 ? "" : Character.toString(name)))), loc);
             }
             out.appendCodePoint(c);
         }

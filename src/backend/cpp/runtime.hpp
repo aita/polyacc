@@ -478,6 +478,11 @@ private:
     }
 };
 
+// #if locale
+/// Internal: a message in a language of `LOCALES`, from its template and arguments
+std::string ty_message_in(std::string_view source, std::string_view locale);
+
+// #end
 /// One lexical, syntax, or semantic-action error. It owns its strings, so it outlives the arena of
 /// the parse. `found` is the display name of the offending token ("" for action errors).
 struct SyntaxError {
@@ -485,9 +490,17 @@ struct SyntaxError {
     std::string message;
     std::vector<std::string> expected;
     std::string found;
+    // #if locale
+    /// Internal: the message for `message_in`, its template and arguments
+    std::string ty_source = {};
+    // #end
 
     /// `line:col: message`
     std::string to_string() const { return ::POLYPACT_NS::to_string(loc.start) + ": " + message; }
+    // #if locale
+    /// The message in a language of `LOCALES`. What that does not translate stays English.
+    std::string message_in(std::string_view locale) const;
+    // #end
 };
 
 inline bool operator==(const SyntaxError& a, const SyntaxError& b) {
@@ -503,17 +516,33 @@ struct ErrorValue {
     std::string_view message;
     List<std::string_view> expected;
     std::string_view found;
+    // #if locale
+    /// Internal: the message for `message_in`, its template and arguments
+    std::string_view ty_source = {};
+    // #end
 
     /// A copy of an error in the arena.
     static ErrorValue of(Arena& a, const SyntaxError& e) {
         std::string_view* p = e.expected.empty() ? nullptr : a.alloc_n<std::string_view>(e.expected.size());
         for (size_t i = 0; i < e.expected.size(); i++) new (p + i) std::string_view(a.str(e.expected[i]));
-        return ErrorValue{e.loc, a.str(e.message), List<std::string_view>(p, e.expected.size()), a.str(e.found)};
+        ErrorValue v{e.loc, a.str(e.message), List<std::string_view>(p, e.expected.size()), a.str(e.found)};
+        // #if locale
+        v.ty_source = a.str(e.ty_source);
+        // #end
+        return v;
     }
     /// The error with strings of its own.
     SyntaxError to_error() const {
-        return SyntaxError{loc, std::string(message), std::vector<std::string>(expected.begin(), expected.end()), std::string(found)};
+        SyntaxError e{loc, std::string(message), std::vector<std::string>(expected.begin(), expected.end()), std::string(found)};
+        // #if locale
+        e.ty_source = std::string(ty_source);
+        // #end
+        return e;
     }
+    // #if locale
+    /// `SyntaxError::message_in`
+    std::string message_in(std::string_view locale) const { return to_error().message_in(locale); }
+    // #end
     /// `line:col: message`
     std::string to_string() const { return ::POLYPACT_NS::to_string(loc.start) + ": " + std::string(message); }
 };
@@ -593,6 +622,15 @@ struct Report {
     std::optional<D> diagnostic;
     std::string message;
     Loc loc;
+    // #if locale
+    /// Internal: the message for `message_in`, its template and arguments
+    std::string ty_source = {};
+    // #end
+    // #if locale
+
+    /// `SyntaxError::message_in`
+    std::string message_in(std::string_view locale) const { return ty_message_in(ty_source, locale); }
+    // #end
 };
 
 /// Why there is no value: the syntax errors, or, if there are none, reports of the `#[check]` function
@@ -607,9 +645,16 @@ public:
     /// The first error as `line:col: message`, and how many more there are (` (and 2 more errors)`)
     const std::string& to_string() const { return what_; }
     const char* what() const noexcept override { return what_.c_str(); }
+    // #if locale
+    /// `to_string()` in a language of `LOCALES`
+    std::string message_in(std::string_view locale) const { return ty_message_in(ty_source_, locale); }
+    // #end
 
 private:
     std::string what_;
+    // #if locale
+    std::string ty_source_;
+    // #end
 };
 
 inline std::ostream& operator<<(std::ostream& o, const ParseError& e) { return o << e.to_string(); }
@@ -651,8 +696,12 @@ struct Parsed {
 private:
     ParseError error() const {
         std::vector<Report<DiagnosticInfo>> ds;
-        for (const auto& r : diagnostics)
+        for (const auto& r : diagnostics) {
             ds.push_back(Report<DiagnosticInfo>{r.level, r.diagnostic ? ty_info(*r.diagnostic) : std::nullopt, r.message, r.loc});
+            // #if locale
+            ds.back().ty_source = r.ty_source;
+            // #end
+        }
         return ParseError(errors, std::move(ds));
     }
 };

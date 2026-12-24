@@ -45,7 +45,7 @@ const RESERVED: &[&str] = &[
     "Boolean", "Date", "Function", "Promise", "RegExp", "Record", "Partial", "Readonly", "ReadonlyArray", "Iterable", "Uint8Array",
     "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "PersistentMap", "Pos", "Loc", "START_POS", "NO_LOC", "Unit", "Some", "SyntaxErrorInfo", "ParseError", "ActionError", "Level",
     "DiagnosticInfo", "Report", "Token", "TokenKind", "StackElement", "LrItem", "Env", "Checkpoint", "InputNeeded", "Shifting",
-    "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "ParseOptions", "DIAGNOSTICS", "SyntaxError",
+    "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "ParseOptions", "DIAGNOSTICS", "LOCALES", "messageIn", "SyntaxError",
 ];
 
 /// Constructs the TypeScript backend cannot represent: none.
@@ -148,7 +148,8 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::line_header(&c.name, "// "));
         self.line("/* eslint-disable */");
         self.line("");
-        self.out.push_str(RUNTIME);
+        self.out.push_str(&crate::backend::select(RUNTIME, &crate::backend::parts(self.c)));
+        self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
             self.out.push_str(STRINGS);
@@ -164,6 +165,29 @@ impl<'a> Emitter<'a> {
         self.lexer();
         self.sexp();
         self.api();
+    }
+
+    /// `LOCALES` and the messages
+    fn locales(&mut self) {
+        let c = self.c;
+        if c.locales.is_empty() {
+            return;
+        }
+        let names: Vec<String> = c.locales.iter().map(|l| ts_str(&l.name)).collect();
+        self.line("");
+        self.line("/** The languages of `messageIn` */");
+        self.line(format!("export const LOCALES: readonly string[] = [{}];", names.join(", ")));
+        self.line("");
+        self.line("const $LOCALES: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([");
+        for (l, name) in c.locales.iter().zip(names) {
+            self.line(format!("  [{}, new Map<string, string>([", name));
+            for e in &l.entries {
+                self.line(format!("    [{}, {}],", ts_str(&e.key), ts_str(&e.text)));
+            }
+            self.line("  ])],");
+        }
+        self.line("]);");
+        self.line("");
     }
 
     fn token_kinds(&mut self) {

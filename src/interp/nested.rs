@@ -183,7 +183,7 @@ impl<'a> Run<'a> {
     fn record(&self, level: rt::Level, diagnostic: Option<&Atom>, xs: &[Val]) -> Res<()> {
         let diagnostic = diagnostic.map(|d| self.atom(d, 0)).transpose()?;
         let (Val::Str(message), Val::Loc(loc)) = (&xs[0], &xs[1]) else { unreachable!() };
-        self.m.reports.borrow_mut().push(rt::Report { level, diagnostic, message: message.to_string(), loc: *loc });
+        self.m.reports.borrow_mut().push(rt::report(level, diagnostic, self.m.failure(message, *loc)));
         Ok(())
     }
 
@@ -214,7 +214,7 @@ impl<'a> Run<'a> {
             End::Fail { message, at } => {
                 let xs = self.atoms(&[message, at], 0)?;
                 let (Val::Str(s), Val::Loc(l)) = (&xs[0], &xs[1]) else { unreachable!() };
-                Err(rt::error(s, *l))
+                Err(self.m.failure(s, *l))
             }
             End::If { cond, then, else_ } => {
                 let b = if matches!(self.atom(cond, 0)?, Val::Bool(true)) { then } else { else_ };
@@ -378,7 +378,7 @@ impl<'a> Run<'a> {
             Stm::Fail { message, at } => {
                 let xs = self.atoms(&[message, at], 0)?;
                 let (Val::Str(s), Val::Loc(l)) = (&xs[0], &xs[1]) else { unreachable!() };
-                return Err(rt::error(s, *l));
+                return Err(self.m.failure(s, *l));
             }
             Stm::Unreachable => unreachable!("no arm matches"),
         }

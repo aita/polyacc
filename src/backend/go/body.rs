@@ -690,6 +690,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => fun("tySexpFloat"),
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
+            Prim::Quote => fun("tyQuote"),
             Prim::LocOf => method("Location"),
             Prim::SameStart => e(format!("{}.Start == {}.Start", a(0).at(POSTFIX), a(1).at(POSTFIX)), COMPARE),
             // The location is evaluated first

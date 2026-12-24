@@ -747,6 +747,7 @@ impl<'a> Body<'a> {
             Prim::FloatToStr => new("ty_float_to_string".into()),
             Prim::CharCode => e(format!("ty_char_code({})", a(0).s), POSTFIX),
             Prim::CharOf => new("ty_char_of".into()),
+            Prim::Quote => new("ty_quote".into()),
             Prim::LocOf => e(format!("{}->loc", a(0).at(POSTFIX)), POSTFIX),
             Prim::SameStart => e(format!("ty_same_start({}, {})", a(0).s, a(1).s), POSTFIX),
             Prim::WithLoc => new(format!("ty_at_{}", x.mangle(ty))),

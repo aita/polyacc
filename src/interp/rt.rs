@@ -3,7 +3,7 @@
 //! are closures that evaluate the spec's actions (see `super`). Everything else (lexing, LR
 //! parsing, recovery, repairs, GLR, error messages) is the code the generated Rust parsers run.
 
-#![allow(dead_code, unused_variables, unused_mut, clippy::all)]
+#![allow(dead_code, unused_variables, unused_mut, unreachable_code, clippy::all)]
 
 use std::any::Any;
 use std::fmt;
@@ -353,6 +353,37 @@ pub fn unit() -> Value {
 
 pub fn error(message: &str, loc: Loc) -> ActionError {
     ty_err(message, loc)
+}
+
+/// `error` for a message in the form of `elab::locale`
+pub fn error_of(source: &str, loc: Loc) -> ActionError {
+    ty_fail(source, loc)
+}
+
+pub fn quote(s: &str) -> String {
+    ty_quote(s)
+}
+
+pub fn syntax_error(e: ActionError) -> SyntaxError {
+    ty_action_error(e)
+}
+
+pub fn report(level: Level, diagnostic: Option<super::Val>, e: ActionError) -> Report<super::Val> {
+    ty_report(level, diagnostic, e)
+}
+
+/// A message and how many other errors there are
+pub fn and_more(first: &str, others: usize) -> String {
+    match others {
+        0 => first.to_string(),
+        1 => ty_msg("{0} (and 1 more error)", &[first]),
+        n => ty_msg("{0} (and {1} more errors)", &[first, &n.to_string()]),
+    }
+}
+
+/// The message of an error or a report in a language, whose messages are sorted
+pub fn translate(source: &str, table: &[(&str, &str)]) -> String {
+    ty_render(source, table)
 }
 
 /// An integer operator (`+`, `/`, `<<`, ...; not the comparisons) on 64-bit two's complement

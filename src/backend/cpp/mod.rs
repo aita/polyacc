@@ -147,6 +147,24 @@ fn cpp_lit(s: &str) -> String {
 }
 
 /// Text safe inside a C++ comment.
+/// `ty_locales`: the messages of each language, sorted by the English ones
+fn locales(c: &Checked) -> String {
+    let mut out = String::new();
+    let view = |s: &str| format!("{{{}, {}}}", cpp_lit(s), s.len());
+    for (k, l) in c.locales.iter().enumerate() {
+        out.push_str(&format!("static constexpr TyMessage ty_messages_{}[] = {{\n", k));
+        for e in &l.entries {
+            out.push_str(&format!("    {{{}, {}}},\n", view(&e.key), view(&e.text)));
+        }
+        out.push_str("};\n");
+    }
+    out.push_str("static constexpr TyMessages ty_locales[] = {\n");
+    for (k, l) in c.locales.iter().enumerate() {
+        out.push_str(&format!("    {{{}, ty_messages_{}, {}}},\n", view(&l.name), k, l.entries.len()));
+    }
+    out + "};\n\n"
+}
+
 fn comment(s: &str) -> String {
     s.replace("*/", "* /").replace('\n', " ").replace('\\', "\\ ")
 }
@@ -194,7 +212,14 @@ impl<'a> Emitter<'a> {
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
-        self.h.push_str(&RUNTIME_HPP.replace("POLYPACT_NS", &n.ns));
+        let parts = crate::backend::parts(c);
+        self.h.push_str(&crate::backend::select(RUNTIME_HPP, &parts).replace("POLYPACT_NS", &n.ns));
+        if !c.locales.is_empty() {
+            let names: Vec<String> = c.locales.iter().map(|l| cpp_lit(&l.name)).collect();
+            self.hl("");
+            self.hl("/// The languages of `message_in`");
+            self.hl(format!("inline constexpr const char* LOCALES[] = {{{}}};", names.join(", ")));
+        }
         self.hl("");
         self.token_kinds();
         self.types();
@@ -221,8 +246,9 @@ impl<'a> Emitter<'a> {
         }
         self.line("");
         // Internal helpers may be unused by a given grammar
-        let strings = if self.x.p.code.uses_strings() { STRINGS } else { "" };
-        for l in RUNTIME_CPP.lines().chain(strings.lines()) {
+        let strings = if self.x.p.code.uses_strings() { crate::backend::select(STRINGS, &parts) } else { String::new() };
+        let runtime = crate::backend::select(RUNTIME_CPP, &parts).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
+        for l in runtime.lines().chain(strings.lines()) {
             if l.starts_with("static ") && l.contains('(') {
                 self.line(format!("[[maybe_unused]] {}", l));
             } else {
@@ -683,7 +709,7 @@ impl<'a> Emitter<'a> {
                 }
                 Convert::Extern(i) => {
                     self.line(format!("        auto r = cx.x->{}(*cx.a, s);", x.p.names.externs[*i]));
-                    self.line("        if (!r) return ty_fail(cx, r.error(), loc);");
+                    self.line("        if (!r) return ty_fail(cx, ty_text(r.error()), loc);");
                     self.line(format!("        ty_put<{}>(*cx.a, out, *r);", x.ct(x.p.code.externs[*i].ret)));
                 }
             }

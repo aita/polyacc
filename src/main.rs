@@ -49,6 +49,8 @@ usage:
                                            name, as in `duplicate-case`, or its code) at level
                                            none, warning or error instead (repeatable)
                  [--werror]                Report warnings as errors
+                 [--locale <name>]         Print the messages of errors and reports in the language
+                                           of that `locale` of the spec
                  [--init <handler>=<expr>] Start with this state of an effect handler, a Pact
                                            expression, instead of its declared one (repeatable)
                  [--glr-limit <n>]         With `#[glr]`: how many reductions the parser may make
@@ -75,6 +77,9 @@ usage:
                                            Only the states within k transitions of state n (k = 2)
                  [-F <feature>[=<value>]]  The table of that configuration
   polypact test   <spec>                   Run the spec's `test` declarations with the interpreter
+  polypact locale <spec> <name>            Print a `locale` declaration of the messages that the
+                                           spec's locale lacks (all, if there is none yet), in
+                                           English, to translate and paste
   polypact states <spec>                   Print the LR(1) automaton
   polypact fmt    <spec>...                Format specs in place (`-` formats standard input to
                                            standard output); unchanged files are not written
@@ -151,7 +156,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--max-errors", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--locale", "--max-errors", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -193,6 +198,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         werror: flag("--werror"),
         table: flag("--table"),
         lex: false,
+        locale: None,
         max_errors: 0,
     };
     let code = flag("--code");
@@ -257,7 +263,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     };
     let need = match cmd {
         "check" | "dump" | "states" | "build" | "test" | "graph" | "ir" | "generate" => 1,
-        "lex" => 2,
+        "lex" | "locale" => 2,
         "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
             println!("{}", USAGE);
@@ -288,7 +294,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     };
     let out = polypact::check_with(path, &src, &polypact::imports::Disk::new(path, opt("--import-root").as_deref()));
     for d in &out.diags.items {
-        if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate") && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate" | "locale") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -470,10 +476,26 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 }
             }
             run_flags.max_errors = max_errors;
+            run_flags.locale = opt("--locale");
+            if let Some(l) = &run_flags.locale {
+                let known: Vec<&str> = it.checked().locales.iter().map(|l| l.name.as_str()).collect();
+                if !known.contains(&l.as_str()) {
+                    let known = if known.is_empty() { "the spec has none".to_string() } else { format!("locales: {}", known.join(", ")) };
+                    polypact::report!("error: unknown locale `{}` ({})", l, known);
+                    return ExitCode::from(2);
+                }
+            }
             if run_flags.werror {
                 it.promote_warnings();
             }
             run(&it, &input, start.as_deref(), &features, &run_flags, polypact::interp::Layout { width, indent, fill: false })
+        }
+        "locale" => {
+            match polypact::elab::locale::skeleton(&checked, &g, &tables, &rest[1]) {
+                Some(s) => print!("{}", s),
+                None => polypact::report!("{}: locale `{}` translates every message", path, rest[1]),
+            }
+            ExitCode::SUCCESS
         }
         "states" => {
             if tables.tables.len() == 1 {
@@ -855,6 +877,8 @@ struct RunFlags {
     table: bool,
     /// `polypact lex`: report lexical errors
     lex: bool,
+    /// The language of the messages (None: English)
+    locale: Option<String>,
     max_errors: usize,
 }
 
@@ -893,12 +917,16 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
             polypact::interp::pretty_with(&s, &layout)
         }
     };
-    let report = |e: &polypact::interp::SyntaxError| polypact::report!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
+    let report = |e: &polypact::interp::SyntaxError| {
+        let message = f.locale.as_ref().map_or_else(|| e.message.clone(), |l| it.message_in(e, l));
+        polypact::report!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, message)
+    };
     // The reports of the `#[check]` function: `file:1:2: error[PC0801]: message` (no brackets
     // without a code); only errors change the exit code
     let print_report = |r: &polypact::interp::Report| {
         let code = it.code(r).map(|c| format!("[{}]", c)).unwrap_or_default();
-        polypact::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
+        let message = f.locale.as_ref().map_or_else(|| r.message.clone(), |l| it.report_in(r, l));
+        polypact::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, message);
     };
     let fail = |e: String| {
         polypact::report!("error: {}", e);

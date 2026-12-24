@@ -68,14 +68,14 @@ func tySplit(s, sep string) []string {
 
 func tyIntOfBase(s string, base int64, loc Loc) int64 {
 	if base < 2 || base > 36 {
-		panic(&tyActionError{"parse_int: the base " + strconv.FormatInt(base, 10) + " is not between 2 and 36", loc})
+		panic(&tyActionError{tyMsg("parse_int: the base {0} is not between 2 and 36", strconv.FormatInt(base, 10)), loc})
 	}
 	n, err := strconv.ParseInt(s, int(base), 64)
 	if strings.HasPrefix(s, "+") || err != nil && errors.Is(err, strconv.ErrSyntax) {
-		panic(&tyActionError{"parse_int: invalid integer " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_int: invalid integer {0}", tyPyRepr(s)), loc})
 	}
 	if err != nil {
-		panic(&tyActionError{"parse_int: integer out of range " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_int: integer out of range {0}", tyPyRepr(s)), loc})
 	}
 	return n
 }
@@ -92,7 +92,7 @@ func tyHexFloat(s string, loc Loc) float64 {
 	}
 	f, err := strconv.ParseFloat(sign+"0x"+t, 64)
 	if len(sign) > 1 || strings.Contains(s, "_") || err != nil && !errors.Is(err, strconv.ErrRange) {
-		panic(&tyActionError{"parse_float: invalid float " + tyPyRepr(s), loc})
+		panic(&tyActionError{tyMsg("parse_float: invalid float {0}", tyPyRepr(s)), loc})
 	}
 	return f
 }
@@ -170,7 +170,7 @@ func tyUnescape(s string, loc Loc) string {
 			ok = false
 		}
 		if !ok || !utf8.ValidRune(c) {
-			panic(&tyActionError{"unescape: invalid escape " + tyPyRepr("\\"+name), loc})
+			panic(&tyActionError{tyMsg("unescape: invalid escape {0}", tyPyRepr("\\"+name)), loc})
 		}
 		out.WriteRune(c)
 		s = s[n:]

@@ -507,6 +507,21 @@ fn on_big_stack(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new().stack_size(512 << 20).spawn(f).unwrap().join().unwrap_or_else(|e| std::panic::resume_unwind(e));
 }
 
+/// A spec without its locales, if it has no errors. (The model has messages in one language)
+fn without_locales(name: &str, src: &str) -> Option<Built> {
+    let mut diags = polypact::diag::Diagnostics::new();
+    let (_, spec) = polypact::imports::load(name, src, &polypact::imports::Disk::new(name, None), &mut diags);
+    let mut spec = spec?;
+    spec.decls.retain(|d| !matches!(d, polypact::ast::Decl::Locale(_)));
+    let c = polypact::elab::elaborate(&spec, &mut diags);
+    if diags.has_errors() {
+        return None;
+    }
+    let g = polypact::grammar::build(&c);
+    let v = polypact::grammar::variants(&c, &g).ok()?;
+    Some((c, g, v))
+}
+
 // ---------------- Tests ----------------
 
 /// Every spec of the repository that polypact accepts
@@ -527,8 +542,7 @@ fn specs() {
                     for p in &paths {
                         let name = p.strip_prefix(ROOT).unwrap().display().to_string();
                         let src = std::fs::read_to_string(p).unwrap();
-                        let out = polypact::check(&name, &src);
-                        let (Some(c), Some((g, v))) = (out.checked, out.grammar) else { continue };
+                        let Some((c, g, v)) = without_locales(&name, &src) else { continue };
                         cases.push(case(&name, "", (c, g, v), &[], 12, &mut Rng(1)).0);
                     }
                     assert!(cases.len() >= 20, "{}", cases.len());
