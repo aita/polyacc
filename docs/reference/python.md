@@ -104,6 +104,8 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 - Fields without a name are `_0`, `_1` and so on. `match` can take them by position: `case Text(s)`.
 - Every constructor of a variant has a `loc`. If you make a value yourself, it is a keyword
   argument: `Text("a", loc=...)`. `==`, `hash` and `repr` leave it out.
+- A lone surrogate in the input, as in text that was read with `errors="surrogateescape"`, matches
+  as U+FFFD, but strings keep it: `chars` gives the surrogate and `char_code` its number.
 - A name that is taken, such as a type and a constructor that are both called `Binop`, gets a `_` at
   the end.
 

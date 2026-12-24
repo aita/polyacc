@@ -72,8 +72,12 @@ FEATS
 SURROGATES = sys.argv[1].endswith("surrogates.jsonl")
 
 def plain(text: str, escape: str = r"\\") -> str:
-    # Texts keep surrogates, and messages show them as \\udfff
-    return re.sub(r"[\ud800-\udfff]|" + escape + "ud[89a-f][0-9a-f]{2}", "\ufffd", text) if SURROGATES else text
+    if not SURROGATES:
+        return text
+    # Texts keep surrogates, messages show them as \\udfff, and char_code gives their numbers (of those
+    # of `SURROGATES` in tests/cross.rs)
+    text = re.sub(r"\b(55296|57343)\b", "65533", text)
+    return re.sub(r"[\ud800-\udfff]|" + escape + "ud[89a-f][0-9a-f]{2}", "\ufffd", text)
 
 def sexp(v: object) -> str:
     # The backslash of a message is escaped here. (Others before it are of the text)
