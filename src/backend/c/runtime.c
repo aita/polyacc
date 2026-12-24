@@ -166,20 +166,34 @@ void *tyP_arena_alloc(TyPArena *a, size_t n) {
     return p;
 }
 
-static inline const char *ty_strndup(TyPArena *a, const char *s, size_t n) {
+/* A literal as a tyP_str; TY_LIT is for initializers of static variables */
+#define TY_LIT(s) {s, sizeof(s) - 1}
+#define TY_STR(s) ((tyP_str)TY_LIT(s))
+
+tyP_str tyP_str_of(const char *s) { return (tyP_str){s, strlen(s)}; }
+
+static inline bool ty_streq(tyP_str a, tyP_str b) { return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, a.len) == 0); }
+
+bool tyP_str_eq(tyP_str a, tyP_str b) { return ty_streq(a, b); }
+
+static inline tyP_str ty_strndup(TyPArena *a, const char *s, size_t n) {
     char *p = ty_alloc_str(a, ty_sum(n, 1));
-    memcpy(p, s, n);
+    if (n) memcpy(p, s, n);
     p[n] = 0;
-    return p;
+    return (tyP_str){p, n};
 }
 
-const char *tyP_arena_strdup(TyPArena *a, const char *s) { return ty_strndup(a, s, strlen(s)); }
+tyP_str tyP_arena_strdup(TyPArena *a, const char *s) { return ty_strndup(a, s, strlen(s)); }
+
+tyP_str tyP_arena_strndup(TyPArena *a, const char *s, size_t n) { return ty_strndup(a, s, n); }
 
 static inline void *ty_box(TyPArena *a, const void *p, size_t n) {
     void *q = ty_alloc(a, n);
     memcpy(q, p, n);
     return q;
 }
+
+static tyP_str ty_copy_str(TyPArena *a, tyP_str s) { return ty_strndup(a, s.ptr, s.len); }
 
 /* ---------------- Prepending to lists ----------------
    `[x, ..xs]` is a new array, but one made from a list of TY_ROOM_MIN items or more has free slots at
@@ -264,16 +278,18 @@ static void ty_buf_add(TyBuf *b, const char *s, size_t n) {
         b->p = q;
         b->cap = cap;
     }
-    memcpy(b->p + b->len, s, n);
+    if (n) memcpy(b->p + b->len, s, n);
     b->len += n;
     b->p[b->len] = 0;
 }
 
 static void ty_buf_str(TyBuf *b, const char *s) { ty_buf_add(b, s, strlen(s)); }
 
-static const char *ty_buf_done(TyBuf *b) { return b->p ? b->p : ""; }
+static void ty_buf_text(TyBuf *b, tyP_str s) { ty_buf_add(b, s.ptr, s.len); }
 
-static const char *ty_fmt_size(TyPArena *a, size_t n) {
+static tyP_str ty_buf_done(TyBuf *b) { return b->p ? (tyP_str){b->p, b->len} : TY_STR(""); }
+
+static tyP_str ty_fmt_size(TyPArena *a, size_t n) {
     char tmp[32];
     snprintf(tmp, sizeof tmp, "%zu", n);
     return tyP_arena_strdup(a, tmp);
@@ -282,17 +298,17 @@ static const char *ty_fmt_size(TyPArena *a, size_t n) {
 const char *tyP_loc_string(TyPArena *a, TyPLoc loc) {
     char tmp[128];
     snprintf(tmp, sizeof tmp, "%zu:%zu-%zu:%zu", loc.start.line, loc.start.col, loc.end.line, loc.end.col);
-    return tyP_arena_strdup(a, tmp);
+    return tyP_arena_strdup(a, tmp).ptr;
 }
 
 const char *tyP_error_string(TyPArena *a, const TyPSyntaxError *e) {
     TyBuf b = {a, 0, 0, 0};
-    ty_buf_str(&b, ty_fmt_size(a, e->loc.start.line));
+    ty_buf_text(&b, ty_fmt_size(a, e->loc.start.line));
     ty_buf_str(&b, ":");
-    ty_buf_str(&b, ty_fmt_size(a, e->loc.start.col));
+    ty_buf_text(&b, ty_fmt_size(a, e->loc.start.col));
     ty_buf_str(&b, ": ");
-    ty_buf_str(&b, e->message);
-    return ty_buf_done(&b);
+    ty_buf_text(&b, e->message);
+    return ty_buf_done(&b).ptr;
 }
 
 /* ---------------- Built-in functions ---------------- */
@@ -321,7 +337,7 @@ typedef struct {
     TyPArena *arena;
     const TyPExterns *x;
     /* set when an action fails */
-    const char *err_msg;
+    tyP_str err_msg;
     TyPLoc err_loc;
     /* in a check function, the collector of its reports */
     TyReporter *rep;
@@ -335,7 +351,7 @@ typedef struct {
    operation. */
 typedef union {
     int64_t i;
-    const char *s;
+    tyP_str s;
 } TyMapKey;
 
 typedef struct TyMapTable {
@@ -422,10 +438,10 @@ static uint64_t ty_siphash(uint64_t secret, const void *data, size_t n) {
 }
 
 static uint64_t ty_map_hash(const TyMapTable *t, TyMapKey k) {
-    return t->str ? ty_siphash(t->secret, k.s, strlen(k.s)) : ty_siphash(t->secret, &k.i, sizeof k.i);
+    return t->str ? ty_siphash(t->secret, k.s.ptr, k.s.len) : ty_siphash(t->secret, &k.i, sizeof k.i);
 }
 
-static bool ty_map_key_eq(bool str, TyMapKey a, TyMapKey b) { return str ? strcmp(a.s, b.s) == 0 : a.i == b.i; }
+static bool ty_map_key_eq(bool str, TyMapKey a, TyMapKey b) { return str ? ty_streq(a.s, b.s) : a.i == b.i; }
 
 /* The slot of k, or of where it would go (the first deleted slot on the way, else the empty one) */
 static size_t ty_map_slot(const TyMapTable *t, TyMapKey k, bool *found) {
@@ -604,7 +620,12 @@ static int ty_map_cmp_int(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-static int ty_map_cmp_str(const void *a, const void *b) { return strcmp(((const TyMapKey *)a)->s, ((const TyMapKey *)b)->s); }
+static int ty_map_cmp_str(const void *a, const void *b) {
+    tyP_str x = ((const TyMapKey *)a)->s, y = ((const TyMapKey *)b)->s;
+    size_t n = x.len < y.len ? x.len : y.len;
+    int c = n ? memcmp(x.ptr, y.ptr, n) : 0;
+    return c ? c : x.len < y.len ? -1 : x.len > y.len;
+}
 
 /* The keys of m in order (ints by value, strings by their bytes) */
 static TyMapKey *ty_map_keys(TyPArena *a, TyPMap *m, size_t *n) {
@@ -632,7 +653,7 @@ static TyPLevel ty_report_level(TyCtx *cx, TyPLevel level, const void *d) {
 
 /* Record a report at the level ty_report_level gave (the message is built only then), copied into the
    arena of the parse. */
-static void ty_report_add(TyCtx *cx, TyPLevel level, void *d, const char *message, TyPLoc loc) {
+static void ty_report_add(TyCtx *cx, TyPLevel level, void *d, tyP_str message, TyPLoc loc) {
     TyReporter *r = cx->rep;
     if (r->len == r->cap) {
         size_t cap = r->cap ? 2 * r->cap : 8;
@@ -641,7 +662,7 @@ static void ty_report_add(TyCtx *cx, TyPLevel level, void *d, const char *messag
         r->items = items;
         r->cap = cap;
     }
-    r->items[r->len++] = (TyPReport){level, d ? r->copy(r->arena, d) : NULL, tyP_arena_strdup(r->arena, message), loc};
+    r->items[r->len++] = (TyPReport){level, d ? r->copy(r->arena, d) : NULL, ty_copy_str(r->arena, message), loc};
 }
 
 /* The reports of a check function that returned ok; an error raised in it (`fail`) is the last. */
@@ -658,7 +679,7 @@ static TyPSyntaxError *ty_first_error(TyPArena *a, TyPReports rs) {
     for (size_t i = 0; i < rs.len; i++) {
         if (rs.items[i].level == TYP_LEVEL_ERROR) {
             TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-            *e = (TyPSyntaxError){rs.items[i].loc, rs.items[i].message, {0, NULL}, ""};
+            *e = (TyPSyntaxError){rs.items[i].loc, rs.items[i].message, {0, NULL}, TY_STR("")};
             return e;
         }
     }
@@ -666,7 +687,7 @@ static TyPSyntaxError *ty_first_error(TyPArena *a, TyPReports rs) {
 }
 
 /* A `SyntaxError { ... }` record built by an action. */
-static TyPSyntaxError *ty_new_syntax_error(TyPArena *a, TyPLoc loc, const char *message, TyPList_str expected, const char *found) {
+static TyPSyntaxError *ty_new_syntax_error(TyPArena *a, TyPLoc loc, tyP_str message, TyPList_str expected, tyP_str found) {
     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
     *e = (TyPSyntaxError){loc, message, expected, found};
     return e;
@@ -675,7 +696,7 @@ static TyPSyntaxError *ty_new_syntax_error(TyPArena *a, TyPLoc loc, const char *
 /* The empty location at the start of the input (`#[check]` functions run at it). */
 #define ty_no_loc ((TyPLoc){{0, 1, 1}, {0, 1, 1}})
 
-static bool ty_fail(TyCtx *cx, const char *msg, TyPLoc loc) {
+static bool ty_fail(TyCtx *cx, tyP_str msg, TyPLoc loc) {
     cx->err_msg = msg;
     cx->err_loc = loc;
     return false;
@@ -683,7 +704,7 @@ static bool ty_fail(TyCtx *cx, const char *msg, TyPLoc loc) {
 
 /* What an extern returned: NULL, or the message of an error at loc */
 static inline bool ty_ok(TyCtx *cx, const char *msg, const TyPLoc *loc) {
-    return !msg || ty_fail(cx, msg, *loc);
+    return !msg || ty_fail(cx, tyP_str_of(msg), *loc);
 }
 
 /* Length of the valid UTF-8 character at s[0..n), or 0 if the bytes there are not valid UTF-8. */
@@ -707,12 +728,12 @@ static size_t ty_utf8_len(const unsigned char *s, size_t n) {
 }
 
 /* Quote a string the way Python's repr does for printable text (identical in every target language). */
-static const char *ty_py_repr(TyPArena *a, const char *s) {
+static tyP_str ty_py_repr(TyPArena *a, tyP_str s) {
     char q = '\'';
-    if (strchr(s, '\'') && !strchr(s, '"')) q = '"';
+    if (s.len && memchr(s.ptr, '\'', s.len) && !memchr(s.ptr, '"', s.len)) q = '"';
     TyBuf b = {a, 0, 0, 0};
     ty_buf_add(&b, &q, 1);
-    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+    for (const unsigned char *p = (const unsigned char *)s.ptr, *end = p + s.len; p < end; p++) {
         char tmp[8];
         if (*p == '\\') ty_buf_str(&b, "\\\\");
         else if (*p == '\n') ty_buf_str(&b, "\\n");
@@ -730,39 +751,38 @@ static const char *ty_py_repr(TyPArena *a, const char *s) {
     return ty_buf_done(&b);
 }
 
-static bool ty_is_digits(const char *s) {
-    if (!*s) return false;
-    for (; *s; s++)
-        if (*s < '0' || *s > '9') return false;
-    return true;
+static bool ty_is_digits(const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (s[i] < '0' || s[i] > '9') return false;
+    return n > 0;
 }
 
-static bool ty_int_of_string(TyCtx *cx, const char *s, TyPLoc loc, int64_t *out) {
-    const char *d = s[0] == '-' ? s + 1 : s;
-    if (!ty_is_digits(d)) {
+static bool ty_int_of_string(TyCtx *cx, tyP_str s, TyPLoc loc, int64_t *out) {
+    size_t neg = s.len && s.ptr[0] == '-';
+    if (!ty_is_digits(s.ptr + neg, s.len - neg)) {
         TyBuf b = {cx->arena, 0, 0, 0};
         ty_buf_str(&b, "parse_int: invalid integer ");
-        ty_buf_str(&b, ty_py_repr(cx->arena, s));
+        ty_buf_text(&b, ty_py_repr(cx->arena, s));
         return ty_fail(cx, ty_buf_done(&b), loc);
     }
     uint64_t v = 0;
-    uint64_t lim = s[0] == '-' ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
-    for (; *d; d++) {
-        unsigned dig = (unsigned)(*d - '0');
+    uint64_t lim = neg ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
+    for (size_t i = neg; i < s.len; i++) {
+        unsigned dig = (unsigned)(s.ptr[i] - '0');
         if (v > (lim - dig) / 10) {
             TyBuf b = {cx->arena, 0, 0, 0};
             ty_buf_str(&b, "parse_int: integer out of range ");
-            ty_buf_str(&b, ty_py_repr(cx->arena, s));
+            ty_buf_text(&b, ty_py_repr(cx->arena, s));
             return ty_fail(cx, ty_buf_done(&b), loc);
         }
         v = v * 10 + dig;
     }
-    *out = s[0] == '-' ? (int64_t)(0 - v) : (int64_t)v;
+    *out = neg ? (int64_t)(0 - v) : (int64_t)v;
     return true;
 }
 
-/* [0-9]+(\.[0-9]*)? | \.[0-9]+, then an optional exponent */
-static bool ty_is_float_syntax(const char *s) {
+/* [0-9]+(\.[0-9]*)? | \.[0-9]+, then an optional exponent; s[n] is 0 */
+static bool ty_is_float_syntax(const char *s, size_t n) {
     size_t i = 0, m = 0;
     while (s[i] >= '0' && s[i] <= '9') i++, m++;
     if (s[i] == '.') {
@@ -777,50 +797,55 @@ static bool ty_is_float_syntax(const char *s) {
         while (s[i] >= '0' && s[i] <= '9') i++, e++;
         if (e == 0) return false;
     }
-    return s[i] == 0;
+    return i == n;
 }
 
-static bool ty_float_of_string(TyCtx *cx, const char *s, TyPLoc loc, double *out) {
-    const char *t = (s[0] == '+' || s[0] == '-') ? s + 1 : s;
-    if (!ty_is_float_syntax(t)) {
+static bool ty_float_of_string(TyCtx *cx, tyP_str s, TyPLoc loc, double *out) {
+    /* A string from an extern may have no NUL after it, and strtod wants one */
+    char tmp[64];
+    const char *p = s.len < sizeof tmp ? tmp : ty_strndup(cx->arena, s.ptr, s.len).ptr;
+    if (p == tmp) {
+        if (s.len) memcpy(tmp, s.ptr, s.len);
+        tmp[s.len] = 0;
+    }
+    size_t sign = p[0] == '+' || p[0] == '-';
+    if (!ty_is_float_syntax(p + sign, s.len - sign)) {
         TyBuf b = {cx->arena, 0, 0, 0};
         ty_buf_str(&b, "parse_float: invalid float ");
-        ty_buf_str(&b, ty_py_repr(cx->arena, s));
+        ty_buf_text(&b, ty_py_repr(cx->arena, s));
         return ty_fail(cx, ty_buf_done(&b), loc);
     }
-    *out = strtod(s, NULL);
+    *out = strtod(p, NULL);
     return true;
 }
 
-static const char *ty_string_of_int(TyPArena *a, int64_t n) {
+static tyP_str ty_string_of_int(TyPArena *a, int64_t n) {
     char tmp[32];
     snprintf(tmp, sizeof tmp, "%" PRId64, n);
     return tyP_arena_strdup(a, tmp);
 }
 
-static const char *ty_concat(TyPArena *a, TyPList_str l) {
+static tyP_str ty_concat(TyPArena *a, TyPList_str l) {
     size_t n = 0;
-    for (size_t i = 0; i < l.len; i++) n = ty_sum(n, strlen(l.items[i]));
+    for (size_t i = 0; i < l.len; i++) n = ty_sum(n, l.items[i].len);
     char *r = ty_alloc_str(a, ty_sum(n, 1)), *p = r;
     for (size_t i = 0; i < l.len; i++) {
-        size_t k = strlen(l.items[i]);
-        memcpy(p, l.items[i], k);
+        size_t k = l.items[i].len;
+        if (k) memcpy(p, l.items[i].ptr, k);
         p += k;
     }
     *p = 0;
-    return r;
+    return (tyP_str){r, n};
 }
-
-static bool ty_streq(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
 /* The integer operators that can fail (DESIGN §3.5): `/` truncates toward zero, `%` has the sign of
    a, `>>` is arithmetic; a zero divisor, the smallest integer divided by -1 and a shift count
    outside 0..63 are errors. The result goes to *out. */
 static bool ty_int_op(TyCtx *cx, char op, int64_t a, int64_t b, TyPLoc loc, int64_t *out) {
     if (op == '/' || op == '%') {
-        if (b == 0) return ty_fail(cx, "division by zero", loc);
+        if (b == 0) return ty_fail(cx, TY_STR("division by zero"), loc);
         if (b == -1) {
-            if (op == '/' && a == INT64_MIN) return ty_fail(cx, "integer overflow in division", loc);
+            if (op == '/' && a == INT64_MIN) return ty_fail(cx, TY_STR("integer overflow in division"), loc);
             *out = op == '/' ? (int64_t)(0 - (uint64_t)a) : 0;
             return true;
         }
@@ -830,7 +855,7 @@ static bool ty_int_op(TyCtx *cx, char op, int64_t a, int64_t b, TyPLoc loc, int6
     if (b < 0 || b > 63) {
         TyBuf m = {cx->arena, 0, 0, 0};
         ty_buf_str(&m, "shift count out of range: ");
-        ty_buf_str(&m, ty_string_of_int(cx->arena, b));
+        ty_buf_text(&m, ty_string_of_int(cx->arena, b));
         return ty_fail(cx, ty_buf_done(&m), loc);
     }
     /* `>>` of a negative number is arithmetic on every compiler polyacc supports */
@@ -838,8 +863,8 @@ static bool ty_int_op(TyCtx *cx, char op, int64_t a, int64_t b, TyPLoc loc, int6
     return true;
 }
 
-/* The next code point of UTF-8 text at *s (U+FFFD for an invalid byte, which it skips) */
-static int32_t ty_utf8_next(const unsigned char **s) {
+/* The next code point of UTF-8 text at *s, before end (U+FFFD for an invalid byte, which it skips) */
+static int32_t ty_utf8_next(const unsigned char **s, const unsigned char *end) {
     const unsigned char *p = *s;
     int32_t c = p[0];
     int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
@@ -849,7 +874,7 @@ static int32_t ty_utf8_next(const unsigned char **s) {
     }
     int32_t v = n == 0 ? c : n == 1 ? (c & 0x1F) : n == 2 ? (c & 0x0F) : (c & 0x07);
     for (int i = 1; i <= n; i++) {
-        if ((p[i] & 0xC0) != 0x80) {
+        if (p + i >= end || (p[i] & 0xC0) != 0x80) {
             *s = p + 1;
             return 0xFFFD;
         }
@@ -870,45 +895,42 @@ static int32_t ty_utf8_next(const unsigned char **s) {
 static const char ty_ascii[128][2] = {TY_CH16(0),  TY_CH16(16), TY_CH16(32), TY_CH16(48),
                                       TY_CH16(64), TY_CH16(80), TY_CH16(96), TY_CH16(112)};
 
-static const char *ty_char_of(TyPArena *a, int64_t n) {
+static tyP_str ty_char_of(TyPArena *a, int64_t n) {
     uint32_t c = (n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) ? 0xFFFD : (uint32_t)n;
-    if (c < 0x80) return ty_ascii[c];
-    char *out = ty_alloc_str(a, 5);
+    if (c < 0x80) return (tyP_str){ty_ascii[c], 1};
+    size_t w = c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    char *out = ty_alloc_str(a, w + 1);
     if (c < 0x800) {
         out[0] = (char)(0xC0 | (c >> 6));
         out[1] = (char)(0x80 | (c & 0x3F));
-        out[2] = 0;
     } else if (c < 0x10000) {
         out[0] = (char)(0xE0 | (c >> 12));
         out[1] = (char)(0x80 | ((c >> 6) & 0x3F));
         out[2] = (char)(0x80 | (c & 0x3F));
-        out[3] = 0;
     } else {
         out[0] = (char)(0xF0 | (c >> 18));
         out[1] = (char)(0x80 | ((c >> 12) & 0x3F));
         out[2] = (char)(0x80 | ((c >> 6) & 0x3F));
         out[3] = (char)(0x80 | (c & 0x3F));
-        out[4] = 0;
     }
-    return out;
+    out[w] = 0;
+    return (tyP_str){out, w};
 }
 
-static TyPList_str ty_chars(TyPArena *a, const char *s) {
+static TyPList_str ty_chars(TyPArena *a, tyP_str s) {
+    const unsigned char *start = (const unsigned char *)s.ptr, *end = start + s.len;
     size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p;) {
-        ty_utf8_next(&p);
-        n++;
-    }
-    const char **items = ty_alloc_n(a, n ? n : 1, sizeof *items);
+    for (const unsigned char *p = start; p < end; n++) ty_utf8_next(&p, end);
+    tyP_str *items = ty_alloc_n(a, n ? n : 1, sizeof *items);
     size_t i = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p;) items[i++] = ty_char_of(a, ty_utf8_next(&p));
+    for (const unsigned char *p = start; p < end;) items[i++] = ty_char_of(a, ty_utf8_next(&p, end));
     return (TyPList_str){n, items};
 }
 
-static int64_t ty_char_code(const char *s) {
-    if (!*s) return -1;
-    const unsigned char *p = (const unsigned char *)s;
-    return ty_utf8_next(&p);
+static int64_t ty_char_code(tyP_str s) {
+    if (!s.len) return -1;
+    const unsigned char *p = (const unsigned char *)s.ptr;
+    return ty_utf8_next(&p, p + s.len);
 }
 
 /* Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol. */
@@ -921,7 +943,7 @@ static inline TyPLoc ty_range_loc(const TyPLoc *locs, int lo, int hi, TyPLoc loc
 /* ---------------- Lexing ---------------- */
 
 /* Returns false with cx->err_msg set on failure */
-typedef bool (*TyConvertFn)(TyCtx *cx, int kind, const char *s, TyPLoc loc, void **out);
+typedef bool (*TyConvertFn)(TyCtx *cx, int kind, tyP_str s, TyPLoc loc, void **out);
 
 /* The number types of the tables (TyLexClass, TyActBase, ...) are the narrowest that fit; they are
  * defined at the top of this file. */
@@ -946,16 +968,10 @@ typedef struct {
     size_t n;
     const TyPExterns *x;
     TyPPos pos;
-    size_t nul; /* where the next NUL character is (n: nowhere) */
 } TyLexer;
 
-static size_t ty_find_nul(const char *data, size_t from, size_t n) {
-    const char *p = from < n ? memchr(data + from, 0, n - from) : NULL;
-    return p ? (size_t)(p - data) : n;
-}
-
 static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
-    return (TyLexer){t, a, data, n, x, {0, 1, 1}, ty_find_nul(data, 0, n)};
+    return (TyLexer){t, a, data, n, x, {0, 1, 1}};
 }
 
 static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end) {
@@ -983,7 +999,7 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
         TyPPos pos = lx->pos;
         size_t start = pos.offset, last = start;
         if (start >= n) {
-            *out = (TyPToken){0, NULL, {pos, pos}, ""};
+            *out = (TyPToken){0, NULL, {pos, pos}, TY_STR("")};
             return;
         }
         size_t state = t->start;
@@ -998,29 +1014,17 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
                 acc = ac;
             }
         }
-        if (last > lx->nul || start == lx->nul) {
-            /* A token, or what is skipped, with a NUL character: strings end at the first one, so its
-               text would be cut off there. An error at the character instead; go on after it. */
-            TyPPos at = ty_advance(data, pos, lx->nul);
-            TyPLoc loc = {at, {at.offset + 1, at.line, at.col + 1}};
-            TyPSyntaxError *info = ty_alloc(a, sizeof *info);
-            *info = (TyPSyntaxError){loc, "NUL character in the input", {0, NULL}, "'\\x00'"};
-            *out = (TyPToken){1, info, loc, ""};
-            lx->pos = loc.end;
-            lx->nul = ty_find_nul(data, loc.end.offset, n);
-            return;
-        }
         if (acc == 0) {
             /* Lexical error: skip one character and hand an error token to the parser */
             size_t w = ty_utf8_len((const unsigned char *)data + start, n - start);
             /* An invalid byte is reported as U+FFFD (as Go and Rust do) */
-            const char *ch = w ? ty_strndup(a, data + start, w) : "\xEF\xBF\xBD";
+            tyP_str ch = w ? (tyP_str){data + start, w} : TY_STR("\xEF\xBF\xBD");
             if (!w) w = 1;
             TyPLoc loc = {pos, ty_advance(data, pos, start + w)};
-            const char *r = ty_py_repr(a, ch);
+            tyP_str r = ty_py_repr(a, ch);
             TyBuf b = {a, 0, 0, 0};
             ty_buf_str(&b, "unexpected character ");
-            ty_buf_str(&b, r);
+            ty_buf_text(&b, r);
             TyPSyntaxError *info = ty_alloc(a, sizeof *info);
             *info = (TyPSyntaxError){loc, ty_buf_done(&b), {0, NULL}, r};
             *out = (TyPToken){1, info, loc, ty_strndup(a, data + start, w)};
@@ -1032,10 +1036,10 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
         out->kind = acc;
         out->value = NULL;
         out->loc = (TyPLoc){pos, lx->pos};
-        out->text = "";
+        out->text = TY_STR("");
         if (text || t->has_value[acc]) out->text = ty_strndup(a, data + start, last - start);
         if (t->has_value[acc]) {
-            TyCtx cx = {a, lx->x, NULL, out->loc, NULL};
+            TyCtx cx = {a, lx->x, {0}, out->loc, NULL};
             if (!t->convert(&cx, acc, out->text, out->loc, &out->value)) {
                 TyPSyntaxError *info = ty_alloc(a, sizeof *info);
                 *info = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ty_py_repr(a, out->text)};
@@ -1283,10 +1287,10 @@ TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     int32_t code;
     size_t n = 0;
     for (int k = 0; k < t->num_terms; k++) n += k != 1 && ty_action(t, s, k, &code);
-    const char **items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
+    tyP_str *items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
     size_t i = 0;
     for (int k = 0; k < t->num_terms; k++)
-        if (k != 1 && ty_action(t, s, k, &code)) items[i++] = t->term_names[k];
+        if (k != 1 && ty_action(t, s, k, &code)) items[i++] = tyP_str_of(t->term_names[k]);
     return (TyPList_str){n, items};
 }
 
@@ -1408,7 +1412,7 @@ const char *tyP_item_string(TyPArena *a, TyPItem it) {
             ty_buf_str(&b, it.rhs[i]);
         }
     }
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
 static TyPCheckpoint ty_cp(TyPCheckpointKind kind, const TyPEnv *env) {
@@ -1430,7 +1434,7 @@ static TyPCheckpoint ty_start(const TyParseTables *t, int state, TyPArena *a, co
 static TyPSyntaxError *ty_token_error(TyPArena *a, const TyPToken *tok) {
     if (tok->value) return tok->value;
     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-    *e = (TyPSyntaxError){tok->loc, "invalid token", {0, NULL}, ty_py_repr(a, tok->text)};
+    *e = (TyPSyntaxError){tok->loc, TY_STR("invalid token"), {0, NULL}, ty_py_repr(a, tok->text)};
     return e;
 }
 
@@ -1495,7 +1499,7 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     }
     if (pending.st != pending.buf) free(pending.st);
     TyPSyntaxError *e = ty_alloc(env->arena, sizeof *e);
-    *e = (TyPSyntaxError){la->loc, ty_buf_done(&b), expected, found};
+    *e = (TyPSyntaxError){la->loc, ty_buf_done(&b), expected, tyP_str_of(found)};
     return e;
 }
 
@@ -1567,11 +1571,11 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
         f = f->below;
     }
     TyPLoc loc = p->n > 0 ? (TyPLoc){l[0].start, l[p->n - 1].end} : (TyPLoc){f->loc.end, f->loc.end};
-    TyCtx cx = {env->arena, env->x, NULL, loc, NULL};
+    TyCtx cx = {env->arena, env->x, {0}, loc, NULL};
     void *value = NULL;
     if (!ty_call(p, &cx, v, l, &loc, &value)) {
         TyPSyntaxError *e = ty_alloc(env->arena, sizeof *e);
-        *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ""};
+        *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, TY_STR("")};
         *err = e;
         return NULL;
     }
@@ -1750,7 +1754,7 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
     s.vals[0] = NULL;
     s.locs[0] = (TyPLoc){{0, 1, 1}, {0, 1, 1}};
     s.n = 1;
-    TyCtx cx = {a, x, NULL, ty_no_loc, NULL};
+    TyCtx cx = {a, x, {0}, ty_no_loc, NULL};
     bool ok = false;
     *pending = NULL;
     for (;;) {
@@ -1795,7 +1799,7 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
                 void *out = NULL;
                 if (!p->fn(&cx, s.vals + base, l, &loc, &out)) {
                     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-                    *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ""};
+                    *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, TY_STR("")};
                     *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, p->n, false);
                     goto done;
                 }
@@ -1986,7 +1990,7 @@ static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert
     TyPLoc loc = {at, at};
     for (int k = 0; k < found_len; k++) {
         int c = r.seq[k];
-        TyCtx cx = {a, e->x, NULL, loc, NULL};
+        TyCtx cx = {a, e->x, {0}, loc, NULL};
         void *value = NULL;
         int prod = -1;
         if (c >= 0) {
@@ -1996,12 +2000,12 @@ static bool ty_try_repair(TyPCheckpoint h, TyPTokens tokens, size_t *p, TyInsert
                 if (t->repair_nts[2 * j] == -c - 1) prod = t->repair_nts[2 * j + 1];
         }
         if (prod >= 0 && !ty_call(&t->prods[prod], &cx, NULL, NULL, &loc, &value)) return false;
-        ins[k] = (TyInsert){c >= 0 ? -1 : -c - 1, {c >= 0 ? c : 0, value, loc, ""}};
+        ins[k] = (TyInsert){c >= 0 ? -1 : -c - 1, {c >= 0 ? c : 0, value, loc, TY_STR("")}};
     }
     *nins = (size_t)found_len;
     TyBuf b = {a, 0, 0, 0};
     if (h.error) {
-        ty_buf_str(&b, h.error->message);
+        ty_buf_text(&b, h.error->message);
         ty_buf_str(&b, " (repaired by ");
         ty_buf_str(&b, d == 0 ? "inserting " : found_len == 0 ? "deleting " : "replacing ");
         for (size_t k = 0; k < d; k++) {
@@ -2238,10 +2242,10 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
             }
         }
     }
-    const char **items = ty_alloc_n(a, count ? count : 1, sizeof *items);
+    tyP_str *items = ty_alloc_n(a, count ? count : 1, sizeof *items);
     size_t c = 0;
     for (int k = 0; k < t->num_terms; k++)
-        if (seen[k]) items[c++] = t->term_names[k];
+        if (seen[k]) items[c++] = tyP_str_of(t->term_names[k]);
     const TyErrInfo *info = &t->errors[t->state_error[s]];
     TyBuf b = {a, NULL, 0, 0};
     if (info->desc[0]) {
@@ -2257,7 +2261,7 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
     }
     free(dead.p);
     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-    *e = (TyPSyntaxError){tok->loc, ty_buf_done(&b), {count, items}, found};
+    *e = (TyPSyntaxError){tok->loc, ty_buf_done(&b), {count, items}, tyP_str_of(found)};
     return e;
 }
 
@@ -2318,11 +2322,11 @@ static TyGDeriv *ty_glr_choose(const TyParseTables *t, TyPArena *a, TyGEdge *e, 
     if (cands == 1) return pick;
     TyBuf b = {a, NULL, 0, 0};
     ty_buf_str(&b, "ambiguous input: ");
-    ty_buf_str(&b, ty_fmt_size(a, (size_t)cands));
+    ty_buf_text(&b, ty_fmt_size(a, (size_t)cands));
     ty_buf_str(&b, " ways to read this as ");
     ty_buf_str(&b, t->nt_names[t->prods[e->derivs->prod].lhs]);
     TyPSyntaxError *x = ty_alloc(a, sizeof *x);
-    *x = (TyPSyntaxError){{ty_glr_span_end(e, false), ty_glr_span_end(e, true)}, ty_buf_done(&b), {0, NULL}, ""};
+    *x = (TyPSyntaxError){{ty_glr_span_end(e, false), ty_glr_span_end(e, true)}, ty_buf_done(&b), {0, NULL}, TY_STR("")};
     *err = x;
     return NULL;
 }
@@ -2365,11 +2369,11 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
             l[k] = d->kids[k]->loc;
         }
         TyPLoc loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
-        TyCtx cx = {a, x, NULL, loc, NULL};
+        TyCtx cx = {a, x, {0}, loc, NULL};
         void *out = NULL;
         if (!ty_call(&t->prods[d->prod], &cx, v, l, &loc, &out)) {
             TyPSyntaxError *ex = ty_alloc(a, sizeof *ex);
-            *ex = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, ""};
+            *ex = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, TY_STR("")};
             *err = ex;
             free(stack.p);
             return NULL;
@@ -2585,10 +2589,10 @@ static inline bool ty_m_cons_(TyCtx *cx, void **v, int li, int ei, void **out) {
 
 /* ---------------- S-expressions (canonical form for cross-language tests) ---------------- */
 
-static const char *ty_sexp_str(TyPArena *a, const char *s) {
+static const char *ty_sexp_str(TyPArena *a, tyP_str s) {
     TyBuf b = {a, 0, 0, 0};
     ty_buf_str(&b, "\"");
-    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+    for (const unsigned char *p = (const unsigned char *)s.ptr, *end = p + s.len; p < end; p++) {
         char tmp[16];
         if (*p == '"') ty_buf_str(&b, "\\\"");
         else if (*p == '\\') ty_buf_str(&b, "\\\\");
@@ -2601,7 +2605,7 @@ static const char *ty_sexp_str(TyPArena *a, const char *s) {
         } else ty_buf_add(&b, (const char *)p, 1);
     }
     ty_buf_str(&b, "\"");
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
 /* Format a float like Python's repr (shortest round-trip digits). */
@@ -2650,10 +2654,10 @@ static const char *ty_sexp_float(TyPArena *a, double f) {
         ty_buf_str(&b, ".");
         ty_buf_str(&b, digits + exp + 1);
     }
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
-static const char *ty_sexp_int(TyPArena *a, int64_t n) { return ty_string_of_int(a, n); }
+static const char *ty_sexp_int(TyPArena *a, int64_t n) { return ty_string_of_int(a, n).ptr; }
 
 static const char *ty_sexp_bool(TyPArena *a, bool v) {
     (void)a;
@@ -2668,7 +2672,7 @@ static const char *ty_sexp_unit(TyPArena *a, char u) {
 static const char *ty_sexp_loc(TyPArena *a, TyPLoc l) {
     char tmp[128];
     snprintf(tmp, sizeof tmp, "@%zu:%zu-%zu:%zu", l.start.line, l.start.col, l.end.line, l.end.col);
-    return tyP_arena_strdup(a, tmp);
+    return tyP_arena_strdup(a, tmp).ptr;
 }
 
 /* "(name p1 p2 ...)" or "name"; "{name ...}" for records. parts is NULL-terminated. */
@@ -2682,14 +2686,14 @@ static const char *ty_sexp_join(TyPArena *a, const char *open, const char *name,
         ty_buf_str(&b, parts[i]);
     }
     ty_buf_str(&b, close);
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
 static const char *ty_cat(TyPArena *a, const char *x, const char *y) {
     TyBuf b = {a, 0, 0, 0};
     ty_buf_str(&b, x);
     ty_buf_str(&b, y);
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
 static const char *ty_sexp_list_str(TyPArena *a, TyPList_str l) {
@@ -2700,7 +2704,7 @@ static const char *ty_sexp_list_str(TyPArena *a, TyPList_str l) {
         ty_buf_str(&b, ty_sexp_str(a, l.items[i]));
     }
     ty_buf_str(&b, "]");
-    return ty_buf_done(&b);
+    return ty_buf_done(&b).ptr;
 }
 
 const char *tyP_sexp_syntax_error(TyPArena *a, const TyPSyntaxError *e) {

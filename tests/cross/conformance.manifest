@@ -144,6 +144,14 @@ starts = ["main"]
 vocab = ["é", "あ", "ー", "😀", "'", "\\", "\"", "<", ">", "漢", "α", "@", "#", "&", "\uFEFF", "a", "1", "\n", "//"]
 configs = []
 
+[nuls]
+path = tests/cross/nuls.polyacc
+inputs = tests/cross/nuls.inputs
+expected = tests/cross/nuls.expected
+starts = ["items"]
+vocab = ["\u0000", "\u0000", "a", "a\u0000b", "\"\u0000\"", "\"a\u0000", "\"b\"", "=", "/", "*", "$", "0", "7\u0000", "!", "!\u0000", "%\u0000\n", "(", ")", ";", ";", ";"]
+configs = []
+
 [lexdialects]
 path = tests/cross/lexdialects.polyacc
 inputs = tests/cross/lexdialects.inputs

@@ -19,18 +19,20 @@ static int failures = 0;
     } while (0)
 
 #define STREQ(a, b) (strcmp((a), (b)) == 0)
+/* A string value and a literal; what the parser makes ends in a NUL too */
+#define VALUE_IS(s, lit) (calc_str_eq((s), calc_str_of(lit)) && (s).ptr[(s).len] == 0)
 
 /* What the header promises of the arena: zeroed memory, aligned for any type */
 static void test_arena(void) {
     CalcArena *a = calc_arena_new();
     for (size_t i = 0; i < 3000; i++) {
         size_t n = i % 100 == 99 ? 100000 : i % 70;
-        const char *s = calc_arena_strdup(a, "abc");
+        calc_str s = calc_arena_strdup(a, "abc");
         unsigned char *p = calc_arena_alloc(a, n);
         CHECK(p != NULL && (size_t)p % _Alignof(max_align_t) == 0);
         for (size_t k = 0; k < n; k++) CHECK(p[k] == 0);
         if (n) memset(p, 0xff, n);
-        CHECK(STREQ(s, "abc"));
+        CHECK(VALUE_IS(s, "abc"));
     }
     calc_arena_free(a);
 }
@@ -79,8 +81,8 @@ static void test_text_and_tokens(void) {
         CHECK(toks.items[toks.len - 1].kind == CALC_TOK_EOF);
         for (size_t k = 0; k < toks.len; k++) {
             const CalcToken *t = &toks.items[k];
-            CHECK(strlen(t->text) == t->loc.end.offset - t->loc.start.offset);
-            CHECK(memcmp(t->text, texts[i] + t->loc.start.offset, strlen(t->text)) == 0);
+            CHECK(t->text.len == t->loc.end.offset - t->loc.start.offset && t->text.ptr[t->text.len] == 0);
+            CHECK(memcmp(t->text.ptr, texts[i] + t->loc.start.offset, t->text.len) == 0);
         }
         if (ok) CHECK(STREQ(calc_sexp_start_program(a, p), calc_sexp_start_program(a, q)));
         else CHECK(STREQ(calc_sexp_syntax_error(a, e), calc_sexp_syntax_error(a, f)));
@@ -92,6 +94,23 @@ static void test_text_and_tokens(void) {
     }
 }
 
+/* Strings have a length, and may be empty, hold NUL characters, or end without one */
+static void test_strings(void) {
+    CalcArena *a = calc_arena_new();
+    CalcLoc z = {{0, 1, 1}, {0, 1, 1}};
+    calc_str none = {0}, empty = calc_str_of(""), nul = {"a\0b", 3}, part = {"abcd", 2};
+    CHECK(calc_str_eq(none, empty) && calc_str_eq(empty, none) && !calc_str_eq(none, nul));
+    CHECK(!calc_str_eq(nul, calc_str_of("a")) && !calc_str_eq(nul, (calc_str){"a\0c", 3}));
+    CHECK(calc_str_eq(part, calc_str_of("ab")));
+    calc_str copy = calc_arena_strndup(a, nul.ptr, nul.len), cut = calc_arena_strndup(a, part.ptr, part.len);
+    CHECK(copy.ptr != nul.ptr && calc_str_eq(copy, nul) && copy.ptr[3] == 0 && VALUE_IS(cut, "ab"));
+    CHECK(calc_arena_strndup(a, NULL, 0).ptr[0] == 0);
+    CHECK(STREQ(calc_sexp_expr(a, calc_expr_var(a, z, none)), "(Var \"\")"));
+    CHECK(STREQ(calc_sexp_expr(a, calc_expr_var(a, z, nul)), "(Var \"a\\u{0}b\")"));
+    CHECK(STREQ(calc_sexp_expr(a, calc_expr_var(a, z, part)), "(Var \"ab\")"));
+    calc_arena_free(a);
+}
+
 static void test_typed_result(void) {
     CalcArena *a = calc_arena_new();
     const char *src = "def f(x) = x * 2; f(1 + 2)";
@@ -99,11 +118,11 @@ static void test_typed_result(void) {
     CalcSyntaxError *err = NULL;
     CHECK(calc_parse_program(a, src, strlen(src), &p, &err));
     CHECK(err == NULL);
-    CHECK(p->defs.len == 1 && STREQ(p->defs.items[0]->name, "f"));
-    CHECK(p->defs.items[0]->params.len == 1 && STREQ(p->defs.items[0]->params.items[0], "x"));
+    CHECK(p->defs.len == 1 && VALUE_IS(p->defs.items[0]->name, "f"));
+    CHECK(p->defs.items[0]->params.len == 1 && VALUE_IS(p->defs.items[0]->params.items[0], "x"));
     CHECK(STREQ(calc_loc_string(a, p->defs.items[0]->loc), "1:1-1:18"));
     CalcExpr *call = p->main_;
-    CHECK(call->tag == CALC_EXPR_CALL && STREQ(call->u.call.fn, "f") && call->u.call.args.len == 1);
+    CHECK(call->tag == CALC_EXPR_CALL && VALUE_IS(call->u.call.fn, "f") && call->u.call.args.len == 1);
     CalcExpr *b = call->u.call.args.items[0];
     CHECK(b->tag == CALC_EXPR_BINOP && b->u.binop.op == CALC_BINOP_ADD);
     CHECK(STREQ(calc_loc_string(a, b->loc), "1:21-1:26"));
@@ -118,7 +137,7 @@ static void test_errors(void) {
     CalcSyntaxError *err = NULL;
     CHECK(!calc_parse_program(a, src, strlen(src), &p, &err));
     CHECK(p == NULL && err != NULL);
-    CHECK(STREQ(err->found, "\"*\""));
+    CHECK(VALUE_IS(err->found, "\"*\""));
     CHECK(STREQ(calc_error_string(a, err), "1:5: expected an expression after `+`, found \"*\""));
     CalcProgramResult r = calc_try_parse_program(a, src, strlen(src));
     CHECK(!r.accepted && r.errors.len == 1 && r.value == NULL);
@@ -131,7 +150,7 @@ static void test_errors(void) {
 static void test_constructors(void) {
     CalcArena *a = calc_arena_new();
     CalcLoc z = {{0, 1, 1}, {0, 1, 1}};
-    CalcExpr *e = calc_expr_binop(a, z, CALC_BINOP_MUL, calc_expr_num(a, z, 6), calc_expr_neg(a, z, calc_expr_var(a, z, "x")));
+    CalcExpr *e = calc_expr_binop(a, z, CALC_BINOP_MUL, calc_expr_num(a, z, 6), calc_expr_neg(a, z, calc_expr_var(a, z, calc_str_of("x"))));
     CHECK(STREQ(calc_sexp_expr(a, e), "(Binop :op Mul :lhs (Num 6) :rhs (Neg (Var \"x\")))"));
     CalcExpr *i = calc_expr_if(a, z, calc_expr_num(a, z, 1), calc_expr_num(a, z, 2), NULL);
     CHECK(STREQ(calc_sexp_expr(a, i), "(If (Num 1) (Num 2) None)"));
@@ -175,11 +194,11 @@ static void test_checkpoints_are_persistent(void) {
     CHECK(STREQ(calc_sexp_program(a, *(CalcProgram **)r1.value), "{Program :defs [] :main (Binop :op Mul :lhs (Num 1) :rhs (Num 3))}"));
     CHECK(STREQ(calc_sexp_program(a, *(CalcProgram **)r2.value), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}"));
     CalcCheckpoint r3 = drive(a, saved, ")");
-    CHECK(r3.kind == CALC_REJECTED && STREQ(r3.error->found, "\")\""));
+    CHECK(r3.kind == CALC_REJECTED && VALUE_IS(r3.error->found, "\")\""));
 
     const CalcEnv *env = saved.env;
     CalcList_str exp = calc_env_expected_tokens(env);
-    CHECK(exp.len > 0 && STREQ(exp.items[0], "end of input"));
+    CHECK(exp.len > 0 && VALUE_IS(exp.items[0], "end of input"));
     CHECK(calc_env_acceptable(env, CALC_TOK_PLUS) && !calc_env_acceptable(env, CALC_TOK_NUM));
     CalcElement top;
     CHECK(calc_env_top(env, &top) && STREQ(top.symbol, "NUM") && *(int64_t *)top.value == 1);
@@ -233,6 +252,7 @@ int main(void) {
     test_reset();
     test_huge_sizes();
     test_text_and_tokens();
+    test_strings();
     test_typed_result();
     test_errors();
     test_constructors();

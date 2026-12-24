@@ -937,22 +937,6 @@ fn differ(name: &str, first: &str, lang: &str, cases: &[(String, String)], want:
     )
 }
 
-/// The output without the cases whose input has a NUL character, which C alone rejects (DESIGN.md §6.6)
-fn without_nul(cases: &[(String, String)], out: &str) -> String {
-    let mut keep = true;
-    let mut kept = String::new();
-    for l in out.lines() {
-        if let Some(i) = l.strip_prefix("# ") {
-            keep = !cases[i.parse::<usize>().unwrap()].1.contains('\0');
-        }
-        if keep {
-            kept.push_str(l);
-            kept.push('\n');
-        }
-    }
-    kept
-}
-
 /// Whether `text` mentions an integer outside OCaml's 63-bit `int` range [-2^62, 2^62): a maximal
 /// run of ASCII digits, with the `-` right before it if there is one, whose value is beyond it.
 fn mentions_wide_int(text: &str) -> bool {
@@ -1300,7 +1284,7 @@ fn run_spec(spec: &Spec) {
             continue;
         }
         let (start, text) = line.split_once('\t').unwrap_or((spec.starts[0].0, line));
-        cases.push((start.to_string(), text.replace("\\n", "\n")));
+        cases.push((start.to_string(), text.replace("\\n", "\n").replace("\\0", "\0")));
     }
     let mut rng = Lcg(0x7979_6163_6321);
     for _ in 0..400 {
@@ -1621,7 +1605,7 @@ fn check_c(cx: &Cx) {
         let _ = writeln!(cases_c, "            const {}Report *d = &r.diagnostics.items[i];", camel);
         let _ = writeln!(
             cases_c,
-            "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message);",
+            "            printf(\"report %s %d:%d %s %s\\n\", {}level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, {}, d->message.ptr);",
             lower, ds
         );
         let _ = writeln!(cases_c, "        }}");
@@ -1662,7 +1646,7 @@ fn check_c(cx: &Cx) {
     }
     let dir = build(&format!("{}-c", cx.name), &[(&files[0].path, &files[0].contents), (&files[1].path, &files[1].contents), ("main.c", &driver)], &[gcc]);
     let out = cx.output("C", &mut Command::new(dir.join("driver")));
-    compare(cx.name, "C", cx.cases, &without_nul(cx.cases, cx.want), &without_nul(cx.cases, &out));
+    compare(cx.name, "C", cx.cases, cx.want, &out);
     cx.check_bytes("C", &mut Command::new(dir.join("driver")));
 }
 
@@ -1994,13 +1978,13 @@ impl m::Externs for Ext {
 }
 "#,
         c_externs: r#"
-static const char *ext_hex(void *ctx, FeatArena *arena, const char *a0, int64_t *out) {
+static const char *ext_hex(void *ctx, FeatArena *arena, feat_str a0, int64_t *out) {
     (void)ctx, (void)arena;
-    *out = (int64_t)strtoll(a0 + 2, NULL, 16);
+    *out = (int64_t)strtoll(a0.ptr + 2, NULL, 16);
     return NULL;
 }
 
-static const char *ext_mk(void *ctx, FeatArena *arena, const char *a0, int64_t a1, FeatV **out) {
+static const char *ext_mk(void *ctx, FeatArena *arena, feat_str a0, int64_t a1, FeatV **out) {
     FeatLoc z = {{0, 1, 1}, {0, 1, 1}};
     (void)ctx;
     *out = feat_v_p(arena, z, feat_v_s(arena, z, a0), feat_v_i(arena, z, a1));
@@ -2212,6 +2196,23 @@ fn cross_chars() {
         path: "tests/cross/chars.polyacc",
         starts: &[("main", "Main")],
         vocab: &["é", "あ", "ー", "😀", "'", "\\", "\"", "<", ">", "漢", "α", "@", "#", "&", "\u{FEFF}", "a", "1", "\n", "//"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// NUL characters in strings, tokens and what is skipped
+#[test]
+fn cross_nuls() {
+    run_spec(&Spec {
+        path: "tests/cross/nuls.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &["\0", "\0", "a", "a\0b", "\"\0\"", "\"a\0", "\"b\"", "=", "/", "*", "$", "0", "7\0", "!", "!\0", "%\0\n", "(", ")", ";", ";", ";"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
@@ -2530,27 +2531,27 @@ impl m::Externs for Ext {
 }
 "#,
         c_externs: r#"
-static const char *ext_unescape(void *ctx, StrsArena *arena, const char *a0, const char **out) {
-    size_t n = strlen(a0);
+static const char *ext_unescape(void *ctx, StrsArena *arena, strs_str a0, strs_str *out) {
+    size_t n = a0.len;
     char *b = strs_arena_alloc(arena, n);
     size_t k = 0;
     (void)ctx;
     for (size_t i = 1; i + 1 < n; i++) {
-        char c = a0[i];
+        char c = a0.ptr[i];
         if (c != '\\') {
             b[k++] = c;
             continue;
         }
-        switch (a0[++i]) {
+        switch (a0.ptr[++i]) {
         case 'n': b[k++] = '\n'; break;
         case 't': b[k++] = '\t'; break;
         case 'r': b[k++] = '\r'; break;
-        case '"': case '\\': b[k++] = a0[i]; break;
+        case '"': case '\\': b[k++] = a0.ptr[i]; break;
         default: return "invalid escape sequence";
         }
     }
-    b[k] = 0;
-    *out = b;
+    /* (What follows the string does not matter) */
+    *out = (strs_str){b, k};
     return NULL;
 }
 
@@ -3138,7 +3139,7 @@ static void show(FunsReports rs) {{
             name = info->name;
             if (*info->code) code = info->code;
         }}
-        printf("%s %d:%d %s %s %s\n", funs_level_name(r->level), (int)r->loc.start.line, (int)r->loc.start.col, code, name, r->message);
+        printf("%s %d:%d %s %s %s\n", funs_level_name(r->level), (int)r->loc.start.line, (int)r->loc.start.col, code, name, r->message.ptr);
     }}
 }}
 

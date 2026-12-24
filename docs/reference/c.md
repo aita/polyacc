@@ -19,13 +19,10 @@ With the spec [`notes.polyacc`](notes.polyacc):
 
 #include "notes.h"
 
-static const char *unquote(void *ctx, NotesArena *arena, const char *text, const char **out) {
+static const char *unquote(void *ctx, NotesArena *arena, notes_str text, notes_str *out) {
     (void)ctx;
-    size_t len = strlen(text) - 2;
-    if (len == 0) return "empty text";
-    char *copy = notes_arena_alloc(arena, len + 1);
-    memcpy(copy, text + 1, len);
-    *out = copy;
+    if (text.len == 2) return "empty text";
+    *out = notes_arena_strndup(arena, text.ptr + 1, text.len - 2);
     return NULL;
 }
 
@@ -41,16 +38,16 @@ int main(void) {
     if (!notes_parse_notes(arena, input, strlen(input), &externs, &notes, &err)) return 1;
     for (size_t i = 0; i < notes.len; i++) {
         const NotesNote *n = notes.items[i];
-        printf("%zu:%zu %s%s\n", n->loc.start.line, n->loc.start.col, n->title, n->priority == NOTES_PRIORITY_HIGH ? " (high)" : "");
+        printf("%zu:%zu %s%s\n", n->loc.start.line, n->loc.start.col, n->title.ptr, n->priority == NOTES_PRIORITY_HIGH ? " (high)" : "");
         if (n->due.has) printf("  due %d/%d\n", (int)n->due.val.f0, (int)n->due.val.f1);
         for (size_t k = 0; k < n->body.len; k++) {
             const NotesPart *p = n->body.items[k];
             switch (p->tag) {
             case NOTES_PART_TEXT:
-                printf("  text: %s\n", p->u.text.f0);
+                printf("  text: %s\n", p->u.text.f0.ptr);
                 break;
             case NOTES_PART_LINK:
-                printf("  link: %s %s\n", p->u.link.url, p->u.link.label.has ? p->u.link.label.val : "");
+                printf("  link: %s %s\n", p->u.link.url.ptr, p->u.link.label.has ? p->u.link.label.val.ptr : "");
                 break;
             case NOTES_PART_LINE:
                 printf("  line\n");
@@ -115,7 +112,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | Pact | C |
 |---|---|
 | `int`, `float`, `bool` | `int64_t`, `double`, `bool` |
-| `string` | `const char *`, UTF-8 with a NUL at the end |
+| `string` | [`notes_str`](#strings): a struct with `ptr` and `len`, UTF-8 |
 | `List<T>` | `NotesList_part`: a struct with `len` and `items` |
 | `Option<T>` | `NULL` for `None` if `T` is a variant or record, otherwise a struct `NotesOpt_str` with `has` and `val` |
 | `(A, B)`, `()` | a struct `NotesTup2_int_int` with `f0` and `f1`, `char` |
@@ -125,20 +122,31 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | a record | a pointer to a struct `NotesNote` |
 | `loc` | `NotesLoc { start, end }`, of two `NotesPos { offset, line, col }` |
 
-<!-- soon: strings will get a length -->
-
 - Fields without a name are `f0`, `f1` and so on.
-- To make a value yourself: `notes_part_text(arena, loc, "a")`, `notes_note_new(arena, ...)`.
+- To make a value yourself: `notes_part_text(arena, loc, notes_str_of("a"))`,
+  `notes_note_new(arena, ...)`.
 - A name that is a keyword or taken gets a `_` at the end, such as `main_`.
-- Since strings end at a NUL, a NUL in the input is an error of the lexer. In the other targets it
-  is a character like any other.
+
+### Strings
+
+A `string` is a `notes_str`: `len` bytes at `ptr`. That goes for values, the texts of tokens, and the
+`message`, `found` and `expected` of an error. A NUL character in the input is one like any other,
+so a string can have some inside.
+
+- After a string from the parser there is a NUL, so `printf("%s", s.ptr)` works, up to the first NUL
+  inside. For a string that your extern made, it is there only if you put it there.
+- `notes_str_of("a")` makes one from a C string, without a copy. `notes_str_eq(a, b)` compares two.
+- `notes_arena_strdup(arena, "a")` copies a C string into the arena, and
+  `notes_arena_strndup(arena, ptr, len)` copies `len` bytes and puts a NUL after them.
+- What is only there to be read by people is a plain `const char *`: `notes_error_string`,
+  `notes_loc_string`, the S-expressions, and the names of symbols, levels and diagnostics.
 
 ## Externs
 
 `NotesExterns` is a struct with a function pointer for each `extern`, and a pointer `ctx` for your
 own use, which each function gets. A function writes its result to `*out` and returns `NULL`, or
-returns a message to report an error of the input. What it makes goes in the arena
-(`notes_arena_alloc`, `notes_arena_strdup`).
+returns a message, a C string, to report an error of the input. What it makes goes in the arena
+(`notes_arena_alloc`, [`notes_arena_strndup`](#strings)).
 
 ## Checkpoints
 
@@ -155,9 +163,9 @@ one. The functions for `env` are `notes_env_state`, `_lookahead`, `_errors`, `_e
 
 #include "notes.h"
 
-static const char *unquote(void *ctx, NotesArena *arena, const char *text, const char **out) {
-    (void)ctx;
-    *out = notes_arena_strdup(arena, text);
+static const char *unquote(void *ctx, NotesArena *arena, notes_str text, notes_str *out) {
+    (void)ctx, (void)arena;
+    *out = text;
     return NULL;
 }
 
@@ -172,7 +180,7 @@ static void expected(const char *text) {
     }
     if (cp.kind == NOTES_INPUT_NEEDED) {
         NotesList_str names = notes_env_expected_tokens(cp.env);
-        for (size_t i = 0; i < names.len; i++) printf("%s ", names.items[i]);
+        for (size_t i = 0; i < names.len; i++) printf("%s ", names.items[i].ptr);
         printf("\n");
     }
     notes_arena_free(arena);

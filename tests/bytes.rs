@@ -40,6 +40,8 @@ const CASES: &[(&[u8], &str)] = &[
     ("<éあ> <é>".as_bytes(), "4:0-7 1:8-9 2:9-11 1:11-12"),
     (b"<\xE3\x81> <\x81\xFF>", "4:0-4 4:5-9"),
     ("<あ>".as_bytes(), "1:0-1 2:1-4 1:4-5"),
+    // A NUL is a character like any other
+    (b"\"a\0\" \0x # \0\n<\0\0>", "3:0-4 1:5-6 2:6-7 4:12-16"),
 ];
 
 fn has(cmd: &str, arg: &str) -> bool {

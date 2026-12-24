@@ -1,0 +1,62 @@
+// A NUL character is one like any other: in the input, also in tokens and in what is skipped, and in
+// strings, where it must neither end them nor be lost.
+grammar Nuls
+
+type Item =
+  | Str(string)
+  | Pair { first: string, rest: string }
+  | Split { chars: List<string>, codes: List<int> }
+  | Same(bool, bool)
+  | Kind(string)
+  | Num(int)
+  | Made(string)
+  | Names(Map<string, int>)
+  | Bad(string)
+
+token STR(string)  = /"[^"]*"/
+token NAME(string) = /[a-z\0]+/
+token NUM(string)  = /[0-9][0-9\0]*/
+token NUL          = /!\0/
+token "=" "/" "*" "$" ";" "(" ")"
+skip /[ \n]+/
+skip /%[^\n]*/
+
+start items
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | s=STR ";"                 { Str(s) }
+  | a=NAME s=STR ";"          { Pair { first: a, rest: a ++ nul() ++ s } }
+  | "*" s=STR ";"             { Split { chars: chars(s), codes: codes(chars(s)) } }
+  | a=STR "=" b=STR ";"       { Same(a == b, a != b) }
+  | "/" a=NAME ";"            { Kind(kind(a)) }
+  | n=NUM ";"                 { Num(parse_int(n)) }
+  | "$" n=NUM ";"             { Made(concat([char_of(parse_int(n)), "a", nul(), "b"])) }
+  | "(" xs=list(NAME) ")" ";" { Names(count(xs, map_empty())) }
+  | NUL ";"                   { Made(nul()) }
+  | e=error ";"               { Bad(e.message ++ nul() ++ e.found) }
+
+fn codes(cs: List<string>) -> List<int> =
+  match cs with
+  | [] -> []
+  | [c, ..rest] -> [char_code(c), ..codes(rest)]
+
+fn nul() -> string = char_of(0)
+
+// `"a"` is not the start of a longer string
+fn kind(s: string) -> string =
+  match s with
+  | "a" -> "a"
+  | "" -> "empty"
+  | _ ->
+      if s == nul() then
+        "nul"
+      else if s == "a" ++ nul() then
+        "a and nul"
+      else if s == concat(["a", nul(), "b"]) then "nul inside" else "other " ++ s
+
+fn count(xs: List<string>, m: Map<string, int>) -> Map<string, int> =
+  match xs with
+  | [] -> m
+  | [x, ..rest] -> count(rest, map_set(m, x, match map_get(m, x) with None -> 1 | Some(n) -> n + 1))

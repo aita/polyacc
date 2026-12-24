@@ -118,7 +118,7 @@ impl<'a> Cx<'a> {
             Type::Int => "int64_t".into(),
             Type::Float => "double".into(),
             Type::Bool => "bool".into(),
-            Type::Str => "const char *".into(),
+            Type::Str => format!("{}str", self.s.lower),
             Type::Loc => format!("{}Loc", camel),
             Type::Unit => "char".into(),
             Type::Named(d) if self.kind(*d) == Kind::Enum => self.name(*d).into(),
@@ -156,7 +156,7 @@ impl<'a> Cx<'a> {
     fn cp(&self, t: TyId, acc: &str) -> String {
         match self.types().get(t) {
             _ if !self.copied(t) => acc.to_string(),
-            Type::Str => format!("{}arena_strdup(a, {})", self.s.lower, acc),
+            Type::Str => format!("ty_copy_str(a, {})", acc),
             // (A pointer or NULL)
             Type::Option(x) if self.nilable(*x) => self.cp(*x, acc),
             _ => format!("ty_cp_{}(a, {})", self.mangle(t), acc),
@@ -478,7 +478,7 @@ impl Emitter<'_> {
                     self.line(format!("        ty_buf_str(&b, {});", x.sx(*e, "v.items[i]")));
                     self.line("    }");
                     self.line("    ty_buf_str(&b, \"]\");");
-                    self.line("    return ty_buf_done(&b);");
+                    self.line("    return ty_buf_done(&b).ptr;");
                 }
                 Type::Option(e) => {
                     let (has, val) = if x.nilable(*e) { ("v", "v") } else { ("v.has", "v.val") };
@@ -511,7 +511,7 @@ impl Emitter<'_> {
                     self.line("        ty_buf_str(&b, \")\");");
                     self.line("    }");
                     self.line("    ty_buf_str(&b, \")\");");
-                    self.line("    return ty_buf_done(&b);");
+                    self.line("    return ty_buf_done(&b).ptr;");
                 }
                 _ => unreachable!(),
             }
@@ -603,7 +603,7 @@ impl Emitter<'_> {
         for t in &tys {
             self.line(format!("{};", sig(t)));
         }
-        let strdup = |s: &str| format!("{}arena_strdup(a, {})", x.s.lower, s);
+        let strdup = |s: &str| format!("ty_copy_str(a, {})", s);
         for t in &tys {
             self.line(format!("{} {{", sig(t)));
             match x.types().get(*t) {
