@@ -756,8 +756,17 @@ type ty_stack = { ty_s : int; ty_v : Obj.t; ty_l : loc; ty_b : ty_stack }
 (* Below every stack *)
 let rec ty_no_stack = { ty_s = 0; ty_v = ty_unit; ty_l = no_loc; ty_b = ty_no_stack }
 
+//@fx
+(* What actions and guards get: the externs, and the states of the handlers, which operations read and
+   change *)
+type ty_cx = { cx_externs : externs; mutable cx_states : ty_states }
+//@plain
+//- (* What actions get *)
+//- type ty_cx = externs
+//@end
+
 (* A production's action: the stack with the symbols of the right-hand side, $loc, the externs *)
-type ty_action = ty_stack -> loc -> externs -> Obj.t
+type ty_action = ty_stack -> loc -> ty_cx -> Obj.t
 
 (* The stack without its first [n] symbols *)
 let rec ty_nth (s : ty_stack) (n : int) : ty_stack = if n = 0 then s else ty_nth s.ty_b (n - 1)
@@ -825,6 +834,19 @@ type ty_tables = {
   recovers : bool;
   (* For each terminal: 1 an opening bracket, -1 a closing one, 0 none *)
   brackets : int array;
+//@fx
+  (* How a token is read (ty_first_step): for each terminal with guarded occurrences, its column in the
+     rows, plus 1; the number of columns; for each state and column, where the step starts, or 0; and
+     the steps *)
+  bases : int array;
+  width : int;
+  reads : string;
+  steps : string;
+  (* Each hidden terminal, which stands for a guarded occurrence, and the terminal of its token *)
+  hidden : (int * int) array;
+  (* Whether the guard of a hidden terminal holds for the value and location of a token *)
+  guard : int -> Obj.t -> loc -> ty_cx -> bool;
+//@end
 }
 
 let ty_none = min_int
@@ -866,8 +888,56 @@ let ty_items (t : ty_tables) (state : int) : (int * int) list =
 let ty_symbol (t : ty_tables) (state : int) : string =
   match List.find_opt (fun (_, dot) -> dot > 0) (ty_items t state) with Some (p, dot) -> t.prod_rhs_names.(p).(dot - 1) | None -> ""
 
+//@fx
+(* What comes first when a token of terminal [kind] is the lookahead in this state. 0: it is plain. Else a
+   place in [steps]: a 0 and the production of a reduction, or the number of guards to try and for each
+   twice its hidden terminal, plus 1 if it must be shown first that the stack can take it *)
+let[@inline] ty_first_step (t : ty_tables) (state : int) (kind : int) : int =
+  if kind >= Array.length t.bases then 0
+  else
+    let b = Array.get t.bases kind in
+    if b = 0 then 0 else ty_read_row t.reads ((state * t.width) + b - 1)
+
+(* The terminal as which the token is read, by the [n] guards at [at]: that of the first one that is true,
+   or its own. [fits] tells whether the stack can take a terminal *)
+let ty_pick (t : ty_tables) (x : ty_cx) (tok : token) (at : int) (n : int) (fits : int -> bool) : int =
+  let rec go i =
+    if i > n then tok.kind
+    else
+      let y = ty_read_step t.steps (at + i) in
+      let k = y / 2 in
+      if (y land 1 = 0 || fits k) && t.guard k tok.value tok.loc x then k else go (i + 1)
+  in
+  go 1
+
+(* The terminal of the token that [kind] stands for *)
+let ty_base (t : ty_tables) (kind : int) : int = Array.fold_left (fun b (h, base) -> if h = kind then base else b) kind t.hidden
+
+(* The terminals that a token may be read as: its own, then the hidden ones *)
+let ty_readings (t : ty_tables) (kind : int) : int list =
+  kind :: List.filter_map (fun (h, base) -> if base = kind then Some h else None) (Array.to_list t.hidden)
+
+(* The terminals of [kinds] that a message or a list of expected tokens names: a hidden one adds nothing
+   where its token is expected too, and several may have the same name *)
+let ty_named (t : ty_tables) (kinds : int list) : int list =
+  let add named k =
+    let b = ty_base t k in
+    if (b <> k && List.mem b kinds) || List.exists (fun x -> t.term_names.(x) = t.term_names.(k)) named then named else k :: named
+  in
+  List.rev (List.fold_left add [] kinds)
+
+//@end
 (* [fvalue] is [ty_void] if there is no value *)
-type ty_frame = { fstate : int; fvalue : Obj.t; floc : loc; below : ty_frame option }
+type ty_frame = {
+  fstate : int;
+  fvalue : Obj.t;
+  floc : loc;
+  below : ty_frame option;
+//@fx
+  (* The states of the handlers after the step that made the frame *)
+  fstates : ty_states;
+//@end
+}
 
 (* Number of tokens that must be shifted after an error before a new error is reported *)
 let ty_err_shifts = 3
@@ -887,7 +957,39 @@ type env = {
   (* newest first *)
   errs : syntax_error list;
   err_count : int;
+//@fx
+  (* The states of the handlers *)
+  states : ty_states;
+  (* The terminal as which the lookahead is read, or -1 if that is not decided yet *)
+  read : int;
+  (* The parser before the first reduction that it made only because guarded readings of the lookahead
+     make it: if the token turns out to be plain, the error is about this state *)
+  before : env option;
+//@end
 }
+
+(* The parser with one more frame on [below], a part of its stack *)
+let ty_push (e : env) (state : int) (value : Obj.t) (loc : loc) (below : ty_frame option) : env =
+  let top = {
+    fstate = state;
+    fvalue = value;
+    floc = loc;
+    below;
+//@fx
+    fstates = e.states;
+//@end
+  } in
+  { e with top }
+
+(* The parser with [top] as its stack *)
+let ty_unread (e : env) (top : ty_frame) : env =
+//@fx
+  (* It has the states of that frame, and nothing is decided about the lookahead: what has been dropped
+     from the stack has no effects *)
+  { e with top; states = top.fstates; read = -1; before = None }
+//@plain
+//-   { e with top }
+//@end
 
 (** One stack entry: the LR state, the grammar symbol it was entered on, its (untyped) value and
     location. *)
@@ -908,11 +1010,19 @@ let env_lookahead (e : env) = e.lookahead
 (** Errors reported so far, in input order. *)
 let env_errors (e : env) = List.rev e.errs
 
+//@fx
+(** The states of the handlers. *)
+let env_states (e : env) : ty_states = e.states
+
+//@end
 let ty_add_err (e : env) (err : syntax_error) : env = { e with errs = err :: e.errs; err_count = e.err_count + 1 }
 
 (* The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
    error must not cost a walk down a stack as deep as the input is long for each terminal. *)
 let ty_trial_steps = 1000
+
+(* A frame of a trial, which goes on from the parser's stack and looks at nothing but the states *)
+let ty_trial_frame (state : int) (below : ty_frame) : ty_frame = { below with fstate = state; fvalue = ty_unit; floc = no_loc; below = Some below }
 
 (* Run the reductions terminal [kind] causes, at most [steps], and shift it, on states only. None if
    [kind] is an error there. Accepting returns the frame unchanged. *)
@@ -920,7 +1030,7 @@ let rec ty_feed ?(steps = ty_trial_steps) (t : ty_tables) (top : ty_frame) (kind
   let code = ty_action t top.fstate kind in
   if code = ty_none then None
   else if code = -1 then Some top
-  else if code >= 0 then Some { fstate = code; fvalue = ty_unit; floc = top.floc; below = Some top }
+  else if code >= 0 then Some (ty_trial_frame code top)
   else if steps = 0 then Some top
   else begin
     let p = -code - 2 in
@@ -928,7 +1038,7 @@ let rec ty_feed ?(steps = ty_trial_steps) (t : ty_tables) (top : ty_frame) (kind
     for _ = 1 to t.prod_len.(p) do
       match !f.below with Some b -> f := b | None -> assert false
     done;
-    ty_feed ~steps:(steps - 1) t { fstate = ty_goto t !f.fstate t.prod_lhs.(p); fvalue = ty_unit; floc = !f.floc; below = Some !f } kind
+    ty_feed ~steps:(steps - 1) t (ty_trial_frame (ty_goto t !f.fstate t.prod_lhs.(p)) !f) kind
   end
 
 (* The terminals of the state's row that the parser would take with this stack, but for error: a
@@ -936,11 +1046,25 @@ let rec ty_feed ?(steps = ty_trial_steps) (t : ty_tables) (top : ty_frame) (kind
 let ty_expected (e : env) : int list = List.filter (fun k -> k <> 1 && ty_feed e.tables e.top k <> None) (ty_terms e.tables e.top.fstate)
 
 (** Names of the terminals that are acceptable now (excluding error). *)
-let env_expected_tokens (e : env) : string list = List.map (fun k -> e.tables.term_names.(k)) (ty_expected e)
+let env_expected_tokens (e : env) : string list =
+//@fx
+  List.map (fun k -> e.tables.term_names.(k)) (ty_named e.tables (ty_expected e))
+//@plain
+//-   List.map (fun k -> e.tables.term_names.(k)) (ty_expected e)
+//@end
 
 (** Whether feeding terminal [kind] next leads to at least one shift (or accept). True also if that
-    is not known after 1000 reductions. *)
-let env_acceptable (e : env) (kind : int) = ty_is_terminal e.tables kind && ty_feed e.tables e.top kind <> None
+    is not known after 1000 reductions.
+//@fx
+    Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits.
+//@end
+    *)
+let env_acceptable (e : env) (kind : int) =
+//@fx
+  ty_is_terminal e.tables kind && List.exists (fun k -> ty_feed e.tables e.top k <> None) (ty_readings e.tables kind)
+//@plain
+//-   ty_is_terminal e.tables kind && ty_feed e.tables e.top kind <> None
+//@end
 
 let ty_element (t : ty_tables) (f : ty_frame) : stack_element =
   { state = f.fstate; symbol = ty_symbol t f.fstate; value = f.fvalue; loc = f.floc }
@@ -951,7 +1075,7 @@ let env_top (e : env) : stack_element option =
 
 (** This state with the top stack entry removed, or [None] if the stack holds only the start
     state. *)
-let env_pop (e : env) : env option = match e.top.below with None -> None | Some b -> Some { e with top = b }
+let env_pop (e : env) : env option = match e.top.below with None -> None | Some b -> Some (ty_unread e b)
 
 (** Stack entries from bottom to top (the start state is not included). *)
 let env_stack (e : env) : stack_element list =
@@ -989,12 +1113,24 @@ type 'a checkpoint =
   | Shifting of env * env  (** A token (or the error symbol) is about to be shifted: before, after. *)
   | AboutToReduce of env * int  (** A production is about to be reduced. *)
   | HandlingError of handling_error  (** An error was detected. *)
-  | Accepted of 'a * syntax_error list  (** The input was accepted: the value and the errors. *)
+//@fx
+  | Accepted of 'a * syntax_error list * ty_states
+      (** The input was accepted: the value, the errors and the states of the handlers. *)
+//@plain
+//-   | Accepted of 'a * syntax_error list  (** The input was accepted: the value and the errors. *)
+//@end
   | Rejected of syntax_error * syntax_error list  (** Recovery failed: the first error and all. *)
 
-let ty_start (t : ty_tables) (state : int) (x : externs) : 'a checkpoint =
+//@fx
+let ty_start (t : ty_tables) (state : int) (x : externs) (states : ty_states) : 'a checkpoint =
+  let top = { fstate = state; fvalue = ty_unit; floc = no_loc; below = None; fstates = states } in
   InputNeeded
-    { tables = t; top = { fstate = state; fvalue = ty_unit; floc = no_loc; below = None }; lookahead = None; externs = x; err_shifts = 0; nest = 0; errs = []; err_count = 0 }
+    { tables = t; top; lookahead = None; externs = x; err_shifts = 0; nest = 0; errs = []; err_count = 0; states; read = -1; before = None }
+//@plain
+//- let ty_start (t : ty_tables) (state : int) (x : externs) : 'a checkpoint =
+//-   InputNeeded
+//-     { tables = t; top = { fstate = state; fvalue = ty_unit; floc = no_loc; below = None }; lookahead = None; externs = x; err_shifts = 0; nest = 0; errs = []; err_count = 0 }
+//@end
 
 let ty_token_error (tok : token) : syntax_error =
   if tok.kind = 1 then (Obj.obj tok.value : syntax_error)
@@ -1005,8 +1141,8 @@ let ty_max_alternatives = 8
 
 (* What a message says that the states of the error records [rs] expect, whose terminals are [kinds]
    ("": nothing), and whether that is a single category. A category stands for its terminals only if all
-   of them are in [kinds]. *)
-let ty_describe (t : ty_tables) (rs : int list) (kinds : int list) : string * bool =
+   of them are in [kinds]; the others are named if they are in [named]. *)
+let ty_describe (t : ty_tables) (rs : int list) (kinds : int list) (named : int list) : string * bool =
   let at = ty_cat t.cats in
   let categories r =
     let list = t.err_expects.(r) in
@@ -1020,6 +1156,7 @@ let ty_describe (t : ty_tables) (rs : int list) (kinds : int list) : string * bo
       ((if List.mem name names then names else name :: names), List.filter (fun k -> not (List.mem k terms)) rest)
   in
   let names, rest = List.fold_left add ([], kinds) (List.concat_map categories rs) in
+  let rest = if named == kinds then rest else List.filter (fun k -> List.mem k rest) named in
   let all = List.rev_append (List.map (fun k -> t.term_names.(k)) rest) names in
   let rec say = function
     | [] -> ""
@@ -1043,13 +1180,21 @@ let ty_unexpected (desc : string) (ctx : string) (found : string) : string =
   | desc, ctx -> ty_msg "expected {0} after {1}, found {2}" [ desc; ctx; found ]
 
 let ty_syntax_error (env : env) : syntax_error =
+//@fx
+  let env = match env.before with Some e -> e | None -> env in
+//@end
   let la = match env.lookahead with Some la -> la | None -> assert false in
   let t = env.tables in
   let s = env.top.fstate in
   let found = if la.kind = 0 then "end of input" else t.term_names.(la.kind) in
   let kinds = ty_expected env in
+//@fx
+  let named = ty_named t kinds in
+//@plain
+//-   let named = kinds in
+//@end
   let r = ty_state_error t.state_error s in
-  let desc, single = ty_describe t [ r ] kinds in
+  let desc, single = ty_describe t [ r ] kinds named in
   (* Tokens whose insertion would let the parser take the lookahead *)
   let fits = List.filter (fun k -> k > 1 && match ty_feed t env.top k with Some f -> ty_feed t f la.kind <> None | None -> false) kinds in
   let msg =
@@ -1079,8 +1224,32 @@ let ty_syntax_error (env : env) : syntax_error =
         else scan below pending
   in
   scan env.top [];
-  ty_error la.loc !msg (List.map (fun k -> t.term_names.(k)) kinds) found
+  ty_error la.loc !msg (List.map (fun k -> t.term_names.(k)) named) found
 
+//@fx
+(* What to do with the lookahead: it is read as this terminal, a reduction comes first, whichever way it is
+   read, or a guard raised an error *)
+type ty_reading = Read_as of env * int | Read_later of env * int | Read_failed of syntax_error
+
+(* Decide how to read the lookahead: by the first guard that is true, or plainly *)
+let ty_read (env : env) (la : token) : ty_reading =
+  let t = env.tables and s = env.top.fstate in
+  if env.read >= 0 then Read_as (env, env.read)
+  else
+    let at = ty_first_step t s la.kind in
+    if at = 0 then Read_as ({ env with read = la.kind }, la.kind)
+    else
+      let n = ty_read_step t.steps at in
+      if n = 0 then
+        let before = if Option.is_none env.before && ty_action t s la.kind = ty_none then Some env else env.before in
+        Read_later ({ env with before }, ty_read_step t.steps (at + 1))
+      else
+        let x = { cx_externs = env.externs; cx_states = env.states } in
+        match ty_pick t x la at n (fun k -> ty_feed ~steps:max_int t env.top k <> None) with
+        | read -> Read_as ({ env with read; states = x.cx_states }, read)
+        | exception Ty_error (m, l) -> Read_failed (ty_error_of m l)
+
+//@end
 let ty_decide (env : env) : 'a checkpoint =
   let t = env.tables and s = env.top.fstate in
   match env.lookahead with
@@ -1089,7 +1258,15 @@ let ty_decide (env : env) : 'a checkpoint =
   | la when s >= t.reducing && (Option.is_some la || env.err_shifts < ty_err_shifts) -> AboutToReduce (env, ty_act_default t.act_default s)
   | None -> InputNeeded env
   | Some la ->
-      let code = ty_action t s la.kind in
+//@fx
+      match ty_read env la with
+      | Read_later (env, p) -> AboutToReduce (env, p)
+      | Read_failed info -> HandlingError { env; error = Some info; info; failed = -1; consume = false }
+      | Read_as (env, kind) ->
+//@plain
+//-       let kind = la.kind in
+//@end
+      let code = ty_action t s kind in
       if code = ty_none then begin
         if la.kind = 1 then HandlingError { info = ty_token_error la; env; error = None; failed = -1; consume = true }
         else
@@ -1104,12 +1281,14 @@ let ty_decide (env : env) : 'a checkpoint =
         let value, n =
           if la.kind = 1 then (Obj.repr (ty_token_error la), ty_err_shifts) else (la.value, max 0 (env.err_shifts - 1))
         in
-        let after =
-          { env with top = { fstate = code; fvalue = value; floc = la.loc; below = Some env.top }; lookahead = None; err_shifts = n }
-        in
-        Shifting (env, after)
+        let after = ty_push env code value la.loc (Some env.top) in
+        Shifting (env, { after with lookahead = None; err_shifts = n })
       end
-      else if code = -1 then Accepted (Obj.obj env.top.fvalue, env_errors env)
+//@fx
+      else if code = -1 then Accepted (Obj.obj env.top.fvalue, env_errors env, env.states)
+//@plain
+//-       else if code = -1 then Accepted (Obj.obj env.top.fvalue, env_errors env)
+//@end
       else AboutToReduce (env, -code - 2)
 
 let ty_reduce (env : env) (prod : int) : env =
@@ -1127,8 +1306,14 @@ let ty_reduce (env : env) (prod : int) : env =
   let f, s = take env.top n in
   let loc = if n > 0 then ty_range_loc (ty_nth s (n - 1)).ty_l s.ty_l else ty_empty_loc f.floc.end_ in
   (* The action does not run without the values *)
-  let value = if !void then ty_void else t.prod_fn.(prod) s loc env.externs in
-  { env with top = { fstate = ty_goto t f.fstate t.prod_lhs.(prod); fvalue = value; floc = loc; below = Some f } }
+//@fx
+  let x = { cx_externs = env.externs; cx_states = env.states } in
+  let value = if !void then ty_void else t.prod_fn.(prod) s loc x in
+  let env = { env with states = x.cx_states } in
+//@plain
+//-   let value = if !void then ty_void else t.prod_fn.(prod) s loc env.externs in
+//@end
+  ty_push env (ty_goto t f.fstate t.prod_lhs.(prod)) value loc (Some f)
 
 (* The parser after a reduction whose action failed: it goes on without the value *)
 let ty_reduce_void (h : handling_error) : env =
@@ -1139,7 +1324,10 @@ let ty_reduce_void (h : handling_error) : env =
     if n = 0 then (f, start) else below (match f.below with Some b -> b | None -> assert false) f.floc.start (n - 1)
   in
   let f, start = below e.top end_ t.prod_len.(h.failed) in
-  let e = { e with top = { fstate = ty_goto t f.fstate t.prod_lhs.(h.failed); fvalue = ty_void; floc = { start; end_ }; below = Some f } } in
+//@fx
+  let e = { e with states = e.top.fstates } in
+//@end
+  let e = ty_push e (ty_goto t f.fstate t.prod_lhs.(h.failed)) ty_void { start; end_ } (Some f) in
   match h.error with Some err -> ty_add_err e err | None -> e
 
 let ty_only_reduction (t : ty_tables) (s : int) : int option =
@@ -1153,9 +1341,6 @@ let ty_only_reduction (t : ty_tables) (s : int) : int option =
           match prod with Some q when q <> p -> None | _ -> go (Some p) rest)
   in
   go None (ty_terms t s)
-
-(* A frame of a trial, which goes on from the parser's stack and looks at nothing but the states *)
-let ty_trial_frame (state : int) (below : ty_frame) : ty_frame = { fstate = state; fvalue = ty_unit; floc = no_loc; below = Some below }
 
 (* Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error or without a budget *)
 let rec ty_trial_step (t : ty_tables) (top : ty_frame) (kind : int) (budget : int ref) : int * ty_frame =
@@ -1187,7 +1372,7 @@ let ty_close (h : handling_error) : env option =
         match top with
         | Some f when !budget > 0 ->
             decr budget;
-            if fst (ty_trial_step t f la.kind budget) <> 2 then Some { e with top = f }
+            if fst (ty_trial_step t f la.kind budget) <> 2 then Some (ty_unread e f)
             else
               let b = t.err_bracket.(ty_state_error t.state_error f.fstate) in
               if b < 0 then go f.below (-b :: closed)
@@ -1225,8 +1410,8 @@ let ty_try_recover (h : handling_error) : ('a checkpoint, env) result =
   if h.failed >= 0 then drop t.prod_len.(h.failed);
   let shift code la nest =
     let lo, hi = match !span with Some s -> s | None -> (!top.floc.end_, !top.floc.end_) in
-    let top = { fstate = code; fvalue = Obj.repr h.info; floc = { start = lo; end_ = hi }; below = Some !top } in
-    Ok (Shifting (e, { !errors with top; lookahead = la; err_shifts = ty_err_shifts; nest }))
+    let after = ty_push (ty_unread !errors !top) code (Obj.repr h.info) { start = lo; end_ = hi } (Some !top) in
+    Ok (Shifting (e, { after with lookahead = la; err_shifts = ty_err_shifts; nest }))
   in
   let rec go popped la nest =
     let c = ty_action t !top.fstate 1 in
@@ -1235,13 +1420,13 @@ let ty_try_recover (h : handling_error) : ('a checkpoint, env) result =
       match if popped then None else ty_only_reduction t !top.fstate with
       | Some red -> (
           (* Default reduction: the state can only reduce, so finish that phrase instead of discarding it *)
-          match ty_reduce { e with top = !top } red with
+          match ty_reduce (ty_unread e !top) red with
           | next -> top := next.top; go false la nest
           | exception Ty_error (m, l) ->
               errors := ty_add_err !errors (ty_error_of m l);
               drop t.prod_len.(red);
               go true la nest)
-      | None -> if !top.below = None then Error !errors else begin drop 1; go true la nest end
+      | None -> if Option.is_none !top.below then Error !errors else begin drop 1; go true la nest end
   in
   match e.lookahead with
   | None -> go false None 0
@@ -1267,7 +1452,11 @@ let offer (cp : 'a checkpoint) (tok : token) : 'a checkpoint =
       if not (ty_is_terminal env.tables tok.kind) then invalid_arg "offer: unknown token kind";
       (* An error token from the lexer has already been diagnosed: record it as is *)
       let env = if tok.kind = 1 then ty_add_err env (ty_token_error tok) else env in
-      ty_decide { env with lookahead = Some tok }
+//@fx
+      ty_decide { env with lookahead = Some tok; read = -1; before = None }
+//@plain
+//-       ty_decide { env with lookahead = Some tok }
+//@end
   | _ -> invalid_arg "offer: the parser does not need input"
 
 (** Continue (only valid on [Shifting], [AboutToReduce] and [HandlingError]). *)
@@ -1292,54 +1481,64 @@ let ty_source (t : ty_tables) (input : ty_input) : ty_source =
   let next = ref input.ty_list in
   fun () -> match !next with tok :: rest -> next := rest; ty_known t tok | [] -> input.ty_more ()
 
-(* The persistent env of a stack *)
-let ty_env_of (t : ty_tables) (s : ty_stack) (la : token option) (x : externs) : env =
-  let rec up s acc = if s == ty_no_stack then acc else up s.ty_b (s :: acc) in
-  let add below s = Some { fstate = s.ty_s; fvalue = s.ty_v; floc = s.ty_l; below } in
-  match List.fold_left add None (up s []) with
-  | Some top -> { tables = t; top; lookahead = la; externs = x; err_shifts = 0; nest = 0; errs = []; err_count = 0 }
-  | None -> assert false
-
-(* Where the fast loop stopped: accepted, or at the first error with the checkpoint the
-   checkpoint API would have reached there, a lexer error token still to be offered to it, and the
-   rest of the input *)
-type 'a ty_fast_end = Fast_accepted of Obj.t | Fast_stopped of 'a checkpoint * token option * ty_input
-
 (* No token: the next one has not been read *)
 let ty_no_token : token = { kind = -1; value = ty_unit; loc = no_loc; text = "" }
 
+//@fx
+(* Where the fast loop stopped: accepted, or at the first error *)
+type ty_fast_end = Fast_accepted of Obj.t | Fast_stopped
+
+(* Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack *)
+let rec ty_shiftable (t : ty_tables) (s : ty_stack) (kind : int) : bool =
+  let code = ty_action t s.ty_s kind in
+  if code = ty_none then false
+  else if code >= -1 then true
+  else
+    let p = -code - 2 in
+    let ty_b = ty_nth s t.prod_len.(p) in
+    ty_shiftable t { ty_s = ty_goto t ty_b.ty_s t.prod_lhs.(p); ty_v = ty_unit; ty_l = no_loc; ty_b } kind
+
 (* The parsing loop without checkpoints. The top of the stack is in the arguments: its state, value and
    location, and what is below. So a production of one symbol that passes its value on, the most
-   frequent kind in expressions, makes no new block. `tok` is the next token, or `ty_no_token`; after it
-   come `toks` and those of `src`. *)
-let rec ty_loop (t : ty_tables) (src : ty_source) (toks : token list) (x : externs) (tok : token) (state : int) (v : Obj.t) (l : loc) (below : ty_stack) : 'a ty_fast_end =
-  if state >= t.reducing then ty_reduce t src toks x tok state v l below (ty_act_default t.act_default state)
+   frequent kind in expressions, makes no new block. `tok` is the next token, or `ty_no_token`, and `read`
+   the terminal as which it is read, or -1 if that is not decided. After it come `toks` and those of `src`. *)
+let rec ty_loop (t : ty_tables) (src : ty_source) (toks : token list) (x : ty_cx) (tok : token) (read : int) (state : int) (v : Obj.t) (l : loc) (below : ty_stack) : ty_fast_end =
+  if state >= t.reducing then ty_reduce t src toks x tok read state v l below (ty_act_default t.act_default state)
   else if tok.kind < 0 then begin
     match toks with
-    | next :: toks -> ty_read t src toks x (ty_known t next) state v l below
-    | [] -> ty_read t src toks x (src ()) state v l below
+    | next :: toks -> ty_next t src toks x (ty_known t next) state v l below
+    | [] -> ty_next t src toks x (src ()) state v l below
   end
-  else ty_act t src toks x tok state v l below
+  else ty_act t src toks x tok read state v l below
 
-and ty_read t src toks x next state v l below =
-  if next.kind = 1 then
-    Fast_stopped (InputNeeded (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } None x), Some next, { ty_list = toks; ty_more = src })
-  else ty_act t src toks x next state v l below
+and ty_next t src toks x next state v l below =
+  if next.kind = 1 then Fast_stopped else ty_act t src toks x next (-1) state v l below
 
 (* What the state does at the token *)
-and ty_act t src toks x tok state v l below =
-  let code = ty_action t state tok.kind in
-  if code >= 0 then ty_loop t src toks x ty_no_token code tok.value tok.loc { ty_s = state; ty_v = v; ty_l = l; ty_b = below }
-  else if code = -1 then Fast_accepted v
-  else if code = ty_none then
-    Fast_stopped (ty_decide (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } (Some tok) x), None, { ty_list = toks; ty_more = src })
-  else ty_reduce t src toks x tok state v l below (-code - 2)
+and ty_act t src toks x tok read state v l below =
+  if read < 0 then begin
+    let at = ty_first_step t state tok.kind in
+    if at = 0 then ty_act t src toks x tok tok.kind state v l below
+    else
+      let n = ty_read_step t.steps at in
+      if n = 0 then ty_reduce t src toks x tok read state v l below (ty_read_step t.steps (at + 1))
+      else
+        match ty_pick t x tok at n (ty_shiftable t { ty_s = state; ty_v = v; ty_l = l; ty_b = below }) with
+        | read -> ty_act t src toks x tok read state v l below
+        | exception Ty_error _ -> Fast_stopped
+  end
+  else
+    let code = ty_action t state read in
+    if code >= 0 then ty_loop t src toks x ty_no_token (-1) code tok.value tok.loc { ty_s = state; ty_v = v; ty_l = l; ty_b = below }
+    else if code = -1 then Fast_accepted v
+    else if code = ty_none then Fast_stopped
+    else ty_reduce t src toks x tok read state v l below (-code - 2)
 
-and ty_reduce t src toks x tok state v l below prod =
+and ty_reduce t src toks x tok read state v l below prod =
   (* A reduction in the tables is of a production, so the arrays have it *)
   let n = Array.unsafe_get t.prod_len prod and nt = Array.unsafe_get t.prod_lhs prod in
   let action = Array.unsafe_get t.prod_fn prod in
-  if n = 1 && action == ty_m_last then ty_loop t src toks x tok (ty_goto t below.ty_s nt) v l below
+  if n = 1 && action == ty_m_last then ty_loop t src toks x tok read (ty_goto t below.ty_s nt) v l below
   else begin
     let s = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
     let first = if n < 2 then s else ty_nth below (n - 2) in
@@ -1347,15 +1546,78 @@ and ty_reduce t src toks x tok state v l below prod =
     match action s loc x with
     | value ->
         let below = if n = 0 then s else first.ty_b in
-        ty_loop t src toks x tok (ty_goto t below.ty_s nt) value loc below
-    | exception Ty_error (m, l) ->
-        let info = ty_error_of m l in
-        let la = if tok.kind < 0 then None else Some tok in
-        Fast_stopped (HandlingError { env = ty_env_of t s la x; error = Some info; info; failed = prod; consume = false }, None, { ty_list = toks; ty_more = src })
+        ty_loop t src toks x tok read (ty_goto t below.ty_s nt) value loc below
+    | exception Ty_error _ -> Fast_stopped
   end
 
-let ty_fast (t : ty_tables) (state : int) (input : ty_input) (x : externs) : 'a ty_fast_end =
-  ty_loop t input.ty_more input.ty_list x ty_no_token state ty_unit no_loc ty_no_stack
+let ty_fast (t : ty_tables) (state : int) (input : ty_input) (x : ty_cx) : ty_fast_end =
+  ty_loop t input.ty_more input.ty_list x ty_no_token (-1) state ty_unit no_loc ty_no_stack
+//@plain
+//- (* The persistent env of a stack *)
+//- let ty_env_of (t : ty_tables) (s : ty_stack) (la : token option) (x : externs) : env =
+//-   let rec up s acc = if s == ty_no_stack then acc else up s.ty_b (s :: acc) in
+//-   let add below s = Some { fstate = s.ty_s; fvalue = s.ty_v; floc = s.ty_l; below } in
+//-   match List.fold_left add None (up s []) with
+//-   | Some top -> { tables = t; top; lookahead = la; externs = x; err_shifts = 0; nest = 0; errs = []; err_count = 0 }
+//-   | None -> assert false
+//-
+//- (* Where the fast loop stopped: accepted, or at the first error with the checkpoint the
+//-    checkpoint API would have reached there, a lexer error token still to be offered to it, and the
+//-    rest of the input *)
+//- type 'a ty_fast_end = Fast_accepted of Obj.t | Fast_stopped of 'a checkpoint * token option * ty_input
+//-
+//- (* No token: the next one has not been read *)
+//- let ty_no_token : token = { kind = -1; value = ty_unit; loc = no_loc; text = "" }
+//-
+//- (* The parsing loop without checkpoints. The top of the stack is in the arguments: its state, value and
+//-    location, and what is below. So a production of one symbol that passes its value on, the most
+//-    frequent kind in expressions, makes no new block. `tok` is the next token, or `ty_no_token`; after it
+//-    come `toks` and those of `src`. *)
+//- let rec ty_loop (t : ty_tables) (src : ty_source) (toks : token list) (x : externs) (tok : token) (state : int) (v : Obj.t) (l : loc) (below : ty_stack) : 'a ty_fast_end =
+//-   if state >= t.reducing then ty_reduce t src toks x tok state v l below (ty_act_default t.act_default state)
+//-   else if tok.kind < 0 then begin
+//-     match toks with
+//-     | next :: toks -> ty_read t src toks x (ty_known t next) state v l below
+//-     | [] -> ty_read t src toks x (src ()) state v l below
+//-   end
+//-   else ty_act t src toks x tok state v l below
+//-
+//- and ty_read t src toks x next state v l below =
+//-   if next.kind = 1 then
+//-     Fast_stopped (InputNeeded (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } None x), Some next, { ty_list = toks; ty_more = src })
+//-   else ty_act t src toks x next state v l below
+//-
+//- (* What the state does at the token *)
+//- and ty_act t src toks x tok state v l below =
+//-   let code = ty_action t state tok.kind in
+//-   if code >= 0 then ty_loop t src toks x ty_no_token code tok.value tok.loc { ty_s = state; ty_v = v; ty_l = l; ty_b = below }
+//-   else if code = -1 then Fast_accepted v
+//-   else if code = ty_none then
+//-     Fast_stopped (ty_decide (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } (Some tok) x), None, { ty_list = toks; ty_more = src })
+//-   else ty_reduce t src toks x tok state v l below (-code - 2)
+//-
+//- and ty_reduce t src toks x tok state v l below prod =
+//-   (* A reduction in the tables is of a production, so the arrays have it *)
+//-   let n = Array.unsafe_get t.prod_len prod and nt = Array.unsafe_get t.prod_lhs prod in
+//-   let action = Array.unsafe_get t.prod_fn prod in
+//-   if n = 1 && action == ty_m_last then ty_loop t src toks x tok (ty_goto t below.ty_s nt) v l below
+//-   else begin
+//-     let s = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
+//-     let first = if n < 2 then s else ty_nth below (n - 2) in
+//-     let loc = if n = 1 then l else if n = 0 then ty_empty_loc l.end_ else ty_range_loc first.ty_l l in
+//-     match action s loc x with
+//-     | value ->
+//-         let below = if n = 0 then s else first.ty_b in
+//-         ty_loop t src toks x tok (ty_goto t below.ty_s nt) value loc below
+//-     | exception Ty_error (m, l) ->
+//-         let info = ty_error_of m l in
+//-         let la = if tok.kind < 0 then None else Some tok in
+//-         Fast_stopped (HandlingError { env = ty_env_of t s la x; error = Some info; info; failed = prod; consume = false }, None, { ty_list = toks; ty_more = src })
+//-   end
+//-
+//- let ty_fast (t : ty_tables) (state : int) (input : ty_input) (x : externs) : 'a ty_fast_end =
+//-   ty_loop t input.ty_more input.ty_list x ty_no_token state ty_unit no_loc ty_no_stack
+//@end
 
 (* ---------------- Repairs ----------------
 
@@ -1391,7 +1653,17 @@ let ty_repair_search (t : ty_tables) (keep : bool) (top : ty_frame) (toks : toke
   let check fr d seq =
     let rec go fr i =
       if i >= ntoks then ntoks
-      else match ty_trial_step t fr toks.(i).kind budget with 0, fr -> go fr (i + 1) | 1, _ -> ntoks | _ -> i
+      else
+//@fx
+        (* The token may be taken in any reading *)
+        let reach far k =
+          if far = ntoks then far
+          else match ty_trial_step t fr k budget with 0, fr -> max far (go fr (i + 1)) | 1, _ -> ntoks | _ -> far
+        in
+        List.fold_left reach i (ty_readings t toks.(i).kind)
+//@plain
+//-         match ty_trial_step t fr toks.(i).kind budget with 0, fr -> go fr (i + 1) | 1, _ -> ntoks | _ -> i
+//@end
     in
     let i = go fr d in
     if i >= min ntoks (d + ty_repair_check) && i > !far then begin
@@ -1432,7 +1704,11 @@ let ty_repair_search (t : ty_tables) (keep : bool) (top : ty_frame) (toks : toke
    input repairs. *)
 let ty_unfit (env : env) : bool =
   match env.lookahead with
-  | Some la -> env.top.fstate < env.tables.reducing && ty_action env.tables env.top.fstate la.kind = ty_none
+//@fx
+  | Some _ -> env.top.fstate < env.tables.reducing && env.read >= 0 && ty_action env.tables env.top.fstate env.read = ty_none
+//@plain
+//-   | Some la -> env.top.fstate < env.tables.reducing && ty_action env.tables env.top.fstate la.kind = ty_none
+//@end
   | None -> false
 
 (* Repair the error of h if possible (see _try_repair in the Python runtime). [buf] holds tokens
@@ -1457,18 +1733,23 @@ let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list r
   | Some (d, seq) -> (
       let at = toks.(d).loc.start in
       let loc = { start = at; end_ = at } in
+//@fx
+      let x = { cx_externs = e.externs; cx_states = e.states } in
+//@plain
+//-       let x = e.externs in
+//@end
       match
         List.map
           (fun c ->
             if c >= 0 then
               let code = t.repair_terms.(c) in
-              let value = if code < 0 || not keep then ty_unit else t.prod_fn.(code) ty_no_stack loc e.externs in
+              let value = if code < 0 || not keep then ty_unit else t.prod_fn.(code) ty_no_stack loc x in
               { nt = -1; itok = { kind = c; value; loc; text = "" } }
             else
               let n = -c - 1 in
               let p = ref 0 in
               Array.iter (fun (m, q) -> if m = n then p := q) t.repair_nts;
-              let value = t.prod_fn.(!p) ty_no_stack loc e.externs in
+              let value = t.prod_fn.(!p) ty_no_stack loc x in
               { nt = n; itok = { kind = 0; value; loc; text = "" } })
           seq
       with
@@ -1490,7 +1771,7 @@ let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list r
           in
           if d > 0 then buf := List.filteri (fun i _ -> i >= d - 1) !buf else buf := la :: !buf;
           pending := !pending @ inserted;
-          Some { e with lookahead = None })
+          Some { (ty_unread e e.top) with lookahead = None })
 
 (* The errors, oldest first, if there are [max] of them *)
 let ty_full (cp : 'a checkpoint) (max : int) : syntax_error list option =
@@ -1523,7 +1804,7 @@ let ty_go_on (t : ty_tables) (cp : Obj.t checkpoint) (next : ty_source) (max : i
   (* There is no value at the end *)
   let lost = ref false in
   let first errs = List.filteri (fun i _ -> i < max) errs in
-  let push (env : env) state value loc below = ty_decide { env with top = { fstate = state; fvalue = value; floc = loc; below } } in
+  let push (env : env) state value loc below = ty_decide (ty_push env state value loc below) in
   let handle (h : handling_error) : Obj.t checkpoint =
     let may = (not h.consume) && !since >= 2 && !pending = [] && ty_unfit h.env in
     let repair keep =
@@ -1559,7 +1840,12 @@ let ty_go_on (t : ty_tables) (cp : Obj.t checkpoint) (next : ty_source) (max : i
             | { itok; _ } :: rest ->
                 pending := rest;
                 made := !lost;
-                go (offer cp itok)
+//@fx
+                (* It is plain, whatever its guards say *)
+                go (ty_decide { env with lookahead = Some itok; read = itok.kind; before = None })
+//@plain
+//-                 go (offer cp itok)
+//@end
             | [] ->
                 incr since;
                 let tok = match !buf with tok :: rest -> buf := rest; tok | [] -> next () in
@@ -1569,16 +1855,33 @@ let ty_go_on (t : ty_tables) (cp : Obj.t checkpoint) (next : ty_source) (max : i
             go (push env env.top.fstate ty_void env.top.floc env.top.below)
         | HandlingError h -> go (handle h)
         | Shifting _ | AboutToReduce _ -> go (resume cp)
-        | Accepted (v, errs) -> ((if !lost then None else Some v), first errs)
+//@fx
+        | Accepted (v, errs, _) -> ((if !lost then None else Some v), first errs)
+//@plain
+//-         | Accepted (v, errs) -> ((if !lost then None else Some v), first errs)
+//@end
         | Rejected (_, errs) -> (None, first errs))
   in
   go cp
 
-(* Parse, and go on after errors, up to [max] of them (0: the default) *)
-let ty_run (t : ty_tables) (state : int) (input : ty_input) (max : int) (x : externs) : Obj.t option * syntax_error list =
-  match ty_fast t state input x with
+//@fx
+(* Parse, and go on after errors, up to [max] of them (0: the default). [input] gives the tokens from the
+   start.
+
+   In the fast loop there is one version of the states of the handlers, the current one. To go on after an
+   error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+   keeps them. (Actions and conversions are pure.) *)
+let ty_run (t : ty_tables) (state : int) (input : unit -> ty_input) (max : int) (x : externs) (states : ty_states) : Obj.t option * syntax_error list =
+  match ty_fast t state (input ()) { cx_externs = x; cx_states = states } with
   | Fast_accepted v -> (Some v, [])
-  | Fast_stopped (cp, tok, rest) -> ty_go_on t (match tok with Some tok -> offer cp tok | None -> cp) (ty_source t rest) (if max > 0 then max else ty_max_errors)
+  | Fast_stopped -> ty_go_on t (ty_start t state x states) (ty_source t (input ())) (if max > 0 then max else ty_max_errors)
+//@plain
+//- (* Parse, and go on after errors, up to [max] of them (0: the default) *)
+//- let ty_run (t : ty_tables) (state : int) (input : ty_input) (max : int) (x : externs) : Obj.t option * syntax_error list =
+//-   match ty_fast t state input x with
+//-   | Fast_accepted v -> (Some v, [])
+//-   | Fast_stopped (cp, tok, rest) -> ty_go_on t (match tok with Some tok -> offer cp tok | None -> cp) (ty_source t rest) (if max > 0 then max else ty_max_errors)
+//@end
 
 (* ---------------- GLR ----------------
 
@@ -1738,7 +2041,7 @@ let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (live
   let found = if kind = 0 then "end of input" else t.term_names.(kind) in
   let kinds = List.filter (fun k -> k <> 1 && ty_glr_takes t g live k) (List.init (Array.length t.term_names) Fun.id) in
   let expected = List.map (fun k -> t.term_names.(k)) kinds in
-  let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds in
+  let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds kinds in
   ty_error tok.loc (ty_unexpected desc (ty_err_ctx t r) (ty_text found)) expected found
 
 let rec ty_glr_span_end (g : ty_gss) (e : int) (last : bool) : pos =
@@ -1794,7 +2097,7 @@ let ty_glr_choose (t : ty_tables) (g : ty_gss) (e : int) : ty_gderiv =
       let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
       raise (Ty_syntax_error (ty_error_of (ty_msg "ambiguous input: {0} ways to read this as {1}" [ string_of_int ed.ties; ty_text name ]) loc))
 
-let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t =
+let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : ty_cx) : Obj.t =
   ty_glr_scores t g root;
   let stack = ref [ root ] in
   while !stack <> [] do
@@ -1825,7 +2128,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t 
 
 (* Parse with a graph-structured stack: stop at the first error or unresolved ambiguity
    ([Ty_syntax_error]). [limit]: reductions per token. *)
-let ty_glr_parse (t : ty_tables) (state : int) (src : ty_source) (limit : int) (x : externs) : Obj.t =
+let ty_glr_parse (t : ty_tables) (state : int) (src : ty_source) (limit : int) (x : ty_cx) : Obj.t =
   let g = { nodes = { items = [||]; len = 0 }; edges = { items = [||]; len = 0 } } in
   let add_edge gfrom gto leaf derivs =
     let e = g.edges.len and tn = ty_node g gto in
@@ -1938,7 +2241,7 @@ let ty_glr_parse (t : ty_tables) (state : int) (src : ty_source) (limit : int) (
 
 (* Parse with the GLR parser, which does not go on after an error. [limit]: reductions per token (0: the
    default). *)
-let ty_glr_run (t : ty_tables) (state : int) (input : ty_input) (limit : int) (x : externs) : Obj.t option * syntax_error list =
+let ty_glr_run (t : ty_tables) (state : int) (input : ty_input) (limit : int) (x : ty_cx) : Obj.t option * syntax_error list =
   match ty_glr_parse t state (ty_source t input) (if limit > 0 then limit else ty_glr_limit) x with
   | v -> (Some v, [])
   | exception Ty_syntax_error e -> (None, [ e ])

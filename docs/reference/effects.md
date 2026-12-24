@@ -2,7 +2,7 @@
 
 <!-- soon: effects in the generated parsers -->
 
-> **Status:** `polypact run`, `polypact test` and the parsers in Rust and Go support effects. For the other
+> **Status:** `polypact run`, `polypact test` and the parsers in Rust, Go and OCaml support effects. For the other
 > targets, `polypact build` rejects a spec that has them.
 
 Some languages cannot be parsed without knowing what came before. In C, `a * b;` declares `b` if `a`

@@ -83,8 +83,8 @@ const STDLIB_MODULES: &[&str] = &[
 ];
 
 /// Constructs that cannot be represented by the OCaml backend (none so far).
-pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::effects_unsupported(c, "OCaml")
+pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
+    vec![]
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -361,7 +361,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::block_header(&c.name, "(*", "*)"));
         self.line("[@@@ocaml.warning \"-4-9-23-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
-        let runtime = crate::backend::select(RUNTIME, &crate::backend::parts(c)).replace("(*@@LOCALES@@*)\n", &locales(c));
+        let runtime = super::runtime(&super::select(RUNTIME, &super::parts(c)), "//", c.has_effects()).replace("(*@@LOCALES@@*)\n", &locales(c));
         let (base, engine) = runtime.split_once("(*@@ENGINE@@*)").unwrap();
         let numbers = self.number_functions();
         // What the functions on strings need of an int type is in its part of the runtime
@@ -372,6 +372,7 @@ impl<'a> Emitter<'a> {
         self.token_kinds();
         self.types();
         self.externs();
+        self.states();
         self.out.push_str(engine);
         self.line("");
         self.features();
@@ -420,6 +421,81 @@ impl<'a> Emitter<'a> {
         }
         self.line("}");
         self.line("");
+    }
+
+    /// The type of the handlers' states. The runtime calls it `ty_states`
+    fn states(&mut self) {
+        if !self.c.has_effects() {
+            return;
+        }
+        let x = self.x;
+        let names = &x.p.names;
+        if names.states.is_empty() {
+            self.line("type ty_states = unit");
+            self.line("");
+            return;
+        }
+        self.line("(** The states of the handlers. [initial_states] gives those of the spec. *)");
+        self.line(format!("type {} = {{", names.states));
+        for (h, f) in x.p.code.handlers.iter().zip(&names.state) {
+            self.line(format!("  {} : {};  (** The state of handler [{}] *)", f, x.ml(h.state), h.name));
+        }
+        self.line("}");
+        self.line("");
+        self.line(format!("type ty_states = {}", names.states));
+        self.line("");
+    }
+
+    /// Whether an initial state can raise an error
+    fn init_fails(&self) -> bool {
+        let code = &self.x.p.code;
+        code.handlers.iter().any(|h| code.fun(h.init).flags.fails.holds(self.x.policy.int))
+    }
+
+    fn initial_states(&mut self) {
+        let x = self.x;
+        let names = &x.p.names;
+        if names.states.is_empty() {
+            return;
+        }
+        let xp = if self.c.externs.is_empty() { "" } else { " ~(externs : externs)" };
+        // One after the other: OCaml does not say in which order it evaluates the fields of a record
+        let lets: Vec<String> = x
+            .p
+            .code
+            .handlers
+            .iter()
+            .enumerate()
+            .map(|(k, h)| format!("  let s{} = {} in", k, body::call(x, h.init, &[], || "no_loc".into(), "externs")))
+            .collect();
+        let record: Vec<String> = names.state.iter().enumerate().map(|(k, f)| format!("{} = s{}", f, k)).collect();
+        if self.init_fails() {
+            self.line("(** The states of the handlers at the start, or the error that one of them raises. *)");
+            self.line(format!("let initial_states{} () : ({}, syntax_error) result =", xp, names.states));
+            self.line("  try");
+            self.line(lets.iter().map(|l| format!("  {}", l)).collect::<Vec<_>>().join("\n"));
+            self.line(format!("    Ok {{ {} }}", record.join("; ")));
+            self.line("  with Ty_error (m, l) -> Error (ty_error_of m l)");
+        } else {
+            self.line("(** The states of the handlers at the start. *)");
+            self.line(format!("let initial_states{} () : {} =", xp, names.states));
+            self.line(lets.join("\n"));
+            self.line(format!("  {{ {} }}", record.join("; ")));
+        }
+        self.line("");
+        for (h, f) in x.p.code.handlers.iter().zip(&names.state) {
+            self.line(format!("(** The canonical S-expression of the state of handler [{}]. *)", h.name));
+            self.line(format!("let to_sexp_state_{} (v : {}) : string = {}", f, x.ml(h.state), self.top_sexp(h.state)));
+            self.line("");
+        }
+    }
+
+    /// The S-expression of `v`, an option as its value
+    fn top_sexp(&self, ty: crate::ir::code::TyId) -> String {
+        match self.x.types().get(ty) {
+            Type::Option(t) => format!("ty_sexp_option_top {} v", self.x.sexp_fn(*t)),
+            _ => format!("{} v", self.x.sexp_fn(ty)),
+        }
     }
 
     fn features(&mut self) {
@@ -576,6 +652,9 @@ impl<'a> Emitter<'a> {
                 ProdAction::Run(f) => names.entry((*f, n)).or_insert_with(|| body::action(self.x, &format!("ty_a{}", p), self.x.p.code.fun(*f), n, &mut self.out)).clone(),
             });
         }
+        if self.c.has_effects() {
+            body::guards(self.x, &mut self.out);
+        }
         let g = self.g;
         self.line("let ty_prod_fn : ty_action array = [|");
         for (p, f) in fns.iter().enumerate() {
@@ -584,7 +663,7 @@ impl<'a> Emitter<'a> {
         self.line("|]");
         self.line(format!("let ty_prod_lhs = ty_unpack {}", pack(g.prods.iter().map(|p| p.lhs as i64))));
         self.line(format!("let ty_prod_len = ty_unpack {}", pack(g.prods.iter().map(|p| p.rhs.len() as i64))));
-        let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { "end of input".to_string() } else { g.terminals[i].name.clone() }).collect();
+        let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { "end of input".to_string() } else { g.terminals[i].shown().to_string() }).collect();
         let s = self.strs(&names);
         self.line(format!("let ty_term_names = {}", s));
         self.line(format!("let ty_prefer = Array.map (fun x -> x <> 0) (ty_unpack {})", pack(g.prods.iter().map(|p| p.prefer as i64))));
@@ -609,6 +688,18 @@ impl<'a> Emitter<'a> {
         self.line(format!("let ty_repair = {}", r.keep));
         self.line(format!("let ty_recovers = {}", r.recovers));
         self.line(format!("let ty_brackets = ty_unpack {}", pack(r.brackets)));
+        if self.c.has_effects() {
+            let k = &self.tables.classify;
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, b)| format!("({}, {})", h, b)).collect();
+            let lines = format!(
+                "let ty_bases = ty_unpack {}\nlet ty_width = {}\nlet ty_steps = {}\nlet ty_hidden = [| {} |]",
+                pack(k.bases.iter().map(|&x| x as i64)),
+                k.width,
+                nums_literal(&k.steps, self.offset("TyReadStep")),
+                hidden.join("; ")
+            );
+            self.line(lines);
+        }
         self.line("");
         let l = &self.tables;
         let err_strings = |strings: Vec<&String>| {
@@ -635,6 +726,12 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(configs, "  {} = {};", name, nums_literal(x, self.offset(ty)));
             }
             let _ = writeln!(configs, "  reducing = {};", s.reducing);
+            if l.classify.fx {
+                let _ = writeln!(configs, "  reads = {};", nums_literal(&l.classify.rows[i], self.offset("TyReadRow")));
+                for f in ["bases", "width", "steps", "hidden", "guard"] {
+                    let _ = writeln!(configs, "  {} = ty_{};", f, f);
+                }
+            }
             let mut extra = Vec::new();
             for ((s, k), codes) in crate::backend::glr_extra(self.c, t) {
                 extra.extend([codes.len() as i64 + 2, s as i64, k as i64]);
@@ -697,6 +794,8 @@ impl<'a> Emitter<'a> {
             "TyLexClass" => lex(|l| &l.class),
             "TyLexTrans" => lex(|l| &l.trans),
             "TyLexAccept" => lex(|l| &l.accept),
+            "TyReadRow" => l.classify.rows.iter().collect(),
+            "TyReadStep" => vec![&l.classify.steps],
             "TyErrString" => return offset(self.err_bits(), self.err_strings as u64),
             _ => panic!("no such table: {}", name),
         };
@@ -710,7 +809,7 @@ impl<'a> Emitter<'a> {
         let types = layout::number_types(&self.tables, self.lex.as_ref()).into_iter().chain([("TyErrString", self.err_bits())]);
         for (name, bits) in types.filter(|(name, _)| !name.ends_with("Cell")) {
             // States and what the tables hold are valid indexes
-            let checked = !["TyActBase", "TyActDefault", "TyGotoBase", "TyLexClass", "TyLexTrans", "TyLexAccept"].contains(&name);
+            let checked = !["TyActBase", "TyActDefault", "TyGotoBase", "TyLexClass", "TyLexTrans", "TyLexAccept", "TyReadRow", "TyReadStep"].contains(&name);
             let _ = writeln!(o, "let[@inline] {} (s : string) (i : int) : int = {}", super::snake_case(name), read(bits, checked, "i", self.offset(name) as i64));
         }
         for cells in self.cells() {
@@ -806,6 +905,12 @@ impl<'a> Emitter<'a> {
             params.push_str(" ?(glr_limit = ty_glr_limit)");
             pass.push_str(" ~glr_limit");
         }
+        let fx = c.has_effects();
+        let states = x.p.names.states.clone();
+        if !states.is_empty() {
+            let _ = write!(params, " ?(states : {} option)", states);
+            pass.push_str(" ?states");
+        }
         let _ = write!(params, " ?(reports : {} report list ref option)", d);
         pass.push_str(" ?reports");
         let (xparam, xpass, xval) = if has_ext { (" ~(externs : externs)", " ~externs", "externs") } else { ("", "", "()") };
@@ -822,6 +927,16 @@ impl<'a> Emitter<'a> {
             true => format!("(ty_listed (ty_tokens {}))", source),
             false => format!("{{ ty_list = []; ty_more = {} }}", source),
         };
+        // With effects, a parse may start again
+        let source = if fx { format!("(fun () -> {})", source) } else { source };
+        let src_ty = if fx { "unit -> ty_input" } else { "ty_input" };
+        // The states that a parse starts with
+        let init = format!("initial_states{} ()", if has_ext { " ~externs" } else { "" });
+        let given = match self.init_fails() {
+            true => format!("match (match states with Some s -> Ok s | None -> {}) with", init),
+            false => format!("let states = match states with Some s -> s | None -> {} in", init),
+        };
+        self.initial_states();
         self.parse_error(d);
         if !c.lexers.is_empty() {
             let fp = if c.tokens_vary { " ?(features = default_features)" } else { "" };
@@ -839,9 +954,23 @@ impl<'a> Emitter<'a> {
             let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
-            self.line(format!("let ty_parse_{}{}{} (input : ty_input) : {} =", base, params, xparam, ret));
+            self.line(format!("let ty_parse_{}{}{} (input : {}) : {} =", base, params, xparam, src_ty, ret));
             self.out.push_str(ext_let);
-            self.line(format!("  let v, errors = {} {} {} input {} {} in", run, tables, state, max, xval));
+            let run = format!("{} {} {} input {} {}", run, tables, state, max, xval);
+            if !fx {
+                self.line(format!("  let v, errors = {} in", run));
+            } else if states.is_empty() {
+                self.line(format!("  let v, errors = {} () in", run));
+            } else if self.init_fails() {
+                self.line("  let v, errors =");
+                self.line(format!("    {}", given));
+                self.line("    | Error e -> (None, [ e ])");
+                self.line(format!("    | Ok states -> {} states", run));
+                self.line("  in");
+            } else {
+                self.line(format!("  {}", given));
+                self.line(format!("  let v, errors = {} states in", run));
+            }
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
                 Some(f) => {
@@ -863,7 +992,7 @@ impl<'a> Emitter<'a> {
             self.line("(** Parse a token sequence produced by an external lexer; it may leave out EOF (kind 0) at the end.");
             self.line("    ERROR tokens are reported as errors. *)");
             self.line(format!("let parse_{}_tokens{}{} (tokens : token list) : {} =", base, params, xparam, ret));
-            self.line(format!("  ty_parse_{}{}{} (ty_listed tokens)", base, pass, xpass));
+            self.line(format!("  ty_parse_{}{}{} ({}ty_listed tokens)", base, pass, xpass, if fx { "fun () -> " } else { "" }));
             self.line("");
             if let Some(f) = r.check {
                 let lp = if diags { " ?(levels = default_levels)" } else { "" };
@@ -875,19 +1004,31 @@ impl<'a> Emitter<'a> {
                 self.line("");
             }
             self.line(format!("(** The canonical S-expression of a value of [{}] (an option is shown as its value). *)", r.name));
-            let top = match x.types().get(ty) {
-                Type::Option(t) => format!("ty_sexp_option_top {} v", x.sexp_fn(*t)),
-                _ => format!("{} v", x.sexp_fn(ty)),
-            };
-            self.line(format!("let to_sexp_{} (v : {}) : string = {}", base, ret, top));
+            self.line(format!("let to_sexp_{} (v : {}) : string = {}", base, ret, self.top_sexp(ty)));
             self.line("");
             if c.glr {
                 continue;
             }
             let fp = if multi { " ?(features = default_features)" } else { "" };
-            self.line("(** Entry point of the checkpoint API. *)");
-            self.line(format!("let start_{}{}{} () : {} checkpoint =", base, fp, xparam, ret));
-            self.line(format!("  ty_start {} {} {}", tables, state, xval));
+            let sp = if states.is_empty() { String::new() } else { format!(" ?(states : {} option)", states) };
+            self.line(match states.is_empty() {
+                true => "(** Entry point of the checkpoint API. *)",
+                false => "(** Entry point of the checkpoint API. [states]: of the handlers, else [initial_states]. *)",
+            });
+            self.line(format!("let start_{}{}{}{} () : {} checkpoint =", base, fp, sp, xparam, ret));
+            let start = format!("ty_start {} {} {}", tables, state, xval);
+            if !fx {
+                self.line(format!("  {}", start));
+            } else if states.is_empty() {
+                self.line(format!("  {} ()", start));
+            } else if self.init_fails() {
+                self.line(format!("  {}", given));
+                self.line("  | Error e -> Rejected (e, [ e ])");
+                self.line(format!("  | Ok states -> {} states", start));
+            } else {
+                self.line(format!("  {}", given));
+                self.line(format!("  {} states", start));
+            }
             self.line("");
         }
     }

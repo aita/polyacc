@@ -65,12 +65,13 @@ For a start rule `notes`. `~externs` is there only if the spec has [externs](#ex
 
 | Function | Result |
 |---|---|
-| `parse_notes ?max_errors ?features ?levels ?glr_limit ?reports ~externs text` | The value. Raises `Parse_error e` |
+| `parse_notes ?max_errors ?features ?levels ?glr_limit ?states ?reports ~externs text` | The value. Raises `Parse_error e` |
 | `parse_notes_tokens ... tokens` | The same from a `token list`, which may leave out EOF at the end; an unknown `kind` is an `Invalid_argument` |
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
-| `start_notes ?features ~externs ()` | A `checkpoint` |
+| `start_notes ?features ?states ~externs ()` | A `checkpoint` |
 | `tokenize ?features ~externs text` | A `token list` |
 | `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
+| `initial_states ~externs ()`, `to_sexp_state_scopes value`, ... | The states of the [handlers](effects.md) at the start, and the S-expression of each. Only if the spec has some |
 
 The optional arguments of the parse functions are
 
@@ -79,6 +80,7 @@ The optional arguments of the parse functions are
 - `features` and `levels`, only if the spec has [features or diagnostics](api.md#features-and-levels),
 - `glr_limit`, only with `#[glr]`: how much work the parse of an ambiguous input may take, in reductions
   for each token. The default is 200,
+- `states`, only if the spec has [handlers](effects.md): their states at the start,
 - `reports`: a `report list ref` to which the reports of the `#[check]` function are added, also if
   there is no error.
 
@@ -97,6 +99,10 @@ The types:
   `{ default_levels with unknown_name = Some Level.None }`.
   `levels_set "unknown-name" Level.None levels` takes a name or code, and gives an `option`.
   `diagnostics` lists the diagnostics, and `diagnostic_info d` gives the code and name of one.
+- `states` is a record with the state of each handler: `{ (initial_states ()) with scopes }`. In the
+  [checkpoint API](api.md#the-checkpoint-api), `env_states env` gives those at a step, and `Accepted`
+  has those at the end as its third argument. If an initial state can raise an error, `initial_states`
+  gives a `result`.
 - `token` has the fields `kind`, `value`, `loc` and `text`. `make_token kind value loc text` makes
   one. The kinds are `tok_eof`, `tok_string` and so on.
 

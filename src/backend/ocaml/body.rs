@@ -29,7 +29,7 @@ pub const fn policy(int64: bool) -> NestPolicy {
 }
 
 /// Names that the functions use for themselves, or from the standard library and the runtime
-const LOCALS: &[&str] = &["s_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
+const LOCALS: &[&str] = &["s_", "v_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
 
 /// An expression or pattern, and how tightly it binds, so that parentheses are only where they are
 /// needed
@@ -120,7 +120,23 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
     Shape { loc: f.flags.uses_loc.holds(x.policy.int), externs: !f.flags.externs.is_empty(), reports: f.flags.reports }
 }
 
-/// The call of a `fn`
+/// What a function that code calls is named
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
+    match f.kind {
+        FunKind::Clause { .. } => format!("ty_op_{}", f.name),
+        FunKind::Init { handler } => format!("ty_init_{}", x.p.names.state[handler]),
+        _ => format!("ty_fn_{}", x.p.code.fun_name(id)),
+    }
+}
+
+/// Whether code calls the function by its name: it is a `fn`, the value of a token, a clause or an initial
+/// state of a handler
+fn is_called(f: &Fun) -> bool {
+    f.is_function() || matches!(f.kind, FunKind::Clause { .. } | FunKind::Init { .. })
+}
+
+/// The call of a function
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, externs: &str) -> String {
     let s = shape(x, x.p.code.fun(f));
     let mut all = vec![];
@@ -131,7 +147,7 @@ pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, externs
     if all.is_empty() {
         all.push("()".into());
     }
-    format!("ty_fn_{} {}", x.p.code.fun_name(f), all.join(" "))
+    format!("{} {}", fn_name(x, f), all.join(" "))
 }
 
 /// The functions of each function that calls others in a circle, and before them those that they call
@@ -166,8 +182,8 @@ fn groups(x: &Cx) -> Vec<Vec<usize>> {
         }
     }
     let (mut seen, mut order) = (vec![false; funs.len()], vec![]);
-    (0..funs.len()).filter(|f| funs[*f].is_function()).for_each(|f| visit(&calls, f, &mut seen, &mut order));
-    let mut seen: Vec<bool> = funs.iter().map(|f| !f.is_function()).collect();
+    (0..funs.len()).filter(|f| is_called(&funs[*f])).for_each(|f| visit(&calls, f, &mut seen, &mut order));
+    let mut seen: Vec<bool> = funs.iter().map(|f| !is_called(f)).collect();
     let mut out = vec![];
     for f in order.into_iter().rev() {
         let mut group = vec![];
@@ -193,12 +209,11 @@ impl Visit for Calls {
 
 /// The `fn` declarations of the spec, `ty_fn_<name>`. They take the location where their errors are,
 /// the externs and the collector of the reports before their own parameters, those of them that they
-/// need
+/// need. So do the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
     for group in groups(x) {
         for (k, &id) in group.iter().enumerate() {
             let f = &x.p.code.funs[id];
-            let name = x.p.code.fun_name(FunId(id as u32));
             let s = shape(x, f);
             let mut b = Body::new(x, f, group.iter().copied().filter(|g| *g != id).collect());
             let mut ps = vec![];
@@ -216,7 +231,7 @@ pub fn functions(x: &Cx, out: &mut String) {
                 0 => "let",
                 _ => "and",
             };
-            *out += &format!("{} ty_fn_{} {} : {} =\n", word, name, ps.join(" "), x.ml(f.ret));
+            *out += &format!("{} {} {} : {} =\n", word, fn_name(x, FunId(id as u32)), ps.join(" "), x.ml(f.ret));
             let lines = b.block(&f.body, To::Value).all;
             indent(lines).into_iter().for_each(|l| *out += &format!("{}\n", l));
             *out += "\n";
@@ -253,6 +268,22 @@ pub fn action(x: &Cx, name: &str, f: &Fun, n: usize, out: &mut String) -> String
     name.into()
 }
 
+/// `ty_guard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut String) {
+    let mut arms = String::new();
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f, vec![]);
+        let mut lines: Vec<String> =
+            f.params.iter().map(|p| format!("let {} : {} = Obj.obj v_ in", b.names[p.var.index()], x.ml(f.vars[p.var.index()].ty))).collect();
+        lines.extend(b.block(&f.body, To::Value).all);
+        *out += &format!("(* {} *)\nlet ty_g{} (v_ : Obj.t) (loc_ : loc) (x_ : ty_cx) : bool =\n{}\n\n", comment(&f.name), k, indent(lines).join("\n"));
+        arms += &format!("  | {} -> ty_g{} v loc x\n", h, k);
+    }
+    *out += &format!("let ty_guard (kind : int) (v : Obj.t) (loc : loc) (x : ty_cx) : bool =\n  match kind with\n{}  | _ -> false\n\n", arms);
+}
+
 /// What the end of a block does with its values
 #[derive(Clone, Copy)]
 enum To<'a> {
@@ -286,6 +317,11 @@ impl<'a> Body<'a> {
         let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s);
         let names = locals(f, &plan, &legal, &taken);
         Body { x, f, plan, names, others, symbols: 0, reports: 0 }
+    }
+
+    /// The externs: `x_` is them, but in actions and guards of a spec with effects they are in it
+    fn externs(&self) -> &'static str {
+        if self.x.p.c.has_effects() && !is_called(self.f) { "x_.cx_externs" } else { "x_" }
     }
 
     /// The entry of the stack for a symbol of the right-hand side: the last one is on top
@@ -401,7 +437,11 @@ impl<'a> Body<'a> {
                 let detail = if detail.p <= IF { detail.closed() } else { detail };
                 [vec![head], detail.between(&test, ";")].concat()
             }
-            Stmt::SetState { .. } => unreachable!("refused by `unsupported`"),
+            Stmt::SetState { handler, value } => {
+                let states = &self.x.p.names.state;
+                let with = if states.len() > 1 { "x_.cx_states with " } else { "" };
+                return (vec![format!("x_.cx_states <- {{ {}{} = {} }};", with, states[*handler], self.atom(value, true).at(OR))], IF);
+            }
         };
         (lines, LET)
     }
@@ -660,17 +700,18 @@ impl<'a> Body<'a> {
             },
             Op::Call { fun, args, at } => {
                 let args = self.atoms(args, !self.others.contains(&fun.index()), ATOM);
-                e(call(x, *fun, &args, || self.atom(at, true).at(ATOM), "x_"), APPLY)
+                e(call(x, *fun, &args, || self.atom(at, true).at(ATOM), self.externs()), APPLY)
             }
             Op::Extern { ext, args, at } => {
                 let args = if args.is_empty() { vec!["()".into()] } else { self.atoms(args, true, ATOM) };
-                e(format!("ty_x_{} x_ {} {}", x.p.names.externs[*ext], self.atom(at, true).at(ATOM), args.join(" ")), APPLY)
+                e(format!("ty_x_{} {} {} {}", x.p.names.externs[*ext], self.externs(), self.atom(at, true).at(ATOM), args.join(" ")), APPLY)
             }
             Op::RangeLoc { lo, hi } if lo + 1 == *hi => e(format!("{}.ty_l", self.symbol(*lo)), ATOM),
             Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_range_loc {}.ty_l {}.ty_l", self.symbol(*lo), self.symbol(hi - 1)), APPLY),
             Op::RangeLoc { lo: 0, .. } => e("ty_empty_loc loc_.start", APPLY),
             Op::RangeLoc { lo, .. } => e(format!("ty_empty_loc {}.ty_l.end_", self.symbol(lo - 1)), APPLY),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(format!("x_.cx_states.{}", x.p.names.state[*h]), ATOM),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

@@ -1384,6 +1384,12 @@ fn init_states(name: &str, lang: &str) -> &'static str {
 			return &s
 		})()"#
         }
+        // (`INT` makes an `int` or an `int64`)
+        ("effects", "ocaml") => {
+            r#"let x = Pmap.add "T" false (Pmap.add "x" true Pmap.empty) in
+      { (initial_states ()) with counter = INT 100; scopes = { scopes = [ Pmap.empty; x ]; asked = INT 7 } }"#
+        }
+        ("effects_init", "ocaml") => r#"{ seen = Pmap.add "z" true Pmap.empty }"#,
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
         ("effects_init", "rust") => r#"m::States { seen: m::Map::new().set(arena, "z", true) }"#,
         ("effects", "rust") => {
@@ -1595,7 +1601,7 @@ fn run_spec(spec: &Spec) {
         ("go", check_go),
     ];
     // Those that have effects and guards so far
-    let ready = ["rust", "go"];
+    let ready = ["rust", "go", "ocaml"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -1965,7 +1971,10 @@ fn check_ocaml(cx: &Cx, int64: bool) {
     let module = ml.path.trim_end_matches(".ml").to_string();
     let has_ext = !cx.spec.ml_externs.is_empty();
     let xarg = if has_ext { " ~externs:x" } else { "" };
-    let fxarg = format!("{}{}", xarg, if cx.multi { " ~features:f" } else { "" });
+    let mut fxarg = format!("{}{}", xarg, if cx.multi { " ~features:f" } else { "" });
+    if !cx.handlers.is_empty() {
+        fxarg += " ?states:(init on)";
+    }
     let ds = if cx.diags { "(match d.diagnostic with None -> \"-\" | Some x -> sexp_diagnostic x)" } else { "\"-\"" };
     let mut cases_ml = String::new();
     for (rule, _) in cx.spec.starts {
@@ -1981,6 +1990,21 @@ fn check_ocaml(cx: &Cx, int64: bool) {
             tag, other
         );
         let _ = writeln!(cases_ml, "      (match value with Some v -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | None -> add \"rejected\");", rule);
+        if !cx.handlers.is_empty() {
+            // The states at the end, from the checkpoint API
+            let _ = writeln!(cases_ml, "      if Option.is_some value && (errors = [] || {}) then begin", !cx.repair);
+            let _ = writeln!(cases_ml, "        let toks = ref (tokenize TXARG src) in");
+            let _ = writeln!(cases_ml, "        let rec go = function");
+            let _ = writeln!(cases_ml, "          | InputNeeded _ as cp -> let tok = List.hd !toks in toks := List.tl !toks; go (offer cp tok)");
+            let _ = writeln!(cases_ml, "          | Accepted (_, _, states) ->");
+            for h in &cx.handlers {
+                let f = polypact::backend::snake_case(h);
+                let _ = writeln!(cases_ml, "              add (\"state {} \" ^ to_sexp_state_{} states.{});", h, f, f);
+            }
+            let _ = writeln!(cases_ml, "          | Rejected _ -> failwith \"rejected\"");
+            let _ = writeln!(cases_ml, "          | cp -> go (resume cp) in");
+            let _ = writeln!(cases_ml, "        go (start_{}{} ())\n      end;", rule, fxarg);
+        }
         let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e){}) errors;", if cx.locales { "; List.iter (fun l -> add (\"in \" ^ l ^ \" \" ^ message_in l e)) locales" } else { "" });
         let _ = writeln!(
             cases_ml,
@@ -2006,6 +2030,15 @@ fn check_ocaml(cx: &Cx, int64: bool) {
     } else {
         (String::new(), String::new())
     };
+    let (mut fdecl, mut fsetup) = (fdecl, fsetup);
+    if !cx.handlers.is_empty() {
+        let init = init_states(cx.name, "ocaml").replace("INT ", if int64 { "Int64.of_int " } else { "" });
+        fdecl += &match init.is_empty() {
+            true => "\nlet init (_ : bool) : states option = None\n".to_string(),
+            false => format!("\nlet init (on : bool) : states option =\n  if not on then None\n  else\n    Some (\n      {})\n", init),
+        };
+        fsetup += "\n  let on = String.ends_with ~suffix:\"!\" start in\n  let start = if on then String.sub start 0 (String.length start - 1) else start in";
+    }
     let driver = ML_DRIVER
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
