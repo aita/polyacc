@@ -149,14 +149,14 @@ fn strings_and_comments() {
 /// NUL characters in everything a spec says: the code compiles.
 #[test]
 fn nul_characters() {
-    let src = std::fs::read_to_string(root().join("tests/hostile/nul.polypact")).unwrap();
+    let src = std::fs::read_to_string(root().join("tests/hostile/nul_characters.polypact")).unwrap();
     for target in TARGETS {
-        let files = generate(target, "nul.polypact", &src);
+        let files = generate(target, "nul_characters.polypact", &src);
         for f in &files {
             assert!(!f.contents.contains('\0'), "{}: {}", target, f.path);
         }
         if have(target) {
-            compile(target, "nul", &files);
+            compile(target, "nul_characters", &files);
         }
     }
 }
@@ -288,7 +288,7 @@ fn polypact(args: &[&str]) -> String {
 /// `polypact graph` writes well-formed graphs, whatever the literals of the spec are.
 #[test]
 fn graphviz() {
-    let graphs = [&["graph", "tests/cross/hostile.polypact"][..], &["graph", "tests/cross/hostile.polypact", "--lexer"], &["graph", "tests/hostile/nul.polypact"], &["graph", "tests/hostile/nul.polypact", "--lexer"]];
+    let graphs = [&["graph", "tests/cross/hostile.polypact"][..], &["graph", "tests/cross/hostile.polypact", "--lexer"], &["graph", "tests/hostile/nul_characters.polypact"], &["graph", "tests/hostile/nul_characters.polypact", "--lexer"]];
     for args in graphs {
         let g = polypact(args);
         assert!(!g.contains(['\0', '\r']), "{:?}", args);
@@ -374,7 +374,7 @@ fn json_output() {
     let hostile = "a\npwned(1);# 7; ( b\rpwned(2);# <cr>; e'\"'\"\"\"'''`$(id)`+pwned(5)+' fail; c\u{2028}pwned(3);//\u{202e}\u{2066} 1; \u{1}\u{7f}\u{0085}\u{feff}\\;";
     let nul = "a\0b7";
     let file = std::env::temp_dir().join(format!("polypact-hostile-{}.txt", std::process::id()));
-    for (spec, text) in [("tests/cross/hostile.polypact", hostile), ("tests/hostile/nul.polypact", nul)] {
+    for (spec, text) in [("tests/cross/hostile.polypact", hostile), ("tests/hostile/nul_characters.polypact", nul)] {
         std::fs::write(&file, text).unwrap();
         let file = file.to_str().unwrap();
         for args in [
