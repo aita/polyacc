@@ -1,16 +1,16 @@
-int_ops.polyacc:17:44: error: `<` takes `int` operands, found `string`
+int_ops.polypact:17:44: error: `<` takes `int` operands, found `string`
   note: only integers are ordered; other values are compared with `==` and `!=`
-int_ops.polyacc:17:48: error: `<` takes `int` operands, found `string`
+int_ops.polypact:17:48: error: `<` takes `int` operands, found `string`
   note: only integers are ordered; other values are compared with `==` and `!=`
-int_ops.polyacc:18:32: error: `+` takes `int` operands, found `string`
+int_ops.polypact:18:32: error: `+` takes `int` operands, found `string`
   note: strings and lists are joined with `++`
-int_ops.polyacc:18:32: error: type mismatch: expected `string`, found `int`
-int_ops.polyacc:18:36: error: `+` takes `int` operands, found `string`
+int_ops.polypact:18:32: error: type mismatch: expected `string`, found `int`
+int_ops.polypact:18:36: error: `+` takes `int` operands, found `string`
   note: strings and lists are joined with `++`
-int_ops.polyacc:19:27: error: type mismatch: expected `bool`, found `int`
-int_ops.polyacc:19:31: error: `&` takes `int` operands, found `bool`
+int_ops.polypact:19:27: error: type mismatch: expected `bool`, found `int`
+int_ops.polypact:19:31: error: `&` takes `int` operands, found `bool`
   note: `&` binds more loosely than comparisons, as in C: write `(a & b) == c`
-int_ops.polyacc:20:32: error: type mismatch: expected `bool`, found `int`
-int_ops.polyacc:20:33: error: `-` takes `int` operands, found `bool`
-int_ops.polyacc:21:25: error: unknown function `int_add`
+int_ops.polypact:20:32: error: type mismatch: expected `bool`, found `int`
+int_ops.polypact:20:33: error: `-` takes `int` operands, found `bool`
+int_ops.polypact:21:25: error: unknown function `int_add`
   note: integers have operators: write `a + b`

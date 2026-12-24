@@ -29,7 +29,7 @@ const RUNTIME: &str = include_str!("runtime.ml");
 const INT_NATIVE: &str = include_str!("native.ml");
 const INT_INT64: &str = include_str!("int64.ml");
 
-/// Options of the OCaml generator (`polyacc build -t ocaml --opt int=int64`)
+/// Options of the OCaml generator (`polypact build -t ocaml --opt int=int64`)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OcamlOptions {
     /// Pact's `int` is `int64` (bit-identical with the other targets) instead of OCaml's 63-bit

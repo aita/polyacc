@@ -1,9 +1,9 @@
-// The tokens of sugar.polyacc, and what a list of names is
+// The tokens of sugar.polypact, and what a list of names is
 
 token NUM(int)      = /[0-9]+/
 token IDENT(string) = /[a-z_][a-z0-9_]*/
 
-import "sugar_literals.polyacc"
+import "sugar_literals.polypact"
 
 skip /[ \t\n]+/
 

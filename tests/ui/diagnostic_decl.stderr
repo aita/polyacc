@@ -1,20 +1,20 @@
-diagnostic_decl.polyacc:7:12: error: diagnostic code `PC0101` is used twice
+diagnostic_decl.polypact:7:12: error: diagnostic code `PC0101` is used twice
   6:12: first used here
-diagnostic_decl.polyacc:8:20: error: constructor `Storage` is defined more than once
+diagnostic_decl.polypact:8:20: error: constructor `Storage` is defined more than once
   6:20: first defined here
   note: constructor names must be unique in the whole specification
-diagnostic_decl.polyacc:9:12: error: diagnostic code `PC102` does not have the form of the others
+diagnostic_decl.polypact:9:12: error: diagnostic code `PC102` does not have the form of the others
   6:12: the first code has the letters `PC` and 4 digits
   note: all the codes of a spec have the same letters and the same number of digits
-diagnostic_decl.polyacc:10:12: error: diagnostic code `XY0103` does not have the form of the others
+diagnostic_decl.polypact:10:12: error: diagnostic code `XY0103` does not have the form of the others
   6:12: the first code has the letters `PC` and 4 digits
   note: all the codes of a spec have the same letters and the same number of digits
-diagnostic_decl.polyacc:11:12: error: diagnostic code `pc0104` does not have the form of the others
+diagnostic_decl.polypact:11:12: error: diagnostic code `pc0104` does not have the form of the others
   6:12: the first code has the letters `PC` and 4 digits
   note: all the codes of a spec have the same letters and the same number of digits
-diagnostic_decl.polyacc:12:12: error: malformed diagnostic code `PC01X5`
+diagnostic_decl.polypact:12:12: error: malformed diagnostic code `PC01X5`
   note: a code is letters followed by digits, as in `PC0101`
-diagnostic_decl.polyacc:13:12: error: constructor `Clash` is defined more than once
+diagnostic_decl.polypact:13:12: error: constructor `Clash` is defined more than once
   3:21: first defined here
   note: constructor names must be unique in the whole specification
-diagnostic_decl.polyacc:14:20: warning: diagnostic `Unused` is never reported
+diagnostic_decl.polypact:14:20: warning: diagnostic `Unused` is never reported

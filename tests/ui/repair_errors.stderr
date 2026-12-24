@@ -1,9 +1,9 @@
-repair_errors.polyacc:3:1: error: `#[repair]` is declared twice
-repair_errors.polyacc:11:13: error: type mismatch: expected `int`, found `string`
-repair_errors.polyacc:15:7: warning: token `";"` carries no value, so it needs no `#[missing]`
+repair_errors.polypact:3:1: error: `#[repair]` is declared twice
+repair_errors.polypact:11:13: error: type mismatch: expected `int`, found `string`
+repair_errors.polypact:15:7: warning: token `";"` carries no value, so it needs no `#[missing]`
   note: a repair inserts tokens without a value as they are
-repair_errors.polyacc:22:1: error: `#[missing]` is given twice for `e`
+repair_errors.polypact:22:1: error: `#[missing]` is given twice for `e`
   21:1: first given here
-repair_errors.polyacc:24:13: warning: `b` is bound but never used
-repair_errors.polyacc:25:13: warning: `b` is bound but never used
-repair_errors.polyacc:30:6: error: `#[inline]` rule `atom` cannot be inserted by a repair
+repair_errors.polypact:24:13: warning: `b` is bound but never used
+repair_errors.polypact:25:13: warning: `b` is bound but never used
+repair_errors.polypact:30:6: error: `#[inline]` rule `atom` cannot be inserted by a repair

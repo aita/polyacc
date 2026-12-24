@@ -3,13 +3,13 @@
 The programs of the [tutorial](../tutorial.md), step by step, in TypeScript. You need Node.js 22.18
 or later, which runs TypeScript as it is.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/typescript.md).
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 ```ts file=tokens.ts
 import { tokenize } from "./calc.ts";
@@ -20,7 +20,7 @@ for (const t of tokenize("12 345")) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (4 states, 2 productions)
 $ node tokens.ts
 1:1-1:3 2 "12" 12
@@ -32,7 +32,7 @@ $ node tokens.ts
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 `parseProgram` throws a `ParseError` for an error in the input.
 
@@ -44,7 +44,7 @@ console.log(value);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (20 states, 11 productions)
 $ node calculate.ts
 15n
@@ -54,7 +54,7 @@ $ node calculate.ts
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is a union of object types with a `tag`. Parts without a name are
 called `_0`, `_1` and so on.
@@ -91,7 +91,7 @@ console.log(evaluate(tree));
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (20 states, 11 productions)
 $ node evaluate.ts
 (Bin :op Add :lhs (Num 1) :rhs (Bin :op Mul :lhs (Num 2) :rhs (Num 3)))
@@ -104,7 +104,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 Every value of a variant type has a property `loc`.
 
@@ -170,7 +170,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (29 states, 15 productions)
 $ node interpret.ts area.calc
 52n
@@ -179,7 +179,7 @@ $ node interpret.ts area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```ts file=errors.ts
 import { ParseError, parseProgram } from "./calc.ts";
@@ -198,7 +198,7 @@ try {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (29 states, 15 productions)
 $ node errors.ts
 1:9: expected an expression after `let ... =`, found ";"
@@ -210,7 +210,7 @@ expected: NUM, NAME, "-", "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```ts file=recover.ts
 import { readFileSync } from "node:fs";
@@ -234,7 +234,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (31 states, 17 productions)
 $ node recover.ts wrong.calc
 wrong.calc:2:1: expected ";" before "let" (repaired by inserting ";")
@@ -245,7 +245,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions take the levels as an option.
 
@@ -269,7 +269,7 @@ console.log(result.diagnostics.length, result.ok);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (31 states, 17 productions)
 $ node diagnose.ts
 1:22: error: `b` is not defined
@@ -281,7 +281,7 @@ false
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 ```ts file=features.ts
 import { parseProgram, toSexp } from "./calc.ts";
@@ -291,7 +291,7 @@ console.log(toSexp(program));
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ts
+$ polypact build calc.polypact --target ts
 wrote ./calc.ts (64 states in 2 tables, 18 productions)
 $ node features.ts
 [(Print (Bin :op Pow :lhs (Num 2) :rhs (Num 10)))]

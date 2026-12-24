@@ -1,5 +1,5 @@
-//! What a spec says must not get out of the strings and comments of what polyacc writes: generated code,
-//! Graphviz and JSON. The parsers of such a spec also run (tests/cross/hostile.polyacc, and reserved.polyacc
+//! What a spec says must not get out of the strings and comments of what polypact writes: generated code,
+//! Graphviz and JSON. The parsers of such a spec also run (tests/cross/hostile.polypact, and reserved.polypact
 //! for the names of a spec); here are what cannot run everywhere, and names that only the program calling
 //! the parser sees.
 
@@ -92,7 +92,7 @@ fn strip(target: &str, code: &str) -> String {
 }
 
 /// Compile the files of a target, with the warnings that the cross-language tests turn on
-fn compile(target: &str, name: &str, files: &[polyacc::backend::OutputFile]) {
+fn compile(target: &str, name: &str, files: &[polypact::backend::OutputFile]) {
     let mut fs: Vec<(&str, &str)> = files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).collect();
     let last = files.last().unwrap().path.as_str();
     let (cxx, go);
@@ -123,14 +123,14 @@ fn compile(target: &str, name: &str, files: &[polyacc::backend::OutputFile]) {
     build(&format!("{}-{}", name, target), &fs, &commands);
 }
 
-fn generate(target: &str, path: &str, src: &str) -> Vec<polyacc::backend::OutputFile> {
-    polyacc::compile_target(target, path, src).unwrap_or_else(|e| panic!("{}: {}", target, e.join("\n")))
+fn generate(target: &str, path: &str, src: &str) -> Vec<polypact::backend::OutputFile> {
+    polypact::compile_target(target, path, src).unwrap_or_else(|e| panic!("{}: {}", target, e.join("\n")))
 }
 
 /// The strings and comments of a spec and its file's name stay in strings and comments.
 #[test]
 fn strings_and_comments() {
-    let src = std::fs::read_to_string(root().join("tests/cross/hostile.polyacc")).unwrap();
+    let src = std::fs::read_to_string(root().join("tests/cross/hostile.polypact")).unwrap();
     let path = "dir/x\npwned(9);\r\u{2028}pwned(9);*/ pwned(9); *) pwned(9) \\u000a pwned(9); \"\"\"\\";
     // Its strings say `pwned(` in the code of every target, or this shows nothing
     for target in TARGETS {
@@ -141,7 +141,7 @@ fn strings_and_comments() {
         }
     }
     // The compiled extension of Python
-    let f = polyacc::compile_python_cython(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let f = polypact::compile_python_cython(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let code = strip("python", &f.contents);
     assert!(!code.contains("pwned("), "{}: {}", f.path, code.lines().find(|l| l.contains("pwned(")).unwrap());
 }
@@ -149,9 +149,9 @@ fn strings_and_comments() {
 /// NUL characters in everything a spec says: the code compiles.
 #[test]
 fn nul_characters() {
-    let src = std::fs::read_to_string(root().join("tests/hostile/nul.polyacc")).unwrap();
+    let src = std::fs::read_to_string(root().join("tests/hostile/nul.polypact")).unwrap();
     for target in TARGETS {
-        let files = generate(target, "nul.polyacc", &src);
+        let files = generate(target, "nul.polypact", &src);
         for f in &files {
             assert!(!f.contents.contains('\0'), "{}: {}", target, f.path);
         }
@@ -166,7 +166,7 @@ fn compile_all(name: &str, src: &str) {
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads = TARGETS.map(|target| {
             s.spawn(move || {
-                let files = generate(target, &format!("{}.polyacc", name), src);
+                let files = generate(target, &format!("{}.polypact", name), src);
                 if have(target) {
                     compile(target, name, &files);
                 }
@@ -177,10 +177,10 @@ fn compile_all(name: &str, src: &str) {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// Externs and features with the names of tests/cross/reserved.polyacc, whose functions become externs here
+/// Externs and features with the names of tests/cross/reserved.polypact, whose functions become externs here
 #[test]
 fn names_of_the_interface() {
-    let names = std::fs::read_to_string(root().join("tests/cross/reserved.polyacc")).unwrap();
+    let names = std::fs::read_to_string(root().join("tests/cross/reserved.polypact")).unwrap();
     let names: Vec<&str> = names.lines().filter_map(|l| l.strip_prefix("fn ")?.split_once(": int) -> int =")?.0.split('(').next()).collect();
     assert!(names.len() > 300, "{}", names.len());
     let mut src = "grammar Interface\n\nfeature class\nfeature delete = | new | int | __proto__ | none\nfeature with_import\nfeature constructor = | a | b\n\ntoken NUM(int) = /[0-9]+/\nskip /[ \\n]+/\nstart top\n".to_string();
@@ -257,10 +257,10 @@ fn verify(n: int) -> () =
 #[test]
 fn names_of_the_runtimes() {
     let mut names = std::collections::BTreeSet::new();
-    for path in ["tests/growth/growth.polyacc", "tests/cross/repair.polyacc", "tests/cross/pact_glr.polyacc"] {
+    for path in ["tests/growth/growth.polypact", "tests/cross/repair.polypact", "tests/cross/pact_glr.polypact"] {
         let src = std::fs::read_to_string(root().join(path)).unwrap();
         for f in TARGETS.iter().flat_map(|t| generate(t, path, &src)) {
-            let words = f.contents.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(polyacc::backend::camel_case);
+            let words = f.contents.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(polypact::backend::camel_case);
             names.extend(words.filter(|w| w.strip_prefix("Ty").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_uppercase()))));
         }
     }
@@ -279,18 +279,18 @@ fn names_of_the_runtimes() {
     }
 }
 
-fn polyacc(args: &[&str]) -> String {
-    let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(root()).output().unwrap();
+fn polypact(args: &[&str]) -> String {
+    let r = Command::new(env!("CARGO_BIN_EXE_polypact")).args(args).current_dir(root()).output().unwrap();
     assert!(r.stderr.is_empty(), "{:?}: {}", args, java_stderr(&r.stderr));
     String::from_utf8(r.stdout).unwrap()
 }
 
-/// `polyacc graph` writes well-formed graphs, whatever the literals of the spec are.
+/// `polypact graph` writes well-formed graphs, whatever the literals of the spec are.
 #[test]
 fn graphviz() {
-    let graphs = [&["graph", "tests/cross/hostile.polyacc"][..], &["graph", "tests/cross/hostile.polyacc", "--lexer"], &["graph", "tests/hostile/nul.polyacc"], &["graph", "tests/hostile/nul.polyacc", "--lexer"]];
+    let graphs = [&["graph", "tests/cross/hostile.polypact"][..], &["graph", "tests/cross/hostile.polypact", "--lexer"], &["graph", "tests/hostile/nul.polypact"], &["graph", "tests/hostile/nul.polypact", "--lexer"]];
     for args in graphs {
-        let g = polyacc(args);
+        let g = polypact(args);
         assert!(!g.contains(['\0', '\r']), "{:?}", args);
         // Every line is a statement of its own, with closed strings
         for l in g.lines() {
@@ -373,8 +373,8 @@ fn json(s: &str) -> Result<&str, String> {
 fn json_output() {
     let hostile = "a\npwned(1);# 7; ( b\rpwned(2);# <cr>; e'\"'\"\"\"'''`$(id)`+pwned(5)+' fail; c\u{2028}pwned(3);//\u{202e}\u{2066} 1; \u{1}\u{7f}\u{0085}\u{feff}\\;";
     let nul = "a\0b7";
-    let file = std::env::temp_dir().join(format!("polyacc-hostile-{}.txt", std::process::id()));
-    for (spec, text) in [("tests/cross/hostile.polyacc", hostile), ("tests/hostile/nul.polyacc", nul)] {
+    let file = std::env::temp_dir().join(format!("polypact-hostile-{}.txt", std::process::id()));
+    for (spec, text) in [("tests/cross/hostile.polypact", hostile), ("tests/hostile/nul.polypact", nul)] {
         std::fs::write(&file, text).unwrap();
         let file = file.to_str().unwrap();
         for args in [
@@ -384,7 +384,7 @@ fn json_output() {
             &["ir", spec, "--json", "--compact"],
             &["generate", spec, "--json", "--count", "1"],
         ] {
-            let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(root()).output().unwrap();
+            let r = Command::new(env!("CARGO_BIN_EXE_polypact")).args(args).current_dir(root()).output().unwrap();
             let out = String::from_utf8(r.stdout).unwrap();
             assert!(!out.is_empty(), "{:?}: {}", args, String::from_utf8_lossy(&r.stderr));
             assert_eq!(json(&out).map(str::trim), Ok(""), "{:?}: {:.2000}", args, out);

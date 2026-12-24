@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc arena runtime (Rust): the arena, values that own their arena, the values the parser
+// polypact arena runtime (Rust): the arena, values that own their arena, the values the parser
 // keeps on its stack, and lists, strings and maps in the arena. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
@@ -126,7 +126,7 @@ impl Arena {
             .map(|n| last.saturating_mul(2).max(n))
             .and_then(|n| n.checked_next_multiple_of(TY_ARENA_ALIGN))
             .and_then(|n| std::alloc::Layout::from_size_align(n, TY_ARENA_ALIGN).ok())
-            .expect("polyacc: arena chunk too large");
+            .expect("polypact: arena chunk too large");
         let n = layout.size();
         let c = unsafe { std::alloc::alloc(layout) };
         if c.is_null() {
@@ -163,7 +163,7 @@ impl Arena {
     /// Room for `n` values
     #[inline]
     fn alloc_uninit<T>(&self, n: usize) -> *mut T {
-        let size = size_of::<T>().checked_mul(n).expect("polyacc: slice too large");
+        let size = size_of::<T>().checked_mul(n).expect("polypact: slice too large");
         self.alloc_raw(size, align_of::<T>()) as *mut T
     }
 
@@ -608,7 +608,7 @@ impl fmt::Debug for Value<'_> {
 /// types the grammar gives them, so the type is right (checked with debug assertions).
 #[inline(always)]
 fn ty_get<'a, T: ArenaValue<'a>>(v: &Value<'a>) -> T {
-    debug_assert!(v.is::<T>(), "polyacc: unexpected value type on the stack: expected {}", std::any::type_name::<T>());
+    debug_assert!(v.is::<T>(), "polypact: unexpected value type on the stack: expected {}", std::any::type_name::<T>());
     unsafe { v.get_unchecked() }
 }
 
@@ -968,7 +968,7 @@ fn ty_concat<'a>(a: &'a Arena, parts: &[&'a str]) -> &'a str {
         (None, _) => "",
         (Some(s), None) => s,
         _ => {
-            let n = parts.iter().try_fold(0usize, |n, s| n.checked_add(s.len())).expect("polyacc: string too large");
+            let n = parts.iter().try_fold(0usize, |n, s| n.checked_add(s.len())).expect("polypact: string too large");
             let p = a.alloc_raw(n, 1);
             let mut i = 0;
             for s in parts {

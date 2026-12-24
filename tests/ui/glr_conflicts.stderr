@@ -1,6 +1,6 @@
-glr_conflicts.polyacc:2:1: error: the grammar has 1 conflict
+glr_conflicts.polypact:2:1: error: the grammar has 1 conflict
   note: a GLR parser keeps them; declare their number with `#[expect(1)]` before `grammar`
-glr_conflicts.polyacc:9:5: warning: shift/reduce conflict on `"+"` (the GLR parser tries both)
+glr_conflicts.polypact:9:5: warning: shift/reduce conflict on `"+"` (the GLR parser tries both)
   note: reduce: s -> s "+" s .
   note: shift:  s -> s . "+" s
   note: ambiguous: `s "+" s "+" s` is both `[s "+" s] "+" s` (reduce) and `s "+" [s "+" s]` (shift)

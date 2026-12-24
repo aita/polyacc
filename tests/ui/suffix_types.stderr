@@ -1,7 +1,7 @@
-suffix_types.polyacc:10:48: error: `+` takes `int` operands, found `Option<int>`
+suffix_types.polypact:10:48: error: `+` takes `int` operands, found `Option<int>`
   note: strings and lists are joined with `++`
-suffix_types.polyacc:11:63: error: type mismatch: expected `string`, found `List<int>`
-suffix_types.polyacc:12:9: warning: `x` is bound but never used
-suffix_types.polyacc:12:25: error: type mismatch: expected `int`, found `bool`
-suffix_types.polyacc:13:22: warning: `m` is bound but never used
-suffix_types.polyacc:13:35: error: unbound variable `y`
+suffix_types.polypact:11:63: error: type mismatch: expected `string`, found `List<int>`
+suffix_types.polypact:12:9: warning: `x` is bound but never used
+suffix_types.polypact:12:25: error: type mismatch: expected `int`, found `bool`
+suffix_types.polypact:13:22: warning: `m` is bound but never used
+suffix_types.polypact:13:35: error: unbound variable `y`

@@ -1,4 +1,4 @@
-"""End-to-end test of examples/c/c_pp.polyacc: preprocessing directives, conditional groups and #if expressions."""
+"""End-to-end test of examples/c/c_pp.polypact: preprocessing directives, conditional groups and #if expressions."""
 
 import c_pp
 from c_pp import Conditional, Define, ParseError

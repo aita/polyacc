@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# polyacc runtime (Python). Generated code; do not edit.
+# polypact runtime (Python). Generated code; do not edit.
 # ---------------------------------------------------------------------------
 
 class Pos(_t.NamedTuple):
@@ -351,7 +351,7 @@ def _rest(xs: FrozenList[_T]) -> FrozenList[_T]:
 
 # ---------------- The compiled extension ----------------
 
-# The extension module built from the source that `polyacc build --cython` writes beside this file, and
+# The extension module built from the source that `polypact build --cython` writes beside this file, and
 # what identifies the version it must have been built from
 _SPEEDUPS_MODULE = "@EXTENSION@"
 _SPEEDUPS_ABI = "@ABI@"
@@ -360,8 +360,8 @@ _SPEEDUPS_ABI = "@ABI@"
 def _load_speedups() -> _t.Any:
     """The Runtime of the extension module in the same package (or at top level), or None. It puts its own
     classes in the place of FrozenList and the AST dataclasses below, and runs the lexer, the parsing loop
-    and the actions, with the same results. Setting POLYACC_NO_SPEEDUPS in the environment turns it off."""
-    if _os.environ.get("POLYACC_NO_SPEEDUPS"):
+    and the actions, with the same results. Setting POLYPACT_NO_SPEEDUPS in the environment turns it off."""
+    if _os.environ.get("POLYPACT_NO_SPEEDUPS"):
         return None
     pkg = __name__.rpartition(".")[0]
     name = f"{pkg}.{_SPEEDUPS_MODULE}" if pkg else _SPEEDUPS_MODULE
@@ -2410,5 +2410,5 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# end of polyacc runtime
+# end of polypact runtime
 # ---------------------------------------------------------------------------

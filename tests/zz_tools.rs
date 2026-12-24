@@ -1,5 +1,5 @@
 //! The last of the test programs (cargo runs them by name): it says what the tests skipped for want
-//! of tools. The tests also say so as they go, once per program. `POLYACC_REQUIRE` makes a missing tool a
+//! of tools. The tests also say so as they go, once per program. `POLYPACT_REQUIRE` makes a missing tool a
 //! failure, of the tests that need it and of this one.
 
 mod common;
@@ -11,10 +11,10 @@ fn skipped() {
     if lost.is_empty() {
         common::say("every tool was there, nothing was skipped");
     } else {
-        common::say(&format!("SKIPPED, for want of tools:\n{}\n(POLYACC_REQUIRE=all makes this a failure)", lines.join("\n")));
+        common::say(&format!("SKIPPED, for want of tools:\n{}\n(POLYPACT_REQUIRE=all makes this a failure)", lines.join("\n")));
     }
     // (`required` also rejects a name it does not know)
     let required: Vec<&str> = common::TOOLS.iter().filter(|t| common::required(t.0)).map(|t| t.0).collect();
     let required: Vec<&str> = lost.iter().map(|t| t.0).filter(|t| required.contains(t)).collect();
-    assert!(required.is_empty(), "POLYACC_REQUIRE lists tools that are missing: {}", required.join(", "));
+    assert!(required.is_empty(), "POLYPACT_REQUIRE lists tools that are missing: {}", required.join(", "));
 }

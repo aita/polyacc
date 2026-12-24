@@ -1,4 +1,4 @@
-//! JSON output of interpreter values (`polyacc run --json`).
+//! JSON output of interpreter values (`polypact run --json`).
 
 use std::fmt::Write;
 
@@ -181,7 +181,7 @@ pub struct Layout {
     /// Spaces per nesting level (default 2; 0: everything on one line)
     pub indent: usize,
     /// Fill lines with the items of a list of atoms instead of one item per line (default off;
-    /// `polyacc ir` turns it on for its tables)
+    /// `polypact ir` turns it on for its tables)
     pub fill: bool,
 }
 

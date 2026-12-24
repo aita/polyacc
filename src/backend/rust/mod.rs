@@ -70,7 +70,7 @@ fn ty_check_token<'a>(t: &TyParseTables, cx: TyCx<'a>, tok: Token<'a>) -> Token<
         let e = SyntaxError { loc: tok.loc, message: format!("unknown token kind {}", tok.kind), expected: vec![], found: ty_py_repr(tok.text) };
         return Token { kind: 1, value: ty_err_val(cx, &e), ..tok };
     }
-    assert!(ty_token_ok(&tok), "polyacc: the value of a token of kind {} has the wrong type", tok.kind);
+    assert!(ty_token_ok(&tok), "polypact: the value of a token of kind {} has the wrong type", tok.kind);
     tok
 }
 

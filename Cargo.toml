@@ -1,14 +1,14 @@
 [package]
-name = "polyacc"
+name = "polypact"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-# src/main.rs is the library module `polyacc::cli`; the binary is src/bin/polyacc.rs
+# src/main.rs is the library module `polypact::cli`; the binary is src/bin/polypact.rs
 autobins = false
 description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
 
 [dependencies]
 
 [[bin]]
-name = "polyacc"
-path = "src/bin/polyacc.rs"
+name = "polypact"
+path = "src/bin/polypact.rs"

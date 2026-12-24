@@ -27,7 +27,7 @@ impl Spec {
 
 #[derive(Debug, Clone)]
 pub enum Decl {
-    /// `import "file.polyacc"`; replaced by the file's declarations before elaboration
+    /// `import "file.polypact"`; replaced by the file's declarations before elaboration
     Import(Spanned<String>),
     Data(TypeDef),
     Tokens(Vec<TokenDecl>),
@@ -60,7 +60,7 @@ pub enum Decl {
 }
 
 /// `#[features(gnu, std = c11)] test expr "1 + 2" = Add(Num(1), Num(2))`: parsing the input from
-/// the start rule must give that value (or fail, with `fails`). `polyacc test` runs them.
+/// the start rule must give that value (or fail, with `fails`). `polypact test` runs them.
 #[derive(Debug, Clone)]
 pub struct TestDecl {
     /// `#[features(...)]`: feature settings (`gnu`, `std = c11`)

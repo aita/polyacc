@@ -1,7 +1,7 @@
 // So are syntax errors, and those of its tokens
 grammar ImportSyntax
 
-import "parts/syntax.polyacc"
+import "parts/syntax.polypact"
 
 start main
 rule main = | n=NUM -> n

@@ -1,8 +1,8 @@
-import_names.polyacc:7:6: error: type `Color` is defined more than once
-  parts/tokens.polyacc:2:6: first defined here
-import_names.polyacc:8:7: error: token `NUM` is declared more than once
-  parts/tokens.polyacc:4:7: first declared here
-import_names.polyacc:12:6: error: rule `item` is defined more than once
-  parts/tokens.polyacc:8:6: first defined here
-import_names.polyacc:13:4: error: function `unused_fn` is declared more than once
-  parts/tokens.polyacc:10:4: first declared here
+import_names.polypact:7:6: error: type `Color` is defined more than once
+  parts/tokens.polypact:2:6: first defined here
+import_names.polypact:8:7: error: token `NUM` is declared more than once
+  parts/tokens.polypact:4:7: first declared here
+import_names.polypact:12:6: error: rule `item` is defined more than once
+  parts/tokens.polypact:8:6: first defined here
+import_names.polypact:13:4: error: function `unused_fn` is declared more than once
+  parts/tokens.polypact:10:4: first declared here

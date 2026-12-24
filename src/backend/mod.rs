@@ -289,7 +289,7 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>
 }
 
 /// Why a built-in backend refuses a spec with effects, guarded terminals or tokens whose value is an
-/// expression: none generates code for them yet (`polyacc run` runs them).
+/// expression: none generates code for them yet (`polypact run` runs them).
 pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
     let what = match (c.effects.is_empty(), c.guards.is_empty()) {
         (false, true) => Some("effects are"),
@@ -344,7 +344,7 @@ mod tests {
         let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/\ntoken \"x\"\nstart main\nrule main =\n  \
                    | n=NUM -> Tokenish(n)\n  | #[when(with_mode)] \"x\" -> TokNUM\n  | #[when(mode)] \"x\" \"x\" -> TokNUM\n";
         let (c, (g, v)) = {
-            let out = crate::check("a.polyacc", src);
+            let out = crate::check("a.polypact", src);
             (out.checked.unwrap(), out.grammar.unwrap())
         };
         let go = go::generate(&c, &g, &v).contents;

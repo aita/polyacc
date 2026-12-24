@@ -216,7 +216,7 @@ for n, l in zip(args[::2], args[1::2]):
 "#;
 
 fn compile(target: &str) -> Vec<(String, String)> {
-    let files = polyacc::compile_target(target, "limits.polyacc", SPEC).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let files = polypact::compile_target(target, "limits.polypact", SPEC).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     files.into_iter().map(|f| (f.path, f.contents)).collect()
 }
 
@@ -300,14 +300,14 @@ fn limit_python() {
     });
 }
 
-/// `polyacc run --glr-limit`
+/// `polypact run --glr-limit`
 #[test]
 fn limit_run() {
-    let file = std::env::temp_dir().join(format!("polyacc-glr-limit-{}.polyacc", std::process::id()));
+    let file = std::env::temp_dir().join(format!("polypact-glr-limit-{}.polypact", std::process::id()));
     std::fs::write(&file, SPEC).unwrap();
     for &(n, limit, want) in CASES {
         let text = vec!["1"; n.parse().unwrap()].join("+");
-        let mut c = Command::new(env!("CARGO_BIN_EXE_polyacc"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_polypact"));
         c.arg("run").arg(&file).args(["-e", &text]);
         if limit != "-" {
             c.args(["--glr-limit", limit]);

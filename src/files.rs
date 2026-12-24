@@ -14,7 +14,7 @@ fn unique() -> String {
     format!("{:x}-{:x}-{:x}", std::process::id(), t & 0xFFFF_FFFF_FFFF, COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Write a file that polyacc names (its output in a directory): a new file in the same directory
+/// Write a file that polypact names (its output in a directory): a new file in the same directory
 /// is renamed over the target. A symbolic link there is replaced, not followed, and a reader sees
 /// either the old contents or the new ones.
 pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
@@ -24,7 +24,7 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     }
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let (tmp, mut f) = loop {
-        let tmp = dir.join(format!(".polyacc-{}.tmp", unique()));
+        let tmp = dir.join(format!(".polypact-{}.tmp", unique()));
         // Fails if anything has that name, a dangling link included
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(f) => break (tmp, f),
@@ -46,7 +46,7 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     r
 }
 
-/// Write a file that the user names (`polyacc fmt spec.polyacc`, `polyacc ir -o file`): a symbolic
+/// Write a file that the user names (`polypact fmt spec.polypact`, `polypact ir -o file`): a symbolic
 /// link stays, and the file it leads to is replaced as by `write`. What is not a plain file
 /// (`/dev/stdout`, a pipe) is written to.
 pub fn write_named(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn links_and_modes() {
-        let dir = temp_dir("polyacc-files-test").unwrap();
+        let dir = temp_dir("polypact-files-test").unwrap();
         assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
         let (victim, link) = (dir.join("victim"), dir.join("link"));
         fs::write(&victim, "old").unwrap();

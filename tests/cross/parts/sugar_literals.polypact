@@ -1,4 +1,4 @@
-import "sugar_tokens.polyacc"  // each is read once, so they may import each other
+import "sugar_tokens.polypact"  // each is read once, so they may import each other
 
 token "let" "fn" "use" "set" "map" "opt" "if" "go"
 token "+" "-" "*" "=" "(" ")" "[" "]" "{" "}" "<" ">" "," ";" ":" "::" "!" "@"

@@ -70,10 +70,10 @@ fn check(lang: &str, dir: &Path, argv: &[&str]) {
 
 #[test]
 fn invalid_utf8() {
-    let dir = polyacc::files::temp_dir("polyacc-bytes-test").unwrap();
+    let dir = polypact::files::temp_dir("polypact-bytes-test").unwrap();
     let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
     if has("gcc", "--version") {
-        for f in polyacc::compile_c("b.polyacc", SPEC).unwrap() {
+        for f in polypact::compile_c("b.polypact", SPEC).unwrap() {
             write(&f.path, &f.contents);
         }
         write(
@@ -97,7 +97,7 @@ int main(void) {
         check("C", &dir, &["./c_test"]);
     }
     if has("g++", "--version") {
-        for f in polyacc::compile_cpp("b.polyacc", SPEC).unwrap() {
+        for f in polypact::compile_cpp("b.polypact", SPEC).unwrap() {
             write(&f.path, &f.contents);
         }
         write(
@@ -118,7 +118,7 @@ int main() {
         check("C++", &dir, &["./cpp_test"]);
     }
     if has("go", "version") {
-        let f = polyacc::compile_go("b.polyacc", SPEC).unwrap();
+        let f = polypact::compile_go("b.polypact", SPEC).unwrap();
         std::fs::create_dir_all(dir.join("go/b")).unwrap();
         write("go/go.mod", "module bytestest\n\ngo 1.21\n");
         write(&format!("go/b/{}", f.path), &f.contents);
@@ -147,7 +147,7 @@ func main() {
         check("Go", &dir, &["./go_test"]);
     }
     if has("ocamlfind", "ocamlopt") || has("ocamlopt", "-version") {
-        let f = polyacc::compile_ocaml("b.polyacc", SPEC).unwrap();
+        let f = polypact::compile_ocaml("b.polypact", SPEC).unwrap();
         write(&f.path, &f.contents);
         write(
             "main.ml",

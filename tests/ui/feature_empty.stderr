@@ -1,3 +1,3 @@
-feature_empty.polyacc:8:6: error: start rule `s` matches nothing
+feature_empty.polypact:8:6: error: start rule `s` matches nothing
   note: only when `gnu` is off and `std = c11`
   note: its alternatives, or the rules they use, are all left out by `#[when]`

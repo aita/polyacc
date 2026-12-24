@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------------
- * polyacc runtime (C). Generated code; do not edit.
+ * polypact runtime (C). Generated code; do not edit.
  * ------------------------------------------------------------------------ */
 
 /* ---------------- Arena ---------------- */
@@ -860,7 +860,7 @@ static bool ty_int_op(TyCtx *cx, char op, int64_t a, int64_t b, TyPLoc loc, int6
         ty_buf_text(&m, ty_string_of_int(cx->arena, b));
         return ty_fail(cx, ty_buf_done(&m), loc);
     }
-    /* `>>` of a negative number is arithmetic on every compiler polyacc supports */
+    /* `>>` of a negative number is arithmetic on every compiler polypact supports */
     *out = op == '<' ? (int64_t)((uint64_t)a << b) : a >> b;
     return true;
 }
@@ -2993,5 +2993,5 @@ const char *tyP_sexp_syntax_error(TyPArena *a, const TyPSyntaxError *e) {
 }
 
 /* ------------------------------------------------------------------------
- * end of polyacc runtime
+ * end of polypact runtime
  * ------------------------------------------------------------------------ */

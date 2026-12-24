@@ -72,10 +72,10 @@ use the maps of their language, with whatever protection against colliding keys 
 
 ## Untrusted grammars
 
-polyacc runs no code from a grammar: checking, generating, `polyacc run` and `polyacc test` evaluate Pact
+polypact runs no code from a grammar: checking, generating, `polypact run` and `polypact test` evaluate Pact
 in an interpreter without access to files, processes or the network. An `import` reads files of the grammar's own
 directory and those below it, and no others unless `--import-root` allows more. Strings, names and comments of a spec
-stay strings, names and comments in what polyacc writes (generated code, Graphviz, JSON, S-expressions);
+stay strings, names and comments in what polypact writes (generated code, Graphviz, JSON, S-expressions);
 getting code out of them into a generated parser is a security bug.
 
 But:
@@ -83,11 +83,11 @@ But:
 - **The generated parser contains the grammar's code**, the actions and functions. They cannot do more
   than compute, call the externs that the program passes, and use time and memory. Who does not trust a
   grammar should read what it does with the externs.
-- **A grammar can take any amount of time and memory** in polyacc: tables may grow exponentially with the
+- **A grammar can take any amount of time and memory** in polypact: tables may grow exponentially with the
   grammar, and so does the number of configurations with its features. What a small grammar could blow up most easily has limits (regular expressions, repetition,
 nesting, expansion of inline rules), but they are no protection by themselves. Run it with limits from outside.
-- **Plugins are programs.** A backend added from outside (`docs/IR.md`) is Rust code built into a polyacc
-  binary of its own, and does what it likes; so may the drivers that `polyacc conformance` compiles and runs.
+- **Plugins are programs.** A backend added from outside (`docs/IR.md`) is Rust code built into a polypact
+  binary of its own, and does what it likes; so may the drivers that `polypact conformance` compiles and runs.
 
 ## Untrusted C source and polycparser
 

@@ -20,9 +20,9 @@ NAME = sys.argv[1]
 
 
 def load(pure: bool) -> typing.Any:
-    os.environ.pop("POLYACC_NO_SPEEDUPS", None)
+    os.environ.pop("POLYPACT_NO_SPEEDUPS", None)
     if pure:
-        os.environ["POLYACC_NO_SPEEDUPS"] = "1"
+        os.environ["POLYPACT_NO_SPEEDUPS"] = "1"
     sys.modules.pop(NAME, None)
     return importlib.import_module(NAME)
 

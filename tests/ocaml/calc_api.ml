@@ -85,15 +85,15 @@ let tokens_api () =
   let p = parse_program_tokens [ make_token tok_num 7 z "7"; make_token tok_eof () z "" ] in
   assert (to_sexp_program p = "{Program :defs [] :main (Num 7)}");
   let refused message f = match f () with _ -> assert false | exception Invalid_argument m -> assert (m = message) in
-  let end_ = "polyacc: token sequence must end with EOF" in
+  let end_ = "polypact: token sequence must end with EOF" in
   refused end_ (fun () -> parse_program_tokens []);
   refused end_ (fun () -> try_parse_program_tokens [ make_token tok_num 7 z "7" ]);
   (* The tables are indexed by the kinds, which must not go beyond them *)
   List.iter
     (fun kind ->
       let bad = make_token kind () z "?" in
-      refused "polyacc: unknown token kind" (fun () -> parse_program_tokens [ bad; make_token tok_eof () z "" ]);
-      refused "polyacc: unknown token kind" (fun () -> try_parse_program_tokens [ bad; make_token tok_eof () z "" ]);
+      refused "polypact: unknown token kind" (fun () -> parse_program_tokens [ bad; make_token tok_eof () z "" ]);
+      refused "polypact: unknown token kind" (fun () -> try_parse_program_tokens [ bad; make_token tok_eof () z "" ]);
       refused "offer: unknown token kind" (fun () -> offer (start_program ()) bad);
       match start_program () with InputNeeded env -> assert (not (env_acceptable env kind)) | _ -> assert false)
     [ -1; min_int; 1000; 100_000_000_000; max_int ]

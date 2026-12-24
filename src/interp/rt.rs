@@ -1,4 +1,4 @@
-//! The Rust backend's runtime (`backend/rust/runtime.rs`), built into polyacc. Its tables are
+//! The Rust backend's runtime (`backend/rust/runtime.rs`), built into polypact. Its tables are
 //! built at run time and leaked to get the `'static` lifetime the runtime expects, and actions
 //! are closures that evaluate the spec's actions (see `super`). Everything else (lexing, LR
 //! parsing, recovery, repairs, GLR, error messages) is the code the generated Rust parsers run.

@@ -2,15 +2,15 @@
 
 <!-- soon: effects in the generated parsers -->
 
-> **Status:** `polyacc run` and `polyacc test` support effects. The generated parsers do not yet:
-> `polyacc build` rejects a spec that has them.
+> **Status:** `polypact run` and `polypact test` support effects. The generated parsers do not yet:
+> `polypact build` rejects a spec that has them.
 
 Some languages cannot be parsed without knowing what came before. In C, `a * b;` declares `b` if `a`
 is the name of a type, and multiplies otherwise. An action cannot just write names into a global
 table, since Pact is pure. Instead, a spec declares an *effect*, a set of operations that actions
 may call, and a *handler*, which says what they do.
 
-```pact file=typedefs.polyacc
+```pact file=typedefs.polypact
 grammar Typedefs
 
 type Stmt =
@@ -44,7 +44,7 @@ rule type_name = | n=NAME if is_type(n) -> n
 ```
 
 ```console
-$ polyacc run typedefs.polyacc -e 'a * b; typedef a; a * b;'
+$ polypact run typedefs.polypact -e 'a * b; typedef a; a * b;'
 [(Multiply "a" "b") (Typedef "a") (Declare "a" "b")]
 ```
 
@@ -92,7 +92,7 @@ handler itself can change its state.
 Operations happen in the order in which the parser completes the rules, from left to right. If
 something has to happen in the middle of an alternative, put an empty rule there:
 
-```pact file=scopes.polyacc
+```pact file=scopes.polypact
 grammar Scopes
 
 type Item = Var(string) | Block(List<Item>) | Use(string, int)
@@ -134,7 +134,7 @@ rule open = | -> enter()
 `Use` gets the depth of the scope that declares the name, 0 if there is none:
 
 ```console
-$ polyacc run scopes.polyacc -e 'var a; { var b; a; b; } b;'
+$ polypact run scopes.polypact -e 'var a; { var b; a; b; } b;'
 [(Var "a") (Block [(Var "b") (Use "a" 1) (Use "b" 2)]) (Use "b" 0)]
 ```
 
@@ -170,14 +170,14 @@ An error in a clause (`fail`) is an error of the action or guard that called the
 `--init` starts with another state, a Pact expression:
 
 ```console
-$ polyacc run typedefs.polyacc -e 'a * b;' --init 'Known=map_set(map_empty(), "a", true)'
+$ polypact run typedefs.polypact -e 'a * b;' --init 'Known=map_set(map_empty(), "a", true)'
 [(Declare "a" "b")]
 ```
 
 `--trace` shows each guard and each change of a state:
 
 ```console
-$ polyacc run typedefs.polyacc -e 'typedef a; a * b;' --trace
+$ polypact run typedefs.polypact -e 'typedef a; a * b;' --trace
   state 0
 read    "typedef" "typedef" at 1:1-1:8
 reduce  list_rev(stmt) ->   => []
@@ -224,9 +224,9 @@ accept  [(Typedef "a") (Declare "a" "b")]
 The generated parsers have to wait:
 
 ```console exit=1
-$ polyacc build typedefs.polyacc --target python
+$ polypact build typedefs.polypact --target python
 error: effects and guarded terminals are not supported by the Python backend yet
 ```
 
-[`examples/c/c_effects.polyacc`](../../examples/c/c_effects.polyacc) is a grammar of C that keeps track
+[`examples/c/c_effects.polypact`](../../examples/c/c_effects.polypact) is a grammar of C that keeps track
 of `typedef` names in this way.

@@ -1,2 +1,2 @@
-repair_unused.polyacc:4:1: warning: `#[missing]` has no effect without `#[repair]`
-repair_unused.polyacc:11:5: warning: `a` is bound but never used
+repair_unused.polypact:4:1: warning: `#[missing]` has no effect without `#[repair]`
+repair_unused.polypact:11:5: warning: `a` is bound but never used

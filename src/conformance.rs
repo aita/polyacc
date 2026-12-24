@@ -1,4 +1,4 @@
-//! The conformance kit: `polyacc conformance --target <backend>` checks that the parsers of an
+//! The conformance kit: `polypact conformance --target <backend>` checks that the parsers of an
 //! added backend behave exactly like the built-in ones on the cross-language test specs.
 //!
 //! For each spec, it builds the IR, asks the backend for the parser (`Backend::generate`) and a
@@ -31,7 +31,7 @@ pub struct SpecEntry {
     pub vocab: Vec<String>,
     /// Configurations to run every case in, as `-F` settings (empty: only the default one)
     pub configs: Vec<Vec<String>>,
-    /// Initial states of handlers, `Handler=<Pact expression>` as for `polyacc run --init`. The
+    /// Initial states of handlers, `Handler=<Pact expression>` as for `polypact run --init`. The
     /// hand-written cases whose start rule is written with a `!` (`prog!`) start with these
     pub init: Vec<String>,
 }
@@ -244,7 +244,7 @@ pub fn first_difference(cases: &[Case], want: &str, got: &str) -> Option<String>
 /// Which implementation runs the cases
 pub enum Target<'a> {
     Backend(&'a dyn Backend),
-    /// The interpreter (`polyacc run`): checks the manifest against the expected outputs
+    /// The interpreter (`polypact run`): checks the manifest against the expected outputs
     Interp,
 }
 
@@ -340,7 +340,7 @@ fn run_backend(
     }
     let dir = match keep {
         Some(k) => k.join(&e.name),
-        None => crate::files::temp_dir(&format!("polyacc-conformance-{}", e.name))
+        None => crate::files::temp_dir(&format!("polypact-conformance-{}", e.name))
             .map_err(|err| Outcome::Fail(format!("cannot create a temporary directory: {}", err)))?,
     };
     if keep.is_some() {
@@ -378,7 +378,7 @@ fn run_backend(
     result.map_err(Outcome::Fail)
 }
 
-/// `polyacc conformance --target <name> [--spec <file>]... [--manifest <file>] [--keep <dir>]`
+/// `polypact conformance --target <name> [--spec <file>]... [--manifest <file>] [--keep <dir>]`
 pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
     let mut target = None;
     let mut specs: Vec<String> = Vec::new();
@@ -408,7 +408,7 @@ pub fn command(args: &[String], backends: &[Box<dyn Backend>]) -> ExitCode {
             "--manifest" => val(a).map(|v| manifest = PathBuf::from(v)),
             "--keep" => val(a).map(|v| keep = Some(PathBuf::from(v))),
             "--jobs" | "-j" => val(a).and_then(|v| v.parse::<usize>().map(|n| jobs = n.max(1)).map_err(|_| format!("bad --jobs `{}`", v))),
-            other => Err(format!("unknown argument `{}` of `polyacc conformance`", other)),
+            other => Err(format!("unknown argument `{}` of `polypact conformance`", other)),
         };
         if let Err(e) = r {
             crate::report!("error: {}", e);

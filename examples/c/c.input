@@ -1,4 +1,4 @@
-/* A sample translation unit for examples/c/c.polyacc (C99 or later; no typedef names, so the plain lexer suffices). */
+/* A sample translation unit for examples/c/c.polypact (C99 or later; no typedef names, so the plain lexer suffices). */
 #include <stdio.h>
 
 struct entry { const char *key; int value; struct entry *next; };

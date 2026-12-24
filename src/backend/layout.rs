@@ -1,4 +1,4 @@
-//! The layout of the parse and lexer tables that all backends (and `polyacc run`, which includes the
+//! The layout of the parse and lexer tables that all backends (and `polypact run`, which includes the
 //! Rust runtime) emit. It shares what the configurations of a spec have in common and decodes to
 //! exactly the tables of `Variants`:
 //!

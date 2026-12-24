@@ -1,6 +1,6 @@
-match_nested_arms.polyacc:9:3: error: this `match` is not exhaustive
+match_nested_arms.polypact:9:3: error: this `match` is not exhaustive
   note: for example, `Some(_)` is not matched
-match_nested_arms.polyacc:9:55: error: type mismatch: expected `int`, found `Option<_>`
+match_nested_arms.polypact:9:55: error: type mismatch: expected `int`, found `Option<_>`
   note: on one line, this arm belongs to the inner `match`, which takes every arm after it; start the arms on lines of their own, or put the inner `match` in parentheses
-match_nested_arms.polyacc:13:42: error: type mismatch: expected `Option<int>`, found `List<_>`
-match_nested_arms.polyacc:14:5: error: type mismatch: expected `List<int>`, found `(_, _)`
+match_nested_arms.polypact:13:42: error: type mismatch: expected `Option<int>`, found `List<_>`
+match_nested_arms.polypact:14:5: error: type mismatch: expected `List<int>`, found `(_, _)`

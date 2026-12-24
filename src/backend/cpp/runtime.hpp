@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (C++17), public part. Generated code; do not edit.
+// polypact runtime (C++17), public part. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
 /// A source position. `offset` is a UTF-8 byte offset; `line` / `col` are 1-based (`col` counts characters).
@@ -490,7 +490,7 @@ struct SyntaxError {
     std::string found;
 
     /// `line:col: message`
-    std::string to_string() const { return ::POLYACC_NS::to_string(loc.start) + ": " + message; }
+    std::string to_string() const { return ::POLYPACT_NS::to_string(loc.start) + ": " + message; }
 };
 
 inline bool operator==(const SyntaxError& a, const SyntaxError& b) {
@@ -518,7 +518,7 @@ struct ErrorValue {
         return SyntaxError{loc, std::string(message), std::vector<std::string>(expected.begin(), expected.end()), std::string(found)};
     }
     /// `line:col: message`
-    std::string to_string() const { return ::POLYACC_NS::to_string(loc.start) + ": " + std::string(message); }
+    std::string to_string() const { return ::POLYPACT_NS::to_string(loc.start) + ": " + std::string(message); }
 };
 
 inline bool operator==(const ErrorValue& a, const ErrorValue& b) {

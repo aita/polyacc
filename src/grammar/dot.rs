@@ -1,4 +1,4 @@
-//! Graphviz (DOT) drawings of the LR(1) automaton, of the references between rules and of lexer DFAs (`polyacc graph`).
+//! Graphviz (DOT) drawings of the LR(1) automaton, of the references between rules and of lexer DFAs (`polypact graph`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write;

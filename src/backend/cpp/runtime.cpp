@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (C++17), internal part. Generated code; do not edit.
+// polypact runtime (C++17), internal part. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
 /// The context of an action, a function or a conversion: the arena values are made in, the
@@ -189,7 +189,7 @@ static bool ty_int_op(TyCtx& cx, char op, int64_t a, int64_t b, Loc loc, int64_t
         return true;
     }
     if (b < 0 || b > 63) return ty_fail(cx, "shift count out of range: " + std::to_string(b), loc);
-    // `>>` of a negative number is arithmetic on every compiler polyacc supports
+    // `>>` of a negative number is arithmetic on every compiler polypact supports
     out = op == '<' ? (int64_t)((uint64_t)a << b) : a >> b;
     return true;
 }
@@ -2043,5 +2043,5 @@ void ty_sexp(std::string& o, const ErrorValue& e) { ty_sexp_error(o, e); }
 void ty_sexp(std::string& o, const SyntaxError& e) { ty_sexp_error(o, e); }
 
 // ---------------------------------------------------------------------------
-// end of polyacc runtime
+// end of polypact runtime
 // ---------------------------------------------------------------------------

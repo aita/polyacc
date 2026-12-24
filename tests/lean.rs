@@ -1,5 +1,5 @@
-//! The model of Pact in Lean (`proofs/`) against polyacc. The theorems there are about the model; that
-//! the model does what polyacc does is tested here, on the specs of the repository and on random ones:
+//! The model of Pact in Lean (`proofs/`) against polypact. The theorems there are about the model; that
+//! the model does what polypact does is tested here, on the specs of the repository and on random ones:
 //!
 //! - what the checks say: types, structural recursion, missing values and unreachable arms of each `match`
 //! - what functions, actions, guards and initial states come to on random values: the value with its
@@ -7,21 +7,21 @@
 //!
 //! - which arms the or-patterns of each `match` are expanded into
 //!
-//! polyacc's side is the interpreter (`Interp::eval`), and the checks of elaboration.
-//! `POLYACC_SEEDS=20` runs more random programs (seeds 1 to 20).
+//! polypact's side is the interpreter (`Interp::eval`), and the checks of elaboration.
+//! `POLYPACT_SEEDS=20` runs more random programs (seeds 1 to 20).
 
 mod common;
 #[path = "lean/random.rs"]
 mod random;
 
 use common::{have, seeds, Run};
-use polyacc::ast::{self, ExprKind, Pat, PatKind, Spec};
-use polyacc::diag::Severity;
-use polyacc::elab::texpr::{Callee, TExpr, TExprKind, VarRef};
-use polyacc::elab::types::{Payload, Ty, TypeKind, TypeTable};
-use polyacc::elab::{exhaust, Checked};
-use polyacc::grammar::{Grammar, Variants};
-use polyacc::interp::{Interp, Json, Layout, Level, Loc, MapKey, Piece, Pos, Val};
+use polypact::ast::{self, ExprKind, Pat, PatKind, Spec};
+use polypact::diag::Severity;
+use polypact::elab::texpr::{Callee, TExpr, TExprKind, VarRef};
+use polypact::elab::types::{Payload, Ty, TypeKind, TypeTable};
+use polypact::elab::{exhaust, Checked};
+use polypact::grammar::{Grammar, Variants};
+use polypact::interp::{Interp, Json, Layout, Level, Loc, MapKey, Piece, Pos, Val};
 use random::{Rng, TEXTS};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -264,7 +264,7 @@ fn calls(e: &TExpr) -> Vec<usize> {
 }
 
 /// A pattern as it is written, in the form of the IR's patterns, with `{"k":"Or","alts":[...]}` for
-/// alternatives. What polyacc makes of the names and of fields that are left out is taken as given
+/// alternatives. What polypact makes of the names and of fields that are left out is taken as given
 fn written(types: &TypeTable, p: &Pat) -> String {
     let many = |ps: &[Pat]| format!("[{}]", ps.iter().map(|p| written(types, p)).collect::<Vec<_>>().join(","));
     let node = |name: &str, args: String| match (types.record_ctors.get(name), types.ctors.get(name)) {
@@ -313,7 +313,7 @@ fn expansions(spec: &Spec, c: &Checked, out: &mut Vec<String>) {
         if let ExprKind::Match(_, arms) = &e.kind {
             matches.insert(e.span, arms);
         }
-        todo.extend(polyacc::elab::expr::children(e));
+        todo.extend(polypact::elab::expr::children(e));
     }
     let mut todo: Vec<&TExpr> = c.funs.iter().map(|f| &f.body).collect();
     while let Some(e) = todo.pop() {
@@ -321,7 +321,7 @@ fn expansions(spec: &Spec, c: &Checked, out: &mut Vec<String>) {
             // (once, though the alternatives of an outer arm share it)
             if let Some(source) = matches.remove(&e.span) {
                 let source: Vec<String> = source.iter().map(|a| written(&c.types, &a.pat)).collect();
-                let arms: Vec<String> = arms.iter().map(|a| polyacc::ir::tree::pat(&polyacc::ir::pat(&a.pat)).to_json().compact()).collect();
+                let arms: Vec<String> = arms.iter().map(|a| polypact::ir::tree::pat(&polypact::ir::pat(&a.pat)).to_json().compact()).collect();
                 out.push(format!("{{\"written\":[{}],\"arms\":[{}]}}", source.join(","), arms.join(",")));
             }
         }
@@ -352,10 +352,10 @@ fn slot_types(e: &TExpr, out: &mut Vec<Ty>) {
 
 /// The IR without the tables, which the model does not read
 fn ir(c: &Checked, g: &Grammar, v: &Variants) -> String {
-    let mut ir = polyacc::ir::build(c, g, v);
+    let mut ir = polypact::ir::build(c, g, v);
     ir.tables.clear();
     ir.lexers.clear();
-    polyacc::ir::tree::to_tree(&ir).json(&Layout { indent: 0, ..Layout::default() })
+    polypact::ir::tree::to_tree(&ir).json(&Layout { indent: 0, ..Layout::default() })
 }
 
 /// Random calls of every piece of code of a spec: the requests and what the interpreter answers.
@@ -385,7 +385,7 @@ fn runs(it: &Interp, times: usize, rng: &mut Rng) -> (Vec<String>, Vec<String>) 
             Err(m) => Json::Str(m.clone()).compact(),
         };
         externs.push(format!("[{}]", outcomes.iter().map(show).collect::<Vec<_>>().join(",")));
-        let types = Rc::new(polyacc::elab::types::TypeTable { decls: c.types.decls.clone(), ..Default::default() });
+        let types = Rc::new(polypact::elab::types::TypeTable { decls: c.types.decls.clone(), ..Default::default() });
         it.set_extern(&x.name, Box::new(move |args| {
             let sum: usize = args.iter().flat_map(|a| text(&types, a).into_bytes()).map(usize::from).sum();
             outcomes[sum % outcomes.len()].clone()
@@ -461,7 +461,7 @@ fn ask(requests: &[String]) -> Vec<Vec<String>> {
     })
 }
 
-/// A comparison to make: the spec's name and text, the request, and polyacc's answers
+/// A comparison to make: the spec's name and text, the request, and polypact's answers
 struct Case {
     name: String,
     src: String,
@@ -483,7 +483,7 @@ fn compare(cases: Vec<Case>) {
         let i = (0..).find(|&i| c.want.get(i) != got.get(i)).unwrap();
         let none = "(nothing)".to_string();
         let run = (i + c.asked.len()).checked_sub(c.want.len()).map_or("the checks", |k| &c.asked[k]);
-        failures.push(format!("{}\n{}\nrequest: {}\npolyacc: {}\n  model: {}", c.name, c.src, run, c.want.get(i).unwrap_or(&none), got.get(i).unwrap_or(&none)));
+        failures.push(format!("{}\n{}\nrequest: {}\npolypact: {}\n  model: {}", c.name, c.src, run, c.want.get(i).unwrap_or(&none), got.get(i).unwrap_or(&none)));
     }
     assert!(failures.is_empty(), "{} of {} specs differ:\n\n{}", failures.len(), cases.len(), failures.iter().take(3).cloned().collect::<Vec<_>>().join("\n\n"));
 }
@@ -509,7 +509,7 @@ fn on_big_stack(f: impl FnOnce() + Send + 'static) {
 
 // ---------------- Tests ----------------
 
-/// Every spec of the repository that polyacc accepts
+/// Every spec of the repository that polypact accepts
 #[test]
 fn specs() {
     if !have("lean") {
@@ -527,7 +527,7 @@ fn specs() {
                     for p in &paths {
                         let name = p.strip_prefix(ROOT).unwrap().display().to_string();
                         let src = std::fs::read_to_string(p).unwrap();
-                        let out = polyacc::check(&name, &src);
+                        let out = polypact::check(&name, &src);
                         let (Some(c), Some((g, v))) = (out.checked, out.grammar) else { continue };
                         cases.push(case(&name, "", (c, g, v), &[], 12, &mut Rng(1)).0);
                     }
@@ -539,7 +539,7 @@ fn specs() {
     });
 }
 
-/// Random programs, those that polyacc rejects for a missing arm or their recursion included
+/// Random programs, those that polypact rejects for a missing arm or their recursion included
 #[test]
 fn random_programs() {
     if !have("lean") {
@@ -552,11 +552,11 @@ fn random_programs() {
             let (mut cases, mut arms) = (vec![], vec![]);
             for i in 0..300 {
                 let src = random::spec(&mut rng);
-                let mut diags = polyacc::diag::Diagnostics::new();
-                let file = polyacc::span::SourceFile::new("t", &src);
-                let spec = polyacc::parser::parse(polyacc::lexer::lex(&file.src, &mut diags), &mut diags);
+                let mut diags = polypact::diag::Diagnostics::new();
+                let file = polypact::span::SourceFile::new("t", &src);
+                let spec = polypact::parser::parse(polypact::lexer::lex(&file.src, &mut diags), &mut diags);
                 let spec = spec.filter(|_| !diags.has_errors());
-                let c = spec.as_ref().map(|s| polyacc::elab::elaborate(s, &mut diags));
+                let c = spec.as_ref().map(|s| polypact::elab::elaborate(s, &mut diags));
                 let errors: Vec<String> = diags.items.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
                 let other = errors.iter().find(|m| *m != "this `match` is not exhaustive" && !m.contains("not structural"));
                 assert!(other.is_none(), "{}: {}\n{}", i, other.unwrap(), src);
@@ -564,8 +564,8 @@ fn random_programs() {
                 expansions(&spec.unwrap(), &c, &mut arms);
                 // (some function calls itself, or one after it, which has to call it or another before)
                 let recursive = c.funs.iter().enumerate().any(|(i, f)| calls(&f.body).iter().any(|&g| g >= i));
-                let g = polyacc::grammar::build(&c);
-                let v = polyacc::grammar::variants(&c, &g).unwrap_or_else(|_| panic!("{}", src));
+                let g = polypact::grammar::build(&c);
+                let v = polypact::grammar::variants(&c, &g).unwrap_or_else(|_| panic!("{}", src));
                 let warned = diags.items.iter().any(|d| d.message.ends_with("is unreachable"));
                 let (case, k) = case(&format!("seed {}, program {}", seed, i), &src, (c, g, v), &errors, 10, &mut rng);
                 // The checks of elaboration, which decide, found the same as this test
@@ -598,7 +598,7 @@ fn floats() {
         return;
     }
     let src = "grammar T\ntoken X\nstart s\nfn f(s: string) -> float = parse_float(s)\nrule s = | X -> f(\"1\")\n";
-    let out = polyacc::check("t", src);
+    let out = polypact::check("t", src);
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
     let ir = ir(&c, &g, &v);
     let it = Interp::new(c, g, v);
@@ -617,12 +617,12 @@ fn floats() {
             _ => format!("{}.{}e-{}", rng.below(10), bits, 300 + rng.below(30)),
         });
     }
-    let none = loc_text(&polyacc::interp::NO_LOC);
+    let none = loc_text(&polypact::interp::NO_LOC);
     let asked: Vec<String> = texts
         .iter()
         .map(|t| format!("{{\"code\":{{\"k\":\"Function\",\"id\":0}},\"args\":[\"{}\"],\"locs\":[],\"here\":{},\"states\":[],\"levels\":[],\"werror\":false,\"externs\":[]}}", t, none))
         .collect();
-    let value = |t: &String| match it.eval(Piece::Function(0), &[Val::Str(Rc::from(t.as_str()))], &[], polyacc::interp::NO_LOC, vec![]).value {
+    let value = |t: &String| match it.eval(Piece::Function(0), &[Val::Str(Rc::from(t.as_str()))], &[], polypact::interp::NO_LOC, vec![]).value {
         Ok(Val::Float(f)) => format!("ok [\"f\",{}] states ", f.to_bits()),
         _ => panic!("{}", t),
     };
@@ -630,7 +630,7 @@ fn floats() {
     compare(vec![Case { name: "floats".into(), src: String::new(), request: format!("{{\"ir\":{},\"runs\":[{}]}}", ir, asked.join(",")), asked, want }]);
 }
 
-/// `pact <file>` on the output of `polyacc ir --json`
+/// `pact <file>` on the output of `polypact ir --json`
 #[test]
 fn command_line() {
     if !have("lean") {
@@ -639,7 +639,7 @@ fn command_line() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lean");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("calc.json");
-    let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["ir", "--json", "examples/calc/calc.polyacc", "-o"]).arg(&file).current_dir(ROOT).run();
+    let r = Command::new(env!("CARGO_BIN_EXE_polypact")).args(["ir", "--json", "examples/calc/calc.polypact", "-o"]).arg(&file).current_dir(ROOT).run();
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(model()).arg(&file).run();
     let out = String::from_utf8_lossy(&r.stdout);

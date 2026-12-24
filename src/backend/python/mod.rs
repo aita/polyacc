@@ -65,7 +65,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
 }
 
 /// The Cython source of the extension module that a module `generate` writes uses when it is built beside
-/// it (`cythonize -i _polyacc_<module>.pyx`): typed AST classes, and the lexer, the parsing loop, the
+/// it (`cythonize -i _polypact_<module>.pyx`): typed AST classes, and the lexer, the parsing loop, the
 /// actions and the functions in C.
 pub fn generate_cython(c: &Checked, g: &Grammar) -> OutputFile {
     let p = program(c, g);

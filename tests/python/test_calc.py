@@ -1,4 +1,4 @@
-"""Runtime tests for the parser generated from calc.polyacc (parsing and the checkpoint API)."""
+"""Runtime tests for the parser generated from calc.polypact (parsing and the checkpoint API)."""
 import sys
 import threading
 

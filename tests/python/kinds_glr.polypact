@@ -1,4 +1,4 @@
-// kinds.polyacc as a GLR grammar
+// kinds.polypact as a GLR grammar
 #[glr]
 grammar Kinds
 

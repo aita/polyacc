@@ -1,5 +1,5 @@
     // ---------------------------------------------------------------------------
-    // polyacc runtime (Java). Generated code; do not edit.
+    // polypact runtime (Java). Generated code; do not edit.
     // ---------------------------------------------------------------------------
 
     /** A source position. {@code offset} is a UTF-8 byte offset; {@code line} and {@code col} are 1-based ({@code col} counts characters). */
@@ -530,7 +530,7 @@
                     out.write(buf, 0, n);
                 }
             } catch (java.util.zip.DataFormatException e) {
-                throw new IllegalStateException("polyacc: corrupt tables", e);
+                throw new IllegalStateException("polypact: corrupt tables", e);
             } finally {
                 inf.end();
             }
@@ -750,7 +750,7 @@
         int gotoOf(int state, int nt) {
             int i = gotoBase[state] + nt;
             if (gotoCols[i] != nt) {
-                throw new IllegalStateException("polyacc: missing goto");
+                throw new IllegalStateException("polypact: missing goto");
             }
             return gotoCodes[i];
         }
@@ -2676,7 +2676,7 @@
     }
 
     // ---------------------------------------------------------------------------
-    // end of polyacc runtime
+    // end of polypact runtime
     // ---------------------------------------------------------------------------
 
     // ---------------- Persistent maps ----------------

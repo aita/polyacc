@@ -1,5 +1,5 @@
 (* ---------------------------------------------------------------------------
-   polyacc runtime (OCaml). Generated code; do not edit.
+   polypact runtime (OCaml). Generated code; do not edit.
    --------------------------------------------------------------------------- *)
 
 (** A source position. [offset] is a UTF-8 byte offset; [line] and [col] are 1-based ([col]
@@ -651,7 +651,7 @@ let ty_goto_opt (t : ty_tables) (state : int) (nt : int) : int option =
 
 let[@inline] ty_goto (t : ty_tables) (state : int) (nt : int) : int =
   let i = ty_goto_base t.goto_base state + nt in
-  if ty_goto_col t.goto_cells i <> nt then failwith "polyacc: missing goto";
+  if ty_goto_col t.goto_cells i <> nt then failwith "polypact: missing goto";
   ty_goto_code t.goto_cells i
 
 (* The terminals with an action in the state, in increasing order *)
@@ -1032,9 +1032,9 @@ let resume (cp : 'a checkpoint) : 'a checkpoint =
 (* The tokens of the user's own lexer *)
 let ty_source (t : ty_tables) (toks : token list) : ty_source =
   let rec check = function
-    | [] -> invalid_arg "polyacc: token sequence must end with EOF"
+    | [] -> invalid_arg "polypact: token sequence must end with EOF"
     | ({ kind; _ } : token) :: rest ->
-        if not (ty_is_terminal t kind) then invalid_arg "polyacc: unknown token kind";
+        if not (ty_is_terminal t kind) then invalid_arg "polypact: unknown token kind";
         if rest <> [] || kind <> 0 then check rest
   in
   check toks;
@@ -1682,5 +1682,5 @@ let ty_extra (nterms : int) (s : string) : (int, int list) Hashtbl.t =
   h
 
 (* ---------------------------------------------------------------------------
-   end of polyacc runtime
+   end of polypact runtime
    --------------------------------------------------------------------------- *)

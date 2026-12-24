@@ -1,6 +1,6 @@
-match_layout.polyacc:9:7: error: this `|` is not below those that it goes on with
+match_layout.polypact:9:7: error: this `|` is not below those that it goes on with
   note: the `|` of one list stand below each other, and those of a nested `match` further to the right
-match_layout.polyacc:16:3: error: expected a pattern, found the next line
+match_layout.polypact:16:3: error: expected a pattern, found the next line
   note: a line that goes on with the one above has to be indented more; the steps of a block stand below each other
-match_layout.polyacc:21:3: error: it is not clear which of the nested `match`es this `|` goes on with
+match_layout.polypact:21:3: error: it is not clear which of the nested `match`es this `|` goes on with
   note: start the arms of a nested `match` on lines of their own

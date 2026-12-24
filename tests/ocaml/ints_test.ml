@@ -1,4 +1,4 @@
-(* Built with the ints.ml generated from tests/ocaml/ints.polyacc; tests/cross.rs (ocaml_ints) compares
+(* Built with the ints.ml generated from tests/ocaml/ints.polypact; tests/cross.rs (ocaml_ints) compares
    the output with ints.int.expected (default) or ints.int64.expected (--opt int=int64) *)
 open Ints
 

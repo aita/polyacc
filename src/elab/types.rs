@@ -328,7 +328,7 @@ pub enum Builtin {
     StringConcat,
     ListRev,
     ListLength,
-    /// `trace(e)`: `e`; `polyacc run` also prints it (a debugging aid)
+    /// `trace(e)`: `e`; `polypact run` also prints it (a debugging aid)
     Trace,
     /// `loc_of(x)`: the location of the action that built `x`, a value of a variant type
     LocOf,

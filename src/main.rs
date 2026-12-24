@@ -1,21 +1,21 @@
-//! The polyacc command line. This file is the library module `polyacc::cli` (see `src/cli.rs`):
-//! the `polyacc` binary is `polyacc::cli::main_with(vec![])`, and a binary built with other
+//! The polypact command line. This file is the library module `polypact::cli` (see `src/cli.rs`):
+//! the `polypact` binary is `polypact::cli::main_with(vec![])`, and a binary built with other
 //! backends passes them to `main_with`.
 
 use std::process::ExitCode;
-use polyacc::diag;
-use polyacc::elab::{Checked, LexTarget};
-use polyacc::elab::types::TypeKind;
-use polyacc::elab::types::Payload;
-use polyacc::span::SourceFile;
+use polypact::diag;
+use polypact::elab::{Checked, LexTarget};
+use polypact::elab::types::TypeKind;
+use polypact::elab::types::Payload;
+use polypact::span::SourceFile;
 
 const USAGE: &str = "\
 usage:
-  polyacc check  <spec.polyacc>            Check a spec
-  polyacc dump   <spec.polyacc>            Print a summary of the checked spec
-  polyacc lex    <spec.polyacc> <input>    Tokenize a file: `polyacc run --tokens` on it (the same
+  polypact check  <spec>                   Check a spec
+  polypact dump   <spec>                   Print a summary of the checked spec
+  polypact lex    <spec> <input>           Tokenize a file: `polypact run --tokens` on it (the same
                                            options), exiting with 1 after a lexical error
-  polyacc run    <spec.polyacc> [<input>]  Parse input (a file, `-e <text>`, or standard input)
+  polypact run    <spec> [<input>]         Parse input (a file, `-e <text>`, or standard input)
                                            without generating code, and print the value of the
                                            start rule as an S-expression and the errors
                  [--start <rule>]          Start rule (default: the first)
@@ -54,7 +54,7 @@ usage:
                  [--glr-limit <n>]         With `#[glr]`: how many reductions the parser may make
                                            for each token, and for 1000 more, before it gives up
                                            on ambiguous input (default 200; 0: no limit)
-  polyacc generate <spec.polyacc>          Print random valid inputs, one per line: test data, or
+  polypact generate <spec>                 Print random valid inputs, one per line: test data, or
                                            examples of what the grammar takes. They parse, but an
                                            action may still reject one (`fail`)
                  [--start <rule>]          Start rule (default: the first)
@@ -66,7 +66,7 @@ usage:
                  [--json]                  Each input as a JSON string (an input may have line
                                            breaks, if the grammar has them)
                  [-o <dir>]                Write each input to a file of its own (1.txt, 2.txt ...)
-  polyacc graph  <spec.polyacc>            Print the LR automaton as a Graphviz graph (render it with
+  polypact graph  <spec>                   Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
                  [--rules]                 Print which rules refer to which instead
@@ -74,30 +74,30 @@ usage:
                  [--state <n> [--depth <k>]]
                                            Only the states within k transitions of state n (k = 2)
                  [-F <feature>[=<value>]]  The table of that configuration
-  polyacc test   <spec.polyacc>            Run the spec's `test` declarations with the interpreter
-  polyacc states <spec.polyacc>            Print the LR(1) automaton
-  polyacc fmt    <spec.polyacc>...         Format specs in place (`-` formats standard input to
+  polypact test   <spec>                   Run the spec's `test` declarations with the interpreter
+  polypact states <spec>                   Print the LR(1) automaton
+  polypact fmt    <spec>...                Format specs in place (`-` formats standard input to
                                            standard output); unchanged files are not written
                  [--check]                 Write nothing; list the files that would change and
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
-  polyacc build  <spec.polyacc> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
+  polypact build  <spec> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
                                            Generate a parser (for one target; run it again for another)
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
                                            overflow is an error) or int=int64
-                 [--cython]                Python: also write _polyacc_<module>.pyx, the parser and
+                 [--cython]                Python: also write _polypact_<module>.pyx, the parser and
                                            its AST classes for Cython (cythonize -i), which the
                                            module uses when built beside it
                  [--opt <key>=<value>]     An option of an added backend (repeatable)
-  polyacc ir     <spec.polyacc> [-o <file>]
-                                           Write the backend IR (polyacc::ir::Ir) as an
+  polypact ir     <spec> [-o <file>]
+                                           Write the backend IR (polypact::ir::Ir) as an
                                            S-expression, for debugging and tools (see docs/IR.md)
                  [--json]                  As JSON instead
                  [--width <n>] [--indent <n>] [--compact]
                                            Layout, as for `run` (tables fill their lines)
                  [--code]                  Write the actions as the interpreter runs them, as text
                                            (for reading; the form may change)
-  polyacc conformance --target <name> [--spec <spec.polyacc>]... [--keep <dir>]
+  polypact conformance --target <name> [--spec <spec>]... [--keep <dir>]
                                            Check that an added backend's parsers behave like the
                                            built-in ones on the cross-language test specs (all of
                                            tests/cross/conformance.manifest by default; `interp`:
@@ -109,8 +109,8 @@ options:
                                            the spec's directory)
   --short                                  Print diagnostics in one-line format";
 
-/// Run the command line with the backends of `polyacc::plugin` added to the built-in targets.
-pub fn main_with(backends: Vec<Box<dyn polyacc::plugin::Backend>>) -> ExitCode {
+/// Run the command line with the backends of `polypact::plugin` added to the built-in targets.
+pub fn main_with(backends: Vec<Box<dyn polypact::plugin::Backend>>) -> ExitCode {
     // Values nest as deeply as the input (`- - - 1`), and printing, comparing and dropping them
     // recurses: run on a large stack (only the part used is committed)
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -125,7 +125,7 @@ pub fn main_with(backends: Vec<Box<dyn polyacc::plugin::Backend>>) -> ExitCode {
     }
 }
 
-/// End quietly when the reader of our output goes away (`polyacc ir x | head`), as other
+/// End quietly when the reader of our output goes away (`polypact ir x | head`), as other
 /// command-line tools do. Rust ignores SIGPIPE, and `println!` then panics.
 fn die_of_broken_pipe() {
     #[cfg(unix)]
@@ -141,12 +141,12 @@ fn die_of_broken_pipe() {
 }
 
 /// Run the command line on `args` (without the program name).
-pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]) -> ExitCode {
+pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>]) -> ExitCode {
     if all.first().is_some_and(|a| a == "fmt") {
         return fmt(&all[1..]);
     }
     if all.first().is_some_and(|a| a == "conformance") {
-        return polyacc::conformance::command(&all[1..], backends);
+        return polypact::conformance::command(&all[1..], backends);
     }
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
@@ -160,7 +160,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             match it.next() {
                 Some(v) => values.push((a, v)),
                 None => {
-                    polyacc::report!("error: {} needs a value\n{}", a, USAGE);
+                    polypact::report!("error: {} needs a value\n{}", a, USAGE);
                     return ExitCode::from(2);
                 }
             }
@@ -169,7 +169,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         }
     }
     if args.first().is_some_and(|a| a == "conformance") {
-        return polyacc::conformance::command(&args[1..], backends);
+        return polypact::conformance::command(&args[1..], backends);
     }
     let mut flag = |name: &str| {
         if let Some(i) = args.iter().position(|a| a == name) {
@@ -208,8 +208,8 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             _ => name.clone(),
         };
         if given.contains(&once) {
-            let hint = if once == "--target" { "; run `polyacc build` once for each target" } else { "" };
-            polyacc::report!("error: `{}` is given twice{}", once, hint);
+            let hint = if once == "--target" { "; run `polypact build` once for each target" } else { "" };
+            polypact::report!("error: `{}` is given twice{}", once, hint);
             return ExitCode::from(2);
         }
         given.push(once);
@@ -220,7 +220,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let backend_opts = all_of(&["--opt"]);
     let (indent, width) = match (opt("--indent").as_deref().map(str::parse::<usize>), opt("--width").as_deref().map(str::parse::<usize>)) {
         (Some(Err(_)), _) | (_, Some(Err(_)) | Some(Ok(0))) => {
-            polyacc::report!("error: --indent takes a number, and --width a positive one");
+            polypact::report!("error: --indent takes a number, and --width a positive one");
             return ExitCode::from(2);
         }
         (i, w) => (i.map_or(2, |i| i.unwrap()), w.map_or(100, |w| w.unwrap())),
@@ -236,7 +236,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let inits = all_of(&["--init"]);
     let glr_limit = match opt("--glr-limit").map(|n| n.parse::<usize>()) {
         Some(Err(_)) => {
-            polyacc::report!("error: --glr-limit takes a number");
+            polypact::report!("error: --glr-limit takes a number");
             return ExitCode::from(2);
         }
         n => n.map(|n| n.unwrap()),
@@ -244,7 +244,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
-            polyacc::report!("{}", USAGE);
+            polypact::report!("{}", USAGE);
             return ExitCode::from(2);
         }
     };
@@ -263,69 +263,69 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             return ExitCode::SUCCESS;
         }
         _ => {
-            polyacc::report!("unknown command `{}`\n{}", cmd, USAGE);
+            polypact::report!("unknown command `{}`\n{}", cmd, USAGE);
             return ExitCode::from(2);
         }
     };
     if rest.len() != need {
-        polyacc::report!("{}", USAGE);
+        polypact::report!("{}", USAGE);
         return ExitCode::from(2);
     }
     let path = &rest[0];
     let src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
-            polyacc::report!("error: cannot read {}: {}", path, e);
+            polypact::report!("error: cannot read {}: {}", path, e);
             return ExitCode::from(2);
         }
     };
-    let out = polyacc::check_with(path, &src, &polyacc::imports::Disk::new(path, opt("--import-root").as_deref()));
+    let out = polypact::check_with(path, &src, &polypact::imports::Disk::new(path, opt("--import-root").as_deref()));
     for d in &out.diags.items {
         if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
-            polyacc::report!("{}", diag::render_short(&out.file, d));
+            polypact::report!("{}", diag::render_short(&out.file, d));
         } else {
-            polyacc::report!("{}", diag::render(&out.file, d));
+            polypact::report!("{}", diag::render(&out.file, d));
         }
     }
     let (ne, nw) = (out.diags.error_count(), out.diags.warning_count());
     let (Some(checked), Some((g, tables))) = (out.checked, out.grammar) else {
-        polyacc::report!("{}: {} error(s), {} warning(s)", path, ne, nw);
+        polypact::report!("{}: {} error(s), {} warning(s)", path, ne, nw);
         return ExitCode::from(1);
     };
     match cmd {
         "check" => {
-            polyacc::report!("{}: ok ({} warning(s))", path, nw);
+            polypact::report!("{}: ok ({} warning(s))", path, nw);
             ExitCode::SUCCESS
         }
         "dump" => {
             dump(&checked);
             ExitCode::SUCCESS
         }
-        "ir" if code => polyacc::ir::code_command(&checked, &g, out_path.as_deref()),
+        "ir" if code => polypact::ir::code_command(&checked, &g, out_path.as_deref()),
         "ir" => {
             let indent = if run_flags.compact { 0 } else { indent };
-            polyacc::ir::command(&checked, &g, tables, run_flags.json, &polyacc::interp::Layout { width, indent, fill: true }, out_path.as_deref())
+            polypact::ir::command(&checked, &g, tables, run_flags.json, &polypact::interp::Layout { width, indent, fill: true }, out_path.as_deref())
         }
         "lex" => {
-            let it = polyacc::interp::Interp::new(checked, g, tables);
+            let it = polypact::interp::Interp::new(checked, g, tables);
             let text = match std::fs::read(&rest[1]) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(e) => {
-                    polyacc::report!("error: cannot read {}: {}", rest[1], e);
+                    polypact::report!("error: cannot read {}: {}", rest[1], e);
                     return ExitCode::from(2);
                 }
             };
             let f = RunFlags { tokens: true, lex: true, ..run_flags };
-            run(&it, &(rest[1].clone(), text), None, &features, &f, polyacc::interp::Layout { width, indent, fill: false })
+            run(&it, &(rest[1].clone(), text), None, &features, &f, polypact::interp::Layout { width, indent, fill: false })
         }
         "graph" => {
-            let config = match polyacc::interp::config(&checked, &features) {
+            let config = match polypact::interp::config(&checked, &features) {
                 Ok(c) => c,
                 Err(e) => {
-                    polyacc::report!("error: {}", e);
+                    polypact::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             };
@@ -334,7 +334,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     None => Ok(None),
                     Some(Ok(n)) => Ok(Some(n)),
                     Some(Err(_)) => {
-                        polyacc::report!("error: {} must be a number", what);
+                        polypact::report!("error: {} must be a number", what);
                         Err(ExitCode::from(2))
                     }
                 }
@@ -344,14 +344,14 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 (Err(c), _) | (_, Err(c)) => return c,
             };
             if run_flags.rules {
-                print!("{}", polyacc::grammar::dot::rules(&checked));
+                print!("{}", polypact::grammar::dot::rules(&checked));
             } else if run_flags.lexer {
                 let Some(l) = checked.lexers.get(checked.lexer_by_config.get(config).copied().unwrap_or(0)) else {
-                    polyacc::report!("error: the specification has no token patterns, so there is no lexer");
+                    polypact::report!("error: the specification has no token patterns, so there is no lexer");
                     return ExitCode::from(1);
                 };
                 if from.is_some_and(|s| s >= l.dfa.trans.len()) {
-                    polyacc::report!("error: the lexer has {} states", l.dfa.trans.len());
+                    polypact::report!("error: the lexer has {} states", l.dfa.trans.len());
                     return ExitCode::from(2);
                 }
                 let name = |s: usize| {
@@ -360,17 +360,17 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                         LexTarget::Skip(_) => "(skip)".to_string(),
                     })
                 };
-                print!("{}", polyacc::grammar::dot::dfa(&l.dfa, &name, from, depth));
+                print!("{}", polypact::grammar::dot::dfa(&l.dfa, &name, from, depth));
             } else {
                 let (rg, t) = &tables.tables[tables.by_config.get(config).copied().unwrap_or(0)];
                 if from.is_some_and(|s| s >= t.states.len()) {
-                    polyacc::report!("error: the automaton has {} states", t.states.len());
+                    polypact::report!("error: the automaton has {} states", t.states.len());
                     return ExitCode::from(2);
                 }
                 if from.is_none() && t.states.len() > 300 {
-                    polyacc::report!("note: {} states; `--state <n>` draws only part of the automaton", t.states.len());
+                    polypact::report!("note: {} states; `--state <n>` draws only part of the automaton", t.states.len());
                 }
-                print!("{}", polyacc::grammar::dot::lr(rg, t, from, depth));
+                print!("{}", polypact::grammar::dot::lr(rg, t, from, depth));
             }
             ExitCode::SUCCESS
         }
@@ -380,7 +380,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 Some(Ok(n)) => Ok(Some(n)),
                 Some(Err(_)) => Err(format!("{} takes a number", name)),
             };
-            let settings = (|| Ok::<_, String>((num("--count")?, num("--seed")?, num("--depth")?, polyacc::interp::config(&checked, &features)?)))();
+            let settings = (|| Ok::<_, String>((num("--count")?, num("--seed")?, num("--depth")?, polypact::interp::config(&checked, &features)?)))();
             let (count, seed, depth, config) = match settings {
                 Ok(x) => x,
                 Err(e) => {
@@ -389,23 +389,23 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 }
             };
             let start = start.unwrap_or_else(|| checked.rules[checked.starts[0]].name.clone());
-            let mut o = polyacc::generate::Options { plain: true, seed: seed.unwrap_or(1), ..Default::default() };
+            let mut o = polypact::generate::Options { plain: true, seed: seed.unwrap_or(1), ..Default::default() };
             o.depth = depth.map_or(o.depth, |d| d as usize);
             generate(&checked, &g, &tables, (config, &start), count, o, run_flags.json, out_path.as_deref())
         }
         "test" => {
             let n = checked.tests.len();
-            let it = polyacc::interp::Interp::new(checked, g, tables);
+            let it = polypact::interp::Interp::new(checked, g, tables);
             let mut failed = 0;
             for k in 0..n {
                 let t = &it.checked().tests[k];
                 let (line, col) = out.file.line_col(t.span.lo);
                 let what = format!("{}:{}:{}: test {} {:?}", path, line, col, it.checked().rules[t.rule].name, t.input);
                 match it.run_test(k) {
-                    Ok(()) => println!("{} ... ok", polyacc::diag::visible(&what)),
+                    Ok(()) => println!("{} ... ok", polypact::diag::visible(&what)),
                     Err(e) => {
                         failed += 1;
-                        println!("{} ... FAILED\n  {}", polyacc::diag::visible(&what), polyacc::diag::visible(&e));
+                        println!("{} ... FAILED\n  {}", polypact::diag::visible(&what), polypact::diag::visible(&e));
                     }
                 }
             }
@@ -418,7 +418,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         }
         "run" => {
             if text.is_some() && rest.len() > 1 {
-                polyacc::report!("error: give the input either with -e or as a file, not both");
+                polypact::report!("error: give the input either with -e or as a file, not both");
                 return ExitCode::from(2);
             }
             let input = match (&text, rest.get(1).map(|s| s.as_str())) {
@@ -426,30 +426,30 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 (None, Some(p)) if p != "-" => match std::fs::read_to_string(p) {
                     Ok(s) => (p.to_string(), s),
                     Err(e) => {
-                        polyacc::report!("error: cannot read {}: {}", p, e);
+                        polypact::report!("error: cannot read {}: {}", p, e);
                         return ExitCode::from(2);
                     }
                 },
                 _ => {
                     let mut s = String::new();
                     if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
-                        polyacc::report!("error: cannot read standard input: {}", e);
+                        polypact::report!("error: cannot read standard input: {}", e);
                         return ExitCode::from(2);
                     }
                     ("<stdin>".to_string(), s)
                 }
             };
-            let it = polyacc::interp::Interp::new(checked, g, tables);
+            let it = polypact::interp::Interp::new(checked, g, tables);
             for w in &levels {
                 let set = match w.split_once('=') {
-                    Some((d, l)) => match polyacc::interp::Level::from_name(l.trim()) {
+                    Some((d, l)) => match polypact::interp::Level::from_name(l.trim()) {
                         Some(l) => it.set_level(d.trim(), l),
                         None => Err(format!("unknown level `{}` (the levels are none, warning and error)", l.trim())),
                     },
                     None => Err(format!("-W takes <diagnostic>=<level>, not `{}`", w)),
                 };
                 if let Err(e) = set {
-                    polyacc::report!("error: {}", e);
+                    polypact::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             }
@@ -458,34 +458,34 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             }
             for s in &inits {
                 if let Err(e) = it.init(s) {
-                    polyacc::report!("error: {}", e);
+                    polypact::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
             }
             if run_flags.werror {
                 it.promote_warnings();
             }
-            run(&it, &input, start.as_deref(), &features, &run_flags, polyacc::interp::Layout { width, indent, fill: false })
+            run(&it, &input, start.as_deref(), &features, &run_flags, polypact::interp::Layout { width, indent, fill: false })
         }
         "states" => {
             if tables.tables.len() == 1 {
-                print!("{}", polyacc::grammar::lalr::describe(&tables.tables[0].0, &tables.tables[0].1));
+                print!("{}", polypact::grammar::lalr::describe(&tables.tables[0].0, &tables.tables[0].1));
             } else {
                 for (i, (rg, t)) in tables.tables.iter().enumerate() {
                     let cfgs: Vec<String> = (0..tables.configs.len())
                         .filter(|&k| tables.by_config[k] == i)
                         .map(|k| {
                             let vs: Vec<String> =
-                                tables.configs[k].iter().enumerate().map(|(f, &v)| polyacc::elab::features::assignment(&checked.features, f, v)).collect();
+                                tables.configs[k].iter().enumerate().map(|(f, &v)| polypact::elab::features::assignment(&checked.features, f, v)).collect();
                             vs.join(", ")
                         })
                         .collect();
                     println!("######## table {} (configurations: {})\n", i, cfgs.join("; "));
-                    print!("{}", polyacc::grammar::lalr::describe(rg, t));
+                    print!("{}", polypact::grammar::lalr::describe(rg, t));
                 }
             }
             // Used by syntax error messages to point at an unclosed opening bracket
-            let pairs: Vec<String> = polyacc::grammar::errors::bracket_pairs(&g)
+            let pairs: Vec<String> = polypact::grammar::errors::bracket_pairs(&g)
                 .iter()
                 .map(|&(o, c)| format!("{} {}", g.terminals[o].name, g.terminals[c].name))
                 .collect();
@@ -495,46 +495,46 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         "build" => {
             match target.as_deref() {
                 Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "cpp" | "c++" | "ocaml" | "ml" | "ts" | "typescript" | "java")) => {
-                    type Gen = fn(&Checked, &polyacc::grammar::Grammar, &polyacc::grammar::Variants) -> Vec<polyacc::backend::OutputFile>;
+                    type Gen = fn(&Checked, &polypact::grammar::Grammar, &polypact::grammar::Variants) -> Vec<polypact::backend::OutputFile>;
                     let (problems, f): (Vec<String>, Gen) = match tgt {
-                        "go" => (polyacc::backend::go::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::go::generate(c, g, t)]),
-                        "rust" | "rs" => (polyacc::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::rust::generate(c, g, t)]),
-                        "c" => (polyacc::backend::c::unsupported(&checked, &g), polyacc::backend::c::generate),
-                        "cpp" | "c++" => (polyacc::backend::cpp::unsupported(&checked, &g), polyacc::backend::cpp::generate),
-                        "ocaml" | "ml" => (polyacc::backend::ocaml::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ocaml::generate(c, g, t)]),
-                        "ts" | "typescript" => (polyacc::backend::ts::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::ts::generate(c, g, t)]),
-                        "java" => (polyacc::backend::java::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::java::generate(c, g, t)]),
-                        _ => (polyacc::backend::python::unsupported(&checked, &g), |c, g, t| vec![polyacc::backend::python::generate(c, g, t)]),
+                        "go" => (polypact::backend::go::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::go::generate(c, g, t)]),
+                        "rust" | "rs" => (polypact::backend::rust::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::rust::generate(c, g, t)]),
+                        "c" => (polypact::backend::c::unsupported(&checked, &g), polypact::backend::c::generate),
+                        "cpp" | "c++" => (polypact::backend::cpp::unsupported(&checked, &g), polypact::backend::cpp::generate),
+                        "ocaml" | "ml" => (polypact::backend::ocaml::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::ocaml::generate(c, g, t)]),
+                        "ts" | "typescript" => (polypact::backend::ts::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::ts::generate(c, g, t)]),
+                        "java" => (polypact::backend::java::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::java::generate(c, g, t)]),
+                        _ => (polypact::backend::python::unsupported(&checked, &g), |c, g, t| vec![polypact::backend::python::generate(c, g, t)]),
                     };
                     if !problems.is_empty() {
                         for p in problems {
-                            polyacc::report!("error: {}", p);
+                            polypact::report!("error: {}", p);
                         }
                         return ExitCode::from(1);
                     }
                     // --opt key=value: options of the target's generator (only OCaml has some)
-                    let mut ml_opts = polyacc::backend::ocaml::OcamlOptions::default();
-                    let accept = |k: &str, v: &str| if matches!(tgt, "ocaml" | "ml") { ml_opts.set(k, v) } else { Err(polyacc::plugin::unknown_option(k, tgt)) };
-                    if let Err(e) = polyacc::plugin::parse_opts(&backend_opts, accept) {
-                        polyacc::report!("error: {}", e);
+                    let mut ml_opts = polypact::backend::ocaml::OcamlOptions::default();
+                    let accept = |k: &str, v: &str| if matches!(tgt, "ocaml" | "ml") { ml_opts.set(k, v) } else { Err(polypact::plugin::unknown_option(k, tgt)) };
+                    if let Err(e) = polypact::plugin::parse_opts(&backend_opts, accept) {
+                        polypact::report!("error: {}", e);
                         return ExitCode::from(2);
                     }
                     let mut files = if matches!(tgt, "ocaml" | "ml") {
-                        vec![polyacc::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
+                        vec![polypact::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
                     } else {
                         f(&checked, &g, &tables)
                     };
                     if cython {
                         if !matches!(tgt, "python" | "py") {
-                            polyacc::report!("error: --cython is only for --target python");
+                            polypact::report!("error: --cython is only for --target python");
                             return ExitCode::from(2);
                         }
-                        files.push(polyacc::backend::python::generate_cython(&checked, &g));
+                        files.push(polypact::backend::python::generate_cython(&checked, &g));
                     }
                     for f in files {
                         let path = std::path::Path::new(&out_dir).join(&f.path);
-                        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| polyacc::files::write(&path, f.contents)) {
-                            polyacc::report!("error: cannot write {}: {}", path.display(), e);
+                        if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| polypact::files::write(&path, f.contents)) {
+                            polypact::report!("error: cannot write {}: {}", path.display(), e);
                             return ExitCode::from(2);
                         }
                         if tgt == "go" {
@@ -543,22 +543,22 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                         }
                         let states: usize = tables.tables.iter().map(|(_, t)| t.states.len()).sum();
                         let what = if tables.tables.len() == 1 { String::new() } else { format!(" in {} tables", tables.tables.len()) };
-                        polyacc::report!("wrote {} ({} states{}, {} productions)", path.display(), states, what, g.prods.len());
+                        polypact::report!("wrote {} ({} states{}, {} productions)", path.display(), states, what, g.prods.len());
                     }
                     ExitCode::SUCCESS
                 }
                 Some(name) if backends.iter().any(|b| b.name() == name) => {
                     let b = backends.iter().find(|b| b.name() == name).unwrap();
-                    polyacc::plugin::build(b.as_ref(), &checked, &g, tables, &backend_opts, &out_dir)
+                    polypact::plugin::build(b.as_ref(), &checked, &g, tables, &backend_opts, &out_dir)
                 }
                 Some(other) => {
                     let mut names = vec!["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"];
                     names.extend(backends.iter().map(|b| b.name()));
-                    polyacc::report!("error: unknown target `{}` (available: {})", other, names.join(", "));
+                    polypact::report!("error: unknown target `{}` (available: {})", other, names.join(", "));
                     ExitCode::from(2)
                 }
                 None => {
-                    polyacc::report!("error: missing `--target`\n{}", USAGE);
+                    polypact::report!("error: missing `--target`\n{}", USAGE);
                     ExitCode::from(2)
                 }
             }
@@ -567,20 +567,20 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     }
 }
 
-/// `polyacc generate`: the inputs go to standard output or to files in `dir`, the coverage to
+/// `polypact generate`: the inputs go to standard output or to files in `dir`, the coverage to
 /// standard error.
 #[allow(clippy::too_many_arguments)]
 fn generate(
     c: &Checked,
-    g: &polyacc::grammar::Grammar,
-    v: &polyacc::grammar::Variants,
+    g: &polypact::grammar::Grammar,
+    v: &polypact::grammar::Variants,
     (config, start): (usize, &str),
     count: Option<u64>,
-    opts: polyacc::generate::Options,
+    opts: polypact::generate::Options,
     json: bool,
     dir: Option<&str>,
 ) -> ExitCode {
-    use polyacc::generate::{Generator, Unused};
+    use polypact::generate::{Generator, Unused};
     let mut gen = match Generator::new(c, v, config, start, opts) {
         Ok(x) => x,
         Err(e) => {
@@ -592,7 +592,7 @@ fn generate(
         Some(n) => (0..n).map_while(|_| gen.sentence()).collect(),
         None => gen.cover(),
     };
-    let show = |s: &str| if json { polyacc::interp::Json::Str(s.to_string()).compact() } else { s.to_string() };
+    let show = |s: &str| if json { polypact::interp::Json::Str(s.to_string()).compact() } else { s.to_string() };
     match dir {
         None => {
             for s in &out {
@@ -650,12 +650,12 @@ fn generate(
     }
 }
 
-/// `polyacc fmt [--check] [--width N] [--short] <files...>`; `-` is standard input. Exit code: 0,
+/// `polypact fmt [--check] [--width N] [--short] <files...>`; `-` is standard input. Exit code: 0,
 /// 1 if `--check` finds files to change, 2 on syntax errors or unreadable files.
 fn fmt(args: &[String]) -> ExitCode {
     let mut check = false;
     let mut short = false;
-    let mut width = polyacc::fmt::DEFAULT_WIDTH;
+    let mut width = polypact::fmt::DEFAULT_WIDTH;
     let mut given = false;
     let mut files = Vec::new();
     let mut it = args.iter();
@@ -664,26 +664,26 @@ fn fmt(args: &[String]) -> ExitCode {
             "--check" => check = true,
             "--short" => short = true,
             "--width" if given => {
-                polyacc::report!("error: `--width` is given twice");
+                polypact::report!("error: `--width` is given twice");
                 return ExitCode::from(2);
             }
             "--width" => match it.next().and_then(|w| w.parse().ok()) {
                 Some(w) if w > 0 => (width, given) = (w, true),
                 _ => {
-                    polyacc::report!("error: --width needs a positive number");
+                    polypact::report!("error: --width needs a positive number");
                     return ExitCode::from(2);
                 }
             },
             "-" => files.push(a.clone()),
             f if f.starts_with('-') => {
-                polyacc::report!("unknown option `{}` of `polyacc fmt`\n{}", f, USAGE);
+                polypact::report!("unknown option `{}` of `polypact fmt`\n{}", f, USAGE);
                 return ExitCode::from(2);
             }
             f => files.push(f.to_string()),
         }
     }
     if files.is_empty() {
-        polyacc::report!("{}", USAGE);
+        polypact::report!("{}", USAGE);
         return ExitCode::from(2);
     }
     let mut failed = false;
@@ -695,7 +695,7 @@ fn fmt(args: &[String]) -> ExitCode {
             match std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
                 Ok(_) => s,
                 Err(e) => {
-                    polyacc::report!("error: cannot read standard input: {}", e);
+                    polypact::report!("error: cannot read standard input: {}", e);
                     failed = true;
                     continue;
                 }
@@ -704,25 +704,25 @@ fn fmt(args: &[String]) -> ExitCode {
             match std::fs::read_to_string(path) {
                 Ok(s) => s,
                 Err(e) => {
-                    polyacc::report!("error: cannot read {}: {}", path, e);
+                    polypact::report!("error: cannot read {}: {}", path, e);
                     failed = true;
                     continue;
                 }
             }
         };
         let name = if stdin { "<stdin>" } else { path.as_str() };
-        let out = match polyacc::fmt::format(&src, width) {
+        let out = match polypact::fmt::format(&src, width) {
             Ok(out) => out,
             Err(diags) => {
                 let file = SourceFile::new(name, src.as_str());
                 for d in &diags.items {
                     if short {
-                        polyacc::report!("{}", diag::render_short(&file, d));
+                        polypact::report!("{}", diag::render_short(&file, d));
                     } else {
-                        polyacc::report!("{}", diag::render(&file, d));
+                        polypact::report!("{}", diag::render(&file, d));
                     }
                 }
-                polyacc::report!("{}: not formatted: {} error(s)", name, diags.error_count());
+                polypact::report!("{}: not formatted: {} error(s)", name, diags.error_count());
                 failed = true;
                 continue;
             }
@@ -738,8 +738,8 @@ fn fmt(args: &[String]) -> ExitCode {
             println!("{}", name);
         } else if stdin {
             print!("{}", out);
-        } else if let Err(e) = polyacc::files::write_named(std::path::Path::new(path), &out) {
-            polyacc::report!("error: cannot write {}: {}", path, e);
+        } else if let Err(e) = polypact::files::write_named(std::path::Path::new(path), &out) {
+            polypact::report!("error: cannot write {}: {}", path, e);
             failed = true;
         }
     }
@@ -790,7 +790,7 @@ fn dump(c: &Checked) {
         let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
         println!("  {}{}{}", t.display(), ty, src);
     }
-    let types = |ts: &[polyacc::elab::types::Ty]| ts.iter().map(|t| c.types.show(t)).collect::<Vec<_>>().join(", ");
+    let types = |ts: &[polypact::elab::types::Ty]| ts.iter().map(|t| c.types.show(t)).collect::<Vec<_>>().join(", ");
     let effects = |es: &[usize]| format!("{{{}}}", es.iter().map(|&e| c.effects[e].name.clone()).collect::<Vec<_>>().join(", "));
     if !c.effects.is_empty() {
         println!("\n# effects");
@@ -846,18 +846,18 @@ struct RunFlags {
     werror: bool,
     /// `--tokens --table`: the tab-separated listing
     table: bool,
-    /// `polyacc lex`: report lexical errors
+    /// `polypact lex`: report lexical errors
     lex: bool,
 }
 
-/// `polyacc run`
-fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags, layout: polyacc::interp::Layout) -> ExitCode {
+/// `polypact run`
+fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags, layout: polypact::interp::Layout) -> ExitCode {
     let compact = f.compact || layout.indent == 0;
     let is_lex = f.lex;
     let config = match it.config(features) {
         Ok(c) => c,
         Err(e) => {
-            polyacc::report!("error: {}", e);
+            polypact::report!("error: {}", e);
             return ExitCode::from(2);
         }
     };
@@ -865,13 +865,13 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
     if f.cst {
         it.keep_trees();
     }
-    let show = |v: &polyacc::interp::Val| {
+    let show = |v: &polypact::interp::Val| {
         if f.cst {
             if let (true, Some(j)) = (f.json, it.tree_json(text, !f.no_locs)) {
                 return if compact { j.compact() } else { j.pretty_with(&layout) };
             }
             let s = it.tree_sexp(text).unwrap_or_default();
-            return if compact { s } else { polyacc::interp::pretty_with(&s, &layout) };
+            return if compact { s } else { polypact::interp::pretty_with(&s, &layout) };
         }
         if f.json {
             // The tree as JSON; errors are reported on stderr as without --json
@@ -882,19 +882,19 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
         if compact {
             s
         } else {
-            polyacc::interp::pretty_with(&s, &layout)
+            polypact::interp::pretty_with(&s, &layout)
         }
     };
-    let report = |e: &polyacc::interp::SyntaxError| polyacc::report!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
+    let report = |e: &polypact::interp::SyntaxError| polypact::report!("{}:{}:{}: error: {}", name, e.loc.start.line, e.loc.start.col, e.message);
     // The reports of the `#[check]` function: `file:1:2: error[PC0801]: message` (no brackets
     // without a code); only errors change the exit code
-    let print_report = |r: &polyacc::interp::Report| {
+    let print_report = |r: &polypact::interp::Report| {
         let code = it.code(r).map(|c| format!("[{}]", c)).unwrap_or_default();
-        polyacc::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
+        polypact::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
     };
-    let is_error = |r: &polyacc::interp::Report| r.level == polyacc::interp::Level::Error;
+    let is_error = |r: &polypact::interp::Report| r.level == polypact::interp::Level::Error;
     let fail = |e: String| {
-        polyacc::report!("error: {}", e);
+        polypact::report!("error: {}", e);
         ExitCode::from(2)
     };
     if f.json && (f.trace || f.trace_items) {
@@ -908,11 +908,11 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        // A lexical error (a token of kind 1, ERROR) fails the run; `polyacc lex` also reports it
+        // A lexical error (a token of kind 1, ERROR) fails the run; `polypact lex` also reports it
         let code = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
         if is_lex {
             for t in toks.iter().filter(|t| t.kind == 1) {
-                polyacc::report!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
+                polypact::report!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
             }
         }
         if f.table {
@@ -921,11 +921,11 @@ fn run(it: &polyacc::interp::Interp, (name, text): &(String, String), start: Opt
             }
         } else if f.json {
             // An array of {kind, text, value, loc} objects
-            let j = polyacc::interp::Json::Array(toks.iter().map(|t| it.token_json(t, !f.no_locs)).collect());
+            let j = polypact::interp::Json::Array(toks.iter().map(|t| it.token_json(t, !f.no_locs)).collect());
             println!("{}", if compact { j.compact() } else { j.pretty_with(&layout) });
         } else {
             let s = format!("[{}]", toks.iter().map(|t| it.token_sexp(t, !f.no_locs)).collect::<Vec<_>>().join(" "));
-            println!("{}", if compact { s } else { polyacc::interp::pretty_with(&s, &layout) });
+            println!("{}", if compact { s } else { polypact::interp::pretty_with(&s, &layout) });
         }
         return code;
     }

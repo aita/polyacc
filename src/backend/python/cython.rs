@@ -1,4 +1,4 @@
-//! The Cython half of the Python output (`polyacc build --target python --cython`): the source of an
+//! The Cython half of the Python output (`polypact build --target python --cython`): the source of an
 //! extension module with a typed class for each class of the grammar, and the lexer, the parsing loop,
 //! the actions and the functions in C. The template is speedups.pyx; this fills in what depends on the
 //! grammar.
@@ -23,7 +23,7 @@ const TEMPLATE: &str = include_str!("speedups.pyx");
 
 /// The name of the extension module
 pub fn extension(c: &Checked) -> String {
-    format!("_polyacc_{}", snake_case(&c.name))
+    format!("_polypact_{}", snake_case(&c.name))
 }
 
 /// What the generated code refers to: the classes `T<i>` and the constants

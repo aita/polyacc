@@ -1,6 +1,6 @@
 // A file that imports itself changes nothing
 grammar ImportSelf
-import "import_self.polyacc"
+import "import_self.polypact"
 
 token "a"
 start main

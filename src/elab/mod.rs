@@ -287,7 +287,7 @@ pub struct Checked {
     pub repair: bool,
     /// `#[missing]` declarations: the values of symbols a repair may insert
     pub missing: Vec<MissingInfo>,
-    /// `test` declarations, run by `polyacc test`; the generated parsers ignore them
+    /// `test` declarations, run by `polypact test`; the generated parsers ignore them
     pub tests: Vec<TestInfo>,
     /// One lexer per distinct set of tokens and skips that exist in some configuration; empty if
     /// there are no lexical patterns (an external lexer is used)

@@ -1,6 +1,6 @@
 # C
 
-`polyacc build notes.polyacc --target c` writes `notes.h` and `notes.c`. They are C11 and need only
+`polypact build notes.polypact --target c` writes `notes.h` and `notes.c`. They are C11 and need only
 the standard library. All names start with `notes_`, `Notes` or `NOTES_`, after the grammar.
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -9,9 +9,9 @@ has more programs.
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```c file=main.c
 #include <stdio.h>
@@ -64,7 +64,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target c
+$ polypact build notes.polypact --target c
 wrote ./notes.h (28 states, 20 productions)
 wrote ./notes.c (28 states, 20 productions)
 $ gcc -std=c11 -Wall -Wextra -o main main.c notes.c
@@ -91,7 +91,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `NotesReports notes_check_notes(arena, value[, externs][, levels])` | Reports. Only with `#[check]` |
 | `NotesCheckpoint notes_start_notes(arena[, externs][, features])` | A checkpoint |
 | `NotesTokens notes_tokenize(arena, text, len[, externs][, features])` | The tokens |
-| `notes_sexp_start_notes(arena, value)`, `notes_sexp_part(arena, value)`, ... | The [S-expression](cli.md#polyacc-run), for each start rule and each type |
+| `notes_sexp_start_notes(arena, value)`, `notes_sexp_part(arena, value)`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
 - `NotesSyntaxError` has the members `loc`, `message`, `expected` and `found`.
   `notes_error_string(arena, err)` gives `1:5: message`.
@@ -208,5 +208,5 @@ several parses. `notes_arena_reset(arena)` empties it and keeps memory for the n
 is no memory left, the program aborts.
 
 An arena is for one thread at a time. The trees never change, so threads can share them, except for
-maps: reading an older version of a [`Map`](pact.md#maps) changes how it is stored. Do not use
+maps: reading an older version of a [`Map`](expressions.md#maps) changes how it is stored. Do not use
 versions of the same map in several threads at once.

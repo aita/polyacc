@@ -3,8 +3,8 @@
 #[expect(3)]
 grammar Part
 
-import "tokens.polyacc"
-import "../import_ok.polyacc"
+import "tokens.polypact"
+import "../import_ok.polypact"
 
 start item
 test item "12" = 13

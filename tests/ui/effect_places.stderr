@@ -1,17 +1,17 @@
-effect_places.polyacc:6:20: error: a handler cannot call operations
+effect_places.polypact:6:20: error: a handler cannot call operations
   4:14: `get` is an operation of effect `A`
   note: its clauses compute an operation's result and the new state from the arguments and the state
-effect_places.polyacc:9:25: error: this recursive call to `rec` is not structural
+effect_places.polypact:9:25: error: this recursive call to `rec` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-effect_places.polyacc:11:27: error: a function cannot call operations
+effect_places.polypact:11:27: error: a function cannot call operations
   4:14: `get` is an operation of effect `A`
   note: the value of a function depends only on its arguments, so that handlers, repairs and tests can call it too; call the operation in the rule's action or guard, and pass its result to the function
-effect_places.polyacc:14:1: warning: `#[missing]` has no effect without `#[repair]`
-effect_places.polyacc:14:13: error: a `#[missing]` value cannot call operations
+effect_places.polypact:14:1: warning: `#[missing]` has no effect without `#[repair]`
+effect_places.polypact:14:13: error: a `#[missing]` value cannot call operations
   4:14: `get` is an operation of effect `A`
   note: a repair computes it without running effects
-effect_places.polyacc:19:38: error: the guard of a `match` arm cannot call operations
+effect_places.polypact:19:38: error: the guard of a `match` arm cannot call operations
   note: bind the operation's result with `let` before the `match`
-effect_places.polyacc:22:14: error: a test's expected value cannot call operations
+effect_places.polypact:22:14: error: a test's expected value cannot call operations
   4:14: `get` is an operation of effect `A`
   note: operations are called in rule actions and guards

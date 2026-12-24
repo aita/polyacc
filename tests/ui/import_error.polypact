@@ -1,7 +1,7 @@
 // Errors in an imported file, which are shown in that file
 grammar ImportError
 
-import "parts/bad.polyacc"
+import "parts/bad.polypact"
 
 start main
 rule main = | x=bad -> x

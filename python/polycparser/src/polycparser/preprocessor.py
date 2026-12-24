@@ -16,7 +16,7 @@ Directives: #define, #undef, #include, #include_next, #import, #embed (C23), #if
 error; the others pass through to the output), #ident, #sccs, #assert, #unassert and the null
 directive. `_Pragma` works like #pragma.
 
-`#if` expressions are parsed with the parser generated from c_pp.polyacc (its `if_expression`
+`#if` expressions are parsed with the parser generated from c_pp.polypact (its `if_expression`
 start symbol) once macros are expanded, and evaluated in intmax_t / uintmax_t (64 bits), with
 `defined`, `__has_include`, `__has_include_next`, `__has_embed`, `__has_c_attribute`,
 `__has_attribute`, `__has_cpp_attribute`, `__has_builtin`, `__has_feature`,

@@ -1,3 +1,3 @@
-import.polyacc:4:8: error: cannot import "parts/none.polyacc": cannot read parts/none.polyacc: No such file or directory (os error 2)
-import.polyacc:5:8: error: cannot import "../ui.rs": it is outside of `.` (`--import-root <dir>` allows files from another directory)
-import.polyacc:6:8: error: cannot import "/etc/passwd": the path must be relative to the file it is written in
+import.polypact:4:8: error: cannot import "parts/none.polypact": cannot read parts/none.polypact: No such file or directory (os error 2)
+import.polypact:5:8: error: cannot import "../ui.rs": it is outside of `.` (`--import-root <dir>` allows files from another directory)
+import.polypact:6:8: error: cannot import "/etc/passwd": the path must be relative to the file it is written in

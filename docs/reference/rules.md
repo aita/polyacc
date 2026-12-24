@@ -2,7 +2,7 @@
 
 A rule describes a part of the language, and says what value it has.
 
-```pact file=pairs.polyacc
+```pact file=pairs.polypact
 grammar Pairs
 
 type Value =
@@ -23,7 +23,7 @@ rule value =
 ```
 
 ```console
-$ polyacc run pairs.polyacc -e 'a: (b: 1)'
+$ polypact run pairs.polypact -e 'a: (b: 1)'
 (Pair :key "a" :value (Pair :key "b" :value (Num 1)))
 ```
 
@@ -49,7 +49,7 @@ A rule has one or more alternatives. Each starts with `|` (the first may do with
 2. the symbols it consists of, in order: tokens (`NUM`, `"("`), rules (`value`), [lists and the
    like](#lists-and-options), [groups](#groups), and [`error`](#recovery). There may be none; then
    the alternative matches nothing,
-3. an action after `->`: an [expression](pact.md), whose value is the value of the rule. It can be
+3. an action after `->`: an [expression](expressions.md), whose value is the value of the rule. It can be
    [left out](#without-an-action) where it would only pass on a value.
 
 `name=symbol` gives the value of a symbol a name for the action. Names that the action does not use
@@ -60,7 +60,7 @@ get a warning, unless they start with `_`. Tokens without a value need no name.
 The value of an alternative without an action is that of its only symbol, or of the only one that has
 a value. Tokens without a type have none; everything else has one.
 
-```pact file=sums.polyacc
+```pact file=sums.polypact
 grammar Sums
 
 type Expr = Num(int) | Add(Expr, Expr)
@@ -81,7 +81,7 @@ rule term =
 ```
 
 ```console
-$ polyacc run sums.polyacc -e '1 + (2 + 3)' --compact
+$ polypact run sums.polypact -e '1 + (2 + 3)' --compact
 (Add (Num 1) (Add (Num 2) (Num 3)))
 ```
 
@@ -91,18 +91,18 @@ an action.
 ### Types
 
 Rules may use themselves and each other in any order. The type of a rule is not written down:
-polyacc infers it from the actions, which must all have the same type. `polyacc dump` shows the
+polypact infers it from the actions, which must all have the same type. `polypact dump` shows the
 types:
 
 ```console
-$ polyacc dump pairs.polyacc
+$ polypact dump pairs.polypact
 ...
 # rules
   value: Value  (3 alternative(s))  [start]
 ...
 ```
 
-If the actions do not say enough, polyacc asks for a type, which `let` can give:
+If the actions do not say enough, polypact asks for a type, which `let` can give:
 
 <!-- context
 grammar T
@@ -129,7 +129,7 @@ before the whole.
 `T` is the type of `x`, which can be any symbol, also one of these. Instead of `","`, any symbol can
 separate the elements.
 
-```pact file=calls.polyacc
+```pact file=calls.polypact
 grammar Calls
 
 type Call = { name: string, args: List<int>, comment: Option<string> }
@@ -150,7 +150,7 @@ rule call =
 ```
 
 ```console
-$ polyacc run calls.polyacc -e 'f(1, 2); # two arguments
+$ polypact run calls.polypact -e 'f(1, 2); # two arguments
 > g();'
 [{Call :name "f" :args [1 2] :comment (Some "# two arguments")}
   {Call :name "g" :args [] :comment None}]
@@ -163,7 +163,7 @@ $ polyacc run calls.polyacc -e 'f(1, 2); # two arguments
 
 Parentheses hold alternatives in the middle of another one, so that you need no rule for them:
 
-```pact file=groups.polyacc
+```pact file=groups.polypact
 grammar Groups
 
 type Op = Add | Sub
@@ -191,7 +191,7 @@ rule expr =
 ```
 
 ```console
-$ polyacc run groups.polyacc -e 'let x : int = 1 - 2'
+$ polypact run groups.polypact -e 'let x : int = 1 - 2'
 {Let :name "x" :ty (Some "int") :value (Bin Sub (Num 1) (Num 2))}
 ```
 
@@ -207,7 +207,7 @@ $ polyacc run groups.polyacc -e 'let x : int = 1 - 2'
 `#[inline]` puts the alternatives of a rule in the places where the rule is used, as if they were
 written there:
 
-```pact file=inline.polyacc
+```pact file=inline.polypact
 grammar Inline
 
 type Op = Add | Mul
@@ -231,7 +231,7 @@ rule op = | "+" -> Add | "*" -> Mul
 ```
 
 ```console
-$ polyacc run inline.polyacc -e '1 + 2 * 3'
+$ polypact run inline.polypact -e '1 + 2 * 3'
 (Bin Add (Num 1) (Bin Mul (Num 2) (Num 3)))
 ```
 
@@ -246,7 +246,7 @@ An inline rule cannot use itself, nor be a start rule.
 
 A rule can have parameters, which stand for symbols:
 
-```pact file=parameters.polyacc
+```pact file=parameters.polypact
 grammar Parameters
 
 token NUM(int)     = /[0-9]+/
@@ -262,7 +262,7 @@ rule program = | p=two(NUM, ",") q=two(NAME, "=") -> (p, q)
 ```
 
 ```console
-$ polyacc run parameters.polyacc -e '(1, 2) (a = b)'
+$ polypact run parameters.polypact -e '(1, 2) (a = b)'
 #(#(1 2) #("a" "b"))
 ```
 
@@ -286,7 +286,7 @@ These rules with parameters are there in every spec:
 | `trailing_nonempty_list(s, x)` | the same with one `x` or more | `List<T>` |
 | `ioption(x)` | like `x?`, but [inline](#inline), which helps where `x?` is a [conflict](#conflicts) | `Option<T>` |
 
-```pact file=objects.polyacc
+```pact file=objects.polypact
 grammar Objects
 
 token NUM(int)     = /[0-9]+/
@@ -300,7 +300,7 @@ rule object = | xs=delimited("{", trailing_list(",", separated_pair(NAME, ":", N
 ```
 
 ```console
-$ polyacc run objects.polyacc -e '{ a: 1, b: 2, }'
+$ polypact run objects.polypact -e '{ a: 1, b: 2, }'
 [#("a" 1) #("b" 2)]
 ```
 
@@ -323,7 +323,7 @@ of the rule. You find it in the generated types as a field or method called `loc
 without declaring it. `test`, S-expressions, and the equality of most targets leave it out. To have
 a location in the tree in another place, such as a record, use a field of type `loc`:
 
-```pact file=locations.polyacc
+```pact file=locations.polypact
 grammar Locations
 
 type Expr = Name(string) | Add(Expr, Expr)
@@ -344,7 +344,7 @@ rule sum =
 ```
 
 ```console
-$ polyacc run locations.polyacc -e 'f =
+$ polypact run locations.polypact -e 'f =
 >   a + b' --width 60
 {Def
   :name "f"
@@ -370,10 +370,10 @@ location of the value.
 ## Conflicts
 
 The parser reads the input from left to right, and decides what to do from the next token. If a
-grammar leaves it a choice there, that is a *conflict*. polyacc shows it with an input for which it
+grammar leaves it a choice there, that is a *conflict*. polypact shows it with an input for which it
 matters:
 
-```pact file=dangling.polyacc warns
+```pact file=dangling.polypact warns
 grammar Dangling
 
 type Stmt = If(Stmt, Option<Stmt>) | Skip
@@ -390,9 +390,9 @@ rule stmt =
 ```
 
 ```console
-$ polyacc check dangling.polyacc
+$ polypact check dangling.polypact
 warning: shift/reduce conflict on `"else"` (resolved as shift)
-  --> dangling.polyacc:12:5
+  --> dangling.polypact:12:5
    |
 12 |   | "if" a=stmt               -> If(a, None)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -403,10 +403,10 @@ warning: shift/reduce conflict on `"else"` (resolved as shift)
    = note: `"if" "if" stmt "else" stmt` is ambiguous
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
-dangling.polyacc: ok (1 warning(s))
+dangling.polypact: ok (1 warning(s))
 ```
 
-- In a **shift/reduce** conflict the parser can read on, or first complete a rule. polyacc warns,
+- In a **shift/reduce** conflict the parser can read on, or first complete a rule. polypact warns,
   and the parser reads on. (Here that is what most languages want: `else` belongs to the nearest
   `if`.)
 - In a **reduce/reduce** conflict it can complete two different alternatives. That is an error.
@@ -420,15 +420,15 @@ You can
   there is no warning, but an error if the number changes,
 - make a [GLR parser](#glr-parsers), which tries both.
 
-polyacc makes LR(1) parsers (with IELR(1) tables). So every LR(1) grammar works, and every conflict
+polypact makes LR(1) parsers (with IELR(1) tables). So every LR(1) grammar works, and every conflict
 that you see is one of the grammar. (Only with `#[glr]` there can be a few more.)
 
-[`polyacc states`](cli.md#polyacc-states) and [`polyacc graph`](cli.md#polyacc-graph) show the
+[`polypact states`](cli.md#polypact-states) and [`polypact graph`](cli.md#polypact-graph) show the
 states of the parser that the messages talk about.
 
 ## Precedence
 
-```pact file=precedence.polyacc
+```pact file=precedence.polypact
 grammar Precedence
 
 type Expr =
@@ -460,16 +460,16 @@ rule expr =
 ```
 
 ```console
-$ polyacc run precedence.polyacc -e '1 - 2 - 3' --compact
+$ polypact run precedence.polypact -e '1 - 2 - 3' --compact
 (Bin "-" (Bin "-" (Num 1) (Num 2)) (Num 3))
-$ polyacc run precedence.polyacc -e '2 ** 3 ** 4' --compact
+$ polypact run precedence.polypact -e '2 ** 3 ** 4' --compact
 (Bin "**" (Num 2) (Bin "**" (Num 3) (Num 4)))
-$ polyacc run precedence.polyacc -e '-2 ** 2' --compact
+$ polypact run precedence.polypact -e '-2 ** 2' --compact
 (Neg (Bin "**" (Num 2) (Num 2)))
 ```
 
 ```console exit=1
-$ polyacc run precedence.polyacc -e '1 == 2 == 3'
+$ polypact run precedence.polypact -e '1 == 2 == 3'
 <-e>:1:8: error: expected end of input, "+", "-", "*" or "**" after `== ...`, found "=="
 ```
 
@@ -491,7 +491,7 @@ Between tokens of different ones there is no order, whichever comes first in the
 between them is reported like any other. So keep in one declaration what belongs together. A
 declaration can have a name, which such a report shows:
 
-```pact file=separate.polyacc
+```pact file=separate.polypact
 grammar Separate
 
 type Stmt = Print(Expr) | If(Expr, Stmt, Option<Stmt>)
@@ -523,7 +523,7 @@ rule expr =
 ```
 
 ```console
-$ polyacc run separate.polyacc -e 'if 1 then if 2 then 3 else 4 + 5' --compact
+$ polypact run separate.polypact -e 'if 1 then if 2 then 3 else 4 + 5' --compact
 (If (Num 1) (If (Num 2) (Print (Num 3)) (Some (Print (Add (Num 4) (Num 5))))) None)
 ```
 
@@ -532,10 +532,10 @@ so, without a warning. Declare no more than you need, as they can hide a mistake
 
 ## GLR parsers
 
-Some languages are ambiguous, or need more than one token to decide. With `#[glr]`, polyacc makes a
+Some languages are ambiguous, or need more than one token to decide. With `#[glr]`, polypact makes a
 parser that follows all readings at once:
 
-```pact file=casts.polyacc
+```pact file=casts.polypact
 #[glr]
 #[expect(1)]
 grammar Casts
@@ -566,9 +566,9 @@ rule unary =
 `(a) - b` is a cast of `-b`, or `a` minus `b`. This grammar prefers the cast:
 
 ```console
-$ polyacc run casts.polyacc -e '(a) - b'
+$ polypact run casts.polypact -e '(a) - b'
 (Cast "a" (Neg (Name "b")))
-$ polyacc run casts.polyacc -e '(a - b) - c'
+$ polypact run casts.polypact -e '(a - b) - c'
 (Sub (Sub (Name "a") (Name "b")) (Name "c"))
 ```
 
@@ -577,7 +577,7 @@ $ polyacc run casts.polyacc -e '(a - b) - c'
 - If the whole input has several readings, the one with the most alternatives marked `#[prefer]`
   wins. If there are several of those, the input is ambiguous, which is an error:
 
-```pact file=ambiguous.polyacc
+```pact file=ambiguous.polypact
 #[glr]
 #[expect(1)]
 grammar Ambiguous
@@ -594,7 +594,7 @@ rule difference =
 ```
 
 ```console exit=1
-$ polyacc run ambiguous.polyacc -e '3 - 2 - 1'
+$ polypact run ambiguous.polypact -e '3 - 2 - 1'
 <-e>:1:1: error: ambiguous input: 2 ways to read this as a difference
 ```
 
@@ -610,9 +610,9 @@ $ polyacc run ambiguous.polyacc -e '3 - 2 - 1'
 ## Error messages
 
 A syntax error has a location, a message, the token that was *found*, and the list of the tokens
-that were *expected*. polyacc writes the messages from the grammar. With this one
+that were *expected*. polypact writes the messages from the grammar. With this one
 
-```pact file=messages.polyacc
+```pact file=messages.polypact
 grammar Messages
 
 token NUM(int)     = /[0-9]+/
@@ -638,17 +638,17 @@ rule value = | NUM -> () | NAME -> () | "(" sum ")" -> ()
 you get:
 
 ```console exit=1
-$ polyacc run messages.polyacc -e 'if (a) ;'
+$ polypact run messages.polypact -e 'if (a) ;'
 <-e>:1:8: error: expected a statement after `if (...)`, found ";"
 ```
 
 ```console exit=1
-$ polyacc run messages.polyacc -e 'if a) x = 1;'
+$ polypact run messages.polypact -e 'if a) x = 1;'
 <-e>:1:4: error: expected "(" before NAME
 ```
 
 ```console exit=1
-$ polyacc run messages.polyacc -e 'x = (1 + 2;'
+$ polypact run messages.polypact -e 'x = (1 + 2;'
 <-e>:1:11: error: expected ")" before ";"; "(" at 1:5 has no matching ")"
 ```
 
@@ -657,10 +657,10 @@ $ polyacc run messages.polyacc -e 'x = (1 + 2;'
   `an assignment expression`. `#[name = "..."]` before a rule gives it another name.
 - After it comes what was read just before, with `...` for the parts in between.
 - If a single token is missing, the message says so (`expected "(" before NAME`).
-- If an opening bracket has no partner, the message points to it. polyacc finds out from the grammar
-  which tokens are pairs; `polyacc states` lists them at the end.
+- If an opening bracket has no partner, the message points to it. polypact finds out from the grammar
+  which tokens are pairs; `polypact states` lists them at the end.
 
-An action can make its own error with [`fail`](pact.md#errors). When the parser can only complete an
+An action can make its own error with [`fail`](expressions.md#errors). When the parser can only complete an
 alternative, whatever comes next, it does so before it reads the next token. So the error of the
 action then comes first, also if the next token is wrong.
 
@@ -668,7 +668,7 @@ A token in the list of expected tokens is one that the parser would have taken t
 has no `)`, which can follow a `sum` elsewhere:
 
 ```console exit=1
-$ polyacc run messages.polyacc -e 'x = 1 }'
+$ polypact run messages.polypact -e 'x = 1 }'
 <-e>:1:7: error: expected ";" or "+" after `= ...`, found "}"
 ```
 
@@ -685,7 +685,7 @@ $ polyacc run messages.polyacc -e 'x = 1 }'
 Without further measures the parser stops at the first syntax error. With the symbol `error` in a
 rule it can go on:
 
-```pact file=recovery.polyacc
+```pact file=recovery.polypact
 grammar Recovery
 
 type Stmt =
@@ -707,7 +707,7 @@ rule stmt =
 ```
 
 ```console exit=1
-$ polyacc run recovery.polyacc -e 'a = 1; b = = 2; c = 3;'
+$ polypact run recovery.polypact -e 'a = 1; b = = 2; c = 3;'
 <-e>:1:12: error: expected NUM after `=`, found "="
 [(Set "a" 1) (Bad :message "expected NUM after `=`, found \"=\"" :skipped @1:8-1:15) (Set "c" 3)]
 ```
@@ -729,7 +729,7 @@ are likely to be consequences of the first one.
   alike.
 
 Only the recovering parse functions do this ([`try_parse_...`](api.md#parse-functions)). The others
-stop at the first error. So does `polyacc run --strict`.
+stop at the first error. So does `polypact run --strict`.
 
 A good place for `error` is before a token that ends something, such as `;` or `)`.
 
@@ -738,7 +738,7 @@ A good place for `error` is before a token that ends something, such as `;` or `
 With `#[repair]` before `grammar`, the recovering parse functions first look for a small change that
 makes the input fit:
 
-```pact file=repair.polyacc
+```pact file=repair.polypact
 #[repair]
 grammar Repair
 
@@ -769,7 +769,7 @@ rule expr =
 ```
 
 ```console exit=1
-$ polyacc run repair.polyacc -e 'a = 1 + ; c = = 3 + 4; = 3; d = 4'
+$ polypact run repair.polypact -e 'a = 1 + ; c = = 3 + 4; = 3; d = 4'
 <-e>:1:9: error: expected NUM before ";" (repaired by inserting an expr)
 <-e>:1:15: error: expected NUM after `=`, found "=" (repaired by deleting "=")
 <-e>:1:24: error: expected NAME before "=" (repaired by inserting NAME)
@@ -784,7 +784,7 @@ $ polyacc run repair.polyacc -e 'a = 1 + ; c = = 3 + 4; = 3; d = 4'
   after it. The parser takes the smallest one, and prefers inserting to deleting. The message of the
   error says what it did.
 - It can insert tokens without a value. A token with a value, or a whole rule, can be inserted if it
-  has a `#[missing = value]`. The value is an [expression](pact.md) of its type.
+  has a `#[missing = value]`. The value is an [expression](expressions.md) of its type.
 - If there is no such repair, the parser [recovers](#recovery) with `error`. It does so too if an action
   fails, and for an error at the first token after a repair.
 

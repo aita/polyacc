@@ -1,25 +1,25 @@
-match_errors.polyacc:11:20: error: this `match` is not exhaustive
+match_errors.polypact:11:20: error: this `match` is not exhaustive
   note: for example, `Blue` is not matched
-match_errors.polyacc:12:20: error: this `match` is not exhaustive
+match_errors.polypact:12:20: error: this `match` is not exhaustive
   note: for example, `Some(Green)` is not matched
-match_errors.polyacc:13:75: warning: this arm is unreachable
-match_errors.polyacc:14:24: error: this pattern may not match; use `match` instead of `let`
-match_errors.polyacc:16:23: error: `==` cannot compare values of type `Shape`; only int, float, bool, string and enum types can be compared
-match_errors.polyacc:17:20: error: this `match` is not exhaustive
+match_errors.polypact:13:75: warning: this arm is unreachable
+match_errors.polypact:14:24: error: this pattern may not match; use `match` instead of `let`
+match_errors.polypact:16:23: error: `==` cannot compare values of type `Shape`; only int, float, bool, string and enum types can be compared
+match_errors.polypact:17:20: error: this `match` is not exhaustive
   note: for example, `Rect { .. }` is not matched
-match_errors.polyacc:18:60: warning: this pattern is unreachable
-match_errors.polyacc:19:39: warning: this pattern is unreachable
-match_errors.polyacc:20:33: error: the alternatives of this or-pattern bind different variables
+match_errors.polypact:18:60: warning: this pattern is unreachable
+match_errors.polypact:19:39: warning: this pattern is unreachable
+match_errors.polypact:20:33: error: the alternatives of this or-pattern bind different variables
   note: `y` is not bound in every alternative
-match_errors.polyacc:21:33: error: the alternatives of this or-pattern bind different variables
+match_errors.polypact:21:33: error: the alternatives of this or-pattern bind different variables
   note: `x` is not bound in every alternative
-match_errors.polyacc:22:24: error: or-patterns are only allowed in `match` arms
-match_errors.polyacc:22:68: error: unbound variable `x`
-match_errors.polyacc:24:44: error: variable `x` is bound more than once in this pattern
-match_errors.polyacc:25:33: error: constructor `Circle` expects 1 argument(s), but the pattern has 0
+match_errors.polypact:22:24: error: or-patterns are only allowed in `match` arms
+match_errors.polypact:22:68: error: unbound variable `x`
+match_errors.polypact:24:44: error: variable `x` is bound more than once in this pattern
+match_errors.polypact:25:33: error: constructor `Circle` expects 1 argument(s), but the pattern has 0
   note: write `Circle(..)` to ignore all of them
-match_errors.polyacc:25:47: error: constructor `Rect` expects 2 argument(s), but the pattern has 3
+match_errors.polypact:25:47: error: constructor `Rect` expects 2 argument(s), but the pattern has 3
   note: write `Rect(..)` to ignore all of them
-match_errors.polyacc:25:68: warning: this arm is unreachable
-match_errors.polyacc:26:33: error: pattern does not mention field(s) of `Rect`: h
+match_errors.polypact:25:68: warning: this arm is unreachable
+match_errors.polypact:26:33: error: pattern does not mention field(s) of `Rect`: h
   note: add `..` to ignore the remaining fields

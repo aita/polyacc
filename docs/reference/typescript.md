@@ -1,6 +1,6 @@
 # TypeScript
 
-`polyacc build notes.polyacc --target ts` writes one module, `notes.ts`, without dependencies.
+`polypact build notes.polypact --target ts` writes one module, `notes.ts`, without dependencies.
 Node.js 22.18 or later runs it as it is. It passes `tsc --strict`, and uses only syntax that can be
 erased, so other tools can strip the types too. Import it as `./notes.ts`, with the option
 `allowImportingTsExtensions` of `tsc`, or compile it and import `./notes.js`.
@@ -11,9 +11,9 @@ generated parsers](api.md). This page is about how it looks in TypeScript. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```ts file=main.ts
 import { ActionError, type Externs, ParseError, parseNotes } from "./notes.ts";
@@ -58,7 +58,7 @@ try {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target ts
+$ polypact build notes.polypact --target ts
 wrote ./notes.ts (28 states, 20 productions)
 $ node main.ts
 1:1 milk (high)
@@ -83,7 +83,7 @@ only if it has [features or diagnostics](api.md#features-and-levels).
 | `checkNotes(value, externs, levels?)` | An array of `Report`. Only with `#[check]` |
 | `startNotes(externs, options?)` | An `InputNeeded<T>` |
 | `tokenize(text, externs, options?)` | An array of `Token` |
-| `toSexp(value)`, `toSexpNotes(value)` | The [S-expression](cli.md#polyacc-run) |
+| `toSexp(value)`, `toSexpNotes(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseError` is an `Error` whose message is `1:5: message`. Its `info` has `loc`, `message`,
   `expected` and `found`, like the elements of `errors` in a `ParseResult`.

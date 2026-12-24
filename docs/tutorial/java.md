@@ -2,13 +2,13 @@
 
 The programs of the [tutorial](../tutorial.md), step by step, in Java. You need Java 21 or later.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/java.md).
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 The parser is one class, `calc.Calc`, with everything in it.
 
@@ -26,7 +26,7 @@ public class Tokens {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (4 states, 2 productions)
 $ javac -d classes Tokens.java calc/Calc.java
 $ java -cp classes Tokens
@@ -39,7 +39,7 @@ $ java -cp classes Tokens
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 `parseProgram` throws a `ParseError` for an error in the input.
 
@@ -55,7 +55,7 @@ public class Calculate {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (20 states, 11 productions)
 $ javac -d classes Calculate.java calc/Calc.java
 $ java -cp classes Calculate
@@ -66,7 +66,7 @@ $ java -cp classes Calculate
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is a sealed interface with a record for each constructor, so a
 `switch` needs no `default`. The last part of a record is its location.
@@ -101,7 +101,7 @@ public class Evaluate {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (20 states, 11 productions)
 $ javac -d classes Evaluate.java calc/Calc.java
 $ java -cp classes Evaluate
@@ -115,7 +115,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 ```java file=Interpret.java
 import calc.Calc;
@@ -182,7 +182,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (29 states, 15 productions)
 $ javac -d classes Interpret.java calc/Calc.java
 $ java -cp classes Interpret area.calc
@@ -192,7 +192,7 @@ $ java -cp classes Interpret area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```java file=Errors.java
 import calc.Calc;
@@ -215,7 +215,7 @@ public class Errors {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (29 states, 15 productions)
 $ javac -d classes Errors.java calc/Calc.java
 $ java -cp classes Errors
@@ -228,7 +228,7 @@ expected: NUM, NAME, "-", "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```java file=Recover.java
 import calc.Calc;
@@ -260,7 +260,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (31 states, 17 productions)
 $ javac -d classes Recover.java calc/Calc.java
 $ java -cp classes Recover wrong.calc
@@ -272,7 +272,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions take the levels.
 
@@ -305,7 +305,7 @@ public class Diagnose {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (31 states, 17 productions)
 $ javac -d classes Diagnose.java calc/Calc.java
 $ java -cp classes Diagnose
@@ -318,7 +318,7 @@ false
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 The features come before the levels. `null` keeps the levels of the check.
 
@@ -338,7 +338,7 @@ public class FeaturesExample {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target java
+$ polypact build calc.polypact --target java
 wrote ./calc/Calc.java (64 states in 2 tables, 18 productions)
 $ javac -d classes FeaturesExample.java calc/Calc.java
 $ java -cp classes FeaturesExample

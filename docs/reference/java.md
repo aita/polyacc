@@ -1,6 +1,6 @@
 # Java
 
-`polyacc build notes.polyacc --target java -o src` writes one class, `src/notes/Notes.java`, in the
+`polypact build notes.polypact --target java -o src` writes one class, `src/notes/Notes.java`, in the
 package `notes`. It needs Java 21 or later, and only `java.base`. All types are nested in the class:
 import `notes.Notes` and `notes.Notes.*`.
 
@@ -10,9 +10,9 @@ generated parsers](api.md). This page is about how it looks in Java. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```java file=src/Main.java
 import notes.Notes;
@@ -51,7 +51,7 @@ public class Main {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target java -o src
+$ polypact build notes.polypact --target java -o src
 wrote src/notes/Notes.java (28 states, 20 productions)
 $ javac -d classes src/Main.java src/notes/Notes.java
 $ java -cp classes Main
@@ -78,7 +78,7 @@ Features and levels can be left out together, but not in the functions for token
 | `checkNotes(value[, externs][, levels])` | A `List<Report>`. Only with `#[check]` |
 | `startNotes([externs][, features])` | An `InputNeeded` |
 | `tokenize(text[, externs][, features])` | A `List<Token>` |
-| `toSexp(value)` | The [S-expression](cli.md#polyacc-run) |
+| `toSexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseError` is unchecked. Its message is `1:5: message`, and `info()` gives the `SyntaxError`, a
   record of `loc`, `message`, `expected` and `found`.
@@ -173,9 +173,9 @@ $ java -cp classes Complete
 ## Threads and deep nesting
 
 The trees never change, so threads can share them, except for maps: reading an older version of a
-[`Map`](pact.md#maps) changes how it is stored. Do not use versions of the same map in several
+[`Map`](expressions.md#maps) changes how it is stored. Do not use versions of the same map in several
 threads at once.
 
-Parsing does not recurse, but [functions](pact.md#functions) and [checks](pact.md#checks) do, as
+Parsing does not recurse, but [functions](expressions.md#functions) and [checks](expressions.md#checks) do, as
 deep as the tree is. If they end in a `StackOverflowError`, use a thread with a larger stack, or the
 option `-Xss` of `java`.

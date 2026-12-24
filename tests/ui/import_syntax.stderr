@@ -1,3 +1,3 @@
-parts/syntax.polyacc:2:27: error: expected a name after `$`
-parts/syntax.polyacc:2:29: error: unexpected integer `1`: the declaration above ends before it
+parts/syntax.polypact:2:27: error: expected a name after `$`
+parts/syntax.polypact:2:29: error: unexpected integer `1`: the declaration above ends before it
   note: a declaration starts at the beginning of a line, and the lines that go on with it are indented

@@ -1,4 +1,4 @@
-// `polyacc test`: passing and failing tests (tests/run.rs)
+// `polypact test`: passing and failing tests (tests/run.rs)
 grammar T
 
 feature ext

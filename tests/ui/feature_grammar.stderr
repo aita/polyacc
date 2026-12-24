@@ -1,10 +1,10 @@
-feature_grammar.polyacc:10:5: warning: shift/reduce conflict on `"x"` (resolved as shift)
+feature_grammar.polypact:10:5: warning: shift/reduce conflict on `"x"` (resolved as shift)
   note: reduce: s -> s "x" s .
   note: shift:  s -> s . "x" s
   note: ambiguous: `s "x" s "x" s` is both `[s "x" s] "x" s` (reduce) and `s "x" [s "x" s]` (shift)
   note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
   note: only when `gnu` is on
-feature_grammar.polyacc:15:12: error: reduce/reduce conflict on end of input, `"x"`
+feature_grammar.polypact:15:12: error: reduce/reduce conflict on end of input, `"x"`
   13:12: conflicts with this alternative (chosen)
   note: reduce: t -> "y" .
   note: reduce: u -> "y" .

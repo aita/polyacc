@@ -1,14 +1,14 @@
-//! `polyacc fmt`: on every spec of the repository, formatting keeps the comments and the meaning,
+//! `polypact fmt`: on every spec of the repository, formatting keeps the comments and the meaning,
 //! and is idempotent.
 
-use polyacc::lexer::Tok;
+use polypact::lexer::Tok;
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Every `.polyacc` file of the repository
+/// Every `.polypact` file of the repository
 fn specs() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -19,7 +19,7 @@ fn specs() -> Vec<PathBuf> {
                 if name != "target" && !name.starts_with('.') && name != "node_modules" {
                     walk(&p, out);
                 }
-            } else if name.ends_with(".polyacc") {
+            } else if name.ends_with(".polypact") {
                 out.push(p);
             }
         }
@@ -51,27 +51,27 @@ fn strip_spans(s: &str) -> String {
 }
 
 fn ast(src: &str) -> Option<String> {
-    let mut diags = polyacc::diag::Diagnostics::new();
-    let toks = polyacc::lexer::lex(src, &mut diags);
-    let spec = polyacc::parser::parse_part(toks, &mut diags)?;
+    let mut diags = polypact::diag::Diagnostics::new();
+    let toks = polypact::lexer::lex(src, &mut diags);
+    let spec = polypact::parser::parse_part(toks, &mut diags)?;
     if diags.has_errors() {
         return None;
     }
     Some(strip_spans(&format!("{:?}", spec)))
 }
 
-/// The diagnostics' messages (without locations) and `polyacc dump` of the spec
+/// The diagnostics' messages (without locations) and `polypact dump` of the spec
 fn elaborated(path: &Path, src: &str, tag: &str) -> String {
-    let out = polyacc::check(&path.display().to_string(), src);
+    let out = polypact::check(&path.display().to_string(), src);
     let mut s = String::new();
     for d in &out.diags.items {
         s.push_str(&format!("{:?}: {} {:?}\n", d.severity, d.message, d.notes));
     }
     // The copy could not find what the spec imports
     if out.checked.is_some() && !src.contains("\nimport \"") {
-        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-{}-{}.polyacc", std::process::id(), tag));
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-{}-{}.polypact", std::process::id(), tag));
         std::fs::write(&path, src).unwrap();
-        let dump = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc")).arg("dump").arg(&path).output().unwrap();
+        let dump = std::process::Command::new(env!("CARGO_BIN_EXE_polypact")).arg("dump").arg(&path).output().unwrap();
         std::fs::remove_file(&path).unwrap();
         assert!(dump.status.success());
         s.push_str(&String::from_utf8_lossy(&dump.stdout));
@@ -81,9 +81,9 @@ fn elaborated(path: &Path, src: &str, tag: &str) -> String {
 
 /// The comments' texts, sorted, each line without trailing spaces
 fn comments(src: &str) -> Vec<String> {
-    let mut diags = polyacc::diag::Diagnostics::new();
-    let toks = polyacc::lexer::lex(src, &mut diags);
-    let mut cs: Vec<String> = polyacc::fmt::comments::collect(src, &toks).into_iter().map(|c| c.text).collect();
+    let mut diags = polypact::diag::Diagnostics::new();
+    let toks = polypact::lexer::lex(src, &mut diags);
+    let mut cs: Vec<String> = polypact::fmt::comments::collect(src, &toks).into_iter().map(|c| c.text).collect();
     cs.sort();
     cs
 }
@@ -141,7 +141,7 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
             continue;
         }
         // Nor does the head of a diagnostic (`diagnostic(PC0101) Name(`), and code nested deeper
-        // than half the width (examples/c/c.polyacc's checks at width 40) cannot move left
+        // than half the width (examples/c/c.polypact's checks at width 40) cannot move left
         let indent = l.chars().count() - l.trim_start().chars().count();
         if t.starts_with("diagnostic(") || indent > width / 2 {
             continue;
@@ -187,7 +187,7 @@ fn every_spec() {
     for p in specs() {
         let name = p.display().to_string();
         let src = std::fs::read_to_string(&p).unwrap();
-        let Ok(once) = polyacc::fmt::format(&src, polyacc::fmt::DEFAULT_WIDTH) else {
+        let Ok(once) = polypact::fmt::format(&src, polypact::fmt::DEFAULT_WIDTH) else {
             // A spec with syntax errors (a UI test) is not formatted
             assert!(is_ui(&p), "{}: syntax errors", name);
             continue;
@@ -195,13 +195,13 @@ fn every_spec() {
         checked += 1;
         let (src_ast, src_elab) = (ast(&src).unwrap(), elaborated(&p, &src, "a"));
         // At every width: the same comments and meaning, idempotent, clean lines
-        for w in [polyacc::fmt::DEFAULT_WIDTH, 60, 40] {
-            let out = if w == polyacc::fmt::DEFAULT_WIDTH { once.clone() } else { polyacc::fmt::format(&src, w).unwrap() };
+        for w in [polypact::fmt::DEFAULT_WIDTH, 60, 40] {
+            let out = if w == polypact::fmt::DEFAULT_WIDTH { once.clone() } else { polypact::fmt::format(&src, w).unwrap() };
             let name = format!("{} (width {})", name, w);
             assert_eq!(comments(&src), comments(&out), "{}: the comments changed", name);
             same(&src_ast, &ast(&out).unwrap(), format!("{}: the AST changed", name));
             same(&src_elab, &elaborated(&p, &out, "b"), format!("{}: the elaborated spec changed", name));
-            same(&out, &polyacc::fmt::format(&out, w).unwrap(), format!("{}: formatting twice changes the output", name));
+            same(&out, &polypact::fmt::format(&out, w).unwrap(), format!("{}: formatting twice changes the output", name));
             for (i, l) in out.lines().enumerate() {
                 assert!(!l.ends_with(' ') && !l.ends_with('\t'), "{}:{}: trailing whitespace", name, i + 1);
             }
@@ -241,8 +241,8 @@ impl Rng {
 /// parse then is tried with less, down to its original text. Gaps that hold comments are kept.
 /// Also the number of changed declarations, and of all.
 fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> (String, usize, usize) {
-    let mut diags = polyacc::diag::Diagnostics::new();
-    let starts: Vec<(usize, bool)> = polyacc::lexer::lex(src, &mut diags)
+    let mut diags = polypact::diag::Diagnostics::new();
+    let starts: Vec<(usize, bool)> = polypact::lexer::lex(src, &mut diags)
         .iter()
         .map(|t| (t.span.lo as usize, matches!(t.tok, Tok::Hash)))
         .filter(|(lo, _)| (*lo == 0 || src.as_bytes()[lo - 1] == b'\n') && !src[*lo..].starts_with(['}', ')', ']']))
@@ -267,8 +267,8 @@ fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) ->
 }
 
 fn mutate_decl(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> String {
-    let mut diags = polyacc::diag::Diagnostics::new();
-    let toks = polyacc::lexer::lex(src, &mut diags);
+    let mut diags = polypact::diag::Diagnostics::new();
+    let toks = polypact::lexer::lex(src, &mut diags);
     let mut out = String::new();
     let mut lo = 0;
     let mut n = 0;
@@ -319,7 +319,7 @@ fn mutate_decl(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: boo
 /// The diagnostics' messages of the checked spec, without locations
 fn messages(src: &str) -> Vec<String> {
     // Where the imports of tests/cross are found
-    let out = polyacc::check(&root().join("tests/cross/spec.polyacc").display().to_string(), src);
+    let out = polypact::check(&root().join("tests/cross/spec.polypact").display().to_string(), src);
     let mut v: Vec<String> = out.diags.items.iter().map(|d| format!("{:?}: {} {:?}", d.severity, d.message, d.notes)).collect();
     v.sort();
     v
@@ -328,7 +328,7 @@ fn messages(src: &str) -> Vec<String> {
 /// The invariants of formatting `src` at `width`; an error message if one does not hold
 fn check_invariants(src: &str, width: usize) -> Result<(), String> {
     let Some(src_ast) = ast(src) else { return Ok(()) };
-    let out = std::panic::catch_unwind(|| polyacc::fmt::format(src, width)).map_err(|_| "panic".to_string())?;
+    let out = std::panic::catch_unwind(|| polypact::fmt::format(src, width)).map_err(|_| "panic".to_string())?;
     let out = out.map_err(|d| format!("not formatted: {:?}", d.items.first().map(|d| &d.message)))?;
     let Some(out_ast) = ast(&out) else { return Err(format!("the output does not parse:\n{}", out)) };
     if out_ast != src_ast {
@@ -340,7 +340,7 @@ fn check_invariants(src: &str, width: usize) -> Result<(), String> {
     if messages(src) != messages(&out) {
         return Err(format!("the diagnostics changed: {:?} -> {:?}\n{}", messages(src), messages(&out), out));
     }
-    let twice = std::panic::catch_unwind(|| polyacc::fmt::format(&out, width)).map_err(|_| "panic on the output".to_string())?;
+    let twice = std::panic::catch_unwind(|| polypact::fmt::format(&out, width)).map_err(|_| "panic on the output".to_string())?;
     if twice.as_deref().ok() != Some(out.as_str()) {
         let twice = twice.unwrap_or_default();
         let i = out.lines().zip(twice.lines()).take_while(|(a, b)| a == b).count();
@@ -373,15 +373,15 @@ fn check_invariants(src: &str, width: usize) -> Result<(), String> {
 
 /// Mutated specs: comments between the tokens, other whitespace (or everything on one line),
 /// widths from 20 to 200.
-/// `POLYACC_FMT_FUZZ=<n>` runs n rounds (default 1) with seeds from `POLYACC_FMT_FUZZ_SEED`.
+/// `POLYPACT_FMT_FUZZ=<n>` runs n rounds (default 1) with seeds from `POLYPACT_FMT_FUZZ_SEED`.
 #[test]
 fn fuzz_formatting_mutated_specs() {
     on_big_stack(fuzz);
 }
 
 fn fuzz() {
-    let rounds: u64 = std::env::var("POLYACC_FMT_FUZZ").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
-    let seed0: u64 = std::env::var("POLYACC_FMT_FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let rounds: u64 = std::env::var("POLYPACT_FMT_FUZZ").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let seed0: u64 = std::env::var("POLYPACT_FMT_FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let mut corpus: Vec<(String, String)> = Vec::new();
     for p in specs() {
         let src = std::fs::read_to_string(&p).unwrap();
@@ -401,7 +401,7 @@ fn fuzz() {
             (total.0, total.1) = (total.0 + changed, total.1 + all);
             let width = 20 + rng.below(181);
             if let Err(e) = check_invariants(&m, width) {
-                let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-fuzz-{}.polyacc", seed));
+                let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-fuzz-{}.polypact", seed));
                 std::fs::write(&path, &m).unwrap();
                 let e: String = e.chars().take(3000).collect();
                 failures.push(format!("{} (seed {}, width {}, input {}): {}", name, seed, width, path.display(), e));
@@ -412,7 +412,7 @@ fn fuzz() {
     assert!(total.0 * 4 > total.1 * 3, "only {} of {} declarations were changed", total.0, total.1);
 }
 
-/// `polyacc fmt` on files and standard input: exit codes, `--check`, files left untouched
+/// `polypact fmt` on files and standard input: exit codes, `--check`, files left untouched
 #[test]
 fn cli() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-cli-{}", std::process::id()));
@@ -422,13 +422,13 @@ fn cli() {
         std::fs::write(&p, src).unwrap();
         p
     };
-    let ok = file("ok.polyacc", "grammar G\nstart s\n");
-    let changed = file("changed.polyacc", "grammar  G\nstart s");
-    let bad = file("bad.polyacc", "grammar G\nrule = \n");
-    let missing = dir.join("missing.polyacc");
+    let ok = file("ok.polypact", "grammar G\nstart s\n");
+    let changed = file("changed.polypact", "grammar  G\nstart s");
+    let bad = file("bad.polypact", "grammar G\nrule = \n");
+    let missing = dir.join("missing.polypact");
     let run = |args: &[&str], stdin: &str| {
         use std::io::Write;
-        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc"))
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_polypact"))
             .arg("fmt")
             .args(args)
             .stdin(std::process::Stdio::piped())
@@ -471,7 +471,7 @@ fn cli() {
 #[test]
 fn repository_is_formatted() {
     let specs: Vec<PathBuf> = specs().into_iter().filter(|p| !is_ui(p)).collect();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["fmt", "--check"]).args(&specs).output().unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_polypact")).args(["fmt", "--check"]).args(&specs).output().unwrap();
     let files = String::from_utf8(out.stdout).unwrap();
-    assert!(out.status.success(), "run `polyacc fmt` on:\n{}{}", files, String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "run `polypact fmt` on:\n{}{}", files, String::from_utf8_lossy(&out.stderr));
 }

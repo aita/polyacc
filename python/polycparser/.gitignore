@@ -2,7 +2,7 @@ src/polycparser/c.py
 src/polycparser/c_pp.py
 build/
 *.egg-info/
-src/polycparser/_polyacc_*.pyx
-src/polycparser/_polyacc_*.c
+src/polycparser/_polypact_*.pyx
+src/polycparser/_polypact_*.c
 src/polycparser/*.so
 src/polycparser/*.pyd

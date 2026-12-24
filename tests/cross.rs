@@ -983,10 +983,10 @@ fn mentions_wide_int(text: &str) -> bool {
 /// 2. The outputs are identical once "integer overflow in division" is read as "integer
 ///    overflow": the 64-bit targets' error for `min / -1`, where OCaml cannot compute the minimum.
 /// 3. OCaml's output contains "integer overflow", and the spec is known to compute a wide value
-///    that is not printed (`hidden`): `ar` of tests/cross/funs.polyacc, in the input or added by a
+///    that is not printed (`hidden`): `ar` of tests/cross/funs.polypact, in the input or added by a
 ///    repair, computes the 64-bit minimum (`-9223372036854775807 - 1`) whatever its operands are,
 ///    `shl` of the same spec shifts, whose result an error after it may keep from being printed,
-///    and `order` of tests/cross/tail.polyacc computes `1 << (x - 1)`.
+///    and `order` of tests/cross/tail.polypact computes `1 << (x - 1)`.
 ///
 /// Other intermediate results beyond 63 bits that are never printed are not covered.
 fn compare_native(name: &str, cases: &[(String, String)], want: &str, other: &str) {
@@ -1049,7 +1049,7 @@ fn rust_features(f: &str) -> Vec<String> {
             let (k, v) = part.split_once(':')?;
             let v = v.trim();
             let v = match v.rsplit_once("::") {
-                Some((_, variant)) => polyacc::backend::snake_case(variant),
+                Some((_, variant)) => polypact::backend::snake_case(variant),
                 None => v.to_string(),
             };
             Some(format!("{}={}", k.trim(), v))
@@ -1088,15 +1088,15 @@ fn long_cases(name: &str) -> Vec<(String, String)> {
     vec![("main".to_string(), text)]
 }
 
-/// Random sentences of the grammar for one configuration (settings as for `polyacc run -F`): of
+/// Random sentences of the grammar for one configuration (settings as for `polypact run -F`): of
 /// each start rule, for each seed, as many as use every production, and some more. All of them
 /// parse (tests/generate.rs checks that too), though actions may fail. A third is added once more
 /// with a mistake or two, for errors and recovery deep in the input.
 fn sentences(spec: &Spec, settings: &[String], src: &str) -> Vec<(String, String)> {
-    use polyacc::generate::{Generator, Options};
-    let out = polyacc::check(spec.path, src);
+    use polypact::generate::{Generator, Options};
+    let out = polypact::check(spec.path, src);
     let (c, (_, v)) = (out.checked.unwrap(), out.grammar.unwrap());
-    let config = polyacc::interp::config(&c, settings).unwrap();
+    let config = polypact::interp::config(&c, settings).unwrap();
     let mut all = Vec::new();
     for seed in common::seeds() {
         for (start, _) in spec.starts {
@@ -1230,8 +1230,8 @@ struct Cx<'a> {
 }
 
 impl Cx<'_> {
-    fn gen(&self, target: &str) -> Vec<polyacc::backend::OutputFile> {
-        polyacc::compile_target(target, self.spec.path, self.src).unwrap_or_else(|e| panic!("{}", e.join("\n")))
+    fn gen(&self, target: &str) -> Vec<polypact::backend::OutputFile> {
+        polypact::compile_target(target, self.spec.path, self.src).unwrap_or_else(|e| panic!("{}", e.join("\n")))
     }
 
     /// The configurations, in one of the languages of `Spec::features`
@@ -1276,7 +1276,7 @@ fn run_spec(spec: &Spec) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let spec_path = root.join(spec.path);
     let name = spec_path.file_stem().unwrap().to_string_lossy().to_string();
-    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-cross-{}-{}", std::process::id(), name)).unwrap();
+    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-cross-{}-{}", std::process::id(), name)).unwrap();
     let src = std::fs::read_to_string(&spec_path).unwrap();
 
     // Inputs: hand-written cases, then random token sequences
@@ -1312,7 +1312,7 @@ fn run_spec(spec: &Spec) {
     for seed in common::seeds() {
         cases.extend(mutants(&known, MUTANTS, seed, UNUSUAL));
     }
-    let miri = std::env::var_os("POLYACC_MIRI").is_some();
+    let miri = std::env::var_os("POLYPACT_MIRI").is_some();
     if miri {
         cases = miri_cases(&known[..n_expected], &cases[known.len()..]);
     }
@@ -1323,14 +1323,14 @@ fn run_spec(spec: &Spec) {
     let inputs = dir.join("inputs.jsonl");
     std::fs::write(&inputs, lines).unwrap();
 
-    // The interpreter (`polyacc run`), with the Rust backend's runtime and evaluated actions, on a
-    // thread with a stack as large as `polyacc`'s, for functions that recurse deeply. It needs no
+    // The interpreter (`polypact run`), with the Rust backend's runtime and evaluated actions, on a
+    // thread with a stack as large as `polypact`'s, for functions that recurse deeply. It needs no
     // tools, so its output is what the languages are compared with
     let want = big_stack(&|| interpret(spec, &src, &cases));
     let n = want.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
-    let diags = polyacc::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
-    let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
+    let diags = polypact::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
+    let vary = polypact::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
     // Inputs that are not Unicode text
     let line = |(start, text): &(String, String)| format!("[{}, {}]\n", json_str(start), json_str(text));
     let bytes = dir.join("bytes.jsonl");
@@ -1412,24 +1412,24 @@ fn decode(out: &[u8]) -> String {
     out.utf8_chunks().flat_map(|c| c.valid().chars().chain(c.invalid().iter().map(|_| '\u{fffd}'))).collect()
 }
 
-/// Run f on a thread with a stack as large as `polyacc`'s
+/// Run f on a thread with a stack as large as `polypact`'s
 fn big_stack(f: &(dyn Fn() -> String + Sync)) -> String {
     std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).unwrap().join().unwrap())
 }
 
 /// The interpreter's output for the cases.
 fn interpret(spec: &Spec, src: &str, cases: &[(String, String)]) -> String {
-    let out = polyacc::check(spec.path, src);
+    let out = polypact::check(spec.path, src);
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
-    let it = polyacc::interp::Interp::new(c, g, v);
+    let it = polypact::interp::Interp::new(c, g, v);
     // The externs of the specs that have some, as in the drivers' EXTERNS
-    polyacc::conformance::set_conformance_externs(&it);
+    polypact::conformance::set_conformance_externs(&it);
     let configs: Vec<usize> = spec.features.iter().map(|f| it.config(&rust_features(f[2])).unwrap()).collect();
     let config_of = |st: &str| match st.split_once('@') {
         Some((st, k)) => (st.to_string(), configs[k.parse::<usize>().unwrap()]),
         None => (st.to_string(), 0),
     };
-    polyacc::interp::cross_output(&it, &config_of, cases)
+    polypact::interp::cross_output(&it, &config_of, cases)
 }
 
 /// Python, plain and with the extension built by Cython
@@ -1501,8 +1501,8 @@ fn miri_cases(known: &[(String, String)], mutants: &[(String, String)]) -> Vec<(
 }
 
 /// Run a program under Miri: `main` with the generated module, on the arguments (`run`), or its tests
-fn miri(name: &str, module: &polyacc::backend::OutputFile, main: &str, args: &[&str]) -> std::process::Output {
-    let dir = polyacc::files::temp_dir(&format!("polyacc-miri-{}-{}", std::process::id(), name)).unwrap();
+fn miri(name: &str, module: &polypact::backend::OutputFile, main: &str, args: &[&str]) -> std::process::Output {
+    let dir = polypact::files::temp_dir(&format!("polypact-miri-{}-{}", std::process::id(), name)).unwrap();
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"driver\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n").unwrap();
     std::fs::write(dir.join("src").join(&module.path), &module.contents).unwrap();
@@ -1527,7 +1527,7 @@ fn check_miri(cx: &Cx) {
 }
 
 /// The generated module and the driver
-fn rust_driver(cx: &Cx) -> (polyacc::backend::OutputFile, String) {
+fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
     let rs = cx.gen("rust").pop().unwrap();
     let module = rs.path.trim_end_matches(".rs").to_string();
     let has_ext = !cx.spec.rs_externs.is_empty();
@@ -1657,8 +1657,8 @@ fn check_c(cx: &Cx) {
 
 /// OCaml with `int64` (bit-identical), or with the default 63-bit `int` (see `compare_native`)
 fn check_ocaml(cx: &Cx, int64: bool) {
-    let opts = polyacc::backend::ocaml::OcamlOptions { int64 };
-    let ml = polyacc::compile_ocaml_with(cx.spec.path, cx.src, opts).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let opts = polypact::backend::ocaml::OcamlOptions { int64 };
+    let ml = polypact::compile_ocaml_with(cx.spec.path, cx.src, opts).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let module = ml.path.trim_end_matches(".ml").to_string();
     let has_ext = !cx.spec.ml_externs.is_empty();
     let xarg = if has_ext { " ~externs:x" } else { "" };
@@ -1769,7 +1769,7 @@ fn check_java(cx: &Cx) {
     let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", null" } else { "" });
     let mut cases_java = String::new();
     for (rule, _) in cx.spec.starts {
-        let base = polyacc::backend::camel_case(rule);
+        let base = polypact::backend::camel_case(rule);
         let _ = writeln!(cases_java, "            case {:?} -> {{", rule);
         let _ = writeln!(cases_java, "                var r = CLASS.tryParse{}(src{});", base, fxarg);
         let _ = writeln!(cases_java, "                accepted = r.accepted();");
@@ -1878,7 +1878,7 @@ fn check_cpp(cx: &Cx) {
 #[test]
 fn cross_glr() {
     run_spec(&Spec {
-        path: "tests/cross/glr.polyacc",
+        path: "tests/cross/glr.polypact",
         starts: &[("program", "Program")],
         vocab: &["T", "x", "f", "1", "0", "(", ")", ";", ",", "+", "-", "*", "{", "}", ":", "<", ">", "check"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -1894,7 +1894,7 @@ fn cross_glr() {
 #[test]
 fn cross_dialects() {
     run_spec(&Spec {
-        path: "tests/cross/dialects.polyacc",
+        path: "tests/cross/dialects.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["1", "x", "f", "+", "-", "%", "*", "**", "(", ")", ",", "?", ":", ";"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -1922,7 +1922,7 @@ fn cross_dialects() {
 #[test]
 fn cross_calc() {
     run_spec(&Spec {
-        path: "examples/calc/calc.polyacc",
+        path: "examples/calc/calc.polypact",
         starts: &[("program", "Program")],
         vocab: &["1", "x", "f", "+", "-", "*", "/", "(", ")", ",", "=", "let", "in", "if", "then", "else", "def", ";", "@", "99999999999999999999"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -1938,7 +1938,7 @@ fn cross_calc() {
 #[test]
 fn cross_feat() {
     run_spec(&Spec {
-        path: "tests/python/feat.polyacc",
+        path: "tests/python/feat.polypact",
         starts: &[("top", "Top"), ("one", "One")],
         vocab: &[
             "1", "0x1f", "1.5", "yes", "no", "abc", ",", "(", ")", "[", "]", "!", "?", "#", "@", "~", "pair", "opt", "count", "rev",
@@ -2021,7 +2021,7 @@ let x : externs = {
 #[test]
 fn cross_recover() {
     run_spec(&Spec {
-        path: "tests/python/recover.polyacc",
+        path: "tests/python/recover.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["print", "x", "=", "1", "+", "(", ")", ";", ";", "check", "0", "5", "$"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2037,7 +2037,7 @@ fn cross_recover() {
 #[test]
 fn cross_shapes() {
     run_spec(&Spec {
-        path: "tests/cross/shapes.polyacc",
+        path: "tests/cross/shapes.polypact",
         starts: &[("shape", "Shape"), ("pair", "Pair"), ("opt", "Opt"), ("pos", "Pos_")],
         vocab: &["dot", "box", "tag", "if", "pos", "?", "(", ")", ",", "1", "0", "22", "ab", "yes", "$"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2053,7 +2053,7 @@ fn cross_shapes() {
 #[test]
 fn cross_c() {
     run_spec(&Spec {
-        path: "examples/c/c.polyacc",
+        path: "examples/c/c.polypact",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
             "int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
@@ -2087,7 +2087,7 @@ fn cross_c() {
 #[test]
 fn cross_c_pp() {
     run_spec(&Spec {
-        path: "examples/c/c_pp.polyacc",
+        path: "examples/c/c_pp.polypact",
         starts: &[("source", "Source"), ("if_expression", "IfExpression")],
         vocab: &[
             "#if", "#ifdef", "#elif", "#else", "#endif", "#define", "#include", "#", "##", "\n", "x", "F", "(", " (", ")", ",",
@@ -2106,7 +2106,7 @@ fn cross_c_pp() {
 #[test]
 fn cross_cpp17() {
     run_spec(&Spec {
-        path: "examples/cpp17/cpp17.polyacc",
+        path: "examples/cpp17/cpp17.polypact",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
             "int", "auto", "T", "x", "f", "1", "\"s\"", "*", "&", "&&", "+", "-", "=", "<", ">", ">>", "::", ",", ";", ":", "(", ")",
@@ -2127,7 +2127,7 @@ fn cross_cpp17() {
 #[test]
 fn cross_floats() {
     run_spec(&Spec {
-        path: "tests/cross/floats.polyacc",
+        path: "tests/cross/floats.polypact",
         starts: &[("main", "Main")],
         vocab: &["1.5", "-0.0", "1e309", "5e-324", "0.1", "=", "lit", "(", ")", ",", "'a\\\"'", "'x'"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2143,7 +2143,7 @@ fn cross_floats() {
 #[test]
 fn cross_maps() {
     run_spec(&Spec {
-        path: "tests/cross/maps.polyacc",
+        path: "tests/cross/maps.polypact",
         starts: &[("main", "Main")],
         vocab: &["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "a", "b", "1", "2"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2159,7 +2159,7 @@ fn cross_maps() {
 #[test]
 fn cross_nested() {
     run_spec(&Spec {
-        path: "tests/cross/nested.polyacc",
+        path: "tests/cross/nested.polypact",
         starts: &[("main", "Main")],
         vocab: &["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$"],
         // Python cannot represent options of options
@@ -2176,7 +2176,7 @@ fn cross_nested() {
 #[test]
 fn cross_checkmaps() {
     run_spec(&Spec {
-        path: "tests/cross/checkmaps.polyacc",
+        path: "tests/cross/checkmaps.polypact",
         starts: &[("main", "Main")],
         vocab: &["a", "b", "c", "x", "1", "2", "0"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2192,7 +2192,7 @@ fn cross_checkmaps() {
 #[test]
 fn cross_locs() {
     run_spec(&Spec {
-        path: "tests/cross/locs.polyacc",
+        path: "tests/cross/locs.polypact",
         starts: &[("main", "Main")],
         vocab: &["1", "(", ")", "-", ";", "[", "]", "?", "é", "~", "<", ">", "\n"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2208,7 +2208,7 @@ fn cross_locs() {
 #[test]
 fn cross_fails() {
     run_spec(&Spec {
-        path: "tests/cross/fails.polyacc",
+        path: "tests/cross/fails.polypact",
         starts: &[("main", "Main")],
         vocab: &["a", "b", "x", "y", "z", "(", ")", "+", "-", ",", ";", "=", "?"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2224,7 +2224,7 @@ fn cross_fails() {
 #[test]
 fn cross_early() {
     run_spec(&Spec {
-        path: "tests/cross/early.polyacc",
+        path: "tests/cross/early.polypact",
         starts: &[("main", "Main"), ("one", "One")],
         vocab: &["a", "b", "bad", "(", ")", ":=", ",", ";", "<", "!", "?", "#", "{", "}", "$"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2243,7 +2243,7 @@ fn cross_early() {
 #[test]
 fn cross_early_repair() {
     run_spec(&Spec {
-        path: "tests/cross/early_repair.polyacc",
+        path: "tests/cross/early_repair.polypact",
         starts: &[("main", "Main")],
         vocab: &["1", "13", "-", "(", ")", ",", ";", "!", "?", "[", "]"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2259,7 +2259,7 @@ fn cross_early_repair() {
 #[test]
 fn cross_repair_fails() {
     run_spec(&Spec {
-        path: "tests/cross/repair_fails.polyacc",
+        path: "tests/cross/repair_fails.polypact",
         starts: &[("main", "Main"), ("strict", "Strict")],
         vocab: &["1", "0", "a", "b", "c", "d", "e", ";", "(", ")", ",", "$"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2275,7 +2275,7 @@ fn cross_repair_fails() {
 #[test]
 fn cross_unicode() {
     run_spec(&Spec {
-        path: "tests/cross/unicode.polyacc",
+        path: "tests/cross/unicode.polypact",
         starts: &[("main", "Main")],
         vocab: &["αβ", "x1", "٣", "１", "→", "+", "«a»", "\"é\"", "(", ")", ",", "😀", "é", "\u{301}", "\u{3000}"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2291,7 +2291,7 @@ fn cross_unicode() {
 #[test]
 fn cross_chars() {
     run_spec(&Spec {
-        path: "tests/cross/chars.polyacc",
+        path: "tests/cross/chars.polypact",
         starts: &[("main", "Main")],
         vocab: &["é", "あ", "ー", "😀", "'", "\\", "\"", "<", ">", "漢", "α", "@", "#", "&", "\u{FEFF}", "a", "1", "\n", "//"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2308,7 +2308,7 @@ fn cross_chars() {
 #[test]
 fn cross_nuls() {
     run_spec(&Spec {
-        path: "tests/cross/nuls.polyacc",
+        path: "tests/cross/nuls.polypact",
         starts: &[("items", "Items")],
         vocab: &["\0", "\0", "a", "a\0b", "\"\0\"", "\"a\0", "\"b\"", "=", "/", "*", "$", "0", "7\0", "!", "!\0", "%\0\n", "(", ")", ";", ";", ";"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2324,7 +2324,7 @@ fn cross_nuls() {
 #[test]
 fn cross_lexdialects() {
     run_spec(&Spec {
-        path: "tests/cross/lexdialects.polyacc",
+        path: "tests/cross/lexdialects.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["1", "x", "lambda", "*", "**", "+", "(", ")", ":", ";", "#", "#c\n"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2350,7 +2350,7 @@ fn cross_lexdialects() {
 #[test]
 fn cross_params() {
     run_spec(&Spec {
-        path: "tests/cross/params.polyacc",
+        path: "tests/cross/params.polypact",
         starts: &[("main", "Main")],
         vocab: &["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "tag"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2367,7 +2367,7 @@ fn cross_params() {
 #[test]
 fn cross_sugar() {
     run_spec(&Spec {
-        path: "tests/cross/sugar.polyacc",
+        path: "tests/cross/sugar.polypact",
         starts: &[("main", "Main")],
         vocab: &["let", "use", "set", "map", "opt", "if", "go", "fn", "x", "1", "2", "+", "-", "*", "=", "(", ")", "[", "]", "{", "}", "<", ",", ";", ";", ":", "::", "!", "@"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2384,7 +2384,7 @@ fn cross_sugar() {
 #[test]
 fn cross_names() {
     run_spec(&Spec {
-        path: "tests/cross/names.polyacc",
+        path: "tests/cross/names.polypact",
         starts: &[("checked", "Checked"), ("unchecked", "Unchecked")],
         vocab: &["123", "1a", "é", "日本", "class", "Class", "CLASS", "error", "eof", "None", "a b", "A_U20_B", "_x", "_x_", "__y__", "__z", "__", "/*", "*/", "*)", "\\", "\"", "yes", "no", "num", "NUM!", "add", "+"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2401,7 +2401,7 @@ fn cross_names() {
 #[test]
 fn cross_optstart() {
     run_spec(&Spec {
-        path: "tests/cross/optstart.polyacc",
+        path: "tests/cross/optstart.polypact",
         starts: &[("number", "Number"), ("deep", "Deep"), ("units", "Units"), ("depth", "Depth")],
         vocab: &["none", "7", "a", "b"],
         // Python's `to_sexp` does not know the type: it shows `Some(None)` as `(Some None)`
@@ -2419,7 +2419,7 @@ fn cross_optstart() {
 #[test]
 fn cross_far() {
     run_spec(&Spec {
-        path: "tests/cross/far.polyacc",
+        path: "tests/cross/far.polypact",
         starts: &[("items", "Items")],
         vocab: &["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cé", "aaaaaaaaaaaaaaaa-", "\n"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2436,7 +2436,7 @@ fn cross_far() {
 #[test]
 fn cross_ints() {
     run_spec(&Spec {
-        path: "tests/cross/ints.polyacc",
+        path: "tests/cross/ints.polypact",
         starts: &[("items", "Items")],
         vocab: &["9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "0", "-0", "00000000000000000000001", "'7", "'-0000000000000000000008", "'x", ";", ";", ";", "-"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2453,7 +2453,7 @@ fn cross_ints() {
 #[test]
 fn cross_samenames() {
     run_spec(&Spec {
-        path: "tests/cross/samenames.polyacc",
+        path: "tests/cross/samenames.polypact",
         starts: &[("items", "Items")],
         vocab: &["rec", "auto", "auto_", "own", "x", "_x", "_X", "red", "RED", "red_", "redX", "red_x", "f", ";", "(", ")", "1", "7"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2470,7 +2470,7 @@ fn cross_samenames() {
 #[test]
 fn cross_lr1() {
     run_spec(&Spec {
-        path: "tests/cross/lr1.polyacc",
+        path: "tests/cross/lr1.polypact",
         starts: &[("main", "Main"), ("other", "Other")],
         vocab: &["1", "x", "(", ")", "[", "]", "<", ">", "-", "!", ".", ";", ":", "~"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2486,7 +2486,7 @@ fn cross_lr1() {
 #[test]
 fn cross_repair() {
     run_spec(&Spec {
-        path: "tests/cross/repair.polyacc",
+        path: "tests/cross/repair.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["let", "print", "x", "f", "1", "=", ";", ",", "(", ")", "{", "}", "+", "*"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2502,7 +2502,7 @@ fn cross_repair() {
 #[test]
 fn cross_funs() {
     run_spec(&Spec {
-        path: "tests/cross/funs.polyacc",
+        path: "tests/cross/funs.polypact",
         starts: &[("prog", "Prog")],
         vocab: &[
             "tree", "mirror", "evens", "rev", "pt", "num", "check", "cls", "x", "name", "tag", "swap", "<", ">", "(", ")", ",", ";", "1", "3",
@@ -2521,7 +2521,7 @@ fn cross_funs() {
 #[test]
 fn cross_tail() {
     run_spec(&Spec {
-        path: "tests/cross/tail.polyacc",
+        path: "tests/cross/tail.polypact",
         starts: &[("main", "Main")],
         vocab: &[
             "swap", "rotate", "last", "count", "dot", "all", "any", "order", "best", "parity", "sums", "traced", "moved", "numbers", "lint",
@@ -2540,7 +2540,7 @@ fn cross_tail() {
 #[test]
 fn cross_stacks() {
     run_spec(&Spec {
-        path: "tests/cross/stacks.polyacc",
+        path: "tests/cross/stacks.polypact",
         starts: &[("main", "Main")],
         vocab: &[
             "ints", "texts", "recs", "opts", "lists", "pairs", "trees", "bools", "floats", "units", "walk", "many", "deep", "0", "0", "1", "2",
@@ -2560,7 +2560,7 @@ fn cross_stacks() {
 #[test]
 fn cross_reserved() {
     run_spec(&Spec {
-        path: "tests/cross/reserved.polyacc",
+        path: "tests/cross/reserved.polypact",
         starts: &[("items", "Items"), ("main", "Main"), ("class", "Class"), ("constructor", "Constructor"), ("delete", "Delete"), ("import", "Import")],
         vocab: &["class", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2578,7 +2578,7 @@ fn cross_reserved() {
 #[test]
 fn cross_hostile() {
     run_spec(&Spec {
-        path: "tests/cross/hostile.polyacc",
+        path: "tests/cross/hostile.polypact",
         starts: &[("items", "Items")],
         vocab: &[
             "a\npwned(1);#",
@@ -2613,7 +2613,7 @@ fn cross_hostile() {
 #[test]
 fn cross_strs() {
     run_spec(&Spec {
-        path: "tests/cross/strs.polyacc",
+        path: "tests/cross/strs.polypact",
         starts: &[("items", "Items")],
         vocab: &["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"],
         py_externs: r#"
@@ -2758,10 +2758,10 @@ fn go_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-go-{}-calc", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-go-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let go = polyacc::compile_go("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let go = polypact::compile_go("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
     std::fs::write(dir.join("calc").join(&go.path), &go.contents).unwrap();
     std::fs::copy(root.join("tests/go/calc_test.go"), dir.join("calc/calc_test.go")).unwrap();
@@ -2774,8 +2774,8 @@ fn go_test(name: &str, spec: &str, test: &str) {
     if !have("go") {
         return;
     }
-    let dir = polyacc::files::temp_dir(&format!("polyacc-go-{}-{}", std::process::id(), name)).unwrap();
-    let go = polyacc::compile_go("test.polyacc", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let dir = polypact::files::temp_dir(&format!("polypact-go-{}-{}", std::process::id(), name)).unwrap();
+    let go = polypact::compile_go("test.polypact", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
     std::fs::write(dir.join(&go.path), &go.contents).unwrap();
     std::fs::write(dir.join("some_test.go"), test).unwrap();
@@ -2911,10 +2911,10 @@ fn rust_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-rs-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let rs = polyacc::compile_rust("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    if std::env::var_os("POLYACC_MIRI").is_some() {
+    let dir = polypact::files::temp_dir(&format!("polypact-rs-{}-calc", std::process::id())).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let rs = polypact::compile_rust("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    if std::env::var_os("POLYPACT_MIRI").is_some() {
         let r = miri("calc_api", &rs, &std::fs::read_to_string(root.join("tests/rust/calc_api.rs")).unwrap(), &["test", "-q"]);
         assert!(r.status.success(), "Miri:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
         return;
@@ -2931,11 +2931,11 @@ fn rust_calc_api() {
 #[test]
 fn rust_misuse() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-misuse", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("polypact-rs-{}-misuse", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let rs = polyacc::compile_rust("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let rs = polypact::compile_rust("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
     let rustc = |args: &[&str]| Command::new("rustc").args(["--edition", "2021", "--emit", "metadata"]).args(args).current_dir(&dir).output().unwrap();
     let r = rustc(&["--crate-type", "lib", "calc.rs"]);
@@ -2967,9 +2967,9 @@ fn ocaml_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-ml-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let ml = polyacc::compile_ocaml("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let dir = polypact::files::temp_dir(&format!("polypact-ml-{}-calc", std::process::id())).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let ml = polypact::compile_ocaml("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
     std::fs::copy(root.join("tests/ocaml/calc_api.ml"), dir.join("main.ml")).unwrap();
     let r = Command::new("ocamlopt")
@@ -2989,9 +2989,9 @@ fn ts_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-ts-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let ts = polyacc::compile_ts("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let dir = polypact::files::temp_dir(&format!("polypact-ts-{}-calc", std::process::id())).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let ts = polypact::compile_ts("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
     std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
     std::fs::write(dir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
@@ -3008,10 +3008,10 @@ fn ts_map_options() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-ts-{}-maps", std::process::id())).unwrap();
-    let path = "tests/ts/map_options.polyacc";
+    let dir = polypact::files::temp_dir(&format!("polypact-ts-{}-maps", std::process::id())).unwrap();
+    let path = "tests/ts/map_options.polypact";
     let src = std::fs::read_to_string(root.join(path)).unwrap();
-    let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let ts = polypact::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
     std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
     std::fs::write(dir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
@@ -3021,7 +3021,7 @@ fn ts_map_options() {
     assert!(r.status.success(), "TypeScript map tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
-/// OCaml's integer modes (tests/ocaml/ints.polyacc): with the default 63-bit `int`, parse_int and
+/// OCaml's integer modes (tests/ocaml/ints.polypact): with the default 63-bit `int`, parse_int and
 /// every operator report a result that does not fit as an error; with `int=int64` the values are
 /// the 64-bit ones of the other targets.
 #[test]
@@ -3030,10 +3030,10 @@ fn ocaml_ints() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let src = std::fs::read_to_string(root.join("tests/ocaml/ints.polyacc")).unwrap();
+    let src = std::fs::read_to_string(root.join("tests/ocaml/ints.polypact")).unwrap();
     for (mode, int64) in [("int", false), ("int64", true)] {
-        let dir = polyacc::files::temp_dir(&format!("polyacc-ml-{}-ints-{}", std::process::id(), mode)).unwrap();
-        let ml = polyacc::compile_ocaml_with("tests/ocaml/ints.polyacc", &src, polyacc::backend::ocaml::OcamlOptions { int64 })
+        let dir = polypact::files::temp_dir(&format!("polypact-ml-{}-ints-{}", std::process::id(), mode)).unwrap();
+        let ml = polypact::compile_ocaml_with("tests/ocaml/ints.polypact", &src, polypact::backend::ocaml::OcamlOptions { int64 })
             .unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
         std::fs::copy(root.join("tests/ocaml/ints_test.ml"), dir.join("main.ml")).unwrap();
@@ -3072,9 +3072,9 @@ fn c_test(spec: &str, main: &str) {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let stem = Path::new(main).file_stem().unwrap().to_str().unwrap();
-    let dir = polyacc::files::temp_dir(&format!("polyacc-c-{}-{}", std::process::id(), stem)).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-c-{}-{}", std::process::id(), stem)).unwrap();
     let src = std::fs::read_to_string(root.join(spec)).unwrap();
-    let files = polyacc::compile_c(spec, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let files = polypact::compile_c(spec, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
@@ -3091,7 +3091,7 @@ fn c_test(spec: &str, main: &str) {
 /// C-specific API tests against the generated calc parser.
 #[test]
 fn c_calc_api() {
-    c_test("examples/calc/calc.polyacc", "tests/c/calc_api.c");
+    c_test("examples/calc/calc.polypact", "tests/c/calc_api.c");
 }
 
 /// The lifetime rule in C: AddressSanitizer reports a value read after its arena was reset or freed.
@@ -3101,11 +3101,11 @@ fn c_misuse() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-c-{}-calc_misuse", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("polypact-c-{}-calc_misuse", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    for f in polyacc::compile_c("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    for f in polypact::compile_c("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
     std::fs::copy(root.join("tests/c/calc_misuse.c"), dir.join("main.c")).unwrap();
@@ -3123,25 +3123,25 @@ fn c_misuse() {
 /// `[x, ..xs]` in C: what shares a buffer does not change, and memory stays linear.
 #[test]
 fn c_prepend() {
-    c_test("tests/c/prepend.polyacc", "tests/c/prepend.c");
+    c_test("tests/c/prepend.polypact", "tests/c/prepend.c");
 }
 
 /// A failed allocation in C aborts, wherever it happens, also in the search for repairs.
 #[test]
 fn c_out_of_memory() {
-    c_test("tests/cross/repair.polyacc", "tests/c/out_of_memory.c");
+    c_test("tests/cross/repair.polypact", "tests/c/out_of_memory.c");
 }
 
 /// Inputs made to take much time or memory do not.
 #[test]
 fn c_hostile() {
-    c_test("tests/c/hostile.polyacc", "tests/c/hostile.c");
+    c_test("tests/c/hostile.polypact", "tests/c/hostile.c");
 }
 
 #[test]
 fn cross_pact() {
     run_spec(&Spec {
-        path: "tests/cross/pact.polyacc",
+        path: "tests/cross/pact.polypact",
         starts: &[("prog", "Prog"), ("top", "Top"), ("opt", "Opt"), ("optt", "Optt")],
         vocab: &["n", "g", "u", "f", "l", "e", "i", "v", "8", "9", "(", ")", ",", ";", "1", "2", "0", "13", "99", "a", "b", "chk", "x"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -3157,7 +3157,7 @@ fn cross_pact() {
 #[test]
 fn cross_pact_glr() {
     run_spec(&Spec {
-        path: "tests/cross/pact_glr.polyacc",
+        path: "tests/cross/pact_glr.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["a", "bad", "boom", "(", ")", ";", "!"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -3180,10 +3180,10 @@ fn java_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-java-{}-calc", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-java-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let jf = polyacc::compile_java("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let jf = polypact::compile_java("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
     std::fs::copy(root.join("tests/java/CalcApi.java"), dir.join("CalcApi.java")).unwrap();
     let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "CalcApi.java", &jf.path]).current_dir(&dir).run();
@@ -3198,8 +3198,8 @@ fn java_test(name: &str, spec: &str, main: &str) {
     if !have("java") {
         return;
     }
-    let dir = polyacc::files::temp_dir(&format!("polyacc-java-{}-{}", std::process::id(), name)).unwrap();
-    let jf = polyacc::compile_java("test.polyacc", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let dir = polypact::files::temp_dir(&format!("polypact-java-{}-{}", std::process::id(), name)).unwrap();
+    let jf = polypact::compile_java("test.polypact", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::create_dir_all(dir.join(&jf.path).parent().unwrap()).unwrap();
     std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
     std::fs::write(dir.join("Main.java"), main).unwrap();
@@ -3310,9 +3310,9 @@ fn cpp_calc_api() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-cpp-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
-    let files = polyacc::compile_cpp("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let dir = polypact::files::temp_dir(&format!("polypact-cpp-{}-calc", std::process::id())).unwrap();
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polypact")).unwrap();
+    let files = polypact::compile_cpp("examples/calc/calc.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
@@ -3349,11 +3349,11 @@ fn cpp_hostile() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("polyacc-cpp-{}-hostile", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("polypact-cpp-{}-hostile", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("tests/c/hostile.polyacc")).unwrap();
-    for f in polyacc::compile_cpp("tests/c/hostile.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+    let src = std::fs::read_to_string(root.join("tests/c/hostile.polypact")).unwrap();
+    for f in polypact::compile_cpp("tests/c/hostile.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
     std::fs::copy(root.join("tests/cpp/hostile.cpp"), dir.join("main.cpp")).unwrap();
@@ -3368,12 +3368,12 @@ fn cpp_hostile() {
 /// `check_<rule>` (`Check<Rule>`, `<prefix>check_<rule>`, ...): a start rule's `#[check]` function
 /// on a value, with the declared levels and with others (`Levels`, set by code and by name), the
 /// table of the diagnostics, and a strict parse with those levels, in every language
-/// (tests/cross/funs.polyacc).
+/// (tests/cross/funs.polypact).
 #[test]
 fn check_api() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = polyacc::files::temp_dir(&format!("polyacc-api-{}-funs", std::process::id())).unwrap();
-    let path = "tests/cross/funs.polyacc";
+    let dir = polypact::files::temp_dir(&format!("polypact-api-{}-funs", std::process::id())).unwrap();
+    let path = "tests/cross/funs.polypact";
     let src = std::fs::read_to_string(root.join(path)).unwrap();
     let input = "mirror <13 7>; mirror <0 2>";
     // Lines: level, position, code, name, message. Then with FN01 a warning, lucky dropped and zero
@@ -3394,7 +3394,7 @@ strict 1:24: zero leaf
     };
 
     if have("python") {
-        let py = polyacc::compile_python(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let py = polypact::compile_python(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(dir.join(&py.path), &py.contents).unwrap();
         let driver = format!(
             r#"import funs as m
@@ -3427,7 +3427,7 @@ except m.ParseError as e:
     }
 
     if have("go") {
-        let go = polyacc::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let go = polypact::compile_go(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::create_dir_all(dir.join("go/funs")).unwrap();
         std::fs::write(dir.join("go/go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
         std::fs::write(dir.join("go/funs").join(&go.path), &go.contents).unwrap();
@@ -3475,7 +3475,7 @@ func main() {{
     }
 
     if have("rust") {
-        let rs = polyacc::compile_rust(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let rs = polypact::compile_rust(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
         let driver = format!(
             r#"mod funs;
@@ -3522,7 +3522,7 @@ fn main() {{
     }
 
     if have("c") {
-        let files = polyacc::compile_c(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let files = polypact::compile_c(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         for f in &files {
             std::fs::write(dir.join(&f.path), &f.contents).unwrap();
         }
@@ -3568,7 +3568,7 @@ int main(void) {{
         assert_eq!(run(&mut Command::new(dir.join("c_api")), "c"), expected, "C");
     }
     if have("ocaml") {
-        let ml = polyacc::compile_ocaml(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let ml = polypact::compile_ocaml(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::create_dir_all(dir.join("ocaml")).unwrap();
         std::fs::write(dir.join("ocaml").join(&ml.path), &ml.contents).unwrap();
         let driver = format!(
@@ -3602,7 +3602,7 @@ let () =
         assert_eq!(run(&mut Command::new(dir.join("ocaml/ml_api")), "ocaml"), expected, "OCaml");
     }
     if have("ts") {
-        let ts = polyacc::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let ts = polypact::compile_ts(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         let tdir = dir.join("ts");
         std::fs::create_dir_all(&tdir).unwrap();
         std::fs::write(tdir.join(&ts.path), &ts.contents).unwrap();
@@ -3646,7 +3646,7 @@ try {{
         assert_eq!(run(Command::new("node").args(["--experimental-strip-types", "--no-warnings", "api.ts"]).current_dir(&tdir), "node"), expected, "TypeScript");
     }
     if have("java") {
-        let jf = polyacc::compile_java(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let jf = polypact::compile_java(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::create_dir_all(dir.join("java/funs")).unwrap();
         std::fs::write(dir.join("java").join(&jf.path), &jf.contents).unwrap();
         let driver = format!(
@@ -3695,7 +3695,7 @@ public class Api {{
         assert_eq!(run(Command::new("java").args(["-cp", "classes", "Api"]).current_dir(&jdir), "java"), expected, "Java");
     }
     if have("cpp") {
-        let files = polyacc::compile_cpp(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let files = polypact::compile_cpp(path, &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         for f in &files {
             std::fs::write(dir.join(&f.path), &f.contents).unwrap();
         }
@@ -3739,13 +3739,13 @@ int main() {{
         );
         assert_eq!(run(&mut Command::new(dir.join("cpp_api")), "c++"), expected, "C++");
     }
-    // The interpreter, as `polyacc run` uses it
+    // The interpreter, as `polypact run` uses it
     {
-        use polyacc::interp::{Interp, Level};
-        let out = polyacc::check(path, &src);
+        use polypact::interp::{Interp, Level};
+        let out = polypact::check(path, &src);
         let (g, v) = out.grammar.unwrap();
         let it = Interp::new(out.checked.unwrap(), g, v);
-        let show = |rs: &[polyacc::interp::Report], out: &mut String| {
+        let show = |rs: &[polypact::interp::Report], out: &mut String| {
             for r in rs {
                 let code = it.code(r).unwrap_or("-");
                 let _ = writeln!(out, "{} {} {}", r.level, r.loc.start, code);
@@ -3775,9 +3775,9 @@ fn c_empty_reduction_on_full_stack() {
     if !have("c") {
         return;
     }
-    let dir = polyacc::files::temp_dir(&format!("polyacc-c-{}-nest", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-c-{}-nest", std::process::id())).unwrap();
     let src = "grammar Nest\n\ntoken \"(\" \")\" \"x\"\n\nstart e\n\nrule e =\n  | \"(\" mark inner=e \")\" -> inner + 1\n  | \"x\" -> 0\n\nrule mark =\n  | -> 0\n";
-    let files = polyacc::compile_c("nest.polyacc", src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let files = polypact::compile_c("nest.polypact", src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }

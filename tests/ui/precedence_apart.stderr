@@ -1,4 +1,4 @@
-precedence_apart.polyacc:14:5: warning: shift/reduce conflict on `"*"`, `"?"` (resolved as shift)
+precedence_apart.polypact:14:5: warning: shift/reduce conflict on `"*"`, `"?"` (resolved as shift)
   6:3: the precedence of the alternative
   8:14: that of "*" is in another `precedence`
   note: reduce: e -> e "+" e .
@@ -6,7 +6,7 @@ precedence_apart.polyacc:14:5: warning: shift/reduce conflict on `"*"`, `"?"` (r
   note: shift:  e -> e . "?"
   note: ambiguous: `e "+" e "*" e` is both `[e "+" e] "*" e` (reduce) and `e "+" [e "*" e]` (shift)
   note: levels of different `precedence` declarations are not compared
-precedence_apart.polyacc:15:5: warning: shift/reduce conflict on `"*"`, `"?"` (resolved as shift)
+precedence_apart.polypact:15:5: warning: shift/reduce conflict on `"*"`, `"?"` (resolved as shift)
   7:3: the precedence of the alternative
   8:14: that of "*" is in another `precedence`
   note: reduce: e -> e "-" e .
@@ -14,7 +14,7 @@ precedence_apart.polyacc:15:5: warning: shift/reduce conflict on `"*"`, `"?"` (r
   note: shift:  e -> e . "?"
   note: ambiguous: `e "-" e "*" e` is both `[e "-" e] "*" e` (reduce) and `e "-" [e "*" e]` (shift)
   note: levels of different `precedence` declarations are not compared
-precedence_apart.polyacc:16:5: warning: shift/reduce conflict on `"+"`, `"-"`, `"?"` (resolved as shift)
+precedence_apart.polypact:16:5: warning: shift/reduce conflict on `"+"`, `"-"`, `"?"` (resolved as shift)
   8:14: the precedence of the alternative
   6:3: that of "+" is in `sums`
   note: reduce: e -> e "*" e .

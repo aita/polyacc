@@ -2,9 +2,9 @@ import Pact.Effects
 import Link.Read
 import Link.Text
 /-!
-# The model, run on what polyacc gives
+# The model, run on what polypact gives
 
-`pact spec.json` checks the IR of a spec (`polyacc ir --json`): the types, the recursion, and the arms of every `match`.
+`pact spec.json` checks the IR of a spec (`polypact ir --json`): the types, the recursion, and the arms of every `match`.
 Without arguments it answers requests, one JSON object per line, each with an IR and code to evaluate; `tests/lean.rs` makes them.
 -/
 open Lean (Json)
@@ -112,7 +112,7 @@ def checks (S : Spec) : List String :=
   (bad.map fun n => s!"ill-typed: {n}") ++ ((P.funs.filter (!·.body.noOps)).map fun F => s!"operations in {F.name}") ++
     [if P.structural then "structural" else "not structural", s!"{S.sites.size} matches"] ++ sites
 
-/-- Whether polyacc expanded the patterns of a `match` as the model does -/
+/-- Whether polypact expanded the patterns of a `match` as the model does -/
 def expansion (j : Json) : Except String String := do
   let want := (← list j "written" surface).flatMap SPat.expand
   let got ← list j "arms" pat

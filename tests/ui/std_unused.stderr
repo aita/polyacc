@@ -1,1 +1,1 @@
-std_unused.polyacc:7:6: warning: parameterized rule `twice` is never used
+std_unused.polypact:7:6: warning: parameterized rule `twice` is never used

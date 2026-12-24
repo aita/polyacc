@@ -7,7 +7,7 @@ defaultTargets = ["Pact", "pact"]
 [[lean_lib]]
 name = "Pact"
 
-# What reads polyacc's IR and runs the model on it: nothing in it is proved
+# What reads polypact's IR and runs the model on it: nothing in it is proved
 [[lean_lib]]
 name = "Link"
 globs = ["Link.*"]

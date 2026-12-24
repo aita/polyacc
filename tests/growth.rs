@@ -73,7 +73,7 @@ const KINDS: &[Kind] = &[
     kind("open marks", "items", ["", "$a", "", "", ""]),
 ];
 
-/// Of the GLR parser of growth_glr.polyacc
+/// Of the GLR parser of growth_glr.polypact
 const GLR_KINDS: &[Kind] = &[
     kind("statements", "items", ["", "t(x); 1; ", "", "", ""]),
     kind("ambiguous statements", "items", ["", "1+1+1+1+1+1+1+1+1+1; ", "", "", ""]),
@@ -125,7 +125,7 @@ fn measure(kinds: &'static [Kind], lang: &str, dir: &Path, driver: &dyn Fn(&Path
         let mut again = Vec::new();
         for ((k, _), l) in left.iter().zip(&lines) {
             let (n, one, eight): (usize, f64, f64) = (l[1].parse().unwrap(), l[2].parse().unwrap(), l[3].parse().unwrap());
-            if std::env::var_os("POLYACC_TIMES").is_some() {
+            if std::env::var_os("POLYPACT_TIMES").is_some() {
                 common::say(&format!("growth {}, {}: {:.4} s for {}, {:.1} times as much for 8 times that", lang, k.name, one, n, eight / one));
             }
             // (Too little to tell, or not more than what linear growth from 5 or 10 ms would take)
@@ -156,7 +156,7 @@ enum Parser {
 }
 
 fn spec(parser: Parser) -> String {
-    let file = if parser == Parser::Glr { "tests/growth/growth_glr.polyacc" } else { "tests/growth/growth.polyacc" };
+    let file = if parser == Parser::Glr { "tests/growth/growth_glr.polypact" } else { "tests/growth/growth.polypact" };
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
     if parser == Parser::Repair {
         src.replacen("grammar Growth", "#[repair]\ngrammar Growth", 1)
@@ -172,7 +172,7 @@ fn run(tool: &str, parser: Parser) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let main = |name: &str| std::fs::read_to_string(root.join("tests/growth").join(name)).unwrap();
     let src = spec(parser);
-    let compile = |target: &str| polyacc::compile_target(target, "growth.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let compile = |target: &str| polypact::compile_target(target, "growth.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let (of_name, of_lang) = match parser {
         Parser::Plain => ("", ""),
         Parser::Repair => ("-repair", " with repairs"),
@@ -234,12 +234,12 @@ fn run(tool: &str, parser: Parser) {
                 Parser::Repair => "growth_repair",
                 Parser::Glr => "growth_glr",
             };
-            let dir = std::env::temp_dir().join(format!("polyacc-growth-{}-{}", std::process::id(), name));
+            let dir = std::env::temp_dir().join(format!("polypact-growth-{}-{}", std::process::id(), name));
             std::fs::create_dir_all(&dir).unwrap();
-            let path = dir.join(format!("{}.polyacc", module));
-            let src = src.replacen("grammar Growth", &format!("grammar {}", polyacc::backend::camel_case(module)), 1);
+            let path = dir.join(format!("{}.polypact", module));
+            let src = src.replacen("grammar Growth", &format!("grammar {}", polypact::backend::camel_case(module)), 1);
             std::fs::write(&path, &src).unwrap();
-            let py = polyacc::compile_python(&path.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+            let py = polypact::compile_python(&path.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
             std::fs::write(dir.join(&py.path), &py.contents).unwrap();
             std::fs::write(dir.join("main.py"), main("main.py")).unwrap();
             if tool == "cython" && !common::install_extension(&path, module, &dir) {

@@ -1,1 +1,1 @@
-group_scope.polyacc:8:41: error: unbound variable `y`
+group_scope.polypact:8:41: error: unbound variable `y`

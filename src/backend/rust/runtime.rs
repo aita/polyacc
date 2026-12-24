@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (Rust). Generated code; do not edit.
+// polypact runtime (Rust). Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
 /// A source position. `offset` is a UTF-8 byte offset; `line` / `col` are 1-based (`col` counts characters).
@@ -483,7 +483,7 @@ impl<'a> Iterator for TyLexer<'a> {
 // ---------------- Parsing (checkpoint style) ----------------
 
 // TyActionFn (a production's action) is defined by the includer: a fn pointer in generated
-// parsers, a closure in `polyacc run`.
+// parsers, a closure in `polypact run`.
 
 /// What a syntax error message needs to know about a state (see ty_syntax_error)
 struct TyErrInfo {
@@ -550,7 +550,7 @@ impl TyParseTables {
     }
     #[inline]
     fn goto(&self, state: usize, nt: usize) -> usize {
-        self.goto_opt(state, nt).expect("polyacc: missing goto")
+        self.goto_opt(state, nt).expect("polypact: missing goto")
     }
     /// The terminals with an action and their actions, in order
     fn actions(&self, state: usize) -> impl Iterator<Item = (usize, i32)> + '_ {
@@ -1129,7 +1129,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
         while state >= t.reducing {
             reduce!(t.act_default.at(state), None);
         }
-        let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        let tok = it.next().or_else(|| last.clone()).expect("polypact: token sequence must end with EOF");
         if tok.kind == 0 {
             *last = Some(tok.clone());
         }
@@ -1191,7 +1191,7 @@ fn ty_run_recover<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl 
 /// The rest of a parse with error recovery, from the first error on
 fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut dyn Iterator<Item = Token<'a>>, mut last: Option<Token<'a>>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
     let mut next = move || {
-        let tok = tokens.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        let tok = tokens.next().or_else(|| last.clone()).expect("polypact: token sequence must end with EOF");
         last = Some(tok.clone());
         tok
     };
@@ -1567,7 +1567,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
     let mut work = 0;
     let mut count = TY_GLR_TOKENS;
     loop {
-        let tok = tokens.next().expect("polyacc: token sequence must end with EOF");
+        let tok = tokens.next().expect("polypact: token sequence must end with EOF");
         let kind = tok.kind;
         if kind == 1 {
             return Err(ty_token_error(&tok));
@@ -2033,5 +2033,5 @@ impl Sexp for SyntaxError {
 }
 
 // ---------------------------------------------------------------------------
-// end of polyacc runtime
+// end of polypact runtime
 // ---------------------------------------------------------------------------

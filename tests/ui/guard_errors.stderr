@@ -1,12 +1,12 @@
-guard_errors.polyacc:13:5: warning: `a` is bound but never used
-guard_errors.polyacc:14:12: error: a guard goes on a terminal, and `x` is a rule
+guard_errors.polypact:13:5: warning: `a` is bound but never used
+guard_errors.polypact:14:12: error: a guard goes on a terminal, and `x` is a rule
   note: guard the terminal that starts it, in that rule
-guard_errors.polyacc:15:5: warning: `ns` is bound but never used
-guard_errors.polyacc:15:21: error: a guard goes on a terminal, not on a list or an option
+guard_errors.polypact:15:5: warning: `ns` is bound but never used
+guard_errors.polypact:15:21: error: a guard goes on a terminal, not on a list or an option
   note: give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) { n }`
-guard_errors.polyacc:16:18: error: type mismatch: expected `bool`, found `int`
-guard_errors.polyacc:17:18: error: unbound variable `m`
+guard_errors.polypact:16:18: error: type mismatch: expected `bool`, found `int`
+guard_errors.polypact:17:18: error: unbound variable `m`
   note: a guard sees only the value of its own terminal, if it is named, e.g. `n=IDENT if f(n)`
-guard_errors.polyacc:18:24: error: unbound variable `m`
+guard_errors.polypact:18:24: error: unbound variable `m`
   note: a guard sees only the value of its own terminal, if it is named, e.g. `n=IDENT if f(n)`
-guard_errors.polyacc:19:14: error: `error` cannot have a guard
+guard_errors.polypact:19:14: error: `error` cannot have a guard

@@ -1,9 +1,9 @@
-# The specs of the cross-language tests (tests/cross.rs), for `polyacc conformance`.
+# The specs of the cross-language tests (tests/cross.rs), for `polypact conformance`.
 #
 # One section per spec. Paths are relative to `root` (relative to this file's directory; without
 # it, paths are relative to this file's directory).
 # The cases are those of tests/cross.rs: the lines of <inputs>, then 400 random token sequences
-# from <vocab>, each run in every configuration of <configs> (settings as for `polyacc run -F`).
+# from <vocab>, each run in every configuration of <configs> (settings as for `polypact run -F`).
 # <expected> is the output every backend must print. Keep this file in sync with tests/cross.rs;
 # tests/conformance.rs checks that the interpreter reproduces every <expected> from it.
 
@@ -11,13 +11,13 @@
 # The specs with effects and guarded terminals run only in the interpreter so far: other targets
 # skip them (`Backend::supports_effects`), and tests/cross.rs does not list them until the built-in
 # backends support them. Their <expected> is the interpreter's output, checked by hand:
-# `BLESS=1 polyacc conformance --target interp --spec effects` rewrites it. Cases whose start rule
-# is written with a `!` start with the states of <init> (settings as for `polyacc run --init`).
+# `BLESS=1 polypact conformance --target interp --spec effects` rewrites it. Cases whose start rule
+# is written with a `!` start with the states of <init> (settings as for `polypact run --init`).
 
 root = ../..
 
 [glr]
-path = tests/cross/glr.polyacc
+path = tests/cross/glr.polypact
 inputs = tests/cross/glr.inputs
 expected = tests/cross/glr.expected
 starts = ["program"]
@@ -25,7 +25,7 @@ vocab = ["T", "x", "f", "1", "0", "(", ")", ";", ",", "+", "-", "*", "{", "}", "
 configs = []
 
 [dialects]
-path = tests/cross/dialects.polyacc
+path = tests/cross/dialects.polypact
 inputs = tests/cross/dialects.inputs
 expected = tests/cross/dialects.expected
 starts = ["prog"]
@@ -33,7 +33,7 @@ vocab = ["1", "x", "f", "+", "-", "%", "*", "**", "(", ")", ",", "?", ":", ";"]
 configs = [[], ["ext=false", "level=middle"], ["ext=false", "level=full"], ["ext=true"], ["ext=true", "level=full"]]
 
 [calc]
-path = examples/calc/calc.polyacc
+path = examples/calc/calc.polypact
 inputs = tests/cross/calc.inputs
 expected = tests/cross/calc.expected
 starts = ["program"]
@@ -41,7 +41,7 @@ vocab = ["1", "x", "f", "+", "-", "*", "/", "(", ")", ",", "=", "let", "in", "if
 configs = []
 
 [feat]
-path = tests/python/feat.polyacc
+path = tests/python/feat.polypact
 inputs = tests/cross/feat.inputs
 expected = tests/cross/feat.expected
 starts = ["top", "one"]
@@ -49,7 +49,7 @@ vocab = ["1", "0x1f", "1.5", "yes", "no", "abc", ",", "(", ")", "[", "]", "!", "
 configs = []
 
 [recover]
-path = tests/python/recover.polyacc
+path = tests/python/recover.polypact
 inputs = tests/cross/recover.inputs
 expected = tests/cross/recover.expected
 starts = ["prog"]
@@ -57,7 +57,7 @@ vocab = ["print", "x", "=", "1", "+", "(", ")", ";", ";", "check", "0", "5", "$"
 configs = []
 
 [shapes]
-path = tests/cross/shapes.polyacc
+path = tests/cross/shapes.polypact
 inputs = tests/cross/shapes.inputs
 expected = tests/cross/shapes.expected
 starts = ["shape", "pair", "opt", "pos"]
@@ -65,7 +65,7 @@ vocab = ["dot", "box", "tag", "if", "pos", "?", "(", ")", ",", "1", "0", "22", "
 configs = []
 
 [c]
-path = examples/c/c.polyacc
+path = examples/c/c.polypact
 inputs = tests/cross/c.inputs
 expected = tests/cross/c.expected
 starts = ["translation_unit"]
@@ -73,7 +73,7 @@ vocab = ["int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-"
 configs = [[], ["std=c17", "gnu=false"], ["std=c23", "gnu=true"]]
 
 [c_pp]
-path = examples/c/c_pp.polyacc
+path = examples/c/c_pp.polypact
 inputs = tests/cross/c_pp.inputs
 expected = tests/cross/c_pp.expected
 starts = ["source", "if_expression"]
@@ -81,7 +81,7 @@ vocab = ["#if", "#ifdef", "#elif", "#else", "#endif", "#define", "#include", "#"
 configs = []
 
 [cpp17]
-path = examples/cpp17/cpp17.polyacc
+path = examples/cpp17/cpp17.polypact
 inputs = tests/cross/cpp17.inputs
 expected = tests/cross/cpp17.expected
 starts = ["translation_unit"]
@@ -89,7 +89,7 @@ vocab = ["int", "auto", "T", "x", "f", "1", "\"s\"", "*", "&", "&&", "+", "-", "
 configs = []
 
 [floats]
-path = tests/cross/floats.polyacc
+path = tests/cross/floats.polypact
 inputs = tests/cross/floats.inputs
 expected = tests/cross/floats.expected
 starts = ["main"]
@@ -97,7 +97,7 @@ vocab = ["1.5", "-0.0", "1e309", "5e-324", "0.1", "=", "lit", "(", ")", ",", "'a
 configs = []
 
 [maps]
-path = tests/cross/maps.polyacc
+path = tests/cross/maps.polypact
 inputs = tests/cross/maps.inputs
 expected = tests/cross/maps.expected
 starts = ["main"]
@@ -105,7 +105,7 @@ vocab = ["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "
 configs = []
 
 [nested]
-path = tests/cross/nested.polyacc
+path = tests/cross/nested.polypact
 inputs = tests/cross/nested.inputs
 expected = tests/cross/nested.expected
 starts = ["main"]
@@ -113,7 +113,7 @@ vocab = ["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", 
 configs = []
 
 [checkmaps]
-path = tests/cross/checkmaps.polyacc
+path = tests/cross/checkmaps.polypact
 inputs = tests/cross/checkmaps.inputs
 expected = tests/cross/checkmaps.expected
 starts = ["main"]
@@ -121,7 +121,7 @@ vocab = ["a", "b", "c", "x", "1", "2", "0"]
 configs = []
 
 [locs]
-path = tests/cross/locs.polyacc
+path = tests/cross/locs.polypact
 inputs = tests/cross/locs.inputs
 expected = tests/cross/locs.expected
 starts = ["main"]
@@ -129,7 +129,7 @@ vocab = ["1", "(", ")", "-", ";", "[", "]", "?", "é", "~", "<", ">", "\n"]
 configs = []
 
 [fails]
-path = tests/cross/fails.polyacc
+path = tests/cross/fails.polypact
 inputs = tests/cross/fails.inputs
 expected = tests/cross/fails.expected
 starts = ["main"]
@@ -137,7 +137,7 @@ vocab = ["a", "b", "x", "y", "z", "(", ")", "+", "-", ",", ";", "=", "?"]
 configs = []
 
 [early]
-path = tests/cross/early.polyacc
+path = tests/cross/early.polypact
 inputs = tests/cross/early.inputs
 expected = tests/cross/early.expected
 starts = ["main", "one"]
@@ -145,7 +145,7 @@ vocab = ["a", "b", "bad", "(", ")", ":=", ",", ";", "<", "!", "?", "#", "{", "}"
 configs = [[], ["tuples=true"]]
 
 [early_repair]
-path = tests/cross/early_repair.polyacc
+path = tests/cross/early_repair.polypact
 inputs = tests/cross/early_repair.inputs
 expected = tests/cross/early_repair.expected
 starts = ["main"]
@@ -153,7 +153,7 @@ vocab = ["1", "13", "-", "(", ")", ",", ";", "!", "?", "[", "]"]
 configs = []
 
 [repair_fails]
-path = tests/cross/repair_fails.polyacc
+path = tests/cross/repair_fails.polypact
 inputs = tests/cross/repair_fails.inputs
 expected = tests/cross/repair_fails.expected
 starts = ["main", "strict"]
@@ -161,7 +161,7 @@ vocab = ["1", "0", "a", "b", "c", "d", "e", ";", "(", ")", ",", "$"]
 configs = []
 
 [unicode]
-path = tests/cross/unicode.polyacc
+path = tests/cross/unicode.polypact
 inputs = tests/cross/unicode.inputs
 expected = tests/cross/unicode.expected
 starts = ["main"]
@@ -169,7 +169,7 @@ vocab = ["αβ", "x1", "٣", "１", "→", "+", "«a»", "\"é\"", "(", ")", ","
 configs = []
 
 [sugar]
-path = tests/cross/sugar.polyacc
+path = tests/cross/sugar.polypact
 inputs = tests/cross/sugar.inputs
 expected = tests/cross/sugar.expected
 starts = ["main"]
@@ -177,7 +177,7 @@ vocab = ["let", "use", "set", "map", "opt", "if", "go", "fn", "x", "1", "2", "+"
 configs = []
 
 [chars]
-path = tests/cross/chars.polyacc
+path = tests/cross/chars.polypact
 inputs = tests/cross/chars.inputs
 expected = tests/cross/chars.expected
 starts = ["main"]
@@ -185,7 +185,7 @@ vocab = ["é", "あ", "ー", "😀", "'", "\\", "\"", "<", ">", "漢", "α", "@"
 configs = []
 
 [nuls]
-path = tests/cross/nuls.polyacc
+path = tests/cross/nuls.polypact
 inputs = tests/cross/nuls.inputs
 expected = tests/cross/nuls.expected
 starts = ["items"]
@@ -193,7 +193,7 @@ vocab = ["\u0000", "\u0000", "a", "a\u0000b", "\"\u0000\"", "\"a\u0000", "\"b\""
 configs = []
 
 [lexdialects]
-path = tests/cross/lexdialects.polyacc
+path = tests/cross/lexdialects.polypact
 inputs = tests/cross/lexdialects.inputs
 expected = tests/cross/lexdialects.expected
 starts = ["prog"]
@@ -201,7 +201,7 @@ vocab = ["1", "x", "lambda", "*", "**", "+", "(", ")", ":", ";", "#", "#c\n"]
 configs = [[], ["ext=true"], ["ext=false", "level=full"], ["ext=true", "level=full"]]
 
 [params]
-path = tests/cross/params.polyacc
+path = tests/cross/params.polypact
 inputs = tests/cross/params.inputs
 expected = tests/cross/params.expected
 starts = ["main"]
@@ -209,7 +209,7 @@ vocab = ["1", "x", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "pair", "ta
 configs = []
 
 [names]
-path = tests/cross/names.polyacc
+path = tests/cross/names.polypact
 inputs = tests/cross/names.inputs
 expected = tests/cross/names.expected
 starts = ["checked", "unchecked"]
@@ -217,7 +217,7 @@ vocab = ["123", "1a", "é", "日本", "class", "Class", "CLASS", "error", "eof",
 configs = []
 
 [optstart]
-path = tests/cross/optstart.polyacc
+path = tests/cross/optstart.polypact
 inputs = tests/cross/optstart.inputs
 expected = tests/cross/optstart.expected
 starts = ["number", "deep", "units", "depth"]
@@ -225,7 +225,7 @@ vocab = ["none", "7", "a", "b"]
 configs = []
 
 [lr1]
-path = tests/cross/lr1.polyacc
+path = tests/cross/lr1.polypact
 inputs = tests/cross/lr1.inputs
 expected = tests/cross/lr1.expected
 starts = ["main", "other"]
@@ -233,7 +233,7 @@ vocab = ["1", "x", "(", ")", "[", "]", "<", ">", "-", "!", ".", ";", ":", "~"]
 configs = []
 
 [far]
-path = tests/cross/far.polyacc
+path = tests/cross/far.polypact
 inputs = tests/cross/far.inputs
 expected = tests/cross/far.expected
 starts = ["items"]
@@ -241,7 +241,7 @@ vocab = ["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaa
 configs = []
 
 [ints]
-path = tests/cross/ints.polyacc
+path = tests/cross/ints.polypact
 inputs = tests/cross/ints.inputs
 expected = tests/cross/ints.expected
 starts = ["items"]
@@ -249,7 +249,7 @@ vocab = ["9223372036854775807", "-9223372036854775808", "9223372036854775808", "
 configs = []
 
 [samenames]
-path = tests/cross/samenames.polyacc
+path = tests/cross/samenames.polypact
 inputs = tests/cross/samenames.inputs
 expected = tests/cross/samenames.expected
 starts = ["items"]
@@ -257,7 +257,7 @@ vocab = ["rec", "auto", "auto_", "own", "x", "_x", "_X", "red", "RED", "red_", "
 configs = []
 
 [repair]
-path = tests/cross/repair.polyacc
+path = tests/cross/repair.polypact
 inputs = tests/cross/repair.inputs
 expected = tests/cross/repair.expected
 starts = ["prog"]
@@ -265,7 +265,7 @@ vocab = ["let", "print", "x", "f", "1", "=", ";", ",", "(", ")", "{", "}", "+", 
 configs = []
 
 [funs]
-path = tests/cross/funs.polyacc
+path = tests/cross/funs.polypact
 inputs = tests/cross/funs.inputs
 expected = tests/cross/funs.expected
 starts = ["prog"]
@@ -274,7 +274,7 @@ configs = []
 
 # (tests/cross.rs also runs a `long` of 200000 numbers, which is not in the expected output)
 [tail]
-path = tests/cross/tail.polyacc
+path = tests/cross/tail.polypact
 inputs = tests/cross/tail.inputs
 expected = tests/cross/tail.expected
 starts = ["main"]
@@ -282,7 +282,7 @@ vocab = ["swap", "rotate", "last", "count", "dot", "all", "any", "order", "best"
 configs = []
 
 [stacks]
-path = tests/cross/stacks.polyacc
+path = tests/cross/stacks.polypact
 inputs = tests/cross/stacks.inputs
 expected = tests/cross/stacks.expected
 starts = ["main"]
@@ -290,7 +290,7 @@ vocab = ["ints", "texts", "recs", "opts", "lists", "pairs", "trees", "bools", "f
 configs = []
 
 [hostile]
-path = tests/cross/hostile.polyacc
+path = tests/cross/hostile.polypact
 inputs = tests/cross/hostile.inputs
 expected = tests/cross/hostile.expected
 starts = ["items"]
@@ -298,7 +298,7 @@ vocab = ["a\npwned(1);#", "b\rpwned(2);#", "c\u2028pwned(3);//\u202e\u2066", "d*
 configs = []
 
 [reserved]
-path = tests/cross/reserved.polyacc
+path = tests/cross/reserved.polypact
 inputs = tests/cross/reserved.inputs
 expected = tests/cross/reserved.expected
 starts = ["items", "main", "class", "constructor", "delete", "import"]
@@ -306,7 +306,7 @@ vocab = ["class", "constructor", "__proto__", "delete", "toString", "import", "7
 configs = []
 
 [strs]
-path = tests/cross/strs.polyacc
+path = tests/cross/strs.polypact
 inputs = tests/cross/strs.inputs
 expected = tests/cross/strs.expected
 starts = ["items"]
@@ -314,7 +314,7 @@ vocab = ["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"]
 configs = []
 
 [pact]
-path = tests/cross/pact.polyacc
+path = tests/cross/pact.polypact
 inputs = tests/cross/pact.inputs
 expected = tests/cross/pact.expected
 starts = ["prog", "top", "opt", "optt"]
@@ -322,7 +322,7 @@ vocab = ["n", "g", "u", "f", "l", "e", "i", "v", "8", "9", "(", ")", ",", ";", "
 configs = []
 
 [effects]
-path = tests/cross/effects.polyacc
+path = tests/cross/effects.polypact
 inputs = tests/cross/effects.inputs
 expected = tests/cross/effects.expected
 starts = ["prog", "expr"]
@@ -331,7 +331,7 @@ configs = [[], ["ext=true"]]
 init = ["Counter=100", "Scopes=Names { scopes: [map_empty(), map_set(map_set(map_empty(), \"x\", true), \"T\", false)], asked: 7 }"]
 
 [effects_repair]
-path = tests/cross/effects_repair.polyacc
+path = tests/cross/effects_repair.polypact
 inputs = tests/cross/effects_repair.inputs
 expected = tests/cross/effects_repair.expected
 starts = ["prog"]
@@ -339,7 +339,7 @@ vocab = ["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "
 configs = []
 
 [c_effects]
-path = examples/c/c_effects.polyacc
+path = examples/c/c_effects.polypact
 inputs = tests/cross/c_effects.inputs
 expected = tests/cross/c_effects.expected
 starts = ["translation_unit"]
@@ -347,7 +347,7 @@ vocab = ["int", "T", "T", "U", "x", "y", "f", "1", "*", "+", "=", ":", ",", ";",
 configs = [["std=c89", "gnu=false"], ["std=c17", "gnu=false"], ["std=c17", "gnu=true"], ["std=c23", "gnu=true"]]
 
 [pact_glr]
-path = tests/cross/pact_glr.polyacc
+path = tests/cross/pact_glr.polypact
 inputs = tests/cross/pact_glr.inputs
 expected = tests/cross/pact_glr.expected
 starts = ["prog"]

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Parser runtime benchmark: the C parser (examples/c/c.polyacc with std = c11) on a generated input,
+"""Parser runtime benchmark: the C parser (examples/c/c.polypact with std = c11) on a generated input,
 in every target language.
 
 Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,java,ocaml,ts] [--memory]
 
-Builds polyacc (release), generates the C parser for each language into a temporary
+Builds polypact (release), generates the C parser for each language into a temporary
 directory, and prints the best of three wall-clock times for tokenizing and for parsing.
-`cython` is the Python parser with its extension module `_polyacc_c` (`--cython`).
+`cython` is the Python parser with its extension module `_polypact_c` (`--cython`).
 Rust, C and C++ parse into a new arena each time, which is freed with the result.
 Java's times are taken after five warm-up runs of each (the JIT compiles the hot code); its
 first, cold parse (class loading, table decoding, interpreted code) is printed after them.
@@ -356,7 +356,7 @@ def main() -> None:
     args = ap.parse_args()
     langs = args.only.split(",")
     run(["cargo", "build", "--release", "-q"], ROOT)
-    tmp = tempfile.mkdtemp(prefix="polyacc-bench-")
+    tmp = tempfile.mkdtemp(prefix="polypact-bench-")
     try:
         src = make_input(args.size)
         inp = os.path.join(tmp, "input.c")
@@ -399,8 +399,8 @@ def build(lang: str, tmp: str, inp: str) -> list[str]:
     os.makedirs(d)
 
     def gen(target, out=d, *flags):
-        exe = os.path.join(ROOT, "target", "release", "polyacc")
-        run([exe, "build", os.path.join(ROOT, "examples", "c", "c.polyacc"), "--target", target, "-o", out, *flags], ROOT)
+        exe = os.path.join(ROOT, "target", "release", "polypact")
+        run([exe, "build", os.path.join(ROOT, "examples", "c", "c.polypact"), "--target", target, "-o", out, *flags], ROOT)
 
     def write(name, text):
         with open(os.path.join(d, name), "w") as f:
@@ -409,7 +409,7 @@ def build(lang: str, tmp: str, inp: str) -> list[str]:
     if lang in ("python", "cython"):
         gen("python", d, *["--cython"] * (lang == "cython"))
         if lang == "cython":
-            run([sys.executable, "-m", "Cython.Build.Cythonize", "-i", "-3", "_polyacc_c.pyx"], d)
+            run([sys.executable, "-m", "Cython.Build.Cythonize", "-i", "-3", "_polypact_c.pyx"], d)
         write("bench.py", PY)
         return [sys.executable, "bench.py", inp, lang]
     if lang == "go":

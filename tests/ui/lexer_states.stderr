@@ -1,2 +1,2 @@
-lexer_states.polyacc:5:7: error: this pattern needs too many states (more than 50000)
+lexer_states.polypact:5:7: error: this pattern needs too many states (more than 50000)
   note: a repetition `{n}` after something that may start at many places, as in `(a|b)*a(a|b){20}`, doubles them n times

@@ -1,4 +1,4 @@
-split_conflict.polyacc:10:12: warning: shift/reduce conflict on `"h"` (resolved as shift)
+split_conflict.polypact:10:12: warning: shift/reduce conflict on `"h"` (resolved as shift)
   note: reduce: x -> "c" .
   note: shift:  z -> "c" . "h"
   note: example (reduce): `"a" ["c" .] "h"`

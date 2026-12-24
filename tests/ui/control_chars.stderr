@@ -1,5 +1,5 @@
-control_chars.polyacc:5:7: error: token literal "\u{1b}[31m\u{202e}x" is declared more than once
+control_chars.polypact:5:7: error: token literal "\u{1b}[31m\u{202e}x" is declared more than once
   4:7: first declared here
-control_chars.polyacc:6:13: error: invalid regex: unknown Unicode property `\x1b`
-control_chars.polyacc:9:12: error: "\u{85}" is not a declared token
+control_chars.polypact:6:13: error: invalid regex: unknown Unicode property `\x1b`
+control_chars.polypact:9:12: error: "\u{85}" is not a declared token
   note: declare it with `token "\u{85}"`

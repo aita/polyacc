@@ -420,7 +420,7 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line(format!("    public {} {}({} value) {{ return new {}({}); }}", st, w, t, st, args.join(", ")));
         }
-        // By the spec's names, as `polyacc run -F std=c17` takes them
+        // By the spec's names, as `polypact run -F std=c17` takes them
         self.line("");
         self.line("    /** These features with one set by the names in the spec: with(\"std\", \"c17\"), with(\"gnu\", \"true\"). */");
         self.line(format!("    public {} with(String feature, String value) {{", st));

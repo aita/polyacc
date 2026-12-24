@@ -1,6 +1,6 @@
 # Rust
 
-`polyacc build notes.polyacc --target rust` writes one module, `notes.rs`. Use it with `mod notes;`.
+`polypact build notes.polypact --target rust` writes one module, `notes.rs`. Use it with `mod notes;`.
 It is Rust 2021 and needs no crates.
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -9,9 +9,9 @@ generated parsers](api.md). This page is about how it looks in Rust. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```rust file=main.rs
 mod notes;
@@ -57,7 +57,7 @@ fn main() -> Result<(), notes::SyntaxError> {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target rust
+$ polypact build notes.polypact --target rust
 wrote ./notes.rs (28 states, 20 productions)
 $ rustc --edition 2021 main.rs
 $ ./main
@@ -83,7 +83,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `check_notes(&arena, value[, &externs][, &levels])` | A `Vec<Report>`. Only with `#[check]` |
 | `start_notes(&arena[, &externs][, features])` | A `Checkpoint` |
 | `tokenize(&arena, text[, &externs][, features])` | A `Vec<Token>` |
-| `to_sexp(&value)` | The [S-expression](cli.md#polyacc-run) |
+| `to_sexp(&value)` | The [S-expression](cli.md#polypact-run) |
 
 - `SyntaxError` has the fields `loc`, `message`, `expected` and `found`. It implements
   `std::error::Error`, prints as `1:5: message`, and does not borrow from the arena.

@@ -1,7 +1,7 @@
-attributes.polyacc:11:1: error: rule `twice` already has a `#[name]`
-attributes.polyacc:13:3: error: unknown attribute `#[doc]`
+attributes.polypact:11:1: error: rule `twice` already has a `#[name]`
+attributes.polypact:13:3: error: unknown attribute `#[doc]`
   note: the attributes are `#[name = "..."]`, the rule's name in syntax error messages, `#[when(...)]` and, on a start rule, `#[check(f)]`
-attributes.polyacc:15:1: error: `#[name]` needs a string, e.g. `#[name = "an expression"]`
-attributes.polyacc:17:10: error: the name used in error messages must not be empty
-attributes.polyacc:19:1: warning: `#[name]` has no effect on an `#[inline]` rule
+attributes.polypact:15:1: error: `#[name]` needs a string, e.g. `#[name = "an expression"]`
+attributes.polypact:17:10: error: the name used in error messages must not be empty
+attributes.polypact:19:1: warning: `#[name]` has no effect on an `#[inline]` rule
   note: an `#[inline]` rule is expanded into the rules that use it, so error messages never name it

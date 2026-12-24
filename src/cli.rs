@@ -1,15 +1,15 @@
-//! The command line, as a library: `main_with(backends)` runs the polyacc CLI with the backends
-//! added as targets (`polyacc build -t <name>`, `polyacc conformance --target <name>`), so a
-//! third-party backend ships as its own binary with every polyacc command.
+//! The command line, as a library: `main_with(backends)` runs the polypact CLI with the backends
+//! added as targets (`polypact build -t <name>`, `polypact conformance --target <name>`), so a
+//! third-party backend ships as its own binary with every polypact command.
 //!
 //! ```no_run
 //! # struct MyBackend;
-//! # impl polyacc::plugin::Backend for MyBackend {
+//! # impl polypact::plugin::Backend for MyBackend {
 //! #     fn name(&self) -> &str { "mine" }
-//! #     fn generate(&self, _: &polyacc::ir::Ir, _: &polyacc::plugin::Options) -> Result<polyacc::plugin::Generated, Vec<polyacc::plugin::Problem>> { unimplemented!() }
+//! #     fn generate(&self, _: &polypact::ir::Ir, _: &polypact::plugin::Options) -> Result<polypact::plugin::Generated, Vec<polypact::plugin::Problem>> { unimplemented!() }
 //! # }
 //! fn main() -> std::process::ExitCode {
-//!     polyacc::cli::main_with(vec![Box::new(MyBackend)])
+//!     polypact::cli::main_with(vec![Box::new(MyBackend)])
 //! }
 //! ```
 

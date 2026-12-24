@@ -3,7 +3,7 @@
 #[expect(0)]
 grammar ImportOk
 
-import "parts/grammar.polyacc"
+import "parts/grammar.polypact"
 
 start main
 rule main = | xs=item+ -> xs

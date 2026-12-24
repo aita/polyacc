@@ -1,7 +1,7 @@
 // Files that cannot be imported
 grammar Import
 
-import "parts/none.polyacc"
+import "parts/none.polypact"
 import "../ui.rs"
 import "/etc/passwd"
 

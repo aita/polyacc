@@ -1,4 +1,4 @@
-//! `import "file.polyacc"`: the declarations of another file, in place of the `import`.
+//! `import "file.polypact"`: the declarations of another file, in place of the `import`.
 //!
 //! The files are read here and their declarations put together before elaboration, which sees one
 //! spec. The offsets of an imported file's spans start where the file before it ended (see
@@ -204,7 +204,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn stays_in_the_directory() {
-        let dir = crate::files::temp_dir("polyacc-import-test").unwrap();
+        let dir = crate::files::temp_dir("polypact-import-test").unwrap();
         let root = dir.join("root");
         std::fs::create_dir_all(root.join("sub")).unwrap();
         std::fs::write(dir.join("secret"), "secret").unwrap();

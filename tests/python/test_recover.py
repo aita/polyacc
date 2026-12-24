@@ -1,4 +1,4 @@
-"""End-to-end tests for yacc-style error recovery (tests/python/recover.polyacc)."""
+"""End-to-end tests for yacc-style error recovery (tests/python/recover.polypact)."""
 
 import recover as r
 

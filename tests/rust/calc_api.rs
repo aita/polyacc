@@ -276,7 +276,7 @@ fn arena_huge_sizes() {
             });
             let e = r.unwrap_err();
             let msg = e.downcast_ref::<String>().cloned().unwrap_or_else(|| e.downcast_ref::<&str>().unwrap().to_string());
-            assert_eq!(msg, "polyacc: arena chunk too large");
+            assert_eq!(msg, "polypact: arena chunk too large");
         }
     }
     assert!(std::panic::catch_unwind(|| Arena::new().alloc_slice_with(usize::MAX / 4, |i| i).len()).is_err());

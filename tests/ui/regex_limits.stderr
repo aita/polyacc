@@ -1,4 +1,4 @@
-regex_limits.polyacc:4:12: error: this regex is too large: written out, it has more than 200000 parts
+regex_limits.polypact:4:12: error: this regex is too large: written out, it has more than 200000 parts
   note: a repetition `{n}` stands for n copies of what it repeats
-regex_limits.polyacc:5:14: error: invalid regex: repetition count must be at most 1000
-regex_limits.polyacc:6:213: error: invalid regex: nested too deeply (at most 200 levels)
+regex_limits.polypact:5:14: error: invalid regex: repetition count must be at most 1000
+regex_limits.polypact:6:213: error: invalid regex: nested too deeply (at most 200 levels)

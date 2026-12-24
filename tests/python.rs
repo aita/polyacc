@@ -11,9 +11,9 @@ use common::{extension, have, install_extension, Run as _};
 /// it is also checked with mypy --strict.
 fn run_case(spec: &Path, script: &str, cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" })).unwrap();
+    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-{}{}", std::process::id(), script, if cython { "-cython" } else { "" })).unwrap();
     let src = std::fs::read_to_string(spec).unwrap();
-    let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let out = polypact::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
     let module = out.path.trim_end_matches(".py");
@@ -21,7 +21,7 @@ fn run_case(spec: &Path, script: &str, cython: bool) {
         return;
     }
 
-    let r = Command::new("python3").arg(script).env("POLYACC_ROOT", root).current_dir(&dir).run();
+    let r = Command::new("python3").arg(script).env("POLYPACT_ROOT", root).current_dir(&dir).run();
     assert!(r.status.success(), "{} failed:\n{}{}", script, String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
     if cython {
         return;
@@ -38,7 +38,7 @@ fn python_calc() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc"), "test_calc.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polypact"), "test_calc.py", false);
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn python_calc_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc"), "test_calc.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polypact"), "test_calc.py", true);
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn python_features() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polypact"), "test_feat.py", false);
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn python_features_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polyacc"), "test_feat.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/feat.polypact"), "test_feat.py", true);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn python_recover() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polypact"), "test_recover.py", false);
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn python_recover_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polyacc"), "test_recover.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/recover.polypact"), "test_recover.py", true);
 }
 
 /// What the compiled parsing loop hides from the garbage collector
@@ -87,7 +87,7 @@ fn python_gc() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polyacc"), "test_gc.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polypact"), "test_gc.py", false);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn python_gc_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polyacc"), "test_gc.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polypact"), "test_gc.py", true);
 }
 
 #[test]
@@ -108,8 +108,8 @@ fn python_polycparser_cython() {
     run_polycparser(true);
 }
 
-/// The polycparser package (python/polycparser): the parsers generated from examples/c/c.polyacc
-/// and examples/c/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
+/// The polycparser package (python/polycparser): the parsers generated from examples/c/c.polypact
+/// and examples/c/c_pp.polypact go into a copy of the package, whose tests then run (and mypy --strict
 /// checks the package). With `cython`, the parsers use their compiled extensions.
 fn run_polycparser(cython: bool) {
     if !have("python") {
@@ -118,7 +118,7 @@ fn run_polycparser(cython: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let pkg_src = root.join("python/polycparser/src/polycparser");
     let dir: PathBuf =
-        polyacc::files::temp_dir(&format!("polyacc-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" })).unwrap();
+        polypact::files::temp_dir(&format!("polypact-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" })).unwrap();
     let pkg = dir.join("polycparser");
     std::fs::create_dir_all(&pkg).unwrap();
     for entry in std::fs::read_dir(&pkg_src).unwrap() {
@@ -129,10 +129,10 @@ fn run_polycparser(cython: bool) {
             std::fs::copy(&path, pkg.join(&name)).unwrap();
         }
     }
-    for g in ["c.polyacc", "c_pp.polyacc"] {
+    for g in ["c.polypact", "c_pp.polypact"] {
         let spec = root.join("examples/c").join(g);
         let src = std::fs::read_to_string(&spec).unwrap();
-        let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let out = polypact::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(pkg.join(&out.path), &out.contents).unwrap();
         if cython {
             let Some(so) = extension(&spec) else { return };
@@ -167,7 +167,7 @@ fn python_c_pp() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polyacc"), "test_c_pp.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polypact"), "test_c_pp.py", false);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn python_c_pp_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polyacc"), "test_c_pp.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polypact"), "test_c_pp.py", true);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn python_cpp17() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polyacc"), "test_cpp17.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polypact"), "test_cpp17.py", false);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn python_cpp17_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polyacc"), "test_cpp17.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polypact"), "test_cpp17.py", true);
 }
 
 /// mypy --strict on the parser of a spec that has no Python test script.
@@ -201,9 +201,9 @@ fn python_pact_types() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let spec = root.join("tests/cross/pact.polyacc");
-    let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-pact", std::process::id())).unwrap();
-    let out = polyacc::compile_python(&spec.to_string_lossy(), &std::fs::read_to_string(&spec).unwrap()).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let spec = root.join("tests/cross/pact.polypact");
+    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-pact", std::process::id())).unwrap();
+    let out = polypact::compile_python(&spec.to_string_lossy(), &std::fs::read_to_string(&spec).unwrap()).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&out.path), &out.contents).unwrap();
     let r = Command::new("mypy").args(["--strict", "--no-incremental", &out.path]).current_dir(&dir).run();
     let _ = std::fs::remove_dir_all(&dir);
@@ -216,7 +216,7 @@ fn python_nested_options() {
     if !have("python") {
         return;
     }
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/options.polyacc");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/options.polypact");
     run_case(&spec, "test_options.py", false);
     run_case(&spec, "test_options.py", true);
 }
@@ -228,11 +228,11 @@ fn python_type_some() {
     let plain = format!("{}rule top = | n=NUM -> Is(Some(n))\n", head);
     let nested = format!("{}rule top = | n=NUM -> (Is(None), Some(Some(n)))\n", head);
     for (src, class) in [(plain, "\nclass Some:"), (nested, "\nclass Some_:")] {
-        let out = polyacc::compile_python("opt.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))).contents;
+        let out = polypact::compile_python("opt.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))).contents;
         assert!(out.contains(class), "no {:?}", class);
         assert_eq!(out.matches("\nclass Some").count(), if class.contains('_') { 2 } else { 1 });
         if have("mypy") {
-            let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-some", std::process::id())).unwrap();
+            let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-some", std::process::id())).unwrap();
             std::fs::write(dir.join("opt.py"), &out).unwrap();
             let r = Command::new("mypy").args(["--strict", "--no-incremental", "opt.py"]).current_dir(&dir).run();
             assert!(r.status.success(), "mypy --strict:\n{}", String::from_utf8_lossy(&r.stdout));
@@ -247,7 +247,7 @@ fn python_hostile() {
     if !have("python") {
         return;
     }
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polypact");
     run_case(&spec, "test_hostile.py", false);
     run_case(&spec, "test_hostile.py", true);
 }
@@ -258,7 +258,7 @@ fn python_wrong_externs() {
     if !have("python") {
         return;
     }
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/externs.polyacc");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/externs.polypact");
     run_case(&spec, "test_externs.py", false);
     run_case(&spec, "test_externs.py", true);
 }
@@ -271,7 +271,7 @@ fn python_token_kinds() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for spec in ["kinds.polyacc", "kinds_glr.polyacc"] {
+    for spec in ["kinds.polypact", "kinds_glr.polypact"] {
         for cython in [false, true] {
             run_case(&root.join("tests/python").join(spec), "test_kinds.py", cython);
         }

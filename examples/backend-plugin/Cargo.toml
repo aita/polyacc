@@ -1,13 +1,13 @@
 [package]
-name = "polyacc-pyref"
+name = "polypact-pyref"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "A reference external backend for polyacc: a Python module that interprets the IR"
+description = "A reference external backend for polypact: a Python module that interprets the IR"
 publish = false
 
 [dependencies]
-polyacc = { path = "../.." }
+polypact = { path = "../.." }
 
 # Its own workspace: built on its own (tests/conformance.rs builds it into target/backend-plugin)
 [workspace]

@@ -1,4 +1,4 @@
-"""The typedef-aware driver of the C parser generated from examples/c/c.polyacc.
+"""The typedef-aware driver of the C parser generated from examples/c/c.polypact.
 
 The grammar cannot know which identifiers name types (that depends on the declarations seen so
 far), so it takes typedef names as a separate token, TYPE_NAME, and this driver supplies them.

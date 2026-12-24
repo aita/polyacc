@@ -1,4 +1,4 @@
-/* Every syntax form of the spec language, for the formatter's tests (tests/fmt.rs formats it,
+/* Every syntax form of Pact, for the formatter's tests (tests/fmt.rs formats it,
    and mutates it with comments and line breaks) /* nested */ */
 #[glr]
 #[expect(0)]

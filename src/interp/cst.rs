@@ -1,4 +1,4 @@
-//! `polyacc run --cst`: the concrete syntax tree. While it is wanted, the values the actions leave
+//! `polypact run --cst`: the concrete syntax tree. While it is wanted, the values the actions leave
 //! on the stack carry the tree of what they were computed from.
 //!
 //! The tree is of the grammar as written: an `#[inline]` rule has a node though the tables have
@@ -140,7 +140,7 @@ impl Model {
         }
     }
 
-    /// Tokens as `polyacc run --tokens --json` prints them, without their values; an alternative as
+    /// Tokens as `polypact run --tokens --json` prints them, without their values; an alternative as
     /// `{"rule", "alternative", "children", "loc"}`; lists and options as arrays
     pub(super) fn tree_json(&self, t: &Tree, text: &str, locs: bool) -> Json {
         let many = |ts: &[Rc<Tree>]| Json::Array(ts.iter().map(|t| self.tree_json(t, text, locs)).collect());

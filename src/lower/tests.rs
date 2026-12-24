@@ -11,7 +11,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let (p, t) = (e.path(), e.file_type().unwrap());
         if t.is_dir() && !matches!(e.file_name().to_str(), Some("target" | "node_modules" | ".git")) {
             walk(&p, out);
-        } else if p.extension().is_some_and(|x| x == "polyacc") {
+        } else if p.extension().is_some_and(|x| x == "polypact") {
             out.push(p);
         }
     }
@@ -27,7 +27,7 @@ pub fn specs() -> Vec<PathBuf> {
 
 /// Check a spec, without the tables, which take the most time. Err: the errors
 pub fn load(src: &str) -> Result<(Checked, Grammar), String> {
-    load_as("t.polyacc", src)
+    load_as("t.polypact", src)
 }
 
 /// The same for a file, with what it imports

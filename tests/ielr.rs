@@ -8,11 +8,11 @@
 
 mod common;
 
-use polyacc::ast::Assoc;
-use polyacc::grammar::ielr::Keep;
-use polyacc::grammar::lalr::{build, build_as, conflict_diagnostics, describe, Action, ConflictKind, Tables};
-use polyacc::grammar::{GSym, Grammar, Prec, ProdAction, FIRST_TOKEN, T_EOF};
-use polyacc::span::Span;
+use polypact::ast::Assoc;
+use polypact::grammar::ielr::Keep;
+use polypact::grammar::lalr::{build, build_as, conflict_diagnostics, describe, Action, ConflictKind, Tables};
+use polypact::grammar::{GSym, Grammar, Prec, ProdAction, FIRST_TOKEN, T_EOF};
+use polypact::span::Span;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// `Err(t)`: terminal t, `Ok(n)`: nonterminal n; and the production's precedence
@@ -23,7 +23,7 @@ type Alternative = (Vec<Result<usize, usize>>, Option<Prec>);
 /// A grammar with terminals 0.. (their precedences) and nonterminals 0.. (their alternatives). The
 /// first `starts` nonterminals are start symbols. The parts are copied from a real grammar's.
 fn grammar(terms: &[Option<Prec>], rules: &[Vec<Alternative>], starts: usize) -> Grammar {
-    let out = polyacc::check("g.polyacc", "grammar G\ntoken \"a\"\nstart s\nrule s = \"a\" -> ()\n");
+    let out = polypact::check("g.polypact", "grammar G\ntoken \"a\"\nstart s\nrule s = \"a\" -> ()\n");
     let (mut g, _) = out.grammar.unwrap_or_else(|| panic!("{:?}", out.diags.items));
     let term = g.terminals.pop().unwrap();
     for (i, prec) in terms.iter().enumerate() {
@@ -716,7 +716,7 @@ fn conflict_of_two_copies_is_reported_once() {
     assert_eq!(t.originals()[t.conflicts[1].state], t.conflicts[0].state);
     let mark = format!("state {} (split from state {}", t.conflicts[1].state, t.conflicts[0].state);
     assert!(describe(&g, &t).contains(&mark));
-    assert!(polyacc::grammar::dot::lr(&g, &t, None, 0).contains(&mark));
+    assert!(polypact::grammar::dot::lr(&g, &t, None, 0).contains(&mark));
     let report = conflict_diagnostics(&g, &t, Span::default(), false, true);
     assert_eq!(report.len(), 1, "{:?}", report);
     assert!(report[0].message.starts_with("shift/reduce conflict on `h`"), "{:?}", report);
@@ -744,7 +744,7 @@ fn glr_keeps_what_precedence_leaves() {
 fn specs() {
     let mut n = 0;
     for path in common::specs(&["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python", "tests/run", "tests/ocaml", "tests/c", "tests/ts"]) {
-        let out = polyacc::check(&path.to_string_lossy(), &std::fs::read_to_string(&path).unwrap());
+        let out = polypact::check(&path.to_string_lossy(), &std::fs::read_to_string(&path).unwrap());
         let keep = if out.checked.as_ref().unwrap().glr { Keep::Survivors } else { Keep::Action };
         for (g, t) in &out.grammar.unwrap().1.tables {
             let Some(c) = canonical(g, 1500) else { continue };

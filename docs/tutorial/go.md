@@ -2,8 +2,8 @@
 
 The programs of the [tutorial](../tutorial.md), step by step, in Go. You need Go 1.21 or later.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/go.md).
 
 Make a module:
@@ -16,7 +16,7 @@ go 1.21
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 The parser is a package, `calc`, in a directory of its own.
 
@@ -37,7 +37,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (4 states, 2 productions)
 $ go run ./tokens
 1:1-1:3 2 "12" 12
@@ -49,7 +49,7 @@ $ go run ./tokens
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 ```go file=calculate/main.go
 package main
@@ -71,7 +71,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (20 states, 11 productions)
 $ go run ./calculate
 15
@@ -81,7 +81,7 @@ $ go run ./calculate
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is an interface, and each constructor a struct. Values are pointers to
 them. Parts without a name are called `F0`, `F1` and so on.
@@ -129,7 +129,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (20 states, 11 productions)
 $ go run ./evaluate
 (Bin :op Add :lhs (Num 1) :rhs (Bin :op Mul :lhs (Num 2) :rhs (Num 3)))
@@ -142,7 +142,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 Every constructor has a method `Location`.
 
@@ -242,7 +242,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (29 states, 15 productions)
 $ go run ./interpret area.calc
 52
@@ -251,7 +251,7 @@ $ go run ./interpret area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```go file=errors/main.go
 package main
@@ -278,7 +278,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (29 states, 15 productions)
 $ go run ./errors
 1:9: expected an expression after `let ... =`, found ";"
@@ -290,7 +290,7 @@ expected: NUM, NAME, "-", "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```go file=recover/main.go
 package main
@@ -328,7 +328,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (31 states, 17 productions)
 $ go run ./recover wrong.calc
 wrong.calc:2:1: expected ";" before "let" (repaired by inserting ";")
@@ -339,7 +339,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions take the levels. `nil` keeps those of the check.
 
@@ -371,7 +371,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (31 states, 17 productions)
 $ go run ./diagnose
 1:22: error: `b` is not defined
@@ -383,7 +383,7 @@ false
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 The features come before the levels.
 
@@ -408,7 +408,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target go -o calc
+$ polypact build calc.polypact --target go -o calc
 wrote calc/calc.go (64 states in 2 tables, 18 productions)
 $ go run ./features
 [(Print (Bin :op Pow :lhs (Num 2) :rhs (Num 10)))]

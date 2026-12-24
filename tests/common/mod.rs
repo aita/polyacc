@@ -13,12 +13,12 @@ use std::process::{Command, Output};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 /// The specs in these directories of the repository, sorted. A file without a `start` is a part that
-/// others import, such as examples/c/c_checks.polyacc
+/// others import, such as examples/c/c_checks.polypact
 pub fn specs(dirs: &[&str]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = dirs
         .iter()
         .flat_map(|d| std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(d)).unwrap().map(|e| e.unwrap().path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
+        .filter(|p| p.extension().is_some_and(|e| e == "polypact"))
         .filter(|p| std::fs::read_to_string(p).unwrap().lines().any(|l| l.starts_with("start ")))
         .collect();
     out.sort();
@@ -27,7 +27,7 @@ pub fn specs(dirs: &[&str]) -> Vec<PathBuf> {
 
 // ---------------- Tools ----------------
 
-/// What some tests need, by the name that `POLYACC_REQUIRE` takes, and what is lost without it
+/// What some tests need, by the name that `POLYPACT_REQUIRE` takes, and what is lost without it
 pub const TOOLS: &[(&str, &str)] = &[
     ("python", "the Python parsers"),
     ("cython", "the Python parsers with their compiled extension"),
@@ -41,7 +41,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("ocaml", "the OCaml parsers"),
     ("ts", "the TypeScript parsers"),
     ("java", "the Java parsers"),
-    ("lean", "the proofs about Pact, and polyacc against their model"),
+    ("lean", "the proofs about Pact, and polypact against their model"),
 ];
 
 pub const SANITIZE: [&str; 2] = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"];
@@ -71,7 +71,7 @@ fn version(cmd: &str) -> Option<String> {
 
 /// Whether the compiler can link and run a program with the sanitizers (clang may lack the runtimes)
 fn sanitizers(compiler: &str) -> bool {
-    let dir = std::env::temp_dir().join(format!("polyacc-sanitizers-{}-{}", std::process::id(), compiler.replace('/', "_")));
+    let dir = std::env::temp_dir().join(format!("polypact-sanitizers-{}-{}", std::process::id(), compiler.replace('/', "_")));
     let _ = std::fs::create_dir_all(&dir);
     let ok = |c: &mut Command| c.current_dir(&dir).output().is_ok_and(|o| o.status.success());
     std::fs::write(dir.join("p.c"), "int main(void) { return 0; }\n").unwrap();
@@ -101,19 +101,19 @@ pub fn missing(tool: &str) -> Option<String> {
     }
 }
 
-/// Whether `POLYACC_REQUIRE` (`all`, or names from `TOOLS` separated by commas) lists `tool`
+/// Whether `POLYPACT_REQUIRE` (`all`, or names from `TOOLS` separated by commas) lists `tool`
 pub fn required(tool: &str) -> bool {
-    let Ok(list) = std::env::var("POLYACC_REQUIRE") else { return false };
+    let Ok(list) = std::env::var("POLYPACT_REQUIRE") else { return false };
     let names: Vec<&str> = list.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
     for n in &names {
         let known = TOOLS.iter().map(|t| t.0).collect::<Vec<_>>();
-        assert!(*n == "all" || known.contains(n), "POLYACC_REQUIRE: unknown name `{}` (all, {})", n, known.join(", "));
+        assert!(*n == "all" || known.contains(n), "POLYPACT_REQUIRE: unknown name `{}` (all, {})", n, known.join(", "));
     }
     names.iter().any(|n| *n == "all" || *n == tool)
 }
 
 /// Whether the tests can use `tool` (a name in `TOOLS`). If not, what needs it is to be skipped,
-/// which standard error says once; or the test fails here, if `POLYACC_REQUIRE` lists it.
+/// which standard error says once; or the test fails here, if `POLYPACT_REQUIRE` lists it.
 pub fn have(tool: &str) -> bool {
     static KNOWN: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
     let lost = {
@@ -131,7 +131,7 @@ pub fn have(tool: &str) -> bool {
             .clone()
     };
     if let Some(why) = &lost {
-        assert!(!required(tool), "{}, and POLYACC_REQUIRE lists `{}`", why, tool);
+        assert!(!required(tool), "{}, and POLYPACT_REQUIRE lists `{}`", why, tool);
     }
     lost.is_none()
 }
@@ -142,7 +142,7 @@ pub fn describe(tool: &str) -> &'static str {
 
 /// Print to standard error even while the test harness captures the output of the tests.
 pub fn say(line: &str) {
-    let _ = writeln!(std::io::stderr(), "\npolyacc tests: {}", line);
+    let _ = writeln!(std::io::stderr(), "\npolypact tests: {}", line);
 }
 
 // ---------------- Running programs ----------------
@@ -194,7 +194,7 @@ impl Drop for Slot {
 }
 
 pub trait Run {
-    /// `output()` in a slot, panicking if the program does not start. With `POLYACC_TIMES` set, the time
+    /// `output()` in a slot, panicking if the program does not start. With `POLYPACT_TIMES` set, the time
     /// goes to standard error.
     fn run(&mut self) -> Output {
         self.run_as(1)
@@ -209,7 +209,7 @@ impl Run for Command {
         let _slot = slot(n);
         let t = std::time::Instant::now();
         let r = self.output().unwrap_or_else(|e| panic!("cannot run {:?}: {}", self.get_program(), e));
-        if std::env::var_os("POLYACC_TIMES").is_some() {
+        if std::env::var_os("POLYPACT_TIMES").is_some() {
             let dir = self.get_current_dir().and_then(|d| d.file_name()).unwrap_or_default();
             let args: Vec<_> = self.get_args().map(|a| a.to_string_lossy()).collect();
             let line: String = args.join(" ").chars().take(60).collect();
@@ -280,7 +280,7 @@ fn cython() -> Option<&'static str> {
         .as_deref()
 }
 
-/// The extension module of a spec (`polyacc build --cython`), built with Cython: the path of the built
+/// The extension module of a spec (`polypact build --cython`), built with Cython: the path of the built
 /// file, or None if a tool is missing. A build takes seconds (half a minute for the C and C++ grammars), so it
 /// is kept in the target directory and shared by the tests, for as long as the generated source and the
 /// tools are the same.
@@ -291,7 +291,7 @@ pub fn extension(spec: &Path) -> Option<PathBuf> {
     }
     let tools = cython();
     let src = std::fs::read_to_string(spec).unwrap();
-    let pyx = polyacc::compile_python_cython(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let pyx = polypact::compile_python_cython(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let mut h = DefaultHasher::new();
     (tools, &pyx.contents).hash(&mut h);
     let module = pyx.path.trim_end_matches(".pyx").to_string();
@@ -342,13 +342,13 @@ pub fn install_extension(spec: &Path, module: &str, dir: &Path) -> bool {
     true
 }
 
-/// The seeds of the generated sentences: 1, or those that `POLYACC_SEEDS` gives, as `20` (from 1)
+/// The seeds of the generated sentences: 1, or those that `POLYPACT_SEEDS` gives, as `20` (from 1)
 /// or `21..40`, for a longer run
 pub fn seeds() -> std::ops::RangeInclusive<u64> {
-    let Ok(s) = std::env::var("POLYACC_SEEDS") else { return 1..=1 };
+    let Ok(s) = std::env::var("POLYPACT_SEEDS") else { return 1..=1 };
     let (a, b) = s.split_once("..").unwrap_or(("1", &s));
     match (a.trim().parse(), b.trim().parse()) {
         (Ok(a), Ok(b)) if a <= b => a..=b,
-        _ => panic!("POLYACC_SEEDS takes a number of seeds or a range of them (`21..40`), not `{}`", s),
+        _ => panic!("POLYPACT_SEEDS takes a number of seeds or a range of them (`21..40`), not `{}`", s),
     }
 }

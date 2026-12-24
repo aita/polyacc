@@ -1,10 +1,10 @@
 //! Random programs in generated parsers: what their actions compute, report and call is what the
-//! interpreter does. For the backends that print the lowered code (`polyacc::emit`), as they print it
-//! and with every value in a variable (`POLYACC_NEST=0`).
+//! interpreter does. For the backends that print the lowered code (`polypact::emit`), as they print it
+//! and with every value in a variable (`POLYPACT_NEST=0`).
 //!
-//! `POLYACC_SEEDS=100` runs more of them (seeds 1 to 100).
+//! `POLYPACT_SEEDS=100` runs more of them (seeds 1 to 100).
 
-use polyacc::interp::{Interp, Level, Val};
+use polypact::interp::{Interp, Level, Val};
 use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 use std::process::Command;
@@ -18,7 +18,7 @@ mod random;
 /// What a run shows: for each input the calls of the externs, the value, the errors and the reports.
 /// None: it is not a right program (patterns that nothing reaches are errors)
 fn interpret(src: &str) -> Option<String> {
-    let checked = polyacc::check("random.polyacc", src);
+    let checked = polypact::check("random.polypact", src);
     let (Some(c), Some((g, v))) = (checked.checked, checked.grammar) else { return None };
     let it = Interp::new(c, g, v);
     let log = Rc::new(RefCell::new(String::new()));
@@ -480,23 +480,23 @@ fn programs() -> impl Iterator<Item = (u64, String, String)> {
     })
 }
 
-/// The output of the generated parser: `polyacc` are the arguments for its target, `compile` the
+/// The output of the generated parser: `polypact` are the arguments for its target, `compile` the
 /// command that makes the program `random`, and `files` what it needs besides the parser
-fn output(seed: u64, src: &str, nest: &str, polyacc: &[&str], compile: &[&str], files: &[(&str, String)]) -> String {
-    steps(seed, src, nest, polyacc, &[compile, &["./random"]], files).pop().unwrap()
+fn output(seed: u64, src: &str, nest: &str, polypact: &[&str], compile: &[&str], files: &[(&str, String)]) -> String {
+    steps(seed, src, nest, polypact, &[compile, &["./random"]], files).pop().unwrap()
 }
 
 /// The same, for commands that run one after the other: the output of each
-fn steps(seed: u64, src: &str, nest: &str, polyacc: &[&str], commands: &[&[&str]], files: &[(&str, String)]) -> Vec<String> {
-    let dir = polyacc::files::temp_dir(&format!("polyacc-random-{}-{}", std::process::id(), seed)).unwrap();
-    std::fs::write(dir.join("random.polyacc"), src).unwrap();
+fn steps(seed: u64, src: &str, nest: &str, polypact: &[&str], commands: &[&[&str]], files: &[(&str, String)]) -> Vec<String> {
+    let dir = polypact::files::temp_dir(&format!("polypact-random-{}-{}", std::process::id(), seed)).unwrap();
+    std::fs::write(dir.join("random.polypact"), src).unwrap();
     files.iter().for_each(|(name, text)| std::fs::write(dir.join(name), text).unwrap());
     let run = |c: &mut Command| {
         let r = c.current_dir(&dir).run();
-        assert!(r.status.success(), "seed {} (POLYACC_NEST={}) in {}:\n{}{}", seed, nest, dir.display(), String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "seed {} (POLYPACT_NEST={}) in {}:\n{}{}", seed, nest, dir.display(), String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
         String::from_utf8_lossy(&r.stdout).into_owned()
     };
-    run(Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["build", "random.polyacc", "-o", "."]).args(polyacc).env("POLYACC_NEST", nest));
+    run(Command::new(env!("CARGO_BIN_EXE_polypact")).args(["build", "random.polypact", "-o", "."]).args(polypact).env("POLYPACT_NEST", nest));
     let out = commands.iter().map(|c| run(Command::new(c[0]).args(&c[1..]))).collect();
     let _ = std::fs::remove_dir_all(&dir);
     out
@@ -518,7 +518,7 @@ fn both(target: &str, name: &str, compile: &[&str], files: &[(&str, String)]) {
         good += 1;
         let src = src.replacen("grammar Random", &format!("grammar {}", name), 1);
         for nest in ["1", "0"] {
-            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", target], compile, files));
+            same(seed, &format!("POLYPACT_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", target], compile, files));
         }
     }
     assert!(good > 0, "none of the programs is right");
@@ -581,7 +581,7 @@ fn ocaml() {
         }
         all
     };
-    // (Such programs have arms that nothing reaches, of which polyacc warns too)
+    // (Such programs have arms that nothing reaches, of which polypact warns too)
     let compile = ["ocamlopt", "-w", "+a-4-9-11-12-40-41-42-44-45-70", "-warn-error", "+a", "p_random.ml", "main.ml", "-o", "random"];
     let (mut good, mut wide) = (0, 0);
     for (seed, src, want) in programs() {
@@ -590,7 +590,7 @@ fn ocaml() {
                 let main = [("main.ml", OCAML_MAIN.replace("%sINT", int).replace("INPUTS", &inputs("; ")))];
                 output(seed, &src, nest, &["--target", "ocaml", "--opt", mode], &compile, &main)
             };
-            same(seed, &format!("int64, POLYACC_NEST={}", nest), &src, &want, &run("int=int64", "%Ld"));
+            same(seed, &format!("int64, POLYPACT_NEST={}", nest), &src, &want, &run("int=int64", "%Ld"));
             let got = run("int=int", "%d");
             let (a, b) = (parts(&want), parts(&got));
             assert_eq!(a.len(), b.len(), "seed {}: {}", seed, got);
@@ -600,7 +600,7 @@ fn ocaml() {
                     continue;
                 }
                 good += 1;
-                same(seed, &format!("int, POLYACC_NEST={}", nest), &src, &format!("{}{}", calls, results), &format!("{}{}", calls_63, results_63));
+                same(seed, &format!("int, POLYPACT_NEST={}", nest), &src, &format!("{}{}", calls, results), &format!("{}{}", calls_63, results_63));
             }
         }
     }
@@ -616,7 +616,7 @@ fn go() {
     let compile = ["sh", "-c", "mkdir parser && mv random.go parser && go build -o random"];
     for (seed, src, want) in programs() {
         for nest in ["1", "0"] {
-            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "go"], &compile, &files));
+            same(seed, &format!("POLYPACT_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "go"], &compile, &files));
         }
     }
 }
@@ -631,7 +631,7 @@ fn java() {
     let files = [("Main.java", JAVA_MAIN.replace("INPUTS", &inputs(", ")))];
     for (seed, src, want) in programs() {
         for nest in ["1", "0"] {
-            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "java"], &["sh", "-c", script], &files));
+            same(seed, &format!("POLYPACT_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "java"], &["sh", "-c", script], &files));
         }
     }
 }
@@ -643,7 +643,7 @@ fn python() {
         return;
     }
     let mypy: [&[&str]; 2] = [&["mypy", "--strict", "--no-incremental", "rand.py", "main.py"], &["python3", "main.py", "plain"]];
-    let cython: [&[&str]; 2] = [&["env", "CFLAGS=-O0 -g0", "python3", "-m", "Cython.Build.Cythonize", "-i", "-3", "-q", "_polyacc_rand.pyx"], &["python3", "main.py", "cython"]];
+    let cython: [&[&str]; 2] = [&["env", "CFLAGS=-O0 -g0", "python3", "-m", "Cython.Build.Cythonize", "-i", "-3", "-q", "_polypact_rand.pyx"], &["python3", "main.py", "cython"]];
     let main = [("main.py", PYTHON_MAIN.replace("INPUTS", &inputs(", ")))];
     let mut good = 0;
     for (seed, src, want) in programs() {
@@ -653,10 +653,10 @@ fn python() {
         for nest in ["1", "0"] {
             let commands = if have("mypy") { &mypy[..] } else { &mypy[1..] };
             let out = steps(seed, &src, nest, &["--target", "python"], commands, &main);
-            same(seed, &format!("Python, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
+            same(seed, &format!("Python, POLYPACT_NEST={}", nest), &src, &want, out.last().unwrap());
             if have("cython") {
                 let out = steps(seed, &src, nest, &["--target", "python", "--cython"], &cython, &main);
-                same(seed, &format!("Cython, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
+                same(seed, &format!("Cython, POLYPACT_NEST={}", nest), &src, &want, out.last().unwrap());
             }
         }
     }

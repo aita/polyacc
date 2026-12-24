@@ -1,2 +1,2 @@
-reports_no_diagnostics.polyacc:7:64: error: the spec declares no diagnostics
+reports_no_diagnostics.polypact:7:64: error: the spec declares no diagnostics
   note: declare one with `diagnostic(CODE) Name(T, ...)`, or report just a message

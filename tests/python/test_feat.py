@@ -1,4 +1,4 @@
-"""Runtime tests for the parser generated from feat.polyacc."""
+"""Runtime tests for the parser generated from feat.polypact."""
 import feat
 from feat import B, Bad, F, FrozenList, I, Kind, L, P, ParseError, S, U, to_sexp
 

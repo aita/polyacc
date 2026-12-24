@@ -2,7 +2,7 @@
 // front end; the parsers in all languages must agree on the values and the locations all the same.
 grammar Sugar
 
-import "parts/sugar_tokens.polyacc"
+import "parts/sugar_tokens.polypact"
 
 type Op = Add | Sub | Mul
 

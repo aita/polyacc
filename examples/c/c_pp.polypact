@@ -1,4 +1,4 @@
-/* c_pp.polyacc — the C preprocessing language: directives and conditional groups, as a polyacc spec.
+/* c_pp.polypact — the C preprocessing language: directives and conditional groups, as a polypact spec.
 
    It reads a C source file before preprocessing and gives its structure: `#if` sections with their
    groups, macro definitions with parameters and replacement lists, includes, `#line`, `#error`,
@@ -7,7 +7,7 @@
    with `defined`, `__has_include` and the other `__has_*` operators. Text lines are kept as
    lists of preprocessing tokens. Nothing is expanded or evaluated.
 
-   With examples/c/c.polyacc: the C grammar takes a whole directive line as one DIRECTIVE token, and
+   With examples/c/c.polypact: the C grammar takes a whole directive line as one DIRECTIVE token, and
    this grammar parses such a line (or a whole file) further.
 
    Lines. A directive is one line: newlines are tokens (NL), and backslash-newline continuations

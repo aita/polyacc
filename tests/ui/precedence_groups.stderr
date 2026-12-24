@@ -1,2 +1,2 @@
-precedence_groups.polyacc:9:12: error: precedence `sums` is declared more than once
+precedence_groups.polypact:9:12: error: precedence `sums` is declared more than once
   5:12: first declared here

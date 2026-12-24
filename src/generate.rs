@@ -1,4 +1,4 @@
-//! Random valid sentences of a grammar: `polyacc generate`, and the valid inputs of the
+//! Random valid sentences of a grammar: `polypact generate`, and the valid inputs of the
 //! cross-language tests.
 //!
 //! A sentence starts as a random derivation, whose tokens then get texts from their patterns and

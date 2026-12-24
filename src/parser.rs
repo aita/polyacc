@@ -1,4 +1,4 @@
-//! Recursive-descent parser for `.polyacc` specs. On error, skips to the next declaration and continues.
+//! Recursive-descent parser for `.polypact` specs. On error, skips to the next declaration and continues.
 
 use crate::ast::*;
 use crate::diag::{Diagnostic, Diagnostics};
@@ -76,7 +76,7 @@ pub fn parse_part(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Spec> {
     Parser::new(toks, diags).spec(true).ok()
 }
 
-/// Parse one expression (`polyacc run --init`).
+/// Parse one expression (`polypact run --init`).
 pub fn parse_expr(toks: Vec<Token>, diags: &mut Diagnostics) -> Option<Expr> {
     let mut p = Parser::new(toks, diags);
     let e = p.expr().ok()?;
@@ -493,7 +493,7 @@ impl<'d> Parser<'d> {
         if matches!(self.peek(), Tok::LIdent(s) if s == "import") {
             self.bump();
             let Tok::Str(path) = self.peek().clone() else {
-                return self.err("the name of a file, as in `import \"tokens.polyacc\"`");
+                return self.err("the name of a file, as in `import \"tokens.polypact\"`");
             };
             return Ok(Decl::Import(Spanned::new(path, self.bump().span)));
         }

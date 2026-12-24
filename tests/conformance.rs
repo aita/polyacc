@@ -1,8 +1,8 @@
-//! The IR and the extension API: `polyacc ir` dumps, `polyacc conformance` against the
+//! The IR and the extension API: `polypact ir` dumps, `polypact conformance` against the
 //! interpreter, and the reference external backend in `examples/backend-plugin` (target `pyref`).
 
-use polyacc::interp::Layout;
-use polyacc::ir::tree::Tree;
+use polypact::interp::Layout;
+use polypact::ir::tree::Tree;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -14,38 +14,38 @@ fn run(exe: &Path, args: &[&str], dir: &Path) -> Output {
     Command::new(exe).args(args).current_dir(dir).output().unwrap()
 }
 
-fn polyacc(args: &[&str]) -> (i32, String, String) {
-    let out = run(Path::new(env!("CARGO_BIN_EXE_polyacc")), args, Path::new(ROOT));
+fn polypact(args: &[&str]) -> (i32, String, String) {
+    let out = run(Path::new(env!("CARGO_BIN_EXE_polypact")), args, Path::new(ROOT));
     (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
 
 /// Specs with tables, GLR, features and configurations, repairs, functions, effects and externs
-const SPECS: &[&str] = &["examples/calc/calc.polyacc", "tests/cross/fails.polyacc", "tests/cross/early.polyacc", "tests/cross/early_repair.polyacc", "tests/cross/repair_fails.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
+const SPECS: &[&str] = &["examples/calc/calc.polypact", "tests/cross/fails.polypact", "tests/cross/early.polypact", "tests/cross/early_repair.polypact", "tests/cross/repair_fails.polypact", "tests/cross/glr.polypact", "tests/cross/dialects.polypact", "tests/cross/repair.polypact", "tests/cross/funs.polypact", "tests/cross/effects.polypact", "tests/python/feat.polypact"];
 
 #[test]
 fn ir_dumps_agree() {
     for spec in SPECS {
-        let (code, sexp, err) = polyacc(&["ir", spec]);
+        let (code, sexp, err) = polypact(&["ir", spec]);
         assert_eq!(code, 0, "{}: {}", spec, err);
         let tree = Tree::parse_sexp(&sexp).unwrap_or_else(|e| panic!("{}: {}", spec, e));
         // The JSON dump is the same tree
-        let (code, json, _) = polyacc(&["ir", spec, "--json", "--compact"]);
+        let (code, json, _) = polypact(&["ir", spec, "--json", "--compact"]);
         assert_eq!(code, 0);
         assert_eq!(tree.to_json().compact(), json.trim_end(), "{}", spec);
         // Every layout reads back as the same tree
         for extra in [&["--compact"][..], &["--indent", "0"][..], &["--indent", "4"][..], &["--width", "20"][..], &["--width", "40", "--indent", "4"][..]] {
-            let (_, other, _) = polyacc(&[&["ir", spec][..], extra].concat());
+            let (_, other, _) = polypact(&[&["ir", spec][..], extra].concat());
             assert_eq!(Tree::parse_sexp(&other).as_ref(), Ok(&tree), "{} {:?}", spec, extra);
         }
         let Tree::Record(name, fields) = &tree else { panic!("{}: not a record", spec) };
         assert_eq!(name, "Ir");
-        assert_eq!(fields[0], ("version".to_string(), Tree::Int(polyacc::ir::IR_VERSION as i64)));
+        assert_eq!(fields[0], ("version".to_string(), Tree::Int(polypact::ir::IR_VERSION as i64)));
     }
 }
 
 #[test]
 fn ir_layouts() {
-    let lines = |args: &[&str]| polyacc(&[&["ir", "examples/calc/calc.polyacc"][..], args].concat()).1;
+    let lines = |args: &[&str]| polypact(&[&["ir", "examples/calc/calc.polypact"][..], args].concat()).1;
     for args in [&["--compact"][..], &["--json", "--compact"][..]] {
         assert_eq!(lines(args).lines().count(), 1, "{:?}", args);
     }
@@ -81,7 +81,7 @@ fn ir_layouts() {
 
 #[test]
 fn conformance_of_the_interpreter() {
-    let (code, out, err) = polyacc(&["conformance", "--target", "interp", "--jobs", "2"]);
+    let (code, out, err) = polypact(&["conformance", "--target", "interp", "--jobs", "2"]);
     assert_eq!(code, 0, "{}{}", out, err);
     assert!(out.lines().any(|l| l.starts_with("PASS c (")), "{}", out);
     assert!(out.ends_with(" passed; 0 failed; 0 skipped\n"), "{}", out);
@@ -90,7 +90,7 @@ fn conformance_of_the_interpreter() {
 #[test]
 fn conformance_reports_differences() {
     // A spec whose expected output is wrong fails with the first differing case
-    let dir = polyacc::files::temp_dir(&format!("polyacc-conformance-test-{}", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-conformance-test-{}", std::process::id())).unwrap();
     let expected = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/glr.expected")).unwrap();
     std::fs::write(dir.join("glr.expected"), expected.replacen("accepted", "rejected", 1)).unwrap();
     let manifest = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/conformance.manifest")).unwrap();
@@ -98,13 +98,13 @@ fn conformance_reports_differences() {
     // Paths are relative to `root`
     let section = format!("root = {}\n{}", ROOT, section.replace("tests/cross/glr.expected", dir.join("glr.expected").to_str().unwrap()));
     std::fs::write(dir.join("m.manifest"), section).unwrap();
-    let (code, out, _) = polyacc(&["conformance", "--target", "interp", "--manifest", dir.join("m.manifest").to_str().unwrap()]);
+    let (code, out, _) = polypact(&["conformance", "--target", "interp", "--manifest", dir.join("m.manifest").to_str().unwrap()]);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(code, 1, "{}", out);
     assert!(out.starts_with("FAIL glr: case 0"), "{}", out);
 }
 
-/// Build the reference backend (a separate crate with a path dependency on polyacc) into its own
+/// Build the reference backend (a separate crate with a path dependency on polypact) into its own
 /// target directory under this crate's, so that it neither locks nor rebuilds the main target.
 fn build_plugin() -> PathBuf {
     let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("backend-plugin");
@@ -118,7 +118,7 @@ fn build_plugin() -> PathBuf {
         .status()
         .unwrap();
     assert!(status.success(), "cannot build examples/backend-plugin");
-    target.join(profile).join(format!("polyacc-pyref{}", std::env::consts::EXE_SUFFIX))
+    target.join(profile).join(format!("polypact-pyref{}", std::env::consts::EXE_SUFFIX))
 }
 
 #[test]
@@ -134,18 +134,18 @@ fn reference_backend() {
     let out = run(&exe, &["conformance", "--target", "pyref", "--jobs", "2"], root);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}{}", text, String::from_utf8_lossy(&out.stderr));
-    // It has no effects and guarded terminals, so polyacc skips the specs that use them
+    // It has no effects and guarded terminals, so polypact skips the specs that use them
     assert!(text.ends_with(" passed; 0 failed; 3 skipped\n") && text.contains("PASS funs ("), "{}", text);
     assert!(text.contains("SKIP effects: effects and guarded terminals are not supported by the pyref backend yet\n"), "{}", text);
     // `build -t pyref` writes a module that parses on its own
-    let dir = polyacc::files::temp_dir(&format!("polyacc-pyref-test-{}", std::process::id())).unwrap();
-    let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
+    let dir = polypact::files::temp_dir(&format!("polypact-pyref-test-{}", std::process::id())).unwrap();
+    let out = run(&exe, &["build", "examples/calc/calc.polypact", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
     assert!(out.status.success(), "{:?}", out);
     // --opt: checked by the backend before generating (one mechanism for every target)
-    let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", "module=calc2"], root);
+    let out = run(&exe, &["build", "examples/calc/calc.polypact", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", "module=calc2"], root);
     assert!(out.status.success() && dir.join("calc2.py").exists(), "{:?}", out);
     for (bad, msg) in [("bogus=1", "unknown option `bogus` for --target pyref"), ("module", "--opt takes <key>=<value>, not `module`"), ("module=a-b", "--opt module takes a Python identifier")] {
-        let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", bad], root);
+        let out = run(&exe, &["build", "examples/calc/calc.polypact", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", bad], root);
         assert_eq!(out.status.code(), Some(2), "{:?}", out);
         assert!(String::from_utf8_lossy(&out.stderr).contains(msg), "{:?}", out);
     }
@@ -158,13 +158,13 @@ fn reference_backend() {
 #[test]
 fn options_of_built_in_targets() {
     // The built-in targets go through the same `--opt` parsing: only OCaml has options
-    let dir = polyacc::files::temp_dir(&format!("polyacc-opt-test-{}", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-opt-test-{}", std::process::id())).unwrap();
     let d = dir.to_str().unwrap();
-    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "python", "-o", d, "--opt", "int=int64"]);
+    let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "python", "-o", d, "--opt", "int=int64"]);
     assert_eq!((code, err.trim()), (2, "error: unknown option `int` for --target python"));
-    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int"]);
+    let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "ocaml", "-o", d, "--opt", "int"]);
     assert_eq!((code, err.trim()), (2, "error: --opt takes <key>=<value>, not `int`"));
-    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);
+    let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(code, 0, "{}", err);
 }

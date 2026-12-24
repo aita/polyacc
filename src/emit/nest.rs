@@ -54,10 +54,10 @@ pub struct NestPolicy {
 }
 
 impl NestPolicy {
-    /// With `POLYACC_NEST=0` in the environment every operation is a statement: to find out whether
+    /// With `POLYPACT_NEST=0` in the environment every operation is a statement: to find out whether
     /// an expression is what is wrong with generated code
     pub fn or_flat(self) -> NestPolicy {
-        if std::env::var("POLYACC_NEST").is_ok_and(|x| x == "0") { self.flat() } else { self }
+        if std::env::var("POLYPACT_NEST").is_ok_and(|x| x == "0") { self.flat() } else { self }
     }
 
     pub const fn flat(self) -> NestPolicy {

@@ -1,4 +1,4 @@
-// One case per line. "\n" in the input stands for a newline. What a driver has to do for c.polyacc,
+// One case per line. "\n" in the input stands for a newline. What a driver has to do for c.polypact,
 // in four dialects: c89, c17, gnu17 and gnu23 (those of c.inputs are compared in tests/effects.rs).
 // Names GCC predefines
 __builtin_va_list ap; __int128_t i; void f(__builtin_va_list ap, ...);

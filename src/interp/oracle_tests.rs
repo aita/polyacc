@@ -10,9 +10,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::rc::Rc;
 
-/// The seeds, or those that `POLYACC_SEEDS` gives, as in tests/common
+/// The seeds, or those that `POLYPACT_SEEDS` gives, as in tests/common
 fn seeds(n: u64) -> std::ops::RangeInclusive<u64> {
-    let Ok(s) = std::env::var("POLYACC_SEEDS") else { return 1..=n };
+    let Ok(s) = std::env::var("POLYPACT_SEEDS") else { return 1..=n };
     let (a, b) = s.split_once("..").unwrap_or(("1", &s));
     a.parse().unwrap()..=b.parse().unwrap()
 }
@@ -34,7 +34,7 @@ enum How {
 const MACHINE: How = How::Machine(IntModel::Wrap64);
 
 fn load(src: &str, how: How) -> Result<Interp, String> {
-    load_as("t.polyacc", src, how)
+    load_as("t.polypact", src, how)
 }
 
 fn load_as(name: &str, src: &str, how: How) -> Result<Interp, String> {

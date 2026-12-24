@@ -1,4 +1,4 @@
-// A sample translation unit for examples/cpp17/cpp17.polyacc.
+// A sample translation unit for examples/cpp17/cpp17.polypact.
 #include <map>
 #include <memory>
 #include <string>

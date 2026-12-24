@@ -1,1 +1,1 @@
-groups.polyacc:11:10: error: expected a grammar symbol or an action `-> ...`, found `)`
+groups.polypact:11:10: error: expected a grammar symbol or an action `-> ...`, found `)`

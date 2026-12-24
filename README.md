@@ -1,20 +1,20 @@
-# polyacc
+# polypact
 
-polyacc is a parser generator. You describe a language in one file, its tokens, its grammar and the
-syntax tree to build, and polyacc generates a lexer and a parser for it, in Python, Go, Rust, C,
-C++, OCaml, TypeScript or Java. The generated code needs nothing but the standard library of its
-language.
+polypact is a parser generator. You describe a language in one file, its tokens, its grammar and the
+syntax tree to build, in a small language called Pact, and polypact generates a lexer and a parser
+for it, in Python, Go, Rust, C, C++, OCaml, TypeScript or Java. The generated code needs nothing but
+the standard library of its language.
 
-> polyacc is in development. There is no release yet, and the spec language may still change.
+> polypact is in development. There is no release yet, and Pact may still change.
 
 ## What makes it different
 
 - **One spec for eight languages.** All generated parsers build the same tree, and report the same
   errors with the same messages.
-- **Actions are checked.** They are written in a small, pure language of polyacc's own,
-  [Pact](docs/reference/pact.md), with algebraic data types, pattern matching and functions. A type
-  error or a forgotten case is found before any code is generated.
-- **No generated code needed to try a grammar.** `polyacc run` parses an input with a spec directly,
+- **Actions are checked.** They are [pure expressions](docs/reference/expressions.md) of Pact, which has
+  algebraic data types, pattern matching and functions. A type error or a forgotten case is found
+  before any code is generated.
+- **No generated code needed to try a grammar.** `polypact run` parses an input with a spec directly,
   and prints the tree. It can also show every step.
 - **Error messages without work.** ``expected ")" before ";"; "(" at 1:7 has no matching ")"`` is
   made from the grammar alone.
@@ -27,27 +27,27 @@ language.
 - **LR(1) and GLR.** Every LR(1) grammar works, with precedences as in yacc. For ambiguous languages
   there are [GLR parsers](docs/reference/rules.md#glr-parsers).
 - **Context without hacks.** [Effects](docs/reference/effects.md) let a grammar depend on what was
-  read before, such as C's `typedef` names. (In `polyacc run` for now, not yet in the generated
+  read before, such as C's `typedef` names. (In `polypact run` for now, not yet in the generated
   parsers.)
 <!-- soon: effects in the generated parsers -->
 
 ## Installation
 
-You need [Rust](https://rustup.rs) 1.83 or later. polyacc has no dependencies.
+You need [Rust](https://rustup.rs) 1.83 or later. polypact has no dependencies.
 
 ```sh install
 git clone https://github.com/aita/polyacc
-cd polyacc
+cd polypact
 cargo install --path .
 ```
 
-This puts the command `polyacc` in Cargo's directory for programs, usually `~/.cargo/bin`.
+This puts the command `polypact` in Cargo's directory for programs, usually `~/.cargo/bin`.
 
 ## An example
 
-This spec, `config.polyacc`, describes a simple configuration language:
+This spec, `config.polypact`, describes a simple configuration language:
 
-```pact file=config.polyacc
+```pact file=config.polypact
 grammar Config
 
 type Value =
@@ -82,13 +82,13 @@ rule value =
 Try it at once:
 
 ```console
-$ polyacc run config.polyacc -e 'port = 80; hosts = [alpha, beta];'
+$ polypact run config.polypact -e 'port = 80; hosts = [alpha, beta];'
 [(Set :name "port" :value (Num 80))
   (Set :name "hosts" :value (Items [(Text "alpha") (Text "beta")]))]
 ```
 
 ```console exit=1
-$ polyacc run config.polyacc -e 'port = ; hosts = [alpha, beta; debug = 1;'
+$ polypact run config.polypact -e 'port = ; hosts = [alpha, beta; debug = 1;'
 <-e>:1:8: error: expected a value after `=`, found ";"
 <-e>:1:30: error: expected "]" before ";"; "[" at 1:18 has no matching "]"
 [Bad Bad (Set :name "debug" :value (Num 1))]
@@ -97,7 +97,7 @@ $ polyacc run config.polyacc -e 'port = ; hosts = [alpha, beta; debug = 1;'
 Then generate a parser, here for Python,
 
 ```console
-$ polyacc build config.polyacc --target python
+$ polypact build config.polypact --target python
 wrote ./config.py (22 states, 15 productions)
 ```
 
@@ -155,7 +155,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build config.polyacc --target go -o config
+$ polypact build config.polypact --target go -o config
 wrote config/config.go (22 states, 15 productions)
 $ go run main.go
 port is (Num 80)
@@ -167,17 +167,17 @@ error at 1:41: expected "=" before NUM
 
 - The [tutorial](docs/tutorial.md) builds a calculator, step by step, with programs in all eight
   languages.
-- The [reference](docs/reference/README.md) describes the spec language, the command line, and the
+- The [reference](docs/reference/README.md) describes Pact, the command line, and the
   API of each target.
-- [`examples/`](examples) has larger specs, among them [C from C89 to C23](examples/c/c.polyacc) and
-  [C++17](examples/cpp17/cpp17.polyacc).
-- [`python/polycparser`](python/polycparser/README.md) is a Python package made with polyacc: a
+- [`examples/`](examples) has larger specs, among them [C from C89 to C23](examples/c/c.polypact) and
+  [C++17](examples/cpp17/cpp17.polypact).
+- [`python/polycparser`](python/polycparser/README.md) is a Python package made with polypact: a
   parser and preprocessor for C.
-- For those who work on polyacc: the [design document](docs/DESIGN.md), and the [IR](docs/IR.md) for
+- For those who work on polypact: the [design document](docs/DESIGN.md), and the [IR](docs/IR.md) for
   writing backends.
 
 ## License
 
-polyacc is under the [MIT license](LICENSE). The code that it generates is yours to use without any
+polypact is under the [MIT license](LICENSE). The code that it generates is yours to use without any
 conditions: see [LICENSE-GENERATED.md](LICENSE-GENERATED.md). The first lines of each generated file
 say so too. The Unicode tables in the source are under the [Unicode license](LICENSE-UNICODE.txt).

@@ -1,4 +1,4 @@
-//! Lexer for `.polyacc` spec files.
+//! Lexer for `.polypact` spec files.
 
 use crate::diag::Diagnostics;
 use crate::span::Span;

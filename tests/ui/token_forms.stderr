@@ -1,17 +1,17 @@
-token_forms.polyacc:4:12: error: expected `=` between the name of a token and its text
+token_forms.polypact:4:12: error: expected `=` between the name of a token and its text
   note: write `token PLUS = "+"`; if they are two tokens, declare each with its own `token`
-token_forms.polyacc:5:19: error: a token with `=` has a declaration of its own
+token_forms.polypact:5:19: error: a token with `=` has a declaration of its own
   note: one `token` can declare several literals or names, `token "+" "-"`, but only one `token NAME = ...`
-token_forms.polyacc:6:11: error: only a token with a name can have a pattern or other spellings, and "a" has none
+token_forms.polypact:6:11: error: only a token with a name can have a pattern or other spellings, and "a" has none
   note: give it one: `token NAME = "a" | /.../`
-token_forms.polyacc:7:11: error: only a token with a name can have a pattern or other spellings, and "[" has none
+token_forms.polypact:7:11: error: only a token with a name can have a pattern or other spellings, and "[" has none
   note: give it one: `token NAME = "[" | /.../`
-token_forms.polyacc:8:32: error: the value of a token is written after `->`
+token_forms.polypact:8:32: error: the value of a token is written after `->`
   note: e.g. `token HEX(int) = /0x[0-9a-f]+/ -> hex($text)`
-token_forms.polyacc:9:9: error: a token with `=` has a declaration of its own
+token_forms.polypact:9:9: error: a token with `=` has a declaration of its own
   note: one `token` can declare several literals or names, `token "+" "-"`, but only one `token NAME = ...`
-token_forms.polyacc:11:17: error: only a literal can have other spellings after it
+token_forms.polypact:11:17: error: only a literal can have other spellings after it
   note: write the literal first, `token NAME = "if" | /.../`, or put the `|` into the regex
-token_forms.polyacc:12:11: error: a token with `=` has a declaration of its own
+token_forms.polypact:12:11: error: a token with `=` has a declaration of its own
   note: one `token` can declare several literals or names, `token "+" "-"`, but only one `token NAME = ...`
-token_forms.polyacc:15:18: error: `$text` is the text of a token, and only the value of a `token` declaration can use it
+token_forms.polypact:15:18: error: `$text` is the text of a token, and only the value of a `token` declaration can use it

@@ -1,2 +1,2 @@
-import "tokens.polyacc"
+import "tokens.polypact"
 rule bad = | x=NUM -> missing_name

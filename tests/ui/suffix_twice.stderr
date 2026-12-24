@@ -1,2 +1,2 @@
-suffix_twice.polyacc:12:14: error: a symbol takes one suffix
+suffix_twice.polypact:12:14: error: a symbol takes one suffix
   note: use parentheses for more: `(item+)?`

@@ -1,4 +1,4 @@
-"""Runtime tests for the GLR parser generated from examples/cpp17/cpp17.polyacc.
+"""Runtime tests for the GLR parser generated from examples/cpp17/cpp17.polypact.
 
 They pin down how the grammar's `#[prefer]` alternatives read the classic ambiguities of C++
 (see the comment at the top of the spec) and parse the sample translation unit.
@@ -121,7 +121,7 @@ r = cpp17.try_parse_translation_unit("struct A x {};")
 assert not r.accepted and "expected `final`" in r.errors[0].message
 
 # The sample translation unit
-sample = os.path.join(os.environ["POLYACC_ROOT"], "examples", "cpp17", "cpp17.input")
+sample = os.path.join(os.environ["POLYPACT_ROOT"], "examples", "cpp17", "cpp17.input")
 with open(sample, encoding="utf-8") as fh:
     unit = cpp17.parse_translation_unit(fh.read())
 assert [type(d).__name__ for d in unit.decls] == ["NamespaceDef", "NamespaceDef", "Linkage", "FuncDef"]

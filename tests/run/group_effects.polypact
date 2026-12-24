@@ -1,5 +1,5 @@
 // The actions of a group that perform operations or can fail run in the order of the input, also those
-// inside another group (`polyacc test`; tests/effects.rs)
+// inside another group (`polypact test`; tests/effects.rs)
 grammar GroupEffects
 token N(int) = /[0-9]+/
 token "(" ")" ","

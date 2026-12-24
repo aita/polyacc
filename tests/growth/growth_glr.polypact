@@ -1,5 +1,5 @@
 // For tests/growth.rs: how the time of a GLR parse grows with the input. The start rules have the
-// names of those in growth.polyacc, since the drivers are the same.
+// names of those in growth.polypact, since the drivers are the same.
 #[glr]
 #[expect(2)]
 grammar Growth

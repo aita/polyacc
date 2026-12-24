@@ -1,9 +1,9 @@
-//! polyacc: generates parsers (Python, Go, Rust, C and OCaml) from a spec of typed ADTs and a grammar.
+//! polypact: generates parsers (Python, Go, Rust, C and OCaml) from a spec of typed ADTs and a grammar.
 //!
 //! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LR(1) tables -> code generation.
 
-// `polyacc::...` paths work inside the crate too (the CLI in `cli` is written with them)
-extern crate self as polyacc;
+// `polypact::...` paths work inside the crate too (the CLI in `cli` is written with them)
+extern crate self as polypact;
 
 pub mod ast;
 pub mod backend;

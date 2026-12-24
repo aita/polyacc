@@ -1,24 +1,24 @@
-fn_errors.polyacc:13:4: error: `A` is a constructor; function names start with a lowercase letter
-fn_errors.polyacc:14:4: error: function `Up` must start with a lowercase letter (capitalized names are constructors)
-fn_errors.polyacc:15:4: error: `len` is a built-in function and cannot be redefined
-fn_errors.polyacc:16:4: error: `ext` is already declared as an extern function
+fn_errors.polypact:13:4: error: `A` is a constructor; function names start with a lowercase letter
+fn_errors.polypact:14:4: error: function `Up` must start with a lowercase letter (capitalized names are constructors)
+fn_errors.polypact:15:4: error: `len` is a built-in function and cannot be redefined
+fn_errors.polypact:16:4: error: `ext` is already declared as an extern function
   9:8: declared here
-fn_errors.polyacc:18:4: error: function `twice` is declared more than once
+fn_errors.polypact:18:4: error: function `twice` is declared more than once
   17:4: first declared here
-fn_errors.polyacc:19:8: warning: parameter `x` is never used
-fn_errors.polyacc:19:16: error: parameter `x` is declared more than once
-fn_errors.polyacc:19:16: warning: parameter `x` is never used
-fn_errors.polyacc:20:28: warning: parameter `z` is never used
-fn_errors.polyacc:21:15: warning: parameter `x` is never used
-fn_errors.polyacc:21:32: error: `$loc` is only available in rule actions
+fn_errors.polypact:19:8: warning: parameter `x` is never used
+fn_errors.polypact:19:16: error: parameter `x` is declared more than once
+fn_errors.polypact:19:16: warning: parameter `x` is never used
+fn_errors.polypact:20:28: warning: parameter `z` is never used
+fn_errors.polypact:21:15: warning: parameter `x` is never used
+fn_errors.polypact:21:32: error: `$loc` is only available in rule actions
   note: pass the location to the function as a parameter of type `loc`
-fn_errors.polyacc:22:37: error: type mismatch: expected `string`, found `int`
-fn_errors.polyacc:23:12: warning: parameter `x` is never used
-fn_errors.polyacc:23:29: error: unbound variable `y`
-fn_errors.polyacc:24:13: warning: parameter `x` is never used
-fn_errors.polyacc:24:16: error: unknown type `Foo`
-fn_errors.polyacc:25:27: error: function `twice` expects 1 argument(s), but 2 were given
-fn_errors.polyacc:30:27: error: type mismatch: expected `int`, found `string`
-fn_errors.polyacc:31:9: warning: `w` is bound but never used
-fn_errors.polyacc:31:21: error: unknown function `nope`
+fn_errors.polypact:22:37: error: type mismatch: expected `string`, found `int`
+fn_errors.polypact:23:12: warning: parameter `x` is never used
+fn_errors.polypact:23:29: error: unbound variable `y`
+fn_errors.polypact:24:13: warning: parameter `x` is never used
+fn_errors.polypact:24:16: error: unknown type `Foo`
+fn_errors.polypact:25:27: error: function `twice` expects 1 argument(s), but 2 were given
+fn_errors.polypact:30:27: error: type mismatch: expected `int`, found `string`
+fn_errors.polypact:31:9: warning: `w` is bound but never used
+fn_errors.polypact:31:21: error: unknown function `nope`
   note: declare it with `fn name(x: T) -> R = ...` or `extern name(T) -> R`

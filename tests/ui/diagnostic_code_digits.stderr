@@ -1,2 +1,2 @@
-diagnostic_code_digits.polyacc:5:12: error: a diagnostic code starts with letters
+diagnostic_code_digits.polypact:5:12: error: a diagnostic code starts with letters
   note: a code is letters followed by digits, as in `PC0101`

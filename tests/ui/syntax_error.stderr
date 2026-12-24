@@ -1,20 +1,20 @@
-syntax_error.polyacc:6:12: error: the action of an alternative is written after `->`
+syntax_error.polypact:6:12: error: the action of an alternative is written after `->`
   note: e.g. `| a=NUM "+" b=NUM -> a + b`
-syntax_error.polyacc:7:12: error: expected a constructor name (capitalized identifier), found identifier `int`
-syntax_error.polyacc:10:12: error: only a token with a name can have a pattern or other spellings, and "if" has none
+syntax_error.polypact:7:12: error: expected a constructor name (capitalized identifier), found identifier `int`
+syntax_error.polypact:10:12: error: only a token with a name can have a pattern or other spellings, and "if" has none
   note: give it one: `token NAME = "if" | /.../`
-syntax_error.polyacc:11:15: error: unknown special variable `$pos` (there are `$loc` and, in a `token`, `$text`)
-syntax_error.polyacc:12:23: error: expected `with`, found `->`
-syntax_error.polyacc:13:12: error: constructor arguments are written in parentheses, e.g. `V(int, string)`
-syntax_error.polyacc:14:25: error: `==` cannot follow `==` without parentheses: comparisons do not chain
-syntax_error.polyacc:15:7: error: rules have no type annotation
+syntax_error.polypact:11:15: error: unknown special variable `$pos` (there are `$loc` and, in a `token`, `$text`)
+syntax_error.polypact:12:23: error: expected `with`, found `->`
+syntax_error.polypact:13:12: error: constructor arguments are written in parentheses, e.g. `V(int, string)`
+syntax_error.polypact:14:25: error: `==` cannot follow `==` without parentheses: comparisons do not chain
+syntax_error.polypact:15:7: error: rules have no type annotation
   note: the result type is inferred from the actions; write `rule name = | ...`
-syntax_error.polyacc:16:8: error: expected `=`: a record type is declared as `type W = { field: T, ... }`
-syntax_error.polyacc:18:1: error: expected `else`, found the next declaration (every `if` needs an `else` branch)
-syntax_error.polyacc:19:1: error: expected `in`, found the next declaration
+syntax_error.polypact:16:8: error: expected `=`: a record type is declared as `type W = { field: T, ... }`
+syntax_error.polypact:18:1: error: expected `else`, found the next declaration (every `if` needs an `else` branch)
+syntax_error.polypact:19:1: error: expected `in`, found the next declaration
   note: a `let` without `in` starts a line of a block: `let x = a`, and what uses it below
-syntax_error.polyacc:20:10: error: the token type is written in parentheses, e.g. `token OLD(string) = /.../`
-syntax_error.polyacc:21:7: error: a token without a value is written just `EMPTY`
-syntax_error.polyacc:22:15: error: a token carries one value; use a tuple type, e.g. `PAIR((int, string))`
-syntax_error.polyacc:25:1: error: attributes apply only to the grammar, rules, alternatives, tokens, skips and features
-syntax_error.polyacc:27:8: error: expected `= "..."` or `]`, found string "x"
+syntax_error.polypact:20:10: error: the token type is written in parentheses, e.g. `token OLD(string) = /.../`
+syntax_error.polypact:21:7: error: a token without a value is written just `EMPTY`
+syntax_error.polypact:22:15: error: a token carries one value; use a tuple type, e.g. `PAIR((int, string))`
+syntax_error.polypact:25:1: error: attributes apply only to the grammar, rules, alternatives, tokens, skips and features
+syntax_error.polypact:27:8: error: expected `= "..."` or `]`, found string "x"

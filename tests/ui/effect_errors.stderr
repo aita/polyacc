@@ -1,41 +1,41 @@
-effect_errors.polyacc:4:46: error: operation `get` is declared more than once
+effect_errors.polypact:4:46: error: operation `get` is declared more than once
   4:14: first declared here
   note: functions, externs and the operations of all effects share one namespace
-effect_errors.polyacc:5:8: error: effect `A` is declared more than once
+effect_errors.polypact:5:8: error: effect `A` is declared more than once
   4:8: first declared here
-effect_errors.polyacc:6:8: warning: effect `B` is never used
-effect_errors.polyacc:6:14: error: operation `put` is declared more than once
+effect_errors.polypact:6:8: warning: effect `B` is never used
+effect_errors.polypact:6:14: error: operation `put` is declared more than once
   4:29: first declared here
   note: functions, externs and the operations of all effects share one namespace
-effect_errors.polyacc:7:8: warning: effect `C` is never used
-effect_errors.polyacc:8:8: warning: effect `D` is never used
-effect_errors.polyacc:8:24: error: unknown type `Missing`
-effect_errors.polyacc:9:8: error: effect `E` has no handler
+effect_errors.polypact:7:8: warning: effect `C` is never used
+effect_errors.polypact:8:8: warning: effect `D` is never used
+effect_errors.polypact:8:24: error: unknown type `Missing`
+effect_errors.polypact:9:8: error: effect `E` has no handler
   36:50: used here
   note: declare one with `handler Name(x: T = initial) : E = | op(...) -> result`
-effect_errors.polyacc:11:20: error: type mismatch: expected `int`, found `string`
-effect_errors.polyacc:13:5: error: handler `H` has two clauses for `get`
+effect_errors.polypact:11:20: error: type mismatch: expected `int`, found `string`
+effect_errors.polypact:13:5: error: handler `H` has two clauses for `get`
   12:5: first here
-effect_errors.polyacc:14:5: error: operation `put` takes 1 argument(s), but this clause names 2
+effect_errors.polypact:14:5: error: operation `put` takes 1 argument(s), but this clause names 2
   4:29: declared here
-effect_errors.polyacc:15:5: error: effect `A` has no operation `reset`
+effect_errors.polypact:15:5: error: effect `A` has no operation `reset`
   note: its operations are `get`, `put`
-effect_errors.polyacc:17:9: error: effect `A` already has a handler
+effect_errors.polypact:17:9: error: effect `A` already has a handler
   11:9: declared here
   note: every effect has exactly one handler
-effect_errors.polyacc:21:9: error: handler `H` is declared more than once
+effect_errors.polypact:21:9: error: handler `H` is declared more than once
   11:9: first declared here
-effect_errors.polyacc:24:25: error: unknown effect `Nothing`
+effect_errors.polypact:24:25: error: unknown effect `Nothing`
   note: declare it with `effect Nothing = | op(T) -> R`
-effect_errors.polyacc:28:7: warning: argument `x` is never used
+effect_errors.polypact:28:7: warning: argument `x` is never used
   note: write `_` for an argument the clause does not need
-effect_errors.polyacc:28:15: error: a handler cannot call operations
+effect_errors.polypact:28:15: error: a handler cannot call operations
   4:14: `get` is an operation of effect `A`
   note: its clauses compute an operation's result and the new state from the arguments and the state
-effect_errors.polyacc:30:4: error: `f` is already declared as an operation
+effect_errors.polypact:30:4: error: `f` is already declared as an operation
   7:14: declared here
-effect_errors.polyacc:31:27: error: a function cannot call operations
+effect_errors.polypact:31:27: error: a function cannot call operations
   4:14: `get` is an operation of effect `A`
   note: the value of a function depends only on its arguments, so that handlers, repairs and tests can call it too; call the operation in the rule's action or guard, and pass its result to the function
-effect_errors.polyacc:36:21: error: operation `put` expects 1 argument(s), but 2 were given
-effect_errors.polyacc:36:36: error: type mismatch: expected `int`, found `string`
+effect_errors.polypact:36:21: error: operation `put` expects 1 argument(s), but 2 were given
+effect_errors.polypact:36:36: error: type mismatch: expected `int`, found `string`

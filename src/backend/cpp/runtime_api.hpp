@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (C++17): tokens and the checkpoint API. Generated code; do not edit.
+// polypact runtime (C++17): tokens and the checkpoint API. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
 /// The semantic value of a stack entry or a token as a T, or null if it holds another type.

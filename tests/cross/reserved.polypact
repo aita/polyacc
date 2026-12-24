@@ -1,7 +1,7 @@
 // Names that mean something in the languages of the generated code (their keywords, the names of their
 // libraries, what the runtimes use) for everything a spec names: types, constructors, fields, variables,
 // functions, rules, terminals. Names that differ only in case, underscores or a `_` at the end are in
-// samenames.polyacc.
+// samenames.polypact.
 grammar Reserved
 
 type Item =
@@ -625,7 +625,7 @@ type Ctors4 =
   | Out_of_memory { out_of_memory_: int }
   | Override
   | Owned(int)
-  | POLYACC_NS { polyacc_ns_: int }
+  | POLYPACT_NS { polypact_ns_: int }
 type Ctors5 =
   | PRId64
   | ParseError(int)
@@ -850,7 +850,7 @@ type Ord = Tc109(int)
 type Out_of_memory = Tc110(int)
 type Override = Tc111(int)
 type Owned = Tc112(int)
-type POLYACC_NS = Tc113(int)
+type POLYPACT_NS = Tc113(int)
 type PRId64 = Tc114(int)
 type ParseError = Tc115(int)
 type ParseOptions = Tc116(int)
@@ -1065,7 +1065,7 @@ type Types4 =
   | Ty110(Out_of_memory)
   | Ty111(Override)
   | Ty112(Owned)
-  | Ty113(POLYACC_NS)
+  | Ty113(POLYPACT_NS)
   | Ty114(PRId64)
   | Ty115(ParseError)
   | Ty116(ParseOptions)
@@ -2924,7 +2924,8 @@ fn ctors4(k: int) -> Ctors4 =
   | 20 -> Out_of_memory { out_of_memory_: k }
   | 21 -> Override
   | 22 -> Owned(k)
-  | _ -> if back4(POLYACC_NS { polyacc_ns_: k }) == 23 then POLYACC_NS { polyacc_ns_: k } else Long
+  | _ ->
+      if back4(POLYPACT_NS { polypact_ns_: k }) == 23 then POLYPACT_NS { polypact_ns_: k } else Long
 
 fn back4(c: Ctors4) -> int =
   match c with
@@ -2951,7 +2952,7 @@ fn back4(c: Ctors4) -> int =
   | Out_of_memory { .. } -> 20
   | Override -> 21
   | Owned(_) -> 22
-  | POLYACC_NS { .. } -> 23
+  | POLYPACT_NS { .. } -> 23
 
 fn ctors5(k: int) -> Ctors5 =
   match k with

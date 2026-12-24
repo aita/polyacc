@@ -3,11 +3,11 @@
 //! runtimes' own decoders run here on a grammar that needs the wide formats, and on all others in
 //! tests/cross.rs.
 
-use polyacc::backend::layout::{lex_layout, parse_layout, Cells, LexLayout, Nums, ParseLayout, Rows, Sections};
-use polyacc::backend::{action_code, error_info};
-use polyacc::elab::{Checked, LexTarget};
-use polyacc::grammar::errors::Category;
-use polyacc::grammar::{Grammar, Variants, FIRST_TOKEN};
+use polypact::backend::layout::{lex_layout, parse_layout, Cells, LexLayout, Nums, ParseLayout, Rows, Sections};
+use polypact::backend::{action_code, error_info};
+use polypact::elab::{Checked, LexTarget};
+use polypact::grammar::errors::Category;
+use polypact::grammar::{Grammar, Variants, FIRST_TOKEN};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Command;
@@ -152,7 +152,7 @@ fn layouts_decode_to_the_tables() {
     let mut n = 0;
     for p in specs() {
         let name = p.display().to_string();
-        let o = polyacc::check(&name, &std::fs::read_to_string(&p).unwrap());
+        let o = polypact::check(&name, &std::fs::read_to_string(&p).unwrap());
         let (Some(c), Some((g, v))) = (o.checked, o.grammar) else { continue };
         n += 1;
         let mut l = parse_layout(&c, &g, &v);
@@ -290,7 +290,7 @@ for a in sys.argv[2:]:
 #[test]
 fn wide_tables() {
     let src = wide_spec();
-    let dir = polyacc::files::temp_dir(&format!("polyacc-wide-{}", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-wide-{}", std::process::id())).unwrap();
     let xs = "x ".repeat(WIDE_XS);
     let inputs = [format!("a a {}1", xs), format!("b d {}1", xs), format!("s s {}1", xs), format!("s r {}x", xs), "a x".to_string()];
     let last = 7 + 2 * WIDE_XS - 2;
@@ -299,7 +299,7 @@ fn wide_tables() {
         if !common::have(target) {
             return;
         }
-        let files = polyacc::compile_target(target, "wide.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let files = polypact::compile_target(target, "wide.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         // A Go package has a directory of its own
         let code_dir = if target == "go" { dir.join("wide") } else { dir.clone() };
         std::fs::create_dir_all(&code_dir).unwrap();
@@ -340,7 +340,7 @@ fn wide_tables() {
     build("ts", "main.ts", WIDE_TS, &[], &["node", "--experimental-strip-types", "--no-warnings", "main.ts"]);
     build("ocaml", "main.ml", WIDE_ML, &["ocamlopt", "-w", "-a", "wide.ml", "main.ml", "-o", "t"], &["./t"]);
     build("python", "main.py", WIDE_PY, &[], &["python3", "main.py", "python"]);
-    let spec = dir.join("wide.polyacc");
+    let spec = dir.join("wide.polypact");
     std::fs::write(&spec, &src).unwrap();
     if let Some(so) = common::extension(&spec) {
         std::fs::copy(&so, dir.join(so.file_name().unwrap())).unwrap();

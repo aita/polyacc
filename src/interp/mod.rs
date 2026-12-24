@@ -1,4 +1,4 @@
-//! `polyacc run`: parse input with a spec without generating code.
+//! `polypact run`: parse input with a spec without generating code.
 //!
 //! The parsing machinery is the Rust backend's runtime itself (`rt`), so lexing, LR parsing,
 //! error recovery, repairs, GLR and error messages behave exactly like the generated parsers.
@@ -232,7 +232,7 @@ struct Model {
     trees: std::cell::Cell<bool>,
     /// The tree of the last parse
     tree: RefCell<Option<Rc<cst::Tree>>>,
-    /// The first extern a run called that `polyacc run` has no implementation of
+    /// The first extern a run called that `polypact run` has no implementation of
     missing_extern: RefCell<Option<String>>,
     /// The level each diagnostic (by constructor of `Diagnostic`) is overridden to (`-W`)
     levels: RefCell<Vec<Option<Level>>>,
@@ -261,7 +261,7 @@ impl Model {
         if let Some(e) = v.downcast_ref::<SyntaxError>() {
             return self.error_val(e);
         }
-        panic!("polyacc run: unexpected value on the stack")
+        panic!("polypact run: unexpected value on the stack")
     }
 
     fn error_val(&self, e: &SyntaxError) -> Val {
@@ -406,7 +406,7 @@ impl Model {
             Some(f) => f(a).map_err(|m| rt::error(&m, loc)),
             None => {
                 self.missing_extern.borrow_mut().get_or_insert_with(|| name.clone());
-                Err(rt::error(&format!("extern `{}` is not available in `polyacc run`", name), loc))
+                Err(rt::error(&format!("extern `{}` is not available in `polypact run`", name), loc))
             }
         }
     }
@@ -425,7 +425,7 @@ impl Model {
         Some(v.map(rt::value))
     }
 
-    /// `v` as JSON (`polyacc run --json`):
+    /// `v` as JSON (`polypact run --json`):
     /// - `()` and `None` are `null`, `Some(x)` is `x` (`{"some": x}` if `x` is itself `null`);
     /// - lists and tuples are arrays; records are objects of their fields;
     /// - a constructor of an enum (a type with no arguments anywhere) is its name as a string;
@@ -1185,7 +1185,7 @@ impl Interp {
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
                     }
-                    // The check's reports, as `polyacc run` shows them: `error[FN01] 1:9: message`
+                    // The check's reports, as `polypact run` shows them: `error[FN01] 1:9: message`
                     for r in &checked {
                         let head = format!("{}{}", r.level, self.code(r).map(|c| format!("[{}]", c)).unwrap_or_default());
                         let _ = writeln!(out, "{:<7} {}:{}: {}", head, r.loc.start.line, r.loc.start.col, r.message);
@@ -1212,7 +1212,7 @@ impl Interp {
         let got = self.parse(config, start, &t.input)?;
         // An extern without an implementation is not the error a `fails` test expects
         if let Some(x) = self.m.missing_extern.borrow_mut().take() {
-            return Err(format!("cannot run: the actions call extern `{}`, which is not available in `polyacc test`", x));
+            return Err(format!("cannot run: the actions call extern `{}`, which is not available in `polypact test`", x));
         }
         let show = |v: &Val| pretty(&self.to_sexp(v), 100).replace('\n', "\n            ");
         match (&t.expect, got) {

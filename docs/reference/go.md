@@ -1,7 +1,7 @@
 # Go
 
-`polyacc build notes.polyacc --target go -o notes` writes one file, `notes/notes.go`, in the package
-`notes`. It needs Go 1.21 or later and only the standard library. If `gofmt` is installed, polyacc
+`polypact build notes.polypact --target go -o notes` writes one file, `notes/notes.go`, in the package
+`notes`. It needs Go 1.21 or later and only the standard library. If `gofmt` is installed, polypact
 formats the file with it.
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -10,9 +10,9 @@ has more programs.
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```text file=go.mod
 module example
@@ -73,7 +73,7 @@ func main() {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target go -o notes
+$ polypact build notes.polypact --target go -o notes
 wrote notes/notes.go (28 states, 20 productions)
 $ go run main.go
 1:1 milk High
@@ -98,7 +98,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `CheckNotes([externs, ]value[, levels])` | A `[]Report`. Only with `#[check]` |
 | `StartNotes([externs][, features])` | An `*InputNeeded` |
 | `Tokenize(text[, externs][, features])` | A `[]Token` |
-| `ToSexp(value)` | The [S-expression](cli.md#polyacc-run) |
+| `ToSexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `SyntaxError` has the fields `Loc`, `Message`, `Expected` and `Found`. `Error()` gives
   `1:5: message`.
@@ -201,5 +201,5 @@ $ go run complete.go
 ## Goroutines
 
 The trees never change, so goroutines can share them, except for maps: reading an older version of a
-[`Map`](pact.md#maps) changes how it is stored. Do not use versions of the same map in several
+[`Map`](expressions.md#maps) changes how it is stored. Do not use versions of the same map in several
 goroutines at once.

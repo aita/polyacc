@@ -1,4 +1,4 @@
-//! UI tests: check tests/ui/*.polyacc and compare diagnostics against *.stderr.
+//! UI tests: check tests/ui/*.polypact and compare diagnostics against *.stderr.
 //! To update expectations, run `BLESS=1 cargo test --test ui`.
 
 mod common;
@@ -17,14 +17,14 @@ fn ui() {
     entries.sort();
     let mut n = 0;
     for path in entries {
-        if path.extension().is_none_or(|e| e != "polyacc") {
+        if path.extension().is_none_or(|e| e != "polypact") {
             continue;
         }
         n += 1;
         let src = fs::read_to_string(&path).unwrap();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let out = polyacc::check(&name, &src);
-        let mut actual: String = out.diags.items.iter().map(|d| polyacc::diag::render_short(&out.file, d) + "\n").collect();
+        let out = polypact::check(&name, &src);
+        let mut actual: String = out.diags.items.iter().map(|d| polypact::diag::render_short(&out.file, d) + "\n").collect();
         if actual.is_empty() {
             actual = "ok\n".into();
         }
@@ -48,13 +48,13 @@ fn examples_check() {
     let specs = common::specs(&["examples/calc", "examples/c", "examples/cpp17"]);
     assert!(specs.len() >= 5, "{:?}", specs);
     for path in specs {
-        let out = polyacc::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());
-        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c/c.polyacc)
+        let out = polypact::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());
+        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c/c.polypact)
         let msgs: Vec<String> = out
             .diags
             .items
             .iter()
-            .map(|d| polyacc::diag::render_short(&out.file, d))
+            .map(|d| polypact::diag::render_short(&out.file, d))
             .filter(|m| !m.contains("has no pattern, so the generated lexer never produces it"))
             .collect();
         assert!(out.checked.is_some() && msgs.is_empty(), "{}:\n{}", path.display(), msgs.join("\n"));

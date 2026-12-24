@@ -1,6 +1,6 @@
 # C++
 
-`polyacc build notes.polyacc --target cpp` writes `notes.hpp` and `notes.cpp`. They are C++17 and
+`polypact build notes.polypact --target cpp` writes `notes.hpp` and `notes.cpp`. They are C++17 and
 need only the standard library. Everything is in the namespace `notes`.
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -9,9 +9,9 @@ generated parsers](api.md). This page is about how it looks in C++. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```cpp file=main.cpp
 #include <iostream>
@@ -58,7 +58,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build notes.polyacc --target cpp
+$ polypact build notes.polypact --target cpp
 wrote ./notes.hpp (28 states, 20 productions)
 wrote ./notes.cpp (28 states, 20 productions)
 $ g++ -std=c++17 -Wall -Wextra -o main main.cpp notes.cpp
@@ -87,7 +87,7 @@ Features and levels can be left out.
 | `check_notes(arena, value[, externs][, levels])` | A `std::vector<Report>`. Only with `#[check]` |
 | `start_notes(arena[, externs][, features])` | A `Checkpoint` |
 | `tokenize(arena, text[, externs][, features])` | A `std::vector<Token>` |
-| `to_sexp(value)` | The [S-expression](cli.md#polyacc-run) |
+| `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - A `Result` converts to `bool`. `*r` and `r->` give the value, and `r.error()` the error.
 - `SyntaxError` has the members `loc`, `message`, `expected` and `found`. `to_string()` and `<<`
@@ -227,5 +227,5 @@ $ ./owned
 Only `parse_notes_or_throw` throws. With `-fno-exceptions` it is left out.
 
 The trees never change, so threads can share them, except for maps: reading an older version of a
-[`Map`](pact.md#maps) changes how it is stored. Do not use versions of the same map in several
+[`Map`](expressions.md#maps) changes how it is stored. Do not use versions of the same map in several
 threads at once.

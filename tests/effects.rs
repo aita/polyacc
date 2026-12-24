@@ -1,14 +1,14 @@
 //! Effects, handlers and guarded terminals (docs/DESIGN.md §3.6, §3.8) in the interpreter.
-//! tests/cross/effects.polyacc and effects_repair.polyacc hold the cases that the generated parsers
+//! tests/cross/effects.polypact and effects_repair.polypact hold the cases that the generated parsers
 //! will be compared on; tests/conformance.rs runs them.
 
-use polyacc::interp::{cross_output, Interp};
+use polypact::interp::{cross_output, Interp};
 use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-fn polyacc(args: &[&str]) -> (i32, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(ROOT).output().unwrap();
+fn polypact(args: &[&str]) -> (i32, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_polypact")).args(args).current_dir(ROOT).output().unwrap();
     (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
 
@@ -16,8 +16,8 @@ fn read(path: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(ROOT).join(path)).unwrap()
 }
 
-fn check(name: &str, src: &str) -> (polyacc::elab::Checked, polyacc::grammar::Grammar, polyacc::grammar::Variants) {
-    let out = polyacc::check(name, src);
+fn check(name: &str, src: &str) -> (polypact::elab::Checked, polypact::grammar::Grammar, polypact::grammar::Variants) {
+    let out = polypact::check(name, src);
     let (Some(c), Some((g, v))) = (out.checked, out.grammar) else { panic!("{}: errors", name) };
     (c, g, v)
 }
@@ -35,7 +35,7 @@ fn parse(it: &Interp, start: &str, text: &str) -> String {
     }
 }
 
-/// Without typedef names, examples/c/c_effects.polyacc and c.polyacc give the same results.
+/// Without typedef names, examples/c/c_effects.polypact and c.polypact give the same results.
 /// (tests/cross/c_effects.inputs has the cases with typedef names.)
 #[test]
 fn c_effects_is_c() {
@@ -45,7 +45,7 @@ fn c_effects_is_c() {
             .filter(|l| !l.is_empty() && !l.starts_with("//"))
             .map(|l| ("translation_unit".to_string(), l.replace("\\n", "\n")))
             .collect();
-        let its = ["examples/c/c.polyacc", "examples/c/c_effects.polyacc"].map(|p| interp(p, &read(p)));
+        let its = ["examples/c/c.polypact", "examples/c/c_effects.polypact"].map(|p| interp(p, &read(p)));
         for settings in [&[][..], &["std=c17", "gnu=false"][..], &["std=c23", "gnu=true"][..]] {
             let [a, b] = its.each_ref().map(|it| {
                 let config = it.config(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
@@ -65,7 +65,7 @@ let drop = |l: &str| ["\"TYPE_NAME\" ", " \"TYPE_NAME\"", " \"a name\"", "TYPE_N
 
 #[test]
 fn run_takes_initial_states() {
-    let run = |init: &str| polyacc(&["run", "tests/cross/effects.polyacc", "-e", "T a; #;", "--compact", "--init", init]);
+    let run = |init: &str| polypact(&["run", "tests/cross/effects.polypact", "-e", "T a; #;", "--compact", "--init", init]);
     let (code, out, err) = run("Counter = size([map_empty()]) + 4");
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(out, "[(Var :ty \"T\" :name \"a\" :id 0) (Expr (Fresh 5))]\n");
@@ -82,7 +82,7 @@ fn run_takes_initial_states() {
 
 #[test]
 fn trace_shows_guards_and_states() {
-    let (code, out, _) = polyacc(&["run", "tests/cross/effects.polyacc", "-e", "T a; #;", "--compact", "--trace"]);
+    let (code, out, _) = polypact(&["run", "tests/cross/effects.polypact", "-e", "T a; #;", "--compact", "--trace"]);
     assert_eq!(code, 0);
     let lines: Vec<&str> = out.lines().filter(|l| l.starts_with("guard ") || l.starts_with("effect ") || l.contains("IDENT (")).collect();
     assert_eq!(
@@ -101,7 +101,7 @@ fn trace_shows_guards_and_states() {
 
 #[test]
 fn json_output() {
-    let (code, out, _) = polyacc(&["run", "examples/c/c_effects.polyacc", "-e", "typedef int T; T x;", "--json", "--compact"]);
+    let (code, out, _) = polypact(&["run", "examples/c/c_effects.polypact", "-e", "typedef int T; T x;", "--json", "--compact"]);
     assert_eq!(code, 0);
     assert!(out.contains("{\"ctor\":\"TypedefName\",\"args\":[\"T\"]"), "{}", out);
 }
@@ -124,7 +124,7 @@ start s
 rule s = | a=e "," b=e -> fail("bad b", loc: loc_of(b)) | "!" last=NAME n=NAME -> add(n, $loc(n)); ()
 rule e = | n=NAME if known(n, $loc(n)) -> Name(n)
 "#;
-    let it = interp("g.polyacc", src);
+    let it = interp("g.polypact", src);
     for (text, want) in [("ok, ok", "1:5: bad b"), ("ok, bad", "1:5: not bad"), ("! a  x", "1:6: no x"), ("! a b", "()")] {
         assert_eq!(parse(&it, "s", text), want, "{}", text);
     }
@@ -133,16 +133,16 @@ rule e = | n=NAME if known(n, $loc(n)) -> Name(n)
 /// Until the built-in backends support effects and guards, they refuse them and write nothing.
 #[test]
 fn backends_refuse() {
-    let dir = polyacc::files::temp_dir(&format!("polyacc-effects-test-{}", std::process::id())).unwrap();
-    let guards = dir.join("g.polyacc");
-    let effects = dir.join("e.polyacc");
+    let dir = polypact::files::temp_dir(&format!("polypact-effects-test-{}", std::process::id())).unwrap();
+    let guards = dir.join("g.polypact");
+    let effects = dir.join("e.polypact");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" -> x\n").unwrap();
     std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" -> next()\n").unwrap();
     let out_dir = dir.join("out");
     for (target, name) in [("python", "Python"), ("go", "Go"), ("rust", "Rust"), ("c", "C"), ("cpp", "C++"), ("ocaml", "OCaml"), ("ts", "TypeScript"), ("java", "Java")] {
-        for (spec, what) in [("tests/cross/effects.polyacc", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
-            let (code, _, err) = polyacc(&["build", spec, "-t", target, "-o", out_dir.to_str().unwrap()]);
+        for (spec, what) in [("tests/cross/effects.polypact", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
+            let (code, _, err) = polypact(&["build", spec, "-t", target, "-o", out_dir.to_str().unwrap()]);
             assert_eq!((code, err.as_str()), (1, format!("error: {} not supported by the {} backend yet\n", what, name).as_str()), "{} {}", target, spec);
         }
     }
@@ -179,7 +179,7 @@ rule item =
 #[test]
 fn test_declarations() {
     let ok = "test prog \"a * b; type a; a * b; T * b;\" = [Mul(\"a\", \"b\"), Type(\"a\"), Var(\"a\", \"b\"), Var(\"T\", \"b\")]\n";
-    let it = interp("t.polyacc", &format!("{}{}test prog \"T b;\" fails \"expected \\\"*\\\"\"\ntest prog \"a * b;\" = [Var(\"a\", \"b\")]\n", TYPES, ok));
+    let it = interp("t.polypact", &format!("{}{}test prog \"T b;\" fails \"expected \\\"*\\\"\"\ntest prog \"a * b;\" = [Var(\"a\", \"b\")]\n", TYPES, ok));
     assert_eq!(it.run_test(0), Ok(()));
     assert_eq!(it.run_test(1), Ok(()));
     assert!(it.run_test(2).unwrap_err().contains("(Mul \"a\" \"b\")"));
@@ -204,7 +204,7 @@ rule s =
 rule x = | "c" -> ()
 rule y = | "c" -> ()
 "#;
-    let it = interp("p.polyacc", src);
+    let it = interp("p.polypact", src);
     for (text, want) in [("a c yes", "\"guarded yes\""), ("a c no", "\"plain no\""), ("a c stop", "1:5: asked"), ("b c !", "\"none\""), ("b c yes", "\"b yes\""), ("b c stop", "\"b stop\"")] {
         assert_eq!(parse(&it, "s", text), want, "{}", text);
     }
@@ -234,7 +234,7 @@ rule decl =
   | "hide" n=ID ";"           -> hide(n); "hide " ++ n
   | t=ID if is_type(t) x=ID ";" -> t ++ " " ++ x
 "#;
-    let it = interp("r.polyacc", src);
+    let it = interp("r.polypact", src);
     let run = |text: &str| {
         let r = it.try_parse(0, "s", text).unwrap();
         (r.value.map(|v| it.to_sexp(&v)), r.errors.iter().map(|e| format!("{}: {}", e.loc.start, e.message)).collect::<Vec<_>>(), r.states.iter().map(|s| it.to_sexp(s)).collect::<Vec<_>>())
@@ -250,7 +250,7 @@ rule decl =
 
 #[test]
 fn groups_run_in_order() {
-    let (code, out, _) = polyacc(&["test", "tests/run/group_effects.polyacc"]);
+    let (code, out, _) = polypact(&["test", "tests/run/group_effects.polypact"]);
     assert_eq!(code, 0, "{}", out);
 }
 
@@ -277,11 +277,11 @@ rule item =
 rule open = | -> note("{")
 rule nothing = | -> [""]
 "##;
-    let dir = std::env::temp_dir().join(format!("polyacc-early-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("polypact-early-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("early.polyacc");
+    let file = dir.join("early.polypact");
     std::fs::write(&file, src).unwrap();
-    let (code, out, err) = polyacc(&["run", file.to_str().unwrap(), "-e", "{ a } b; # c", "--trace"]);
+    let (code, out, err) = polypact(&["run", file.to_str().unwrap(), "-e", "{ a } b; # c", "--trace"]);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(code, 0, "{}", err);
     let steps: Vec<String> = format!("{}{}", out, err).lines().filter(|l| ["read", "effect", "reduce  nothing"].iter().any(|p| l.starts_with(p))).map(|l| l.split(" at ").next().unwrap().to_string()).collect();

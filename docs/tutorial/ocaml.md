@@ -3,13 +3,13 @@
 The programs of the [tutorial](../tutorial.md), step by step, in OCaml. You need OCaml 4.14 or
 later, and no other package.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/ocaml.md).
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 ```ocaml file=tokens.ml
 let () =
@@ -19,7 +19,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (4 states, 2 productions)
 $ ocamlopt calc.ml tokens.ml -o tokens
 $ ./tokens
@@ -32,7 +32,7 @@ $ ./tokens
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 `parse_program` raises `Parse_error` for an error in the input.
 
@@ -44,7 +44,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (20 states, 11 productions)
 $ ocamlopt calc.ml calculate.ml -o calculate
 $ ./calculate
@@ -55,7 +55,7 @@ $ ./calculate
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is a record of the location and the `kind`, which is an ordinary
 variant.
@@ -78,7 +78,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (20 states, 11 productions)
 $ ocamlopt calc.ml evaluate.ml -o evaluate
 $ ./evaluate
@@ -92,7 +92,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 The location is the field `loc`, next to `kind`.
 
@@ -142,7 +142,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (29 states, 15 productions)
 $ ocamlopt calc.ml interpret.ml -o interpret
 $ ./interpret area.calc
@@ -152,7 +152,7 @@ $ ./interpret area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```ocaml file=errors.ml
 let () =
@@ -167,7 +167,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (29 states, 15 productions)
 $ ocamlopt calc.ml errors.ml -o errors
 $ ./errors
@@ -180,7 +180,7 @@ expected: NUM, NAME, "-", "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```ocaml file=recover.ml
 let () =
@@ -203,7 +203,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (31 states, 17 productions)
 $ ocamlopt calc.ml recover.ml -o recover
 $ ./recover wrong.calc
@@ -215,7 +215,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions have an optional argument for the levels.
 
@@ -240,7 +240,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (31 states, 17 productions)
 $ ocamlopt calc.ml diagnose.ml -o diagnose
 $ ./diagnose
@@ -253,7 +253,7 @@ false
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 ```ocaml file=features.ml
 let () =
@@ -263,7 +263,7 @@ let () =
 ```
 
 ```console
-$ polyacc build calc.polyacc --target ocaml
+$ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (64 states in 2 tables, 18 productions)
 $ ocamlopt calc.ml features.ml -o features
 $ ./features

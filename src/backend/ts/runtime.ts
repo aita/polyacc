@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (TypeScript). Generated code; do not edit.
+// polypact runtime (TypeScript). Generated code; do not edit.
 // Internal names start with `$`, which Pact identifiers cannot contain.
 // ---------------------------------------------------------------------------
 
@@ -112,7 +112,7 @@ function $fail(message: string, loc: Loc): never {
 
 /** Calls of generated `match` code that no arm matched (exhaustiveness makes this impossible). */
 function $unreachable(): never {
-  throw new Error("polyacc: unreachable");
+  throw new Error("polypact: unreachable");
 }
 
 /** The level of a report of a `#[check]` function. */
@@ -625,7 +625,7 @@ function $base64(s: string): Uint8Array {
   return out.subarray(0, j);
 }
 
-/** zlib (RFC 1950 / 1951) decompression, to `size` bytes, of one block with the fixed Huffman code, which is what polyacc writes. */
+/** zlib (RFC 1950 / 1951) decompression, to `size` bytes, of one block with the fixed Huffman code, which is what polypact writes. */
 function $inflate(z: Uint8Array, size: number): Uint8Array {
   const out = new Uint8Array(size);
   const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
@@ -651,7 +651,7 @@ function $inflate(z: Uint8Array, size: number): Uint8Array {
   let pos = 2; // after the zlib header
   let hold = 0;
   let bits = 0;
-  if ((z[pos]! & 7) !== 3) throw new Error("polyacc: unsupported compressed table");
+  if ((z[pos]! & 7) !== 3) throw new Error("polypact: unsupported compressed table");
   hold = z[pos++]! >> 3;
   bits = 5;
   for (let n = 0; ; ) {
@@ -681,7 +681,7 @@ function $inflate(z: Uint8Array, size: number): Uint8Array {
 
 type $Nums = Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;
 
-/** Reads tables one after the other: base64 of zlib-compressed bytes, `size` of them (see `Sections` in polyacc's backend/layout.rs). */
+/** Reads tables one after the other: base64 of zlib-compressed bytes, `size` of them (see `Sections` in polypact's backend/layout.rs). */
 class $Reader {
   readonly b: Uint8Array;
   readonly swap: boolean;
@@ -911,14 +911,14 @@ function $source(tokens: Iterable<Token>): () => Token {
     let i = 0;
     return () => {
       const t = a[i++];
-      if (t === undefined) throw new Error("polyacc: the tokens must end with EOF (kind 0)");
+      if (t === undefined) throw new Error("polypact: the tokens must end with EOF (kind 0)");
       return t;
     };
   }
   const it = tokens[Symbol.iterator]();
   return () => {
     const r = it.next();
-    if (r.done) throw new Error("polyacc: the tokens must end with EOF (kind 0)");
+    if (r.done) throw new Error("polypact: the tokens must end with EOF (kind 0)");
     return r.value;
   };
 }
@@ -1180,7 +1180,7 @@ export class Env {
   }
 }
 
-/** A step of the checkpoint API (§8 of polyacc's design). `T` is the type of the start rule's value. */
+/** A step of the checkpoint API (§8 of polypact's design). `T` is the type of the start rule's value. */
 export type Checkpoint<T> = InputNeeded<T> | Shifting<T> | AboutToReduce<T> | HandlingError<T> | Accepted<T> | Rejected;
 
 /** The parser needs the next token: `offer` it. */
@@ -2398,5 +2398,5 @@ function $sexpSyntaxError(e: SyntaxErrorInfo): string {
 }
 
 // ---------------------------------------------------------------------------
-// end of polyacc runtime
+// end of polypact runtime
 // ---------------------------------------------------------------------------

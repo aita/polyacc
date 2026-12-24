@@ -1,15 +1,15 @@
-# polyacc reference
+# polypact reference
 
-How things are written, and what they do. If you are new to polyacc, start with the
+How things are written, and what they do. If you are new to polypact, start with the
 [tutorial](../tutorial.md).
 
-**The spec language**
+**Pact, the language of specs**
 
 - [Declarations](spec.md): the structure of a spec, types, tokens, regular expressions, features,
   tests, attributes
 - [Rules](rules.md): alternatives, lists, parameterized rules, locations, precedence and conflicts,
   GLR, error messages, recovery and repair
-- [Pact, the action language](pact.md): expressions, patterns, functions, built-in functions, checks
+- [Expressions](expressions.md), for actions and functions: patterns, functions, built-in functions, checks
   and diagnostics
 - [Effects](effects.md): parsing that depends on what was read before, such as C's `typedef` names
 
@@ -24,4 +24,4 @@ How things are written, and what they do. If you are new to polyacc, start with 
 - The API of each target: [C](c.md), [C++](cpp.md), [Go](go.md), [Java](java.md), [OCaml](ocaml.md),
   [Python](python.md), [Rust](rust.md), [TypeScript](typescript.md)
 
-polyacc is not released yet, and the spec language may still change.
+polypact is not released yet, and Pact may still change.

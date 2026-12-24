@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// polyacc runtime (Go). Generated code; do not edit.
+// polypact runtime (Go). Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
 // Pos is a source position. Offset is a UTF-8 byte offset; Line / Col are 1-based (Col counts characters).
@@ -737,7 +737,7 @@ func (t *tyParseTables) gotoOk(state, nt int) (int, bool) {
 func (t *tyParseTables) gotoOf(state, nt int) int {
 	to, ok := t.gotoOk(state, nt)
 	if !ok {
-		panic("polyacc: missing goto")
+		panic("polypact: missing goto")
 	}
 	return to
 }
@@ -2406,7 +2406,7 @@ func tySexpSyntaxError(e *SyntaxError) string {
 }
 
 // ---------------------------------------------------------------------------
-// end of polyacc runtime
+// end of polypact runtime
 // ---------------------------------------------------------------------------
 
 // Map is a persistent map (Map<K, V> in the spec): Set and Remove return a new map and leave this

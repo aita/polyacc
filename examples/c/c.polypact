@@ -1,4 +1,4 @@
-/* c.polyacc — the C language from C89 to C23, with the GNU extensions, as a polyacc spec.
+/* c.polypact — the C language from C89 to C23, with the GNU extensions, as a polypact spec.
 
    Dialects. `std` selects the edition (c89 also covers C90 and C95). Without `gnu` the language is
    ISO C as GCC accepts it with `-std=c89` ... `-std=c23 -pedantic-errors`. `gnu` adds the rest of
@@ -36,7 +36,7 @@
    Preprocessing. The input is C after preprocessing, or C whose directives sit between
    declarations and statements: a `#` line is a token (DIRECTIVE) that may stand where an external
    declaration, a block item or a struct member may, and linemarkers (`# 12 "file.h"`) are
-   skipped. Macros are not expanded. examples/c/c_pp.polyacc parses the directives themselves.
+   skipped. Macros are not expanded. examples/c/c_pp.polypact parses the directives themselves.
 */
 
 grammar C
@@ -1367,4 +1367,4 @@ rule kr_declarator =
 
 // `check_unit` and the diagnostics: the constraints that the grammar cannot express
 
-import "c_checks.polyacc"
+import "c_checks.polypact"

@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------------
- * polyacc runtime (C), public part. Generated code; do not edit.
+ * polypact runtime (C), public part. Generated code; do not edit.
  * ------------------------------------------------------------------------ */
 
 /* A source position. offset is a UTF-8 byte offset; line / col are 1-based (col counts characters). */

@@ -1,11 +1,11 @@
-//! `polyacc run`: the interpreter from the command line. Its output for every cross-language
+//! `polypact run`: the interpreter from the command line. Its output for every cross-language
 //! test case is checked against the generated parsers in `tests/cross.rs`.
 
 use std::process::Command;
 
-/// Run polyacc with `args`: (exit code, stdout, stderr)
-fn polyacc(args: &[&str], stdin: Option<&str>) -> (i32, String, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polyacc"));
+/// Run polypact with `args`: (exit code, stdout, stderr)
+fn polypact(args: &[&str], stdin: Option<&str>) -> (i32, String, String) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polypact"));
     cmd.args(args).current_dir(env!("CARGO_MANIFEST_DIR"));
     cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().unwrap();
@@ -20,14 +20,14 @@ fn polyacc(args: &[&str], stdin: Option<&str>) -> (i32, String, String) {
 
 #[test]
 fn prints_the_value() {
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1 + 2 * x", "--compact"], None);
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 + 2 * x", "--compact"], None);
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(out, "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Binop :op Mul :lhs (Num 2) :rhs (Var \"x\")))}\n");
 }
 
 #[test]
 fn breaks_long_values() {
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1 + 2 * (3 - x)"], None);
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 + 2 * (3 - x)"], None);
     assert_eq!(code, 0);
     assert_eq!(
         out,
@@ -37,7 +37,7 @@ fn breaks_long_values() {
 
 #[test]
 fn reports_errors_and_recovers() {
-    let (code, out, err) = polyacc(&["run", "tests/python/recover.polyacc", "-e", "print 1 +; x = 2;", "--compact"], None);
+    let (code, out, err) = polypact(&["run", "tests/python/recover.polypact", "-e", "print 1 +; x = 2;", "--compact"], None);
     assert_eq!(code, 1);
     assert_eq!(err, "<-e>:1:10: error: expected an expr after `+`, found \";\"\n");
     assert!(out.starts_with("[(Bad :msg "), "{}", out);
@@ -46,7 +46,7 @@ fn reports_errors_and_recovers() {
 
 #[test]
 fn strict_mode_and_stdin() {
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "--strict"], Some("1 +\n"));
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--strict"], Some("1 +\n"));
     assert_eq!((code, out.as_str()), (1, ""));
     assert_eq!(err, "<stdin>:2:1: error: expected an expression after `+`, found end of input\n");
 }
@@ -54,14 +54,14 @@ fn strict_mode_and_stdin() {
 #[test]
 fn tokens() {
     // A list of tokens as S-expressions, laid out as values are
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--tokens", "-e", "1 + x"], None);
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--tokens", "-e", "1 + x"], None);
     assert_eq!(code, 0);
     assert_eq!(
         out,
         "[{Token :kind \"NUM\" :text \"1\" :value 1 :loc @1:1-1:2}\n  {Token :kind \"\\\"+\\\"\" :text \"+\" :loc @1:3-1:4}\n  \
          {Token :kind \"IDENT\" :text \"x\" :value \"x\" :loc @1:5-1:6}\n  {Token :kind \"end of input\" :text \"\" :loc @1:6-1:6}]\n"
     );
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--tokens", "-e", "1$", "--compact", "--no-locs"], None);
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--tokens", "-e", "1$", "--compact", "--no-locs"], None);
     assert_eq!(code, 1); // a lexical error
     assert_eq!(
         out,
@@ -69,7 +69,7 @@ fn tokens() {
          :message \"unexpected character '$'\" :expected [] :found \"'$'\"}} {Token :kind \"end of input\" :text \"\"}]\n"
     );
     // The tab-separated listing
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--tokens", "--table", "-e", "1 + x"], None);
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--tokens", "--table", "-e", "1 + x"], None);
     assert_eq!(code, 0);
     assert_eq!(out, "1:1-1:2\tNUM\t\"1\"\n1:3-1:4\t\"+\"\t\"+\"\n1:5-1:6\tIDENT\t\"x\"\n1:6-1:6\tend of input\t\"\"\n");
 }
@@ -119,8 +119,8 @@ fn json_objects_keys(json: &str) -> Vec<Vec<String>> {
 fn tokens_json_are_objects() {
     // Every token is an object {kind, text, value?, loc}, whatever the layout
     for extra in [&[][..], &["--compact"][..], &["--width", "20"][..], &["--width", "200", "--indent", "4"][..]] {
-        let args = [&["run", "examples/calc/calc.polyacc", "--tokens", "--json", "-e", "1 + x $"][..], extra].concat();
-        let (code, out, _) = polyacc(&args, None);
+        let args = [&["run", "examples/calc/calc.polypact", "--tokens", "--json", "-e", "1 + x $"][..], extra].concat();
+        let (code, out, _) = polypact(&args, None);
         assert_eq!(code, 1);
         let objs = json_objects_keys(&out);
         assert_eq!(objs.len(), 5, "{}", out);
@@ -130,7 +130,7 @@ fn tokens_json_are_objects() {
         }
     }
     // The default layout: one token per line when the array does not fit
-    let (_, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--tokens", "--json", "--no-locs", "-e", "1 + x"], None);
+    let (_, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--tokens", "--json", "--no-locs", "-e", "1 + x"], None);
     assert_eq!(out, "[\n  {\"kind\": \"NUM\", \"text\": \"1\", \"value\": 1},\n  {\"kind\": \"\\\"+\\\"\", \"text\": \"+\"},\n  \
          {\"kind\": \"IDENT\", \"text\": \"x\", \"value\": \"x\"},\n  {\"kind\": \"end of input\", \"text\": \"\"}\n]\n");
 }
@@ -138,7 +138,7 @@ fn tokens_json_are_objects() {
 #[test]
 fn widths_and_indents() {
     let run = |extra: &[&str]| {
-        let (code, out, _) = polyacc(&[&["run", "examples/calc/calc.polyacc", "-e", "1 + 2 * x"][..], extra].concat(), None);
+        let (code, out, _) = polypact(&[&["run", "examples/calc/calc.polypact", "-e", "1 + 2 * x"][..], extra].concat(), None);
         assert_eq!(code, 0);
         out
     };
@@ -187,22 +187,22 @@ fn widths_and_indents() {
 
 #[test]
 fn lex_prints_tokens() {
-    let dir = polyacc::files::temp_dir(&format!("polyacc-run-lex-{}", std::process::id())).unwrap();
+    let dir = polypact::files::temp_dir(&format!("polypact-run-lex-{}", std::process::id())).unwrap();
     let input = dir.join("in.txt");
     std::fs::write(&input, "1 + $").unwrap();
     let path = input.to_str().unwrap();
-    let (code, out, err) = polyacc(&["lex", "examples/calc/calc.polyacc", path, "--table"], None);
+    let (code, out, err) = polypact(&["lex", "examples/calc/calc.polypact", path, "--table"], None);
     assert_eq!(code, 1);
     assert_eq!(out, "1:1-1:2\tNUM\t\"1\"\n1:3-1:4\t\"+\"\t\"+\"\n1:5-1:6\terror\t\"$\"\n1:6-1:6\tend of input\t\"\"\n");
     assert_eq!(err, format!("{}:1:5: error: unexpected character '$'\n", path));
-    let (_, out, _) = polyacc(&["lex", "examples/calc/calc.polyacc", path, "--compact", "--no-locs"], None);
+    let (_, out, _) = polypact(&["lex", "examples/calc/calc.polypact", path, "--compact", "--no-locs"], None);
     assert!(out.starts_with("[{Token :kind \"NUM\" :text \"1\" :value 1} "), "{}", out);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn trace() {
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--trace", "-e", "1+2"], None);
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--trace", "-e", "1+2"], None);
     assert_eq!(code, 0);
     for line in [
         "read    NUM \"1\" at 1:1-1:2",
@@ -213,46 +213,46 @@ fn trace() {
     ] {
         assert!(out.lines().any(|l| l == line), "missing {:?} in\n{}", line, out);
     }
-    let (_, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--trace-items", "-e", "1"], None);
+    let (_, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--trace-items", "-e", "1"], None);
     assert!(out.contains("\n    expr -> NUM .\n"), "{}", out);
 }
 
 #[test]
 fn features_and_start_rules() {
-    let (code, _, err) = polyacc(&["run", "tests/cross/dialects.polyacc", "-e", "x", "-F", "nope"], None);
+    let (code, _, err) = polypact(&["run", "tests/cross/dialects.polypact", "-e", "x", "-F", "nope"], None);
     assert_eq!((code, err.as_str()), (2, "error: unknown feature `nope` (features: ext, level)\n"));
-    let (code, _, err) = polyacc(&["run", "tests/cross/dialects.polyacc", "-e", "x", "-F", "level=huge"], None);
+    let (code, _, err) = polypact(&["run", "tests/cross/dialects.polypact", "-e", "x", "-F", "level=huge"], None);
     assert_eq!((code, err.as_str()), (2, "error: feature `level` has no value `huge` (values: basic | middle | full)\n"));
-    let (code, _, err) = polyacc(&["run", "examples/c/c_pp.polyacc", "-e", "1", "--start", "nope"], None);
+    let (code, _, err) = polypact(&["run", "examples/c/c_pp.polypact", "-e", "1", "--start", "nope"], None);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: `nope` is not a start rule (start rules: "), "{}", err);
 }
 
 #[test]
 fn externs_are_unavailable() {
-    let (code, _, err) = polyacc(&["run", "tests/cross/strs.polyacc", "-e", "\"a\";", "--strict"], None);
+    let (code, _, err) = polypact(&["run", "tests/cross/strs.polypact", "-e", "\"a\";", "--strict"], None);
     assert_eq!(code, 1);
-    assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polyacc run`\n");
+    assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polypact run`\n");
 }
 
 #[test]
 fn spec_tests() {
-    let (code, out, _) = polyacc(&["test", "examples/calc/calc.polyacc"], None);
+    let (code, out, _) = polypact(&["test", "examples/calc/calc.polypact"], None);
     assert_eq!(code, 0, "{}", out);
     assert!(out.ends_with("5 passed; 0 failed\n"), "{}", out);
-    let (code, out, _) = polyacc(&["test", "tests/run/tests.polyacc"], None);
+    let (code, out, _) = polypact(&["test", "tests/run/tests.polypact"], None);
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "tests/run/tests.polyacc:18:1: test e \"1\" ... ok
-tests/run/tests.polyacc:19:1: test e \"1\" ... FAILED
+        "tests/run/tests.polypact:18:1: test e \"1\" ... ok
+tests/run/tests.polypact:19:1: test e \"1\" ... FAILED
   expected: (N 2)
      found: (N 1)
-tests/run/tests.polyacc:20:1: test e \"1 + 2\" ... ok
-tests/run/tests.polyacc:21:1: test e \"1 + 2\" ... ok
-tests/run/tests.polyacc:23:1: test e \"1 + 2\" ... FAILED
+tests/run/tests.polypact:20:1: test e \"1 + 2\" ... ok
+tests/run/tests.polypact:21:1: test e \"1 + 2\" ... ok
+tests/run/tests.polypact:23:1: test e \"1 + 2\" ... FAILED
   expected an error, but the input was accepted: (P (N 1) (N 2))
-tests/run/tests.polyacc:25:1: test e \"1\" ... FAILED
+tests/run/tests.polypact:25:1: test e \"1\" ... FAILED
   expected an error, but the input was accepted: (N 1)
 3 passed; 3 failed
 "
@@ -261,7 +261,7 @@ tests/run/tests.polyacc:25:1: test e \"1\" ... FAILED
 
 #[test]
 fn graphviz() {
-    let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--state", "10", "--depth", "1"], None);
+    let (code, out, _) = polypact(&["graph", "examples/calc/calc.polypact", "--state", "10", "--depth", "1"], None);
     assert_eq!(code, 0);
     assert!(out.starts_with("digraph lr {\n"), "{}", out);
     assert!(out.contains("  s10 [label=\"state 10\\lprogram -> list(def) expr .\\l"), "{}", out);
@@ -269,17 +269,17 @@ fn graphviz() {
     assert!(out.contains("  s10 -> s16 [label=\"\\\"+\\\"\"];\n"), "{}", out);
     // Only the neighbours of state 10
     assert_eq!(out.matches(" [label=\"state ").count(), 6, "{}", out);
-    let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--lexer"], None);
+    let (code, out, _) = polypact(&["graph", "examples/calc/calc.polypact", "--lexer"], None);
     assert_eq!(code, 0);
     assert!(out.contains("shape=doublecircle, label=\""), "{}", out);
     assert!(out.contains("[label=\"0-9\"]"), "{}", out);
     // The chosen state is filled; a start state stays bold (one `style` attribute)
-    let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--state", "0", "--depth", "0"], None);
+    let (code, out, _) = polypact(&["graph", "examples/calc/calc.polypact", "--state", "0", "--depth", "0"], None);
     assert_eq!(code, 0);
     assert!(out.contains("\\l\", style=\"bold,filled\", fillcolor=lightyellow];\n"), "{}", out);
     assert_eq!(out.matches("style=").count(), 1, "{}", out);
     // The rules: groups and standard rules are not in the drawing, what they refer to is
-    let (code, out, _) = polyacc(&["graph", "tests/cross/sugar.polyacc", "--rules"], None);
+    let (code, out, _) = polypact(&["graph", "tests/cross/sugar.polypact", "--rules"], None);
     assert_eq!(code, 0);
     assert_eq!(
         out,
@@ -305,45 +305,45 @@ fn graphviz() {
 }
 "
     );
-    let (code, _, err) = polyacc(&["graph", "examples/calc/calc.polyacc", "--state", "9999"], None);
+    let (code, _, err) = polypact(&["graph", "examples/calc/calc.polypact", "--state", "9999"], None);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: the automaton has "), "{}", err);
 }
 
 #[test]
 fn trace_builtin() {
-    let (code, out, err) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1 + 2", "--compact"], None);
+    let (code, out, err) = polypact(&["run", "tests/run/trace.polypact", "-e", "1 + 2", "--compact"], None);
     assert_eq!(code, 0);
     assert_eq!(out, "(Add (N 1) (N 2))\n");
     assert_eq!(err, "trace 1:1-1:2: (N 1)\ntrace 1:5-1:6: (N 2)\ntrace 1:1-1:6: (N 2)\n");
-    let (_, out, err) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1 + 2", "--trace"], None);
+    let (_, out, err) = polypact(&["run", "tests/run/trace.polypact", "-e", "1 + 2", "--trace"], None);
     assert_eq!(err, "");
     assert!(out.contains("trace   1:5-1:6: (N 2)\nreduce  e -> NUM  => (N 2)\n"), "{}", out);
 }
 
 #[test]
 fn json_output() {
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1 + 2", "--json", "--compact", "--no-locs"], None);
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 + 2", "--json", "--compact", "--no-locs"], None);
     assert_eq!(code, 0);
     assert_eq!(err, "");
     assert_eq!(
         out,
         "{\"defs\":[],\"main\":{\"ctor\":\"Binop\",\"fields\":{\"op\":\"Add\",\"lhs\":{\"ctor\":\"Num\",\"args\":[1]},\"rhs\":{\"ctor\":\"Num\",\"args\":[2]}}}}\n"
     );
-    let (code, out, _) = polyacc(&["run", "tests/run/trace.polyacc", "-e", "1", "--json", "--compact"], None);
+    let (code, out, _) = polypact(&["run", "tests/run/trace.polypact", "-e", "1", "--json", "--compact"], None);
     assert_eq!(code, 0);
     assert_eq!(out, "{\"ctor\":\"N\",\"args\":[1],\"loc\":{\"start\":{\"line\":1,\"col\":1,\"offset\":0},\"end\":{\"line\":1,\"col\":2,\"offset\":1}}}\n");
     // Errors go to stderr as without --json
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1 +", "--json", "--strict"], None);
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 +", "--json", "--strict"], None);
     assert_eq!(code, 1);
     assert_eq!(out, "");
     assert!(err.contains("error: expected an expression after `+`, found end of input"), "{}", err);
-    let (code, _, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1", "--json", "--trace"], None);
+    let (code, _, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1", "--json", "--trace"], None);
     assert_eq!(code, 2);
     assert!(err.contains("--json cannot be used with --trace"), "{}", err);
     // Tokens
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1+$", "--tokens", "--json", "--compact", "--no-locs"], None);
-    // A lexical error fails the run, as with `polyacc lex`
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1+$", "--tokens", "--json", "--compact", "--no-locs"], None);
+    // A lexical error fails the run, as with `polypact lex`
     assert_eq!(code, 1);
     assert_eq!(
         out,
@@ -357,7 +357,7 @@ fn json_output() {
 fn deep_recursion_in_functions() {
     // A function walking a tree nested 8000 deep recurses past the 8 MiB stack of a main thread
     let input = format!("e {}1{}", "(1, ".repeat(8000), ")".repeat(8000));
-    let (code, out, err) = polyacc(&["run", "tests/cross/pact.polyacc", "--compact"], Some(&input));
+    let (code, out, err) = polypact(&["run", "tests/cross/pact.polypact", "--compact"], Some(&input));
     assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 8001)]\n"));
 }
 
@@ -368,7 +368,7 @@ fn list_tails_are_shared() {
     // A debug build's stack frames are too large for that depth
     let n = if cfg!(debug_assertions) { 20000 } else { 100000 };
     let input = format!("i {}", "0 ".repeat(n));
-    let (code, out, err) = polyacc(&["run", "tests/cross/pact.polyacc", "--compact"], Some(&input));
+    let (code, out, err) = polypact(&["run", "tests/cross/pact.polypact", "--compact"], Some(&input));
     assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 0)]\n"));
 }
 
@@ -376,39 +376,39 @@ fn list_tails_are_shared() {
 fn reports_and_levels() {
     // The reports of `#[check]` go to stderr, with their code if they have one; only errors
     // change the exit code. -W sets a diagnostic's level (by name or code), --werror makes
-    // warnings errors. tests/cross/funs.polyacc: a leaf 13 in a mirrored tree is an error FN01,
+    // warnings errors. tests/cross/funs.polypact: a leaf 13 in a mirrored tree is an error FN01,
     // a leaf 7 a warning `lucky` (no code), a leaf 0 FN02 at level none, a leaf 5 a warning
     // without a diagnostic
-    let args = ["run", "tests/cross/funs.polyacc", "-e", "mirror <7 0>; rev a; mirror 5", "--compact"];
-    let (code, out, err) = polyacc(&args, None);
+    let args = ["run", "tests/cross/funs.polypact", "-e", "mirror <7 0>; rev a; mirror 5", "--compact"];
+    let (code, out, err) = polypact(&args, None);
     assert_eq!((code, err.as_str()), (0, "<-e>:1:9: warning: lucky leaf 7\n<-e>:1:29: warning: five\n"));
     assert_eq!(out, "[(Tr (Node (Leaf 0) (Leaf 7))) (Text \"a\") (Tr (Leaf 5))]\n");
-    let (code, _, err) = polyacc(&[&args[..], &["--json"]].concat(), None);
+    let (code, _, err) = polypact(&[&args[..], &["--json"]].concat(), None);
     assert_eq!((code, err.as_str()), (0, "<-e>:1:9: warning: lucky leaf 7\n<-e>:1:29: warning: five\n"));
-    let (code, _, err) = polyacc(&[&args[..], &["--werror"]].concat(), None);
+    let (code, _, err) = polypact(&[&args[..], &["--werror"]].concat(), None);
     assert_eq!((code, err.as_str()), (1, "<-e>:1:9: error: lucky leaf 7\n<-e>:1:29: error: five\n"));
-    let (code, _, err) = polyacc(&[&args[..], &["-W", "FN02=warning", "-W", "lucky=none"]].concat(), None);
+    let (code, _, err) = polypact(&[&args[..], &["-W", "FN02=warning", "-W", "lucky=none"]].concat(), None);
     assert_eq!((code, err.as_str()), (0, "<-e>:1:11: warning[FN02]: zero leaf\n<-e>:1:29: warning: five\n"));
     // Strict: stop at the first error
-    let (code, out, err) = polyacc(&[&args[..], &["--strict", "-W", "zero=error"]].concat(), None);
+    let (code, out, err) = polypact(&[&args[..], &["--strict", "-W", "zero=error"]].concat(), None);
     assert_eq!((code, out.as_str(), err.as_str()), (1, "", "<-e>:1:11: error[FN02]: zero leaf\n"));
-    let (code, _, err) = polyacc(&[&args[..], &["-W", "FN09=none"]].concat(), None);
+    let (code, _, err) = polypact(&[&args[..], &["-W", "FN09=none"]].concat(), None);
     assert_eq!(code, 2);
     assert!(err.contains("unknown diagnostic `FN09`"), "{}", err);
-    let (code, _, err) = polyacc(&[&args[..], &["-W", "zero=loud"]].concat(), None);
+    let (code, _, err) = polypact(&[&args[..], &["-W", "zero=loud"]].concat(), None);
     assert_eq!(code, 2);
     assert!(err.contains("unknown level `loud`"), "{}", err);
 }
 
 #[test]
 fn trace_runs_check() {
-    // `#[check]` runs after a traced parse as after `polyacc run`: its errors are shown and fail it
-    let (code, out, err) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <13 2>", "--trace"], None);
+    // `#[check]` runs after a traced parse as after `polypact run`: its errors are shown and fail it
+    let (code, out, err) = polypact(&["run", "tests/cross/funs.polypact", "-e", "mirror <13 2>", "--trace"], None);
     assert_eq!((code, err.as_str()), (1, ""));
     assert!(out.ends_with("accept  [(Tr (Node (Leaf 2) (Leaf 13)))]\nerror[FN01] 1:9: unlucky leaf\n"), "{}", out);
-    let (code, _, _) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <13 2>"], None);
+    let (code, _, _) = polypact(&["run", "tests/cross/funs.polypact", "-e", "mirror <13 2>"], None);
     assert_eq!(code, 1);
-    let (code, _, _) = polyacc(&["run", "tests/cross/funs.polyacc", "-e", "mirror <12 2>", "--trace"], None);
+    let (code, _, _) = polypact(&["run", "tests/cross/funs.polypact", "-e", "mirror <12 2>", "--trace"], None);
     assert_eq!(code, 0);
 }
 
@@ -418,10 +418,10 @@ fn deeply_nested_values() {
     // main thread's stack
     let n = 200_000;
     let input = format!("{}1", "-".repeat(n));
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "--compact"], Some(&input));
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--compact"], Some(&input));
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(out.len(), "{Program :defs [] :main }\n".len() + n * "(Neg )".len() + "(Num 1)".len());
-    let (code, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "--compact", "--json", "--no-locs"], Some(&input));
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--compact", "--json", "--no-locs"], Some(&input));
     assert_eq!(code, 0);
     assert!(out.ends_with(&format!("{{\"ctor\":\"Num\",\"args\":[1]}}{}}}\n", "]}".repeat(n))), "{}", &out[out.len() - 100..]);
 }
@@ -430,25 +430,25 @@ fn deeply_nested_values() {
 fn trace_shows_every_error() {
     // A lexer error is reported when its token is read (it was "not reported: too close to the
     // previous error", and missing from the trace)
-    let (code, out, _) = polyacc(&["run", "tests/python/recover.polyacc", "-e", "print 1 $ 2;", "--trace"], None);
+    let (code, out, _) = polypact(&["run", "tests/python/recover.polypact", "-e", "print 1 $ 2;", "--trace"], None);
     assert_eq!(code, 1);
     assert!(out.contains("read    error \"$\" at 1:9-1:10\nerror   1:9: unexpected character '$'\nrecover\n"), "{}", out);
     assert!(!out.contains("error   1:9: unexpected character '$'\nerror"), "{}", out);
-    let (_, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "x ↑", "--trace"], None);
+    let (_, out, _) = polypact(&["run", "examples/calc/calc.polypact", "-e", "x ↑", "--trace"], None);
     assert!(out.contains("read    error \"↑\" at 1:3-1:4\nerror   1:3: unexpected character '↑'\nrecover\nreject"), "{}", out);
     // An action error comes before one at the next token
     let input = "check 0 ; ( ;";
-    let (_, _, err) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input], None);
+    let (_, _, err) = polypact(&["run", "tests/python/recover.polypact", "-e", input], None);
     assert_eq!(err, "<-e>:1:1: error: check failed\n");
-    // One raised by a default reduction during recovery, as `polyacc run` reports it. Only
+    // One raised by a default reduction during recovery, as `polypact run` reports it. Only
     // `nonassoc` leaves such a reduction to the recovery.
-    let dir = polyacc::files::temp_dir(&format!("polyacc-run-trace-{}", std::process::id())).unwrap();
-    let spec = dir.join("less.polyacc");
+    let dir = polypact::files::temp_dir(&format!("polypact-run-trace-{}", std::process::id())).unwrap();
+    let spec = dir.join("less.polypact");
     let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
                rule s = | e=e \";\" -> e | error \";\" -> 0\nrule e = | n=N -> n | e \"<\" e -> if true then fail(\"no\") else 1\n";
     std::fs::write(&spec, src).unwrap();
-    let (_, _, err) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);
-    let (_, out, _) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;", "--trace"], None);
+    let (_, _, err) = polypact(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);
+    let (_, out, _) = polypact(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;", "--trace"], None);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(err, "<-e>:1:7: error: expected \";\" after `< ...`, found \"<\"\n<-e>:1:1: error: no\n");
     assert!(out.contains("recover\nerror   1:1: no\nshift   error\n"), "{}", out);
@@ -458,18 +458,18 @@ fn trace_shows_every_error() {
 fn tokens_exit_code() {
     // `run --tokens` exits with 1 when the input has a lexical error, in every output form
     for extra in [&[][..], &["--json"][..]] {
-        let (code, _, _) = polyacc(&[&["run", "examples/calc/calc.polyacc", "-e", "1+$", "--tokens"][..], extra].concat(), None);
+        let (code, _, _) = polypact(&[&["run", "examples/calc/calc.polypact", "-e", "1+$", "--tokens"][..], extra].concat(), None);
         assert_eq!(code, 1);
-        let (code, _, _) = polyacc(&[&["run", "examples/calc/calc.polyacc", "-e", "1+2", "--tokens"][..], extra].concat(), None);
+        let (code, _, _) = polypact(&[&["run", "examples/calc/calc.polypact", "-e", "1+2", "--tokens"][..], extra].concat(), None);
         assert_eq!(code, 0);
     }
 }
 
 #[test]
 fn fails_test_with_missing_extern() {
-    // `polyacc test` has no implementation of an extern: a `fails` test whose actions call one
+    // `polypact test` has no implementation of an extern: a `fails` test whose actions call one
     // fails instead of counting "not available" as the expected error
-    let (code, out, _) = polyacc(&["test", "tests/run/extern_test.polyacc"], None);
+    let (code, out, _) = polypact(&["test", "tests/run/extern_test.polypact"], None);
     assert_eq!(code, 1);
     assert_eq!(out.matches("cannot run: the actions call extern `twice`").count(), 2, "{}", out);
     assert!(out.ends_with("0 passed; 2 failed\n"), "{}", out);
@@ -478,14 +478,14 @@ fn fails_test_with_missing_extern() {
 #[test]
 fn option_values_are_taken_verbatim() {
     // An option's value is the next argument, even if it looks like a flag
-    let (code, out, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "--json", "--compact"], None);
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "--json", "--compact"], None);
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(out, "{Program :defs [] :main (Neg (Neg (Var \"json\")))}\n");
     // -e and an input file together, and an option without its value, are usage errors
-    let (code, _, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1", "examples/calc/calc.polyacc"], None);
+    let (code, _, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1", "examples/calc/calc.polypact"], None);
     assert_eq!(code, 2);
     assert!(err.contains("either with -e or as a file"), "{}", err);
-    let (code, _, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e"], None);
+    let (code, _, err) = polypact(&["run", "examples/calc/calc.polypact", "-e"], None);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: -e needs a value"), "{}", err);
 }
@@ -494,7 +494,7 @@ fn option_values_are_taken_verbatim() {
 /// An option that has one value is not given twice: the last one won, and the others were not mentioned
 #[test]
 fn options_given_twice() {
-    let calc = "examples/calc/calc.polyacc";
+    let calc = "examples/calc/calc.polypact";
     let cases: [(&[&str], &str); 8] = [
         (&["build", calc, "-t", "c", "-t", "cpp"], "--target"),
         (&["build", calc, "-t", "c", "--target", "c"], "--target"),
@@ -506,20 +506,20 @@ fn options_given_twice() {
         (&["conformance", "--target", "interp", "-t", "interp"], "--target"),
     ];
     for (args, name) in cases {
-        let (code, out, err) = polyacc(args, None);
+        let (code, out, err) = polypact(args, None);
         assert_eq!((code, out.as_str()), (2, ""), "{:?}", args);
         assert!(err.starts_with(&format!("error: `{}` is given twice", name)), "{:?}: {}", args, err);
     }
     // Those that add up
-    let (code, _, err) = polyacc(&["run", "tests/cross/funs.polyacc", "-W", "error", "-W", "error", "-e", ""], None);
+    let (code, _, err) = polypact(&["run", "tests/cross/funs.polypact", "-W", "error", "-W", "error", "-e", ""], None);
     assert!(!err.contains("twice"), "{} {}", code, err);
 }
 
 #[test]
 fn closed_output_pipe_is_quiet() {
-    // `polyacc ir ... | head -1`: more output than a pipe holds, and a reader that leaves
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polyacc"));
-    cmd.args(["ir", "examples/calc/calc.polyacc"]).current_dir(env!("CARGO_MANIFEST_DIR"));
+    // `polypact ir ... | head -1`: more output than a pipe holds, and a reader that leaves
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_polypact"));
+    cmd.args(["ir", "examples/calc/calc.polypact"]).current_dir(env!("CARGO_MANIFEST_DIR"));
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     drop(child.stdout.take());
@@ -531,13 +531,13 @@ fn closed_output_pipe_is_quiet() {
 /// escaped, in the message and in the line shown, with the caret under the right column.
 #[test]
 fn messages_are_escaped() {
-    let (code, _, err) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "1 + \u{1b}"], None);
+    let (code, _, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 + \u{1b}"], None);
     assert_eq!(code, 1);
     assert!(!err.contains('\u{1b}'), "{:?}", err);
-    let dir = polyacc::files::temp_dir("polyacc-escape-test").unwrap();
-    let spec = dir.join("s.polyacc");
+    let dir = polypact::files::temp_dir("polypact-escape-test").unwrap();
+    let spec = dir.join("s.polypact");
     std::fs::write(&spec, "grammar G\nrule s = | \"\u{1b}[2J\u{202e}あ\" oops -> 1\nstart s\n").unwrap();
-    let (code, out, err) = polyacc(&["check", spec.to_str().unwrap()], None);
+    let (code, out, err) = polypact(&["check", spec.to_str().unwrap()], None);
     assert_eq!((code, out.as_str()), (1, ""));
     assert!(!err.contains(['\u{1b}', '\u{202e}']), "{:?}", err);
     let line = "2 | rule s = | \"\\x1b[2J\\u{202e}あ\" oops -> 1\n";
@@ -547,7 +547,7 @@ fn messages_are_escaped() {
     assert_eq!(caret.find('^').unwrap(), line.split("oops").next().unwrap().chars().count() + 1, "{}", err);
     // JSON keeps the text, escaped as JSON
     std::fs::write(&spec, "grammar G\ntoken A(string) = /[^x]+/\nrule s = | a=A -> a\nstart s\n").unwrap();
-    let (code, out, _) = polyacc(&["run", spec.to_str().unwrap(), "--json", "-e", "\u{1b}[2J\u{85}"], None);
+    let (code, out, _) = polypact(&["run", spec.to_str().unwrap(), "--json", "-e", "\u{1b}[2J\u{85}"], None);
     assert_eq!((code, out.as_str()), (0, "\"\\u001b[2J\u{85}\"\n"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -556,12 +556,12 @@ fn messages_are_escaped() {
 #[cfg(unix)]
 #[test]
 fn output_does_not_follow_links() {
-    let dir = polyacc::files::temp_dir("polyacc-link-test").unwrap();
+    let dir = polypact::files::temp_dir("polypact-link-test").unwrap();
     let (victim, out) = (dir.join("victim"), dir.join("out"));
     std::fs::write(&victim, "keep").unwrap();
     std::fs::create_dir(&out).unwrap();
     std::os::unix::fs::symlink(&victim, out.join("calc.ts")).unwrap();
-    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "ts", "-o", out.to_str().unwrap()], None);
+    let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "ts", "-o", out.to_str().unwrap()], None);
     assert_eq!(code, 0, "{}", err);
     assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
     assert!(!std::fs::symlink_metadata(out.join("calc.ts")).unwrap().is_symlink());
@@ -573,8 +573,8 @@ fn output_does_not_follow_links() {
 /// `--cst`: the alternatives and tokens the input was read as
 #[test]
 fn concrete_syntax_tree() {
-    let run = |spec: &str, args: &[&str], text: &str| polyacc(&[&["run", spec, "--cst", "--compact", "-e", text][..], args].concat(), None);
-    let calc = "examples/calc/calc.polyacc";
+    let run = |spec: &str, args: &[&str], text: &str| polypact(&[&["run", spec, "--cst", "--compact", "-e", text][..], args].concat(), None);
+    let calc = "examples/calc/calc.polypact";
     let (code, out, err) = run(calc, &[], "def f(x, y) = -x; f(1, 2 * 3)");
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(
@@ -590,7 +590,7 @@ fn concrete_syntax_tree() {
     let loc = "\"loc\":{\"start\":{\"line\":1,\"col\":2,\"offset\":1},\"end\":{\"line\":1,\"col\":3,\"offset\":2}}";
     assert!(run(calc, &["--json"], "-1").1.contains(&format!("{{\"kind\":\"NUM\",\"text\":\"1\",{}}}", loc)));
     // Groups and standard rules: what they read; a skipped part is an `error` token
-    let (code, out, _) = run("tests/cross/sugar.polyacc", &[], "use a *; use +; map {a: 1,}; opt; -!1;");
+    let (code, out, _) = run("tests/cross/sugar.polypact", &[], "use a *; use +; map {a: 1,}; opt; -!1;");
     assert_eq!(code, 1);
     assert_eq!(
         out,
@@ -599,9 +599,9 @@ fn concrete_syntax_tree() {
          (item 12 (expr 5 \"-\" \"!\" (atom 1 (NUM \"1\")))) \";\"])\n"
     );
     // GLR: the reading that wins; repairs: what they put in; effects
-    assert_eq!(run("tests/cross/glr.polyacc", &[], "T(x);").1, "(program 1 [(stmt 1 (decl 2 (IDENT \"T\") \"(\" (ptr 1) (IDENT \"x\") \")\") \";\" (semis 1 []))])\n");
-    assert_eq!(run("tests/cross/repair.polyacc", &[], "let = 3; let x = 1").1, "(prog 1 [(stmt 1 \"let\" (missing IDENT) \"=\" (expr 3 (NUM \"3\")) \";\") (stmt 1 \"let\" (IDENT \"x\") \"=\" (expr 3 (NUM \"1\")) (\";\" \"\"))])\n");
-    let (code, out, _) = run("examples/c/c_effects.polyacc", &[], "typedef int T; T x;");
+    assert_eq!(run("tests/cross/glr.polypact", &[], "T(x);").1, "(program 1 [(stmt 1 (decl 2 (IDENT \"T\") \"(\" (ptr 1) (IDENT \"x\") \")\") \";\" (semis 1 []))])\n");
+    assert_eq!(run("tests/cross/repair.polypact", &[], "let = 3; let x = 1").1, "(prog 1 [(stmt 1 \"let\" (missing IDENT) \"=\" (expr 3 (NUM \"3\")) \";\") (stmt 1 \"let\" (IDENT \"x\") \"=\" (expr 3 (NUM \"1\")) (\";\" \"\"))])\n");
+    let (code, out, _) = run("examples/c/c_effects.polypact", &[], "typedef int T; T x;");
     assert_eq!(code, 0);
     assert!(out.contains("(typedef_name 1 (IDENT \"T\"))"), "{}", out);
     // No tree without a value
@@ -614,30 +614,30 @@ fn concrete_syntax_tree() {
 /// `--import-root`
 #[test]
 fn imports_and_their_root() {
-    let dir = polyacc::files::temp_dir("polyacc-import-cli-test").unwrap();
+    let dir = polypact::files::temp_dir("polypact-import-cli-test").unwrap();
     std::fs::create_dir_all(dir.join("a/b")).unwrap();
-    let main = dir.join("a/b/main.polyacc");
-    std::fs::write(&main, "grammar G\nimport \"../lex.polyacc\"\nstart s\nrule s = | n=N+ -> n\n").unwrap();
-    std::fs::write(dir.join("a/lex.polyacc"), "import \"b/skip.polyacc\"\ntoken N(int) = /[0-9]+/\n").unwrap();
-    std::fs::write(dir.join("a/b/skip.polyacc"), "skip / /\n").unwrap();
+    let main = dir.join("a/b/main.polypact");
+    std::fs::write(&main, "grammar G\nimport \"../lex.polypact\"\nstart s\nrule s = | n=N+ -> n\n").unwrap();
+    std::fs::write(dir.join("a/lex.polypact"), "import \"b/skip.polypact\"\ntoken N(int) = /[0-9]+/\n").unwrap();
+    std::fs::write(dir.join("a/b/skip.polypact"), "skip / /\n").unwrap();
     let (main, a) = (main.to_str().unwrap(), dir.join("a"));
-    let (code, _, err) = polyacc(&["run", main, "-e", "1 2"], None);
+    let (code, _, err) = polypact(&["run", main, "-e", "1 2"], None);
     assert_eq!(code, 1);
-    assert!(err.contains("cannot import \"../lex.polyacc\"") && err.contains("--import-root"), "{}", err);
-    let (code, out, err) = polyacc(&["run", main, "-e", "1 2", "--import-root", a.to_str().unwrap()], None);
+    assert!(err.contains("cannot import \"../lex.polypact\"") && err.contains("--import-root"), "{}", err);
+    let (code, out, err) = polypact(&["run", main, "-e", "1 2", "--import-root", a.to_str().unwrap()], None);
     assert_eq!((code, out.as_str(), err.as_str()), (0, "[1 2]\n", ""));
     // An error in an imported file is shown in it, and says which
-    std::fs::write(dir.join("a/lex.polyacc"), "import \"b/skip.polyacc\"\n\ntoken N(oops) = /[0-9]+/\n").unwrap();
-    let (code, _, err) = polyacc(&["check", main, "--import-root", a.to_str().unwrap()], None);
+    std::fs::write(dir.join("a/lex.polypact"), "import \"b/skip.polypact\"\n\ntoken N(oops) = /[0-9]+/\n").unwrap();
+    let (code, _, err) = polypact(&["check", main, "--import-root", a.to_str().unwrap()], None);
     assert_eq!(code, 1);
-    assert!(err.contains("lex.polyacc:3:9\n") && err.contains("3 | token N(oops) = /[0-9]+/\n"), "{}", err);
+    assert!(err.contains("lex.polypact:3:9\n") && err.contains("3 | token N(oops) = /[0-9]+/\n"), "{}", err);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The library reads files as the program does, from another source, or not at all.
 #[test]
 fn library_imports() {
-    use polyacc::imports::{File, Files, NoFiles};
+    use polypact::imports::{File, Files, NoFiles};
     struct Map;
     impl Files for Map {
         fn read(&self, from: &str, path: &str) -> Result<File, String> {
@@ -649,9 +649,9 @@ fn library_imports() {
         }
     }
     let src = "grammar G\nimport \"lex\"\nstart s\nrule s = | n=N -> n\n";
-    let out = polyacc::check_with("main", src, &Map);
+    let out = polypact::check_with("main", src, &Map);
     assert!(out.checked.is_some() && out.diags.items.is_empty());
-    let messages = |src: &str, files: &dyn Files| polyacc::check_with("main", src, files).diags.items.iter().map(|d| d.message.clone()).collect::<Vec<_>>();
+    let messages = |src: &str, files: &dyn Files| polypact::check_with("main", src, files).diags.items.iter().map(|d| d.message.clone()).collect::<Vec<_>>();
     assert_eq!(messages(&src.replace("lex", "x"), &Map)[0], "cannot import \"x\": no such file");
     assert_eq!(messages(src, &NoFiles)[0], "cannot import \"lex\": imports are not available here");
 }
@@ -659,13 +659,13 @@ fn library_imports() {
 /// The code for a list pattern grows with its length, not twofold with each element.
 #[test]
 fn long_list_patterns_stay_small() {
-    let dir = polyacc::files::temp_dir("polyacc-pattern-test").unwrap();
-    let spec = dir.join("s.polyacc");
+    let dir = polypact::files::temp_dir("polypact-pattern-test").unwrap();
+    let spec = dir.join("s.polypact");
     let size = |n: usize, target: &str| {
         let src = format!("grammar G\ntoken N(int) = /[0-9]/\nstart s\nrule s = | xs=list(N) -> match xs with [{}, ..r] -> len(r) | _ -> 0\n", vec!["1"; n].join(", "));
         std::fs::write(&spec, src).unwrap();
         let out = dir.join(format!("{}{}", target, n));
-        let (code, _, err) = polyacc(&["build", spec.to_str().unwrap(), "-t", target, "-o", out.to_str().unwrap()], None);
+        let (code, _, err) = polypact(&["build", spec.to_str().unwrap(), "-t", target, "-o", out.to_str().unwrap()], None);
         assert_eq!(code, 0, "{}", err);
         std::fs::read_dir(out).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum::<u64>()
     };
@@ -682,13 +682,13 @@ fn generated_files_have_the_header() {
     let spec = "grammar Head\ntoken \"x\"\nstart s\nrule s = | \"x\" -> 1\n";
     let mut files = Vec::new();
     for t in ["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"] {
-        files.extend(polyacc::compile_target(t, "head", spec).unwrap());
+        files.extend(polypact::compile_target(t, "head", spec).unwrap());
     }
-    files.push(polyacc::compile_python_cython("head", spec).unwrap());
+    files.push(polypact::compile_python_cython("head", spec).unwrap());
     assert_eq!(files.len(), 11);
     for f in files {
         let top: Vec<&str> = f.contents.lines().take(4).collect();
-        let first = if f.path.ends_with(".go") { "// Code generated by polyacc from Head. DO NOT EDIT." } else { "Generated by polyacc from Head. Do not edit." };
+        let first = if f.path.ends_with(".go") { "// Code generated by polypact from Head. DO NOT EDIT." } else { "Generated by polypact from Head. Do not edit." };
         assert!(top[0].ends_with(first), "{}: {:?}", f.path, top);
         assert!(top.iter().any(|l| l.contains("may be used without restriction")) && top.iter().any(|l| l.contains("LICENSE-GENERATED.md")), "{}: {:?}", f.path, top);
     }

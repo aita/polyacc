@@ -1,6 +1,6 @@
 # Python
 
-`polyacc build notes.polyacc --target python` writes one module, `notes.py`. It needs Python 3.10 or
+`polypact build notes.polypact --target python` writes one module, `notes.py`. It needs Python 3.10 or
 later and no packages, and has type annotations (`mypy --strict` accepts it).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -9,9 +9,9 @@ generated parsers](api.md). This page is about how it looks in Python. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```python file=main.py
 import notes
@@ -49,7 +49,7 @@ except notes.ParseError as error:
 ```
 
 ```console
-$ polyacc build notes.polyacc --target python
+$ polypact build notes.polypact --target python
 wrote ./notes.py (28 states, 20 productions)
 $ python3 main.py
 1:1 milk (high)
@@ -74,7 +74,7 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 | `check_notes(value, externs, *, levels=...)` | A list of `Report`. Only with `#[check]` |
 | `start_notes(externs, *, features=...)` | An `InputNeeded` |
 | `tokenize(text, externs, *, features=...)` | An iterator of `Token` |
-| `to_sexp(value)` | The [S-expression](cli.md#polyacc-run) |
+| `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseError` and `SyntaxErrorInfo` have `loc`, `message`, `expected` and `found`. `str(...)` gives
   `1:5: message`. `error.info` makes a `SyntaxErrorInfo` of a `ParseError`.
@@ -154,16 +154,16 @@ $ python3 complete.py
 
 ## A faster parser with Cython
 
-With `--cython`, polyacc also writes an extension module. If you build it with
+With `--cython`, polypact also writes an extension module. If you build it with
 [Cython](https://cython.org) and a C compiler, `notes.py` finds it next to itself and uses it. The
 results are the same, and parsing is faster
 ([measurements](../DESIGN.md#67-parser-runtime-all-languages)).
 
 ```console
-$ polyacc build notes.polyacc --target python --cython
+$ polypact build notes.polypact --target python --cython
 wrote ./notes.py (28 states, 20 productions)
-wrote ./_polyacc_notes.pyx (28 states, 20 productions)
-$ cythonize -i -q _polyacc_notes.pyx
+wrote ./_polypact_notes.pyx (28 states, 20 productions)
+$ cythonize -i -q _polypact_notes.pyx
 ...
 $ python3 -c 'import notes; print(notes._SPEEDUPS is not None)'
 True
@@ -180,7 +180,7 @@ $ python3 main.py
 - The module works without the extension too. So you can ship the `.py` alone, or both.
 - After each change of the spec, build both again. An extension that does not fit is left alone,
   with a `RuntimeWarning`.
-- With `POLYACC_NO_SPEEDUPS=1` in the environment, the extension is not used.
+- With `POLYPACT_NO_SPEEDUPS=1` in the environment, the extension is not used.
 
 ## Deep nesting
 

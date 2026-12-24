@@ -134,8 +134,8 @@ const RUST_CHECKPOINTS: &str = r#"let cp = start_main(&a);
 /// Compile the parsers with and without `#[repair]`, and the GLR parser, and run them
 fn run(target: &str, main: &str, compile: &[&str], glr: &str) {
     for (k, attr) in ["", "#[repair]\n", "#[glr]\n"].into_iter().enumerate() {
-        let dir = polyacc::files::temp_dir(&format!("polyacc-kinds-{}-{}-{}", std::process::id(), target, k)).unwrap();
-        let files = polyacc::compile_target(target, "kinds.polyacc", &format!("{}{}", attr, SPEC)).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let dir = polypact::files::temp_dir(&format!("polypact-kinds-{}-{}-{}", std::process::id(), target, k)).unwrap();
+        let files = polypact::compile_target(target, "kinds.polypact", &format!("{}{}", attr, SPEC)).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         files.iter().for_each(|f| std::fs::write(dir.join(&f.path), &f.contents).unwrap());
         let is_glr = attr.contains("glr");
         let main_text = if target == "rust" && !is_glr { RUST_MAIN.replace("// CHECKPOINTS", RUST_CHECKPOINTS) } else { main.to_string() };

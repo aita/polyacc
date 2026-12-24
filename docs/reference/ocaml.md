@@ -1,6 +1,6 @@
 # OCaml
 
-`polyacc build notes.polyacc --target ocaml` writes one module, `notes.ml`. It needs OCaml 4.14 or
+`polypact build notes.polypact --target ocaml` writes one module, `notes.ml`. It needs OCaml 4.14 or
 later and only the standard library.
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
@@ -9,9 +9,9 @@ generated parsers](api.md). This page is about how it looks in OCaml. The
 
 ## An example
 
-With the spec [`notes.polyacc`](notes.polyacc):
+With the spec [`notes.polypact`](notes.polypact):
 
-<!-- copy docs/reference/notes.polyacc notes.polyacc -->
+<!-- copy docs/reference/notes.polypact notes.polypact -->
 
 ```ocaml file=main.ml
 open Notes
@@ -46,7 +46,7 @@ let () =
 ```
 
 ```console
-$ polyacc build notes.polyacc --target ocaml
+$ polypact build notes.polypact --target ocaml
 wrote ./notes.ml (28 states, 20 productions)
 $ ocamlopt notes.ml main.ml -o main
 $ ./main
@@ -72,7 +72,7 @@ and `?levels` only if it has [features or diagnostics](api.md#features-and-level
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
 | `start_notes ?features ~externs ()` | A `checkpoint` |
 | `tokenize ?features ~externs text` | A `token list` |
-| `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polyacc-run), for each start rule and each type |
+| `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
 - An error is a record with the fields `loc`, `message`, `expected` and `found`.
   `string_of_syntax_error e` gives `1:5: message`.
@@ -155,7 +155,7 @@ reason: where a result does not fit, there is an error (`integer overflow`, or
 `parse_int: integer out of range`). If you need all 64 bits, `--opt int=int64` makes `int64` of
 Pact's `int`:
 
-```pact file=numbers.polyacc
+```pact file=numbers.polypact
 grammar Numbers
 
 token NUM(int) = /[0-9]+/
@@ -170,7 +170,7 @@ let () = Printf.printf "%Ld\n" (Numbers.parse_number "9223372036854775807")
 ```
 
 ```console
-$ polyacc build numbers.polyacc --target ocaml --opt int=int64
+$ polypact build numbers.polypact --target ocaml --opt int=int64
 wrote ./numbers.ml (4 states, 2 productions)
 $ ocamlopt numbers.ml big.ml -o big
 $ ./big

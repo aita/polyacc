@@ -1,4 +1,4 @@
-/* cpp17.polyacc — C++17 (ISO/IEC 14882:2017, Annex A) as a polyacc spec, parsed with GLR.
+/* cpp17.polypact — C++17 (ISO/IEC 14882:2017, Annex A) as a polypact spec, parsed with GLR.
 
    Names. Whether `T(x);` declares x or calls T depends on what T names, and so does `a < b > c`.
    This spec does no name lookup: every name is an IDENT, the GLR parser follows all readings, and

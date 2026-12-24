@@ -1,4 +1,4 @@
-//! The action IR as text (`polyacc ir --code`), for reading. One line per statement; the names of
+//! The action IR as text (`polypact ir --code`), for reading. One line per statement; the names of
 //! variables are those of `Fun::vars`.
 
 use super::code::*;

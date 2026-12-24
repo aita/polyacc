@@ -3,13 +3,13 @@
 The programs of the [tutorial](../tutorial.md), step by step, in C. You need a C11 compiler, here
 `gcc`.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/c.md).
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 The parser is `calc.h` and `calc.c`. All its names start with `calc_`, `Calc` or `CALC_`. What it
 makes lives in an arena, and is freed with it.
@@ -36,7 +36,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (4 states, 2 productions)
 wrote ./calc.c (4 states, 2 productions)
 $ gcc -std=c11 -Wall -Wextra -o tokens tokens.c calc.c
@@ -51,7 +51,7 @@ length and a pointer: `t.text.len` and `t.text.ptr`.
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 ```c file=calculate.c
 #include <stdio.h>
@@ -75,7 +75,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (20 states, 11 productions)
 wrote ./calc.c (20 states, 11 productions)
 $ gcc -std=c11 -Wall -Wextra -o calculate calculate.c calc.c
@@ -87,7 +87,7 @@ $ ./calculate
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is a pointer to a struct with a `tag`, a location, and a union `u`
 with a member for each constructor. Parts without a name are called `f0`, `f1` and so on.
@@ -134,7 +134,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (20 states, 11 productions)
 wrote ./calc.c (20 states, 11 productions)
 $ gcc -std=c11 -Wall -Wextra -o evaluate evaluate.c calc.c
@@ -149,7 +149,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 The location is the member `loc`.
 
@@ -234,7 +234,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (29 states, 15 productions)
 wrote ./calc.c (29 states, 15 productions)
 $ gcc -std=c11 -Wall -Wextra -o interpret interpret.c calc.c
@@ -245,7 +245,7 @@ $ ./interpret area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```c file=errors.c
 #include <stdio.h>
@@ -273,7 +273,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (29 states, 15 productions)
 wrote ./calc.c (29 states, 15 productions)
 $ gcc -std=c11 -Wall -Wextra -o errors errors.c calc.c
@@ -287,7 +287,7 @@ expected: NUM NAME "-" "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```c file=recover.c
 #include <stdio.h>
@@ -320,7 +320,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (31 states, 17 productions)
 wrote ./calc.c (31 states, 17 productions)
 $ gcc -std=c11 -Wall -Wextra -o recover recover.c calc.c
@@ -333,7 +333,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions take the levels. `NULL` keeps those of the check.
 
@@ -364,7 +364,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (31 states, 17 productions)
 wrote ./calc.c (31 states, 17 productions)
 $ gcc -std=c11 -Wall -Wextra -o diagnose diagnose.c calc.c
@@ -377,7 +377,7 @@ $ ./diagnose
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 The features come before the levels.
 
@@ -403,7 +403,7 @@ int main(void) {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target c
+$ polypact build calc.polypact --target c
 wrote ./calc.h (64 states in 2 tables, 18 productions)
 wrote ./calc.c (64 states in 2 tables, 18 productions)
 $ gcc -std=c11 -Wall -Wextra -o features features.c calc.c

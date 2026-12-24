@@ -697,7 +697,7 @@ fn counterexample(g: &Grammar, d: Diagnostic, readings: [(&str, Option<super::co
     d
 }
 
-/// Output for `polyacc states`.
+/// Output for `polypact states`.
 pub fn describe(g: &Grammar, t: &Tables) -> String {
     use std::fmt::Write;
     let mut s = String::new();

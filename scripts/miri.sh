@@ -8,4 +8,4 @@ cd "$(dirname "$0")/.."
 cargo +nightly miri --version
 cargo +nightly miri setup
 if [ $# -eq 0 ]; then set -- cross_ rust_calc_api; fi
-POLYACC_MIRI=1 cargo test --release --test cross -- --nocapture --test-threads "${JOBS:-2}" "$@"
+POLYPACT_MIRI=1 cargo test --release --test cross -- --nocapture --test-threads "${JOBS:-2}" "$@"

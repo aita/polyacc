@@ -2,7 +2,7 @@ import Pact.Exhaust
 /-!
 # Types of expressions
 
-A checker, to be run on what polyacc exports: elaboration has already inferred the types. A `match` has
+A checker, to be run on what polypact exports: elaboration has already inferred the types. A `match` has
 to pass the exhaustiveness check.
 -/
 namespace Pact

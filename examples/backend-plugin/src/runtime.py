@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
-# polyacc pyref runtime: a generic, table-driven parser that interprets the polyacc IR
-# (`polyacc::ir::Ir`, embedded as JSON in IR_JSON above). Standard library only.
+# polypact pyref runtime: a generic, table-driven parser that interprets the polypact IR
+# (`polypact::ir::Ir`, embedded as JSON in IR_JSON above). Standard library only.
 #
 # It follows the runtime semantics of docs/IR.md: lexing, LR parsing with checkpoints, yacc-style
 # recovery, repairs, GLR, syntax error messages, evaluation of the typed action IR, and reports.

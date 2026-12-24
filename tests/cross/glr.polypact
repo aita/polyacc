@@ -1,4 +1,4 @@
-// glr.polyacc — a GLR parser test: a small language with the C++ declaration/expression
+// glr.polypact — a GLR parser test: a small language with the C++ declaration/expression
 // ambiguity (`T(x);` declares x, or calls T), resolved with #[prefer]; template arguments
 // (`f<a>(b)` calls a template rather than comparing twice: the reading with more preferred
 // productions wins, even when they are deep inside it); an ambiguous sum left unresolved on

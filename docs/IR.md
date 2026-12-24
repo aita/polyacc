@@ -1,9 +1,9 @@
 # The backend IR and external backends
 
-polyacc can get code-generation backends from outside, without changes to polyacc itself. A
-backend is a Rust type that implements `polyacc::plugin::Backend`. It reads the spec as a
-`polyacc::ir::Ir` value and returns the files to write. A binary that calls
-`polyacc::cli::main_with(vec![Box::new(MyBackend)])` is the whole polyacc command line with one
+polypact can get code-generation backends from outside, without changes to polypact itself. A
+backend is a Rust type that implements `polypact::plugin::Backend`. It reads the spec as a
+`polypact::ir::Ir` value and returns the files to write. A binary that calls
+`polypact::cli::main_with(vec![Box::new(MyBackend)])` is the whole polypact command line with one
 more target. It supports `check`, `run`, `test`, `graph`, `fmt` and so on, plus
 `build -t my-target` and `conformance --target my-target`. `examples/backend-plugin` is a
 complete example: the `pyref` target.
@@ -15,16 +15,16 @@ This document describes:
 - the debugging dumps;
 - the conformance kit.
 
-The reference is the rustdoc of `polyacc::ir`. The executable reference is two runtimes: the
+The reference is the rustdoc of `polypact::ir`. The executable reference is two runtimes: the
 built-in Python runtime (`src/backend/python/runtime.py`) and the pyref runtime
 (`examples/backend-plugin/src/runtime.py`), which reads nothing but the IR.
 
 ## Writing a backend
 
 ```rust
-use polyacc::backend::OutputFile;
-use polyacc::ir::Ir;
-use polyacc::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
+use polypact::backend::OutputFile;
+use polypact::ir::Ir;
+use polypact::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 struct MyBackend;
 
@@ -35,16 +35,16 @@ impl Backend for MyBackend {
         let path = format!("{}.my", opts.module);
         Ok(Generated { files: vec![OutputFile { path, contents: String::new() }], warnings: vec![] })
     }
-    // Optional, for `polyacc conformance`
+    // Optional, for `polypact conformance`
     fn driver(&self, ir: &Ir, opts: &Options, spec: &str) -> Result<Driver, NoDriver> { ... }
 }
 
 fn main() -> std::process::ExitCode {
-    polyacc::cli::main_with(vec![Box::new(MyBackend)])
+    polypact::cli::main_with(vec![Box::new(MyBackend)])
 }
 ```
 
-- **`generate`.** `polyacc build spec.polyacc -t my-target -o dir` checks the spec, builds the `Ir` and calls `generate`. It then writes the files under `dir`.
+- **`generate`.** `polypact build spec.polypact -t my-target -o dir` checks the spec, builds the `Ir` and calls `generate`. It then writes the files under `dir`.
   - Paths must be relative and must not contain `..`; every path is checked before anything is written.
   - `--opt key=value` (repeatable) is the same mechanism for built-in and added targets
     (`plugin::parse_opts`): each must have the form `key=value` and is checked by the target
@@ -57,10 +57,10 @@ fn main() -> std::process::ExitCode {
   wrong parser:
   - check `ir.version` against the `IR_VERSION` it was written for;
   - walk the expressions for built-ins and operators it does not know. pyref's `unknown()` does this.
-  - specs with effects or guarded terminals need nothing: polyacc refuses them with the error
+  - specs with effects or guarded terminals need nothing: polypact refuses them with the error
     "effects and guarded terminals are not supported by the X backend yet", before calling
     `generate`, unless `Backend::supports_effects` returns true (the default is false).
-    `polyacc conformance` reports such specs as skipped. A backend that supports them overrides
+    `polypact conformance` reports such specs as skipped. A backend that supports them overrides
     the method and implements "Effects and guarded terminals" below. `Ir::has_effects()` says
     whether a spec uses them.
 
@@ -312,9 +312,9 @@ DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/in
 
 Pact has no loops: a function walks a list by calling itself on the rest of it. A backend for a language without tail calls should turn a function's calls to itself in tail position into jumps to its start, or a list as long as the input overflows the stack. The built-in targets do. The body of a function is in tail position, and so are, in an expression that is: the branches of an `if`, the arms of a `match`, the body of a `let`, the last expression of a sequence, and the right operand of `&&` and `||`. Arguments, operands, conditions, scrutinees and what `at` or `trace` wraps are not. Evaluate all the arguments, from left to right, before assigning any parameter (`f(b, a)`). The IR does not mark these calls.
 
-## The dumps: `polyacc ir`
+## The dumps: `polypact ir`
 
-`polyacc ir spec.polyacc` writes the `Ir` of a spec. It is meant for reading and debugging and
+`polypact ir spec.polypact` writes the `Ir` of a spec. It is meant for reading and debugging and
 for tools written in other languages. **Neither format is a stable interface**: it follows the
 Rust types and changes with them, and only `IR_VERSION` says which shape it has.
 
@@ -333,21 +333,21 @@ Rust types and changes with them, and only `IR_VERSION` says which shape it has.
   - In S-expressions the constructor name and each `:field value` pair stay together.
   - Lists of numbers and strings fill their lines.
   - `--compact` puts everything on one line, and `--indent 0` is the same as `--compact`.
-  - The same writers lay out `polyacc run`'s values and tokens (DESIGN §6.9).
+  - The same writers lay out `polypact run`'s values and tokens (DESIGN §6.9).
 - `tests/conformance.rs` checks that the two formats are the same tree: it parses the
   S-expression back at several layouts and compares it with the JSON.
 
-### `polyacc ir --code`
+### `polypact ir --code`
 
 This prints the actions in the form that the interpreter runs, as text for reading: the *action
 IR* (DESIGN §5.1). In it the order of evaluation is written out, matches are checked and self tail
 calls are jumps. It is **in progress** and not part of `Ir` yet: a later version will have it in place of
-the expressions, for all backends, and the helpers of `polyacc::emit` to print it. Until then its
+the expressions, for all backends, and the helpers of `polypact::emit` to print it. Until then its
 types may change with any version of the crate, and backends should use the expressions.
 
-## The conformance kit: `polyacc conformance`
+## The conformance kit: `polypact conformance`
 
-`polyacc conformance --target <name>` runs the cross-language test cases (tests/cross.rs)
+`polypact conformance --target <name>` runs the cross-language test cases (tests/cross.rs)
 through a backend and compares its output with the `.expected` files that every built-in target
 reproduces. It is available in every `main_with` binary. `--target interp` checks the
 interpreter itself.
@@ -356,9 +356,9 @@ interpreter itself.
   per spec, with:
   - `path`, `inputs`, `expected`;
   - `starts` and `vocab`, as JSON arrays;
-  - `configs`: a JSON array of feature settings, as for `polyacc run -F`;
+  - `configs`: a JSON array of feature settings, as for `polypact run -F`;
   - `init`: a JSON array of initial states, `"Handler=<Pact expression>"`, as for
-    `polyacc run --init`. They apply to the cases whose start rule is written with a `!` in the
+    `polypact run --init`. They apply to the cases whose start rule is written with a `!` in the
     inputs file (`prog!<TAB>text`); the others start with the declared states.
 
   Paths are relative to the top-level `root` setting, which is itself relative to the
@@ -406,8 +406,8 @@ interpreter itself.
 
 ### The reference backend: pyref
 
-`examples/backend-plugin` is a separate crate with a path dependency on polyacc. Its binary
-`polyacc-pyref` is polyacc plus the `pyref` target.
+`examples/backend-plugin` is a separate crate with a path dependency on polypact. Its binary
+`polypact-pyref` is polypact plus the `pyref` target.
 
 - **The generated module** is `<module>.py`. It holds the IR as JSON and a generic table-driven
   runtime of about 1600 lines, which implements everything above by interpreting the IR. It
@@ -419,11 +419,11 @@ interpreter itself.
 ```
 cd examples/backend-plugin
 cargo run --release -- conformance --target pyref --manifest ../../tests/cross/conformance.manifest
-cargo run --release -- build ../../examples/calc/calc.polyacc -t pyref -o out
+cargo run --release -- build ../../examples/calc/calc.polypact -t pyref -o out
 ```
 
 `tests/conformance.rs` builds it with the `cargo` that runs the tests, into its own target
 directory under `target/` (`CARGO_TARGET_TMPDIR/backend-plugin`). It then runs conformance when
 `python3` is available. A separate crate rather than a workspace member keeps the example's
-`Cargo.lock` and build independent; the cost is compiling polyacc a second time (in debug)
+`Cargo.lock` and build independent; the cost is compiling polypact a second time (in debug)
 during the tests.

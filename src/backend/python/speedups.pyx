@@ -2,7 +2,7 @@
 # cython: language_level=3, boundscheck=False, wraparound=False, initializedcheck=False, infer_types=False, auto_pickle=False, binding=False, emit_code_comments=False, warn.unreachable=False
 """The compiled half of the @MODULE@ parser.
 
-`polyacc build --target python --cython` writes this file beside @MODULE@.py. Built into an extension
+`polypact build --target python --cython` writes this file beside @MODULE@.py. Built into an extension
 module in the same directory (for example `cythonize -i @EXTENSION@.pyx`), it replaces that module's
 AST classes, FrozenList, lexer, parsing loop, actions and functions, with the same API and the same
 results. Without it the module runs as plain Python.

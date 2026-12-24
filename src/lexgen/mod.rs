@@ -1,7 +1,7 @@
 //! Lexer generation: regex -> NFA (Thompson) -> DFA (subset construction) -> minimization.
 //!
 //! The resulting DFA is a language-independent table that each backend emits as is.
-//! `Dfa::longest_match` is the reference implementation, used by `polyacc lex` and as the baseline for cross-language tests.
+//! `Dfa::longest_match` is the reference implementation, used by `polypact lex` and as the baseline for cross-language tests.
 
 pub mod regex;
 pub mod unicode;

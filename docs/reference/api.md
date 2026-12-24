@@ -1,6 +1,6 @@
 # The generated parsers
 
-`polyacc build` writes a parser that needs nothing but the standard library of its language: the
+`polypact build` writes a parser that needs nothing but the standard library of its language: the
 types of the spec, a lexer, the parser and what they need at run time. This page is about what the
 parsers have in common. The names and types of each target are on its page: [C](c.md),
 [C++](cpp.md), [Go](go.md), [Java](java.md), [OCaml](ocaml.md), [Python](python.md),
@@ -9,7 +9,7 @@ parsers have in common. The names and types of each target are on its page: [C](
 All targets give the same tree, the same errors and the same messages for the same input. There is
 one exception: [integers in OCaml](ocaml.md#integers).
 
-Every file begins with a comment that says where it is from. The parts that come from polyacc may be
+Every file begins with a comment that says where it is from. The parts that come from polypact may be
 used without restriction: see [LICENSE-GENERATED.md](../../LICENSE-GENERATED.md).
 
 - [Parse functions](#parse-functions)
@@ -28,9 +28,9 @@ Python):
 | Function | |
 |---|---|
 | `parse_program(text)` | Parses the text, up to the first error. Gives the value, or fails with the error |
-| `try_parse_program(text)` | Parses the text and goes on after errors, if the spec has [recovery](rules.md#recovery) or [repair](rules.md#repair). Gives a result with the value, if there is one, all errors, and the reports of the [check](pact.md#checks). Does not fail |
+| `try_parse_program(text)` | Parses the text and goes on after errors, if the spec has [recovery](rules.md#recovery) or [repair](rules.md#repair). Gives a result with the value, if there is one, all errors, and the reports of the [check](expressions.md#checks). Does not fail |
 | `parse_program_tokens(tokens)`, `try_parse_program_tokens(tokens)` | The same from tokens instead of text |
-| `check_program(value)` | Runs the check on a value. Only if the rule has a [`#[check]`](pact.md#checks) |
+| `check_program(value)` | Runs the check on a value. Only if the rule has a [`#[check]`](expressions.md#checks) |
 | `start_program()` | Starts the [checkpoint API](#the-checkpoint-api) |
 
 and one for all of them, `tokenize(text)`, which gives the tokens with an end-of-input token at the
@@ -49,7 +49,7 @@ The **result** of `try_parse_program` has
 `parse_program` also runs the check. A report at the level of an error makes it fail like a syntax
 error, and warnings are lost.
 
-There is a function that turns a value into an [S-expression](cli.md#polyacc-run), as `polyacc run`
+There is a function that turns a value into an [S-expression](cli.md#polypact-run), as `polypact run`
 prints it: `to_sexp` or the like.
 
 ## Errors
@@ -70,7 +70,7 @@ If a spec has [features](spec.md#feature), the parse functions and `start_progra
 the type `Features`, which has a field for each. So does `tokenize`, if tokens depend on them. What
 you do not set has its default: off, or the first value.
 
-If a spec has [diagnostics](pact.md#checks), the parse functions and `check_program` take a value of
+If a spec has [diagnostics](expressions.md#checks), the parse functions and `check_program` take a value of
 the type `Levels`. It has a field for each diagnostic, for the level to report it at. What you do
 not set keeps the level that the check gives. `Levels` also has a method, or a function, to set a
 level by the name or code of the diagnostic, for options on a command line. A table lists the names
@@ -84,7 +84,7 @@ A [GLR parser](rules.md#glr-parsers) follows all readings of its input, and ther
 them that this takes very long. So it counts the reductions it makes (the alternatives it completes,
 in all readings), and gives up when there are more than 200 for each token it has read, and for 1000
 more: the parse fails with a syntax error, `too ambiguous: gave up after 245600 reductions`, at the
-token it had come to. C++17 with `examples/cpp17/cpp17.polyacc` takes about 10 per token. The parse
+token it had come to. C++17 with `examples/cpp17/cpp17.polypact` takes about 10 per token. The parse
 functions of a GLR parser take another limit than 200, or 0 for none:
 
 | | |
@@ -97,7 +97,7 @@ functions of a GLR parser take another limit than 200, or 0 for none:
 | Rust | `arena.set_glr_limit(1000)`, for all parses into this arena |
 | C++ | `arena.set_glr_limit(1000)`, the same |
 | C | `x_arena_set_glr_limit(arena, 1000)`, the same, where `x` is the prefix of the parser |
-| `polyacc run` | `--glr-limit 1000` |
+| `polypact run` | `--glr-limit 1000` |
 
 ## Your own lexer
 
@@ -109,7 +109,7 @@ A token without a pattern, `token TYPE_NAME(string)`, is one that only your own 
 also take what `tokenize` gives and change it. This example, in Python, tells names of types from
 other names:
 
-```pact file=casts.polyacc warns
+```pact file=casts.polypact warns
 grammar Casts
 
 type Expr = Name(string) | Cast(string, Expr) | Call(Expr, Expr)
@@ -146,14 +146,14 @@ print(casts.to_sexp(casts.parse_expr_tokens(tokens("f(x)"))))
 ```
 
 ```console
-$ polyacc build casts.polyacc --target python
+$ polypact build casts.polypact --target python
 ...
 $ python3 casts_main.py
 (Cast "int" (Name "x"))
 (Call (Name "f") (Name "x"))
 ```
 
-polyacc warns that its own lexer never makes `TYPE_NAME`.
+polypact warns that its own lexer never makes `TYPE_NAME`.
 
 ## The checkpoint API
 
@@ -187,7 +187,7 @@ after):
 | `lookahead` | The token that the parser looks at, if it has read one |
 | `errors` | The errors so far |
 | `stack()`, `top()`, `pop()` | What has been read and not been put together yet, each with its symbol, value and location; the last of these; the environment without it |
-| `items()` | The [items](cli.md#polyacc-states) of the state: the alternatives that the parser is in |
+| `items()` | The [items](cli.md#polypact-states) of the state: the alternatives that the parser is in |
 | `production(p)` | The alternative with number `p`, such as that of an `AboutToReduce` |
 
 This program says what can follow an unfinished input:
@@ -222,15 +222,15 @@ $ python3 complete.py
 ['LPAREN', 'RPAREN']
 ```
 
-The checkpoint API runs neither [checks](pact.md#checks) nor [repairs](rules.md#repair). [GLR
+The checkpoint API runs neither [checks](expressions.md#checks) nor [repairs](rules.md#repair). [GLR
 parsers](rules.md#glr-parsers) do not have it.
 
 ## An example for all targets
 
-The pages of the targets use this spec, [`notes.polyacc`](notes.polyacc). It has something of every
+The pages of the targets use this spec, [`notes.polypact`](notes.polypact). It has something of every
 kind: an enumeration, a record, a variant type, lists, options, a tuple and an extern.
 
-```pact file=notes.polyacc
+```pact file=notes.polypact
 grammar Notes
 
 type Priority = Low | High
@@ -274,4 +274,4 @@ rule part =
 
 rule label = | "as" s=STRING -> s
 ```
-<!-- state notes.polyacc = docs/reference/notes.polyacc -->
+<!-- state notes.polypact = docs/reference/notes.polypact -->

@@ -1,15 +1,15 @@
-//! Backends added from outside polyacc.
+//! Backends added from outside polypact.
 //!
 //! A backend implements `Backend`: from the IR of a spec (`ir::Ir`) it generates the files of a
-//! parser. A third party builds its own polyacc binary with `cli::main_with`, which adds its
+//! parser. A third party builds its own polypact binary with `cli::main_with`, which adds its
 //! backends as targets to every command:
 //!
 //! ```text
-//! mypolyacc build spec.polyacc -t mine -o out [--opt key=value]...
-//! mypolyacc conformance --target mine
+//! mypolypact build spec.polypact -t mine -o out [--opt key=value]...
+//! mypolypact conformance --target mine
 //! ```
 //!
-//! For `polyacc conformance`, a backend also writes a driver program (`Backend::driver`), which
+//! For `polypact conformance`, a backend also writes a driver program (`Backend::driver`), which
 //! runs test cases with the generated parser and prints what the cross-language tests compare
 //! (docs/IR.md, "The conformance kit").
 
@@ -90,7 +90,7 @@ pub enum NoDriver {
 /// A code generator for a target language. (`Send + Sync`: `main_with` runs the command line on
 /// a thread with a large stack.)
 pub trait Backend: Send + Sync {
-    /// The target's name (`polyacc build -t <name>`)
+    /// The target's name (`polypact build -t <name>`)
     fn name(&self) -> &str;
 
     /// A one-line description for the usage text
@@ -107,15 +107,15 @@ pub trait Backend: Send + Sync {
 
     /// Whether the backend generates parsers with effects, handlers and guarded terminals
     /// (`Ir::effects`, `handlers`, `guards`, `Table::classify`). If not, which is the default,
-    /// polyacc refuses such specs before calling `generate`.
+    /// polypact refuses such specs before calling `generate`.
     fn supports_effects(&self) -> bool {
         false
     }
 
-    /// Generate the parser of a spec. An error fails `polyacc build` without writing anything.
+    /// Generate the parser of a spec. An error fails `polypact build` without writing anything.
     fn generate(&self, ir: &Ir, opts: &Options) -> Result<Generated, Vec<Problem>>;
 
-    /// For `polyacc conformance`: a driver program that follows the driver protocol of
+    /// For `polypact conformance`: a driver program that follows the driver protocol of
     /// docs/IR.md, for the parser `generate` writes in the same directory. `spec` is the file
     /// stem of the conformance spec (`calc`, `strs`, ...), which tells which extern
     /// implementations the driver must supply (docs/IR.md lists them). The default has none.
@@ -173,7 +173,7 @@ pub fn effects_problem(b: &dyn Backend, c: &crate::elab::Checked) -> Option<Stri
     crate::backend::effects_unsupported(c, b.name()).pop()
 }
 
-/// `polyacc build -t <backend>`: generate with an added backend and write the files.
+/// `polypact build -t <backend>`: generate with an added backend and write the files.
 pub fn build(
     b: &dyn Backend,
     c: &crate::elab::Checked,

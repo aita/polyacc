@@ -1,11 +1,11 @@
-# Pact, the action language
+# Expressions
 
-Actions, functions, checks and the values in tests are written in Pact, a small functional language.
+The expressions of Pact, in actions, functions, checks and tests, are a small functional language.
 It is pure: an expression has a value, and nothing else happens. Variables do not change, there are
-no loops, and every evaluation ends. So polyacc can check the actions, and translate them to every
+no loops, and every evaluation ends. So polypact can check the actions, and translate them to every
 target with the same result.
 
-```pact file=shapes.polyacc
+```pact file=shapes.polypact
 grammar Shapes
 
 type Shape =
@@ -39,9 +39,9 @@ fn area(s: Shape) -> int =
 ```
 
 ```console
-$ polyacc run shapes.polyacc -e '4 x 3'
+$ polypact run shapes.polypact -e '4 x 3'
 (Rect :width 3 :height 4)
-$ polyacc run shapes.polyacc --start size -e 'circle 10'
+$ polypact run shapes.polypact --start size -e 'circle 10'
 314
 ```
 
@@ -177,7 +177,7 @@ fn simplify(e: Expr) -> Expr =
 | `p \| q` | What one of them matches. Both have to bind the same names |
 
 - `pattern if condition -> ...` takes the arm only if the condition is true.
-- polyacc checks that the arms cover all values, and shows one that they miss. It warns of arms that
+- polypact checks that the arms cover all values, and shows one that they miss. It warns of arms that
   can never be taken.
 - A `match` can be nested in an arm. The arms of each stand below each other, those of the inner one
   further to the right: a `|` at the start of a line belongs to the `match` with its column. On one
@@ -201,7 +201,7 @@ fn both(a: Option<int>, b: Option<int>) -> int =
 
 A missing case is an error:
 
-```pact file=missing.polyacc error
+```pact file=missing.polypact error
 grammar Missing
 
 type Color = Red | Green | Blue
@@ -219,15 +219,15 @@ fn name(c: Color) -> string =
 ```
 
 ```console exit=1
-$ polyacc check missing.polyacc
+$ polypact check missing.polypact
 error: this `match` is not exhaustive
-  --> missing.polyacc:12:3
+  --> missing.polypact:12:3
    |
 12 |   match c with
    |   ^^^^^^^^^^^^
    = note: for example, `Blue` is not matched
 
-missing.polyacc: 1 error(s), 0 warning(s)
+missing.polypact: 1 error(s), 0 warning(s)
 ```
 
 ## Functions
@@ -260,9 +260,9 @@ fn max(a: int, b: int) -> int = if a > b then a else b
 - `$loc` is not available in functions. Pass it as an argument of type `loc`.
 - A function may call itself, or several functions each other, but only on a **part** of an argument
   that `match` or `let` took out of it, like `rest`, `a` and `b` above. That is why every evaluation
-  ends. polyacc rejects anything else:
+  ends. polypact rejects anything else:
 
-```pact file=endless.polyacc error
+```pact file=endless.polypact error
 grammar Endless
 
 token NUM(int) = /[0-9]+/
@@ -275,15 +275,15 @@ fn count(n: int) -> int = if n == 0 then 0 else 1 + count(n - 1)
 ```
 
 ```console exit=1
-$ polyacc check endless.polyacc
+$ polypact check endless.polypact
 error: this recursive call to `count` is not structural
-  --> endless.polyacc:9:53
+  --> endless.polypact:9:53
   |
 9 | fn count(n: int) -> int = if n == 0 then 0 else 1 + count(n - 1)
   |                                                     ^^^^^^^^^^^^
    = note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
 
-endless.polyacc: 1 error(s), 0 warning(s)
+endless.polypact: 1 error(s), 0 warning(s)
 ```
 
 A function that calls itself as the last thing it does, like `add_all`, runs as a loop. Others need
@@ -306,7 +306,7 @@ as a parameter.
 | `loc_of(x: T) -> loc` | The [location](rules.md#locations) of `x`, a value of a variant type |
 | `at(l: loc, x: T) -> T` | `x`, a value of a variant type, with the location `l` |
 | `same_start(l: loc, m: loc) -> bool` | Whether two locations begin at the same place |
-| `trace(x: T) -> T` | `x`. `polyacc run` also prints it, for debugging |
+| `trace(x: T) -> T` | `x`. `polypact run` also prints it, for debugging |
 | `map_empty() -> Map<K, V>` | [A map](#maps) without entries |
 | `map_get(m: Map<K, V>, k: K) -> Option<V>` | The value for `k` |
 | `map_set(m: Map<K, V>, k: K, v: V) -> Map<K, V>` | `m` with the value `v` for `k` |
@@ -315,7 +315,7 @@ as a parameter.
 Your functions, externs and effect operations cannot have these names. An example that reads the
 escapes of a string:
 
-```pact file=strings.polyacc
+```pact file=strings.polypact
 grammar Strings
 
 token STRING(string) = /"([^"\\]|\\.)*"/
@@ -334,7 +334,7 @@ fn unescape(cs: List<string>, done: List<string>) -> string =
 ```
 
 ```console
-$ polyacc run strings.polyacc -e '"a\"b\n\\"'
+$ polypact run strings.polypact -e '"a\"b\n\\"'
 "a\"b\n\\"
 ```
 
@@ -369,7 +369,7 @@ with this message, at the location of the alternative. The parser stops there or
 `loc:` gives the error another [location](rules.md#locations), such as `$loc(x)` for the symbol `x`,
 or `loc_of(e)` for the value `e`.
 
-```pact file=dates.polyacc
+```pact file=dates.polypact
 grammar Dates
 
 type Date = { month: int, day: int }
@@ -390,12 +390,12 @@ rule date =
 ```
 
 ```console exit=1
-$ polyacc run dates.polyacc -e '13/1'
+$ polypact run dates.polypact -e '13/1'
 <-e>:1:1: error: there is no month 13
 ```
 
 ```console exit=1
-$ polyacc run dates.polyacc -e '12/32'
+$ polypact run dates.polypact -e '12/32'
 <-e>:1:4: error: there is no day 32
 ```
 
@@ -406,7 +406,7 @@ $ polyacc run dates.polyacc -e '12/32'
 A check looks at the whole tree after parsing, and reports what is wrong with it: a name that is not
 defined, a `break` outside a loop.
 
-```pact file=checks.polyacc
+```pact file=checks.polypact
 grammar Checks
 
 type Item = Def(string, int) | Use(string)
@@ -447,7 +447,7 @@ fn check_rest(xs: List<Item>, known: Map<string, bool>) -> () =
 ```
 
 ```console exit=1
-$ polyacc run checks.polyacc -e 'a = 5; a; b;'
+$ polypact run checks.polypact -e 'a = 5; a; b;'
 <-e>:1:1: warning[CH02]: a small number
 <-e>:1:11: error[CH01]: unknown name b
 [(Def "a" 5) (Use "a") (Use "b")]
@@ -481,7 +481,7 @@ gets the values, and can look at their fields.
 `unknown-name`:
 
 ```console
-$ polyacc run checks.polyacc -e 'a = 5; a; b;' -W unknown-name=warning -W CH02=none
+$ polypact run checks.polypact -e 'a = 5; a; b;' -W unknown-name=warning -W CH02=none
 <-e>:1:11: warning[CH01]: unknown name b
 [(Def "a" 5) (Use "a") (Use "b")]
 ```

@@ -1,7 +1,7 @@
-glr_expect.polyacc:2:1: error: expected 2 conflicts, found 1
+glr_expect.polypact:2:1: error: expected 2 conflicts, found 1
   note: if that is intended, write `#[expect(1)]` before `grammar`
-glr_expect.polyacc:8:5: warning: `#[prefer]` has no effect without `#[glr]`
-glr_expect.polyacc:9:5: warning: shift/reduce conflict on `"+"` (resolved as shift)
+glr_expect.polypact:8:5: warning: `#[prefer]` has no effect without `#[glr]`
+glr_expect.polypact:9:5: warning: shift/reduce conflict on `"+"` (resolved as shift)
   note: reduce: s -> s "+" s .
   note: shift:  s -> s . "+" s
   note: ambiguous: `s "+" s "+" s` is both `[s "+" s] "+" s` (reduce) and `s "+" [s "+" s]` (shift)

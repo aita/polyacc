@@ -1,1 +1,1 @@
-precedence_old.polyacc:3:14: error: expected `left`, `right` or `nonassoc`, found `|`
+precedence_old.polypact:3:14: error: expected `left`, `right` or `nonassoc`, found `|`

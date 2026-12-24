@@ -1,2 +1,2 @@
-precedence_twice.polyacc:4:23: error: precedence of `"+"` is declared more than once
+precedence_twice.polypact:4:23: error: precedence of `"+"` is declared more than once
   3:19: first declared here

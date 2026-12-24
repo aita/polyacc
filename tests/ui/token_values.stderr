@@ -1,11 +1,11 @@
-token_values.polyacc:4:8: warning: effect `Count` is never used
-token_values.polyacc:10:28: error: type mismatch: expected `List<_>`, found `string`
-token_values.polyacc:11:24: error: the value of a token cannot call operations
+token_values.polypact:4:8: warning: effect `Count` is never used
+token_values.polypact:10:28: error: type mismatch: expected `List<_>`, found `string`
+token_values.polypact:11:24: error: the value of a token cannot call operations
   4:18: `next` is an operation of effect `Count`
   note: the lexer can be ahead of the parser; call the operation in the rule's action or guard
-token_values.polyacc:12:27: error: unbound variable `n`
-token_values.polyacc:13:18: error: this token has no type, so it has no value; write its type in parentheses, e.g. `D(string)`
-token_values.polyacc:14:27: error: type mismatch: expected `string`, found `int`
-token_values.polyacc:15:27: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
-token_values.polyacc:19:9: error: no default conversion from the matched text to `Option<int>`
+token_values.polypact:12:27: error: unbound variable `n`
+token_values.polypact:13:18: error: this token has no type, so it has no value; write its type in parentheses, e.g. `D(string)`
+token_values.polypact:14:27: error: type mismatch: expected `string`, found `int`
+token_values.polypact:15:27: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
+token_values.polypact:19:9: error: no default conversion from the matched text to `Option<int>`
   note: write its value after the pattern, e.g. `{ f($text) }` with `extern f(string) -> Option<int>`

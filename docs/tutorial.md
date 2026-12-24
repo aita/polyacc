@@ -8,15 +8,15 @@ let height = width * 3;
 print width * (height + 1);
 ```
 
-Each step changes the spec, tries it with `polyacc run`, which needs no generated code, and then
+Each step changes the spec, tries it with `polypact run`, which needs no generated code, and then
 uses the generated parser from Python. The same programs in other languages are on pages of their
 own: [C](tutorial/c.md), [C++](tutorial/cpp.md), [Go](tutorial/go.md), [Java](tutorial/java.md),
 [OCaml](tutorial/ocaml.md), [Rust](tutorial/rust.md) and [TypeScript](tutorial/typescript.md). Read
 the tutorial with the page of your language beside it, and skip the Python parts if you like.
 
-You need the `polyacc` command ([how to install it](../README.md#installation)) and, for the Python
+You need the `polypact` command ([how to install it](../README.md#installation)) and, for the Python
 parts, Python 3.10 or later. The spec as it is after step *N* is in the file
-[`tutorial/stepN.polyacc`](tutorial), so you can start anywhere.
+[`tutorial/stepN.polypact`](tutorial), so you can start anywhere.
 
 1. [Tokens](#step-1-tokens)
 2. [Rules](#step-2-rules)
@@ -32,9 +32,9 @@ parts, Python 3.10 or later. The spec as it is after step *N* is in the file
 
 A parser reads its input in two stages: a *lexer* cuts the text into tokens, and the parser proper
 puts the tokens together. One spec describes both. Make a directory and write this file,
-`calc.polyacc`, in it:
+`calc.polypact`, in it:
 
-```pact file=calc.polyacc
+```pact file=calc.polypact
 grammar Calc
 
 token NUM(int) = /[0-9]+/
@@ -44,7 +44,7 @@ start program
 
 rule program = | n=NUM -> n
 ```
-<!-- state calc.polyacc = docs/tutorial/step1.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step1.polypact -->
 
 - `grammar Calc` names the generated module. It comes first in every spec.
 - `token NUM(int) = /[0-9]+/` declares a token by a regular expression. It carries an `int`, made
@@ -53,13 +53,13 @@ rule program = | n=NUM -> n
 - `start program` says where parsing starts: at the rule `program`, which for now is a single
   number. Step 2 explains rules.
 
-`polyacc check` looks for mistakes, and `polyacc run --tokens` shows what the lexer does. The input
+`polypact check` looks for mistakes, and `polypact run --tokens` shows what the lexer does. The input
 is a file, or the text after `-e`:
 
 ```console
-$ polyacc check calc.polyacc
-calc.polyacc: ok (0 warning(s))
-$ polyacc run calc.polyacc --tokens --table -e '12 345'
+$ polypact check calc.polypact
+calc.polypact: ok (0 warning(s))
+$ polypact run calc.polypact --tokens --table -e '12 345'
 1:1-1:3	NUM	"12"
 1:4-1:7	NUM	"345"
 1:7-1:7	end of input	""
@@ -71,14 +71,14 @@ kind and its text. `end of input` is a token too.
 Without `--tokens` the input is parsed, and the value of `program` is printed:
 
 ```console
-$ polyacc run calc.polyacc -e '12'
+$ polypact run calc.polypact -e '12'
 12
 ```
 
-**From Python.** `polyacc build` generates the parser, a single file without dependencies:
+**From Python.** `polypact build` generates the parser, a single file without dependencies:
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (4 states, 2 productions)
 ```
 
@@ -106,7 +106,7 @@ A rule has *alternatives*, each after a `|`. An alternative lists the symbols it
 and other rules, and ends with an *action* after `->`, which computes the value of the rule. This
 spec calculates while it parses:
 
-```pact file=calc.polyacc
+```pact file=calc.polypact
 grammar Calc
 
 token NUM(int) = /[0-9]+/
@@ -132,7 +132,7 @@ rule operand =
   | "-" e=operand -> -e
   | "(" e=sum ")" -> e
 ```
-<!-- state calc.polyacc = docs/tutorial/step2.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step2.polypact -->
 
 - `token "+" "-" ...` declares tokens that are always spelled the same. Rules write them as they
   are.
@@ -140,20 +140,20 @@ rule operand =
   is only matched.
 - The rules nest as the operators bind: a `sum` is made of `product`s, and a `product` of
   `operand`s, so `1 + 2 * 3` is `1 + (2 * 3)`.
-- Rules have no types to declare. polyacc infers them from the actions, and checks that all
+- Rules have no types to declare. polypact infers them from the actions, and checks that all
   alternatives of a rule agree: here all are `int`.
 
 ```console
-$ polyacc run calc.polyacc -e '1 + 2 * (3 - -4)'
+$ polypact run calc.polypact -e '1 + 2 * (3 - -4)'
 15
 ```
 
-Actions are written in polyacc's own language, Pact, and not in Python or C, so the same spec works
-for every target. Pact has no side effects. An action can fail, though, which is an error of the
+Actions are written in Pact too, the language of the whole spec, and not in Python or C, so the same
+spec works for every target. Pact has no side effects. An action can fail, though, which is an error of the
 input:
 
 ```console exit=1
-$ polyacc run calc.polyacc -e '1 / 0'
+$ polypact run calc.polypact -e '1 / 0'
 <-e>:1:1: error: division by zero
 ```
 
@@ -166,7 +166,7 @@ print(calc.parse_program("1 + 2 * (3 - -4)"))
 ```
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (20 states, 11 productions)
 $ python3 calculate.py
 15
@@ -181,7 +181,7 @@ In [C](tutorial/c.md#step-2) · [C++](tutorial/cpp.md#step-2) · [Go](tutorial/g
 Most parsers do not calculate. They build a tree of the input, for the rest of the program to work
 on. The `type` declarations say what is in the tree:
 
-```pact edit=calc.polyacc before=token
+```pact edit=calc.polypact before=token
 type Op = Add | Sub | Mul | Div
 
 type Expr =
@@ -204,7 +204,7 @@ rule operand =
   | "-" e=operand -> Neg(e)
   | "(" e=sum ")" -> e
 ```
-<!-- state calc.polyacc = docs/tutorial/step3.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step3.polypact -->
 
 (Put the types after `grammar Calc`, and replace the three rules. From here on, the tutorial shows
 only what changes.)
@@ -214,7 +214,7 @@ An `Expr` is one of three things: a number, a negation, or a binary operation. `
 by name. `Op` has only constructors without parts, so it is an enumeration.
 
 ```console
-$ polyacc run calc.polyacc -e '1 + 2 * 3'
+$ polypact run calc.polypact -e '1 + 2 * 3'
 (Bin :op Add :lhs (Num 1) :rhs (Bin :op Mul :lhs (Num 2) :rhs (Num 3)))
 ```
 
@@ -223,7 +223,7 @@ This notation for values, S-expressions, is the same in every target. `--json` p
 Actions are type-checked, so a mistake is found before any code is generated. Say the action for
 `"-"` forgets that `Neg` takes an expression:
 
-```pact file=wrong.polyacc error
+```pact file=wrong.polypact error
 grammar Wrong
 
 type Expr = Num(int) | Neg(Expr)
@@ -239,14 +239,14 @@ rule expr =
 ```
 
 ```console exit=1
-$ polyacc check wrong.polyacc
+$ polypact check wrong.polypact
 error: type mismatch: expected `Expr`, found `int`
-  --> wrong.polyacc:12:22
+  --> wrong.polypact:12:22
    |
 12 |   | "-" n=NUM -> Neg(n)
    |                      ^
 
-wrong.polyacc: 1 error(s), 0 warning(s)
+wrong.polypact: 1 error(s), 0 warning(s)
 ```
 
 **From Python.** The types of the spec are classes of the generated module: an `Enum` for `Op`, and
@@ -284,7 +284,7 @@ print(evaluate(tree))
 ```
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (20 states, 11 productions)
 $ python3 evaluate.py
 Bin(op=<Op.Add: 'Add'>, lhs=Num(_0=1), rhs=Bin(op=<Op.Mul: 'Mul'>, lhs=Num(_0=2), rhs=Num(_0=3)))
@@ -300,7 +300,7 @@ In [C](tutorial/c.md#step-3) · [C++](tutorial/cpp.md#step-3) · [Go](tutorial/g
 One rule for each level of operators gets tedious. A single rule reads better, but it is ambiguous.
 Replace `sum`, `product` and `operand`:
 
-```pact file=calc.polyacc warns
+```pact file=calc.polypact warns
 grammar Calc
 
 type Op = Add | Sub | Mul | Div
@@ -328,13 +328,13 @@ rule expr =
 rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div
 ```
 
-polyacc reports each place where the parser would have to guess, and shows an input that can be read
+polypact reports each place where the parser would have to guess, and shows an input that can be read
 in two ways:
 
 ```console
-$ polyacc check calc.polyacc
+$ polypact check calc.polypact
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
-  --> calc.polyacc:20:5
+  --> calc.polypact:20:5
    |
 20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -347,7 +347,7 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
-  --> calc.polyacc:20:5
+  --> calc.polypact:20:5
    |
 20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -360,7 +360,7 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
-  --> calc.polyacc:20:5
+  --> calc.polypact:20:5
    |
 20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -373,7 +373,7 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
-  --> calc.polyacc:20:5
+  --> calc.polypact:20:5
    |
 20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -386,7 +386,7 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
-  --> calc.polyacc:21:5
+  --> calc.polypact:21:5
    |
 21 |   | "-" e=expr         -> Neg(e)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -398,13 +398,13 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: ambiguous: `"-" expr "+" expr` is both `["-" expr] "+" expr` (reduce) and `"-" [expr "+" expr]` (shift)
    = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
-calc.polyacc: ok (5 warning(s))
+calc.polypact: ok (5 warning(s))
 ```
 
 A `precedence` declaration says which reading is right. The levels go from the loosest to the
 tightest:
 
-```pact edit=calc.polyacc before=start
+```pact edit=calc.polypact before=start
 precedence =
   left  "+" "-"
   left  "*" "/"
@@ -416,7 +416,7 @@ rule expr =
   | #[prec(UMINUS)] "-" e=expr -> Neg(e)
   | "(" e=expr ")"             -> e
 ```
-<!-- state calc.polyacc = docs/tutorial/step4.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step4.polypact -->
 
 - `left` makes `1 - 2 - 3` mean `(1 - 2) - 3`, `right` would make it `1 - (2 - 3)`, and `nonassoc`
   an error.
@@ -431,27 +431,27 @@ rule expr =
 alternative that follows.
 
 ```console
-$ polyacc check calc.polyacc
-calc.polyacc: ok (0 warning(s))
-$ polyacc run calc.polyacc -e '-1 * 2 - 3 - 4'
+$ polypact check calc.polypact
+calc.polypact: ok (0 warning(s))
+$ polypact run calc.polypact -e '-1 * 2 - 3 - 4'
 (Bin
   :op Sub
   :lhs (Bin :op Sub :lhs (Bin :op Mul :lhs (Neg (Num 1)) :rhs (Num 2)) :rhs (Num 3))
   :rhs (Num 4))
 ```
 
-A spec can have tests, which `polyacc test` runs. Add these at the end:
+A spec can have tests, which `polypact test` runs. Add these at the end:
 
-```pact edit=calc.polyacc
+```pact edit=calc.polypact
 test program "-1 * 2" = Bin { op: Mul, lhs: Neg(Num(1)), rhs: Num(2) }
 
 test program "1 + " fails "after `+`"
 ```
 
 ```console
-$ polyacc test calc.polyacc
-calc.polyacc:32:1: test program "-1 * 2" ... ok
-calc.polyacc:34:1: test program "1 + " ... ok
+$ polypact test calc.polypact
+calc.polypact:32:1: test program "-1 * 2" ... ok
+calc.polypact:34:1: test program "1 + " ... ok
 2 passed; 0 failed
 ```
 
@@ -459,7 +459,7 @@ calc.polyacc:34:1: test program "1 + " ... ok
 it is:
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (18 states, 9 productions)
 $ python3 evaluate.py
 Bin(op=<Op.Add: 'Add'>, lhs=Num(_0=1), rhs=Bin(op=<Op.Mul: 'Mul'>, lhs=Num(_0=2), rhs=Num(_0=3)))
@@ -470,7 +470,7 @@ Bin(op=<Op.Add: 'Add'>, lhs=Num(_0=1), rhs=Bin(op=<Op.Mul: 'Mul'>, lhs=Num(_0=2)
 
 A program shall now be a list of statements, with variables and comments:
 
-```pact file=calc.polyacc
+```pact file=calc.polypact
 grammar Calc
 
 type Stmt =
@@ -515,7 +515,7 @@ rule expr =
 #[inline]
 rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div
 ```
-<!-- state calc.polyacc = docs/tutorial/step5.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step5.polypact -->
 
 - `stmt*` is any number of statements. Its value is a `List<Stmt>`. There is also `stmt+` for one or
   more, `stmt?` for an optional one, and `separated_list(",", stmt)` ([the
@@ -533,7 +533,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc run calc.polyacc area.calc
+$ polypact run calc.polypact area.calc
 [(Let "width" (Num 4))
   (Let "height" (Bin :op Mul :lhs (Var "width") :rhs (Num 3)))
   (Print (Bin :op Mul :lhs (Var "width") :rhs (Bin :op Add :lhs (Var "height") :rhs (Num 1))))
@@ -545,7 +545,7 @@ part of the tree comes from. Every value of a type like `Stmt` and `Expr` has on
 without any work in the spec. `run --json` shows them:
 
 ```console
-$ polyacc run calc.polyacc -e 'print 7;' --json
+$ polypact run calc.polypact -e 'print 7;' --json
 [
   {
     "ctor": "Print",
@@ -621,7 +621,7 @@ except CalcError as error:
 ```
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (29 states, 15 productions)
 $ python3 interpret.py area.calc
 52
@@ -634,27 +634,27 @@ In [C](tutorial/c.md#step-5) · [C++](tutorial/cpp.md#step-5) · [Go](tutorial/g
 
 ## Step 6: error messages
 
-The parser has error messages already. polyacc makes them from the grammar:
+The parser has error messages already. polypact makes them from the grammar:
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'print (1 + 2;'
+$ polypact run calc.polypact -e 'print (1 + 2;'
 <-e>:1:13: error: expected ")" before ";"; "(" at 1:7 has no matching ")"
 ```
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'print 1 print 2;'
+$ polypact run calc.polypact -e 'print 1 print 2;'
 <-e>:1:9: error: expected ";" before "print"
 ```
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'let x = ;'
+$ polypact run calc.polypact -e 'let x = ;'
 <-e>:1:9: error: expected an expr after `let ... =`, found ";"
 ```
 
 The messages use the names of the rules. Where a name does not read well, `#[name]` gives a better
 one:
 
-```pact edit=calc.polyacc
+```pact edit=calc.polypact
 #[name = "a statement"]
 rule program = | ss=stmt* -> ss
 
@@ -666,15 +666,15 @@ rule expr =
   | #[prec(UMINUS)] "-" e=expr -> Neg(e)
   | "(" e=expr ")"             -> e
 ```
-<!-- state calc.polyacc = docs/tutorial/step6.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step6.polypact -->
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'let x = ;'
+$ polypact run calc.polypact -e 'let x = ;'
 <-e>:1:9: error: expected an expression after `let ... =`, found ";"
 ```
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'x = 1;'
+$ polypact run calc.polypact -e 'x = 1;'
 <-e>:1:1: error: expected a statement or end of input, found NAME
 ```
 
@@ -695,7 +695,7 @@ except calc.ParseError as error:
 ```
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (29 states, 15 productions)
 $ python3 errors.py
 1:9: expected an expression after `let ... =`, found ";"
@@ -715,7 +715,7 @@ So far the first error ends the parse. A compiler or an editor wants to go on, t
 at once. The symbol `error` in a rule says where to continue. It stands for whatever could not be
 parsed:
 
-```pact edit=calc.polyacc
+```pact edit=calc.polypact
 type Stmt =
   | Let(string, Expr)
   | Print(Expr)
@@ -738,7 +738,7 @@ print b;
 ```
 
 ```console exit=1
-$ polyacc run calc.polyacc wrong.calc
+$ polypact run calc.polypact wrong.calc
 wrong.calc:2:1: error: expected ";" before "let"
 wrong.calc:3:13: error: expected ")" before ";"; "(" at 3:7 has no matching ")"
 [(Bad "expected \";\" before \"let\"")
@@ -751,7 +751,7 @@ mistake there. Often it is better to assume what is missing. The attribute `#[re
 parser look for a small change that lets it go on, by inserting, deleting or replacing tokens,
 before it falls back to `error`:
 
-```pact edit=calc.polyacc
+```pact edit=calc.polypact
 #[repair]
 grammar Calc
 
@@ -771,13 +771,13 @@ rule expr =
   | #[prec(UMINUS)] "-" e=expr -> Neg(e)
   | "(" e=expr ")"             -> e
 ```
-<!-- state calc.polyacc = docs/tutorial/step7.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step7.polypact -->
 
 A token like `;` can be inserted as it is. A rule can be inserted if `#[missing = ...]` says what
 its value is then. Here a missing expression becomes `Missing`.
 
 ```console exit=1
-$ polyacc run calc.polyacc wrong.calc
+$ polypact run calc.polypact wrong.calc
 wrong.calc:2:1: error: expected ";" before "let" (repaired by inserting ";")
 wrong.calc:2:13: error: expected an expression after `*`, found ";" (repaired by inserting an expression)
 wrong.calc:3:13: error: expected ")" before ";"; "(" at 3:7 has no matching ")" (repaired by inserting ")")
@@ -806,7 +806,7 @@ if result.value is not None:
 `value` is `None` if the parser could not recover.
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (31 states, 17 productions)
 $ python3 recover.py
 wrong.calc:2:1: expected ";" before "let" (repaired by inserting ";")
@@ -825,7 +825,7 @@ Some mistakes are not a matter of grammar. `print x;` is wrong only if no `let x
 5 found this in Python while the program ran. A *check* in the spec finds it right after parsing,
 for every target:
 
-```pact edit=calc.polyacc
+```pact edit=calc.polypact
 #[name = "a statement"]
 #[check(check_program)]
 rule program = | ss=stmt* -> ss
@@ -857,7 +857,7 @@ fn check_expr(e: Expr, defined: Map<string, bool>) -> () =
       | _ -> ()
   | Num(_) | Missing -> ()
 ```
-<!-- state calc.polyacc = docs/tutorial/step8.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step8.polypact -->
 
 - `#[check(check_program)]` on a start rule runs the function on the value of each parse.
 - `fn` declares a function. Its parameters and result have types. `()` is the type, and the value,
@@ -869,7 +869,7 @@ fn check_expr(e: Expr, defined: Map<string, bool>) -> () =
   declares the kinds, here with a code for each. `a; b` does one thing after the other.
 
 ```console exit=1
-$ polyacc run calc.polyacc -e 'let a = 2; print a + b; print a / 0;'
+$ polypact run calc.polypact -e 'let a = 2; print a + b; print a / 0;'
 <-e>:1:22: error[CALC001]: `b` is not defined
 <-e>:1:31: warning[CALC002]: division by zero
 [(Let "a" (Num 2))
@@ -881,7 +881,7 @@ The user of the parser can change the level of a kind of diagnostic, by its code
 turn it off (`none`):
 
 ```console
-$ polyacc run calc.polyacc -e 'let a = 2; print a + b; print a / 0;' -W undefined-name=warning -W CALC002=none
+$ polypact run calc.polypact -e 'let a = 2; print a + b; print a / 0;' -W undefined-name=warning -W CALC002=none
 <-e>:1:22: warning[CALC001]: `b` is not defined
 [(Let "a" (Num 2))
   (Print (Bin :op Add :lhs (Var "a") :rhs (Var "b")))
@@ -913,7 +913,7 @@ print(len(result.diagnostics), result.ok)
 (`parse_program` raises a `ParseError` for the first report at that level.)
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (31 states, 17 productions)
 $ python3 diagnose.py
 1:22: error: `b` is not defined
@@ -933,7 +933,7 @@ Languages have versions and dialects. *Features* describe them in one spec, and 
 parser chooses. Say our calculator has an optional operator `**`, and comments that start with `#`
 or with `//`:
 
-```pact edit=calc.polyacc before=type warns
+```pact edit=calc.polypact before=type warns
 feature power
 feature comments = | hash | slashes
 
@@ -943,7 +943,7 @@ type Op = Add | Sub | Mul | Div | Pow
 `power` is on or off, and off unless told otherwise. `comments` has one of two values, by default
 the first. The attribute `#[when(...)]` makes tokens, rules and alternatives depend on them:
 
-```pact edit=calc.polyacc before=precedence
+```pact edit=calc.polypact before=precedence
 token NUM(int)     = /[0-9]+/
 token NAME(string) = /[a-z][a-z0-9_]*/
 token "let" "print" "=" ";"
@@ -968,17 +968,17 @@ precedence =
 #[inline]
 rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div | #[when(power)] "**" -> Pow
 ```
-<!-- state calc.polyacc = docs/tutorial/step9.polyacc -->
+<!-- state calc.polypact = docs/tutorial/step9.polypact -->
 
 (The `skip` for comments is no longer in the first group.) Where a feature is off, it is as if its
 parts had never been written: without `power`, `**` is two `*` tokens, and a syntax error.
 
 ```console
-$ polyacc run calc.polyacc -e 'print 2 ** 3 ** 2;  // 512' -F power -F comments=slashes
+$ polypact run calc.polypact -e 'print 2 ** 3 ** 2;  // 512' -F power -F comments=slashes
 [(Print (Bin :op Pow :lhs (Num 2) :rhs (Bin :op Pow :lhs (Num 3) :rhs (Num 2))))]
 ```
 
-polyacc makes a table for each combination of features, and checks all of them.
+polypact makes a table for each combination of features, and checks all of them.
 
 **From Python.** The generated module holds all combinations, and the parse functions take the one
 to use:
@@ -993,7 +993,7 @@ print(calc.to_sexp(program))
 ```
 
 ```console
-$ polyacc build calc.polyacc --target python
+$ polypact build calc.polypact --target python
 wrote ./calc.py (64 states in 2 tables, 18 productions)
 $ python3 features.py
 [(Print (Bin :op Pow :lhs (Num 2) :rhs (Num 10)))]
@@ -1005,12 +1005,12 @@ In [C](tutorial/c.md#step-9) · [C++](tutorial/cpp.md#step-9) · [Go](tutorial/g
 
 ## Where to go from here
 
-- The [reference](reference/README.md) describes the spec language, the command line and the API of
+- The [reference](reference/README.md) describes Pact, the command line and the API of
   each target.
 - [`examples/`](../examples) has larger specs: C from C89 to C23
-  ([`c.polyacc`](../examples/c/c.polyacc)), its preprocessor
-  ([`c_pp.polyacc`](../examples/c/c_pp.polyacc)) and C++17
-  ([`cpp17.polyacc`](../examples/cpp17/cpp17.polyacc)), whose grammar is ambiguous and uses a [GLR
+  ([`c.polypact`](../examples/c/c.polypact)), its preprocessor
+  ([`c_pp.polypact`](../examples/c/c_pp.polypact)) and C++17
+  ([`cpp17.polypact`](../examples/cpp17/cpp17.polypact)), whose grammar is ambiguous and uses a [GLR
   parser](reference/rules.md#glr-parsers).
-- `polyacc run --trace` prints each step of the parser, which helps when a grammar does not do what
+- `polypact run --trace` prints each step of the parser, which helps when a grammar does not do what
   you expect.

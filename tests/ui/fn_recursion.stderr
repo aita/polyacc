@@ -1,23 +1,23 @@
-fn_recursion.polyacc:22:39: error: this recursive call to `loop` is not structural
+fn_recursion.polypact:22:39: error: this recursive call to `loop` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:23:81: error: this recursive call to `grow` is not structural
+fn_recursion.polypact:23:81: error: this recursive call to `grow` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:24:62: error: this recursive call to `whole` is not structural
+fn_recursion.polypact:24:62: error: this recursive call to `whole` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:25:84: error: this recursive call to `shadow` is not structural
+fn_recursion.polypact:25:84: error: this recursive call to `shadow` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:26:78: error: this recursive call to `odd` is not structural
+fn_recursion.polypact:26:78: error: this recursive call to `odd` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:28:20: error: this recursive call to `zero` is not structural
+fn_recursion.polypact:28:20: error: this recursive call to `zero` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:29:60: error: this recursive call to `in_guard` is not structural
+fn_recursion.polypact:29:60: error: this recursive call to `in_guard` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:30:64: error: this recursive call to `or_alias` is not structural
+fn_recursion.polypact:30:64: error: this recursive call to `or_alias` is not structural
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:31:4: error: the recursion of function `rebind` is not structural: no parameter gets smaller in every recursive call
+fn_recursion.polypact:31:4: error: the recursion of function `rebind` is not structural: no parameter gets smaller in every recursive call
   31:93: recursive call
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
-fn_recursion.polyacc:33:4: error: the recursion of function `swap` is not structural: no parameter gets smaller in every recursive call
+fn_recursion.polypact:33:4: error: the recursion of function `swap` is not structural: no parameter gets smaller in every recursive call
   35:31: recursive call
   35:46: recursive call
   note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating

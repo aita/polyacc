@@ -1,4 +1,4 @@
-//! `polyacc fmt`: the formatter of spec files. The style is described in docs/DESIGN.md §3.10.
+//! `polypact fmt`: the formatter of spec files. The style is described in docs/DESIGN.md §3.10.
 //!
 //! - [`doc`]: a Wadler-style document algebra (groups and nesting) and its renderer, which also
 //!   aligns trailing comments;
@@ -114,11 +114,11 @@ mod tests {
 
     #[test]
     fn suffixes_and_groups() {
-        let src = "grammar G\nimport   \"a.polyacc\"\nrule e =\n  | xs=( \",\"   x=NUM? -> x |\"-\"-> 1)*  ys = list( IDENT ) -> f(xs,ys)\n  | (( \"a\" ) |  )+ -> 1\n";
+        let src = "grammar G\nimport   \"a.polypact\"\nrule e =\n  | xs=( \",\"   x=NUM? -> x |\"-\"-> 1)*  ys = list( IDENT ) -> f(xs,ys)\n  | (( \"a\" ) |  )+ -> 1\n";
         let src = src.replace(" |  )+", " | \"b\" )+");
         assert_eq!(
             fmt(&src),
-            "grammar G\nimport \"a.polyacc\"\nrule e =\n  | xs=(\",\" x=NUM? -> x | \"-\" -> 1)* ys=list(IDENT) -> f(xs, ys)\n  | ((\"a\") | \"b\")+                                  -> 1\n"
+            "grammar G\nimport \"a.polypact\"\nrule e =\n  | xs=(\",\" x=NUM? -> x | \"-\" -> 1)* ys=list(IDENT) -> f(xs, ys)\n  | ((\"a\") | \"b\")+                                  -> 1\n"
         );
         // Between the symbols of a group too, a line may end
         let src = "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT -> x | \"other\" y=IDENT -> y)* -> xs\n";
@@ -133,12 +133,12 @@ mod tests {
 
     #[test]
     fn a_file_without_a_grammar_line() {
-        assert_eq!(fmt("// A part\nimport \"b.polyacc\"\n\ntoken  \"a\"\n"), "// A part\nimport \"b.polyacc\"\n\ntoken \"a\"\n");
+        assert_eq!(fmt("// A part\nimport \"b.polypact\"\n\ntoken  \"a\"\n"), "// A part\nimport \"b.polypact\"\n\ntoken \"a\"\n");
     }
 
     #[test]
     fn an_alternative_too_long_for_a_line_breaks_after_its_arrow() {
-        // Like `def` in examples/calc/calc.polyacc
+        // Like `def` in examples/calc/calc.polypact
         let rule_b = "rule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\" -> Def { name: f, params: ps }\n";
         let src = "grammar G\nrule a =\n  | x=IDENT -> Var(x)\n  | \"(\" x=a \")\" -> x\n".to_string() + rule_b;
         assert_eq!(

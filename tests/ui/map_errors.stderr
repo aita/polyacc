@@ -1,14 +1,14 @@
-map_errors.polyacc:10:20: error: `float` cannot be the key type of a `Map`
+map_errors.polypact:10:20: error: `float` cannot be the key type of a `Map`
   note: keys are int, string, bool or enum values
-map_errors.polyacc:10:41: error: `T` cannot be the key type of a `Map`
+map_errors.polypact:10:41: error: `T` cannot be the key type of a `Map`
   note: keys are int, string, bool or enum values
-map_errors.polyacc:10:58: error: `List<int>` cannot be the key type of a `Map`
+map_errors.polypact:10:58: error: `List<int>` cannot be the key type of a `Map`
   note: keys are int, string, bool or enum values
-map_errors.polyacc:11:14: error: `Map` takes two type arguments, the key and the value: `Map<string, int>`
-map_errors.polyacc:12:13: error: `Map` needs a key and a value type, e.g. `Map<string, int>`
-map_errors.polyacc:13:35: error: `==` cannot compare values of type `Map<int, int>`; only int, float, bool, string and enum types can be compared
-map_errors.polyacc:14:36: error: `T` cannot be the key type of a `Map`
+map_errors.polypact:11:14: error: `Map` takes two type arguments, the key and the value: `Map<string, int>`
+map_errors.polypact:12:13: error: `Map` needs a key and a value type, e.g. `Map<string, int>`
+map_errors.polypact:13:35: error: `==` cannot compare values of type `Map<int, int>`; only int, float, bool, string and enum types can be compared
+map_errors.polypact:14:36: error: `T` cannot be the key type of a `Map`
   note: keys are int, string, bool or enum values
-map_errors.polyacc:14:44: error: `T` cannot be the key type of a `Map`
+map_errors.polypact:14:44: error: `T` cannot be the key type of a `Map`
   note: keys are int, string, bool or enum values
-map_errors.polyacc:15:75: error: type mismatch: expected `int`, found `string`
+map_errors.polypact:15:75: error: type mismatch: expected `int`, found `string`

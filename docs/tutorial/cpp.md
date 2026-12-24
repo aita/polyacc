@@ -3,13 +3,13 @@
 The programs of the [tutorial](../tutorial.md), step by step, in C++. You need a C++17 compiler,
 here `g++`.
 
-Work in the directory where your `calc.polyacc` is. To start somewhere in the middle, take the spec
-from this directory: [`step5.polyacc`](step5.polyacc), say, is `calc.polyacc` after step 5. The API
+Work in the directory where your `calc.polypact` is. To start somewhere in the middle, take the spec
+from this directory: [`step5.polypact`](step5.polypact), say, is `calc.polypact` after step 5. The API
 is described in the [reference](../reference/cpp.md).
 
 ## Step 1
 
-<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step1.polypact calc.polypact -->
 
 The parser is `calc.hpp` and `calc.cpp`, in the namespace `calc`. What it makes lives in an `Arena`,
 which belongs to the caller, and is gone with it.
@@ -30,7 +30,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (4 states, 2 productions)
 wrote ./calc.cpp (4 states, 2 productions)
 $ g++ -std=c++17 -Wall -Wextra -o tokens tokens.cpp calc.cpp
@@ -44,7 +44,7 @@ $ ./tokens
 
 ## Step 2
 
-<!-- copy docs/tutorial/step2.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
 `parse_program` returns a value or an error. (`parse_program_or_throw` throws the error.)
 
@@ -65,7 +65,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (20 states, 11 productions)
 wrote ./calc.cpp (20 states, 11 productions)
 $ g++ -std=c++17 -Wall -Wextra -o calculate calculate.cpp calc.cpp
@@ -77,7 +77,7 @@ $ ./calculate
 
 ## Step 3
 
-<!-- copy docs/tutorial/step3.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step3.polypact calc.polypact -->
 
 A variant type such as `Expr` is a class, with a struct in it for each constructor. Parts without a
 name are called `f0`, `f1` and so on.
@@ -116,7 +116,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (20 states, 11 productions)
 wrote ./calc.cpp (20 states, 11 productions)
 $ g++ -std=c++17 -Wall -Wextra -o evaluate evaluate.cpp calc.cpp
@@ -131,7 +131,7 @@ The types have not changed, so the program of step 3 works with the new parser a
 
 ## Step 5
 
-<!-- copy docs/tutorial/step5.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step5.polypact calc.polypact -->
 
 Every value of a variant type has a method `loc`.
 
@@ -203,7 +203,7 @@ print height / (width - 4);
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (29 states, 15 productions)
 wrote ./calc.cpp (29 states, 15 productions)
 $ g++ -std=c++17 -Wall -Wextra -o interpret interpret.cpp calc.cpp
@@ -214,7 +214,7 @@ $ ./interpret area.calc
 
 ## Step 6
 
-<!-- copy docs/tutorial/step6.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step6.polypact calc.polypact -->
 
 ```cpp file=errors.cpp
 #include <iostream>
@@ -238,7 +238,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (29 states, 15 productions)
 wrote ./calc.cpp (29 states, 15 productions)
 $ g++ -std=c++17 -Wall -Wextra -o errors errors.cpp calc.cpp
@@ -252,7 +252,7 @@ expected: NUM NAME "-" "("
 
 ## Step 7
 
-<!-- copy docs/tutorial/step7.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step7.polypact calc.polypact -->
 
 ```cpp file=recover.cpp
 #include <fstream>
@@ -281,7 +281,7 @@ print b;
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (31 states, 17 productions)
 wrote ./calc.cpp (31 states, 17 productions)
 $ g++ -std=c++17 -Wall -Wextra -o recover recover.cpp calc.cpp
@@ -294,7 +294,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 ## Step 8
 
-<!-- copy docs/tutorial/step8.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
 In a spec with diagnostics, the parse functions take the levels.
 
@@ -325,7 +325,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (31 states, 17 productions)
 wrote ./calc.cpp (31 states, 17 productions)
 $ g++ -std=c++17 -Wall -Wextra -o diagnose diagnose.cpp calc.cpp
@@ -339,7 +339,7 @@ false
 
 ## Step 9
 
-<!-- copy docs/tutorial/step9.polyacc calc.polyacc -->
+<!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
 The features come before the levels.
 
@@ -361,7 +361,7 @@ int main() {
 ```
 
 ```console
-$ polyacc build calc.polyacc --target cpp
+$ polypact build calc.polypact --target cpp
 wrote ./calc.hpp (64 states in 2 tables, 18 productions)
 wrote ./calc.cpp (64 states in 2 tables, 18 productions)
 $ g++ -std=c++17 -Wall -Wextra -o features features.cpp calc.cpp

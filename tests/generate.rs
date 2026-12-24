@@ -1,11 +1,11 @@
-//! Generated sentences (`polyacc generate`, src/generate.rs): every one parses, and together they
+//! Generated sentences (`polypact generate`, src/generate.rs): every one parses, and together they
 //! use every production. tests/cross.rs parses them in every language.
 
 mod common;
 
-use polyacc::generate::{Generator, Options, Unused};
-use polyacc::grammar::FIRST_TOKEN;
-use polyacc::interp::Interp;
+use polypact::generate::{Generator, Options, Unused};
+use polypact::grammar::FIRST_TOKEN;
+use polypact::interp::Interp;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -31,13 +31,13 @@ fn check_spec(path: &Path, seed: u64) -> Found {
     let name = path.strip_prefix(ROOT).unwrap().display().to_string();
     let src = std::fs::read_to_string(path).unwrap();
     let load = || {
-        let o = polyacc::check(&name, &src);
+        let o = polypact::check(&name, &src);
         (o.checked.unwrap(), o.grammar.unwrap())
     };
     let (c, (g, v)) = load();
     let (ic, (ig, iv)) = load();
     let it = Interp::new(ic, ig, iv);
-    polyacc::conformance::set_conformance_externs(&it);
+    polypact::conformance::set_conformance_externs(&it);
     let mut found = Found::default();
     // One configuration for each table and lexer
     let mut seen = BTreeSet::new();
@@ -96,42 +96,42 @@ fn every_sentence_parses() {
     std::thread::Builder::new().stack_size(1 << 30).spawn(run).unwrap().join().unwrap();
 }
 
-fn polyacc(args: &[&str]) -> (i32, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(args).current_dir(ROOT).output().unwrap();
+fn polypact(args: &[&str]) -> (i32, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_polypact")).args(args).current_dir(ROOT).output().unwrap();
     (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
 }
 
 #[test]
 fn command() {
-    let calc = "examples/calc/calc.polyacc";
+    let calc = "examples/calc/calc.polypact";
     // Without --count, as many as use every production
-    let (code, out, err) = polyacc(&["generate", calc]);
+    let (code, out, err) = polypact(&["generate", calc]);
     assert_eq!(code, 0, "{}", err);
     assert!(err.ends_with(" input(s) of `program`, using 27 of its 27 productions\n"), "{}", err);
     // The same seed gives the same inputs, another seed others
-    assert_eq!(polyacc(&["generate", calc, "--seed", "1"]).1, out);
-    assert_ne!(polyacc(&["generate", calc, "--seed", "2"]).1, out);
+    assert_eq!(polypact(&["generate", calc, "--seed", "1"]).1, out);
+    assert_ne!(polypact(&["generate", calc, "--seed", "2"]).1, out);
     // --count, and the inputs parse
-    let (_, out, _) = polyacc(&["generate", calc, "--count", "7", "--seed", "3"]);
+    let (_, out, _) = polypact(&["generate", calc, "--count", "7", "--seed", "3"]);
     assert_eq!(out.lines().count(), 7);
     for line in out.lines() {
-        assert_eq!(polyacc(&["run", calc, "-e", line]).0, 0, "{}", line);
+        assert_eq!(polypact(&["run", calc, "-e", line]).0, 0, "{}", line);
     }
     // Shallow ones are short
-    let len = |depth: &str| polyacc(&["generate", calc, "--count", "50", "--depth", depth]).1.len();
+    let len = |depth: &str| polypact(&["generate", calc, "--count", "50", "--depth", depth]).1.len();
     assert!(len("0") * 2 < len("8"));
     // JSON strings, start rules and features
-    let (code, out, err) = polyacc(&["generate", "examples/c/c_pp.polyacc", "--start", "if_expression", "--json", "--count", "3"]);
+    let (code, out, err) = polypact(&["generate", "examples/c/c_pp.polypact", "--start", "if_expression", "--json", "--count", "3"]);
     assert_eq!((code, out.lines().count()), (0, 3), "{}", err);
     assert!(out.lines().all(|l| l.starts_with('"') && l.ends_with('"')), "{}", out);
-    let count = |args: &[&str]| polyacc(&[&["generate", "tests/cross/pact_glr.polyacc"][..], args].concat()).2;
+    let count = |args: &[&str]| polypact(&[&["generate", "tests/cross/pact_glr.polypact"][..], args].concat()).2;
     assert!(count(&[]).contains("using 8 of its 8"), "{}", count(&[]));
     assert!(count(&["-F", "ext"]).contains("using 9 of its 9"), "{}", count(&["-F", "ext"]));
     // Files
-    let dir = std::env::temp_dir().join(format!("polyacc-generate-{}", std::process::id()));
-    assert_eq!(polyacc(&["generate", calc, "--count", "2", "-o", dir.to_str().unwrap()]).0, 0);
+    let dir = std::env::temp_dir().join(format!("polypact-generate-{}", std::process::id()));
+    assert_eq!(polypact(&["generate", calc, "--count", "2", "-o", dir.to_str().unwrap()]).0, 0);
     let one = std::fs::read_to_string(dir.join("1.txt")).unwrap();
-    assert_eq!(Some(one.as_str()), polyacc(&["generate", calc, "--count", "2"]).1.lines().next());
+    assert_eq!(Some(one.as_str()), polypact(&["generate", calc, "--count", "2"]).1.lines().next());
     assert!(dir.join("2.txt").exists() && !dir.join("3.txt").exists());
     let _ = std::fs::remove_dir_all(&dir);
     // Mistakes
@@ -140,7 +140,7 @@ fn command() {
         (&["--count", "x"], "error: --count takes a number"),
         (&["-F", "gnu"], "error: the spec declares no features"),
     ] {
-        let (code, _, err) = polyacc(&[&["generate", calc][..], args].concat());
+        let (code, _, err) = polypact(&[&["generate", calc][..], args].concat());
         assert_eq!((code, err.trim_end()), (2, msg));
     }
 }
@@ -148,14 +148,14 @@ fn command() {
 /// What the generator says it cannot use
 #[test]
 fn unused_productions() {
-    let dir = std::env::temp_dir().join(format!("polyacc-unused-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("polypact-unused-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let spec = dir.join("u.polyacc");
+    let spec = dir.join("u.polypact");
     let src = "grammar U\ntoken \"a\" \"-\" \"<\"\ntoken EXT\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
         rule s = | e -> () | EXT -> () | error -> ()\nrule e = | \"a\" -> () | e \"<\" e -> () | t -> ()\n\
         rule t = | EXT \"-\" -> ()\n";
     std::fs::write(&spec, src).unwrap();
-    let (code, out, err) = polyacc(&["generate", spec.to_str().unwrap()]);
+    let (code, out, err) = polypact(&["generate", spec.to_str().unwrap()]);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(code, 0, "{}", err);
     // `a < a < a` is not generated: `<` is nonassociative

@@ -1,8 +1,8 @@
 # Semantic checks
 
-The constraints of C that the grammar (`examples/c/c.polyacc`) cannot express, as GCC 13 enforces
+The constraints of C that the grammar (`examples/c/c.polypact`) cannot express, as GCC 13 enforces
 them. The checks are written in Pact in the grammar itself: `check_unit`, the `#[check]` function of
-`translation_unit` (in `examples/c/c_checks.polyacc`, which `examples/c/c.polyacc` imports), so every parser generated from it (Python,
+`translation_unit` (in `examples/c/c_checks.polypact`, which `examples/c/c.polypact` imports), so every parser generated from it (Python,
 Go, Rust, C, ...) has them, as `check_translation_unit` (`CheckTranslationUnit`, ...), and its
 strict parse functions reject what they report as errors. polycparser runs them after parsing;
 `src/polycparser/semantics.py` only places their reports in the source files (through the
@@ -398,7 +398,7 @@ assignments, `case` values converted to the controlling type, initializers that 
 (pedantic, reserved spelling), the empty-declaration pedwarns about tags with storage classes or
 qualifiers.
 
-## What carries over to C++ (examples/cpp17/cpp17.polyacc)
+## What carries over to C++ (examples/cpp17/cpp17.polypact)
 
 Most statement checks carry over unchanged (break/continue placement, case/default outside switch,
 duplicate default and case values, duplicate and undefined labels, static assertions). The type

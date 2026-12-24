@@ -1,4 +1,4 @@
-"""End-to-end test of the C grammar (examples/c/c.polyacc) with the typedef-aware driver.
+"""End-to-end test of the C grammar (examples/c/c.polypact) with the typedef-aware driver.
 
 Checks the AST of expressions, declarations and statements, typedef names and their scopes, which
 dialect accepts what (C89 to C23, with and without GNU extensions), and error messages.

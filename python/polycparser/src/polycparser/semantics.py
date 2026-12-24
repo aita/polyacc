@@ -4,7 +4,7 @@ rules) that a context-free grammar cannot express.
     diagnostics = semantics.check(unit, text=preprocessed_text)
 
 The checks themselves are the `#[check]` function of the grammar (`check_unit` in
-examples/c/c.polyacc), so that every parser generated from it runs the same ones; the generated
+examples/c/c.polypact), so that every parser generated from it runs the same ones; the generated
 module exposes them as polycparser.c.check_translation_unit. This module is the glue that places
 their reports in the source files: it maps the lines of the parser's input to the source files
 through the linemarkers (or the preprocessor's line map), drops the pedantic reports located in

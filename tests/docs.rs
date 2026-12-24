@@ -3,11 +3,11 @@
 //!
 //! What a fenced block is follows from the words after its opening fence:
 //!
-//! - `pact file=calc.polyacc`: a spec, written to a file of the page's directory. `polyacc check`
+//! - `pact file=calc.polypact`: a spec, written to a file of the page's directory. `polypact check`
 //!   must accept it without a warning (with `warns`: with warnings; with `error`: not at all), and
-//!   it must be formatted as `polyacc fmt` does it (with `messy`: only without errors).
+//!   it must be formatted as `polypact fmt` does it (with `messy`: only without errors).
 //!   With `part`, it is a file for `import`, which is only formatted.
-//! - `pact edit=calc.polyacc`: declarations that replace those of the same name in that file, or
+//! - `pact edit=calc.polypact`: declarations that replace those of the same name in that file, or
 //!   are added at its end (with `before=rule`, before the first declaration that starts so). The
 //!   result is checked in the same way.
 //! - `pact`: a part of a spec. The comment `<!-- context ... -->` before it has the rest, with a line
@@ -16,11 +16,11 @@
 //! - `console`: a session in `sh`. The lines after `$ ` are commands (`> ` continues one), the others what
 //!   they print; a line `...` stands for any lines. With `exit=1` the last command fails so.
 //!   `BLESS=1` writes what they print into the page. The block is skipped if a program it calls is missing (see tests/common).
-//! - `sh install`: how to install polyacc, which a test cannot do.
+//! - `sh install`: how to install polypact, which a test cannot do.
 //! - `text`: anything else, such as a grammar.
 //!
-//! Comments can also set the page's directory up: `<!-- copy docs/tutorial/step1.polyacc calc.polyacc -->`
-//! copies a file of the repository into it, and `<!-- state calc.polyacc = docs/tutorial/step1.polyacc -->` says that a
+//! Comments can also set the page's directory up: `<!-- copy docs/tutorial/step1.polypact calc.polypact -->`
+//! copies a file of the repository into it, and `<!-- state calc.polypact = docs/tutorial/step1.polypact -->` says that a
 //! file there must be equal to one of the repository (`BLESS=1` writes the latter).
 
 mod common;
@@ -55,7 +55,7 @@ pages! {
     reference "docs/reference/README.md",
     reference_spec "docs/reference/spec.md",
     reference_rules "docs/reference/rules.md",
-    reference_pact "docs/reference/pact.md",
+    reference_pact "docs/reference/expressions.md",
     reference_effects "docs/reference/effects.md",
     reference_cli "docs/reference/cli.md",
     reference_api "docs/reference/api.md",
@@ -69,7 +69,7 @@ pages! {
     reference_typescript "docs/reference/typescript.md",
 }
 
-/// Documents for those who work on polyacc itself, which are not tested
+/// Documents for those who work on polypact itself, which are not tested
 const INTERNAL: &[&str] = &["docs/DESIGN.md", "docs/IR.md"];
 
 // ---------------- Reading a page ----------------
@@ -163,18 +163,18 @@ fn edit(spec: &str, change: &str, before: Option<&str>) -> String {
 
 /// The diagnostics of a spec: errors and warnings
 fn check(name: &str, src: &str) -> (Vec<String>, Vec<String>) {
-    let out = polyacc::check(name, src);
-    let (errors, warnings): (Vec<_>, Vec<_>) = out.diags.items.iter().partition(|d| d.severity == polyacc::diag::Severity::Error);
-    let show = |ds: Vec<&polyacc::diag::Diagnostic>| ds.iter().map(|d| polyacc::diag::render(&out.file, d)).collect::<Vec<_>>();
+    let out = polypact::check(name, src);
+    let (errors, warnings): (Vec<_>, Vec<_>) = out.diags.items.iter().partition(|d| d.severity == polypact::diag::Severity::Error);
+    let show = |ds: Vec<&polypact::diag::Diagnostic>| ds.iter().map(|d| polypact::diag::render(&out.file, d)).collect::<Vec<_>>();
     (show(errors), show(warnings))
 }
 
 fn check_file(at: &str, path: &Path, src: &str, opts: &dyn Fn(&str) -> Option<String>) {
-    let formatted = polyacc::fmt::format(src, polyacc::fmt::DEFAULT_WIDTH);
+    let formatted = polypact::fmt::format(src, polypact::fmt::DEFAULT_WIDTH);
     let formatted = || formatted.unwrap_or_else(|_| panic!("{}: cannot be formatted", at));
     if opts("part").is_some() {
         let formatted = formatted();
-        assert!(formatted == src, "{}: `polyacc fmt` writes it so:\n{}", at, formatted);
+        assert!(formatted == src, "{}: `polypact fmt` writes it so:\n{}", at, formatted);
         return;
     }
     // (its imports are read relative to the path)
@@ -189,7 +189,7 @@ fn check_file(at: &str, path: &Path, src: &str, opts: &dyn Fn(&str) -> Option<St
     }
     assert_eq!(!warnings.is_empty(), opts("warns").is_some(), "{}: warnings: {}", at, warnings.join("\n"));
     let formatted = formatted();
-    assert!(formatted == src, "{}: `polyacc fmt` writes it so:\n{}", at, formatted);
+    assert!(formatted == src, "{}: `polypact fmt` writes it so:\n{}", at, formatted);
 }
 
 // ---------------- Sessions ----------------
@@ -264,7 +264,7 @@ fn session(at: &str, dir: &Path, text: &str, exit: i32) -> Option<String> {
     }
     let bless = std::env::var_os("BLESS").is_some();
     let mut new = String::new();
-    let bin = Path::new(env!("CARGO_BIN_EXE_polyacc")).parent().unwrap().to_path_buf();
+    let bin = Path::new(env!("CARGO_BIN_EXE_polypact")).parent().unwrap().to_path_buf();
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
     for (i, (command, want)) in all.iter().enumerate() {
         let mut c = Command::new("sh");
@@ -459,26 +459,26 @@ fn links() {
     assert!(bad.is_empty(), "links that lead nowhere:\n{}", bad.join("\n"));
 }
 
-/// The options and commands of `polyacc --help` are in the reference, but for those of
+/// The options and commands of `polypact --help` are in the reference, but for those of
 /// other programs
 #[test]
 fn command_line_is_complete() {
     const LEFT_OUT: &[&str] = &["-Tsvg", "-i"];
-    let help = Command::new(env!("CARGO_BIN_EXE_polyacc")).arg("--help").output().unwrap();
+    let help = Command::new(env!("CARGO_BIN_EXE_polypact")).arg("--help").output().unwrap();
     let help = String::from_utf8(help.stdout).unwrap();
     let page = std::fs::read_to_string(root().join("docs/reference/cli.md")).unwrap();
     let options = help.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).filter(|w| w.len() > 1 && w.starts_with('-'));
-    let commands = help.lines().filter_map(|l| l.strip_prefix("  polyacc ")).map(|l| l.split_whitespace().next().unwrap());
+    let commands = help.lines().filter_map(|l| l.strip_prefix("  polypact ")).map(|l| l.split_whitespace().next().unwrap());
     let words: BTreeSet<&str> = options.chain(commands).filter(|w| !LEFT_OUT.contains(w)).collect();
     assert!(words.len() > 30, "{:?}", words);
-    let missing: Vec<&&str> = words.iter().filter(|w| !page.contains(&format!("`{}", w)) && !page.contains(&format!("polyacc {}", w))).collect();
+    let missing: Vec<&&str> = words.iter().filter(|w| !page.contains(&format!("`{}", w)) && !page.contains(&format!("polypact {}", w))).collect();
     assert!(missing.is_empty(), "not in docs/reference/cli.md: {:?}", missing);
 }
 
 /// The built-in functions are in the reference
 #[test]
 fn builtins_are_complete() {
-    let page = std::fs::read_to_string(root().join("docs/reference/pact.md")).unwrap();
-    let missing: Vec<&str> = polyacc::elab::types::Builtin::ALL.iter().map(|b| b.name()).filter(|b| !page.contains(&format!("| `{}(", b))).collect();
-    assert!(missing.is_empty(), "not in docs/reference/pact.md: {:?}", missing);
+    let page = std::fs::read_to_string(root().join("docs/reference/expressions.md")).unwrap();
+    let missing: Vec<&str> = polypact::elab::types::Builtin::ALL.iter().map(|b| b.name()).filter(|b| !page.contains(&format!("| `{}(", b))).collect();
+    assert!(missing.is_empty(), "not in docs/reference/expressions.md: {:?}", missing);
 }

@@ -3,9 +3,9 @@
 //! They are expanded before elaboration. Every distinct application, such as `pair(expr, ",")`,
 //! becomes a rule of its own with that name: a copy of the parameterized rule with the arguments
 //! in place of the parameters. Each copy is type-checked on its own, so a parameterized rule is
-//! polymorphic in the types of its arguments, and the rest of polyacc only sees ordinary rules.
+//! polymorphic in the types of its arguments, and the rest of polypact only sees ordinary rules.
 //!
-//! So are the standard rules of std.polyacc, and the groups of an alternative, `(":" t=ty { t })`:
+//! So are the standard rules of std.polypact, and the groups of an alternative, `(":" t=ty { t })`:
 //! each becomes a rule named as it is written, `(":" ty)`. Equal groups are one rule, or they would
 //! conflict with each other. A group is an `#[inline]` rule, so that it is as if the alternatives
 //! were written out and brings no conflicts of its own; but not if its actions do more than compute
@@ -43,18 +43,18 @@ fn standard() -> &'static HashMap<String, RuleDecl> {
     static RULES: OnceLock<HashMap<String, RuleDecl>> = OnceLock::new();
     RULES.get_or_init(|| {
         let mut diags = Diagnostics::new();
-        let mut toks = crate::lexer::lex(include_str!("std.polyacc"), &mut diags);
+        let mut toks = crate::lexer::lex(include_str!("std.polypact"), &mut diags);
         for t in &mut toks {
             t.span = t.span.shift(STD_BASE);
         }
         let spec = crate::parser::parse_part(toks, &mut diags);
-        assert!(!diags.has_errors(), "std.polyacc: {:?}", diags);
+        assert!(!diags.has_errors(), "std.polypact: {:?}", diags);
         let rules = spec.unwrap().decls.into_iter().map(|d| match d {
             crate::ast::Decl::Rule(mut r) => {
                 r.anonymous = true;
                 (r.name.node.clone(), r)
             }
-            _ => unreachable!("std.polyacc has rules only"),
+            _ => unreachable!("std.polypact has rules only"),
         });
         rules.collect()
     })

@@ -227,7 +227,7 @@ pub fn run<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> Result<Value, 
     loop {
         match &m.cp {
             Checkpoint::InputNeeded(_) => {
-                let tok = it.next().expect("polyacc: token sequence must end with EOF");
+                let tok = it.next().expect("polypact: token sequence must end with EOF");
                 if tok.kind == 1 {
                     return Err(ty_token_error(&tok));
                 }
@@ -246,7 +246,7 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
     let mut it = tokens.into_iter();
     let mut last: Option<Token<'a>> = None;
     let mut next = move || {
-        let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
+        let tok = it.next().or_else(|| last.clone()).expect("polypact: token sequence must end with EOF");
         last = Some(tok.clone());
         tok
     };

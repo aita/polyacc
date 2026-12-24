@@ -1,36 +1,36 @@
-dup_errors.polyacc:3:6: error: type `T` is defined more than once
+dup_errors.polypact:3:6: error: type `T` is defined more than once
   2:6: first defined here
-dup_errors.polyacc:4:10: error: constructor `A` is defined more than once
+dup_errors.polypact:4:10: error: constructor `A` is defined more than once
   2:10: first defined here
   note: constructor names must be unique in the whole specification
-dup_errors.polyacc:4:14: error: `Some` is a built-in constructor
-dup_errors.polyacc:5:6: error: `Option` is a built-in type name and cannot be redefined
-dup_errors.polyacc:6:20: error: field `f` is defined more than once
+dup_errors.polypact:4:14: error: `Some` is a built-in constructor
+dup_errors.polypact:5:6: error: `Option` is a built-in type name and cannot be redefined
+dup_errors.polypact:6:20: error: field `f` is defined more than once
   6:12: first defined here
-dup_errors.polyacc:6:34: error: unknown type `Unknown`
-dup_errors.polyacc:6:68: error: `int` takes no type arguments (only `List`, `Option` and `Map` do)
-dup_errors.polyacc:6:72: error: unknown type `Foo`
-dup_errors.polyacc:6:81: error: `List` needs an element type, e.g. `List<int>`
-dup_errors.polyacc:6:90: error: `Option` needs an element type, e.g. `Option<int>`
-dup_errors.polyacc:6:101: error: unknown type `String`
+dup_errors.polypact:6:34: error: unknown type `Unknown`
+dup_errors.polypact:6:68: error: `int` takes no type arguments (only `List`, `Option` and `Map` do)
+dup_errors.polypact:6:72: error: unknown type `Foo`
+dup_errors.polypact:6:81: error: `List` needs an element type, e.g. `List<int>`
+dup_errors.polypact:6:90: error: `Option` needs an element type, e.g. `Option<int>`
+dup_errors.polypact:6:101: error: unknown type `String`
   note: built-in types are lowercase: `string`
-dup_errors.polyacc:7:10: error: constructor `R` is defined more than once
+dup_errors.polypact:7:10: error: constructor `R` is defined more than once
   6:6: first defined here
   note: constructor names must be unique in the whole specification
-dup_errors.polyacc:9:7: error: token `T` is declared more than once
+dup_errors.polypact:9:7: error: token `T` is declared more than once
   8:7: first declared here
-dup_errors.polyacc:11:14: error: token literal "+" is declared more than once
+dup_errors.polypact:11:14: error: token literal "+" is declared more than once
   10:7: first declared here
-dup_errors.polyacc:12:8: error: `reverse` is a built-in function and cannot be redeclared
-dup_errors.polyacc:14:8: error: extern `f` is declared more than once
+dup_errors.polypact:12:8: error: `reverse` is a built-in function and cannot be redeclared
+dup_errors.polypact:14:8: error: extern `f` is declared more than once
   13:8: first declared here
-dup_errors.polyacc:15:12: warning: token `T` carries no value; `x` is always `()`
+dup_errors.polypact:15:12: warning: token `T` carries no value; `x` is always `()`
   note: give the token a type, e.g. `token NAME(string) = /.../`
-dup_errors.polyacc:15:16: error: `x` is bound more than once in this alternative
+dup_errors.polypact:15:16: error: `x` is bound more than once in this alternative
   15:12: first bound here
-dup_errors.polyacc:15:16: warning: token `T` carries no value; `x` is always `()`
+dup_errors.polypact:15:16: warning: token `T` carries no value; `x` is always `()`
   note: give the token a type, e.g. `token NAME(string) = /.../`
-dup_errors.polyacc:16:6: error: rule `s` is defined more than once
+dup_errors.polypact:16:6: error: rule `s` is defined more than once
   15:6: first defined here
-dup_errors.polyacc:17:6: error: `list` is a built-in parameterized rule and cannot be redefined
-dup_errors.polyacc:18:9: error: unknown rule `nope`
+dup_errors.polypact:17:6: error: `list` is a built-in parameterized rule and cannot be redefined
+dup_errors.polypact:18:9: error: unknown rule `nope`

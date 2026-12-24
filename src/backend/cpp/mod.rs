@@ -57,7 +57,7 @@ const KEYWORDS: &[&str] = &[
     "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq", "final", "override", "import",
     "module", "std", "NULL", "EOF", "errno", "assert", "offsetof", "stdin", "stdout", "stderr", "INFINITY", "NAN", "int64_t",
     "uint64_t", "int32_t", "uint32_t", "uint16_t", "uint8_t", "size_t", "INT64_C", "INT64_MAX", "INT64_MIN", "SIZE_MAX",
-    "LONG_MIN", "main", "linux", "unix", "major", "minor", "makedev", "isnan", "isinf", "POLYACC_NS",
+    "LONG_MIN", "main", "linux", "unix", "major", "minor", "makedev", "isnan", "isinf", "POLYPACT_NS",
 ];
 
 /// Constructs that cannot be represented in C++: records that contain themselves by value
@@ -190,7 +190,7 @@ impl<'a> Emitter<'a> {
     fn emit_all(&mut self) {
         let c = self.c;
         let n = self.x;
-        let guard = format!("POLYACC_{}_HPP_INCLUDED", n.ns.to_ascii_uppercase());
+        let guard = format!("POLYPACT_{}_HPP_INCLUDED", n.ns.to_ascii_uppercase());
         self.hl(crate::emit::line_header(&c.name, "// "));
         self.hl(format!("#ifndef {}", guard));
         self.hl(format!("#define {}", guard));
@@ -201,7 +201,7 @@ impl<'a> Emitter<'a> {
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
-        self.h.push_str(&RUNTIME_HPP.replace("POLYACC_NS", &n.ns).replace("    // @GLR@\n", if self.c.glr { ARENA_GLR } else { "" }));
+        self.h.push_str(&RUNTIME_HPP.replace("POLYPACT_NS", &n.ns).replace("    // @GLR@\n", if self.c.glr { ARENA_GLR } else { "" }));
         self.hl("");
         self.token_kinds();
         self.types();
@@ -354,7 +354,7 @@ impl<'a> Emitter<'a> {
             self.hl("        return f;");
             self.hl("    }");
         }
-        // Setting a feature by its spec name and value name, as `polyacc run --feature` does
+        // Setting a feature by its spec name and value name, as `polypact run --feature` does
         self.hl("    /// Set a feature by name (`set(\"std\", \"c11\")`, `set(\"gnu\", \"true\")`); false if the name or value is unknown.");
         self.hl("    bool set(std::string_view name, std::string_view value) {");
         for (f, n) in c.features.iter().zip(names) {

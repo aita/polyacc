@@ -5,8 +5,8 @@
 //! backends use (`backend::error_info`, `glr_extra`, `repair_tables`, ...), so a
 //! backend that reads only `Ir` produces parsers that behave exactly like the built-in ones.
 //!
-//! The types here are the interface of backends added with `polyacc::plugin`; they are versioned
-//! with the crate (semver) and `IR_VERSION`. `polyacc ir` writes an `Ir` as an S-expression or as
+//! The types here are the interface of backends added with `polypact::plugin`; they are versioned
+//! with the crate (semver) and `IR_VERSION`. `polypact ir` writes an `Ir` as an S-expression or as
 //! JSON (`tree`), for debugging and tools; those dumps are not a stable interface.
 //!
 //! Numbering, used throughout:
@@ -1053,7 +1053,7 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
     }
 }
 
-/// `polyacc ir`: write the IR of a checked spec as an S-expression or JSON, laid out by `layout`.
+/// `polypact ir`: write the IR of a checked spec as an S-expression or JSON, laid out by `layout`.
 pub fn command(c: &Checked, g: &Grammar, v: Variants, json: bool, layout: &crate::interp::Layout, out: Option<&str>) -> std::process::ExitCode {
     let ir = build(c, g, &v);
     let t = tree::to_tree(&ir);
@@ -1062,7 +1062,7 @@ pub fn command(c: &Checked, g: &Grammar, v: Variants, json: bool, layout: &crate
     write_out(&text, out)
 }
 
-/// `polyacc ir --code`: the lowered actions as text
+/// `polypact ir --code`: the lowered actions as text
 pub fn code_command(c: &Checked, g: &Grammar, out: Option<&str>) -> std::process::ExitCode {
     write_out(&text::code(&crate::lower::lower(c, g, false)), out)
 }

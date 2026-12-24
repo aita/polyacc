@@ -1,4 +1,4 @@
-//! The dumps of `polyacc ir`: an `Ir` as a generic tree, written as an S-expression (the
+//! The dumps of `polypact ir`: an `Ir` as a generic tree, written as an S-expression (the
 //! project's conventions, as in `to_sexp`) or as JSON. Both come from the same `Tree`, so they
 //! hold the same data; neither is a stable interface (the Rust types in `ir` are).
 //!

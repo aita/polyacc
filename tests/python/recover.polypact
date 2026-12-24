@@ -1,4 +1,4 @@
-// recover.polyacc — yacc-style error recovery with the `error` symbol
+// recover.polypact — yacc-style error recovery with the `error` symbol
 
 grammar Recover
 
