@@ -663,7 +663,8 @@ $ polypact run messages.polypact -e 'x = (1 + 2;'
   It is made from the rule's own: `sum` gives `a sum`, and `assignment_expression` gives
   `an assignment expression`. `#[name = "..."]` before a rule gives it another name.
 - After it comes what was read just before, with `...` for the parts in between.
-- If a single token is missing, the message says so (`expected "(" before NAME`).
+- If a single token before the wrong one would make it fit, the message names only this one (`expected "(" before
+  NAME`), though others may be possible too. The field `expected` of the error has them all.
 - If an opening bracket has no partner, the message points to it. polypact finds out from the grammar
   which tokens are pairs; `polypact states` lists them at the end.
 

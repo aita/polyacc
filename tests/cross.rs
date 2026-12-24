@@ -1729,7 +1729,11 @@ fn init_states(name: &str, lang: &str) -> &'static str {
         EffectsList_map_str_bool scopes = {2, maps};
         initial.scopes = effects_names_new(a, scopes, 7);"#
         }
-        ("effects_init", "c") => r#"initial.seen = effects_init_map_str_bool_set(a, NULL, effects_init_str_of("z"), true);"#,
+        ("effects_init", "c") => {
+            r#"initial.seen = effects_init_map_str_bool_set(a, NULL, effects_init_str_of("z"), true);
+        const bool *z = effects_init_map_str_bool_get(initial.seen, effects_init_str_of("z"));
+        if (!z || !*z || effects_init_map_str_bool_get(initial.seen, effects_init_str_of("y")) || effects_init_map_str_bool_get(NULL, effects_init_str_of("z"))) abort();"#
+        }
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
         ("effects", "java") => {
             r#"new States().withCounter(100).withScopes(new Names(

@@ -377,7 +377,7 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             self.line(format!("class {}(_enum.IntEnum):", x.ty));
-            self.line(format!("    \"\"\"Values of feature `{}`, in order.\"\"\"", f.name));
+            self.line(format!("    \"\"\"Values of feature `{}`, the default first.\"\"\"", f.name));
             self.line("");
             for (i, v) in x.values.iter().enumerate() {
                 self.line(format!("    {} = {}", v, i));
@@ -697,8 +697,8 @@ impl<'a> Emitter<'a> {
         if c.locales.is_empty() {
             return;
         }
-        self.line("# The languages of `message_in`, with their messages by the English ones");
-        self.line("LOCALES: dict[str, dict[str, str]] = {");
+        self.line("# The messages in other languages, by the English ones");
+        self.line("_LOCALES: dict[str, dict[str, str]] = {");
         for l in &c.locales {
             self.line(format!("    {}: {{", py_str(&l.name)));
             for e in &l.entries {
@@ -707,6 +707,8 @@ impl<'a> Emitter<'a> {
             self.line("    },");
         }
         self.line("}");
+        self.line("# The languages of `message_in`");
+        self.line("LOCALES: tuple[str, ...] = tuple(_LOCALES)");
         self.line("");
         self.line("");
     }
@@ -911,7 +913,7 @@ impl<'a> Emitter<'a> {
 /// The names the runtime defines at module level (functions, classes and constants), and the
 /// modules it imports.
 fn runtime_globals() -> Vec<String> {
-    let mut out: Vec<String> = ["LOCALES", "_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
+    let mut out: Vec<String> = ["LOCALES", "_LOCALES", "_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
     // (`emit::names` reserves those of the kept skips where there are some)
     for l in RUNTIME.lines().chain(SOME.lines()).chain(STRINGS.lines()).filter(|l| !l.starts_with("class Skipped")) {
         let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);

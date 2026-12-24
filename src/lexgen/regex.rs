@@ -243,8 +243,14 @@ impl<'a> ReParser<'a> {
 
     fn repeat(&mut self) -> Result<Re, ReError> {
         let mut r = self.atom()?;
+        let mut repeated = false;
         loop {
             if let Some(b'*' | b'+' | b'?' | b'{') = self.peek() {
+                // (Elsewhere `*?` is a lazy repetition, and `*+` one that gives nothing back)
+                if repeated {
+                    return Err(self.error(self.i, self.i + 1, "a repetition of a repetition needs parentheses, as in `(a*)?`; there are no lazy ones"));
+                }
+                repeated = true;
                 self.nest(self.i)?;
             }
             match self.peek() {

@@ -4,7 +4,8 @@
 |---|---|
 | [`polypact check`](#polypact-check) | Looks for mistakes in a spec |
 | [`polypact run`](#polypact-run) | Parses input without generating code |
-| [`polypact lex`](#polypact-lex) | Splits a file into tokens |
+| [`polypact lex`](#polypact-lex) | Splits input into tokens |
+| [`polypact locale`](#polypact-locale) | Lists messages to translate |
 | [`polypact test`](#polypact-test) | Runs the tests of a spec |
 | [`polypact build`](#polypact-build) | Generates a parser |
 | [`polypact fmt`](#polypact-fmt) | Formats specs |
@@ -15,7 +16,7 @@
 | [`polypact ir`](#polypact-ir) | Writes the data that backends work from |
 | [`polypact conformance`](#polypact-conformance) | Tests a backend of your own |
 
-`polypact --help` lists all options. The examples on this page use this spec, `sums.polypact`:
+`polypact help` lists all options, and `polypact --version` prints the version. The examples on this page use this spec, `sums.polypact`:
 
 ```pact file=sums.polypact
 grammar Sums
@@ -61,7 +62,7 @@ test sums "1 + 2;" = [Add(Num(1), Num(2))]
 failed), 2 if the command itself is wrong or a file cannot be read or written. (`polypact fmt` also
 gives 2 for a spec with syntax errors.)
 
-An option that takes one value is an error if it is given twice. `-F` (once for each feature), `-W`,
+The value of a long option can also follow a `=`: `--max-errors=3`. An option that takes one value is an error if it is given twice. `-F` (once for each feature), `-W`,
 `--opt` and `--init` can be repeated; of two `-W` for a diagnostic, the last one counts.
 
 **Problems in a spec** go to standard error, each with the line in question. Every command that
@@ -102,7 +103,8 @@ parent directory with shared files.
 
 ## `polypact check`
 
-`polypact check <spec>` reports the errors and warnings of a spec, at most 1000 of each. It fails if there are errors.
+`polypact check <spec>` reports the errors and warnings of a spec, at most 1000 of each. It fails if there are errors,
+and with `--werror` also if there are warnings.
 
 ```console
 $ polypact check sums.polypact
@@ -139,7 +141,7 @@ What to parse, and how:
 | `--lenient <level>` | If the text is of [another dialect](spec.md#input-of-another-dialect) than the features choose, parse it as that, and report at this level, `none`, `warning` or `error`, what the features do not have |
 | `--max-errors <n>` | Stop at the n-th syntax error. The default is to [go on](rules.md#recovery) up to 100 errors, like the generated parsers |
 | `-W <diagnostic>=<level>` | Report a [diagnostic](expressions.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
-| `--werror` | Report warnings as errors |
+| `--werror` | Report warnings as errors, those of checks and those that `--lenient warning` asks for |
 | `--locale <name>` | Print the messages in the language of this [`locale`](rules.md#messages-in-other-languages) of the spec |
 | `--max-depth <n>` | How deep values may be [nested](api.md#the-limit-of-nesting). Default: 1000 |
 | `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200 |
@@ -173,6 +175,7 @@ What to print:
 | `--cst` | The concrete syntax tree: which alternatives of which rules were used, with all tokens |
 | `--tokens` | The tokens, instead of parsing |
 | `--table` | With `--tokens`: one token on a line, as location, kind and text, separated by tabs |
+| `--skipped` | With `--tokens`: also, between the tokens, what the [skips with names](spec.md#kept-skips) matched |
 | `--trace` | Each step of the parser |
 | `--trace-items` | The same, with the items of each state |
 
@@ -263,8 +266,8 @@ are the English texts, to be replaced.
 
 ## `polypact lex`
 
-`polypact lex <spec> <input>` prints the tokens of a file. It is the same as `polypact run --tokens`
-and takes the same options, but also reports the errors of the lexer.
+`polypact lex <spec> [<input>]` prints the tokens of a file, of the text after `-e`, or of standard input. It is
+short for `polypact run --tokens`, and takes the same options.
 
 ```text file=input.txt
 1 + 2;
@@ -278,8 +281,6 @@ $ polypact lex sums.polypact input.txt --table
 1:6-1:7	";"	";"
 2:1-2:1	end of input	""
 ```
-
-With `--skipped` it also prints, between the tokens, what the [skips with names](spec.md#kept-skips) matched.
 
 ## `polypact test`
 

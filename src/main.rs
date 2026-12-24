@@ -13,9 +13,9 @@ use polypact::span::SourceFile;
 const USAGE: &str = "\
 usage:
   polypact check  <spec>                   Check a spec
+                 [--werror]                Fail if there are warnings
   polypact dump   <spec>                   Print a summary of the checked spec
-  polypact lex    <spec> <input>           Tokenize a file: `polypact run --tokens` on it (the same
-                                           options), exiting with 1 after a lexical error
+  polypact lex    <spec> [<input>]         Print the tokens: the same as `polypact run --tokens`
   polypact run    <spec> [<input>]         Parse input (a file, `-e <text>`, or standard input)
                                            without generating code, and print the value of the
                                            start rule as an S-expression and the errors
@@ -51,7 +51,7 @@ usage:
                  [-W <diagnostic>=<level>] Report a diagnostic of the `#[check]` function (its
                                            name, as in `duplicate-case`, or its code) at level
                                            none, warning or error instead (repeatable)
-                 [--werror]                Report warnings as errors
+                 [--werror]                Report warnings of checks and of --lenient as errors
                  [--lenient <level>]       Parse input of another configuration of the features as
                                            that, and report at this level (none, warning, error)
                                            what is not of the chosen one. Without it these are
@@ -120,7 +120,39 @@ usage:
 options:
   --import-root <dir>                      The directory whose files the spec may import (default:
                                            the spec's directory)
-  --short                                  Print diagnostics in one-line format";
+  --short                                  Print diagnostics in one-line format
+A long option can also be written with its value as in `--max-errors=3`.
+  polypact help                            Print this text; `polypact --version` the version";
+
+const HINT: &str = "`polypact help` lists the commands and their options";
+
+/// The options that take a value
+const VALUE_OPTS: &[&str] = &[
+    "--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init",
+    "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root",
+];
+
+const FLAGS: &[&str] = &[
+    "--short", "--tokens", "--trace", "--trace-items", "--lexer", "--rules", "--cst", "--compact", "--json", "--no-locs", "--werror", "--table",
+    "--skipped", "--code", "--cython",
+];
+
+/// The options of a command, but for those that all take; None if there is no such command
+fn options_of(cmd: &str) -> Option<&'static [&'static str]> {
+    Some(match cmd {
+        "check" => &["--werror"],
+        "dump" | "test" | "locale" | "states" => &[],
+        "run" | "lex" => &[
+            "-e", "--start", "-F", "--max-errors", "--max-depth", "--tokens", "--table", "--skipped", "--trace", "--trace-items", "--compact", "--width",
+            "--indent", "--json", "--no-locs", "--cst", "-W", "--werror", "--lenient", "--locale", "--init", "--glr-limit",
+        ],
+        "generate" => &["--start", "--count", "--seed", "--depth", "-F", "--json", "-o"],
+        "graph" => &["--rules", "--lexer", "--state", "--depth", "-F"],
+        "build" => &["--target", "-t", "-o", "--opt", "--cython"],
+        "ir" => &["-o", "--json", "--width", "--indent", "--compact", "--code"],
+        _ => return None,
+    })
+}
 
 /// Run the command line with the backends of `polypact::plugin` added to the built-in targets.
 pub fn main_with(backends: Vec<Box<dyn polypact::plugin::Backend>>) -> ExitCode {
@@ -163,17 +195,17 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     }
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
-    const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
     while let Some(a) = it.next() {
-        if VALUE_OPTS.contains(&a.as_str()) {
+        if let Some((n, v)) = a.split_once('=').filter(|(n, _)| n.starts_with("--") && VALUE_OPTS.contains(n)) {
+            values.push((n.to_string(), v.to_string()));
+        } else if VALUE_OPTS.contains(&a.as_str()) {
             match it.next() {
                 Some(v) => values.push((a, v)),
                 None => {
-                    polypact::report!("error: {} needs a value\n{}", a, USAGE);
+                    polypact::report!("error: `{}` needs a value ({})", a, HINT);
                     return ExitCode::from(2);
                 }
             }
@@ -183,6 +215,40 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     }
     if args.first().is_some_and(|a| a == "conformance") {
         return polypact::conformance::command(&args[1..], backends);
+    }
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) || args.first().is_some_and(|a| a == "help") {
+        println!("{}", USAGE);
+        if !backends.is_empty() {
+            println!("added targets (build -t, conformance --target):");
+            for b in backends {
+                println!("  {:<40} {}", b.name(), b.description());
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+    if args.iter().any(|a| matches!(a.as_str(), "-V" | "--version")) {
+        println!("polypact {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    // Options that polypact does not have, or this command doesn't
+    let is_option = |a: &str| a.starts_with('-') && a != "-";
+    let cmd = args.iter().find(|a| !is_option(a)).cloned();
+    let Some(allowed) = cmd.as_deref().map(options_of) else {
+        polypact::report!("{}", USAGE);
+        return ExitCode::from(2);
+    };
+    let cmd = cmd.unwrap_or_default();
+    let Some(allowed) = allowed else {
+        polypact::report!("error: unknown command `{}` ({})", cmd, HINT);
+        return ExitCode::from(2);
+    };
+    for a in args.iter().filter(|a| is_option(a)).chain(values.iter().map(|(n, _)| n)) {
+        let known = FLAGS.contains(&a.as_str()) || VALUE_OPTS.contains(&a.as_str());
+        if !known || !(allowed.contains(&a.as_str()) || matches!(a.as_str(), "--short" | "--import-root")) {
+            let what = if known { format!("`{}` is not an option of `polypact {}`", a, cmd) } else { format!("unknown option `{}`", a) };
+            polypact::report!("error: {} ({})", what, HINT);
+            return ExitCode::from(2);
+        }
     }
     let mut flag = |name: &str| {
         if let Some(i) = args.iter().position(|a| a == name) {
@@ -206,7 +272,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         werror: flag("--werror"),
         table: flag("--table"),
         skipped: flag("--skipped"),
-        lex: false,
         locale: None,
         max_errors: 0,
     };
@@ -270,34 +335,20 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         }
         n => n.map(|n| n.unwrap()),
     };
-    let (cmd, rest) = match args.split_first() {
-        Some((c, r)) => (c.as_str(), r),
-        None => {
-            polypact::report!("{}", USAGE);
-            return ExitCode::from(2);
-        }
+    let cmd = cmd.as_str();
+    let rest = &args[1..];
+    let (takes, right) = match cmd {
+        "run" | "lex" => ("a spec, and a file to read at most", (1..=2).contains(&rest.len())),
+        "locale" => ("a spec and the name of a locale", rest.len() == 2),
+        _ => ("one spec", rest.len() == 1),
     };
-    let need = match cmd {
-        "check" | "dump" | "states" | "build" | "test" | "graph" | "ir" | "generate" => 1,
-        "lex" | "locale" => 2,
-        "run" if (1..=2).contains(&rest.len()) => rest.len(),
-        "-h" | "--help" | "help" => {
-            println!("{}", USAGE);
-            if !backends.is_empty() {
-                println!("added targets (build -t, conformance --target):");
-                for b in backends {
-                    println!("  {:<40} {}", b.name(), b.description());
-                }
-            }
-            return ExitCode::SUCCESS;
-        }
-        _ => {
-            polypact::report!("unknown command `{}`\n{}", cmd, USAGE);
-            return ExitCode::from(2);
-        }
-    };
-    if rest.len() != need {
-        polypact::report!("{}", USAGE);
+    if !right {
+        polypact::report!("error: `polypact {}` takes {} ({})", cmd, takes, HINT);
+        return ExitCode::from(2);
+    }
+    run_flags.tokens |= cmd == "lex";
+    if let Some((_, o)) = [(run_flags.table, "--table"), (run_flags.skipped, "--skipped")].iter().find(|(on, _)| *on && !run_flags.tokens) {
+        polypact::report!("error: `{}` needs `--tokens`", o);
         return ExitCode::from(2);
     }
     let path = &rest[0];
@@ -310,7 +361,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     };
     let out = polypact::check_with(path, &src, &polypact::imports::Disk::new(path, opt("--import-root").as_deref()));
     for d in &out.diags.items {
-        if matches!(cmd, "run" | "test" | "graph" | "ir" | "generate" | "locale") && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "lex" | "test" | "graph" | "ir" | "generate" | "locale") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -325,6 +376,10 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         return ExitCode::from(1);
     };
     match cmd {
+        "check" if run_flags.werror && nw > 0 => {
+            polypact::report!("{}: {} warning(s), which --werror takes for errors", path, nw);
+            ExitCode::from(1)
+        }
         "check" => {
             polypact::report!("{}: ok ({} warning(s))", path, nw);
             ExitCode::SUCCESS
@@ -337,18 +392,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         "ir" => {
             let indent = if run_flags.compact { 0 } else { indent };
             polypact::ir::command(&checked, &g, tables, run_flags.json, &polypact::interp::Layout { width, indent, fill: true }, out_path.as_deref())
-        }
-        "lex" => {
-            let it = polypact::interp::Interp::new(checked, g, tables);
-            let text = match std::fs::read(&rest[1]) {
-                Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-                Err(e) => {
-                    polypact::report!("error: cannot read {}: {}", rest[1], e);
-                    return ExitCode::from(2);
-                }
-            };
-            let f = RunFlags { tokens: true, lex: true, ..run_flags };
-            run(&it, &(rest[1].clone(), text), None, &features, &f, polypact::interp::Layout { width, indent, fill: false })
         }
         "graph" => {
             let config = match polypact::interp::config(&checked, &features) {
@@ -456,27 +499,28 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 ExitCode::from(1)
             }
         }
-        "run" => {
+        "run" | "lex" => {
             if text.is_some() && rest.len() > 1 {
                 polypact::report!("error: give the input either with -e or as a file, not both");
                 return ExitCode::from(2);
             }
             let input = match (&text, rest.get(1).map(|s| s.as_str())) {
                 (Some(t), _) => ("<-e>".to_string(), t.clone()),
-                (None, Some(p)) if p != "-" => match std::fs::read_to_string(p) {
-                    Ok(s) => (p.to_string(), s),
+                (None, Some(p)) if p != "-" => match std::fs::read(p) {
+                    // (As the parsers of the other targets: a wrong byte is a U+FFFD)
+                    Ok(b) => (p.to_string(), String::from_utf8_lossy(&b).into_owned()),
                     Err(e) => {
                         polypact::report!("error: cannot read {}: {}", p, e);
                         return ExitCode::from(2);
                     }
                 },
                 _ => {
-                    let mut s = String::new();
-                    if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s) {
+                    let mut b = Vec::new();
+                    if let Err(e) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut b) {
                         polypact::report!("error: cannot read standard input: {}", e);
                         return ExitCode::from(2);
                     }
-                    ("<stdin>".to_string(), s)
+                    ("<stdin>".to_string(), String::from_utf8_lossy(&b).into_owned())
                 }
             };
             let it = polypact::interp::Interp::new(checked, g, tables);
@@ -502,7 +546,8 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                     polypact::report!("error: unknown level `{}` (the levels are none, warning and error)", l);
                     return ExitCode::from(2);
                 };
-                it.set_lenient(Some(level));
+                let strict = run_flags.werror && level == polypact::interp::Level::Warning;
+                it.set_lenient(Some(if strict { polypact::interp::Level::Error } else { level }));
             }
             for s in &inits {
                 if let Err(e) = it.init(s) {
@@ -639,7 +684,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                     ExitCode::from(2)
                 }
                 None => {
-                    polypact::report!("error: missing `--target`\n{}", USAGE);
+                    polypact::report!("error: `polypact build` needs `--target` with one of python, go, rust, c, cpp, ocaml, ts, java");
                     ExitCode::from(2)
                 }
             }
@@ -948,8 +993,6 @@ struct RunFlags {
     skipped: bool,
     /// `--tokens --table`: the tab-separated listing
     table: bool,
-    /// `polypact lex`: report lexical errors
-    lex: bool,
     /// The language of the messages (None: English)
     locale: Option<String>,
     max_errors: usize,
@@ -958,7 +1001,6 @@ struct RunFlags {
 /// `polypact run`
 fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Option<&str>, features: &[String], f: &RunFlags, layout: polypact::interp::Layout) -> ExitCode {
     let compact = f.compact || layout.indent == 0;
-    let is_lex = f.lex;
     let config = match it.config(features) {
         Ok(c) => c,
         Err(e) => {
@@ -1016,12 +1058,10 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        // A lexical error (a token of kind 1, ERROR) fails the run; `polypact lex` also reports it
+        // A lexical error is a token of kind 1, ERROR
         let code = if toks.iter().any(|t| t.kind == 1) { ExitCode::from(1) } else { ExitCode::SUCCESS };
-        if is_lex {
-            for t in toks.iter().filter(|t| t.kind == 1) {
-                polypact::report!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
-            }
+        for t in toks.iter().filter(|t| t.kind == 1) {
+            polypact::report!("{}:{}: error: {}", name, t.loc.start, it.token_error(t));
         }
         if f.table {
             for t in toks {

@@ -125,7 +125,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   `states`, a pointer to the states at the start, or `NULL` for the initial ones.
   `notes_env_states(cp.env)` gives those of a checkpoint, `NOTES_ACCEPTED` included, and
   `notes_sexp_state_scopes(arena, states->scopes)` the S-expression of one. For each type of map
-  there is a function that adds to one, `notes_map_str_bool_set(arena, map, key, value)`.
+  there is a function that adds to one, `notes_map_str_bool_set(arena, map, key, value)`. `NULL` is the empty map.
 - `NotesToken` has the members `kind`, `value`, `loc` and `text`. The kinds are `NOTES_TOK_EOF`,
   `NOTES_TOK_STRING` and so on. `value` points to the value: `*(int64_t *)t.value`.
 
@@ -138,7 +138,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `List<T>` | `NotesList_part`: a struct with `len` and `items` |
 | `Option<T>` | `NULL` for `None` if `T` is a variant or record, otherwise a struct `NotesOpt_str` with `has` and `val` |
 | `(A, B)`, `()` | a struct `NotesTup2_int_int` with `f0` and `f1`, `char` |
-| `Map<K, V>` | `NotesMap *`, with `notes_map_len(m)` only |
+| `Map<K, V>` | `NotesMap *`, with `notes_map_len(m)`, and for each type `notes_map_str_bool_get(m, key)`: a pointer to the value, or `NULL` |
 | an enumeration | an `enum`: `NOTES_PRIORITY_HIGH` |
 | a variant type | a pointer to a struct `NotesPart` with `tag`, `loc` and a union `u` that has a member for each constructor |
 | a record | a pointer to a struct `NotesNote` |

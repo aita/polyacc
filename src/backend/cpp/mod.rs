@@ -453,7 +453,7 @@ impl<'a> Emitter<'a> {
             if f.is_bool() {
                 continue;
             }
-            self.hl(format!("/// Values of feature `{}`, in order.", f.name));
+            self.hl(format!("/// Values of feature `{}`, the default first.", f.name));
             self.hl(format!("enum class {} {{ {} }};", n.ty, n.values.join(", ")));
             self.hl("");
         }

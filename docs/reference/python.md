@@ -68,7 +68,7 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 
 | Function | Result |
 |---|---|
-| `parse_notes(text, externs, *, max_errors=100, ...)` | The value. Raises `ParseError`. The [options](api.md#options) are `max_errors`, [`max_depth`](api.md#the-limit-of-nesting), and if the spec has a use for them `features`, `levels`, `reports` and `glr_limit` |
+| `parse_notes(text, externs, *, max_errors=100, ...)` | The value. Raises `ParseError`. The [options](api.md#options) are `max_errors`, [`max_depth`](api.md#the-limit-of-nesting), and if the spec has a use for them `features`, `levels`, `lenient`, `reports`, `skipped` and `glr_limit` |
 | `parse_notes_tokens(tokens, externs, *, ...)` | The same from an iterable of `Token` |
 | `check_notes(value, externs, *, levels=...)` | A list of `Report`. Only with `#[check]` |
 | `start_notes(externs, *, features=...)` | An `InputNeeded` |

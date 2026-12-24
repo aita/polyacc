@@ -571,7 +571,7 @@ impl<'a> Emitter<'a> {
             if f.is_bool() {
                 continue;
             }
-            self.line(format!("/// Values of feature `{}`, in order.", f.name));
+            self.line(format!("/// Values of feature `{}`, the default first.", f.name));
             self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]");
             self.line(format!("pub enum {} {{", x.ty));
             for (i, v) in x.values.iter().enumerate() {

@@ -511,7 +511,7 @@ impl<'a> Emitter<'a> {
             if f.is_bool() {
                 continue;
             }
-            self.line(format!("(** Values of feature [{}], in order. *)", f.name));
+            self.line(format!("(** Values of feature [{}], the default first. *)", f.name));
             self.line(format!("type {} = [ {} ]", n.ty, n.values.join(" | ")));
             self.line("");
         }

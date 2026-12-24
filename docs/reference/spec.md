@@ -541,7 +541,7 @@ Regular expressions are written between slashes: `/[0-9]+/`.
 | `r{3}` `r{2,}` `r{2,5}` | This many (at most 1000) |
 
 Spaces are matched like other characters. There are no anchors, no lookahead, no lazy repetitions
-and no flags.
+such as `.*?`, and no flags. For a text up to the next quote, say what is in it: `/"[^"]*"/`.
 
 The properties are
 
@@ -738,6 +738,8 @@ condition is one of:
 - Where the condition is false, it is as if the declaration or alternative were not there.
   Alternatives that use a token or rule that is not there are left out too. In the first command
   above, `async` is a `NAME`.
+- A name can be declared only once, also if the conditions exclude each other. Write one rule with an
+  alternative for each, or tokens with different names.
 - Every combination of features gets its own parse table (combinations with the same grammar share
   one), and polypact checks all of them. A problem that only some have is reported with the
   combinations. A spec can have up to 64 combinations.

@@ -478,7 +478,7 @@ class SyntaxErrorInfo:
     # #if locale
     def message_in(self, locale: str) -> str:
         """The message in a language of ``LOCALES``. What that does not translate stays English."""
-        return _render(_said(self), LOCALES.get(locale, {}))
+        return _render(_said(self), _LOCALES.get(locale, {}))
 
     # #end
 
@@ -541,7 +541,7 @@ class ParseError(Exception):
         if self._count > 1:
             n = self._count - 1
             m = _msg("{0} (and 1 more error)", m) if n == 1 else _msg("{0} (and {1} more errors)", m, str(n))
-        return f"{self.loc.start}: {_render(m, LOCALES.get(locale, {}))}"
+        return f"{self.loc.start}: {_render(m, _LOCALES.get(locale, {}))}"
     # #end
 
 
@@ -579,7 +579,7 @@ class Report:
 
     def message_in(self, locale: str) -> str:
         """``SyntaxErrorInfo.message_in``"""
-        return _render(_said(self), LOCALES.get(locale, {}))
+        return _render(_said(self), _LOCALES.get(locale, {}))
     # #end
 
 
@@ -1746,7 +1746,7 @@ class InputNeeded(Checkpoint):
 
     def with_max_depth(self, max_depth: int) -> "InputNeeded":
         """This parser with another limit of how deep values may be nested, as the option of the parse functions."""
-        return InputNeeded(_dc.replace(self.env, _max_depth=max_depth or _MAX_DEPTH))
+        return InputNeeded(_dc.replace(self.env, _max_depth=max_depth if max_depth > 0 else _MAX_DEPTH))
 
     def offer(self, token: Token) -> Checkpoint:
         """Feed the next token."""
@@ -2529,11 +2529,11 @@ def _run(tables: _ParseTables, state: int, tokens: _abc.Callable[[], _Tokens], m
     In the fast loop there is one version of the states of the handlers, the current one, in x. To go on after
     an error takes those there were at every frame of the stack, so the parse starts again, with the loop that
     keeps them. (Actions and conversions are pure.)"""
-    max_depth = max_depth or _MAX_DEPTH
+    max_depth = max_depth if max_depth > 0 else _MAX_DEPTH
     cp = _start(tables, state, x).with_max_depth(max_depth)
     it = iter(tokens())
     ok, r = _fast(tables, state, it, x, max_depth) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, x, max_depth)
-    return (r, ()) if ok else _go_on(tables, cp, iter(tokens()), max_errors or _MAX_ERRORS)
+    return (r, ()) if ok else _go_on(tables, cp, iter(tokens()), max_errors if max_errors > 0 else _MAX_ERRORS)
 
 
 #@plain
@@ -2541,14 +2541,14 @@ def _run(tables: _ParseTables, state: int, tokens: _abc.Callable[[], _Tokens], m
 #-     """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
 #-     the errors."""
 #-     it = iter(tokens)
-#-     max_depth = max_depth or _MAX_DEPTH
+#-     max_depth = max_depth if max_depth > 0 else _MAX_DEPTH
 #-     ok, r, tok = _fast(tables, state, it, externs, max_depth) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs, max_depth)
 #-     if ok:
 #-         return r, ()
 #-     cp = _t.cast(Checkpoint, r)
 #-     if tok is not None:
 #-         cp = _decide(_offered(_t.cast(InputNeeded, cp).env, tok))
-#-     return _go_on(tables, cp, it, max_errors or _MAX_ERRORS)
+#-     return _go_on(tables, cp, it, max_errors if max_errors > 0 else _MAX_ERRORS)
 #-
 #-
 #@end
@@ -3418,8 +3418,8 @@ def _glr_run(
     """Parse with a GSS, and go on after errors as _go_on, up to max_errors of them: the value (_VOID: none)
     and the errors. limit: reductions per token. (0: the default for both.)"""
     limit = limit or _GLR_LIMIT
-    max_errors = max_errors or _MAX_ERRORS
-    max_depth = max_depth or _MAX_DEPTH
+    max_errors = max_errors if max_errors > 0 else _MAX_ERRORS
+    max_depth = max_depth if max_depth > 0 else _MAX_DEPTH
     it = iter(tokens)
 
     def read() -> Token:
@@ -3943,7 +3943,7 @@ def _run_dialects(
     if lenient is None:
         why += [e for e in errors if not e.found]
         why.sort(key=lambda e: e.loc.start.offset)
-        return (value, FrozenList(why[: max_errors or _MAX_ERRORS])), []
+        return (value, FrozenList(why[: max_errors if max_errors > 0 else _MAX_ERRORS])), []
     out = _Reporter(None)
     if lenient is not Level.NONE:
         for e in why:

@@ -422,7 +422,7 @@ impl Emitter<'_> {
             if f.is_bool() {
                 continue;
             }
-            self.hl(format!("/* Values of feature `{}`, in order. */", f.name));
+            self.hl(format!("/* Values of feature `{}`, the default first. */", f.name));
             self.hl("typedef enum {");
             for v in &n.values {
                 self.hl(format!("    {},", v));
@@ -447,6 +447,26 @@ impl Emitter<'_> {
     }
 
     /// The type of the states of the handlers
+    /// How the user reads the maps in values
+    fn maps(&mut self) {
+        let x = self.x;
+        let (cm, lo) = (&x.s.camel, &x.s.lower);
+        for (k, t) in x.types().all.iter().enumerate() {
+            let Type::Map(key, value) = t else { continue };
+            if !x.p.facts[k].public {
+                continue;
+            }
+            let m = x.mangle(TyId(k as u32));
+            let string = *x.types().get(*key) == Type::Str;
+            let of = if string { "(TyMapKey){.s = k}" } else { "(TyMapKey){.i = (int64_t)k}" };
+            let sig = format!("{}{}{}_get({}Map *m, {})", decl(&ptr(&format!("const {}", x.ct(*value))), ""), lo, m, cm, decl(&x.ct(*key), "k"));
+            self.hl("/* The value of k in m, or NULL. m may be NULL, the empty map. */");
+            self.hl(format!("{};", sig));
+            self.line(format!("{} {{ return ty_map_get(m, {}); }}", sig, of));
+            self.line("");
+        }
+    }
+
     fn states(&mut self) {
         let (x, names) = (self.x, &self.x.p.names);
         if names.states.is_empty() {
@@ -956,6 +976,7 @@ impl Emitter<'_> {
             self.line("");
         }
         self.states_api();
+        self.maps();
         let (fx, fails) = (c.has_effects(), self.init_fails());
         let init_args = if has_ext { "a, x" } else { "a" };
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
@@ -1101,7 +1122,7 @@ impl Emitter<'_> {
                 } else if names.states.is_empty() {
                     self.line(format!("    return ty_start({}, {}, a, {}, (TyStates){{0}});", tables, state, ext_arg));
                 } else if fails {
-                    self.line(format!("    {} initial;", names.states));
+                    self.line(format!("    {} initial = {{0}};", names.states));
                     self.line(format!("    {}SyntaxError *failed;", cm));
                     self.line(format!("    if (!states && !{}initial_states({}, &initial, &failed)) {{", lo, init_args));
                     self.line(format!("        {}Checkpoint cp = ty_cp({}REJECTED, NULL);", cm, n.upper));

@@ -219,7 +219,18 @@ accept  [(Typedef "a") (Declare "a" "b")]
 
 In a program, a parse starts with the initial states of the spec or with others that you give it, and the
 checkpoint API shows the current ones. The type `States` has them all; see the page of the
-[target](README.md).
+[target](README.md). For a state that is a `Map`, begin with an empty one:
+
+| Target | A map with one entry |
+|---|---|
+| Python | `Map().set("x", True)` |
+| TypeScript | `new PersistentMap<string, boolean>().set("x", true)` |
+| Go | `(*Map[string, bool])(nil).Set("x", true)` |
+| Java | `Map.<String, Boolean>empty().set("x", true)` |
+| OCaml | `Pmap.add "x" true Pmap.empty` |
+| Rust | `Map::new().set(&arena, "x", true)` |
+| C++ | `Map<std::string_view, bool>().set(arena, "x", true)` |
+| C | `x_map_str_bool_set(arena, NULL, x_str_of("x"), true)` |
 
 [`examples/c/c.polypact`](../../examples/c/c.polypact) is a grammar of C that keeps track
 of `typedef` names in this way.

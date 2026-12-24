@@ -1,0 +1,2 @@
+lazy_regex.polypact:3:34: error: invalid regex: a repetition of a repetition needs parentheses, as in `(a*)?`; there are no lazy ones
+lazy_regex.polypact:4:40: error: invalid regex: a repetition of a repetition needs parentheses, as in `(a*)?`; there are no lazy ones

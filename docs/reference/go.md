@@ -129,7 +129,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `List<T>` | `[]T`. Do not change the elements: lists may share them |
 | `Option<T>` | `nil` for `None`. `T` itself if it is a variant or record, otherwise `*T`. `Option<Option<int>>` is `**int64`: `Some(None)` is a pointer to `nil` |
 | `(A, B)`, `()` | `Tuple2[A, B]` with the fields `F0` and `F1`, `struct{}` |
-| `Map<K, V>` | `*Map[K, V]`, with `Set`, `Remove`, `Len` and `Keys` |
+| `Map<K, V>` | `*Map[K, V]`, with `Get` (the value, and whether there is one), `Set`, `Remove`, `Len` and `Keys`, which takes a function that says which of two keys is less |
 | an enumeration | an integer type with constants, `High`, and `String()` |
 | a variant type | an interface, `Part`, and a struct for each constructor. Values are pointers: `*Text`, `*Link`, `*Line` |
 | a record | a pointer to a struct, `*Note` |

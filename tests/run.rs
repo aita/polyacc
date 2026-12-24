@@ -528,7 +528,7 @@ fn option_values_are_taken_verbatim() {
     assert!(err.contains("either with -e or as a file"), "{}", err);
     let (code, _, err) = polypact(&["run", "examples/calc/calc.polypact", "-e"], None);
     assert_eq!(code, 2);
-    assert!(err.starts_with("error: -e needs a value"), "{}", err);
+    assert!(err.starts_with("error: `-e` needs a value"), "{}", err);
 }
 
 #[cfg(unix)]
@@ -733,4 +733,41 @@ fn generated_files_have_the_header() {
         assert!(top[0].ends_with(first), "{}: {:?}", f.path, top);
         assert!(top.iter().any(|l| l.contains("may be used without restriction")) && top.iter().any(|l| l.contains("LICENSE-GENERATED.md")), "{}: {:?}", f.path, top);
     }
+}
+
+/// Options that a command does not have are errors, and not ignored
+#[test]
+fn command_line_mistakes() {
+    let spec = "examples/calc/calc.polypact";
+    let tests: &[(&[&str], i32, &str)] = &[
+        (&["run", spec, "--foo", "-e", "1"], 2, "error: unknown option `--foo`"),
+        (&["run", spec, "--maxerrors=3", "-e", "1"], 2, "error: unknown option `--maxerrors=3`"),
+        (&["check", spec, "-F", "x"], 2, "error: `-F` is not an option of `polypact check`"),
+        (&["test", spec, "--werror"], 2, "error: `--werror` is not an option of `polypact test`"),
+        (&["run", spec, "--table", "-e", "1"], 2, "error: `--table` needs `--tokens`"),
+        (&["run", spec, "a", "b"], 2, "error: `polypact run` takes a spec, and a file to read at most"),
+        (&["run", spec, "-e"], 2, "error: `-e` needs a value"),
+        (&["check"], 2, "error: `polypact check` takes one spec"),
+        (&["chekc", spec], 2, "error: unknown command `chekc`"),
+        (&["build", spec], 2, "error: `polypact build` needs `--target`"),
+        (&["run", spec, "--max-errors=1", "-e", "+ 1; + 2"], 1, "<-e>:1:1: error: "),
+        (&["check", "tests/ui/grammar_warnings.polypact", "--short", "--werror"], 1, "tests/ui/grammar_warnings.polypact:"),
+        (&["check", spec, "--werror"], 0, "examples/calc/calc.polypact: ok"),
+    ];
+    for (args, want, text) in tests {
+        let (code, out, err) = polypact(args, None);
+        assert_eq!(code, *want, "{:?}: {}", args, err);
+        assert!(err.starts_with(text) && out.is_empty() && err.lines().count() < 20, "{:?}: {}{}", args, out, err);
+    }
+    let (code, out, _) = polypact(&["--version"], None);
+    assert_eq!((code, out), (0, format!("polypact {}\n", env!("CARGO_PKG_VERSION"))));
+    assert_eq!(polypact(&["run", "--help"], None).0, 0);
+}
+
+/// `polypact locale` lists the messages of the spec also if it has no locale yet
+#[test]
+fn locale_of_a_spec_without_one() {
+    let (code, out, _) = polypact(&["locale", "examples/c/c.polypact", "ja"], None);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("locale ja =\n") && out.contains("expected {0}") && out.lines().any(|l| l.contains("redefinition") || l.contains("duplicate")), "{}", out);
 }

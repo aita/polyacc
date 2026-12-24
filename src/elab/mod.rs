@@ -429,9 +429,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
     let mut templates = vec![];
     if !e.diags.has_errors() {
         e.desugar();
-        if !e.locales.is_empty() {
-            templates = e.message_sources();
-        }
+        templates = e.message_sources();
     }
     let (lexers, lexer_by_config) = e.build_lexers();
     let tokens_vary = e.tokens.iter().any(|t| t.when.is_some()) || e.lex.iter().any(|d| d.when.is_some());
@@ -1839,7 +1837,9 @@ impl<'d> Elab<'d> {
         for (i, t) in self.tokens.iter().enumerate() {
             // A guarded occurrence uses its token
             let guarded = self.guards.iter().any(|g| g.token == i && used_tokens[g.hidden]);
-            if !used_tokens[i] && !guarded && t.guarded.is_none() && !self.imported(t.span) {
+            // One whose value always fails is there for its message
+            let only_fails = matches!(t.convert, Some(Convert::Expr(k)) if matches!(self.token_values[k].kind, texpr::TExprKind::Fail(..)));
+            if !used_tokens[i] && !guarded && !only_fails && t.guarded.is_none() && !self.imported(t.span) {
                 self.diags.warning(t.span, format!("token `{}` is never used in the grammar", t.display()));
             }
         }

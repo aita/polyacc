@@ -82,7 +82,7 @@ In Python and OCaml they are named arguments. The other languages have a type `P
 | C | `x_parse_program(arena, text, len, &(XParseOptions){.max_errors = 1}, &value, &error)`, or `NULL` for the defaults |
 | `polypact run` | `--max-errors 1` |
 
-In C, C++, Go, Java and Rust, 0 for `max_errors`, `max_depth` or `glr_limit` is the default. For no limit, give the
+0 for `max_errors`, `max_depth` or `glr_limit` is the default. For no limit, give the
 largest number.
 
 There is a function that turns a value into an [S-expression](cli.md#polypact-run), as `polypact run`
@@ -98,7 +98,8 @@ An error has
 - `found`, the token that did not fit (empty for errors that an action made),
 - `expected`, the tokens that would have fitted. It [may lack some](rules.md#error-messages).
 
-Errors of the lexer, of actions and of externs have the same form.
+Errors of the lexer, of actions and of externs have the same form. `tokenize` gives an error of the lexer as a
+token of the kind `ERROR`, the number 1, whose value is the error.
 
 ### Messages in other languages
 
@@ -124,12 +125,13 @@ Without locales in the spec, a parser has none of this.
 
 If a spec has [features](spec.md#feature), the parse functions take a value of the type
 `Features` in their options, and `start_program` as an argument, which has a field for each. So does `tokenize`, if tokens depend on them. What
-you do not set has its default: off, or the first value.
+you do not set has its default: off, or the first value (or that of `#[default(...)]`). In the types of the values, the
+default comes first, so that it is 0, and then the others as they are declared.
 
 If a spec has [diagnostics](expressions.md#checks), the parse functions take a value of the type
 `Levels` in their options, and `check_program` as an argument. It has a field for each diagnostic, for the level to report it at. What you do
 not set keeps the level that the check gives. `Levels` also has a method, or a function, to set a
-level by the name or code of the diagnostic, for options on a command line. A table lists the names
+level by the name or code of the diagnostic, for options on a command line. It tells whether there is such a diagnostic. A table lists the names
 and codes.
 
 Steps 8 and 9 of the [tutorial](../tutorial.md#step-8-checks) show both in every language.
@@ -142,7 +144,8 @@ comparing, copying and printing in most languages, and for your own code. Where 
 Rust or Go stops.
 
 So a value may be nested 1000 levels deep, which fits the stack that the main thread of a program has by
-default in every language. With more, the parse has the error `nested too deeply: more than 1000 levels` at the
+default in every language. (Python also limits the calls in each other, to 1000 by default. `print` and `==` get there
+at some hundred levels; `sys.setrecursionlimit` allows more.) With more, the parse has the error `nested too deeply: more than 1000 levels` at the
 construct that is too deep, as if its [action failed](rules.md#recovery): the parser goes on after it as after other errors.
 The option `max_depth` sets another limit, and `--max-depth` that of `polypact run`.
 With a higher one, see to it that there is enough stack.
@@ -191,7 +194,7 @@ functions of a GLR parser have an [option](#options) `glr_limit` for another lim
 ## Skipped text
 
 If a spec has [skips with names](spec.md#kept-skips), such as `skip COMMENT = /#.*/`, a parse also gives what
-they matched. In Rust and C++ it is the field `skipped` of the `Parsed`. The other languages have an option
+they matched. In Rust and C++ it is the field `skipped` of the `Parsed`, a `SkippedList`. The other languages have an option
 `skipped` for a list that you make, and `tokenize` takes one in every language. It contains what the last
 call has skipped, in the order of the input. Each piece has
 
@@ -379,7 +382,7 @@ editor, for input that comes in pieces, or for tokens that depend on what has be
 | `InputNeeded` | needs the next token | `offer(token)` |
 | `Shifting` | takes a token | `resume()` |
 | `AboutToReduce` | completes an alternative and runs its action: before it reads the next token, if that makes no difference | `resume()` |
-| `HandlingError` | has found an error | `resume()`, which [recovers](rules.md#recovery), or gives a `Rejected` |
+| `HandlingError` | has found an error, which it has too (but for an error of the lexer: that is the value of the token `env.lookahead`) | `resume()`, which [recovers](rules.md#recovery), or gives a `Rejected` |
 | `Accepted` | is done, with a value and a list of errors | |
 | `Rejected` | could not recover, with an error and a list of errors | |
 

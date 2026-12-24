@@ -314,7 +314,7 @@ impl Elab<'_> {
         out
     }
 
-    /// Make every message its source, and collect the templates
+    /// Collect the templates. With locales, make every message its source too
     pub(super) fn message_sources(&mut self) -> Vec<Template> {
         let funs = self.funs.clone();
         let mut m = Messages { funs: &funs, speaks: vec![false; funs.len()] };
@@ -356,6 +356,10 @@ impl Elab<'_> {
                 found.insert(t, n);
             }
         }
+        let found = found.into_iter().map(|(text, args)| Template { text, args }).collect();
+        if self.locales.is_empty() {
+            return found;
+        }
         let mut clones = vec![usize::MAX; funs.len()];
         for (k, &f) in needed.iter().enumerate() {
             clones[f] = funs.len() + k;
@@ -370,7 +374,7 @@ impl Elab<'_> {
         for e in self.speaking() {
             rewrite(e, &|x| m.source(x, &clones));
         }
-        found.into_iter().map(|(text, args)| Template { text, args }).collect()
+        found
     }
 }
 

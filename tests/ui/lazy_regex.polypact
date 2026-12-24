@@ -1,0 +1,7 @@
+// `.*?` is not lazy here, so it is refused
+grammar T
+token A(string)            = /".*?"/
+token B(string)            = /(a+)?b{2}+/
+token UNTERMINATED(string) = /"[^"]*/ -> fail("unterminated string")
+start s
+rule s = | a=A b=B -> a ++ b
