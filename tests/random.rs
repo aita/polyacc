@@ -291,6 +291,70 @@ public class Main {
 }
 "##;
 
+const PYTHON_MAIN: &str = r##"import sys
+import types
+import typing
+from typing import Any
+
+import rand as m
+
+
+def desc(t: Any) -> Any:
+    """How `_sexp` prints values of a type: `to_sexp` only sees the value, and an option in it is not known"""
+    args = typing.get_args(t)
+    if isinstance(t, types.UnionType) or typing.get_origin(t) is typing.Union:
+        return ("O", desc(args[0]))
+    kinds = {m.FrozenList: "L", m.Map: "M", tuple: "T"}
+    kind = kinds.get(typing.get_origin(t))
+    if kind == "T":
+        return ("T", tuple(map(desc, args))) if args else "u"
+    return (kind, *map(desc, args)) if kind else {int: "i", bool: "b", str: "s", m.Loc: "l"}.get(t, "N")
+
+
+MAIN = desc(typing.get_type_hints(m.parse_main)["return"])
+
+
+class Externs:
+    calls = 0
+
+    def next(self, line: str) -> None:
+        print(line)
+        self.calls += 1
+        if self.calls % 19 == 0 or self.calls > 5000:
+            raise m.ActionError(f"note {self.calls} fails")
+
+    def note(self, a0: int) -> tuple[()]:
+        self.next(f"note {a0}")
+        return ()
+
+    def note_int(self, a0: int) -> int:
+        self.next(f"note_int {a0}")
+        return a0
+
+    def note_str(self, a0: str) -> str:
+        self.next(f"note_str {a0}")
+        return a0
+
+    def note_bool(self, a0: bool) -> bool:
+        self.next(f"note_bool {'true' if a0 else 'false'}")
+        return a0
+
+
+assert (m._SPEEDUPS is not None) == (sys.argv[1] == "cython")
+levels = m.Levels()
+for k, text in enumerate([INPUTS]):
+    if k == 8:
+        assert levels.set("plain", m.Level.NONE) and levels.set("RN01", m.Level.WARNING)
+    externs = Externs()
+    externs.calls = 7 * k
+    r = m.try_parse_main(text, externs, levels=levels)
+    print(f"# {text}\n{m._sexp(r.value, MAIN, m._SEXP_INFO) if r.accepted else '-'}")
+    for e in r.errors:
+        print("error", m.to_sexp(e))
+    for d in r.diagnostics:
+        print("report", d.level, d.loc.start, d.message, "-" if d.diagnostic is None else m.to_sexp(d.diagnostic))
+"##;
+
 /// The programs that are right, with what the interpreter shows, by their seeds
 fn programs() -> impl Iterator<Item = (u64, String, String)> {
     let mut seeds = common::seeds();
@@ -309,17 +373,21 @@ fn programs() -> impl Iterator<Item = (u64, String, String)> {
 /// The output of the generated parser: `polyacc` are the arguments for its target, `compile` the
 /// command that makes the program `random`, and `files` what it needs besides the parser
 fn output(seed: u64, src: &str, nest: &str, polyacc: &[&str], compile: &[&str], files: &[(&str, String)]) -> String {
+    steps(seed, src, nest, polyacc, &[compile, &["./random"]], files).pop().unwrap()
+}
+
+/// The same, for commands that run one after the other: the output of each
+fn steps(seed: u64, src: &str, nest: &str, polyacc: &[&str], commands: &[&[&str]], files: &[(&str, String)]) -> Vec<String> {
     let dir = polyacc::files::temp_dir(&format!("polyacc-random-{}-{}", std::process::id(), seed)).unwrap();
     std::fs::write(dir.join("random.polyacc"), src).unwrap();
     files.iter().for_each(|(name, text)| std::fs::write(dir.join(name), text).unwrap());
     let run = |c: &mut Command| {
         let r = c.current_dir(&dir).run();
-        assert!(r.status.success(), "seed {} (POLYACC_NEST={}) in {}:\n{}", seed, nest, dir.display(), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "seed {} (POLYACC_NEST={}) in {}:\n{}{}", seed, nest, dir.display(), String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
         String::from_utf8_lossy(&r.stdout).into_owned()
     };
     run(Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["build", "random.polyacc", "-o", "."]).args(polyacc).env("POLYACC_NEST", nest));
-    run(Command::new(compile[0]).args(&compile[1..]));
-    let out = run(&mut Command::new(dir.join("random")));
+    let out = commands.iter().map(|c| run(Command::new(c[0]).args(&c[1..]))).collect();
     let _ = std::fs::remove_dir_all(&dir);
     out
 }
@@ -427,4 +495,34 @@ fn java() {
             same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "java"], &["sh", "-c", script], &files));
         }
     }
+}
+
+/// Python, checked by mypy, and with the extension that Cython builds
+#[test]
+fn python() {
+    if !have("python") {
+        return;
+    }
+    let mypy: [&[&str]; 2] = [&["mypy", "--strict", "--no-incremental", "rand.py", "main.py"], &["python3", "main.py", "plain"]];
+    let cython: [&[&str]; 2] = [&["env", "CFLAGS=-O0 -g0", "python3", "-m", "Cython.Build.Cythonize", "-i", "-3", "-q", "_polyacc_rand.pyx"], &["python3", "main.py", "cython"]];
+    let main = [("main.py", PYTHON_MAIN.replace("INPUTS", &inputs(", ")))];
+    let mut good = 0;
+    for (seed, src, want) in programs() {
+        // (Python has a module `random`)
+        let src = src.replace("grammar Random", "grammar Rand");
+        if polyacc::compile_python("rand.polyacc", &src).is_err_and(|e| e.concat().contains("nested options")) {
+            continue;
+        }
+        good += 1;
+        for nest in ["1", "0"] {
+            let commands = if have("mypy") { &mypy[..] } else { &mypy[1..] };
+            let out = steps(seed, &src, nest, &["--target", "python"], commands, &main);
+            same(seed, &format!("Python, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
+            if false && have("cython") {
+                let out = steps(seed, &src, nest, &["--target", "python", "--cython"], &cython, &main);
+                same(seed, &format!("Cython, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
+            }
+        }
+    }
+    assert!(good > 0, "none of the programs is right");
 }

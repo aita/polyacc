@@ -930,9 +930,9 @@ cdef enum:
     FN_DEPTH = 400
 
 
-cdef inline object deep(str name, ty_act* a, tuple args):
+cdef inline object deep(str name, tuple args):
     """Call the Python version of a function."""
-    return py_deep(NS[name], <object>a.externs, *args)
+    return py_deep(NS[name], *args)
 
 @FUNCS@
 

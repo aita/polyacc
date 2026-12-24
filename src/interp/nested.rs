@@ -404,7 +404,7 @@ pub const POLICIES: [(&str, NestPolicy); 10] = {
         NestPolicy { effects: EffectsInExpr::LeftToRight, int: IntModel::Wrap64, statement: |_| false, conditional: Conditional::Any, native: false, switch: |_| false, open_enums: false, max_depth: 16 };
     const HEADS: fn(&Test) -> bool = |t| !matches!(t, Test::Str(_));
     [
-        ("Python", BASE),
+        ("Python", crate::backend::python::POLICY),
         ("C", crate::backend::c::POLICY),
         ("Go", crate::backend::go::POLICY),
         ("Java", crate::backend::java::POLICY),

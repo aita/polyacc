@@ -1,0 +1,1268 @@
+//! Functions and actions in Python, and in Cython for the extension module, from the lowered code:
+//! `emit::flow` decides which statements there are and in which order, `emit::nest` what goes into an
+//! expression; this prints them.
+//!
+//! Patterns look into values without casts, which are calls. So what they look into is `Any` for a type
+//! checker: a variable that is only there for that is declared so, a parameter gets a second name.
+
+use super::types::Cx;
+use super::{py_float, py_str, tuple_body, KEYWORDS};
+use crate::emit::matching::{Path, Step, Test};
+use crate::emit::{flow, locals, logic, nest, operands, Cond, Conditional, Def, EffectsInExpr, Exit, Move, NestPolicy, Place, Plan, Stm, Value};
+use crate::ir::code::*;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
+
+/// Objects are made by statements (see `Body::make`)
+pub const POLICY: NestPolicy = NestPolicy {
+    effects: EffectsInExpr::LeftToRight,
+    int: IntModel::Wrap64,
+    statement: |op| matches!(op, Op::Ctor { .. } | Op::Record { .. }),
+    conditional: Conditional::Any,
+    native: false,
+    switch: |_| false,
+    open_enums: false,
+    max_depth: 16,
+};
+
+/// An expression, how tightly it binds, and whether its static type is `Any`
+#[derive(Clone, Debug)]
+struct E {
+    s: String,
+    p: u8,
+    any: bool,
+}
+
+const TERNARY: u8 = 1;
+const OR: u8 = 2;
+const AND: u8 = 3;
+const NOT: u8 = 4;
+const COMPARE: u8 = 5;
+const BIT_OR: u8 = 6;
+const BIT_XOR: u8 = 7;
+const BIT_AND: u8 = 8;
+const SUM: u8 = 10;
+const PRODUCT: u8 = 11;
+const UNARY: u8 = 12;
+const POSTFIX: u8 = 13;
+
+fn e(s: impl Into<String>, p: u8) -> E {
+    E { s: s.into(), p, any: false }
+}
+
+impl E {
+    /// As an operand of something that binds as tightly as `p`
+    fn at(&self, p: u8) -> String {
+        if self.p >= p { self.s.clone() } else { format!("({})", self.s) }
+    }
+
+    fn any(self, any: bool) -> E {
+        E { any, ..self }
+    }
+}
+
+/// What a `fn` takes before its own parameters: the externs, the location where its errors are, and the
+/// collector of the reports, those of them that it needs. A `#[check]` function takes all, for the
+/// runtime
+pub struct Shape {
+    pub externs: bool,
+    pub loc: bool,
+    pub reports: bool,
+}
+
+pub fn shape(x: &Cx, f: FunId) -> Shape {
+    let check = x.p.code.checks.contains(&Some(f));
+    let f = &x.p.code.fun(f).flags;
+    Shape { externs: check || !f.externs.is_empty(), loc: check || f.uses_loc.holds(POLICY.int), reports: check || f.reports }
+}
+
+/// The `fn` declarations of the spec
+pub fn functions(x: &Cx, out: &mut String) {
+    for (k, f) in x.p.code.funs.iter().enumerate().filter(|(_, f)| f.kind == FunKind::User) {
+        let s = shape(x, FunId(k as u32));
+        let mut b = Body::new(x, f);
+        let mut ps = vec![];
+        ps.extend(s.externs.then(|| "__x: _t.Any".to_string()));
+        ps.extend(s.loc.then(|| "__loc: Loc".to_string()));
+        ps.extend(s.reports.then(|| "__r: _Reporter".to_string()));
+        ps.extend(f.params.iter().map(|p| format!("{}: {}", b.names[p.var.index()], x.ann(f.vars[p.var.index()].ty))));
+        b.function();
+        let _ = write!(out, "def {}({}) -> {}:\n{}\n\n", x.p.names.funs[k], ps.join(", "), x.ann(f.ret), b.out);
+    }
+}
+
+/// The action functions, and for each production the function that the table has. (Productions with the
+/// same action share one.)
+pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
+    let mut names: HashMap<FunId, String> = HashMap::new();
+    let mut all = vec![];
+    for (p, a) in x.p.code.actions.iter().enumerate() {
+        all.push(match a {
+            ProdAction::Accept | ProdAction::BuilderNil => "_m_none".into(),
+            ProdAction::Pick(0) => "_m_first".into(),
+            ProdAction::Pick(j) => format!("_m_pick({})", j),
+            ProdAction::BuilderOne => "_m_single".into(),
+            ProdAction::BuilderPush { list, elem } => format!("_m_cons({}, {})", list, elem),
+            ProdAction::Freeze => "_m_freeze".into(),
+            ProdAction::Run(f) => match (simple(x, x.p.code.fun(*f)), names.get(f)) {
+                (Some(Simple::None), _) => "_m_none".into(),
+                (Some(Simple::Empty), _) => "_m_empty".into(),
+                (Some(Simple::Pick(0)), _) => "_m_first".into(),
+                (Some(Simple::Pick(j)), _) => format!("_m_pick({})", j),
+                (None, Some(name)) => name.clone(),
+                (None, None) => {
+                    let name = format!("_a{}", p);
+                    let fun = x.p.code.fun(*f);
+                    let mut b = Body::new(x, fun);
+                    b.function();
+                    let _ = write!(
+                        out,
+                        "def {}(__v: list[_t.Any], __l: list[Loc], __loc: Loc, __x: _t.Any) -> {}:\n    # {}\n{}\n\n",
+                        name,
+                        x.ann(fun.ret),
+                        x.p.g.show_prod(p, None),
+                        b.out
+                    );
+                    names.insert(*f, name.clone());
+                    name
+                }
+            },
+        });
+    }
+    all
+}
+
+/// An action that the runtime has a function for
+pub enum Simple {
+    None,
+    Empty,
+    /// The value of this symbol, as it is
+    Pick(usize),
+}
+
+pub fn simple(x: &Cx, f: &Fun) -> Option<Simple> {
+    match (&f.body.stmts[..], &f.body.end) {
+        ([], End::Yield(xs)) => match xs[..] {
+            [Atom::Lit(Lit::None(_))] => Some(Simple::None),
+            [Atom::Lit(Lit::Nil(_))] => Some(Simple::Empty),
+            _ => None,
+        },
+        ([Stmt::Let { op: Op::Some(Atom::Var(of)), .. }], _) if !x.wraps(f.ret) => {
+            let p = f.params.iter().find(|p| p.var == *of)?;
+            if let ParamSource::Rhs(j) = p.source { Some(Simple::Pick(j)) } else { None }
+        }
+        _ => None,
+    }
+}
+
+/// Something computed once for several tests, before the first
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Known {
+    /// The value itself
+    Value,
+    /// Its class
+    Tag,
+    /// Its length
+    Len,
+}
+
+/// The value that is given a part of
+enum To {
+    New(VarId),
+    Old(VarId),
+    Return,
+}
+
+/// A read of a variable, or of a part of it (for a test)
+struct Read {
+    var: VarId,
+    steps: Vec<Step>,
+    test: Option<Test>,
+}
+
+impl Read {
+    /// Whether the static type of the variable does not have the part
+    fn untyped(&self) -> bool {
+        untyped(&self.steps, self.test.as_ref())
+    }
+}
+
+fn untyped(steps: &[Step], test: Option<&Test>) -> bool {
+    steps.iter().any(|s| matches!(s, Step::Arg { .. } | Step::Inner)) || matches!(test, Some(Test::Ctor { .. } | Test::Enum { .. }))
+}
+
+struct Body<'a> {
+    x: &'a Cx<'a>,
+    f: &'a Fun,
+    plan: Plan<'a>,
+    /// Of the variables; empty for those that are printed in place
+    names: Vec<String>,
+    out: String,
+    indent: usize,
+    /// All names so far
+    used: RefCell<HashSet<String>>,
+    /// The variables that are `Any`, since patterns look into them; a parameter has another name for that
+    any: Vec<bool>,
+    views: HashMap<VarId, String>,
+    /// What `match`es computed, for the statements that follow
+    shared: Vec<(VarId, Vec<Step>, Known, String)>,
+    /// The variable of a value that is matched on and is none itself
+    subjects: Vec<(*const Atom, String)>,
+    /// Statements to print before the one that is being made
+    before: RefCell<Vec<String>>,
+    /// The variable of the level of the report around this place
+    level: String,
+}
+
+impl<'a> Body<'a> {
+    fn new(x: &'a Cx<'a>, f: &'a Fun) -> Body<'a> {
+        let plan = nest(&x.p.code, f, &POLICY.or_flat());
+        let legal = |s: &str| {
+            if KEYWORDS.contains(&s) {
+                format!("{}_", s)
+            } else if s.starts_with("_mk_") || s.starts_with("_fn_") {
+                format!("u{}", s)
+            } else {
+                s.to_string()
+            }
+        };
+        let names = locals(f, &plan, &legal, &|s| x.taken.contains(s));
+        let used = names.iter().cloned().collect();
+        Body {
+            x,
+            f,
+            plan,
+            names,
+            out: String::new(),
+            indent: 1,
+            used: RefCell::new(used),
+            any: vec![false; f.vars.len()],
+            views: HashMap::new(),
+            shared: vec![],
+            subjects: vec![],
+            before: RefCell::default(),
+            level: String::new(),
+        }
+    }
+
+    fn line(&mut self, s: impl AsRef<str>) {
+        for l in self.before.take() {
+            let _ = writeln!(self.out, "{}{}", "    ".repeat(self.indent), l);
+        }
+        let _ = writeln!(self.out, "{}{}", "    ".repeat(self.indent), s.as_ref());
+    }
+
+    fn fresh(&self, base: &str) -> String {
+        let mut used = self.used.borrow_mut();
+        let name = (1..).map(|k| if k == 1 { base.to_string() } else { format!("{}_{}", base, k) });
+        let name = name.into_iter().find(|n| !used.contains(n) && !self.x.taken.contains(n)).unwrap();
+        used.insert(name.clone());
+        name
+    }
+
+    /// The whole body
+    fn function(&mut self) {
+        let f = self.f;
+        let stms = flow(f, &self.plan, &POLICY, Exit::Return, &|_| false);
+        let reads = self.reads(&stms);
+        for r in reads.iter().filter(|r| r.untyped()) {
+            self.any[r.var.index()] = true;
+        }
+        let mut views = vec![];
+        for p in &f.params {
+            let v = p.var.index();
+            match p.source {
+                ParamSource::Rhs(j) => match reads.iter().filter(|r| r.var == p.var).count() {
+                    0 => {}
+                    1 => {
+                        self.names[v] = format!("__v[{}]", j);
+                        self.any[v] = true;
+                    }
+                    _ => self.line(format!("{} = __v[{}]", self.decl(p.var), j)),
+                },
+                _ if self.any[v] => {
+                    self.any[v] = false;
+                    let view = self.fresh("_s");
+                    views.push(format!("{}: _t.Any = {}", view, self.names[v]));
+                    self.views.insert(p.var, view);
+                }
+                _ => {}
+            }
+        }
+        if f.loops {
+            self.line("while True:");
+            self.indent += 1;
+        }
+        views.into_iter().for_each(|l| self.line(l));
+        self.stms(&stms);
+    }
+
+    // ---------------- What is read ----------------
+
+    /// All that the statements read, in order
+    fn reads(&self, stms: &[Stm]) -> Vec<Read> {
+        let mut out = vec![];
+        self.stms_reads(stms, &mut out);
+        out
+    }
+
+    fn atom_reads(&self, a: &Atom, out: &mut Vec<Read>) {
+        let Atom::Var(v) = a else { return };
+        match self.plan.def(*v) {
+            _ if self.plan.place(*v) == Place::Name => out.push(Read { var: *v, steps: vec![], test: None }),
+            Def::Param => unreachable!("a parameter has a name"),
+            Def::Op(op) => self.op_reads(op, out),
+            Def::Join(end) => self.end_reads(end, out),
+            Def::Part(on, p) => self.part_reads(on, p.as_ref().expect("in place"), None, out),
+        }
+    }
+
+    fn op_reads(&self, op: &Op, out: &mut Vec<Read>) {
+        operands(&self.x.p.code, POLICY.int, op).into_iter().for_each(|a| self.atom_reads(a, out));
+    }
+
+    fn end_reads(&self, x: &End, out: &mut Vec<Read>) {
+        match x {
+            End::Yield(xs) => xs.iter().for_each(|a| self.atom_reads(a, out)),
+            End::If { cond, then, else_ } => {
+                self.atom_reads(cond, out);
+                self.end_reads(&then.end, out);
+                self.end_reads(&else_.end, out);
+            }
+            _ => unreachable!("not an expression"),
+        }
+    }
+
+    fn part_reads(&self, on: &[Atom], path: &Path, test: Option<&Test>, out: &mut Vec<Read>) {
+        match self.resolve(on, path) {
+            (Atom::Var(v), steps) if self.plan.place(*v) == Place::Name => out.push(Read { var: *v, steps, test: test.cloned() }),
+            (root, _) => self.atom_reads(root, out),
+        }
+    }
+
+    fn value_reads(&self, v: &Value, out: &mut Vec<Read>) {
+        match v {
+            Value::Atom(a) => self.atom_reads(a, out),
+            Value::Cond(x) => self.end_reads(x, out),
+            Value::Op(op) => self.op_reads(op, out),
+        }
+    }
+
+    fn cond_reads(&self, c: &Cond, out: &mut Vec<Read>) {
+        match c {
+            Cond::Is(v) => self.value_reads(v, out),
+            Cond::Tests { on, any } => any.iter().flatten().for_each(|(p, t)| self.part_reads(on, p, Some(t), out)),
+            Cond::And(a, b) => [a, b].into_iter().for_each(|c| self.cond_reads(c, out)),
+            Cond::Not(c) => self.cond_reads(c, out),
+        }
+    }
+
+    fn stms_reads(&self, stms: &[Stm], out: &mut Vec<Read>) {
+        for s in stms {
+            match s {
+                Stm::Let(_, op) | Stm::Do(op) => self.op_reads(op, out),
+                Stm::Choose(_, v) | Stm::Assign(_, v) | Stm::Drop(v) | Stm::Return(Some(v)) | Stm::Result(v) => self.value_reads(v, out),
+                Stm::Part(_, on, p) => self.part_reads(on, p, None, out),
+                Stm::Select(_, on, alts) => {
+                    for (tests, p) in alts {
+                        tests.iter().for_each(|(p, t)| self.part_reads(on, p, Some(t), out));
+                        self.part_reads(on, p, None, out);
+                    }
+                }
+                Stm::SetState(_, a) => self.atom_reads(a, out),
+                Stm::Report { diagnostic, body, .. } => {
+                    diagnostic.iter().for_each(|a| self.atom_reads(a, out));
+                    self.stms_reads(body, out);
+                }
+                Stm::Record { diagnostic, message, at, .. } => diagnostic.iter().chain([message, at]).for_each(|a| self.atom_reads(a, out)),
+                Stm::If(arms, other) => {
+                    for (c, b) in arms {
+                        self.cond_reads(c, out);
+                        self.stms_reads(b, out);
+                    }
+                    self.stms_reads(other, out);
+                }
+                Stm::Switch { .. } => unreachable!("Python has none"),
+                Stm::Block(_, b) => self.stms_reads(b, out),
+                Stm::Again(ms) => ms.iter().for_each(|m| match m {
+                    Move::Set(_, a) | Move::Hold(_, a) => self.atom_reads(a, out),
+                    Move::Take(_) => {}
+                }),
+                Stm::Fail { message, at } => [message, at].into_iter().for_each(|a| self.atom_reads(a, out)),
+                Stm::Declare(_) | Stm::Return(None) | Stm::Break(_) | Stm::Unreachable => {}
+            }
+        }
+    }
+
+    // ---------------- Statements ----------------
+
+    fn stms(&mut self, stms: &[Stm]) {
+        let (shared, subjects) = (self.shared.len(), self.subjects.len());
+        for (k, s) in stms.iter().enumerate() {
+            if let Stm::If(arms, _) = s {
+                self.share(arms, &stms[k..]);
+            }
+            self.stm(s);
+        }
+        self.shared.truncate(shared);
+        self.subjects.truncate(subjects);
+    }
+
+    /// A block of its own
+    fn inner(&mut self, stms: &[Stm]) {
+        self.indent += 1;
+        let start = self.out.len();
+        self.stms(stms);
+        if self.out.len() == start {
+            self.line("pass");
+        }
+        self.indent -= 1;
+    }
+
+    fn ty(&self, v: VarId) -> TyId {
+        self.f.vars[v.index()].ty
+    }
+
+    /// The variable with its type
+    fn decl(&self, v: VarId) -> String {
+        let ann = if self.any[v.index()] { "_t.Any".into() } else { self.x.ann(self.ty(v)) };
+        format!("{}: {}", self.names[v.index()], ann)
+    }
+
+    fn stm(&mut self, s: &Stm) {
+        match s {
+            Stm::Let(v, op) => self.give(To::New(*v), &Value::Op(op)),
+            Stm::Choose(v, x) => self.give(To::New(*v), x),
+            Stm::Part(v, on, p) => {
+                self.subject(on, p, None);
+                let s = self.part(on, p).s;
+                self.line(format!("{} = {}", self.decl(*v), s));
+            }
+            Stm::Select(v, on, alts) => {
+                for (tests, p) in alts {
+                    tests.iter().for_each(|(p, t)| self.subject(on, p, Some(t)));
+                    self.subject(on, p, None);
+                }
+                let (last, tested) = alts.split_last().expect("an alternative");
+                let mut s = String::new();
+                for (tests, p) in tested {
+                    s += &format!("{} if {} else ", self.part(on, p).at(OR), self.tests(on, std::slice::from_ref(tests)).at(OR));
+                }
+                s += &self.part(on, &last.1).at(OR);
+                self.line(format!("{} = {}", self.decl(*v), s));
+            }
+            Stm::Declare(v) => self.line(self.decl(*v)),
+            Stm::Assign(v, x) => self.give(To::Old(*v), x),
+            Stm::Do(op) => {
+                let s = self.op(op, self.f.ret).s;
+                self.line(s);
+            }
+            Stm::Drop(v) => {
+                let s = self.value(v).s;
+                self.line(s);
+            }
+            Stm::Report { level, diagnostic, body } => {
+                let name = self.fresh("_l");
+                let d = diagnostic.map_or("None".into(), |d| self.atom(d).s);
+                self.line(format!("{}: Level = __r.level(Level.{}, {})", name, level.name().to_ascii_uppercase(), d));
+                self.line(format!("if {} is not Level.NONE:", name));
+                let outer = std::mem::replace(&mut self.level, name);
+                self.inner(body);
+                self.level = outer;
+            }
+            Stm::Record { diagnostic, message, at, .. } => {
+                let d = diagnostic.map_or("None".into(), |d| self.atom(d).s);
+                let s = format!("__r.add({}, {}, {}, {})", self.level, d, self.atom(message).s, self.atom(at).s);
+                self.line(s);
+            }
+            Stm::If(arms, other) => self.if_(arms, other, true),
+            Stm::Block(_, b) => {
+                // (Nothing in it starts the function again: it is not in tail position)
+                self.line("while True:");
+                self.inner(b);
+                if flow::falls(b) {
+                    self.line("    break");
+                }
+            }
+            Stm::Break(_) => self.line("break"),
+            Stm::Return(None) => self.line("return ()"),
+            Stm::Return(Some(v)) => self.give(To::Return, v),
+            Stm::Again(ms) => {
+                let mut held: Vec<(usize, String)> = vec![];
+                for m in ms {
+                    let name = |i: &usize| self.names[self.f.params[*i].var.index()].clone();
+                    let s = match m {
+                        Move::Set(i, a) => format!("{} = {}", name(i), self.atom(a).s),
+                        Move::Hold(i, a) => {
+                            let ann = self.x.ann(self.ty(self.f.params[*i].var));
+                            let next = self.fresh("_next");
+                            let s = format!("{}: {} = {}", next, ann, self.atom(a).s);
+                            held.push((*i, next));
+                            s
+                        }
+                        Move::Take(i) => format!("{} = {}", name(i), held.iter().find(|(h, _)| h == i).expect("held").1),
+                    };
+                    self.line(s);
+                }
+                self.line("continue");
+            }
+            Stm::Fail { message, at } => {
+                let s = format!("raise _ActionError({}, {})", self.atom(message).s, self.atom(at).s);
+                self.line(s);
+            }
+            Stm::Unreachable => self.line("raise _Unreachable()"),
+            Stm::Result(_) | Stm::Switch { .. } => unreachable!("not asked for"),
+            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+        }
+    }
+
+    fn if_(&mut self, arms: &[(Cond, Vec<Stm>)], other: &[Stm], first: bool) {
+        for (k, (c, b)) in arms.iter().enumerate() {
+            let first = first && k == 0;
+            if !first && self.has_subject(c) {
+                // Its value is computed only if none of the conditions before holds
+                self.line("else:");
+                self.indent += 1;
+                self.if_(&arms[k..], other, true);
+                self.indent -= 1;
+                return;
+            }
+            self.cond_subjects(c);
+            let s = self.cond(c, false).s;
+            // (What comes before is for all arms: variables, and new maps)
+            debug_assert!(first || self.before.borrow().is_empty() || !self.out.is_empty());
+            if first {
+                self.line(format!("if {}:", s));
+            } else {
+                self.elif(&s);
+            }
+            self.inner(b);
+        }
+        if !other.is_empty() {
+            self.line("else:");
+            self.inner(other);
+        }
+    }
+
+    fn elif(&mut self, cond: &str) {
+        self.line(format!("elif {}:", cond));
+    }
+
+    /// Give a value to a variable or the caller
+    fn give(&mut self, to: To, v: &Value) {
+        let ty = match to {
+            To::New(v) | To::Old(v) => self.ty(v),
+            To::Return => self.f.ret,
+        };
+        if let Value::Op(op @ (Op::Ctor { .. } | Op::Record { .. })) = v {
+            if let Some((cls, mk, fields)) = self.make(op) {
+                let name = match to {
+                    To::New(v) | To::Old(v) => self.names[v.index()].clone(),
+                    To::Return => self.fresh("_o"),
+                };
+                match to {
+                    To::New(v) => self.line(format!("{} = _onew({})", self.decl(v), cls)),
+                    To::Old(_) => self.line(format!("{} = _onew({})", name, cls)),
+                    To::Return => self.line(format!("{}: {} = _onew({})", name, cls, cls)),
+                }
+                for (i, a) in fields.into_iter().enumerate() {
+                    let s = format!("{}_{}({}, {})", mk, i, name, self.atom(a).s);
+                    self.line(s);
+                }
+                if let To::Return = to {
+                    self.line(format!("return {}", name));
+                }
+                return;
+            }
+        }
+        let x = match v {
+            Value::Op(op) => self.op(op, ty),
+            v => self.value(v),
+        };
+        match to {
+            To::New(v) => self.line(format!("{} = {}", self.decl(v), x.s)),
+            To::Old(v) => self.line(format!("{} = {}", self.names[v.index()], x.s)),
+            To::Return if x.any => {
+                // mypy --strict wants a type for what is returned
+                let r = self.fresh("_r");
+                self.line(format!("{}: {} = {}", r, self.x.ann(ty), x.s));
+                self.line(format!("return {}", r));
+            }
+            To::Return => self.line(format!("return {}", x.s)),
+        }
+    }
+
+    /// How to make a value of a user type, whose slots are set directly (see `Emitter::makers`): its
+    /// class, the prefix of the setters, and the fields. None for the runtime's own class
+    fn make<'o>(&self, op: &'o Op) -> Option<(String, String, Vec<&'o Atom>)> {
+        let types = &self.x.p.names.types;
+        let (key, names, cls) = match op {
+            Op::Ctor { ty, ctor, .. } => ((*ty, *ctor), &types[*ty].ctors[*ctor], &types[*ty].ctors[*ctor].name),
+            Op::Record { ty, .. } if !self.x.is_syntax_error(*ty) => ((*ty, 0), &types[*ty].record, &types[*ty].name),
+            _ => return None,
+        };
+        self.x.made.borrow_mut().insert(key);
+        Some((cls.clone(), names.parts["mk"].clone(), op.atoms()))
+    }
+
+    // ---------------- Matches ----------------
+
+    /// The value that a path starts at, and the steps from there, through the parts that are printed in
+    /// place. A `Rest` is only the last step
+    fn resolve<'o>(&'o self, on: &'o [Atom], path: &Path) -> (&'o Atom, Vec<Step>) {
+        let mut root = &on[path.on];
+        let mut steps = path.steps.clone();
+        while let Atom::Var(v) = root {
+            if self.plan.place(*v) == Place::Name {
+                break;
+            }
+            match (self.plan.def(*v), steps.first()) {
+                (Def::Part(on, Some(p)), _) => {
+                    root = &on[p.on];
+                    steps = [p.steps.clone(), steps].concat();
+                }
+                // `(a, b)[0]`
+                (Def::Op(Op::Tuple(xs)), Some(Step::Part(k))) if !xs.iter().any(|x| self.effect(x)) => {
+                    root = &xs[*k];
+                    steps.remove(0);
+                }
+                _ => break,
+            }
+        }
+        let mut out: Vec<Step> = vec![];
+        for s in steps {
+            match (out.last(), s) {
+                (Some(Step::Rest(n)), Step::Item(k)) => *out.last_mut().unwrap() = Step::Item(n + k),
+                (Some(Step::Rest(n)), Step::Rest(k)) => *out.last_mut().unwrap() = Step::Rest(n + k),
+                _ => out.push(s),
+            }
+        }
+        (root, out)
+    }
+
+    fn named(&self, a: &Atom) -> bool {
+        matches!(a, Atom::Var(v) if self.plan.place(*v) == Place::Name)
+    }
+
+    /// Whether the test looks into a value that is no variable, and so needs one
+    fn needs_subject(&self, on: &[Atom], p: &Path, t: Option<&Test>) -> bool {
+        let (root, steps) = self.resolve(on, p);
+        // (An enum is compared as it is, unless a type checker sees that it is another one)
+        let compared = steps.is_empty() && matches!(t, Some(Test::Enum { .. })) && match root {
+            Atom::Var(v) => matches!(self.plan.def(*v), Def::Op(_)),
+            _ => true,
+        };
+        !self.named(root) && untyped(&steps, t) && !compared && !self.subjects.iter().any(|(a, _)| std::ptr::eq(*a, root))
+    }
+
+    fn has_subject(&self, c: &Cond) -> bool {
+        match c {
+            Cond::Is(_) => false,
+            Cond::Tests { on, any } => any.iter().flatten().any(|(p, t)| self.needs_subject(on, p, Some(t))),
+            Cond::And(a, b) => self.has_subject(a) || self.has_subject(b),
+            Cond::Not(c) => self.has_subject(c),
+        }
+    }
+
+    fn cond_subjects(&mut self, c: &Cond) {
+        match c {
+            Cond::Is(_) => {}
+            Cond::Tests { on, any } => any.iter().flatten().for_each(|(p, t)| self.subject(on, p, Some(t))),
+            Cond::And(a, b) => {
+                self.cond_subjects(a);
+                self.cond_subjects(b);
+            }
+            Cond::Not(c) => self.cond_subjects(c),
+        }
+    }
+
+    /// Put a value that is looked into in a variable, if it has none
+    fn subject(&mut self, on: &[Atom], p: &Path, t: Option<&Test>) {
+        if !self.needs_subject(on, p, t) {
+            return;
+        }
+        let root: *const Atom = self.resolve(on, p).0;
+        let name = self.fresh("_s");
+        let s = self.typed(self.resolve(on, p).0).s;
+        self.line(format!("{}: _t.Any = {}", name, s));
+        self.subjects.push((root, name));
+    }
+
+    fn known(&self, v: VarId, steps: &[Step], what: Known) -> Option<&str> {
+        self.shared.iter().find(|(x, s, w, _)| *x == v && s == steps && *w == what).map(|(.., name)| name.as_str())
+    }
+
+    /// Compute what several of the statements test or read of the values that these conditions look at
+    fn share(&mut self, arms: &[(Cond, Vec<Stm>)], stms: &[Stm]) {
+        let mut tests = vec![];
+        arms.iter().for_each(|(c, _)| self.cond_reads(c, &mut tests));
+        let mut reads: Option<Vec<Read>> = None;
+        for t in &tests {
+            let Some(test) = &t.test else { continue };
+            // Tuples and records can be looked into without a test
+            let total = t.steps.iter().take_while(|s| matches!(s, Step::Part(_) | Step::Field { .. })).count();
+            let (base, more) = t.steps.split_at(total);
+            if reads.is_none() {
+                reads = Some(self.reads(stms));
+            }
+            let reads = reads.as_ref().unwrap();
+            let count = |steps: &[Step], f: &dyn Fn(&Read) -> bool| reads.iter().filter(|r| r.var == t.var && r.steps.starts_with(steps) && f(r)).count();
+            let tags = |steps: &[Step]| count(steps, &|r| r.steps.len() == steps.len() && matches!(r.test, Some(Test::Ctor { .. })));
+            let of = |s: Step| [base, &[s]].concat();
+            let first = of(Step::Item(0));
+            match (more, test) {
+                ([], Test::Ctor { .. }) if tags(base) > 1 => {
+                    self.compute(t.var, base, Known::Tag, "");
+                }
+                ([], Test::Len { .. }) | ([Step::Rest(_) | Step::Item(0), ..], _) => {
+                    let lens = count(base, &|r| matches!(r.test, Some(Test::Len { .. })) && matches!(r.steps[base.len()..], [] | [Step::Rest(_)]));
+                    let heads = count(&first, &|_| true) > 1;
+                    let tagged = tags(&first) > 1;
+                    if lens > 1 || heads {
+                        self.compute(t.var, base, Known::Len, "");
+                    }
+                    if heads {
+                        let nonempty = format!(" if {} else None", self.known(t.var, base, Known::Len).expect("the length"));
+                        self.compute(t.var, &first, Known::Value, &nonempty);
+                        if tagged {
+                            self.compute(t.var, &first, Known::Tag, &nonempty);
+                        }
+                    }
+                }
+                ([Step::Inner], Test::Ctor { .. }) if tags(&t.steps) > 1 => {
+                    let some = format!(" if {} is not None else None", self.place(t.var, base).at(BIT_OR));
+                    self.compute(t.var, &t.steps, Known::Tag, &some);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn compute(&mut self, v: VarId, steps: &[Step], what: Known, cond: &str) {
+        if self.known(v, steps, what).is_some() {
+            return;
+        }
+        let x = self.place(v, steps);
+        let (base, ty, s) = match what {
+            Known::Value => ("_h", "_t.Any", x.s),
+            Known::Tag => ("_k", "_t.Any", format!("{}._ctor_", x.at(POSTFIX))),
+            Known::Len => ("_n", "int", format!("len({})", x.s)),
+        };
+        let name = self.fresh(base);
+        self.line(format!("{}: {} = {}{}", name, ty, s, cond));
+        self.shared.push((v, steps.to_vec(), what, name));
+    }
+
+    /// A part of a variable
+    fn place(&self, v: VarId, steps: &[Step]) -> E {
+        for k in (1..=steps.len()).rev() {
+            if let Some(name) = self.known(v, &steps[..k], Known::Value) {
+                let ty = steps[..k].iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t));
+                return self.follow(e(name, POSTFIX).any(true), Some(ty), &steps[k..]);
+            }
+        }
+        let root = match self.views.get(&v) {
+            Some(view) => e(view, POSTFIX).any(true),
+            None => e(&self.names[v.index()], POSTFIX).any(self.any[v.index()]),
+        };
+        self.follow(root, Some(self.ty(v)), steps)
+    }
+
+    fn follow(&self, mut x: E, mut ty: Option<TyId>, steps: &[Step]) -> E {
+        for step in steps {
+            let base = x.at(POSTFIX);
+            let s = match step {
+                Step::Arg { ty, ctor, arg } => format!("{}.{}", base, self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]),
+                Step::Field { ty, field } => format!("{}.{}", base, self.x.p.names.types[*ty].record.fields[*field]),
+                Step::Part(k) | Step::Item(k) => format!("{}[{}]", base, k),
+                Step::Rest(0) => base,
+                Step::Rest(1) => format!("_rest({})", x.s),
+                Step::Rest(n) => format!("{}[{}:]", base, n),
+                Step::Inner if self.x.wraps(ty.expect("an option has a type")) => format!("{}.value", base),
+                Step::Inner => base,
+            };
+            x = e(s, POSTFIX).any(x.any && *step != Step::Rest(1));
+            ty = ty.map(|t| step.ty(self.x.types(), t));
+        }
+        x
+    }
+
+    /// Where a path leads to
+    fn at_path(&self, on: &[Atom], path: &Path) -> (Option<VarId>, Vec<Step>, E) {
+        let (root, steps) = self.resolve(on, path);
+        match root {
+            Atom::Var(v) if self.named(root) => (Some(*v), steps.clone(), self.place(*v, &steps)),
+            _ => (None, steps.clone(), self.follow(self.subject_of(root, &steps), self.atom_ty(root), &steps)),
+        }
+    }
+
+    /// A value that is no variable, to look into
+    fn subject_of(&self, root: &Atom, steps: &[Step]) -> E {
+        if let Some((_, name)) = self.subjects.iter().find(|(a, _)| std::ptr::eq(*a, root)) {
+            return e(name, POSTFIX).any(true);
+        }
+        let x = self.typed(root);
+        // In an expression, where no statement can come before it
+        if untyped(steps, None) && !x.any { e(format!("_t.cast(_t.Any, {})", x.s), POSTFIX).any(true) } else { x }
+    }
+
+    fn part(&self, on: &[Atom], path: &Path) -> E {
+        self.at_path(on, path).2
+    }
+
+    fn atom_ty(&self, a: &Atom) -> Option<TyId> {
+        match a {
+            Atom::Var(v) => Some(self.ty(*v)),
+            Atom::Lit(Lit::None(t) | Lit::Nil(t) | Lit::MapEmpty(t)) => Some(*t),
+            _ => None,
+        }
+    }
+
+    /// Whether the test succeeds (`not`: fails)
+    fn test(&self, on: &[Atom], path: &Path, test: &Test, not: bool) -> E {
+        let (root, steps) = self.resolve(on, path);
+        if let Some(l) = self.constant(root).filter(|_| steps.is_empty()) {
+            // (A type checker does not take comparisons of different literals)
+            let holds = match test {
+                Test::Enum { ty, ctor } => Some(l == Lit::Enum { ty: *ty, ctor: *ctor }),
+                Test::Int(n) => Some(l == Lit::Int(*n)),
+                Test::Str(s) => Some(l == Lit::Str(s.clone())),
+                _ => None,
+            };
+            if let Some(holds) = holds {
+                return self.literal(&Lit::Bool(holds != not));
+            }
+        }
+        let mut path = path.clone();
+        let mut skip = 0;
+        if let (Test::Len { .. }, (_, steps)) = (test, self.resolve(on, &path)) {
+            // The length of the list that it is the rest of
+            if let Some(Step::Rest(n)) = steps.last() {
+                skip = *n;
+                path = Path { on: path.on, steps: path.steps };
+            }
+        }
+        let (var, mut steps, mut x) = self.at_path(on, &path);
+        if skip > 0 {
+            steps.pop();
+            let root = self.resolve(on, &path).0;
+            x = match var {
+                Some(v) => self.place(v, &steps),
+                None => self.follow(self.subject_of(root, &steps), self.atom_ty(root), &steps),
+            };
+        }
+        let known = |what: Known| var.and_then(|v| self.known(v, &steps, what));
+        let compare = |x: String, sign: &str, y: String| e(format!("{} {} {}", x, sign, y), COMPARE);
+        let is = if not { "is not" } else { "is" };
+        let eq = if not { "!=" } else { "==" };
+        match test {
+            Test::Ctor { ty, ctor } => {
+                let tag = known(Known::Tag).map_or_else(|| format!("{}._ctor_", x.at(POSTFIX)), String::from);
+                compare(tag, is, self.x.p.names.types[*ty].ctors[*ctor].name.clone())
+            }
+            Test::Enum { ty, ctor } => compare(x.at(BIT_OR), is, self.x.member(*ty, *ctor)),
+            Test::Int(n) => compare(x.at(BIT_OR), eq, n.to_string()),
+            Test::Str(s) => compare(x.at(BIT_OR), eq, py_str(s)),
+            Test::Bool(b) if *b == not => negate(x),
+            Test::Bool(_) => x,
+            Test::IsSome(b) => compare(x.at(BIT_OR), if *b == not { "is" } else { "is not" }, "None".into()),
+            Test::Len { n, more } => {
+                let len = known(Known::Len).map_or_else(|| format!("len({})", x.s), String::from);
+                match (n + skip, more, not) {
+                    (n, false, _) => compare(len, eq, n.to_string()),
+                    (1, true, false) => compare(len, ">", "0".into()),
+                    (1, true, true) => compare(len, "==", "0".into()),
+                    (n, true, false) => compare(len, ">=", n.to_string()),
+                    (n, true, true) => compare(len, "<", n.to_string()),
+                }
+            }
+        }
+    }
+
+    fn tests(&self, on: &[Atom], any: &[Vec<(Path, Test)>]) -> E {
+        let all = |tests: &Vec<(Path, Test)>| {
+            // The class of a first element, or of what is in an option, is None if there is none
+            let implied = |k: usize| {
+                let ((p, t), Some((q, Test::Ctor { .. }))) = (&tests[k], tests.get(k + 1)) else { return false };
+                let ((root, a), (other, b)) = (self.resolve(on, p), self.resolve(on, q));
+                let inside = match t {
+                    Test::Len { n: 1, more: true } => Step::Item(0),
+                    Test::IsSome(true) => Step::Inner,
+                    _ => return false,
+                };
+                let Atom::Var(v) = root else { return false };
+                root == other && b == [a, vec![inside]].concat() && self.named(root) && self.known(*v, &b, Known::Tag).is_some()
+            };
+            junction((0..tests.len()).filter(|k| !implied(*k)).map(|k| self.test(on, &tests[k].0, &tests[k].1, false)).collect(), " and ", AND)
+        };
+        junction(any.iter().map(all).collect(), " or ", OR)
+    }
+
+    /// `no`: whether it does not hold
+    fn cond(&self, c: &Cond, no: bool) -> E {
+        match c {
+            Cond::Not(c) => self.cond(c, !no),
+            Cond::Tests { on, any } if no && any.len() == 1 && any[0].len() == 1 => self.test(on, &any[0][0].0, &any[0][0].1, true),
+            c if no => negate(self.cond(c, false)),
+            Cond::Is(v) => self.value(v),
+            Cond::Tests { on, any } => self.tests(on, any),
+            Cond::And(a, b) => junction(vec![self.cond(a, false), self.cond(b, false)], " and ", AND),
+        }
+    }
+
+    // ---------------- Expressions ----------------
+
+    fn atoms(&self, xs: &[Atom]) -> Vec<String> {
+        xs.iter().map(|a| self.atom(a).s).collect()
+    }
+
+    fn atom(&self, a: &Atom) -> E {
+        self.atom_as(a, false)
+    }
+
+    /// The same where a type checker does not know which type is needed, as for the object of a method:
+    /// it infers `FrozenList[Num]` from `[Num(1)]`, and that is no `FrozenList[Expr]`
+    fn typed(&self, a: &Atom) -> E {
+        self.atom_as(a, true)
+    }
+
+    fn atom_as(&self, a: &Atom, typed: bool) -> E {
+        match a {
+            Atom::Lit(Lit::MapEmpty(t)) if typed => {
+                let name = self.fresh("_m");
+                self.before.borrow_mut().push(format!("{}: {} = Map()", name, self.x.ann(*t)));
+                e(name, POSTFIX)
+            }
+            Atom::Lit(l) => self.literal(l),
+            Atom::Here => e("__loc", POSTFIX),
+            Atom::RhsLoc(j) => e(format!("__l[{}]", j), POSTFIX),
+            Atom::Var(v) if self.plan.place(*v) == Place::Name => e(&self.names[v.index()], POSTFIX).any(self.any[v.index()]),
+            Atom::Var(v) => match self.plan.def(*v).clone() {
+                Def::Op(Op::List(xs)) if typed => e(format!("{}({})", self.x.ann(self.ty(*v)), self.tuple(xs)), POSTFIX),
+                Def::Op(Op::Some(x)) if typed && self.x.wraps(self.ty(*v)) => {
+                    e(format!("Some[{}]({})", self.x.ann(self.x.elem(self.ty(*v))), self.atom(x).s), POSTFIX)
+                }
+                Def::Op(op) => self.op(op, self.ty(*v)),
+                Def::Join(end) => self.conditional(end, typed),
+                Def::Part(on, p) => self.part(on, &p.expect("a part in one place")),
+                Def::Param => unreachable!("a parameter has a name"),
+            },
+        }
+    }
+
+    /// The operand if it is printed as a literal
+    fn constant(&self, a: &Atom) -> Option<Lit> {
+        match a {
+            Atom::Lit(l) => Some(l.clone()),
+            Atom::Var(v) if self.plan.place(*v) == Place::InPlace => match self.plan.def(*v) {
+                Def::Op(Op::Wide(n, _)) => Some(Lit::Int(*n)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn literal(&self, l: &Lit) -> E {
+        match l {
+            Lit::Int(n) => e(n.to_string(), if *n < 0 { UNARY } else { POSTFIX - 1 }),
+            Lit::Float(f) => e(py_float(*f), UNARY),
+            Lit::Bool(b) => e(if *b { "True" } else { "False" }, POSTFIX),
+            Lit::Str(s) => e(py_str(s), POSTFIX),
+            Lit::Unit => e("()", POSTFIX),
+            Lit::Enum { ty, ctor } => e(self.x.member(*ty, *ctor), POSTFIX),
+            Lit::None(_) => e("None", POSTFIX),
+            Lit::Nil(_) => e("_NIL", POSTFIX),
+            Lit::MapEmpty(_) => e("Map()", POSTFIX),
+        }
+    }
+
+    fn value(&self, v: &Value) -> E {
+        match v {
+            Value::Atom(a) => self.atom(a),
+            Value::Cond(x) => self.conditional(x, false),
+            Value::Op(op) => self.op(op, self.f.ret),
+        }
+    }
+
+    fn conditional(&self, x: &End, typed: bool) -> E {
+        if let Some(l) = logic(x) {
+            let (left, right) = (self.atom(l.left), self.conditional(l.right, typed));
+            let left = if l.not { negate(left) } else { left };
+            return if l.or { junction(vec![left, right], " or ", OR) } else { junction(vec![left, right], " and ", AND) };
+        }
+        match x {
+            End::Yield(xs) => self.atom_as(&xs[0], typed),
+            End::If { cond, then, else_ } => {
+                let (c, a, b) = (self.atom(cond), self.conditional(&then.end, typed), self.conditional(&else_.end, typed));
+                e(format!("{} if {} else {}", a.at(OR), c.at(OR), b.s), TERNARY).any(a.any || b.any)
+            }
+            _ => unreachable!("not an expression"),
+        }
+    }
+
+    fn tuple(&self, xs: &[Atom]) -> String {
+        format!("({})", tuple_body(&self.atoms(xs)))
+    }
+
+    /// The call of a `fn`
+    fn call(&self, f: FunId, args: &[Atom], at: &Atom) -> E {
+        let s = shape(self.x, f);
+        let mut all = vec![];
+        all.extend(s.externs.then(|| if self.has(|s| s.externs) { "__x".to_string() } else { "None".into() }));
+        all.extend(s.loc.then(|| if self.x.p.code.fun(f).flags.uses_loc.holds(POLICY.int) { self.atom(at).s } else { "NO_LOC".into() }));
+        all.extend(s.reports.then(|| if self.has(|s| s.reports) { "__r".to_string() } else { "_Reporter(None)".into() }));
+        all.extend(self.atoms(args));
+        let name = &self.x.p.names.funs[f.index()];
+        let externs = !self.x.p.code.fun(f).flags.externs.is_empty();
+        // Functions recurse as deep as the values they walk: an action calls them with the recursion
+        // limit raised
+        if self.f.kind != FunKind::User && self.x.deep[f.index()] {
+            all.insert(0, name.clone());
+            return self.host("_deep", all, externs.then_some(at)).any(true);
+        }
+        let any = externs && self.elsewhere(at);
+        self.host(name, all, externs.then_some(at)).any(any)
+    }
+
+    /// Whether errors at this location are not where the runtime puts those of externs: at the whole
+    /// right-hand side, but not at that of an inlined rule
+    fn elsewhere(&self, at: &Atom) -> bool {
+        self.f.kind != FunKind::User && *at != Atom::Here
+    }
+
+    /// A call. `at`: where an error is that an extern raises in it
+    fn host(&self, f: &str, mut args: Vec<String>, at: Option<&Atom>) -> E {
+        match at.filter(|at| self.elsewhere(at)) {
+            Some(at) => {
+                args.splice(0..0, [self.atom(at).s, f.to_string()]);
+                e(format!("_located({})", args.join(", ")), POSTFIX)
+            }
+            None => e(format!("{}({})", f, args.join(", ")), POSTFIX),
+        }
+    }
+
+    /// Whether this function gets one of the things that others need. (If it does not, it only calls
+    /// `#[check]` functions with it, which do not use it.)
+    fn has(&self, what: fn(&Shape) -> bool) -> bool {
+        match self.f.kind {
+            FunKind::User => {
+                let k = self.x.p.code.funs.iter().position(|g| std::ptr::eq(g, self.f)).expect("a function");
+                what(&shape(self.x, FunId(k as u32)))
+            }
+            _ => what(&Shape { externs: true, loc: true, reports: false }),
+        }
+    }
+
+    /// Whether evaluating the operand does more than give a value
+    fn effect(&self, a: &Atom) -> bool {
+        fn end(b: &Body, x: &End) -> bool {
+            match x {
+                End::Yield(xs) => xs.iter().any(|a| b.effect(a)),
+                End::If { cond, then, else_ } => b.effect(cond) || end(b, &then.end) || end(b, &else_.end),
+                _ => unreachable!("not an expression"),
+            }
+        }
+        let Atom::Var(v) = a else { return false };
+        if self.plan.place(*v) == Place::Name {
+            return false;
+        }
+        match self.plan.def(*v) {
+            Def::Param => false,
+            Def::Op(op) => self.plan.has_effect(op) || operands(&self.x.p.code, POLICY.int, op).into_iter().any(|a| self.effect(a)),
+            Def::Join(x) => end(self, x),
+            Def::Part(on, p) => self.effect(&on[p.as_ref().expect("in place").on]),
+        }
+    }
+
+    /// Operands that are written after `next`, but come before it: what to compute first, and the operands
+    fn ordered(&self, xs: &[Atom], next: &Atom) -> (Vec<String>, Vec<String>) {
+        let mut first = vec![];
+        let late = self.effect(next) || xs.len() > 1 && xs.iter().filter(|a| self.effect(a)).count() > 1;
+        let xs = xs.iter().map(|a| {
+            let s = self.atom(a).s;
+            if !late || !self.effect(a) {
+                return s;
+            }
+            let name = self.fresh("_h");
+            first.push(format!("{} := {}", name, s));
+            name
+        });
+        let xs = xs.collect();
+        (first, xs)
+    }
+
+    fn op(&self, op: &Op, ty: TyId) -> E {
+        let x = self.x;
+        let fun = |f: &str, args: Vec<String>| e(format!("{}({})", f, args.join(", ")), POSTFIX);
+        match op {
+            Op::Prim(p, xs) => self.prim(*p, xs, ty),
+            Op::Arith(..) => fun("_i64", vec![self.arith(op).s]),
+            Op::Wide(n, _) => e(n.to_string(), UNARY),
+            Op::Checked(c, xs, at) => {
+                let f = match c {
+                    Checked::Div => "_int_div",
+                    Checked::Rem => "_int_rem",
+                    Checked::Shl => "_int_shl",
+                    Checked::Shr => "_int_shr",
+                    Checked::ParseInt => "_int_of_string",
+                    Checked::ParseFloat => "_float_of_string",
+                };
+                fun(f, [self.atoms(xs), vec![self.atom(at).s]].concat())
+            }
+            Op::Record { ty, fields } if x.is_syntax_error(*ty) => fun(&x.p.names.types[*ty].name, self.atoms(fields)),
+            Op::Ctor { .. } | Op::Record { .. } => unreachable!("a statement"),
+            Op::Field { of, ty, field } => {
+                let of = self.atom(of);
+                e(format!("{}.{}", of.at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX).any(of.any)
+            }
+            Op::Tuple(xs) => e(self.tuple(xs), POSTFIX),
+            Op::List(xs) => e(format!("FrozenList._wrap({})", self.tuple(xs)), POSTFIX),
+            Op::Prepend(xs, rest) => {
+                // The list is written first
+                let (vars, heads) = self.ordered(xs, rest);
+                let rest = self.typed(rest);
+                let list = heads.iter().rev().fold(rest.at(POSTFIX), |l, h| format!("{}.prepend({})", l, h));
+                in_order(vars, e(list, POSTFIX).any(rest.any))
+            }
+            Op::Some(v) if x.wraps(ty) => fun("Some", vec![self.atom(v).s]),
+            Op::Some(v) => self.atom(v),
+            Op::Concat(xs) if xs.len() == 2 => {
+                let (a, b) = (self.atom(&xs[0]), self.atom(&xs[1]));
+                e(format!("{} + {}", a.at(SUM), b.at(PRODUCT)), SUM).any(a.any || b.any)
+            }
+            Op::Concat(xs) => e(format!("\"\".join({})", self.tuple(xs)), POSTFIX),
+            Op::Call { fun, args, at } => self.call(*fun, args, at),
+            Op::Extern { ext, args, at } => self.host(&format!("__x.{}", x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
+            Op::RangeLoc { lo, hi } => e(format!("_range_loc(__l, {}, {}, __loc)", lo, hi), POSTFIX),
+            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+        }
+    }
+
+    /// `+`, `-` and `*` on Python's integers: only the whole is brought to 64 bits
+    fn arith(&self, op: &Op) -> E {
+        let Op::Arith(a, xs, _) = op else { unreachable!() };
+        let operand = |a: &Atom| match a {
+            Atom::Var(v) if self.plan.place(*v) == Place::InPlace => match self.plan.def(*v) {
+                Def::Op(op @ Op::Arith(..)) => self.arith(op),
+                _ => self.atom(a),
+            },
+            a => self.atom(a),
+        };
+        let (sign, p) = match a {
+            Arith::Neg => return e(format!("-{}", operand(&xs[0]).at(UNARY)), UNARY),
+            Arith::Add => ("+", SUM),
+            Arith::Sub => ("-", SUM),
+            Arith::Mul => ("*", PRODUCT),
+        };
+        e(format!("{} {} {}", operand(&xs[0]).at(p), sign, operand(&xs[1]).at(p + 1)), p)
+    }
+
+    fn prim(&self, p: Prim, xs: &[Atom], ty: TyId) -> E {
+        let a = |i: usize| self.atom(&xs[i]);
+        let binary = |sign: &str, p: u8, inner: u8| {
+            let (x, y) = (a(0), a(1));
+            e(format!("{} {} {}", x.at(inner), sign, y.at(inner)), p).any(x.any || y.any)
+        };
+        let fun = |f: &str| e(format!("{}({})", f, a(0).s), POSTFIX);
+        if let Prim::Eq(_) | Prim::Ne(_) = p {
+            if let (Some(a), Some(b)) = (self.constant(&xs[0]), self.constant(&xs[1])) {
+                return self.literal(&Lit::Bool((a == b) == matches!(p, Prim::Eq(_))));
+            }
+        }
+        // A method of the first operand
+        let method = |f: &str| {
+            let x = self.typed(&xs[0]);
+            e(format!("{}.{}({})", x.at(POSTFIX), f, self.atoms(&xs[1..]).join(", ")), POSTFIX).any(x.any)
+        };
+        match p {
+            Prim::IntAnd => binary("&", BIT_AND, BIT_AND + 1),
+            Prim::IntOr => binary("|", BIT_OR, BIT_OR + 1),
+            Prim::IntXor => binary("^", BIT_XOR, BIT_XOR + 1),
+            Prim::IntNot => {
+                let x = a(0);
+                e(format!("~{}", x.at(UNARY)), UNARY).any(x.any)
+            }
+            Prim::IntLt => binary("<", COMPARE, BIT_OR),
+            Prim::IntLe => binary("<=", COMPARE, BIT_OR),
+            Prim::IntGt => binary(">", COMPARE, BIT_OR),
+            Prim::IntGe => binary(">=", COMPARE, BIT_OR),
+            Prim::Eq(Scalar::Enum(_)) => binary("is", COMPARE, BIT_OR).any(false),
+            Prim::Ne(Scalar::Enum(_)) => binary("is not", COMPARE, BIT_OR).any(false),
+            Prim::Eq(_) => binary("==", COMPARE, BIT_OR),
+            Prim::Ne(_) => binary("!=", COMPARE, BIT_OR),
+            Prim::Not => negate(a(0)),
+            Prim::IntToStr => fun("str"),
+            Prim::Join => fun("\"\".join"),
+            Prim::Append => {
+                let (x, y) = (self.typed(&xs[0]), self.typed(&xs[1]));
+                e(format!("{} + {}", x.at(SUM), y.at(PRODUCT)), SUM).any(x.any || y.any)
+            }
+            Prim::Reverse => e(format!("FrozenList(reversed({}))", self.typed(&xs[0]).s), POSTFIX),
+            Prim::Len => fun("len"),
+            Prim::Chars => fun("FrozenList"),
+            Prim::CharCode => fun("_char_code"),
+            Prim::CharOf => fun("_char_of"),
+            Prim::LocOf => self.loc_of(&xs[0]),
+            Prim::SameStart => {
+                let (l, m) = (a(0), a(1));
+                e(format!("{}.start == {}.start", l.at(POSTFIX), m.at(POSTFIX)), COMPARE).any(l.any || m.any)
+            }
+            Prim::WithLoc => {
+                let (vars, loc) = self.ordered(&xs[..1], &xs[1]);
+                in_order(vars, e(format!("_at({}, {})", a(1).s, loc[0]), POSTFIX).any(true))
+            }
+            Prim::MapGet if self.x.wraps(ty) => e(format!("_map_some({}, {})", self.typed(&xs[0]).s, a(1).s), POSTFIX),
+            Prim::MapGet => method("get"),
+            Prim::MapSet => method("set"),
+            Prim::MapRemove => method("remove"),
+        }
+    }
+
+    /// The automatic field is `loc_` in constructors with a `loc` field of another type
+    fn loc_of(&self, a: &Atom) -> E {
+        let x = self.atom(a);
+        let Some(Type::Named(def)) = self.atom_ty(a).map(|t| self.x.types().get(t)) else { unreachable!("loc_of of a non-variant") };
+        let mut renamed: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+        for c in &self.x.p.names.types[*def].ctors {
+            if let Some(l) = c.auto_loc.as_deref().filter(|l| *l != "loc") {
+                renamed.entry(l).or_default().push(&c.name);
+            }
+        }
+        if renamed.is_empty() {
+            return e(format!("{}.loc", x.at(POSTFIX)), POSTFIX).any(x.any);
+        }
+        // (The base class then declares no `loc`)
+        let v = self.fresh("_v");
+        let mut s = String::new();
+        for (k, (l, cs)) in renamed.iter().enumerate() {
+            let x = if k == 0 { format!("{} := {}", v, x.s) } else { v.clone() };
+            let x = if k == 0 { format!("({})", x) } else { x };
+            s += &format!("{}.{} if isinstance({}, ({},)) else ", v, l, x, cs.join(", "));
+        }
+        e(format!("{}getattr({}, \"loc\")", s, v), TERNARY).any(true)
+    }
+}
+
+/// `x`, but `first` before it
+fn in_order(first: Vec<String>, x: E) -> E {
+    if first.is_empty() {
+        return x;
+    }
+    let n = first.len();
+    e(format!("({}, {})[{}]", first.join(", "), x.s, n), POSTFIX).any(x.any)
+}
+
+fn negate(x: E) -> E {
+    match x.s.strip_prefix("not ") {
+        Some(s) if x.p == NOT => e(s, NOT),
+        _ => e(format!("not {}", x.at(NOT)), NOT),
+    }
+}
+
+fn junction(mut xs: Vec<E>, sign: &str, p: u8) -> E {
+    match xs.len() {
+        1 => xs.remove(0),
+        _ => e(xs.iter().map(|x| x.at(p)).collect::<Vec<_>>().join(sign), p).any(xs.iter().any(|x| x.any)),
+    }
+}

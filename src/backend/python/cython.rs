@@ -245,7 +245,8 @@ fn table(ty: &str, name: &str, xs: &[String]) -> String {
 }
 
 /// The source of the extension module, and the fingerprint that tells the module it belongs to it
-pub fn generate(c: &Checked, g: &Grammar, n: &Names) -> (String, String) {
+pub fn generate(x: &Cx, g: &Grammar, n: &Names) -> (String, String) {
+    let c = x.p.c;
     let cy = Cython::new(c);
     let open = OpenTypes::new(c);
     let calling = calling(c, &open);
@@ -357,17 +358,19 @@ pub fn generate(c: &Checked, g: &Grammar, n: &Names) -> (String, String) {
             params.push(v);
         }
         let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc".into() };
+        let shape = body::shape(x, crate::ir::code::FunId(i as u32));
         f.fun_body(fd, &cx);
         let _ = write!(
             funcs,
-            "\ncdef inline object fn_{}(ty_act* a, object loc{}{}):  # {}\n    if a.depth >= FN_DEPTH:\n        return deep({}, a, (loc{}{},))\n    a.depth += 1\n",
+            "\ncdef inline object fn_{}(ty_act* a, object loc{}{}):  # {}\n    if a.depth >= FN_DEPTH:\n        return deep({}, ({}{}{}))\n    a.depth += 1\n",
             i,
             rep,
             params.iter().map(|p| format!(", object {}", p)).collect::<String>(),
             fd.name,
             py_str(&n.fun[i]),
-            if fd.reports { ", reporter" } else { "" },
-            params.iter().map(|p| format!(", {}", p)).collect::<String>(),
+            ["<object>a.externs, ", "loc, ", "reporter, "].iter().zip([shape.externs, shape.loc, shape.reports]).filter(|x| x.1).map(|x| *x.0).collect::<String>(),
+            params.iter().map(|p| format!("{}, ", p)).collect::<String>(),
+            "",
         );
         for l in &f.lines {
             let _ = writeln!(funcs, "{}", l);

@@ -533,8 +533,16 @@ def _deep(f: _t.Any, *args: _t.Any) -> _t.Any:
         _sys.setrecursionlimit(limit)
 
 
+def _located(loc: Loc, f: _t.Any, *args: _t.Any) -> _t.Any:
+    """Call f, which may call externs, in the action of an inlined rule: their errors are at loc."""
+    try:
+        return f(*args)
+    except ActionError as e:
+        raise _ActionError(e.message, loc) from None
+
+
 def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[Report]:
-    """The reports of the check function f on v; an error raised in f (``fail``) is the last."""
+    """The reports of the check function f on v; an error raised in f (``fail``, or an extern's) is the last."""
     r = _Reporter(level_of)
     if _SPEEDUPS is not None:
         f = _SPEEDUPS.check(f)
@@ -542,6 +550,8 @@ def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[
         _deep(f, x, NO_LOC, r, v)
     except _ActionError as e:
         r.out.append(Report(Level.ERROR, None, e.message, e.loc))
+    except ActionError as e:
+        r.out.append(Report(Level.ERROR, None, e.message, NO_LOC))
     return FrozenList(r.out)
 
 
@@ -2336,6 +2346,8 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
             d = "l"
         elif isinstance(v, FrozenList):
             d = ("L", "?")
+        elif isinstance(v, Map):
+            d = ("M", "?", "?")
         elif isinstance(v, tuple):
             d = ("T", tuple("?" for _ in v)) if v else "u"
         else:
