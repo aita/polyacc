@@ -425,6 +425,7 @@ pub fn generate(c: &Checked, g: &Grammar, n: &Names) -> (String, String) {
     tables.push_str("        TY_RETURN,0\n    };\n");
 
     let src = TEMPLATE
+        .replace("@HEADER@", &crate::emit::line_header(&c.name, "# "))
         .replace("@MODULE@", &snake_case(&c.name))
         .replace("@EXTENSION@", &extension(c))
         .replace("@TABLES@\n", &tables)

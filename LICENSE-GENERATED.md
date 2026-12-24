@@ -10,3 +10,5 @@ warranty of any kind, as LICENSE says.
 
 The exception covers what polyacc adds to its output. What comes from a grammar (its AST types,
 actions and functions) stays under the terms of that grammar.
+
+Each generated file begins with a comment that names polyacc and this document. You may remove it.
