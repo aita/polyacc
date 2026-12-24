@@ -121,6 +121,8 @@ struct Gen {
     infer: bool,
     /// The names before an `@` in the pattern made last
     wholes: Vec<(String, T)>,
+    /// Whether there are operations with a handler, and a guarded terminal
+    all: bool,
 }
 
 /// A piece of a pattern: text, or a place for a variable (`true`: `x @ `, before a pattern)
@@ -133,8 +135,19 @@ enum Piece {
 const NAMES: [&str; 6] = ["x", "y", "z", "t", "v", "w"];
 
 /// The spec for a seed
+#[allow(dead_code)]
 pub fn spec(seed: u64) -> String {
-    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)), funs: vec![], env: vec![], place: Place::Pure, calls: 0, state: T::Int, slots: vec![], infer: false, wholes: vec![] };
+    generate(seed, true)
+}
+
+/// One without effects and guarded terminals, for the targets that do not have them yet
+#[allow(dead_code)]
+pub fn plain_spec(seed: u64) -> String {
+    generate(seed, false)
+}
+
+fn generate(seed: u64, all: bool) -> String {
+    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)), funs: vec![], env: vec![], place: Place::Pure, calls: 0, state: T::Int, slots: vec![], infer: false, wholes: vec![], all };
     for _ in 0..7 {
         g.r.below(2);
     }
@@ -147,7 +160,9 @@ impl Gen {
         for k in 0..2 + self.r.below(4) {
             out.push_str(&self.fun(k));
         }
-        out.push_str(&self.handler());
+        if self.all {
+            out.push_str(&self.handler());
+        }
         out.push_str("\nstart main\n");
         self.place = Place::Action;
         let item = self.ty(2);
@@ -163,7 +178,7 @@ impl Gen {
             ("x=ID", &[("x", T::Str)]),
         ];
         for (rhs, slots) in &alts {
-            let guard = if *rhs == "ID z=ID" { format!("ID if {} z=ID", { self.start(&[], 1); self.expr(&T::Bool, 2) }) } else { rhs.to_string() };
+            let guard = if self.all && *rhs == "ID z=ID" { format!("ID if {} z=ID", { self.start(&[], 1); self.expr(&T::Bool, 2) }) } else { rhs.to_string() };
             self.start(slots, 2);
             out.push_str(&format!("  | {} \";\" {{ {} }}\n", guard, self.expr(&item, 4)));
         }
@@ -335,7 +350,7 @@ impl Gen {
     /// Values that take effects to compute, in variables that are used in another order than they are
     /// computed in, or in one branch only, or after more effects
     fn shuffle(&mut self, t: &T, d: usize) -> String {
-        let operations = self.place == Place::Action;
+        let operations = self.place == Place::Action && self.all;
         let mut out = String::from("(");
         let mut vars = vec![];
         for k in 0..2 + self.r.below(2) {
@@ -472,7 +487,7 @@ impl Gen {
         if self.calls == 0 {
             return None;
         }
-        if self.place == Place::Action && self.r.one_in(2) {
+        if self.place == Place::Action && self.all && self.r.one_in(2) {
             let (op, arg) = match t {
                 T::Int => ("ask", T::Int),
                 T::Unit => ("tell", T::Str),

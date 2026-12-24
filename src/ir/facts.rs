@@ -64,6 +64,9 @@ pub fn facts(c: &Checked, g: &Grammar, code: &mut Code) -> Vec<TypeFacts> {
     let mut used: Vec<TyId> = (0..defs.len()).filter(|d| *d != error).map(|d| defs[d]).collect();
     used.extend(public.iter().chain(code.handlers.iter().map(|h| &h.state)));
     used.extend(code.funs.iter().flat_map(|f| f.vars.iter().map(|v| v.ty).chain([f.ret])));
+    let mut literals = Literals(vec![]);
+    code.funs.iter().for_each(|f| f.body.visit(&mut literals));
+    used.append(&mut literals.0);
     let used = reachable(types, used);
     if used[defs[error].index()] {
         public.push(defs[error]);
@@ -97,6 +100,17 @@ pub fn facts(c: &Checked, g: &Grammar, code: &mut Code) -> Vec<TypeFacts> {
             }
         })
         .collect()
+}
+
+/// The types of `None`, `[]` and empty maps: there need not be a variable of the type
+struct Literals(Vec<TyId>);
+
+impl Visit for Literals {
+    fn atom(&mut self, a: &Atom) {
+        if let Atom::Lit(Lit::None(t) | Lit::Nil(t) | Lit::MapEmpty(t)) = a {
+            self.0.push(*t);
+        }
+    }
 }
 
 /// What a value is made of
@@ -204,11 +218,12 @@ type R = { s: string, q: Option<(int, Q)> }
 type Q = { r: Option<R>, m: Map<E, Option<int>> }
 type P = { x: X }
 extern make(int) -> List<R>
+extern make_int(int) -> int
 fn inner(xs: List<Option<float>>) -> List<Option<float>> = xs
 token NUM(int) = /[0-9]+/
 skip / /
 start main
-rule main = | n=NUM { let _ = make(n) in let _ = inner([]) in N(n, []) }
+rule main = | n=NUM { let _ = make(n) in let _ = inner([]) in let ys: List<bool> = [] in let k = make_int(len(ys)) in N(k, []) }
 "#;
         let (c, g) = crate::lower::tests::load(src).unwrap();
         let mut code = crate::lower::lower(&c, &g, false);
@@ -222,10 +237,10 @@ rule main = | n=NUM { let _ = make(n) in let _ = inner([]) in N(n, []) }
             out.sort();
             out.join(" ")
         };
-        // P is in no value, but it is declared
+        // P is in no value, but it is declared. No variable is a `List<bool>`, but there is a literal
         assert!(facts.iter().all(|f| f.used));
-        assert_eq!(which(|f| !f.public), "List<Option<float>> Option<float> P float");
-        assert_eq!(which(|f| f.scalar), "E float int loc string");
+        assert_eq!(which(|f| !f.public), "List<Option<float>> List<bool> Option<float> P bool float");
+        assert_eq!(which(|f| f.scalar), "E bool float int loc string");
         assert_eq!(which(|f| f.nested_option), "Map<E, Option<int>>");
         assert_eq!(which(|f| f.by_value_cycle), "Q R");
         assert!(of("X").from_extern && of("P").from_extern && !of("SyntaxError").from_extern && !of("List<Option<float>>").from_extern);
