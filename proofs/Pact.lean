@@ -13,4 +13,10 @@ import Pact.Total
 import Pact.RecursionSound
 import Pact.Effects
 import Pact.Ints
+import Pact.Code
+import Pact.Lower
+import Pact.LowerSound
+import Pact.LowerRun
+import Pact.Trim
+import Pact.Moves
 import Pact.Axioms

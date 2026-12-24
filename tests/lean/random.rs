@@ -670,9 +670,16 @@ impl Gen<'_> {
         for _ in 0..1 + self.rng.below(3) {
             let mut bound = vec![];
             let ps: Vec<P> = scruts.iter().map(|(_, u, size)| self.pattern(u, 2, *size, env, &mut bound)).collect();
+            // Names for a tuple as a whole
+            let mut whole = String::new();
+            while !single && self.rng.once(5) {
+                let name = self.fresh(env, &bound);
+                whole += &format!("{} @ ", name);
+                bound.push(Var { name, ty: T::Tup(scruts.iter().map(|s| s.1.clone()).collect()), size: None, slot: false });
+            }
             let show = |ps: &[P]| {
                 let ps: Vec<String> = ps.iter().map(P::show).collect();
-                if single { ps[0].clone() } else { format!("({})", commas(&ps)) }
+                if single { ps[0].clone() } else { format!("{}({})", whole, commas(&ps)) }
             };
             out += &format!(" | {}", show(&ps));
             while self.rng.once(5) {
