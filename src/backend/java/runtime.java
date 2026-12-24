@@ -889,8 +889,28 @@
         return new Pos(end, line, col);
     }
 
+    /** The text in UTF-8. A surrogate that is not one of a pair is U+FFFD ({@code getBytes} makes it a {@code ?}). */
+    static byte[] tyUtf8(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isSurrogate(c)) {
+                continue;
+            }
+            if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+                i++;
+                continue;
+            }
+            if (out == null) {
+                out = new StringBuilder(text);
+            }
+            out.setCharAt(i, '\ufffd');
+        }
+        return (out == null ? text : out.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     static List<Token> tyLex(TyLexTables t, String text, Externs x) {
-        byte[] data = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] data = tyUtf8(text);
         ArrayList<Token> out = new ArrayList<>();
         int n = data.length;
         Pos pos = START_POS;
