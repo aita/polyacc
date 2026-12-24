@@ -1020,6 +1020,13 @@ impl<'a> Emitter<'a> {
         if self.n.levels.is_empty() && c.rules.iter().any(|r| r.check.is_some()) {
             all.extend(["Level", "Report"].map(String::from));
         }
+        // The limit of a GLR parser, last: an argument of the parse functions, and of the runtime's
+        let mut limit = "";
+        if c.glr {
+            ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
+            ext_param.push_str("glr_limit: int = _GLR_LIMIT");
+            limit = "glr_limit, ";
+        }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
         if !c.lexers.is_empty() {
             let mut params = if has_ext { ", externs: Externs".to_string() } else { String::new() };
@@ -1054,7 +1061,7 @@ impl<'a> Emitter<'a> {
                 self.line(format!(
                     "    return _t.cast({}, {})",
                     py_str(&ret),
-                    wrap(format!("{}({}, {}, _lex({}, text, {}), {})", run, tables, state, lex, ext_arg, ext_arg))
+                    wrap(format!("{}({}, {}, _lex({}, text, {}), {}{})", run, tables, state, lex, ext_arg, limit, ext_arg))
                 ));
                 self.line("");
                 self.line("");
@@ -1063,7 +1070,7 @@ impl<'a> Emitter<'a> {
                 self.line(format!(
                     "    return _t.cast({}, {})",
                     py_str(&format!("ParseResult[{}]", ret)),
-                    wrap_result(format!("{}({}, {}, _lex({}, text, {}), {})", run_recover, tables, state, lex, ext_arg, ext_arg))
+                    wrap_result(format!("{}({}, {}, _lex({}, text, {}), {}{})", run_recover, tables, state, lex, ext_arg, limit, ext_arg))
                 ));
                 self.line("");
                 self.line("");
@@ -1072,7 +1079,7 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
-            self.line(format!("    return _t.cast({}, {})", py_str(&ret), wrap(format!("{}({}, {}, tokens, {})", run, tables, state, ext_arg))));
+            self.line(format!("    return _t.cast({}, {})", py_str(&ret), wrap(format!("{}({}, {}, tokens, {}{})", run, tables, state, limit, ext_arg))));
             self.line("");
             self.line("");
             self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
@@ -1080,7 +1087,7 @@ impl<'a> Emitter<'a> {
             self.line(format!(
                 "    return _t.cast({}, {})",
                 py_str(&format!("ParseResult[{}]", ret)),
-                wrap_result(format!("{}({}, {}, tokens, {})", run_recover, tables, state, ext_arg))
+                wrap_result(format!("{}({}, {}, tokens, {}{})", run_recover, tables, state, limit, ext_arg))
             ));
             self.line("");
             self.line("");

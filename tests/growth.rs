@@ -1,5 +1,5 @@
 //! The time of a parse grows with the length of the input, not faster: lexing, recovery, repairs, maps,
-//! lists, strings, deep nesting and S-expressions, in every language. The driver of each
+//! lists, strings, deep nesting, S-expressions and GLR, in every language. The driver of each
 //! (tests/growth/main.*; driver.rs for Rust, since Cargo takes a main.rs for a test) measures the CPU time of an input that takes at least 5 ms (10 where code is compiled as it runs), and of one 8
 //! times as long, which takes about 8 times as long if the time is linear, and 64 times if it is quadratic. What
 //! else the machine does may disturb that, so a suspicious result is measured again.
@@ -71,6 +71,18 @@ const KINDS: &[Kind] = &[
     },
 ];
 
+/// Of the GLR parser of growth_glr.polyacc
+const GLR_KINDS: &[Kind] = &[
+    kind("statements", "items", ["", "t(x); 1; ", "", "", ""]),
+    kind("ambiguous statements", "items", ["", "1+1+1+1+1+1+1+1+1+1; ", "", "", ""]),
+    // (Until the limit of the work, which ends the parse. The time to there is the same for every length, but
+    // that of the lexer isn't)
+    kind("ambiguous sum", "ints", ["1", "+1", "", "", ""]),
+    kind("list with an empty end", "names", ["", "x ", "", "", ""]),
+    kind("list", "turned", ["", "x; ", "x", "", ""]),
+    kind("brackets", "letters", ["", "(", "", ")", ""]),
+];
+
 /// The same for some languages: what the name of the driver starts with, the kind, why, and whether to leave it out
 const KNOWN: &[(&str, &str, &str, bool)] = &[
     ("ocaml with repairs", "errors in depth", "each repair copies the whole stack", false),
@@ -95,8 +107,8 @@ fn input(kinds: &[(&Kind, usize)]) -> String {
 }
 
 /// Measure with the program that `driver` starts, whose arguments get the file of the kinds first
-fn measure(lang: &str, dir: &Path, driver: &dyn Fn(&Path) -> Command) {
-    let mut left: Vec<(&Kind, usize)> = KINDS
+fn measure(kinds: &'static [Kind], lang: &str, dir: &Path, driver: &dyn Fn(&Path) -> Command) {
+    let mut left: Vec<(&Kind, usize)> = kinds
         .iter()
         .filter(|k| !known(lang, k).is_some_and(|x| x.1))
         // (Repairs change nothing without errors)
@@ -140,26 +152,39 @@ fn measure(lang: &str, dir: &Path, driver: &dyn Fn(&Path) -> Command) {
     panic!("the time grows faster than the input (see tests/growth.rs):\n{}", report);
 }
 
-/// The spec, or with #[repair]
-fn spec(repair: bool) -> String {
-    let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/growth/growth.polyacc")).unwrap();
-    if repair {
+#[derive(Clone, Copy, PartialEq)]
+enum Parser {
+    Plain,
+    Repair,
+    Glr,
+}
+
+fn spec(parser: Parser) -> String {
+    let file = if parser == Parser::Glr { "tests/growth/growth_glr.polyacc" } else { "tests/growth/growth.polyacc" };
+    let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+    if parser == Parser::Repair {
         src.replacen("grammar Growth", "#[repair]\ngrammar Growth", 1)
     } else {
         src
     }
 }
 
-fn run(tool: &str, repair: bool) {
+fn run(tool: &str, parser: Parser) {
     if !have(tool) {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let main = |name: &str| std::fs::read_to_string(root.join("tests/growth").join(name)).unwrap();
-    let src = spec(repair);
+    let src = spec(parser);
     let compile = |target: &str| polyacc::compile_target(target, "growth.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    let name = format!("growth{}-{}", if repair { "-repair" } else { "" }, tool);
-    let lang = format!("{}{}", tool, if repair { " with repairs" } else { "" });
+    let (of_name, of_lang) = match parser {
+        Parser::Plain => ("", ""),
+        Parser::Repair => ("-repair", " with repairs"),
+        Parser::Glr => ("-glr", " with GLR"),
+    };
+    let name = format!("growth{}-{}", of_name, tool);
+    let lang = format!("{}{}", tool, of_lang);
+    let kinds = if parser == Parser::Glr { GLR_KINDS } else { KINDS };
     let built = |target: &str, extra: &[(&str, &str)], commands: &[Vec<&str>]| {
         let files = compile(target);
         let files: Vec<(&str, &str)> = files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).chain(extra.iter().copied()).collect();
@@ -169,30 +194,30 @@ fn run(tool: &str, repair: bool) {
     match tool {
         "c" => {
             let dir = built("c", &[("main.c", &main("main.c"))], &[vec!["gcc", "-std=c11", "-O2", "main.c", "growth.c", "-o", "driver"]]);
-            measure(&lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
+            measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "cpp" => {
             let cxx = cxx();
             let dir = built("cpp", &[("main.cpp", &main("main.cpp"))], &[vec![&cxx, "-std=c++17", "-O2", "main.cpp", "growth.cpp", "-o", "driver"]]);
-            measure(&lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
+            measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "rust" => {
             let dir = built("rust", &[("main.rs", &main("driver.rs"))], &[vec!["rustc", "--edition", "2021", "-O", "main.rs", "-o", "driver"]]);
-            measure(&lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
+            measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "go" => {
             let files = compile("go");
             let files = [("go.mod", "module growthtest\n\ngo 1.21\n"), ("growth/growth.go", &files[0].contents), ("main.go", &main("main.go"))];
             let dir = build(&name, &files, &[vec!["go", "build", "-o", "driver", "."]]);
-            measure(&lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
+            measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "ocaml" => {
             let dir = built("ocaml", &[("main.ml", &main("main.ml"))], &[vec!["ocamlopt", "-O3", "growth.ml", "main.ml", "-o", "driver"]]);
-            measure(&lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
+            measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "ts" => {
             let dir = built("ts", &[("main.mjs", &main("main.mjs")), ("package.json", "{\"type\": \"module\"}\n")], &[]);
-            measure(&lang, &dir, &|f| {
+            measure(kinds, &lang, &dir, &|f| {
                 let mut c = Command::new("node");
                 c.args(["--experimental-strip-types", "--no-warnings", "main.mjs"]);
                 with(c, f)
@@ -200,7 +225,7 @@ fn run(tool: &str, repair: bool) {
         }
         "java" => {
             let dir = built("java", &[("Main.java", &main("Main.java"))], &[vec!["javac", "-d", "classes", "Main.java", "growth/Growth.java"]]);
-            measure(&lang, &dir, &|f| {
+            measure(kinds, &lang, &dir, &|f| {
                 let mut c = Command::new("java");
                 c.args(["-Xmx1500m", "-cp", "classes", "Main"]);
                 with(c, f)
@@ -208,7 +233,11 @@ fn run(tool: &str, repair: bool) {
         }
         "python" | "cython" => {
             // (The extension's builds are kept by the name of the module)
-            let module = if repair { "growth_repair" } else { "growth" };
+            let module = match parser {
+                Parser::Plain => "growth",
+                Parser::Repair => "growth_repair",
+                Parser::Glr => "growth_glr",
+            };
             let dir = std::env::temp_dir().join(format!("polyacc-growth-{}-{}", std::process::id(), name));
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join(format!("{}.polyacc", module));
@@ -220,7 +249,7 @@ fn run(tool: &str, repair: bool) {
             if tool == "cython" && !common::install_extension(&path, module, &dir) {
                 return;
             }
-            measure(&lang, &dir, &|f| {
+            measure(kinds, &lang, &dir, &|f| {
                 let mut c = Command::new("python3");
                 c.arg("main.py").arg(f).arg(module);
                 c
@@ -240,8 +269,9 @@ macro_rules! growth {
     ($($test:ident $tool:literal)*) => { $(
         #[test]
         fn $test() {
-            run($tool, false);
-            run($tool, true);
+            run($tool, Parser::Plain);
+            run($tool, Parser::Repair);
+            run($tool, Parser::Glr);
         }
     )* };
 }

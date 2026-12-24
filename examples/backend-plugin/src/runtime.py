@@ -1324,6 +1324,10 @@ def _try_repair(h, pending, buf, it):
 
 # ---------------- GLR ----------------
 
+# The reductions that the parser may make for each token it has read, and the tokens to add to those
+_GLR_LIMIT = 200
+_GLR_TOKENS = 1000
+
 
 class _GNode:
     __slots__ = ("state", "end", "edges")
@@ -1387,8 +1391,10 @@ def _glr_paths(n, k, via):
 def _glr_parse(t, state, tokens):
     frontier = [_GNode(state, NO_LOC.end)]
     end = NO_LOC.end
-    for tok in tokens:
+    work = 0
+    for at, tok in enumerate(tokens):
         kind = tok.kind
+        limit = _GLR_LIMIT * (at + 1 + _GLR_TOKENS)
         if kind == 1:
             raise _GlrFail(_token_error(tok))
         queue = []
@@ -1406,6 +1412,7 @@ def _glr_parse(t, state, tokens):
                 d = _GDeriv(p, kids, pred.end)
                 m = next((x for x in frontier if x.state == s2), None)
                 if m is None:
+                    work += 1
                     m = _GNode(s2, end)
                     m.edges.append(_GEdge(pred, None, [d]))
                     frontier.append(m)
@@ -1417,13 +1424,17 @@ def _glr_parse(t, state, tokens):
                 if old is not None:
                     if d not in old.derivs:
                         old.derivs.append(d)
+                        work += 1
                     continue
+                work += 1
                 e = _GEdge(pred, None, [d])
                 m.edges.append(e)
                 for x in frontier:
                     for code in _glr_actions(t, x.state, kind):
                         if code <= -2 and t.prod(-code - 2)[1] > 0:
                             queue.append((x, -code - 2, e))
+            if work > limit:
+                raise _GlrFail(SyntaxErrorInfo(tok.loc, f"too ambiguous: gave up after {limit} reductions", (), ""))
         if kind == 0:
             for n in frontier:
                 if -1 in _glr_actions(t, n.state, 0):

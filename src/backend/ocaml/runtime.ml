@@ -1176,17 +1176,10 @@ let ty_run_recover (t : ty_tables) (state : int) (toks : token array) (x : exter
    algorithm. Nodes, edges and derivations live in growable arrays and refer to each other by
    index. *)
 
-type ty_gnode = { gstate : int; gend : pos; mutable gedges : int array }
-type ty_gderiv = { dprod : int; dkids : int array; dend : pos }
-
-type ty_gedge = {
-  gto : int;
-  leaf : token option;
-  mutable derivs : ty_gderiv array;
-  (* number of #[prefer] productions in the best reading (-1: not computed yet) *)
-  mutable score : int;
-  mutable gvalue : (Obj.t * loc) option;
-}
+(* The work of the parser is limited: it makes at most [ty_glr_limit] reductions for each token it
+   has read, and for [ty_glr_tokens] more. (C++ takes about 10 per token.) *)
+let ty_glr_limit = 200
+let ty_glr_tokens = 1000
 
 type 'a ty_vec = { mutable items : 'a array; mutable len : int }
 
@@ -1199,6 +1192,34 @@ let ty_vec_push (v : 'a ty_vec) (x : 'a) =
   v.items.(v.len) <- x;
   v.len <- v.len + 1
 
+type ty_gnode = {
+  gstate : int;
+  gend : pos;
+  (* the first [glen] of these, the oldest first *)
+  mutable gedges : int array;
+  mutable glen : int;
+  (* the last edge that leads here (or -1) *)
+  mutable gup : int;
+}
+
+type ty_gderiv = { dprod : int; dkids : int array; dend : pos }
+
+type ty_gedge = {
+  gfrom : int;
+  gto : int;
+  (* the edge made before this one that leads to the same node (or -1) *)
+  eup : int;
+  leaf : token option;
+  (* the newest first *)
+  mutable derivs : ty_gderiv list;
+  (* number of #[prefer] productions in the best reading (-1: not computed yet) *)
+  mutable score : int;
+  (* one of the best readings, and how many there are, if there are several readings *)
+  mutable best : ty_gderiv option;
+  mutable ties : int;
+  mutable gvalue : (Obj.t * loc) option;
+}
+
 type ty_gss = { nodes : ty_gnode ty_vec; edges : ty_gedge ty_vec }
 
 let ty_node (g : ty_gss) i = g.nodes.items.(i)
@@ -1209,15 +1230,52 @@ let ty_glr_actions (t : ty_tables) (state : int) (kind : int) : int list =
   if code = ty_none then []
   else code :: (match Hashtbl.find_opt t.extra ((state * Array.length t.term_names) + kind) with Some l -> l | None -> [])
 
-(* Every path of [k] edges down from node [n] (in edge order): the node it ends at and its edges
-   left to right. With [via] >= 0, only the paths through that edge. *)
-let ty_glr_paths (g : ty_gss) (n : int) (k : int) (via : int) : (int * int array) list =
+(* The search for the paths of a reduction. [gempty]: the edges made at this token that lead to a
+   node of this token (readings of nothing), the oldest first *)
+type ty_gwalk = { g : ty_gss; mutable gempty : int list; mutable work : int; mutable work_max : int }
+
+(* Every path of [k] edges older than [bound] down from node [n], in edge order: the node it ends at
+   and its edges left to right. With [via] >= 0, only the paths through that edge. So each path is
+   found once, by its newest edge. *)
+let ty_glr_paths (w : ty_gwalk) (n : int) (k : int) (via : int) (bound : int) : (int * int array) list =
+  let g = w.g in
+  if via < 0 && k = 0 then begin
+    w.work <- w.work + 1;
+    [ (n, [||]) ]
+  end
+  else
   let out = ref [] in
-  let rec walk node k used kids =
-    if k = 0 then begin if via < 0 || used then out := (node, Array.of_list kids) :: !out end
-    else Array.iter (fun e -> walk (ty_edge g e).gto (k - 1) (used || e = via) (e :: kids)) (ty_node g node).gedges
+  let rec walk node k kids =
+    if k = 0 then begin
+      w.work <- w.work + 1;
+      out := (node, Array.of_list kids) :: !out
+    end
+    else begin
+      let nd = ty_node g node in
+      let i = ref 0 in
+      while !i < nd.glen && nd.gedges.(!i) < bound && w.work <= w.work_max do
+        let e = nd.gedges.(!i) in
+        walk (ty_edge g e).gto (k - 1) (e :: kids);
+        incr i
+      done
+    end
   in
-  walk n k false [];
+  (* Only an edge made at this token leads to a node that [via] may start from *)
+  let rec find node k kids =
+    if k > 0 then begin
+      let rec through = function
+        | e :: rest when e < via && w.work <= w.work_max ->
+            let ed = ty_edge g e in
+            if ed.gfrom = node then find ed.gto (k - 1) (e :: kids);
+            through rest
+        | _ -> ()
+      in
+      through w.gempty;
+      let ed = ty_edge g via in
+      if ed.gfrom = node then walk ed.gto (k - 1) (via :: kids)
+    end
+  in
+  if via < 0 then walk n k [] else find n k [];
   List.rev !out
 
 let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (tok : token) : syntax_error =
@@ -1239,14 +1297,12 @@ let rec ty_glr_span_end (g : ty_gss) (e : int) (last : bool) : pos =
   match ed.leaf with
   | Some tok -> if last then tok.loc.end_ else tok.loc.start
   | None ->
-      let d = ed.derivs.(0) in
+      let d = List.nth ed.derivs (List.length ed.derivs - 1) in
       let nk = Array.length d.dkids in
       if nk = 0 then d.dend else ty_glr_span_end g (if last then d.dkids.(nk - 1) else d.dkids.(0)) last
 
-let ty_glr_deriv_score (t : ty_tables) (g : ty_gss) (d : ty_gderiv) : int =
-  Array.fold_left (fun a k -> a + (ty_edge g k).score) (if t.prefer.(d.dprod) then 1 else 0) d.dkids
-
-(* Score every edge below [root]: the most #[prefer] productions any of its readings contains *)
+(* Find the best readings of every edge below [root], and score it by them: the number of #[prefer]
+   productions they contain. The highest score is the best. *)
 let ty_glr_scores (t : ty_tables) (g : ty_gss) (root : int) =
   let stack = ref [ (root, false) ] in
   while !stack <> [] do
@@ -1257,24 +1313,37 @@ let ty_glr_scores (t : ty_tables) (g : ty_gss) (root : int) =
     else if ed.leaf <> None then ed.score <- 0
     else if not ready then begin
       stack := (e, true) :: !stack;
-      Array.iter (fun d -> Array.iter (fun k -> if (ty_edge g k).score < 0 then stack := (k, false) :: !stack) d.dkids) ed.derivs
+      List.iter (fun d -> Array.iter (fun k -> if (ty_edge g k).score < 0 then stack := (k, false) :: !stack) d.dkids) ed.derivs
     end
-    else ed.score <- Array.fold_left (fun m d -> max m (ty_glr_deriv_score t g d)) min_int ed.derivs
+    else begin
+      let score_of d = Array.fold_left (fun a k -> a + (ty_edge g k).score) (if t.prefer.(d.dprod) then 1 else 0) d.dkids in
+      match ed.derivs with
+      | [ d ] -> ed.score <- score_of d
+      | ds ->
+          let score = ref (-1) in
+          List.iter
+            (fun d ->
+              let s = score_of d in
+              if s > !score then begin
+                score := s;
+                ed.best <- Some d;
+                ed.ties <- 0
+              end;
+              if s = !score then ed.ties <- ed.ties + 1)
+            ds;
+          ed.score <- !score
+    end
   done
 
-let ty_glr_choose (t : ty_tables) (g : ty_gss) (e : int) : int =
+let ty_glr_choose (t : ty_tables) (g : ty_gss) (e : int) : ty_gderiv =
   let ed = ty_edge g e in
-  let ds = ed.derivs in
-  if Array.length ds = 1 then 0
-  else begin
-    let cands = List.filter (fun i -> ty_glr_deriv_score t g ds.(i) = ed.score) (List.init (Array.length ds) Fun.id) in
-    match cands with
-    | [ i ] -> i
-    | _ ->
-        let name = t.nt_names.(t.prod_lhs.(ds.(0).dprod)) in
-        let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
-        raise (Parse_error (ty_error_of (Printf.sprintf "ambiguous input: %d ways to read this as %s" (List.length cands) name) loc))
-  end
+  match (ed.derivs, ed.best) with
+  | [ d ], _ -> d
+  | _, Some d when ed.ties = 1 -> d
+  | ds, _ ->
+      let name = t.nt_names.(t.prod_lhs.((List.hd ds).dprod)) in
+      let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
+      raise (Parse_error (ty_error_of (Printf.sprintf "ambiguous input: %d ways to read this as %s" ed.ties name) loc))
 
 let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t =
   ty_glr_scores t g root;
@@ -1289,7 +1358,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t 
           ed.gvalue <- Some (tok.value, tok.loc);
           stack := List.tl !stack
       | None ->
-          let d = ed.derivs.(ty_glr_choose t g e) in
+          let d = ty_glr_choose t g e in
           let pending = List.filter (fun k -> (ty_edge g k).gvalue = None) (Array.to_list d.dkids) in
           if pending <> [] then stack := pending @ !stack
           else begin
@@ -1305,13 +1374,32 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t 
   done;
   match (ty_edge g root).gvalue with Some (v, _) -> v | None -> assert false
 
-(* Parse with the GLR parser: stop at the first error or unresolved ambiguity (Parse_error) *)
-let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (x : externs) : Obj.t =
+(* Parse with the GLR parser: stop at the first error or unresolved ambiguity (Parse_error).
+   [limit]: reductions per token (0: no limit). *)
+let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) (x : externs) : Obj.t =
   let g = { nodes = { items = [||]; len = 0 }; edges = { items = [||]; len = 0 } } in
-  ty_vec_push g.nodes { gstate = state; gend = no_loc.end_; gedges = [||] };
-  let add_edge (ed : ty_gedge) = ty_vec_push g.edges ed; g.edges.len - 1 in
-  let add_node (nd : ty_gnode) = ty_vec_push g.nodes nd; g.nodes.len - 1 in
-  let frontier = ref [ 0 ] in
+  let add_edge gfrom gto leaf derivs =
+    let e = g.edges.len and tn = ty_node g gto in
+    ty_vec_push g.edges { gfrom; gto; eup = tn.gup; leaf; derivs; score = -1; best = None; ties = 0; gvalue = None };
+    tn.gup <- e;
+    let fn = ty_node g gfrom in
+    if fn.glen = 0 then fn.gedges <- [| e |]
+    else if fn.glen < Array.length fn.gedges then fn.gedges.(fn.glen) <- e
+    else begin
+      let a = Array.make (2 * fn.glen) e in
+      Array.blit fn.gedges 0 a 0 fn.glen;
+      fn.gedges <- a
+    end;
+    fn.glen <- fn.glen + 1;
+    e
+  in
+  let add_node gstate gend =
+    ty_vec_push g.nodes { gstate; gend; gedges = [||]; glen = 0; gup = -1 };
+    g.nodes.len - 1
+  in
+  let w = { g; gempty = []; work = 0; work_max = 0 } in
+  let count = ref ty_glr_tokens in
+  let frontier = ref [ add_node state no_loc.end_ ] in
   let gend = ref no_loc.end_ in
   let src = ty_source toks in
   let result = ref None in
@@ -1319,42 +1407,55 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (x : externs) 
     let tok = ty_read src in
     let kind = tok.kind in
     if kind = 1 then raise (Parse_error (ty_token_error tok));
+    incr count;
+    w.work_max <- (if limit > 0 && limit <= max_int / !count then limit * !count else max_int);
+    w.gempty <- [];
+    (* What is older than this token *)
+    let old_nodes = List.hd !frontier and old_edges = g.edges.len in
     let queue = { items = [||]; len = 0 } in
-    List.iter (fun n -> List.iter (fun code -> if code <= -2 then ty_vec_push queue (n, -code - 2, -1)) (ty_glr_actions t (ty_node g n).gstate kind)) !frontier;
+    List.iter
+      (fun n -> List.iter (fun code -> if code <= -2 then ty_vec_push queue (n, -code - 2, -1, old_edges)) (ty_glr_actions t (ty_node g n).gstate kind))
+      !frontier;
     let qi = ref 0 in
     while !qi < queue.len do
-      let n, p, via = queue.items.(!qi) in
+      let n, p, via, bound = queue.items.(!qi) in
       incr qi;
       let lhs = t.prod_lhs.(p) and size = t.prod_len.(p) in
+      let paths = ty_glr_paths w n size via bound in
+      if w.work > w.work_max then
+        raise (Parse_error (ty_error_of (Printf.sprintf "too ambiguous: gave up after %d reductions" w.work_max) tok.loc));
       List.iter
         (fun (pred, kids) ->
           let s2 = ty_goto t (ty_node g pred).gstate lhs in
           let d = { dprod = p; dkids = kids; dend = (ty_node g pred).gend } in
           match List.find_opt (fun x -> (ty_node g x).gstate = s2) !frontier with
           | None ->
-              let e = add_edge { gto = pred; leaf = None; derivs = [| d |]; score = -1; gvalue = None } in
-              let m = add_node { gstate = s2; gend = !gend; gedges = [| e |] } in
+              let m = add_node s2 !gend in
+              let e = add_edge m pred None [ d ] in
+              if pred >= old_nodes then w.gempty <- w.gempty @ [ e ];
               frontier := !frontier @ [ m ];
-              List.iter (fun code -> if code <= -2 then ty_vec_push queue (m, -code - 2, -1)) (ty_glr_actions t s2 kind)
+              List.iter (fun code -> if code <= -2 then ty_vec_push queue (m, -code - 2, -1, e + 1)) (ty_glr_actions t s2 kind)
           | Some m -> (
-              let mn = ty_node g m in
-              match List.find_opt (fun e -> (ty_edge g e).gto = pred) (Array.to_list mn.gedges) with
-              | Some old ->
-                  (* Another reading of the same symbol over the same input *)
-                  let oe = ty_edge g old in
-                  if not (Array.exists (fun x -> x.dprod = d.dprod && x.dkids = d.dkids && x.dend = d.dend) oe.derivs) then
-                    oe.derivs <- Array.append oe.derivs [| d |]
-              | None ->
-                  let e = add_edge { gto = pred; leaf = None; derivs = [| d |]; score = -1; gvalue = None } in
-                  mn.gedges <- Array.append mn.gedges [| e |];
-                  (* Paths through the new edge may allow reductions already done elsewhere *)
-                  List.iter
-                    (fun xn ->
-                      List.iter
-                        (fun code -> if code <= -2 && t.prod_len.(-code - 2) > 0 then ty_vec_push queue (xn, -code - 2, e))
-                        (ty_glr_actions t (ty_node g xn).gstate kind))
-                    !frontier))
-        (ty_glr_paths g n size via)
+              let rec find e = if e >= old_edges && (ty_edge g e).gfrom <> m then find (ty_edge g e).eup else e in
+              let old = find (ty_node g pred).gup in
+              if old >= old_edges then begin
+                (* Another reading of the same symbol over the same input *)
+                let oe = ty_edge g old in
+                oe.derivs <- d :: oe.derivs
+              end
+              else begin
+                let e = add_edge m pred None [ d ] in
+                (* Paths through the new edge may allow reductions already done elsewhere: from its
+                   node, and from those that readings of nothing lead there from *)
+                List.iter
+                  (fun xn ->
+                    List.iter
+                      (fun code -> if code <= -2 && t.prod_len.(-code - 2) > 0 then ty_vec_push queue (xn, -code - 2, e, e + 1))
+                      (ty_glr_actions t (ty_node g xn).gstate kind))
+                  (if w.gempty = [] then [ m ] else !frontier);
+                if pred >= old_nodes then w.gempty <- w.gempty @ [ e ]
+              end))
+        paths
     done;
     if kind = 0 then
       List.iter
@@ -1371,13 +1472,11 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (x : externs) 
                   match List.find_opt (fun x -> (ty_node g x).gstate = code) !next with
                   | Some m -> m
                   | None ->
-                      let m = add_node { gstate = code; gend = tok.loc.end_; gedges = [||] } in
+                      let m = add_node code tok.loc.end_ in
                       next := !next @ [ m ];
                       m
                 in
-                let e = add_edge { gto = n; leaf = Some tok; derivs = [||]; score = -1; gvalue = None } in
-                let mn = ty_node g m in
-                mn.gedges <- Array.append mn.gedges [| e |]
+                ignore (add_edge m n (Some tok) [])
               end)
             (ty_glr_actions t (ty_node g n).gstate kind))
         !frontier;
@@ -1389,8 +1488,8 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (x : externs) 
   match !result with Some root -> ty_glr_eval t g root x | None -> assert false
 
 (* The GLR parser does not recover from errors: the result holds the first error *)
-let ty_glr_run_recover (t : ty_tables) (state : int) (toks : token array) (x : externs) : Obj.t option * syntax_error list * bool =
-  match ty_glr_run t state toks x with v -> (Some v, [], true) | exception Parse_error e -> (None, [ e ], false)
+let ty_glr_run_recover (t : ty_tables) (state : int) (toks : token array) (limit : int) (x : externs) : Obj.t option * syntax_error list * bool =
+  match ty_glr_run t state toks limit x with v -> (Some v, [], true) | exception Parse_error e -> (None, [ e ], false)
 
 (* ---------------- Actions for EBNF expansions ----------------
 

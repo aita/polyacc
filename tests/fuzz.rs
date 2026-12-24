@@ -39,8 +39,7 @@ const TARGETS: &[Target] = &[
     Target { spec: "examples/calc.polyacc", runs: [4000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/python/recover.polyacc", runs: [2000, 1000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/repair.polyacc", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
-    // (Long ambiguous inputs take very long, which is known: SECURITY.md)
-    Target { spec: "tests/cross/glr.polyacc", runs: [4000, 1500], max_len: 60, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/glr.polyacc", runs: [4000, 1500], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/maps.polyacc", runs: [5000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target {
         spec: "tests/cross/strs.polyacc",
@@ -209,7 +208,7 @@ fn fuzz(t: &Target, cpp: bool) {
     let unusual = WORDS.iter().copied().cycle().take(words.len().max(WORDS.len()));
     std::fs::write(run.join("words"), records(words.iter().copied().chain(unusual))).unwrap();
     let (runs, seconds) = (t.runs[cpp as usize].to_string(), var("POLYACC_FUZZ").unwrap_or(0).to_string());
-    let max_len = if seconds == "0" || src.contains("#[glr]") { t.max_len } else { 10 * t.max_len };
+    let max_len = if seconds == "0" { t.max_len } else { 10 * t.max_len };
     let r = Command::new(dir.join("fuzz"))
         .args(["seeds", "words", &runs, &seconds, &var("POLYACC_FUZZ_SEED").unwrap_or(1).to_string(), &max_len.to_string()])
         .env("ASAN_OPTIONS", "hard_rss_limit_mb=2000:quarantine_size_mb=16:detect_stack_use_after_return=0")

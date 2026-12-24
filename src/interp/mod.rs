@@ -653,6 +653,7 @@ pub struct Interp {
     fx: Option<rt::fx::Fx>,
     /// The initial states that replace the declared ones (`set_state`)
     initial: RefCell<HashMap<usize, Val>>,
+    glr_limit: Cell<usize>,
 }
 
 impl Interp {
@@ -712,13 +713,23 @@ impl Interp {
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
         let lexers = if m.c.lexers.is_empty() { vec![] } else { rt::lex_tables(&m.c, convert) };
         let lex_by_config = m.c.lexer_by_config.clone();
-        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, fx, initial: RefCell::new(HashMap::new()) }
+        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, fx, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT) }
     }
 
     /// Evaluate the checked actions as they are, not the lowered ones: the reference for tests
     #[cfg(test)]
     pub fn use_oracle(&self) {
         self.m.oracle.set(true);
+    }
+
+    /// How many reductions a GLR parser may make for each token it reads, and for 1000 more
+    /// (0: no limit).
+    pub fn set_glr_limit(&self, reductions: usize) {
+        self.glr_limit.set(reductions);
+    }
+
+    fn glr_limit(&self) -> Option<usize> {
+        self.m.c.glr.then(|| self.glr_limit.get())
     }
 
     /// Implement the spec's `extern` function `name` (without one, calling it is an action error).
@@ -848,7 +859,7 @@ impl Interp {
             };
             return Ok(rt::fx::run(m, toks).map(|v| self.result(&v)));
         }
-        Ok(rt::run(t, self.m.c.glr, state, toks).map(|v| self.result(&v)))
+        Ok(rt::run(t, self.glr_limit(), state, toks).map(|v| self.result(&v)))
     }
 
     /// Parse, stopping at the first error or error-level report of the `#[check]` function
@@ -950,7 +961,7 @@ impl Interp {
                 Ok(s) => rt::fx::run_recover(rt::fx::Machine::new(fx, i, t, state, rt::value(s)), toks),
                 Err(e) => (None, vec![e], false),
             },
-            None => rt::run_recover(t, self.m.c.glr, state, toks),
+            None => rt::run_recover(t, self.glr_limit(), state, toks),
         };
         let states = if accepted { self.m.states() } else { vec![] };
         let value = v.map(|v| self.result(&v));

@@ -30,9 +30,13 @@ of memory is a multiple of that, but nothing in the parser stops a long input. E
 
 - A token that must be closed, such as a `/* ... */` comment, and is not: each place where one could begin
   may scan the input to its end, which takes quadratic time (`/*` repeated).
-- `#[glr]`: where the grammar is ambiguous, the time is a polynomial of high degree in the length of the
-  ambiguous part. With `e = e "+" e` left ambiguous, a sum of 200 numbers takes 2 s and one of 400 takes 50 s.
-  Use GLR for untrusted input only with a short limit on its length or on the time.
+- `#[glr]`: where the grammar is ambiguous, the time is a polynomial in the length of the ambiguous part, of
+  the third degree with `e = e "+" e` left ambiguous, and of a higher one with longer right-hand sides. So
+  this work is limited: a parser gives up, with a syntax error, after 200 reductions for each token it has read
+  and for 1000 more ([how to change that](docs/reference/api.md#the-limit-for-ambiguous-input)). A
+  short input gets there in less than 0.1 s, or 1 s in Python. But a long one may take 200 reductions for each of
+  its tokens, 20 times what C++ takes, and with them 20 KB of memory or more per token. So limit the length too,
+  as below, and set a lower limit if the grammar allows it.
 - The grammar's own code. Pact functions always end, but the work may be more than linear: a walk over
   a list in the action of each of its elements is quadratic. So is going back and forth between old versions of a
   `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2). Externs are the

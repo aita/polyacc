@@ -1721,16 +1721,40 @@ def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[To
 # turns out to be ambiguous can be resolved (#[prefer]) before any action runs. Actions are pure, so
 # evaluating them late gives the same values as an LR parser would.
 # Every language runs exactly this algorithm, so results and errors are identical.
+#
+# Edges are numbered in the order they are made. A path of edges for a reduction is found once, by its
+# newest edge: when the node on top of it is made, or else when that edge is. So the time is about
+# proportional to the number of reductions, that is, of readings of parts of the input.
+
+# The work of the parser is limited: it makes at most this many reductions for each token it has
+# read, and for _GLR_TOKENS more. (C++ takes about 10 per token.)
+_GLR_LIMIT = 200
+_GLR_TOKENS = 1000
 
 
 class _GNode:
-    __slots__ = ("state", "end", "edges")
+    __slots__ = ("state", "end", "at", "edges", "tos")
 
-    def __init__(self, state: int, end: Pos) -> None:
+    def __init__(self, state: int, end: Pos, at: int) -> None:
         self.state = state
         # End of the input read when the node was reached (where empty right-hand sides are)
         self.end = end
+        # The number of that token
+        self.at = at
         self.edges: list[_GEdge] = []
+        # Once there are many edges: by the id of the node they lead to
+        self.tos: dict[int, _GEdge] | None = None
+
+    def edge_to(self, to: "_GNode") -> "_GEdge | None":
+        """The edge to a node, of a node whose edges were all made at this token."""
+        if len(self.edges) < 8:
+            for e in self.edges:
+                if e.to is to:
+                    return e
+            return None
+        if self.tos is None:
+            self.tos = {id(e.to): e for e in self.edges}
+        return self.tos.get(id(to))
 
 
 class _GDeriv(_t.NamedTuple):
@@ -1741,17 +1765,37 @@ class _GDeriv(_t.NamedTuple):
 
 
 class _GEdge:
-    __slots__ = ("to", "leaf", "derivs", "score", "done", "value", "loc")
+    __slots__ = ("num", "state", "to", "leaf", "derivs", "score", "best", "ties", "done", "value", "loc")
 
-    def __init__(self, to: _GNode, leaf: Token | None, derivs: list[_GDeriv]) -> None:
+    def __init__(self, num: int, above: _GNode, to: _GNode, leaf: Token | None, derivs: list[_GDeriv]) -> None:
+        self.num = num
+        # The state of the node it is an edge of (not the node, which would be a reference cycle)
+        self.state = above.state
         self.to = to
+        above.edges.append(self)
+        if above.tos is not None:
+            above.tos[id(to)] = self
         self.leaf = leaf
         self.derivs = derivs
         # Number of #[prefer] productions in the best reading (-1: not computed yet)
         self.score = -1
         self.done = False
-        self.value: object = None
-        self.loc = NO_LOC
+        # Set when the score is: the first of the best readings, and how many there are
+        self.best: _GDeriv
+        self.ties: int
+        # Set when it is done
+        self.value: object
+        self.loc: Loc
+
+
+class _GWork:
+    """Reductions so far, and how many there may be."""
+
+    __slots__ = ("done", "max")
+
+    def __init__(self) -> None:
+        self.done = 0
+        self.max = 0
 
 
 class _GlrFail(Exception):
@@ -1767,46 +1811,86 @@ def _glr_actions(t: _ParseTables, state: int, kind: int) -> tuple[int, ...]:
     return (code,) + t.extra.get((state, kind), ())
 
 
-def _glr_paths(n: _GNode, k: int, via: _GEdge | None) -> list[tuple[_GNode, tuple[_GEdge, ...]]]:
-    """Every path of k edges down from n (in edge order), with the node it ends at and its edges left to right.
-    With via, only the paths through that edge."""
-    out: list[tuple[_GNode, tuple[_GEdge, ...]]] = []
+def _glr_paths(n: _GNode, k: int, via: _GEdge | None, bound: int, empty: list[_GEdge], work: _GWork) -> list[tuple[_GNode, tuple[_GEdge, ...]]]:
+    """Every path of k edges with numbers below bound down from n, in edge order, with the node it ends at
+    and its edges left to right. With via, only the paths through that edge. empty: the edges made at
+    this token that lead to a node of this token (readings of nothing)."""
+    out: list[tuple[_GNode, tuple[_GEdge, ...]]]
+    if via is None and k < 2:
+        # Most reductions
+        out = [(e.to, (e,)) for e in n.edges if e.num < bound] if k else [(n, ())]
+        work.done += len(out)
+        return out
+    out = []
     kids: list[_GEdge] = []
 
-    def go(node: _GNode, k: int, used: bool) -> None:
+    def go(node: _GNode, k: int) -> None:
         if k == 0:
-            if via is None or used:
-                out.append((node, tuple(reversed(kids))))
+            work.done += 1
+            out.append((node, tuple(reversed(kids))))
+            return
+        if work.done > work.max:
             return
         for e in node.edges:
+            if e.num >= bound:
+                break
             kids.append(e)
-            go(e.to, k - 1, used or e is via)
+            go(e.to, k - 1)
             kids.pop()
 
-    go(n, k, False)
+    if via is None:
+        go(n, k)
+        return out
+
+    # Only an edge made at this token leads to a node that via may start from. (A state has one node
+    # for each token.)
+    def find(node: _GNode, k: int) -> None:
+        if k == 0:
+            return
+        for e in empty:
+            if e.num >= via.num or work.done > work.max:
+                break
+            if e.state == node.state:
+                kids.append(e)
+                find(e.to, k - 1)
+                kids.pop()
+        if via.state == node.state:
+            kids.append(via)
+            go(via.to, k - 1)
+            kids.pop()
+
+    find(n, k)
     return out
 
 
-def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
+def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> object:
     """Parse with a GSS; raises _GlrFail on a syntax error, an ambiguity or an action error."""
-    frontier = [_GNode(state, NO_LOC.end)]
     end = NO_LOC.end
+    at = 0
+    frontier = [_GNode(state, end, at)]
+    num = 0
+    work = _GWork()
     for tok in tokens:
         kind = tok.kind
         if kind == 1:
             raise _GlrFail(_token_error(t, tok))
+        work.max = (at + 1 + _GLR_TOKENS) * limit if limit > 0 else 1 << 62
         # Reductions, until no node at this position can reduce any more
-        queue: list[tuple[_GNode, int, _GEdge | None]] = []
+        queue: list[tuple[_GNode, int, _GEdge | None, int]] = []
+        empty: list[_GEdge] = []
         for n in frontier:
             for code in _glr_actions(t, n.state, kind):
                 if code <= -2:
-                    queue.append((n, -code - 2, None))
+                    queue.append((n, -code - 2, None, num))
         qi = 0
         while qi < len(queue):
-            n, p, via = queue[qi]
+            n, p, via, bound = queue[qi]
             qi += 1
             lhs, size, _ = t.prods[p]
-            for pred, kids in _glr_paths(n, size, via):
+            paths = _glr_paths(n, size, via, bound, empty, work)
+            if work.done > work.max:
+                raise _GlrFail(SyntaxErrorInfo(tok.loc, f"too ambiguous: gave up after {work.max} reductions", FrozenList(), ""))
+            for pred, kids in paths:
                 s2 = _goto_row(t, pred.state)[lhs]
                 d = _GDeriv(p, kids, pred.end)
                 m = None
@@ -1815,35 +1899,37 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], extern
                         m = x
                         break
                 if m is None:
-                    m = _GNode(s2, end)
-                    m.edges.append(_GEdge(pred, None, [d]))
+                    m = _GNode(s2, end, at)
+                    e = _GEdge(num, m, pred, None, [d])
+                    num += 1
+                    if pred.at == at:
+                        empty.append(e)
                     frontier.append(m)
                     for code in _glr_actions(t, s2, kind):
                         if code <= -2:
-                            queue.append((m, -code - 2, None))
+                            queue.append((m, -code - 2, None, num))
                     continue
-                old = None
-                for e in m.edges:
-                    if e.to is pred:
-                        old = e
-                        break
+                old = m.edge_to(pred)
                 if old is not None:
                     # Another reading of the same symbol over the same input
-                    if d not in old.derivs:
-                        old.derivs.append(d)
+                    old.derivs.append(d)
                     continue
-                e = _GEdge(pred, None, [d])
-                m.edges.append(e)
-                # Paths through the new edge may allow reductions already done elsewhere
-                for x in frontier:
+                e = _GEdge(num, m, pred, None, [d])
+                num += 1
+                # Paths through the new edge may allow reductions already done elsewhere: from its
+                # node, and from those that readings of nothing lead there from
+                for x in frontier if empty else (m,):
                     for code in _glr_actions(t, x.state, kind):
                         if code <= -2 and t.prods[-code - 2][1] > 0:
-                            queue.append((x, -code - 2, e))
+                            queue.append((x, -code - 2, e, num))
+                if pred.at == at:
+                    empty.append(e)
         if kind == 0:
             for n in frontier:
                 if -1 in _glr_actions(t, n.state, 0):
                     return _glr_eval(t, n.edges[0], externs)
         # Shift
+        at += 1
         nxt: list[_GNode] = []
         for n in frontier:
             for code in _glr_actions(t, n.state, kind):
@@ -1854,9 +1940,10 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], extern
                             m = x
                             break
                     if m is None:
-                        m = _GNode(code, tok.loc.end)
+                        m = _GNode(code, tok.loc.end, at)
                         nxt.append(m)
-                    m.edges.append(_GEdge(n, tok, []))
+                    _GEdge(num, m, n, tok, [])
+                    num += 1
         if not nxt:
             raise _GlrFail(_glr_syntax_error(t, frontier, tok))
         frontier = nxt
@@ -1891,7 +1978,8 @@ def _glr_span(e: _GEdge) -> Loc:
 
 
 def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
-    """Score every edge below root: the most #[prefer] productions any of its readings contains."""
+    """Find the best readings of every edge below root, and score it by them: the number of #[prefer]
+    productions they contain. The highest score is the best."""
     stack: list[tuple[_GEdge, bool]] = [(root, False)]
     while stack:
         e, ready = stack.pop()
@@ -1907,22 +1995,26 @@ def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
                     if k.score < 0:
                         stack.append((k, False))
             continue
-        e.score = max(_glr_deriv_score(t, d) for d in e.derivs)
-
-
-def _glr_deriv_score(t: _ParseTables, d: _GDeriv) -> int:
-    return (1 if t.prefer[d.prod] else 0) + sum(k.score for k in d.kids)
+        score = -1
+        for d in e.derivs:
+            s = 1 if t.prefer[d.prod] else 0
+            for k in d.kids:
+                s += k.score
+            if s > score:
+                score = s
+                e.best = d
+                e.ties = 0
+            if s == score:
+                e.ties += 1
+        e.score = score
 
 
 def _glr_choose(t: _ParseTables, e: _GEdge) -> _GDeriv:
-    ds = e.derivs
-    if len(ds) == 1:
-        return ds[0]
-    cands = [d for d in ds if _glr_deriv_score(t, d) == e.score]
-    if len(cands) == 1:
-        return cands[0]
-    name = t.nt_names[t.prods[ds[0].prod][0]]
-    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), f"ambiguous input: {len(cands)} ways to read this as {name}", FrozenList(), ""))
+    d = e.best
+    if e.ties == 1:
+        return d
+    name = t.nt_names[t.prods[d.prod][0]]
+    raise _GlrFail(SyntaxErrorInfo(_glr_span(e), f"ambiguous input: {e.ties} ways to read this as {name}", FrozenList(), ""))
 
 
 def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
@@ -1958,18 +2050,19 @@ def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
     return root.value
 
 
-def _glr_run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
-    """Parse with the GLR parser: raise ParseError on a syntax error or an unresolved ambiguity."""
+def _glr_run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> object:
+    """Parse with the GLR parser: raise ParseError on a syntax error or an unresolved ambiguity.
+    limit: reductions per token (0: no limit)."""
     try:
-        return _glr_parse(tables, state, tokens, externs)
+        return _glr_parse(tables, state, tokens, limit, externs)
     except _GlrFail as f:
         raise ParseError.of(f.info) from None
 
 
-def _glr_run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
+def _glr_run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> ParseResult[object]:
     """The GLR parser does not recover from errors: the result holds the first error."""
     try:
-        return ParseResult(_glr_parse(tables, state, tokens, externs), FrozenList(), True)
+        return ParseResult(_glr_parse(tables, state, tokens, limit, externs), FrozenList(), True)
     except _GlrFail as f:
         return ParseResult(None, FrozenList([f.info]), False)
 

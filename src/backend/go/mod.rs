@@ -1096,6 +1096,13 @@ impl<'a> Emitter<'a> {
             ext_pass.push_str(", levels");
             "tyLevelOf(levels)"
         };
+        // The limit of a GLR parser, which may be left out
+        let mut limit = "";
+        if c.glr {
+            ext_param.push_str(", glrLimit ...int");
+            ext_pass.push_str(", glrLimit...");
+            limit = "tyGlrLimitOf(glrLimit), ";
+        }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let ret = self.n.go(&r.ty);
@@ -1132,7 +1139,7 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer. It must end with EOF (kind 0).", base));
             self.line(format!("func Parse{}Tokens(tokens []Token{}) ({}, error) {{", base, ext_param, ret));
-            self.line(format!("\tv, err := {}({}, {}, tokens, {})", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, ext_arg));
+            self.line(format!("\tv, err := {}({}, {}, tokens, {}{})", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, limit, ext_arg));
             self.line("\tif err != nil {");
             self.line(format!("\t\tvar z {}", ret));
             self.line("\t\treturn z, err");
@@ -1151,7 +1158,7 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line(format!("// TryParse{}Tokens parses a token sequence with error recovery. ERROR tokens are reported as errors.", base));
             self.line(format!("func TryParse{}Tokens(tokens []Token{}) ParseResult[{}] {{", base, ext_param, ret));
-            self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, ext_arg));
+            self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {}{})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, limit, ext_arg));
             self.line("\tvar reports []Report");
             if let Some(f) = r.check {
                 self.line("\tif ok {");

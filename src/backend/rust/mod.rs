@@ -21,6 +21,16 @@ pub mod style;
 
 const RUNTIME: &str = include_str!("runtime.rs");
 const ARENA_RUNTIME: &str = include_str!("arena_rt.rs");
+const ARENA_GLR: &str = "
+impl Arena {
+    /// How much work a parse into this arena may take, if the input is ambiguous: this many
+    /// reductions for each token read, and for 1000 more; 0 for no limit. The default is 200. An
+    /// input that takes more is an error.
+    pub fn set_glr_limit(&self, reductions: usize) {
+        self.glr_limit.set(reductions);
+    }
+}
+";
 
 /// What the generated code defines for the runtime (`runtime.rs`): the values on the stack are
 /// arena values, and actions get the arena and the externs.
@@ -429,6 +439,9 @@ impl<'a> Emitter<'a> {
         self.out.push_str(RUNTIME);
         self.line("");
         self.out.push_str(ARENA_RUNTIME);
+        if self.c.glr {
+            self.out.push_str(ARENA_GLR);
+        }
         self.line("");
         self.token_kinds();
         self.types();
@@ -1204,12 +1217,13 @@ impl<'a> Emitter<'a> {
             let base = module_name(&r.name);
             let run = if c.glr { "ty_glr_run" } else { "ty_run" };
             let run_rec = if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" };
+            let limit = if c.glr { ", cx.a.glr_limit.get()" } else { "" };
             if let Some(f) = r.check {
                 self.check_fn(&base, f, &ret);
             }
             // The parse of a token sequence, shared by the public functions
             self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> Result<{}, SyntaxError> {{", base, tail_p, ret));
-            self.line(format!("    let v = {}({}, {}, tokens, cx).map(|v| ty_get::<{}>(&v))?;", run, tables, state, ret));
+            self.line(format!("    let v = {}({}, {}, tokens{}, cx).map(|v| ty_get::<{}>(&v))?;", run, tables, state, limit, ret));
             if r.check.is_some() {
                 // `#[check(f)]`: the first error-level report fails the parse
                 self.line(format!("    if let Some(r) = ty_check_{}(cx, v{}).iter().find(|r| r.level == Level::Error) {{", base, la));
@@ -1220,7 +1234,7 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
             self.line(format!("fn ty_try_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> ParseResult<{}{}> {{", base, tail_p, ret, diag_ty));
-            self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens, cx);", run_rec, tables, state));
+            self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens{}, cx);", run_rec, tables, state, limit));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
             if r.check.is_some() {
                 self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, la));

@@ -1556,10 +1556,19 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 // A graph-structured stack; reductions are recorded as derivations and evaluated after the parse,
 // once ambiguities are resolved. See the Python runtime: every language runs the same algorithm.
 
+// The work of the parser is limited: it makes at most this many reductions for each token it has
+// read, and for tyGlrTokens more. (C++ takes about 10 per token.)
+const (
+	tyGlrLimit  = 200
+	tyGlrTokens = 1000
+)
+
 type tyGNode struct {
 	state int
 	end   Pos
+	at    int // the number of the token it was reached with
 	edges []*tyGEdge
+	up    *tyGEdge // the last edge that leads here
 }
 
 type tyGDeriv struct {
@@ -1569,10 +1578,15 @@ type tyGDeriv struct {
 }
 
 type tyGEdge struct {
+	num    int // in the order they are made
+	above  *tyGNode
 	to     *tyGNode
+	up     *tyGEdge // the edge made before this one that leads to the same node
 	leaf   *Token
 	derivs []*tyGDeriv
-	score  int // number of #[prefer] productions in the best reading (-1: not computed yet)
+	score  int       // number of #[prefer] productions in the best reading (-1: not computed yet)
+	best   *tyGDeriv // the first of the best readings, and how many there are
+	ties   int
 	done   bool
 	value  any
 	loc    Loc
@@ -1591,70 +1605,113 @@ type tyGPath struct {
 	kids []*tyGEdge
 }
 
-func tyGlrPaths(n *tyGNode, k int, via *tyGEdge) []tyGPath {
-	var out []tyGPath
-	kids := make([]*tyGEdge, 0, k)
-	var walk func(node *tyGNode, k int, used bool)
-	walk = func(node *tyGNode, k int, used bool) {
-		if k == 0 {
-			if via == nil || used {
-				ks := make([]*tyGEdge, len(kids))
-				for i := range kids {
-					ks[i] = kids[len(kids)-1-i]
-				}
-				out = append(out, tyGPath{node, ks})
-			}
-			return
-		}
-		for _, e := range node.edges {
-			kids = append(kids, e)
-			walk(e.to, k-1, used || e == via)
-			kids = kids[:len(kids)-1]
-		}
-	}
-	walk(n, k, false)
-	return out
+// tyGWalk finds the paths for a reduction: with `via`, only those through that edge. All edges are
+// numbered below `bound`, so each path is found once, by its newest edge. `empty` has the edges
+// made at this token that lead to a node of this token (readings of nothing).
+type tyGWalk struct {
+	via       *tyGEdge
+	bound     int
+	empty     []*tyGEdge
+	kids      []*tyGEdge // from right to left
+	out       []tyGPath
+	work, max int
 }
 
-func tySameDeriv(a, b *tyGDeriv) bool {
-	if a.prod != b.prod || len(a.kids) != len(b.kids) || a.end != b.end {
-		return false
+func (w *tyGWalk) walk(node *tyGNode, k int) {
+	if k == 0 {
+		w.work++
+		ks := make([]*tyGEdge, len(w.kids))
+		for i := range w.kids {
+			ks[i] = w.kids[len(w.kids)-1-i]
+		}
+		w.out = append(w.out, tyGPath{node, ks})
+		return
 	}
-	for i := range a.kids {
-		if a.kids[i] != b.kids[i] {
-			return false
+	for _, e := range node.edges {
+		if e.num >= w.bound || w.work > w.max {
+			break
+		}
+		w.kids = append(w.kids, e)
+		w.walk(e.to, k-1)
+		w.kids = w.kids[:len(w.kids)-1]
+	}
+}
+
+// find walks to `via`: only an edge made at this token leads to a node that it may start from.
+func (w *tyGWalk) find(node *tyGNode, k int) {
+	if k == 0 {
+		return
+	}
+	for _, e := range w.empty {
+		if e.num >= w.via.num || w.work > w.max {
+			break
+		}
+		if e.above == node {
+			w.kids = append(w.kids, e)
+			w.find(e.to, k-1)
+			w.kids = w.kids[:len(w.kids)-1]
 		}
 	}
-	return true
+	if w.via.above == node {
+		w.kids = append(w.kids, w.via)
+		w.walk(w.via.to, k-1)
+		w.kids = w.kids[:len(w.kids)-1]
+	}
 }
 
 type tyGItem struct {
-	n   *tyGNode
-	p   int
-	via *tyGEdge
+	n     *tyGNode
+	p     int
+	via   *tyGEdge
+	bound int
 }
 
-func tyGlrParse(t *tyParseTables, state int, tokens []Token, x Externs) (any, *SyntaxError) {
+func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, *SyntaxError) {
 	frontier := []*tyGNode{{state: state, end: NoLoc.End}}
 	end := NoLoc.End
+	num := 0
+	edge := func(above, to *tyGNode, leaf *Token, derivs []*tyGDeriv) *tyGEdge {
+		e := &tyGEdge{num: num, above: above, to: to, up: to.up, leaf: leaf, derivs: derivs, score: -1}
+		num++
+		to.up = e
+		above.edges = append(above.edges, e)
+		return e
+	}
+	w := tyGWalk{}
+	var queue []tyGItem
 	for i := 0; ; i++ {
 		tok := tokens[i]
 		kind := tok.Kind
 		if kind == 1 {
 			return nil, tyTokenError(&tok)
 		}
-		var queue []tyGItem
+		w.max = math.MaxInt
+		if count := i + 1 + tyGlrTokens; limit > 0 && limit <= math.MaxInt/count {
+			w.max = limit * count
+		}
+		w.empty = w.empty[:0]
+		queue = queue[:0]
+		first := num // the first edge of this token
 		for _, n := range frontier {
 			for _, code := range tyGlrActions(t, n.state, kind) {
 				if code <= -2 {
-					queue = append(queue, tyGItem{n, -code - 2, nil})
+					queue = append(queue, tyGItem{n, -code - 2, nil, num})
 				}
 			}
 		}
 		for qi := 0; qi < len(queue); qi++ {
 			it := queue[qi]
 			p := t.prods[it.p]
-			for _, path := range tyGlrPaths(it.n, p.n, it.via) {
+			w.via, w.bound, w.out = it.via, it.bound, w.out[:0]
+			if it.via == nil {
+				w.walk(it.n, p.n)
+			} else {
+				w.find(it.n, p.n)
+			}
+			if w.work > w.max {
+				return nil, &SyntaxError{tok.Loc, "too ambiguous: gave up after " + strconv.Itoa(w.max) + " reductions", []string{}, ""}
+			}
+			for _, path := range w.out {
 				pred := path.pred
 				s2 := t.gotoOf(pred.state, p.lhs)
 				d := &tyGDeriv{it.p, path.kids, pred.end}
@@ -1666,44 +1723,43 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, x Externs) (any, *S
 					}
 				}
 				if m == nil {
-					m = &tyGNode{state: s2, end: end}
-					m.edges = append(m.edges, &tyGEdge{to: pred, derivs: []*tyGDeriv{d}, score: -1})
+					m = &tyGNode{state: s2, end: end, at: i}
+					e := edge(m, pred, nil, []*tyGDeriv{d})
+					if pred.at == i {
+						w.empty = append(w.empty, e)
+					}
 					frontier = append(frontier, m)
 					for _, code := range tyGlrActions(t, s2, kind) {
 						if code <= -2 {
-							queue = append(queue, tyGItem{m, -code - 2, nil})
+							queue = append(queue, tyGItem{m, -code - 2, nil, num})
 						}
 					}
 					continue
 				}
-				var old *tyGEdge
-				for _, e := range m.edges {
-					if e.to == pred {
-						old = e
-						break
-					}
+				old := pred.up
+				for old != nil && old.num >= first && old.above != m {
+					old = old.up
 				}
-				if old != nil {
-					dup := false
-					for _, o := range old.derivs {
-						if tySameDeriv(o, d) {
-							dup = true
-							break
-						}
-					}
-					if !dup {
-						old.derivs = append(old.derivs, d)
-					}
+				if old != nil && old.num >= first {
+					// Another reading of the same symbol over the same input
+					old.derivs = append(old.derivs, d)
 					continue
 				}
-				e := &tyGEdge{to: pred, derivs: []*tyGDeriv{d}, score: -1}
-				m.edges = append(m.edges, e)
+				e := edge(m, pred, nil, []*tyGDeriv{d})
+				// Paths through the new edge may allow reductions already done elsewhere: from its
+				// node, and from those that readings of nothing lead there from
 				for _, xn := range frontier {
+					if xn != m && len(w.empty) == 0 {
+						continue
+					}
 					for _, code := range tyGlrActions(t, xn.state, kind) {
 						if code <= -2 && t.prods[-code-2].n > 0 {
-							queue = append(queue, tyGItem{xn, -code - 2, e})
+							queue = append(queue, tyGItem{xn, -code - 2, e, num})
 						}
 					}
+				}
+				if pred.at == i {
+					w.empty = append(w.empty, e)
 				}
 			}
 		}
@@ -1728,11 +1784,11 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, x Externs) (any, *S
 						}
 					}
 					if m == nil {
-						m = &tyGNode{state: code, end: tok.Loc.End}
+						m = &tyGNode{state: code, end: tok.Loc.End, at: i + 1}
 						next = append(next, m)
 					}
 					leaf := tok
-					m.edges = append(m.edges, &tyGEdge{to: n, leaf: &leaf, score: -1})
+					edge(m, n, &leaf, nil)
 				}
 			}
 		}
@@ -1809,7 +1865,8 @@ type tyGScore struct {
 	ready bool
 }
 
-// tyGlrScores scores every edge below root: the most #[prefer] productions any of its readings contains.
+// tyGlrScores finds the best readings of every edge below root, and scores it by them: the number of
+// #[prefer] productions they contain. The highest score is the best.
 func tyGlrScores(t *tyParseTables, root *tyGEdge) {
 	stack := []tyGScore{{root, false}}
 	for len(stack) > 0 {
@@ -1834,44 +1891,33 @@ func tyGlrScores(t *tyParseTables, root *tyGEdge) {
 			}
 			continue
 		}
-		best := -1
+		score := -1
 		for _, d := range e.derivs {
-			if s := tyGlrDerivScore(t, d); s > best {
-				best = s
+			s := 0
+			if t.prefer[d.prod] {
+				s = 1
+			}
+			for _, k := range d.kids {
+				s += k.score
+			}
+			if s > score {
+				score, e.best, e.ties = s, d, 0
+			}
+			if s == score {
+				e.ties++
 			}
 		}
-		e.score = best
+		e.score = score
 	}
-}
-
-func tyGlrDerivScore(t *tyParseTables, d *tyGDeriv) int {
-	s := 0
-	if t.prefer[d.prod] {
-		s = 1
-	}
-	for _, k := range d.kids {
-		s += k.score
-	}
-	return s
 }
 
 func tyGlrChoose(t *tyParseTables, e *tyGEdge) (*tyGDeriv, *SyntaxError) {
-	ds := e.derivs
-	if len(ds) == 1 {
-		return ds[0], nil
+	if e.ties == 1 {
+		return e.best, nil
 	}
-	var cands []*tyGDeriv
-	for _, d := range ds {
-		if tyGlrDerivScore(t, d) == e.score {
-			cands = append(cands, d)
-		}
-	}
-	if len(cands) == 1 {
-		return cands[0], nil
-	}
-	name := t.ntNames[t.prods[ds[0].prod].lhs]
+	name := t.ntNames[t.prods[e.best.prod].lhs]
 	loc := Loc{tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true)}
-	return nil, &SyntaxError{loc, "ambiguous input: " + strconv.Itoa(len(cands)) + " ways to read this as " + name, []string{}, ""}
+	return nil, &SyntaxError{loc, "ambiguous input: " + strconv.Itoa(e.ties) + " ways to read this as " + name, []string{}, ""}
 }
 
 func tyGlrEval(t *tyParseTables, root *tyGEdge, x Externs) (any, *SyntaxError) {
@@ -1922,9 +1968,18 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, x Externs) (any, *SyntaxError) {
 	return root.value, nil
 }
 
+// tyGlrLimitOf is the limit given to a parse function, or the default.
+func tyGlrLimitOf(limit []int) int {
+	if len(limit) > 0 {
+		return limit[0]
+	}
+	return tyGlrLimit
+}
+
 // tyGlrRun parses with the GLR parser and stops at the first error or unresolved ambiguity.
-func tyGlrRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, error) {
-	v, err := tyGlrParse(t, state, tokens, x)
+// limit: reductions per token (0: no limit).
+func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, error) {
+	v, err := tyGlrParse(t, state, tokens, limit, x)
 	if err != nil {
 		return nil, err
 	}
@@ -1932,8 +1987,8 @@ func tyGlrRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, erro
 }
 
 // tyGlrRunRecover is tyGlrRun with the result of a recovering parse: the GLR parser does not recover.
-func tyGlrRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, []*SyntaxError, bool) {
-	v, err := tyGlrParse(t, state, tokens, x)
+func tyGlrRunRecover(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, []*SyntaxError, bool) {
+	v, err := tyGlrParse(t, state, tokens, limit, x)
 	if err != nil {
 		return nil, []*SyntaxError{err}, false
 	}
