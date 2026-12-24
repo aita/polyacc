@@ -2600,7 +2600,11 @@ def _go_on(t: _ParseTables, cp: Checkpoint, it: _abc.Iterator[Token], limit: int
             if pending:
                 nxt = pending.pop(0)
                 if isinstance(nxt, _Insert):
-                    cp = _decide(_push(e, _goto_row(t, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top))
+                    # If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+                    to = _goto_row(t, e._top.state).get(nxt.nt)
+                    if to is None:
+                        continue
+                    cp = _decide(_push(e, to, nxt.value, nxt.loc, e._top))
                 else:
                     void = lost
                     #@fx

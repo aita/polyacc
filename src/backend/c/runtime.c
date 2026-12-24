@@ -3172,8 +3172,11 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
             if (iins < nins) {
                 TyInsert *s = &ins[iins++];
                 if (s->nt >= 0) {
+                    /* If an action failed since the repair, the stack may be another one, where the nonterminal has no place */
+                    int to = ty_goto_opt(t, cp.env->top->state, s->nt);
+                    if (to < 0) break;
                     TyPEnv *e = ty_env_copy(cp.env);
-                    ty_push(e, ty_goto(t, e->top->state, s->nt), s->tok.value, s->tok.loc, e->top);
+                    ty_push(e, to, s->tok.value, s->tok.loc, e->top);
                     cp = ty_decide(e);
                 } else {
                     is_void = lost;

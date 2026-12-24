@@ -2487,7 +2487,10 @@ function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
           since++;
           cp = cp.offer(buf.shift() ?? next());
         } else if ("nt" in sym) {
-          cp = $decide(e.$push($goto(t, e.$top.state, sym.nt), sym.value, sym.loc, e.$top));
+          // If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+          const to = $goto(t, e.$top.state, sym.nt);
+          if (to < 0) break;
+          cp = $decide(e.$push(to, sym.value, sym.loc, e.$top));
         } else {
           made = lost;
           //@fx

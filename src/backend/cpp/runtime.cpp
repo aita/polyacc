@@ -2255,8 +2255,11 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
             if (iins < ins.size()) {
                 const TyInsert& s = ins[iins++];
                 if (s.nt >= 0) {
+                    // If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+                    const int32_t to = ty_goto_opt(t, in->env.ty_top->state, s.nt);
+                    if (to < 0) continue;
                     Env e = in->env;
-                    ty_push(e, ty_goto(t, e.ty_top->state, s.nt), s.tok.value, s.tok.loc, e.ty_top);
+                    ty_push(e, (size_t)to, s.tok.value, s.tok.loc, e.ty_top);
                     cp = ty_decide(std::move(e));
                 } else {
                     is_void = lost;

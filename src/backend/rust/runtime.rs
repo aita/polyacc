@@ -2202,8 +2202,10 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
         cp = match &cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
                 Some(TyInsert { nt: Some(nt), tok }) => {
+                    // If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+                    let Some(to) = t.goto_opt(env.top.state, nt) else { continue };
                     let mut e = env.clone();
-                    e.top = ty_push(env, t.goto(e.top.state, nt), tok.value, tok.loc, 0, false, env.top.clone());
+                    e.top = ty_push(env, to, tok.value, tok.loc, 0, false, env.top.clone());
                     ty_decide(e)
                 }
                 Some(TyInsert { nt: None, tok }) => {

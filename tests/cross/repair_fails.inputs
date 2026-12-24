@@ -20,3 +20,9 @@ strict	b
 strict	a
 strict	c
 strict	a $
+f g; 1;
+f g a; 1;
+1; f g; a c;
+(f g;) 1;
+f g , h; f g
+f; f g; f g;

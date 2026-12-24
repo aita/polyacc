@@ -12,7 +12,7 @@ type Item =
   | Missing
 
 token NUM(int) = /[0-9]+/ -> parse_int($text)
-token "a" "b" "c" "d" "e" ";" "(" ")" ","
+token "a" "b" "c" "d" "e" ";" "(" ")" "," "f" "g" "h"
 skip /[ \n]+/
 
 start main
@@ -30,6 +30,8 @@ rule item =
   // `d` is missing
   | "e" never "d" ";"    -> Skip
   | "e" ";"              -> Skip
+  // The "," that a repair inserts makes the action fail, and the `arg` after it has no place after `error`
+  | "f" bad "," arg ";"  -> Skip
   | e=error              -> Bad(e.message)
 
 rule pair = | "," -> ()
@@ -39,6 +41,11 @@ rule no = | -> if true then fail("no") else ()
 // A nonterminal that a repair inserts, and that then leads to a failing action
 #[missing = Missing]
 rule never = | -> if true then fail("never") else Missing
+
+rule bad = | "g" -> if true then fail("bad") else () | "g" "a" -> ()
+
+#[missing = Missing]
+rule arg = | "h" -> Skip
 
 // Without `error`: the parse ends
 rule strict = | "a" no "b" -> 1 | "a" "c" -> 2

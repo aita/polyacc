@@ -2788,7 +2788,12 @@
                     if (!pending.isEmpty()) {
                         TyInsert ins = pending.removeFirst();
                         if (ins.nt() >= 0) {
-                            cp = tyDecide(e.push(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top, false));
+                            // If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+                            int to = t.gotoOrNone(e.top.state, ins.nt());
+                            if (to < 0) {
+                                continue;
+                            }
+                            cp = tyDecide(e.push(to, ins.tok().value(), ins.tok().loc(), e.top, false));
                         } else {
                             isVoid = lost;
                             //@fx

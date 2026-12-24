@@ -2111,7 +2111,8 @@ let ty_go_on (t : ty_tables) (cp : Obj.t checkpoint) (next : ty_source) (max : i
             match !pending with
             | { nt; itok } :: rest when nt >= 0 ->
                 pending := rest;
-                go (push env (ty_goto t env.top.fstate nt) itok.value itok.loc (Some env.top))
+                (* If an action failed since the repair, the stack may be another one, where the nonterminal has no place *)
+                go (match ty_goto_opt t env.top.fstate nt with Some to_ -> push env to_ itok.value itok.loc (Some env.top) | None -> cp)
             | { itok; _ } :: rest ->
                 pending := rest;
                 made := !lost;

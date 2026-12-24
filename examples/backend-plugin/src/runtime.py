@@ -1717,7 +1717,11 @@ def _go_on(t, cp, it, limit):
             if pending:
                 nxt = pending.pop(0)
                 if isinstance(nxt, _Insert):
-                    cp = _decide(e.push(t.goto[e.top.state][nxt.nt], nxt.value, nxt.loc, e.top))
+                    # If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+                    to = t.goto[e.top.state].get(nxt.nt)
+                    if to is None:
+                        continue
+                    cp = _decide(e.push(to, nxt.value, nxt.loc, e.top))
                 else:
                     void = lost
                     # It is plain, whatever its guards say

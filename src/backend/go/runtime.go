@@ -2475,7 +2475,12 @@ func tyGoOn(t *tyParseTables, cp Checkpoint, tokens []Token, i int, max int) (an
 				pending = pending[1:]
 				if ins.nt >= 0 {
 					top := c.Env.top
-					cp = tyDecide(c.Env.push(t.gotoOf(top.state, ins.nt), ins.tok.Value, ins.tok.Loc, top, false))
+					// If an action failed since the repair, the stack may be another one, where the nonterminal has no place
+					to, ok := t.gotoOk(top.state, ins.nt)
+					if !ok {
+						continue
+					}
+					cp = tyDecide(c.Env.push(to, ins.tok.Value, ins.tok.Loc, top, false))
 				} else {
 					void = lost
 					//@fx
