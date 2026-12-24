@@ -208,6 +208,9 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - Try candidate edits in order of cost, up to 3. A candidate deletes d of the next tokens and
     then inserts symbols: nonterminals first, then terminals, in number order.
   - Each candidate is checked against the next 3 tokens, with a budget of 4000 steps.
+  - Only syntax errors are repaired: not failed actions, and not lexical errors. An error at the first
+    token after a repair is not repaired again, but recovered from; otherwise an action that fails there
+    leads to the same repair for ever.
   - The error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
     appended.
 - **Syntax error messages** (§7.4). In order:

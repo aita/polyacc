@@ -1222,8 +1222,13 @@ def run_recover(t, state, tokens):
     cp = start(t, state)
     pending = []
     buf = []
+    # The token after a repair is not repaired again: an action may fail there, and the parser would
+    # find the same repair for ever. So this counts the tokens offered since the last repair.
+    since = 2
     while True:
         if isinstance(cp, InputNeeded):
+            if not pending:
+                since += 1
             nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
             if isinstance(nxt, _Insert):
                 e = cp.env
@@ -1231,8 +1236,10 @@ def run_recover(t, state, tokens):
                 cp = _decide(Env(e.t, fr, e.la, e.err_shifts, e.errors))
             else:
                 cp = cp.offer(nxt)
-        elif isinstance(cp, HandlingError) and REPAIR_TERMS and cp.pop == 0 and not cp.consume and cp.env.la is not None and not pending:
+        elif isinstance(cp, HandlingError) and REPAIR_TERMS and not cp.consume and since >= 2 and not pending and _unfit(cp.env):
             rep = _try_repair(cp, pending, buf, it)
+            if rep is not None:
+                since = 0
             cp = rep if rep is not None else cp.resume()
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
             cp = cp.resume()
@@ -1310,6 +1317,12 @@ def _repair_search(t, top, toks):
             if budget[0] <= 0:
                 return None
     return None
+
+
+def _unfit(env):
+    """Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+    input repairs."""
+    return env.la is not None and env.top.state < env.t.reducing and env.la.kind not in env.t.action[env.top.state]
 
 
 def _try_repair(h, pending, buf, it):

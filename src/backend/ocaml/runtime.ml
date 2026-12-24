@@ -1204,6 +1204,13 @@ let ty_repair_search (t : ty_tables) (top : ty_frame) (toks : token array) : (in
   done;
   !result
 
+(* Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+   input repairs. *)
+let ty_unfit (env : env) : bool =
+  match env.lookahead with
+  | Some la -> env.top.fstate < env.tables.reducing && ty_action env.tables env.top.fstate la.kind = ty_none
+  | None -> false
+
 (* Repair the error of h if possible (see _try_repair in the Python runtime). [buf] holds tokens
    read ahead, [pending] the symbols to insert. *)
 let ty_try_repair (h : handling_error) (pending : ty_insert list ref) (buf : token list ref) (next : unit -> token) : 'a checkpoint option =
@@ -1267,6 +1274,9 @@ let ty_run_recover (t : ty_tables) (state : int) (src : ty_source) (x : externs)
   | Fast_stopped (cp, la) ->
       let cp = ref (match la with Some tok -> offer cp tok | None -> cp) in
       let pending = ref [] and buf = ref [] in
+      (* The token after a repair is not repaired again: an action may fail there, and the parser would
+         find the same repair for ever. So this counts the tokens offered since the last repair. *)
+      let since = ref 2 in
       let result = ref None in
       while !result = None do
         match !cp with
@@ -1279,10 +1289,11 @@ let ty_run_recover (t : ty_tables) (state : int) (src : ty_source) (x : externs)
                 pending := rest;
                 cp := offer !cp itok
             | [] ->
+                incr since;
                 let tok = match !buf with tk :: rest -> buf := rest; tk | [] -> src () in
                 cp := offer !cp tok)
-        | HandlingError h when Array.length t.repair_terms > 0 && h.pop = 0 && (not h.consume) && Option.is_some h.env.lookahead && !pending = [] -> (
-            match ty_try_repair h pending buf src with Some r -> cp := r | None -> cp := resume !cp)
+        | HandlingError h when Array.length t.repair_terms > 0 && (not h.consume) && !since >= 2 && !pending = [] && ty_unfit h.env -> (
+            match ty_try_repair h pending buf src with Some r -> since := 0; cp := r | None -> cp := resume !cp)
         | Accepted (v, errs) -> result := Some (Some v, errs, true)
         | Rejected (_, errs) -> result := Some (None, errs, false)
         | _ -> cp := resume !cp

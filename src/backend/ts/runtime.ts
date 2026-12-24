@@ -1694,9 +1694,13 @@ function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x
   // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
   const pending: (Token | $Insert)[] = [];
   const buf: Token[] = [];
+  // The token after a repair is not repaired again: an action may fail there, and the parser would
+  // find the same repair for ever. So this counts the tokens offered since the last repair.
+  let since = 2;
   for (;;) {
     switch (cp.kind) {
       case "InputNeeded": {
+        if (pending.length === 0) since++;
         const nxt = pending.shift() ?? buf.shift() ?? next();
         if ("nt" in nxt) {
           const e = cp.env;
@@ -1708,8 +1712,10 @@ function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x
         break;
       }
       case "HandlingError":
-        if (t.repairTerms.length > 0 && cp.$pop === 0 && !cp.$consume && cp.env.$la !== null && pending.length === 0) {
-          cp = $tryRepair(cp, pending, buf, next) ?? cp.resume();
+        if (t.repairTerms.length > 0 && !cp.$consume && since >= 2 && pending.length === 0 && $unfit(cp.env)) {
+          const rep: $Cp | null = $tryRepair(cp, pending, buf, next);
+          if (rep !== null) since = 0;
+          cp = rep ?? cp.resume();
         } else {
           cp = cp.resume();
         }
@@ -1802,6 +1808,15 @@ function $repairSearch(t: $Tables, top: $Frame, toks: readonly Token[]): [number
     }
   }
   return null;
+}
+
+/**
+ * Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+ * input repairs.
+ */
+function $unfit(env: Env): boolean {
+  const s = env.$top.state;
+  return env.$la !== null && s < env.$t.reducing && $act(env.$t, s, env.$la.kind) === $NONE;
 }
 
 /**

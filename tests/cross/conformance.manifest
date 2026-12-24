@@ -144,6 +144,14 @@ starts = ["main"]
 vocab = ["1", "13", "-", "(", ")", ",", ";", "!", "?", "[", "]"]
 configs = []
 
+[repair_fails]
+path = tests/cross/repair_fails.polyacc
+inputs = tests/cross/repair_fails.inputs
+expected = tests/cross/repair_fails.expected
+starts = ["main", "strict"]
+vocab = ["1", "0", "a", "b", "c", "d", "e", ";", "(", ")", ",", "$"]
+configs = []
+
 [unicode]
 path = tests/cross/unicode.polyacc
 inputs = tests/cross/unicode.inputs

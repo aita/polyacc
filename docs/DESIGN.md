@@ -1423,9 +1423,11 @@ rule expr = ...
   - A candidate passes if the next 3 tokens after it (fewer at the end of input) are all accepted, or the input is accepted earlier. The simulation runs on states only, with the LR tables, so no action runs during the search.
   - Every simulated step costs one unit of a budget of 4000 per error; when it runs out, the search fails. The tokens looked at end at a lexer error token.
 - **Report**: the error is recorded as usual (L1's suppression rule included), with the repair added to its message: `expected ";" at end of input (repaired by inserting ";")`, likewise `(repaired by deleting "let")` and `(repaired by replacing NUM with ",")`. Inserted symbols are then offered (terminals) or pushed with their `goto` (nonterminals), and parsing goes on.
-- A repair is tried only for a syntax error at a token (not for lexer error tokens, action errors, or while inserted symbols are still pending). The checkpoint API is unchanged: `HandlingError.resume()` still performs L1; the repair lives in the `try_parse_*` loop.
+- A repair is tried only for a syntax error at a token (not for lexer error tokens, action errors, or while inserted symbols are still pending). An action error is one whose lookahead has an action in the state.
+- **Termination**: the search runs no action, so an action may fail between a repair and the first token kept (an empty rule, say, that always fails). The parser would then be back at the same token and find the same repair for ever. So an error at the first token offered after a repair is not repaired, but recovered from: L1 discards the token at its second try, so each token is reached by at most one repair (`tests/cross/repair_fails.polyacc`).
+- The checkpoint API is unchanged: `HandlingError.resume()` still performs L1; the repair lives in the `try_parse_*` loop.
 - A GLR parser does not repair (`#[repair]` with `#[glr]` is an error), and `#[missing]` without `#[repair]` is warned about.
-- Tests: `tests/cross/repair.polyacc` (cross-language) and `tests/ui/repair_*.polyacc`.
+- Tests: `tests/cross/repair*.polyacc` (cross-language) and `tests/ui/repair_*.polyacc`.
 
 ### 7.4 Automatic error messages
 

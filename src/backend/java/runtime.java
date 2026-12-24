@@ -1722,6 +1722,9 @@
         // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
         ArrayDeque<TyInsert> pending = new ArrayDeque<>();
         ArrayList<Token> buf = new ArrayList<>();
+        // The token after a repair is not repaired again: an action may fail there, and the parser would
+        // find the same repair for ever. So this counts the tokens offered since the last repair.
+        int since = 2;
         while (true) {
             switch (cp) {
                 case InputNeeded in -> {
@@ -1734,18 +1737,20 @@
                         } else {
                             cp = in.offer(ins.tok());
                         }
-                    } else if (!buf.isEmpty()) {
-                        cp = in.offer(buf.remove(0));
                     } else {
-                        cp = in.offer(c.next());
+                        since++;
+                        cp = in.offer(buf.isEmpty() ? c.next() : buf.remove(0));
                     }
                 }
                 case Shifting s -> cp = s.resume();
                 case AboutToReduce r -> cp = r.resume();
                 case HandlingError h -> {
                     Checkpoint rep = null;
-                    if (t.sh.repairTerms.length > 0 && h.pop == 0 && !h.consume && h.env.lookahead != null && pending.isEmpty()) {
+                    if (t.sh.repairTerms.length > 0 && !h.consume && since >= 2 && pending.isEmpty() && tyUnfit(h.env)) {
                         rep = tyTryRepair(h, pending, buf, c);
+                    }
+                    if (rep != null) {
+                        since = 0;
                     }
                     cp = rep != null ? rep : h.resume();
                 }
@@ -1768,6 +1773,15 @@
     static final int TY_REPAIR_COST = 3;
     static final int TY_REPAIR_CHECK = 3;
     static final int TY_REPAIR_BUDGET = 4000;
+
+    /**
+     * Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+     * input repairs.
+     */
+    static boolean tyUnfit(Env env) {
+        TyParseTables t = env.tables;
+        return env.lookahead != null && env.top.state < t.reducing && t.act(env.top.state, env.lookahead.kind()) == TyParseTables.NONE;
+    }
 
     /** Feeds a terminal on states only: 0 after a shift (top in fr[0]), 1 on accept, 2 on an error. */
     static int tyRepairStep(TyParseTables t, TyFrame[] fr, int kind) {

@@ -2105,6 +2105,13 @@ static bool ty_repair_dfs(TyRepair *r, const TyTrial *st, int left, int at, size
     return found;
 }
 
+/* Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+ * input repairs. */
+static bool ty_unfit(const TyPEnv *env) {
+    int32_t code;
+    return env->lookahead && env->top->state < env->tables->reducing && !ty_action(env->tables, env->top->state, env->lookahead->kind, &code);
+}
+
 /* Repair the error of h if possible (see _try_repair in the Python runtime). The lookahead is
  * token *p - 1 (a repair is not tried while inserted symbols are pending); *p moves to the first
  * token not deleted. */
@@ -2218,6 +2225,9 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TySo
     size_t p = src->i;
     TyInsert ins[TY_REPAIR_COST];
     size_t nins = 0, iins = 0;
+    /* The token after a repair is not repaired again: an action may fail there, and the parser would
+     * find the same repair for ever. So this counts the tokens offered since the last repair. */
+    size_t since = 2;
     for (;;) {
         switch (cp.kind) {
         case TYP_INPUT_NEEDED: {
@@ -2234,14 +2244,16 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TySo
                 }
                 break;
             }
+            since++;
             cp = tyP_offer(cp, ty_token_at(tokens, p++));
             break;
         }
         case TYP_HANDLING_ERROR:
-            if (t->repair_terms_len > 0 && cp.ty_pop == 0 && !cp.ty_consume && cp.env->lookahead && iins == nins) {
+            if (t->repair_terms_len > 0 && !cp.ty_consume && since >= 2 && iins == nins && ty_unfit(cp.env)) {
                 TyPCheckpoint r;
                 if (ty_try_repair(cp, tokens, &p, ins, &nins, &r)) {
                     iins = 0;
+                    since = 0;
                     cp = r;
                     break;
                 }

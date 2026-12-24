@@ -1685,8 +1685,13 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
     # Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
     pending: list[Token | _Insert] = []
     buf: list[Token] = []
+    # The token after a repair is not repaired again: an action may fail there, and the parser would
+    # find the same repair for ever. So this counts the tokens offered since the last repair.
+    since = 2
     while True:
         if isinstance(cp, InputNeeded):
+            if not pending:
+                since += 1
             nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
             if isinstance(nxt, _Insert):
                 e = cp.env
@@ -1694,8 +1699,10 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
                 cp = _decide(_dc.replace(e, _top=fr))
             else:
                 cp = cp.offer(nxt)
-        elif isinstance(cp, HandlingError) and tables.repair_terms and cp._pop == 0 and not cp._consume and cp.env._lookahead is not None and not pending:
+        elif isinstance(cp, HandlingError) and tables.repair_terms and not cp._consume and since >= 2 and not pending and _unfit(cp.env):
             rep = _try_repair(cp, pending, buf, it)
+            if rep is not None:
+                since = 0
             cp = rep if rep is not None else cp.resume()
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
             cp = cp.resume()
@@ -1797,6 +1804,13 @@ def _repair_search(t: _ParseTables, top: _Frame, toks: list[Token]) -> "tuple[in
             if budget <= 0:
                 return None
     return None
+
+
+def _unfit(env: Env) -> bool:
+    """Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+    input repairs."""
+    la, s = env._lookahead, env._top.state
+    return la is not None and s < env._tables.reducing and la.kind not in _row(env._tables, s)
 
 
 def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[Token], it: _abc.Iterator[Token]) -> Checkpoint | None:

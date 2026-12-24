@@ -1198,6 +1198,9 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
     // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
     let mut pending: std::collections::VecDeque<TyInsert<'a>> = Default::default();
     let mut buf: std::collections::VecDeque<Token<'a>> = Default::default();
+    // The token after a repair is not repaired again: an action may fail there, and the parser would
+    // find the same repair for ever. So this counts the tokens offered since the last repair.
+    let mut since = 2;
     loop {
         cp = match &cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
@@ -1208,6 +1211,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                 }
                 Some(TyInsert { nt: None, tok }) => cp.offer(tok),
                 None => {
+                    since += 1;
                     let tok = match buf.pop_front() {
                         Some(tok) => tok,
                         None => next(),
@@ -1215,9 +1219,12 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     cp.offer(tok)
                 }
             },
-            Checkpoint::HandlingError(h) if !t.repair_terms.is_empty() && h.pop == 0 && !h.consume && h.env.lookahead.is_some() && pending.is_empty() => {
+            Checkpoint::HandlingError(h) if !t.repair_terms.is_empty() && !h.consume && since >= 2 && pending.is_empty() && ty_unfit(&h.env) => {
                 match ty_try_repair(h, &mut pending, &mut buf, &mut next) {
-                    Some(r) => r,
+                    Some(r) => {
+                        since = 0;
+                        r
+                    }
                     None => cp.resume(),
                 }
             }
@@ -1347,6 +1354,13 @@ fn ty_repair_search<'a>(t: &TyParseTables, top: &Rc<TyFrame<'a>>, toks: &[Token<
         }
     }
     None
+}
+
+/// Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+/// input repairs.
+fn ty_unfit(env: &Env<'_>) -> bool {
+    let (t, s) = (env.tables, env.top.state);
+    s < t.reducing && env.lookahead.as_ref().is_some_and(|la| t.action(s, la.kind).is_none())
 }
 
 /// Repair the error of h if possible (see _try_repair in the Python runtime).

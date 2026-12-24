@@ -1301,6 +1301,13 @@ struct TyRepair {
     }
 };
 
+/// Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
+/// input repairs.
+static bool ty_unfit(const Env& env) {
+    int32_t code;
+    return env.ty_lookahead && env.ty_top->state < env.ty_tables->reducing && !ty_action(env.ty_tables, env.ty_top->state, env.ty_lookahead->kind, &code);
+}
+
 /// Repair the error of h if possible (see _try_repair in the Python runtime). The lookahead is the
 /// token before the next one (a repair is not tried while inserted symbols are pending); the next
 /// one is then the first token not deleted.
@@ -1395,6 +1402,9 @@ static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp
     // Symbols a repair inserts: offered before reading on
     std::vector<TyInsert> ins;
     size_t iins = 0;
+    // The token after a repair is not repaired again: an action may fail there, and the parser would
+    // find the same repair for ever. So this counts the tokens offered since the last repair.
+    size_t since = 2;
     for (;;) {
         if (const InputNeeded* in = cp->get_if<InputNeeded>()) {
             if (iins < ins.size()) {
@@ -1408,14 +1418,16 @@ static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp
                 }
                 continue;
             }
+            since++;
             cp = cp->offer(tokens.next());
             continue;
         }
         if (const HandlingError* h = cp->get_if<HandlingError>()) {
-            if (t->repair_terms_len > 0 && h->ty_pop == 0 && !h->ty_consume && h->env.ty_lookahead && iins == ins.size()) {
+            if (t->repair_terms_len > 0 && !h->ty_consume && since >= 2 && iins == ins.size() && ty_unfit(h->env)) {
                 std::optional<Checkpoint> r;
                 if (ty_try_repair(*h, tokens, ins, r)) {
                     iins = 0;
+                    since = 0;
                     cp = std::move(r);
                     continue;
                 }

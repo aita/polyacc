@@ -11,7 +11,7 @@ type Item =
 token NAME(string) = /[a-z_][a-z_0-9]*/
 token NUM(int)     = /-?[0-9]+/
 token TEXT(string) = /"[^"]*"/
-token ";" "(" ")" "fail" "/" "*"
+token ";" "(" ")" "fail" "/" "*" "?" "!"
 skip /[ \n]+/
 skip /#[^\n]*\n/
 skip /\/\*([^*]|\*+[^*\/])*\*+\//
@@ -64,5 +64,15 @@ fn turn(xs: List<string>, done: List<string>) -> List<string> =
   | [] -> done
   | [x, ..r] -> turn(r, [x, ..done])
 
-// A string as a list of its characters
-rule letters = | x=TEXT { concat(reverse(chars(x))) }
+// A string as a list of its characters, or actions that fail where the next token decides: after a
+// repair that inserts `"?"` too
+rule letters =
+  | x=TEXT                    { concat(reverse(chars(x))) }
+  | xs=nonempty_list(failing) { concat(xs) }
+
+rule failing =
+  | "?" no "!" ";"          { "?" }
+  | "?" "/" "/" "/" "/" ";" { "/" }
+  | error                   { "e" }
+
+rule no = | { if true then fail("no") else () }

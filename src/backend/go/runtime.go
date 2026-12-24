@@ -1464,6 +1464,9 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 	// Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
 	var pending []tyInsert
 	var buf []Token
+	// The token after a repair is not repaired again: an action may fail there, and the parser would
+	// find the same repair for ever. So this counts the tokens offered since the last repair.
+	since := 2
 	for {
 		switch c := cp.(type) {
 		case *InputNeeded:
@@ -1477,7 +1480,7 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 				} else {
 					cp = c.Offer(ins.tok)
 				}
-			} else if len(buf) > 0 {
+			} else if since++; len(buf) > 0 {
 				tok := buf[0]
 				buf = buf[1:]
 				cp = c.Offer(tok)
@@ -1490,10 +1493,11 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 			cp = c.Resume()
 		case *HandlingError:
 			var rep Checkpoint
-			if len(t.repairTerms) > 0 && c.pop == 0 && !c.consume && c.Env.lookahead != nil && len(pending) == 0 {
+			if len(t.repairTerms) > 0 && !c.consume && since >= 2 && len(pending) == 0 && tyUnfit(c.Env) {
 				rep = tyTryRepair(c, &pending, &buf, next)
 			}
 			if rep != nil {
+				since = 0
 				cp = rep
 			} else {
 				cp = c.Resume()
@@ -1625,6 +1629,17 @@ func tyRepairSearch(t *tyParseTables, top *tyFrame, toks []Token) (int, []int, b
 		}
 	}
 	return 0, nil, false
+}
+
+// tyUnfit tells whether the error is a syntax error at the lookahead. Otherwise an action failed, which
+// no edit of the input repairs.
+func tyUnfit(env *Env) bool {
+	t, s := env.tables, env.top.state
+	if env.lookahead == nil || s >= t.reducing {
+		return false
+	}
+	_, ok := t.act(s, env.lookahead.Kind)
+	return !ok
 }
 
 // tyTryRepair repairs the error of h if possible (see _try_repair in the Python runtime).

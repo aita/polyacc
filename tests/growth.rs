@@ -50,6 +50,9 @@ const KINDS: &[Kind] = &[
     kind("errors", "items", ["x ", "( ; x ; ) x ; ", "", "", ";"]),
     kind("errors without repairs", "items", ["", "x ) ) ) ) ) ; x ; x ; x ; ", "", "", ""]),
     kind("errors without recovery", "items", ["", ") ) ) x ", "", "", ""]),
+    // (With repairs, the parser once found the same one for ever)
+    kind("errors that a repair leads to", "letters", ["", "!; ", "", "", ""]),
+    kind("action errors before a token", "letters", ["", "?!; ", "", "", ""]),
     kind("action errors", "items", ["", "fail; ", "", "", ""]),
     kind("missing tokens", "items", ["", "x~", "", "", ""]),
     kind("extra tokens", "items", ["", "x x; x;; ", "", "", ""]),

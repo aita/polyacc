@@ -38,8 +38,8 @@ pub struct Machine<'f, 'a> {
     /// lookahead make it (the plain token would have been an error): if it turns out to be plain,
     /// the message is about this state
     before: Option<Env<'a>>,
-    /// A guard raised the error being handled: no repair helps
-    guard_failed: bool,
+    /// A guard or an action raised the error being handled: no repair helps
+    raised: bool,
     /// The guards evaluated in the last step
     pub tried: Vec<Tried>,
 }
@@ -84,7 +84,7 @@ impl<'f, 'a> Machine<'f, 'a> {
         if let Checkpoint::InputNeeded(env) = &mut cp {
             env.top = frame(state, ty_unit(), &initial, NO_LOC, None);
         }
-        Machine { fx, steps: &fx.steps[table], cp, decided: false, before: None, guard_failed: false, tried: vec![] }
+        Machine { fx, steps: &fx.steps[table], cp, decided: false, before: None, raised: false, tried: vec![] }
     }
 
     /// Feed the next token (at `InputNeeded`).
@@ -138,7 +138,7 @@ impl<'f, 'a> Machine<'f, 'a> {
                             Ok(false) => self.tried.push((y.terminal, false)),
                             Err(e) => {
                                 let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
-                                self.guard_failed = true;
+                                self.raised = true;
                                 return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, consume: false });
                             }
                         }
@@ -189,11 +189,12 @@ impl<'f, 'a> Machine<'f, 'a> {
                 Err(e) => {
                     let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                     let pop = env.tables.prods[production].1;
+                    self.raised = true;
                     self.cp = Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop, consume: false });
                 }
             },
             Checkpoint::HandlingError(mut h) => {
-                self.guard_failed = false;
+                self.raised = false;
                 // The token is classified anew in the state it is taken in, if it is kept
                 self.unread(&mut h.env);
                 let mut top = h.env.top.clone();
@@ -251,10 +252,10 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
     };
     let mut pending: VecDeque<TyInsert<'a>> = Default::default();
     let mut buf: VecDeque<Token<'a>> = Default::default();
-    // Where the first token after the last repair is. The search takes a token through any reading,
-    // and a guard may then say otherwise: an error at that very token is not repaired again, but
-    // recovered from, which makes progress
-    let mut repaired: Option<usize> = None;
+    // The token after a repair is not repaired again: an action may fail there, or a guard say otherwise
+    // than the search, which takes a token through any reading, and the parser would find the same
+    // repair for ever. So this counts the tokens offered since the last repair.
+    let mut since = 2;
     loop {
         match &m.cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
@@ -268,21 +269,21 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
                     m.offer_as(tok, true);
                 }
                 None => {
+                    since += 1;
                     let tok = buf.pop_front().unwrap_or_else(&mut next);
                     m.offer(tok);
                 }
             },
             Checkpoint::HandlingError(h) => {
-                let at = h.env.lookahead.as_ref().map(|la| la.loc.start.offset);
-                let may = !h.env.tables.repair_terms.is_empty() && h.pop == 0 && !h.consume && at.is_some() && pending.is_empty() && !m.guard_failed && at != repaired;
+                let may = !h.env.tables.repair_terms.is_empty() && !h.consume && since >= 2 && pending.is_empty() && !m.raised;
                 let mut h = h.clone();
                 let repair = may.then(|| {
                     m.unread(&mut h.env);
                     try_repair(m.fx, &h, &mut pending, &mut buf, &mut next)
                 });
                 match repair.flatten() {
-                    Some((env, kept)) => {
-                        repaired = Some(kept);
+                    Some(env) => {
+                        since = 0;
                         m.fx.restore(&env.top);
                         m.cp = Checkpoint::InputNeeded(env);
                     }
@@ -393,9 +394,8 @@ fn repair_search<'a>(fx: &Fx, t: &TyParseTables, top: &Rc<TyFrame<'a>>, toks: &[
     None
 }
 
-/// `ty_try_repair`, with this module's search: the parser to go on with, which needs input, and the offset
-/// of the first token after the repair
-fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<Token<'a>>, next: &mut dyn FnMut() -> Token<'a>) -> Option<(Env<'a>, usize)> {
+/// `ty_try_repair`, with this module's search: the parser to go on with, which needs input
+fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<Token<'a>>, next: &mut dyn FnMut() -> Token<'a>) -> Option<Env<'a>> {
     let e = &h.env;
     let t = e.tables;
     let la = e.lookahead.clone().unwrap();
@@ -448,5 +448,5 @@ fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInser
     }
     pending.extend(inserted);
     c.lookahead = None;
-    Some((c, at.offset))
+    Some(c)
 }

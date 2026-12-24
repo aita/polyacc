@@ -743,6 +743,7 @@ $ polyacc run repair.polyacc -e 'a = 1 + ; c = = 3 + 4; = 3; d = 4'
   error says what it did.
 - It can insert tokens without a value. A token with a value, or a whole rule, can be inserted if it
   has a `#[missing = value]`. The value is an [expression](pact.md) of its type.
-- If there is no such repair, the parser [recovers](#recovery) with `error`.
+- If there is no such repair, the parser [recovers](#recovery) with `error`. It does so too if an action
+  fails, and for an error at the first token after a repair.
 
 Repaired or not, an error is an error: the parse gives a value, and the list of errors.

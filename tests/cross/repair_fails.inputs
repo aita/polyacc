@@ -1,0 +1,22 @@
+// One case per line: [start<TAB>]input
+a b;
+b;
+b; b; 1;
+1; b b; 2;
+a c;
+c; c; 3;
+a; a a; ;
+1 0; 1, 0; 1 2; 0 0
+1 0
+e d; d; d
+e d
+e
+b
+(b); (a b;) (
+; ; ;
+a $ b; b $;
+strict	a b
+strict	b
+strict	a
+strict	c
+strict	a $
