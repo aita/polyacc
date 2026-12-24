@@ -131,6 +131,18 @@ fn numbers(xs: List<Item>, acc: List<int>) -> List<int> =
   | [] -> acc
   | [I(x), ..rest] -> numbers(rest, [x, ..acc])
 
+// One variable for the rests of two lists, or for two rests of one
+fn mixed(xs: List<Item>, ys: List<Item>, zs: List<Item>, n: int) -> int =
+  match (xs, ys, zs) with
+  | (_, _, []) | ([], _, _) -> n
+  | ([I(1), ..r], _, [_, ..zs]) | (_, [I(2), ..r], [_, ..zs]) -> mixed(r, ys, zs, n + 1)
+  | ([_, ..r], _, [_, ..zs]) -> mixed(r, ys, zs, n * 10)
+
+fn either(xs: List<Item>, n: int) -> int =
+  match xs with
+  | [] -> n
+  | [I(1), I(2), ..r] | [_, ..r] -> either(r, n * 10 + len(r))
+
 fn run(c: string, xs: List<Item>) -> Res =
   match c with
   | "swap" -> Ints(swap(xs, 0, 1))
@@ -147,6 +159,7 @@ fn run(c: string, xs: List<Item>) -> Res =
   | "traced" -> Ints([traced(xs)])
   | "moved" -> Ints([number(moved(xs))])
   | "numbers" -> Ints(numbers(xs, []))
+  | "mixed" -> Ints([mixed(xs, reverse(xs), xs, 0), either(xs, 0)])
   | "long" ->
       All(
         swap(xs, 0, 1) ++ rotate(1, 2, 3, xs) ++ count(xs, 0, 0, 0) ++ [order(xs, 0, 0)],

@@ -259,12 +259,14 @@ pub fn walked(types: &Types, f: &Fun, i: usize) -> bool {
             let End::Match(m) = e else { return };
             for k in (0..m.on.len()).filter(|&k| m.on[k].var() == Some(self.list)) {
                 self.matched += 1;
-                for p in m.arms.iter().flat_map(|a| &a.alts).map(|ps| &ps[k]) {
+                for (a, p) in m.arms.iter().flat_map(|a| a.alts.iter().map(move |ps| (a, &ps[k]))) {
+                    // Another alternative may bind the same variable to a part of another value
+                    let rest = |ps: &Vec<Pat>, y: &VarId| matches!(&ps[k], Pat::List { rest: Some(r), .. } if matches!(&**r, Pat::Bind(z, _) if z == y));
                     match p {
                         Pat::Any | Pat::List { rest: None, .. } => {}
                         Pat::List { rest: Some(r), .. } => match &**r {
                             Pat::Any => {}
-                            Pat::Bind(y, r) if **r == Pat::Any => self.rests.push(*y),
+                            Pat::Bind(y, r) if **r == Pat::Any && a.alts.iter().all(|ps| rest(ps, y)) => self.rests.push(*y),
                             _ => self.whole = true,
                         },
                         _ => self.whole = true,
