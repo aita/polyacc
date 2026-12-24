@@ -46,6 +46,7 @@ fn interpret(src: &str) -> Option<String> {
             it.set_level("plain", Level::None).unwrap();
             it.set_level("RN01", Level::Warning).unwrap();
         }
+        calls.set(7 * k);
         let r = it.try_parse(0, "main", input).unwrap();
         // The calls first: C prints them at once
         out.push_str(&log.borrow_mut().split_off(0));
@@ -107,6 +108,7 @@ int main(void) {
     static const RandomExterns externs = {.note = note, .note_int = note_int, .note_str = note_str, .note_bool = note_bool};
     RandomLevels levels = {0};
     for (size_t k = 0; k < sizeof inputs / sizeof *inputs; k++) {
+        calls = 7 * (int)k;
         if (k == 8) {
             random_levels_set(&levels, "plain", RANDOM_LEVEL_NONE);
             random_levels_set(&levels, "RN01", RANDOM_LEVEL_WARNING);
@@ -127,44 +129,140 @@ int main(void) {
 }
 "##;
 
+const OCAML_MAIN: &str = r##"open P_random
+
+let calls = ref 0
+let next v =
+  incr calls;
+  if !calls mod 19 = 0 || !calls > 5000 then raise (Action_error (Printf.sprintf "note %d fails" !calls));
+  v
+
+let externs : externs = {
+  note = (fun x -> Printf.printf "note %sINT\n" x; next ());
+  note_int = (fun x -> Printf.printf "note_int %sINT\n" x; next x);
+  note_str = (fun x -> Printf.printf "note_str %s\n" x; next x);
+  note_bool = (fun x -> Printf.printf "note_bool %b\n" x; next x);
+}
+
+let () =
+  let levels = ref default_levels in
+  let set name level = levels := Option.get (levels_set name level !levels) in
+  List.iteri (fun k input ->
+    calls := 7 * k;
+    if k = 8 then (set "plain" Level.None; set "RN01" Level.Warning);
+    let r = try_parse_main ~levels:!levels ~externs input in
+    Printf.printf "# %s\n%s\n" input (match r.value with Some v -> to_sexp_main v | None -> "-");
+    List.iter (fun e -> Printf.printf "error %s\n" (sexp_syntax_error e)) r.errors;
+    List.iter (fun d ->
+      Printf.printf "report %s %d:%d %s %s\n" (Level.name d.level) d.loc.start.line d.loc.start.col d.message
+        (match d.diagnostic with Some d -> sexp_diagnostic d | None -> "-")) r.diagnostics)
+    [INPUTS]
+"##;
+
+/// The programs that are right, with what the interpreter shows, by their seeds
+fn programs() -> impl Iterator<Item = (u64, String, String)> {
+    let mut seeds = common::seeds();
+    if seeds == (1..=1) {
+        seeds = 1..=4;
+    }
+    seeds.filter_map(|seed| {
+        let src = random::plain_spec(seed);
+        // Deep recursion takes the stack of the interpreter
+        let want = std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 28).spawn_scoped(s, || interpret(&src)).unwrap().join().unwrap());
+        want.map(|w| (seed, src, w))
+    })
+}
+
+/// The output of the generated parser: `polyacc` are the arguments for its target, `compile` the
+/// command that makes the program `random`, and `files` what it needs besides the parser
+fn output(seed: u64, src: &str, nest: &str, polyacc: &[&str], compile: &[&str], files: &[(&str, String)]) -> String {
+    let dir = polyacc::files::temp_dir(&format!("polyacc-random-{}-{}", std::process::id(), seed)).unwrap();
+    std::fs::write(dir.join("random.polyacc"), src).unwrap();
+    files.iter().for_each(|(name, text)| std::fs::write(dir.join(name), text).unwrap());
+    let run = |c: &mut Command| {
+        let r = c.current_dir(&dir).run();
+        assert!(r.status.success(), "seed {} (POLYACC_NEST={}) in {}:\n{}", seed, nest, dir.display(), String::from_utf8_lossy(&r.stderr));
+        String::from_utf8_lossy(&r.stdout).into_owned()
+    };
+    run(Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["build", "random.polyacc", "-o", "."]).args(polyacc).env("POLYACC_NEST", nest));
+    run(Command::new(compile[0]).args(&compile[1..]));
+    let out = run(&mut Command::new(dir.join("random")));
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+fn same(seed: u64, what: &str, src: &str, want: &str, got: &str) {
+    let k = want.lines().zip(got.lines()).position(|(a, b)| a != b);
+    assert!(want == got, "seed {} ({}): line {:?}\n{}", seed, what, k.map(|k| (want.lines().nth(k), got.lines().nth(k))), src);
+}
+
+fn inputs(between: &str) -> String {
+    random::INPUTS.map(|s| format!("{:?}", s)).join(between)
+}
+
 #[test]
 fn c() {
     if !have("c") {
         return;
     }
-    let mut seeds = common::seeds();
-    if seeds == (1..=1) {
-        seeds = 1..=4;
+    // (Such programs compare variables with themselves, and more of the kind)
+    let mut gcc = vec!["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-tautological-compare", "-Wno-xor-used-as-pow", "-Wno-type-limits", "-pedantic", "main.c", "random.c", "-o", "random"];
+    if have("c-sanitizers") {
+        gcc.extend(SANITIZE);
     }
+    let main = [("main.c", C_MAIN.replace("INPUTS", &inputs(", ")))];
     let mut good = 0;
-    for seed in seeds {
-        let src = random::plain_spec(seed);
-        // Deep recursion takes the stack of the interpreter
-        let want = std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 28).spawn_scoped(s, || interpret(&src)).unwrap().join().unwrap());
-        let Some(want) = want else { continue };
+    for (seed, src, want) in programs() {
         good += 1;
-        let dir = polyacc::files::temp_dir(&format!("polyacc-random-{}-{}", std::process::id(), seed)).unwrap();
-        std::fs::write(dir.join("random.polyacc"), &src).unwrap();
-        std::fs::write(dir.join("main.c"), C_MAIN.replace("INPUTS", &random::INPUTS.map(|s| format!("{:?}", s)).join(", "))).unwrap();
         for nest in ["1", "0"] {
-            let mut polyacc = Command::new(env!("CARGO_BIN_EXE_polyacc"));
-            let r = polyacc.args(["build", "random.polyacc", "--target", "c", "-o", "."]).env("POLYACC_NEST", nest).current_dir(&dir).run();
-            assert!(r.status.success(), "seed {}: {}", seed, String::from_utf8_lossy(&r.stderr));
-            let mut gcc = Command::new("gcc");
-            // (Such programs compare variables with themselves, and more of the kind)
-            gcc.args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-tautological-compare", "-Wno-xor-used-as-pow", "-Wno-type-limits", "-pedantic", "main.c", "random.c", "-o", "random"]);
-            if have("c-sanitizers") {
-                gcc.args(SANITIZE);
-            }
-            let r = gcc.current_dir(&dir).run();
-            assert!(r.status.success(), "seed {} in {}:\n{}", seed, dir.display(), String::from_utf8_lossy(&r.stderr));
-            let r = Command::new(dir.join("random")).current_dir(&dir).run();
-            let got = String::from_utf8_lossy(&r.stdout);
-            assert!(r.status.success(), "seed {} in {}:\n{}", seed, dir.display(), String::from_utf8_lossy(&r.stderr));
-            let k = want.lines().zip(got.lines()).position(|(a, b)| a != b);
-            assert!(want == got, "seed {} (POLYACC_NEST={}) in {}: line {:?}", seed, nest, dir.display(), k.map(|k| (want.lines().nth(k), got.lines().nth(k))));
+            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "c"], &gcc, &main));
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
     assert!(good > 0, "none of the programs is right");
+}
+
+/// With `int` as OCaml's `int`, an input can fail where the program computes more than 63 bits: up to
+/// there it does the same
+#[test]
+fn ocaml() {
+    if !have("ocaml") {
+        return;
+    }
+    // The part of each input: the calls, then the results
+    let parts = |out: &str| -> Vec<(String, String)> {
+        let mut all = vec![(String::new(), String::new())];
+        for l in out.lines() {
+            let done = !all.last().unwrap().1.is_empty();
+            if done && l.starts_with("note") || l.starts_with("# ") && done {
+                all.push(Default::default());
+            }
+            let last = all.last_mut().unwrap();
+            *(if l.starts_with("note") { &mut last.0 } else { &mut last.1 }) += &format!("{}\n", l);
+        }
+        all
+    };
+    // (Such programs have arms that nothing reaches, of which polyacc warns too)
+    let compile = ["ocamlopt", "-w", "+a-4-9-11-12-40-41-42-44-45-70", "-warn-error", "+a", "p_random.ml", "main.ml", "-o", "random"];
+    let (mut good, mut wide) = (0, 0);
+    for (seed, src, want) in programs() {
+        for nest in ["1", "0"] {
+            let run = |mode: &str, int: &str| {
+                let main = [("main.ml", OCAML_MAIN.replace("%sINT", int).replace("INPUTS", &inputs("; ")))];
+                output(seed, &src, nest, &["--target", "ocaml", "--opt", mode], &compile, &main)
+            };
+            same(seed, &format!("int64, POLYACC_NEST={}", nest), &src, &want, &run("int=int64", "%Ld"));
+            let got = run("int=int", "%d");
+            let (a, b) = (parts(&want), parts(&got));
+            assert_eq!(a.len(), b.len(), "seed {}: {}", seed, got);
+            for ((calls, results), (calls_63, results_63)) in a.iter().zip(&b) {
+                if results_63.contains("integer overflow") && calls.starts_with(calls_63) {
+                    wide += 1;
+                    continue;
+                }
+                good += 1;
+                same(seed, &format!("int, POLYACC_NEST={}", nest), &src, &format!("{}{}", calls, results), &format!("{}{}", calls_63, results_63));
+            }
+        }
+    }
+    assert!(good > wide, "{} inputs give the same, {} compute more than 63 bits", good, wide);
 }

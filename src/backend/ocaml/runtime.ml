@@ -1552,6 +1552,7 @@ let ty_glr_run_recover (t : ty_tables) (state : int) (toks : token array) (limit
 
 let ty_m_unit : ty_action = fun _ _ _ _ _ -> ty_unit
 let ty_m_first : ty_action = fun v _ b _ _ -> v.(b)
+let ty_m_pick i : ty_action = fun v _ b _ _ -> v.(b + i)
 let ty_m_none : ty_action = fun _ _ _ _ _ -> Obj.repr None
 let ty_m_some : ty_action = fun v _ b _ _ -> Obj.repr (Some v.(b))
 let ty_m_empty : ty_action = fun _ _ _ _ _ -> Obj.repr []

@@ -22,13 +22,13 @@ impl Style for OcamlStyle {
             What::TypePart { ty, .. } => (Module, format!("{}_kind", ty)),
             What::Ctor { name, .. } => (Scope::Ctors, ident_ok(name)),
             What::Features => (Scope::Free, "features".into()),
-            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, ty(snake_case(f))),
             What::FeatureValue { value, .. } => (Scope::Values, format!("`{}", camel_case(value))),
             What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
-            What::Extern(x) => (Scope::Externs, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Scope::Free, "levels".into()),
-            What::LevelField { field, .. } => (Scope::LevelFields, Names::field(field)),
+            What::LevelField { field: f, .. } => (Scope::LevelFields, field(f)),
             What::Start(r) => (Scope::Free, ident_ok(r).to_ascii_lowercase()),
             What::StartPart { start, part } => (Scope::Free, match part.strip_suffix("_tokens") {
                 Some(p) => format!("{}_{}_tokens", p, start),
@@ -50,7 +50,7 @@ impl Style for OcamlStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
-        Names::field(name)
+        field(name)
     }
 
     /// The type of a variant's constructors
@@ -60,29 +60,5 @@ impl Style for OcamlStyle {
 
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "try_parse", "parse_tokens", "try_parse_tokens", "start"]
-    }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &OcamlStyle), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| match &c.types.ctor(t, k).payload {
-            Payload::Record(fs) => Names::ctor_fields(fs),
-            p => (0..p.tys().len()).map(|i| format!("f{}", i)).collect(),
-        },
-        record_fields: &|t| Names::record_fields(c, t),
-        features: if c.features.is_empty() { String::new() } else { "features".into() },
-        feature_types: old.feature_ty.clone(),
-        levels: if c.diagnostics.is_empty() { String::new() } else { "levels".into() },
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    for (i, t) in n.types.iter().enumerate() {
-        assert_eq!(t.parts.get("kind").cloned().unwrap_or_default(), old.kind_ty[i]);
     }
 }
