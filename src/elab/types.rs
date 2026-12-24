@@ -192,22 +192,6 @@ impl TypeTable {
         }
     }
 
-    /// The record type whose label set matches exactly (only if there is exactly one such type).
-    pub fn record_by_labels(&self, labels: &[&str]) -> Vec<TypeId> {
-        let mut want: Vec<&str> = labels.to_vec();
-        want.sort();
-        (0..self.decls.len() as u32)
-            .map(TypeId)
-            .filter(|&id| {
-                self.record_fields(id).is_some_and(|fs| {
-                    let mut have: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
-                    have.sort();
-                    have == want
-                })
-            })
-            .collect()
-    }
-
     /// Record types that have the given field.
     pub fn records_with_field(&self, label: &str) -> Vec<TypeId> {
         (0..self.decls.len() as u32)

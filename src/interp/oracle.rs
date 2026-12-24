@@ -6,8 +6,7 @@
 use super::rt::{self, Loc, Value};
 use super::{map, Items, MapKey, Model, Res, Val};
 use crate::ast::{BinOp, UnOp};
-use crate::elab::tail::Tail;
-use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty};
 use crate::grammar::{ProdAction, SlotSrc, UserAction};
 use crate::ir::code::Prim;
@@ -20,11 +19,11 @@ struct Cx {
     loc: Loc,
 }
 
-/// What the body of a function with self tail calls comes to (`Model::tail`)
+/// What the body of a function comes to (`Model::tail`)
 enum Next {
     Return(Val),
-    /// Start again with these values of these parameters
-    Again(Vec<(usize, Val)>),
+    /// The function calls itself as the last thing it does: start again with these arguments
+    Again(Rc<[Val]>),
 }
 
 impl Model {
@@ -154,28 +153,9 @@ impl Model {
             TExprKind::Match(scrut, arms) => {
                 let v = self.eval(scrut, cx, env)?;
                 let depth = env.len();
-                for arm in arms {
-                    if matches(&arm.pat, &v, env) {
-                        let take = match &arm.guard {
-                            None => true,
-                            Some(g) => match self.eval(g, cx, env) {
-                                Ok(Val::Bool(b)) => b,
-                                Ok(_) => unreachable!(),
-                                Err(e) => {
-                                    env.truncate(depth);
-                                    return Err(e);
-                                }
-                            },
-                        };
-                        if take {
-                            let r = self.eval(&arm.body, cx, env);
-                            env.truncate(depth);
-                            return r;
-                        }
-                    }
-                    env.truncate(depth);
-                }
-                unreachable!("non-exhaustive match after type checking")
+                let r = self.arm(arms, &v, cx, env).and_then(|arm| self.eval(&arm.body, cx, env));
+                env.truncate(depth);
+                r?
             }
             TExprKind::Binary(op, a, b) => {
                 let a = self.eval(a, cx, env)?;
@@ -220,47 +200,53 @@ impl Model {
         })
     }
 
-    /// Run the body of a function with self tail calls up to its value or its next call of itself.
-    /// The variables bound on the way stay in `env`.
-    fn tail(&self, body: &Tail, cx: &Cx, env: &mut Vec<(String, Val)>) -> Res<Next> {
-        let mut t = body;
+    /// Run `e`, in tail position of function `f`, up to its value or the next call of `f` by itself, so that
+    /// a walk down a list needs no stack. The variables bound on the way stay in `env`.
+    fn tail(&self, f: usize, e: &TExpr, cx: &Cx, env: &mut Vec<(String, Val)>) -> Res<Next> {
+        let mut e = e;
         loop {
-            t = match t {
-                Tail::Return(e) => return self.eval(e, cx, env).map(Next::Return),
-                Tail::Again(args) => {
-                    let args = args.iter().map(|(i, a)| Ok((*i, self.eval(a, cx, env)?))).collect::<Res<_>>()?;
-                    return Ok(Next::Again(args));
+            e = match &e.kind {
+                TExprKind::Call(Callee::Fun(g), args) if *g == f => {
+                    return args.iter().map(|a| self.eval(a, cx, env)).collect::<Res<_>>().map(Next::Again);
                 }
-                Tail::Let(p, e1, e2) => {
+                TExprKind::Let(p, e1, e2) => {
                     let v = self.eval(e1, cx, env)?;
                     let ok = matches(p, &v, env);
                     debug_assert!(ok, "refutable `let` after type checking");
                     e2
                 }
-                Tail::If(c, a, b) => match self.eval(c, cx, env)? {
+                TExprKind::If(c, a, b) => match self.eval(c, cx, env)? {
                     Val::Bool(true) => a,
                     _ => b,
                 },
-                Tail::Match(scrut, arms) => {
+                TExprKind::Match(scrut, arms) => {
                     let v = self.eval(scrut, cx, env)?;
-                    let depth = env.len();
-                    let mut taken = None;
-                    for arm in arms {
-                        if matches(&arm.pat, &v, env)
-                            && match &arm.guard {
-                                None => true,
-                                Some(g) => matches!(self.eval(g, cx, env)?, Val::Bool(true)),
-                            }
-                        {
-                            taken = Some(&arm.body);
-                            break;
-                        }
-                        env.truncate(depth);
-                    }
-                    taken.expect("non-exhaustive match after type checking")
+                    &self.arm(arms, &v, cx, env)?.body
                 }
+                TExprKind::Binary(op @ (BinOp::And | BinOp::Or), a, b) => match self.eval(a, cx, env)? {
+                    Val::Bool(a) if a == (*op == BinOp::Or) => return Ok(Next::Return(Val::Bool(a))),
+                    _ => b,
+                },
+                _ => return self.eval(e, cx, env).map(Next::Return),
             };
         }
+    }
+
+    /// The arm of a `match` that takes `v`, whose variables are added to `env`
+    fn arm<'t>(&self, arms: &'t [TArm], v: &Val, cx: &Cx, env: &mut Vec<(String, Val)>) -> Res<&'t TArm> {
+        let depth = env.len();
+        for arm in arms {
+            if matches(&arm.pat, v, env)
+                && match &arm.guard {
+                    None => true,
+                    Some(g) => matches!(self.eval(g, cx, env)?, Val::Bool(true)),
+                }
+            {
+                return Ok(arm);
+            }
+            env.truncate(depth);
+        }
+        unreachable!("non-exhaustive match after type checking")
     }
 
     /// The condition of guard `k`, on the token's value and location
@@ -410,15 +396,12 @@ impl Model {
                 let fun = &self.c.funs[f];
                 let mut env: Vec<(String, Val)> = fun.params.iter().map(|(n, _)| n.clone()).zip(a.iter().cloned()).collect();
                 let cx = Cx { slots: vec![], locs: vec![], loc };
-                let Some(l) = &fun.looped else { return self.eval(&fun.body, &cx, &mut env) };
                 loop {
-                    match self.tail(&l.body, &cx, &mut env)? {
+                    match self.tail(f, &fun.body, &cx, &mut env)? {
                         Next::Return(v) => return Ok(v),
                         Next::Again(args) => {
                             env.truncate(fun.params.len());
-                            for (i, v) in args {
-                                env[i].1 = v;
-                            }
+                            env.iter_mut().zip(args.iter()).for_each(|(p, v)| p.1 = v.clone());
                         }
                     }
                 }

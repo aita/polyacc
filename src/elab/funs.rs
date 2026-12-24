@@ -57,7 +57,7 @@ impl<'d> Elab<'d> {
         }
         let ret = self.resolve_type(&f.ret);
         let body = TExpr { kind: TExprKind::Unit, ty: Ty::Error, span: f.body.span };
-        self.funs.push(FunInfo { name: n.clone(), params, ret, body, reports: false, looped: None, span: f.name.span });
+        self.funs.push(FunInfo { name: n.clone(), params, ret, body, reports: false, span: f.name.span });
         Some(self.funs.len() - 1)
     }
 

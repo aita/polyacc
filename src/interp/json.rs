@@ -30,11 +30,6 @@ impl Json {
         self.pretty_with(&Layout::default())
     }
 
-    /// As `pretty`, indented by `indent` spaces per level; `pretty_indent(0)` is `compact()`.
-    pub fn pretty_indent(&self, indent: usize) -> String {
-        self.pretty_with(&Layout { indent, ..Layout::default() })
-    }
-
     /// The value laid out by `l`: an array or object stays on one line if it fits within the
     /// width from where it starts; otherwise each item or member goes on its own line, indented
     /// by `l.indent` spaces per level (with `l.fill`, an array of numbers, strings, booleans and

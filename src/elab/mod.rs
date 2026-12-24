@@ -11,7 +11,6 @@ pub mod effects;
 mod funs;
 pub mod locale;
 pub mod params;
-pub mod tail;
 pub mod texpr;
 pub mod types;
 
@@ -46,9 +45,6 @@ pub struct FunInfo {
     /// It reports (calls `error(...)`, `warning(...)`, `none(...)` or a function that reports):
     /// the targets give it the collector of the reports
     pub reports: bool,
-    /// The body as a loop, if the function calls itself in tail position (set at the end of the
-    /// elaboration)
-    pub looped: Option<tail::Loop>,
     /// The function's name in the spec
     pub span: Span,
 }
@@ -418,9 +414,6 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         e.desugar();
         if !e.locales.is_empty() {
             templates = e.message_sources();
-        }
-        for (i, f) in e.funs.iter_mut().enumerate() {
-            f.looped = tail::analyze(i, f);
         }
     }
     let (lexers, lexer_by_config) = e.build_lexers();

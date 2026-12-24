@@ -238,7 +238,7 @@ impl Elab<'_> {
 
     fn add_fun(&mut self, name: String, params: Vec<(String, Ty)>, ret: Ty, body: TExpr) -> usize {
         let span = body.span;
-        self.funs.push(FunInfo { name, params, ret, body, reports: false, looped: None, span });
+        self.funs.push(FunInfo { name, params, ret, body, reports: false, span });
         self.funs.len() - 1
     }
 

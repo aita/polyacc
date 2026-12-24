@@ -450,11 +450,6 @@ impl BinOp {
         }
     }
 
-    /// The operators on two `int`s that give an `int`
-    pub fn is_arith(self) -> bool {
-        !matches!(self, BinOp::Eq | BinOp::Ne | BinOp::And | BinOp::Or) && !self.is_order()
-    }
-
     /// `<`, `<=`, `>`, `>=` (on `int`)
     pub fn is_order(self) -> bool {
         matches!(self, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge)
