@@ -80,11 +80,35 @@ let tokens_api () =
   assert (to_sexp_program p = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
   let z = { start = start_pos; end_ = start_pos } in
   let p = parse_program_tokens [ make_token tok_num 7 z "7"; make_token tok_eof () z "" ] in
-  assert (to_sexp_program p = "{Program :defs [] :main (Num 7)}")
+  assert (to_sexp_program p = "{Program :defs [] :main (Num 7)}");
+  let refused message f = match f () with _ -> assert false | exception Invalid_argument m -> assert (m = message) in
+  let end_ = "polyacc: token sequence must end with EOF" in
+  refused end_ (fun () -> parse_program_tokens []);
+  refused end_ (fun () -> try_parse_program_tokens [ make_token tok_num 7 z "7" ]);
+  (* The tables are indexed by the kinds, which must not go beyond them *)
+  List.iter
+    (fun kind ->
+      let bad = make_token kind () z "?" in
+      refused "polyacc: unknown token kind" (fun () -> parse_program_tokens [ bad; make_token tok_eof () z "" ]);
+      refused "polyacc: unknown token kind" (fun () -> try_parse_program_tokens [ bad; make_token tok_eof () z "" ]);
+      refused "offer: unknown token kind" (fun () -> offer (start_program ()) bad);
+      match start_program () with InputNeeded env -> assert (not (env_acceptable env kind)) | _ -> assert false)
+    [ -1; min_int; 1000; 100_000_000_000; max_int ]
+
+(* An error deep in the input: the parser goes on from the stack that it has there *)
+let deep () =
+  let n = 100_000 in
+  let nested = String.make n '(' ^ "1" ^ String.make n ')' in
+  ignore (parse_program nested);
+  let env = ref 0 in
+  let r = try_parse_program (String.make n '(' ^ "1 +") in
+  List.iter (fun (e : syntax_error) -> env := e.loc.start.offset) r.errors;
+  assert (!env = n + 3 && not r.accepted)
 
 let () =
   typed_result ();
   errors ();
   checkpoints_are_persistent ();
   tokens_api ();
+  deep ();
   print_endline "ok"

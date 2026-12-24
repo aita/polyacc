@@ -197,13 +197,9 @@ let ty_float_of_string (s : string) (loc : loc) : float =
   | Some f -> f
   | None -> raise (Ty_error ("parse_float: invalid float " ^ ty_py_repr s, loc))
 
-(* Location covered by right-hand side [lo, hi) of the symbols at [base]. If empty, the end of
-   the preceding symbol. *)
-let ty_range_loc (locs : loc array) (base : int) (lo : int) (hi : int) (loc : loc) : loc =
-  if lo < hi then { start = locs.(base + lo).start; end_ = locs.(base + hi - 1).end_ }
-  else
-    let p = if lo > 0 then locs.(base + lo - 1).end_ else loc.start in
-    { start = p; end_ = p }
+(* The location from the start of one to the end of another, and the empty one at a position *)
+let ty_range_loc (a : loc) (b : loc) : loc = { start = a.start; end_ = b.end_ }
+let ty_empty_loc (p : pos) : loc = { start = p; end_ = p }
 
 (* ---------------- S-expressions (canonical form for cross-language tests) ---------------- *)
 
@@ -404,12 +400,12 @@ let ty_unpack (s : string) : int array =
 external ty_get16_ne : string -> int -> int = "%caml_string_get16"
 external ty_at16_ne : string -> int -> int = "%caml_string_get16u"
 external ty_swap16 : int -> int = "%bswap16"
-let ty_get8 (s : string) (i : int) : int = Char.code (String.get s i)
-let ty_at8 (s : string) (i : int) : int = Char.code (String.unsafe_get s i)
-let ty_get16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_get16_ne s (2 * i)) else ty_get16_ne s (2 * i)
-let ty_at16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_at16_ne s (2 * i)) else ty_at16_ne s (2 * i)
-let ty_get32 (s : string) (i : int) : int = ty_get16 s (2 * i) lor (ty_get16 s ((2 * i) + 1) lsl 16)
-let ty_at32 (s : string) (i : int) : int = ty_at16 s (2 * i) lor (ty_at16 s ((2 * i) + 1) lsl 16)
+let[@inline] ty_get8 (s : string) (i : int) : int = Char.code (String.get s i)
+let[@inline] ty_at8 (s : string) (i : int) : int = Char.code (String.unsafe_get s i)
+let[@inline] ty_get16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_get16_ne s (2 * i)) else ty_get16_ne s (2 * i)
+let[@inline] ty_at16 (s : string) (i : int) : int = if Sys.big_endian then ty_swap16 (ty_at16_ne s (2 * i)) else ty_at16_ne s (2 * i)
+let[@inline] ty_get32 (s : string) (i : int) : int = ty_get16 s (2 * i) lor (ty_get16 s ((2 * i) + 1) lsl 16)
+let[@inline] ty_at32 (s : string) (i : int) : int = ty_at16 s (2 * i) lor (ty_at16 s ((2 * i) + 1) lsl 16)
 (*@@NUMBERS@@*)
 (*@@ENGINE@@*)
 (* ---------------- Lexing ---------------- *)
@@ -479,13 +475,17 @@ let ty_advance (data : string) (pos : pos) (n : int) : pos =
   done;
   { offset = stop; line = !line; col = !col }
 
-let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj.t) (text : string) (x : externs) : token array =
+(* Gives the next token at each call; the last one, EOF, repeats *)
+type ty_source = unit -> token
+
+let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj.t) (text : string) (x : externs) : ty_source =
   let n = String.length text in
   let out = ref [] in
   let pos = ref start_pos in
   let byte_class = t.byte_class and trans = t.trans and accept = t.accept and nc = t.num_classes in
   let far = { far_states = [||]; far_end = 0 } in
-  while !pos.offset < n do
+  fun () ->
+  while !out = [] && !pos.offset < n do
     let p = !pos in
     let start = p.offset in
     let state = ref t.start_state and i = ref (if start < far.far_end then n + (3 * ty_far_step) (* only [ty_far_match] scans *) else start) in
@@ -538,14 +538,51 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
       pos := e
     end
   done;
-  let last : token = { kind = 0; value = ty_unit; loc = { start = !pos; end_ = !pos }; text = "" } in
-  Array.of_list (List.rev (last :: !out))
+  match !out with
+  | tok :: _ -> out := []; tok
+  | [] -> { kind = 0; value = ty_unit; loc = ty_empty_loc !pos; text = "" }
+
+(* All tokens, up to EOF *)
+let ty_tokens (src : ty_source) : token list =
+  let rec go acc = let tok = src () in if tok.kind = 0 then List.rev (tok :: acc) else go (tok :: acc) in
+  go []
+
+(* The tokens of a list, whose last one repeats *)
+let ty_replay (toks : token list) : ty_source =
+  let next = ref toks in
+  fun () ->
+    match !next with
+    | [ last ] -> last
+    | tok :: rest -> next := rest; tok
+    | [] -> assert false
 
 (* ---------------- Parsing (checkpoint style) ---------------- *)
 
-(* A production's action: the values and locations of the stack, the index of the first symbol of
-   the right-hand side, $loc, the externs *)
-type ty_action = Obj.t array -> loc array -> int -> loc -> externs -> Obj.t
+(* The stack of a parser, from the top: the state, the value and the location of a symbol, and what is
+   below. It is made of new blocks and never changed: most of them die young, which costs nothing, while
+   the elements of an array have to be marked as changed for the garbage collector. *)
+type ty_stack = { ty_s : int; ty_v : Obj.t; ty_l : loc; ty_b : ty_stack }
+
+(* Below every stack *)
+let rec ty_no_stack = { ty_s = 0; ty_v = ty_unit; ty_l = no_loc; ty_b = ty_no_stack }
+
+(* A production's action: the stack with the symbols of the right-hand side, $loc, the externs *)
+type ty_action = ty_stack -> loc -> externs -> Obj.t
+
+(* The stack without its first [n] symbols *)
+let rec ty_nth (s : ty_stack) (n : int) : ty_stack = if n = 0 then s else ty_nth s.ty_b (n - 1)
+
+(* Actions that several specs need. Symbols are given by their place in the stack: 0 is the last one of
+   the right-hand side. A list under construction is an OCaml list in reverse order. *)
+let ty_m_unit : ty_action = fun _ _ _ -> ty_unit
+let ty_m_last : ty_action = fun s _ _ -> s.ty_v
+let ty_m_pick i : ty_action = fun s _ _ -> (ty_nth s i).ty_v
+let ty_m_none : ty_action = fun _ _ _ -> Obj.repr None
+let ty_m_some : ty_action = fun s _ _ -> Obj.repr (Some s.ty_v)
+let ty_m_empty : ty_action = fun _ _ _ -> Obj.repr []
+let ty_m_single : ty_action = fun s _ _ -> Obj.repr [ s.ty_v ]
+let ty_m_cons li ei : ty_action = fun s _ _ -> Obj.repr ((ty_nth s ei).ty_v :: (Obj.obj (ty_nth s li).ty_v : Obj.t list))
+let ty_m_freeze : ty_action = fun s _ _ -> Obj.repr (List.rev (Obj.obj s.ty_v : Obj.t list))
 
 type ty_tables = {
   (* All tables of numbers are strings, read in place by the functions of the same names (ty_act_base,
@@ -589,8 +626,13 @@ type ty_tables = {
 
 let ty_none = min_int
 
+(* The tables of actions and gotos are read without a check of the index. That is safe for the states
+   and nonterminals of the tables themselves, and for all terminals: the cells go on for a whole row
+   after the last base. So what comes from the user, the kind of a token, must be a terminal. *)
+let ty_is_terminal (t : ty_tables) (kind : int) : bool = kind >= 0 && kind < Array.length t.term_names
+
 (* The code ty_act_default_code stands for act_default of the state *)
-let ty_action (t : ty_tables) (state : int) (term : int) : int =
+let[@inline] ty_action (t : ty_tables) (state : int) (term : int) : int =
   let i = ty_act_base t.act_base state + term in
   if ty_act_col t.act_cells i <> term then ty_none
   else
@@ -601,7 +643,7 @@ let ty_goto_opt (t : ty_tables) (state : int) (nt : int) : int option =
   let i = ty_goto_base t.goto_base state + nt in
   if ty_goto_col t.goto_cells i = nt then Some (ty_goto_code t.goto_cells i) else None
 
-let ty_goto (t : ty_tables) (state : int) (nt : int) : int =
+let[@inline] ty_goto (t : ty_tables) (state : int) (nt : int) : int =
   let i = ty_goto_base t.goto_base state + nt in
   if ty_goto_col t.goto_cells i <> nt then failwith "polyacc: missing goto";
   ty_goto_code t.goto_cells i
@@ -678,7 +720,7 @@ let rec ty_feed (t : ty_tables) (top : ty_frame) (kind : int) : ty_frame option 
   end
 
 (** Whether feeding terminal [kind] next leads to at least one shift (or accept). *)
-let env_acceptable (e : env) (kind : int) = ty_feed e.tables e.top kind <> None
+let env_acceptable (e : env) (kind : int) = ty_is_terminal e.tables kind && ty_feed e.tables e.top kind <> None
 
 let ty_element (t : ty_tables) (f : ty_frame) : element =
   { state = f.fstate; symbol = ty_symbol t f.fstate; value = f.fvalue; loc = f.floc }
@@ -813,16 +855,16 @@ let ty_decide (env : env) : 'a checkpoint =
 let ty_reduce (env : env) (prod : int) : env =
   let t = env.tables in
   let n = t.prod_len.(prod) in
-  let vals = Array.make n ty_unit and locs = Array.make n no_loc in
-  let f = ref env.top in
-  for i = n - 1 downto 0 do
-    vals.(i) <- !f.fvalue;
-    locs.(i) <- !f.floc;
-    match !f.below with Some b -> f := b | None -> assert false
-  done;
-  let f = !f in
-  let loc = if n > 0 then { start = locs.(0).start; end_ = locs.(n - 1).end_ } else { start = f.floc.end_; end_ = f.floc.end_ } in
-  let value = t.prod_fn.(prod) vals locs 0 loc env.externs in
+  (* The frame below the right-hand side, and the stack of its symbols *)
+  let rec take (f : ty_frame) n =
+    if n = 0 then (f, ty_no_stack)
+    else
+      let b, rest = take (match f.below with Some b -> b | None -> assert false) (n - 1) in
+      (b, { ty_s = f.fstate; ty_v = f.fvalue; ty_l = f.floc; ty_b = rest })
+  in
+  let f, s = take env.top n in
+  let loc = if n > 0 then ty_range_loc (ty_nth s (n - 1)).ty_l s.ty_l else ty_empty_loc f.floc.end_ in
+  let value = t.prod_fn.(prod) s loc env.externs in
   { env with top = { fstate = ty_goto t f.fstate t.prod_lhs.(prod); fvalue = value; floc = loc; below = Some f } }
 
 let ty_only_reduction (t : ty_tables) (s : int) : int option =
@@ -924,6 +966,7 @@ let ty_recover (h : handling_error) : 'a checkpoint =
 let offer (cp : 'a checkpoint) (tok : token) : 'a checkpoint =
   match cp with
   | InputNeeded env ->
+      if not (ty_is_terminal env.tables tok.kind) then invalid_arg "offer: unknown token kind";
       (* An error token from the lexer has already been diagnosed: record it as is *)
       let errs = if tok.kind = 1 then ty_token_error tok :: env.errs else env.errs in
       ty_decide { env with errs; lookahead = Some tok }
@@ -942,26 +985,22 @@ let resume (cp : 'a checkpoint) : 'a checkpoint =
   | HandlingError h -> ty_recover h
   | _ -> invalid_arg "resume: nothing to resume"
 
-(* Tokens: an array, whose last token (EOF) repeats *)
-type ty_source = { toks : token array; mutable next : int }
+(* The tokens of the user's own lexer *)
+let ty_source (t : ty_tables) (toks : token list) : ty_source =
+  let rec check = function
+    | [] -> invalid_arg "polyacc: token sequence must end with EOF"
+    | ({ kind; _ } : token) :: rest ->
+        if not (ty_is_terminal t kind) then invalid_arg "polyacc: unknown token kind";
+        if rest <> [] || kind <> 0 then check rest
+  in
+  check toks;
+  ty_replay toks
 
-let ty_source (toks : token array) =
-  if Array.length toks = 0 || toks.(Array.length toks - 1).kind <> 0 then invalid_arg "polyacc: token sequence must end with EOF";
-  { toks; next = 0 }
-
-let ty_read (s : ty_source) : token =
-  let n = Array.length s.toks in
-  let t = s.toks.(if s.next < n then s.next else n - 1) in
-  s.next <- s.next + 1;
-  t
-
-(* The persistent env of a stack held in arrays *)
-let ty_env_of (t : ty_tables) (states : int array) (values : Obj.t array) (locs : loc array) (sp : int) (la : token option) (x : externs) : env =
-  let top = ref None in
-  for i = 0 to sp - 1 do
-    top := Some { fstate = states.(i); fvalue = values.(i); floc = locs.(i); below = !top }
-  done;
-  match !top with
+(* The persistent env of a stack *)
+let ty_env_of (t : ty_tables) (s : ty_stack) (la : token option) (x : externs) : env =
+  let rec up s acc = if s == ty_no_stack then acc else up s.ty_b (s :: acc) in
+  let add below s = Some { fstate = s.ty_s; fvalue = s.ty_v; floc = s.ty_l; below } in
+  match List.fold_left add None (up s []) with
   | Some top -> { tables = t; top; lookahead = la; externs = x; err_shifts = 0; errs = [] }
   | None -> assert false
 
@@ -969,71 +1008,49 @@ let ty_env_of (t : ty_tables) (states : int array) (values : Obj.t array) (locs 
    checkpoint API would have reached there, and a lexer error token still to be offered to it *)
 type 'a ty_fast_end = Fast_accepted of Obj.t | Fast_stopped of 'a checkpoint * token option
 
-(* The parsing loop without checkpoints: plain arrays for the stack, no intermediate states *)
-let ty_fast (t : ty_tables) (state0 : int) (src : ty_source) (x : externs) : 'a ty_fast_end =
-  let cap = ref 64 in
-  let states = ref (Array.make !cap 0) and values = ref (Array.make !cap ty_unit) and locs = ref (Array.make !cap no_loc) in
-  let sp = ref 1 in
-  !states.(0) <- state0;
-  let push s v l =
-    if !sp = !cap then begin
-      let c = !cap * 2 in
-      let ns = Array.make c 0 and nv = Array.make c ty_unit and nl = Array.make c no_loc in
-      Array.blit !states 0 ns 0 !sp;
-      Array.blit !values 0 nv 0 !sp;
-      Array.blit !locs 0 nl 0 !sp;
-      states := ns;
-      values := nv;
-      locs := nl;
-      cap := c
-    end;
-    Array.unsafe_set !states !sp s;
-    Array.unsafe_set !values !sp v;
-    Array.unsafe_set !locs !sp l;
-    incr sp
-  in
-  let state = ref state0 in
-  let result = ref None in
-  while !result = None do
-    let tok = ty_read src in
-    if tok.kind = 1 then result := Some (Fast_stopped (InputNeeded (ty_env_of t !states !values !locs !sp None x), Some tok))
+(* The parsing loop without checkpoints. The top of the stack is in the arguments: its state, value and
+   location, and what is below. So a production of one symbol that passes its value on, the most
+   frequent kind in expressions, makes no new block. *)
+let rec ty_loop (t : ty_tables) (src : ty_source) (x : externs) (tok : token) (state : int) (v : Obj.t) (l : loc) (below : ty_stack) : 'a ty_fast_end =
+  let code = ty_action t state tok.kind in
+  if code >= 0 then begin
+    let below = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
+    let next = src () in
+    if next.kind = 1 then
+      Fast_stopped (InputNeeded (ty_env_of t { ty_s = code; ty_v = tok.value; ty_l = tok.loc; ty_b = below } None x), Some next)
+    else ty_loop t src x next code tok.value tok.loc below
+  end
+  else if code = -1 then Fast_accepted v
+  else if code = ty_none then
+    Fast_stopped (ty_decide (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } (Some tok) x), None)
+  else begin
+    (* A reduction in the tables is of a production, so the arrays have it *)
+    let prod = -code - 2 in
+    let n = Array.unsafe_get t.prod_len prod and nt = Array.unsafe_get t.prod_lhs prod in
+    let action = Array.unsafe_get t.prod_fn prod in
+    if n = 1 && action == ty_m_last then ty_loop t src x tok (ty_goto t below.ty_s nt) v l below
     else begin
-      let shifted = ref false in
-      while (not !shifted) && !result = None do
-        let code = ty_action t !state tok.kind in
-        if code = ty_none then result := Some (Fast_stopped (ty_decide (ty_env_of t !states !values !locs !sp (Some tok) x), None))
-        else if code >= 0 then begin
-          state := code;
-          push code tok.value tok.loc;
-          shifted := true
-        end
-        else if code = -1 then result := Some (Fast_accepted !values.(!sp - 1))
-        else begin
-          let prod = -code - 2 in
-          let n = Array.unsafe_get t.prod_len prod in
-          let base = !sp - n in
-          let ls = !locs in
-          let loc =
-            if n > 0 then { start = ls.(base).start; end_ = ls.(base + n - 1).end_ } else { start = ls.(base - 1).end_; end_ = ls.(base - 1).end_ }
-          in
-          match (Array.unsafe_get t.prod_fn prod) !values ls base loc x with
-          | value ->
-              sp := base;
-              state := ty_goto t !states.(base - 1) (Array.unsafe_get t.prod_lhs prod);
-              push !state value loc
-          | exception Ty_error (m, l) ->
-              let info = ty_error_of m l in
-              let env = ty_env_of t !states !values !locs !sp (Some tok) x in
-              result := Some (Fast_stopped (HandlingError { env; error = Some info; info; pop = n; consume = false }, None))
-        end
-      done
+      let s = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
+      let first = if n < 2 then s else ty_nth below (n - 2) in
+      let loc = if n = 1 then l else if n = 0 then ty_empty_loc l.end_ else ty_range_loc first.ty_l l in
+      match action s loc x with
+      | value ->
+          let below = if n = 0 then s else first.ty_b in
+          ty_loop t src x tok (ty_goto t below.ty_s nt) value loc below
+      | exception Ty_error (m, l) ->
+          let info = ty_error_of m l in
+          Fast_stopped (HandlingError { env = ty_env_of t s (Some tok) x; error = Some info; info; pop = n; consume = false }, None)
     end
-  done;
-  match !result with Some r -> r | None -> assert false
+  end
+
+let ty_fast (t : ty_tables) (state : int) (src : ty_source) (x : externs) : 'a ty_fast_end =
+  let tok = src () in
+  if tok.kind = 1 then Fast_stopped (InputNeeded (ty_env_of t { ty_no_stack with ty_s = state } None x), Some tok)
+  else ty_loop t src x tok state ty_unit no_loc ty_no_stack
 
 (* Parse without recovery: stop at the first error *)
-let ty_run (t : ty_tables) (state : int) (toks : token array) (x : externs) : Obj.t =
-  match ty_fast t state (ty_source toks) x with
+let ty_run (t : ty_tables) (state : int) (src : ty_source) (x : externs) : Obj.t =
+  match ty_fast t state src x with
   | Fast_accepted v -> v
   | Fast_stopped (_, Some tok) -> raise (Parse_error (ty_token_error tok))
   | Fast_stopped (HandlingError h, None) -> raise (Parse_error (match h.error with Some e -> e | None -> h.info))
@@ -1163,13 +1180,13 @@ let ty_try_repair (h : handling_error) (pending : ty_insert list ref) (buf : tok
           (fun c ->
             if c >= 0 then
               let code = t.repair_terms.(c) in
-              let value = if code = -2 then ty_unit else t.prod_fn.(code) [||] [||] 0 loc e.externs in
+              let value = if code = -2 then ty_unit else t.prod_fn.(code) ty_no_stack loc e.externs in
               { nt = -1; itok = { kind = c; value; loc; text = "" } }
             else
               let n = -c - 1 in
               let p = ref 0 in
               Array.iter (fun (m, q) -> if m = n then p := q) t.repair_nts;
-              let value = t.prod_fn.(!p) [||] [||] 0 loc e.externs in
+              let value = t.prod_fn.(!p) ty_no_stack loc e.externs in
               { nt = n; itok = { kind = 0; value; loc; text = "" } })
           seq
       with
@@ -1194,14 +1211,12 @@ let ty_try_repair (h : handling_error) (pending : ty_insert list ref) (buf : tok
           Some (InputNeeded { e with errs; lookahead = None }))
 
 (* Parse with error recovery *)
-let ty_run_recover (t : ty_tables) (state : int) (toks : token array) (x : externs) : Obj.t option * syntax_error list * bool =
-  let src = ty_source toks in
+let ty_run_recover (t : ty_tables) (state : int) (src : ty_source) (x : externs) : Obj.t option * syntax_error list * bool =
   match ty_fast t state src x with
   | Fast_accepted v -> (Some v, [], true)
   | Fast_stopped (cp, la) ->
       let cp = ref (match la with Some tok -> offer cp tok | None -> cp) in
       let pending = ref [] and buf = ref [] in
-      let next () = ty_read src in
       let result = ref None in
       while !result = None do
         match !cp with
@@ -1214,10 +1229,10 @@ let ty_run_recover (t : ty_tables) (state : int) (toks : token array) (x : exter
                 pending := rest;
                 cp := offer !cp itok
             | [] ->
-                let tok = match !buf with tk :: rest -> buf := rest; tk | [] -> next () in
+                let tok = match !buf with tk :: rest -> buf := rest; tk | [] -> src () in
                 cp := offer !cp tok)
         | HandlingError h when Array.length t.repair_terms > 0 && h.pop = 0 && (not h.consume) && !pending = [] -> (
-            match ty_try_repair h pending buf next with Some r -> cp := r | None -> cp := resume !cp)
+            match ty_try_repair h pending buf src with Some r -> cp := r | None -> cp := resume !cp)
         | Accepted (v, errs) -> result := Some (Some v, errs, true)
         | Rejected (_, errs) -> result := Some (None, errs, false)
         | _ -> cp := resume !cp
@@ -1418,10 +1433,10 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t 
           if pending <> [] then stack := pending @ !stack
           else begin
             let get k = match (ty_edge g k).gvalue with Some v -> v | None -> assert false in
-            let vals = Array.map (fun k -> fst (get k)) d.dkids and locs = Array.map (fun k -> snd (get k)) d.dkids in
-            let n = Array.length locs in
-            let loc = if n = 0 then { start = d.dend; end_ = d.dend } else { start = locs.(0).start; end_ = locs.(n - 1).end_ } in
-            (match t.prod_fn.(d.dprod) vals locs 0 loc x with
+            let push below k = let v, l = get k in { ty_s = 0; ty_v = v; ty_l = l; ty_b = below } in
+            let s = Array.fold_left push ty_no_stack d.dkids in
+            let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_range_loc (snd (get d.dkids.(0))) s.ty_l in
+            (match t.prod_fn.(d.dprod) s loc x with
              | v -> ed.gvalue <- Some (v, loc)
              | exception Ty_error (m, l) -> raise (Parse_error (ty_error_of m l)));
             stack := List.tl !stack
@@ -1431,7 +1446,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : externs) : Obj.t 
 
 (* Parse with the GLR parser: stop at the first error or unresolved ambiguity (Parse_error).
    [limit]: reductions per token (0: no limit). *)
-let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) (x : externs) : Obj.t =
+let ty_glr_run (t : ty_tables) (state : int) (src : ty_source) (limit : int) (x : externs) : Obj.t =
   let g = { nodes = { items = [||]; len = 0 }; edges = { items = [||]; len = 0 } } in
   let add_edge gfrom gto leaf derivs =
     let e = g.edges.len and tn = ty_node g gto in
@@ -1456,10 +1471,9 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) 
   let count = ref ty_glr_tokens in
   let frontier = ref [ add_node state no_loc.end_ ] in
   let gend = ref no_loc.end_ in
-  let src = ty_source toks in
   let result = ref None in
   while !result = None do
-    let tok = ty_read src in
+    let tok = src () in
     let kind = tok.kind in
     if kind = 1 then raise (Parse_error (ty_token_error tok));
     incr count;
@@ -1543,22 +1557,8 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) 
   match !result with Some root -> ty_glr_eval t g root x | None -> assert false
 
 (* The GLR parser does not recover from errors: the result holds the first error *)
-let ty_glr_run_recover (t : ty_tables) (state : int) (toks : token array) (limit : int) (x : externs) : Obj.t option * syntax_error list * bool =
-  match ty_glr_run t state toks limit x with v -> (Some v, [], true) | exception Parse_error e -> (None, [ e ], false)
-
-(* ---------------- Actions for EBNF expansions ----------------
-
-   A list under construction is an OCaml list in reverse order. *)
-
-let ty_m_unit : ty_action = fun _ _ _ _ _ -> ty_unit
-let ty_m_first : ty_action = fun v _ b _ _ -> v.(b)
-let ty_m_pick i : ty_action = fun v _ b _ _ -> v.(b + i)
-let ty_m_none : ty_action = fun _ _ _ _ _ -> Obj.repr None
-let ty_m_some : ty_action = fun v _ b _ _ -> Obj.repr (Some v.(b))
-let ty_m_empty : ty_action = fun _ _ _ _ _ -> Obj.repr []
-let ty_m_single : ty_action = fun v _ b _ _ -> Obj.repr [ v.(b) ]
-let ty_m_cons li ei : ty_action = fun v _ b _ _ -> Obj.repr (v.(b + ei) :: (Obj.obj v.(b + li) : Obj.t list))
-let ty_m_freeze : ty_action = fun v _ b _ _ -> Obj.repr (List.rev (Obj.obj v.(b) : Obj.t list))
+let ty_glr_run_recover (t : ty_tables) (state : int) (src : ty_source) (limit : int) (x : externs) : Obj.t option * syntax_error list * bool =
+  match ty_glr_run t state src limit x with v -> (Some v, [], true) | exception Parse_error e -> (None, [ e ], false)
 
 (* Tables: lists of strings by index into the string pool *)
 let ty_strs (pool : string array) (s : string) = Array.map (fun i -> pool.(i)) (ty_unpack s)

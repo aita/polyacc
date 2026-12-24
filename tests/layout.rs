@@ -318,7 +318,7 @@ fn wide_tables() {
             "rust" => &["TyActCells = TyCells<8>", "TyGotoCells = TyCells<8>"],
             "go" => &["tyActBits  = 32", "tyGotoBits = 32"],
             "java" => &["int[] actCodes", "int[] gotoCodes"],
-            "ocaml" => &["let ty_act_code (s : string) (i : int) : int = ty_at32", "let ty_goto_code (s : string) (i : int) : int = ty_at32"],
+            "ocaml" => &["let[@inline] ty_act_code (s : string) (i : int) : int = ty_at32", "let[@inline] ty_goto_code (s : string) (i : int) : int = ty_at32"],
             // (Only the data says it)
             "ts" | "python" => &[],
             _ => &["TY_ACT_BITS = 32, TY_GOTO_BITS = 32"],

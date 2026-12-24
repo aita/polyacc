@@ -311,7 +311,7 @@ impl CellTable {
     fn readers(&self) -> String {
         let col = read(self.bits, false, "(2 * i)", self.column_offset as i64);
         let code = read(self.bits, false, "((2 * i) + 1)", self.code_offset);
-        format!("let ty_{0}_col (s : string) (i : int) : int = {1}\nlet ty_{0}_code (s : string) (i : int) : int = {2}\n", self.name, col, code)
+        format!("let[@inline] ty_{0}_col (s : string) (i : int) : int = {1}\nlet[@inline] ty_{0}_code (s : string) (i : int) : int = {2}\n", self.name, col, code)
     }
 }
 
@@ -536,18 +536,20 @@ impl<'a> Emitter<'a> {
         self.extern_calls();
         body::functions(self.x, &mut self.out);
         let mut fns: Vec<String> = Vec::new();
-        // By the function of the action: several productions can have the same
-        let mut names: HashMap<FunId, String> = HashMap::new();
+        // By the function of the action, which several productions can have, and the length of the
+        // right-hand side: the action finds its symbols from the end
+        let mut names: HashMap<(FunId, usize), String> = HashMap::new();
         for (p, a) in self.x.p.code.actions.iter().enumerate() {
+            let n = self.g.prods[p].rhs.len();
             fns.push(match a {
                 ProdAction::Accept => "ty_m_unit".into(),
                 ProdAction::BuilderNil => "ty_m_empty".into(),
-                ProdAction::Pick(0) => "ty_m_first".into(),
-                ProdAction::Pick(j) => format!("(ty_m_pick {})", j),
+                ProdAction::Pick(j) if j + 1 == n => "ty_m_last".into(),
+                ProdAction::Pick(j) => format!("(ty_m_pick {})", n - 1 - j),
                 ProdAction::Freeze => "ty_m_freeze".into(),
                 ProdAction::BuilderOne => "ty_m_single".into(),
-                ProdAction::BuilderPush { list, elem } => format!("(ty_m_cons {} {})", list, elem),
-                ProdAction::Run(f) => names.entry(*f).or_insert_with(|| body::action(self.x, &format!("ty_a{}", p), self.x.p.code.fun(*f), &mut self.out)).clone(),
+                ProdAction::BuilderPush { list, elem } => format!("(ty_m_cons {} {})", n - 1 - list, n - 1 - elem),
+                ProdAction::Run(f) => names.entry((*f, n)).or_insert_with(|| body::action(self.x, &format!("ty_a{}", p), self.x.p.code.fun(*f), n, &mut self.out)).clone(),
             });
         }
         let g = self.g;
@@ -678,7 +680,7 @@ impl<'a> Emitter<'a> {
         for (name, bits) in types.filter(|(name, _)| !name.ends_with("Cell")) {
             // States and what the tables hold are valid indexes
             let checked = !["TyActBase", "TyActDefault", "TyGotoBase", "TyLexClass", "TyLexTrans", "TyLexAccept"].contains(&name);
-            let _ = writeln!(o, "let {} (s : string) (i : int) : int = {}", super::snake_case(name), read(bits, checked, "i", self.offset(name) as i64));
+            let _ = writeln!(o, "let[@inline] {} (s : string) (i : int) : int = {}", super::snake_case(name), read(bits, checked, "i", self.offset(name) as i64));
         }
         for cells in self.cells() {
             o.push_str(&cells.readers());
@@ -755,12 +757,19 @@ impl<'a> Emitter<'a> {
         let (xparam, xpass, xval) = if has_ext { (" ~(externs : externs)", " ~externs", "externs") } else { ("", "", "()") };
         let tables = if multi { "(ty_tables_of features)" } else { "ty_tables_0" };
         let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
+        // A token is read when the parser needs it, so it dies young; but all are converted before any
+        // action runs if an extern would see the difference
+        let source = format!("(ty_lex {} ty_convert text {})", lex, xval);
+        let source = match c.tokens.iter().any(|t| matches!(t.convert, Some(Convert::Extern(_)))) {
+            true => format!("(ty_replay (ty_tokens {}))", source),
+            false => source,
+        };
         let d = x.diag();
         if !c.lexers.is_empty() {
             let fp = if c.tokens_vary { " ?(features = default_features)" } else { "" };
             self.line("(** Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. *)");
             self.line(format!("let tokenize{}{} (text : string) : token list =", fp, xparam));
-            self.line(format!("  Array.to_list (ty_lex {} ty_convert text {})", lex, xval));
+            self.line(format!("  ty_tokens (ty_lex {} ty_convert text {})", lex, xval));
             self.line("");
         }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
@@ -772,9 +781,9 @@ impl<'a> Emitter<'a> {
             let (run, run_recover) = if c.glr { ("ty_glr_run", "ty_glr_run_recover") } else { ("ty_run", "ty_run_recover") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
-            self.line(format!("let ty_parse_{}{}{} (toks : token array) : {} =", base, params, xparam, ret));
+            self.line(format!("let ty_parse_{}{}{} (src : ty_source) : {} =", base, params, xparam, ret));
             self.out.push_str(ext_let);
-            self.line(format!("  let v : {} = Obj.obj ({} {} {} toks {}{}) in", ret, run, tables, state, limit, xval));
+            self.line(format!("  let v : {} = Obj.obj ({} {} {} src {}{}) in", ret, run, tables, state, limit, xval));
             if let Some(f) = r.check {
                 // `#[check(f)]`: the first error-level report fails the parse
                 self.line(format!("  (match List.find_opt (fun (r : {} report) -> r.level = Level.Error) ({}) with", d, self.run_check(f, "v")));
@@ -783,9 +792,9 @@ impl<'a> Emitter<'a> {
             }
             self.line("  v");
             self.line("");
-            self.line(format!("let ty_try_parse_{}{}{} (toks : token array) : ({}, {}) parse_result =", base, params, xparam, ret, d));
+            self.line(format!("let ty_try_parse_{}{}{} (src : ty_source) : ({}, {}) parse_result =", base, params, xparam, ret, d));
             self.out.push_str(ext_let);
-            self.line(format!("  let v, errors, accepted = {} {} {} toks {}{} in", run_recover, tables, state, limit, xval));
+            self.line(format!("  let v, errors, accepted = {} {} {} src {}{} in", run_recover, tables, state, limit, xval));
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
                 Some(f) => self.line(format!("  let diagnostics = match value with Some v -> {} | None -> [] in", self.run_check(f, "v"))),
@@ -796,21 +805,21 @@ impl<'a> Emitter<'a> {
             if !c.lexers.is_empty() {
                 self.line(format!("(** Parse the whole input as [{}]. Raises [Parse_error] at the first error. *)", r.name));
                 self.line(format!("let parse_{}{}{} (text : string) : {} =", base, params, xparam, ret));
-                self.line(format!("  ty_parse_{}{}{} (ty_lex {} ty_convert text {})", base, pass, xpass, lex, xval));
+                self.line(format!("  ty_parse_{}{}{} {}", base, pass, xpass, source));
                 self.line("");
                 self.line(format!("(** Parse the whole input as [{}] with error recovery. *)", r.name));
                 self.line(format!("let try_parse_{}{}{} (text : string) : ({}, {}) parse_result =", base, params, xparam, ret, d));
-                self.line(format!("  ty_try_parse_{}{}{} (ty_lex {} ty_convert text {})", base, pass, xpass, lex, xval));
+                self.line(format!("  ty_try_parse_{}{}{} {}", base, pass, xpass, source));
                 self.line("");
             }
             self.line("(** Parse a token sequence produced by an external lexer; it must end with EOF (kind 0).");
             self.line("    Raises [Parse_error] at the first error. *)");
             self.line(format!("let parse_{}_tokens{}{} (tokens : token list) : {} =", base, params, xparam, ret));
-            self.line(format!("  ty_parse_{}{}{} (Array.of_list tokens)", base, pass, xpass));
+            self.line(format!("  ty_parse_{}{}{} (ty_source {} tokens)", base, pass, xpass, tables));
             self.line("");
             self.line("(** Parse a token sequence with error recovery. ERROR tokens are reported as errors. *)");
             self.line(format!("let try_parse_{}_tokens{}{} (tokens : token list) : ({}, {}) parse_result =", base, params, xparam, ret, d));
-            self.line(format!("  ty_try_parse_{}{}{} (Array.of_list tokens)", base, pass, xpass));
+            self.line(format!("  ty_try_parse_{}{}{} (ty_source {} tokens)", base, pass, xpass, tables));
             self.line("");
             if let Some(f) = r.check {
                 let lp = if diags { " ?(levels = default_levels)" } else { "" };

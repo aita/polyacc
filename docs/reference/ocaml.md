@@ -68,7 +68,7 @@ and `?levels` only if it has [features or diagnostics](api.md#features-and-level
 |---|---|
 | `parse_notes ?features ?levels ~externs text` | The value. Raises `Parse_error e` |
 | `try_parse_notes ?features ?levels ~externs text` | A `parse_result` |
-| `parse_notes_tokens ... tokens`, `try_parse_notes_tokens ... tokens` | The same from a `token list` |
+| `parse_notes_tokens ... tokens`, `try_parse_notes_tokens ... tokens` | The same from a `token list`, which ends with EOF; an unknown `kind` is an `Invalid_argument` |
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
 | `start_notes ?features ~externs ()` | A `checkpoint` |
 | `tokenize ?features ~externs text` | A `token list` |

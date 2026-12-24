@@ -23,4 +23,4 @@ rule main =
   | "neg" a=NUM          { -(0 - a - 1) }
   | "big"                { 4611686018427387904 }
   | "len" a=NUM          { match a with 4611686018427387904 -> 1 | 7 -> 2 | _ -> 3 }
-  | "unused" a=NUM       { let _: int = a + 1 in let _: int = 4611686018427387904 in a }  // no error
+  | "unused" a=NUM       { let _: int = a + 1 in let _ = 4611686018427387904 in a }  // no error

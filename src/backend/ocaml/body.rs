@@ -29,7 +29,7 @@ pub const fn policy(int64: bool) -> NestPolicy {
 }
 
 /// Names that the functions use for themselves, or from the standard library and the runtime
-const LOCALS: &[&str] = &["v_", "l_", "b_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
+const LOCALS: &[&str] = &["s_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
 
 /// An expression or pattern, and how tightly it binds, so that parentheses are only where they are
 /// needed
@@ -225,8 +225,8 @@ pub fn functions(x: &Cx, out: &mut String) {
 }
 
 /// The function of an action, by its name in the generated code, which it adds to `out` if the runtime
-/// has none for it
-pub fn action(x: &Cx, name: &str, f: &Fun, out: &mut String) -> String {
+/// has none for it. `n`: the length of the right-hand side
+pub fn action(x: &Cx, name: &str, f: &Fun, n: usize, out: &mut String) -> String {
     match (&f.body.stmts[..], &f.body.end) {
         ([], End::Yield(xs)) => match xs[..] {
             [] | [Atom::Lit(Lit::Unit)] => return "ty_m_unit".into(),
@@ -234,21 +234,22 @@ pub fn action(x: &Cx, name: &str, f: &Fun, out: &mut String) -> String {
             [Atom::Lit(Lit::Nil(_))] => return "ty_m_empty".into(),
             _ => {}
         },
-        ([Stmt::Let { op: Op::Some(of), .. }], _) if f.params.first().is_some_and(|p| p.source == ParamSource::Rhs(0) && of.var() == Some(p.var)) => {
+        ([Stmt::Let { op: Op::Some(of), .. }], _) if n == 1 && f.params.first().is_some_and(|p| p.source == ParamSource::Rhs(0) && of.var() == Some(p.var)) => {
             return "ty_m_some".into();
         }
         _ => {}
     }
     let mut b = Body::new(x, f, vec![]);
+    b.symbols = n;
     let mut lines = vec![];
     for p in &f.params {
         if let ParamSource::Rhs(j) = p.source {
-            lines.push(format!("let {} : {} = Obj.obj v_.(b_ + {}) in", b.names[p.var.index()], x.ml(f.vars[p.var.index()].ty), j));
+            lines.push(format!("let {} : {} = Obj.obj {}.ty_v in", b.names[p.var.index()], x.ml(f.vars[p.var.index()].ty), b.symbol(j)));
         }
     }
     let value = b.block(&f.body, To::Value);
     lines.extend(value.between("Obj.repr (", &format!(" : {})", x.ml(f.ret))));
-    *out += &format!("(* {} *)\nlet {} : ty_action = fun v_ l_ b_ loc_ x_ ->\n{}\n\n", comment(&f.name), name, indent(lines).join("\n"));
+    *out += &format!("(* {} *)\nlet {} : ty_action = fun s_ loc_ x_ ->\n{}\n\n", comment(&f.name), name, indent(lines).join("\n"));
     name.into()
 }
 
@@ -269,6 +270,8 @@ struct Body<'a> {
     names: Vec<String>,
     /// Functions that may come after this one, so that the types of their parameters are not known yet
     others: Vec<usize>,
+    /// The length of the right-hand side, for an action
+    symbols: usize,
     /// The number of reports so far
     reports: usize,
 }
@@ -282,7 +285,12 @@ impl<'a> Body<'a> {
         };
         let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s) || s.starts_with("level_");
         let names = locals(f, &plan, &legal, &taken);
-        Body { x, f, plan, names, others, reports: 0 }
+        Body { x, f, plan, names, others, symbols: 0, reports: 0 }
+    }
+
+    /// The entry of the stack for a symbol of the right-hand side: the last one is on top
+    fn symbol(&self, j: usize) -> String {
+        format!("s_{}", ".ty_b".repeat(self.symbols - 1 - j))
     }
 
     fn ty(&self, v: VarId) -> TyId {
@@ -533,7 +541,7 @@ impl<'a> Body<'a> {
         match a {
             Atom::Lit(l) => self.literal(l),
             Atom::Here => e("loc_", ATOM),
-            Atom::RhsLoc(j) => e(format!("l_.(b_ + {})", j), ATOM),
+            Atom::RhsLoc(j) => e(format!("{}.ty_l", self.symbol(*j)), ATOM),
             Atom::Var(v) if self.plan.place(*v) == Place::Name => e(&self.names[v.index()], ATOM),
             Atom::Var(v) => match self.plan.def(*v) {
                 Def::Op(op) => self.op_of(op, known, self.ty(*v)),
@@ -652,7 +660,10 @@ impl<'a> Body<'a> {
                 let args = if args.is_empty() { vec!["()".into()] } else { self.atoms(args, true, ATOM) };
                 e(format!("ty_x_{} x_ {} {}", x.p.names.externs[*ext], self.atom(at, true).at(ATOM), args.join(" ")), APPLY)
             }
-            Op::RangeLoc { lo, hi } => e(format!("ty_range_loc l_ b_ {} {} loc_", lo, hi), APPLY),
+            Op::RangeLoc { lo, hi } if lo + 1 == *hi => e(format!("{}.ty_l", self.symbol(*lo)), ATOM),
+            Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_range_loc {}.ty_l {}.ty_l", self.symbol(*lo), self.symbol(hi - 1)), APPLY),
+            Op::RangeLoc { lo: 0, .. } => e("ty_empty_loc loc_.start", APPLY),
+            Op::RangeLoc { lo, .. } => e(format!("ty_empty_loc {}.ty_l.end_", self.symbol(lo - 1)), APPLY),
             Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
