@@ -82,17 +82,14 @@ const GLR_KINDS: &[Kind] = &[
     kind("brackets", "letters", ["", "(", "", ")", ""]),
 ];
 
-/// What is known to grow faster: what the name of the driver starts with, the kind, why, and whether to leave it out
-const KNOWN: &[(&str, &str, &str, bool)] = &[
+/// What is known to grow faster: what the name of the driver starts with, the kind, and why
+const KNOWN: &[(&str, &str, &str)] = &[
     // DESIGN.md section 6.2
-    ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies", false),
-    // sys.get_int_max_str_digits()
-    ("python", "long number", "Python's `int` raises a ValueError for more than 4300 digits", true),
-    ("cython", "long number", "Python's `int` raises a ValueError for more than 4300 digits", true),
+    ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies"),
 ];
 
-fn known(lang: &str, k: &Kind) -> Option<(&'static str, bool)> {
-    KNOWN.iter().find(|x| lang.starts_with(x.0) && x.1 == k.name).map(|x| (x.2, x.3))
+fn known(lang: &str, k: &Kind) -> Option<&'static str> {
+    KNOWN.iter().find(|x| lang.starts_with(x.0) && x.1 == k.name).map(|x| x.2)
 }
 
 /// The lines of the driver's input: the kinds, and the n to start with
@@ -107,7 +104,6 @@ fn input(kinds: &[(&Kind, usize)]) -> String {
 fn measure(kinds: &'static [Kind], lang: &str, dir: &Path, driver: &dyn Fn(&Path) -> Command) {
     let mut left: Vec<(&Kind, usize)> = kinds
         .iter()
-        .filter(|k| !known(lang, k).is_some_and(|x| x.1))
         // (Repairs change nothing without errors)
         .filter(|k| !lang.ends_with("repairs") || ["error", "open", "tokens", "brackets"].iter().any(|w| k.name.contains(w)))
         .map(|k| (k, 100)).collect();
@@ -132,7 +128,7 @@ fn measure(kinds: &'static [Kind], lang: &str, dir: &Path, driver: &dyn Fn(&Path
             // (Too little to tell, or not more than what linear growth from 5 or 10 ms would take)
             let fine = eight < LIMIT * one || eight < 0.08;
             match known(lang, k) {
-                Some((why, _)) if fine && attempt == 0 => common::say(&format!("growth {}: `{}` is known to grow fast ({}), but did not", lang, k.name, why)),
+                Some(why) if fine && attempt == 0 => common::say(&format!("growth {}: `{}` is known to grow fast ({}), but did not", lang, k.name, why)),
                 None if !fine => {
                     let _ = writeln!(report, "{}, {}: {:.3} s for {}, {:.3} s for 8 times that", lang, k.name, one, n, eight);
                     // (From this n on: a disturbed measurement of a smaller one would hide the growth)

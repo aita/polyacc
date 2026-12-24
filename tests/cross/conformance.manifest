@@ -192,6 +192,14 @@ starts = ["items"]
 vocab = ["/*", "/*", "<%", "<%", "$", "\"", "*/", "%>", "!", "!!", ";", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cé", "aaaaaaaaaaaaaaaa-", "\n"]
 configs = []
 
+[ints]
+path = tests/cross/ints.polyacc
+inputs = tests/cross/ints.inputs
+expected = tests/cross/ints.expected
+starts = ["items"]
+vocab = ["9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "0", "-0", "00000000000000000000001", "'7", "'-0000000000000000000008", "'x", ";", ";", ";", "-"]
+configs = []
+
 [repair]
 path = tests/cross/repair.polyacc
 inputs = tests/cross/repair.inputs

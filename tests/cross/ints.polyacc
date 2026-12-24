@@ -1,0 +1,28 @@
+// Integers at the limits of their type, and of more digits than Python's `int` takes, which only
+// `long_cases` in tests/cross.rs has
+grammar Ints
+
+type Item =
+  | Num(int)
+  | Parsed(int)
+  | Bad(string)
+
+token NUM(int)     = /-?[0-9]+/
+// Text for parse_int, after the quote
+token TEXT(string) = /'[0-9a-z-]*/
+token ";"
+skip / /
+
+start items
+
+rule items = | xs=list(item) { xs }
+
+rule item =
+  | n=NUM ";"   { Num(n) }
+  | s=TEXT ";"  { Parsed(parse_int(concat(rest(chars(s))))) }
+  | e=error ";" { Bad(e.message) }
+
+fn rest(xs: List<string>) -> List<string> =
+  match xs with
+  | [] -> []
+  | [_, ..r] -> r
