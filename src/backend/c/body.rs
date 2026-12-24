@@ -63,14 +63,13 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
 /// The call of a `fn`. `loc`: a pointer to the location it is called with; `out`: a pointer for its
 /// value if it can fail
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, out: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(x, f);
+    let s = shape(x, x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.cx.then(|| "cx".to_string()));
     all.extend(s.loc.then(loc));
     all.extend(args.iter().cloned());
     all.extend((s.fails && s.ret.is_some()).then(|| out.to_string()));
-    format!("ty_fn_{}({})", f.name, all.join(", "))
+    format!("ty_fn_{}({})", x.p.code.fun_name(f), all.join(", "))
 }
 
 pub fn can_fail(x: &Cx, f: FunId) -> bool {
@@ -79,9 +78,8 @@ pub fn can_fail(x: &Cx, f: FunId) -> bool {
 
 /// The `fn` declarations of the spec, `ty_fn_<name>`
 pub fn functions(x: &Cx, out: &mut String) {
-    let funs: Vec<&Fun> = x.p.code.funs.iter().filter(|f| f.kind == FunKind::User).collect();
     let mut defs = String::new();
-    for f in funs {
+    for (f, name) in x.p.code.functions() {
         let s = shape(x, f);
         let mut b = Body::new(x, f, if s.fails { How::Out } else { How::Value });
         let mut ps = vec![];
@@ -103,7 +101,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         if ps.is_empty() {
             ps.push("void".into());
         }
-        let head = format!("static TY_UNUSED {}", decl(&ret, &format!("ty_fn_{}({})", f.name, ps.join(", "))));
+        let head = format!("static TY_UNUSED {}", decl(&ret, &format!("ty_fn_{}({})", name, ps.join(", "))));
         b.function();
         let mut own = vec![];
         own.extend(s.cx.then_some("cx"));
@@ -550,6 +548,9 @@ impl<'a> Body<'a> {
                 let f = match c {
                     Checked::ParseInt => "ty_int_of_string",
                     Checked::ParseFloat => "ty_float_of_string",
+                    Checked::ParseIntBase => "ty_int_of_base",
+                    Checked::ParseHexFloat => "ty_hex_float",
+                    Checked::Unescape => "ty_unescape",
                     c => {
                         let c = match c {
                             Checked::Div => "'/'",
@@ -729,6 +730,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => new(format!("ty_rev_{}", x.mangle(ty))),
             Prim::Len => e(format!("(int64_t){}.len", a(0).at(POSTFIX)), UNARY),
             Prim::Chars => new("ty_chars".into()),
+            Prim::StrLen => e(format!("ty_str_len({})", self.atoms(xs).join(", ")), POSTFIX),
+            Prim::StrContains => e(format!("ty_contains({})", self.atoms(xs).join(", ")), POSTFIX),
+            Prim::StartsWith => e(format!("ty_starts_with({})", self.atoms(xs).join(", ")), POSTFIX),
+            Prim::EndsWith => e(format!("ty_ends_with({})", self.atoms(xs).join(", ")), POSTFIX),
+            Prim::Slice => new("ty_slice".into()),
+            Prim::Replace => new("ty_replace".into()),
+            Prim::Trim => new("ty_trim".into()),
+            Prim::TrimStart => new("ty_trim_start".into()),
+            Prim::TrimEnd => new("ty_trim_end".into()),
+            Prim::ToLower => new("ty_to_lower".into()),
+            Prim::ToUpper => new("ty_to_upper".into()),
+            Prim::Split => new("ty_split".into()),
+            Prim::JoinWith => new("ty_join".into()),
+            Prim::IntToFloat => e(format!("(double){}", a(0).at(UNARY)), UNARY),
+            Prim::FloatToStr => new("ty_float_to_string".into()),
             Prim::CharCode => e(format!("ty_char_code({})", a(0).s), POSTFIX),
             Prim::CharOf => new("ty_char_of".into()),
             Prim::LocOf => e(format!("{}->loc", a(0).at(POSTFIX)), POSTFIX),

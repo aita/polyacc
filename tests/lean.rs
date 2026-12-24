@@ -591,13 +591,13 @@ fn random_programs() {
     });
 }
 
-/// Decimal numbers near the middle between two floats, near the ends of the range and at random
+/// Numbers in decimal and in base 16 near the middle between two floats, near the ends of the range and at random
 #[test]
 fn floats() {
     if !have("lean") {
         return;
     }
-    let src = "grammar T\ntoken X\nstart s\nfn f(s: string) -> float = parse_float(s)\nrule s = | X -> f(\"1\")\n";
+    let src = "grammar T\ntoken X\nstart s\nfn f(s: string) -> float = parse_float(s)\nfn g(s: string) -> float = parse_float(s, base: 16)\nfn h(s: string) -> string = float_to_string(parse_float(s))\nfn k(s: string) -> string = float_to_string(parse_float(s, base: 16))\nrule s = | X -> f(\"1\")\n";
     let out = polypact::check("t", src);
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
     let ir = ir(&c, &g, &v);
@@ -610,20 +610,25 @@ fn floats() {
         let odd = (bits | 1 << 53 | 1) & ((1 << 54) - 1);
         let k = rng.below(31) as u32;
         let near = ["", "0000000000000000000000000001", ".0", "0"][i % 4];
-        texts.push(match i % 8 {
+        // In base 16: next to the middle too, also of the small ones that have fewer bits
+        let shift = rng.below(4) as i32;
+        let hex = format!("{:x}{}p{}", odd << shift, ["", ".0", ".00000000000000000000001", ".8"][rng.below(4)], if i % 3 == 0 { -1080 - rng.below(55) as i32 } else { rng.below(2100) as i32 - 1080 });
+        texts.push((if i % 4 == 0 { 3 } else { 1 }, hex));
+        texts.push((if i % 3 == 0 { 2 } else { 0 }, match i % 8 {
             0..=2 => format!("{}{}", odd << k, if i % 4 == 0 { "" } else { ".00000000000000000000000001" }),
             3..=5 => format!("{}{}e-{}", odd * 5u128.pow(k), near, k as usize + if near.starts_with('.') { 0 } else { near.len() }),
             6 => format!("{}.{}e{}", rng.below(10), bits, 300 + rng.below(12)),
             _ => format!("{}.{}e-{}", rng.below(10), bits, 300 + rng.below(30)),
-        });
+        }));
     }
     let none = loc_text(&polypact::interp::NO_LOC);
     let asked: Vec<String> = texts
         .iter()
-        .map(|t| format!("{{\"code\":{{\"k\":\"Function\",\"id\":0}},\"args\":[\"{}\"],\"locs\":[],\"here\":{},\"states\":[],\"levels\":[],\"werror\":false,\"externs\":[]}}", t, none))
+        .map(|(f, t)| format!("{{\"code\":{{\"k\":\"Function\",\"id\":{}}},\"args\":[\"{}\"],\"locs\":[],\"here\":{},\"states\":[],\"levels\":[],\"werror\":false,\"externs\":[]}}", f, t, none))
         .collect();
-    let value = |t: &String| match it.eval(Piece::Function(0), &[Val::Str(Rc::from(t.as_str()))], &[], polypact::interp::NO_LOC, vec![]).value {
+    let value = |(f, t): &(usize, String)| match it.eval(Piece::Function(*f), &[Val::Str(Rc::from(t.as_str()))], &[], polypact::interp::NO_LOC, vec![]).value {
         Ok(Val::Float(f)) => format!("ok [\"f\",{}] states ", f.to_bits()),
+        Ok(Val::Str(s)) => format!("ok \"{}\" states ", s),
         _ => panic!("{}", t),
     };
     let want: Vec<String> = ["structural", "0 matches"].map(String::from).into_iter().chain(texts.iter().map(value)).collect();

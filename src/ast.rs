@@ -469,10 +469,12 @@ pub enum ExprKind {
     List(Vec<Expr>),
     /// `[x, ..xs]`
     Cons(Box<Expr>, Box<Expr>),
+    /// `[e | p <- xs, cond, let q = a]`
+    Comp(Box<Expr>, Vec<Qual>),
     /// `a ++ b` (lists or strings)
     Append(Box<Expr>, Box<Expr>),
     /// `f(e, ..., k: e, ...)`; keyword arguments come after the positional ones (only the report
-    /// operations take any: `error(d, msg, loc: l)`)
+    /// operations and some built-in functions take any: `error(d, msg, loc: l)`)
     Call(Name, Vec<Expr>, Vec<(Name, Expr)>),
     /// `{ let p: T = e; body }`
     Let(Pat, Option<TypeExpr>, Box<Expr>, Box<Expr>),
@@ -492,6 +494,25 @@ pub enum ExprKind {
     Assign(Name, Box<Expr>),
     /// `$loc` / `$loc(x)`
     Loc(Option<Name>),
+}
+
+/// A part of a list comprehension after the `|`
+#[derive(Debug, Clone)]
+pub enum Qual {
+    /// `p <- xs`: for each element that `p` matches
+    Gen(Pat, Expr),
+    /// Only if this is true
+    Cond(Expr),
+    /// `let p: T = e`
+    Let(Pat, Option<TypeExpr>, Expr),
+}
+
+impl Qual {
+    pub fn expr(&self) -> &Expr {
+        match self {
+            Qual::Gen(_, e) | Qual::Cond(e) | Qual::Let(_, _, e) => e,
+        }
+    }
 }
 
 /// `| p if guard -> body`

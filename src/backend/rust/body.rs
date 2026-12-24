@@ -84,24 +84,24 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
 }
 
 /// What a function that code calls is named
-fn fn_name(f: &Fun) -> String {
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
     match f.kind {
         FunKind::Clause { .. } => format!("ty_op_{}", f.name),
         FunKind::Init { .. } => format!("ty_init_{}", snake_case(&f.name)),
-        _ => format!("ty_fn_{}", f.name),
+        _ => format!("ty_fn_{}", x.p.code.fun_name(id)),
     }
 }
 
-/// The call of a function, without the `?` if it can fail. `loc`: the location it is called with
-pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, reporter: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(x, f);
+/// The call of a `fn`, without the `?` if it can fail. `loc`: the location it is called with
+pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, cx: &str, reporter: &str) -> String {
+    let s = shape(x, x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.loc.then(loc));
-    all.extend(s.cx.then(|| "cx_".to_string()));
+    all.extend(s.cx.then(|| cx.to_string()));
     all.extend(s.reports.then(|| reporter.to_string()));
     all.extend(args.iter().cloned());
-    format!("{}({})", fn_name(f), all.join(", "))
+    format!("{}({})", fn_name(x, f), all.join(", "))
 }
 
 pub fn can_fail(x: &Cx, f: FunId) -> bool {
@@ -110,7 +110,7 @@ pub fn can_fail(x: &Cx, f: FunId) -> bool {
 
 /// The `fn` declarations of the spec, `ty_fn_<name>`, and the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
-    for f in x.p.code.funs.iter().filter(|f| matches!(f.kind, FunKind::User | FunKind::Clause { .. } | FunKind::Init { .. })) {
+    for (id, f) in x.p.code.callable() {
         let s = shape(x, f);
         let mut b = Body::new(x, f);
         let unit = x.types().is_unit(f.ret);
@@ -138,7 +138,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         if f.params.iter().any(|p| p.assigned && reads.0[p.var.index()] <= 0) {
             *out += "#[allow(unused_assignments)]\n";
         }
-        *out += &format!("fn {}{}{} {{\n{}\n}}\n\n", fn_name(f), lt, sig, indent(lines).join("\n"));
+        *out += &format!("fn {}{}{} {{\n{}\n}}\n\n", fn_name(x, id), lt, sig, indent(lines).join("\n"));
     }
 }
 
@@ -641,10 +641,14 @@ impl<'a> Body<'a> {
                     Checked::Shr => "ty_int_shr",
                     Checked::ParseInt => "ty_int_of_string",
                     Checked::ParseFloat => "ty_float_of_string",
+                    Checked::ParseIntBase => "ty_int_of_base",
+                    Checked::ParseHexFloat => "ty_hex_float",
+                    Checked::Unescape => "ty_unescape",
                 };
                 let mut args = self.atoms(xs, true);
                 args.push(self.atom(at, true).s);
-                e(format!("{}?", call_(f, args).s), POSTFIX)
+                let x = format!("{}?", call_(f, args).s);
+                e(if *c == Checked::Unescape { format!("cx_.a.alloc_str(&{})", x) } else { x }, POSTFIX)
             }
             Op::Ctor { ty, ctor, args, loc } => {
                 let names = &x.p.names.types[*ty].ctors[*ctor];
@@ -683,7 +687,7 @@ impl<'a> Body<'a> {
             Op::Some(v) => call_("Some", vec![self.atom(v, known).s]),
             Op::Concat(xs) => new("ty_concat", vec![format!("&[{}]", self.atoms(xs, true).join(", "))]),
             Op::Call { fun, args, at } => {
-                let s = call(x, *fun, &self.atoms(args, true), || self.atom(at, true).s, "r_");
+                let s = call(x, *fun, &self.atoms(args, true), || self.atom(at, true).s, "cx_", "r_");
                 e(format!("{}{}", s, if can_fail(x, *fun) { "?" } else { "" }), POSTFIX)
             }
             Op::Extern { ext, args, at } => {
@@ -705,6 +709,9 @@ impl<'a> Body<'a> {
         let call = |f: &str, args: Vec<String>| e(format!("{}({})", f, args.join(", ")), POSTFIX);
         let new = |f: &str| call(f, [vec!["cx_.a".to_string()], self.atoms(xs, false)].concat());
         let of = |i: usize, f: &str| e(format!("{}.{}", a(i).at(POSTFIX), f), POSTFIX);
+        let method = |f: &str| of(0, &format!("{}({})", f, self.atom(&xs[1], true).s));
+        // An owned value, copied to the arena
+        let made = |f: &str, x: E| call(&format!("cx_.a.{}", f), vec![format!("&{}", x.s)]);
         let def = |i: usize| match &xs[i] {
             Atom::Var(v) => match self.x.types().get(self.ty(*v)) {
                 Type::Named(d) => *d,
@@ -730,6 +737,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => new("ty_rev"),
             Prim::Len => e(format!("{} as i64", of(0, "len()").s), OPEN),
             Prim::Chars => new("ty_chars"),
+            Prim::StrLen => call("ty_str_len", self.atoms(xs, true)),
+            Prim::Slice => call("ty_slice", self.atoms(xs, true)),
+            Prim::StrContains => method("contains"),
+            Prim::StartsWith => method("starts_with"),
+            Prim::EndsWith => method("ends_with"),
+            Prim::Trim => of(0, "trim_matches(TY_SPACE)"),
+            Prim::TrimStart => of(0, "trim_start_matches(TY_SPACE)"),
+            Prim::TrimEnd => of(0, "trim_end_matches(TY_SPACE)"),
+            Prim::ToLower => made("alloc_str", of(0, "to_ascii_lowercase()")),
+            Prim::ToUpper => made("alloc_str", of(0, "to_ascii_uppercase()")),
+            Prim::Replace => made("alloc_str", call("ty_replace", self.atoms(xs, true))),
+            Prim::Split => made("alloc_slice", call("ty_split", self.atoms(xs, true))),
+            Prim::JoinWith => made("alloc_str", method("join")),
+            Prim::IntToFloat => e(format!("{} as f64", a(0).at(POSTFIX)), OPEN),
+            Prim::FloatToStr => made("alloc_str", call("ty_sexp_float", self.atoms(xs, true))),
             Prim::CharCode => call("ty_char_code", self.atoms(xs, true)),
             Prim::CharOf => new("ty_char_of"),
             Prim::LocOf => of(0, "loc"),

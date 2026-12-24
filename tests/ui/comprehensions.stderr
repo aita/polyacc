@@ -1,0 +1,22 @@
+comprehensions.polypact:13:47: error: the base of `parse_int` is from 2 to 36
+comprehensions.polypact:14:51: error: the base of `parse_float` is `10` or `16`, written as a number
+comprehensions.polypact:15:41: error: `parse_int` takes one keyword argument, `base:`
+comprehensions.polypact:16:24: error: function `parse_int` expects 1 argument(s), but 2 were given
+  note: the base of the number is a keyword argument: `parse_int(s, base: 16)`
+comprehensions.polypact:25:31: error: this recursive call to `endless` is not structural
+  note: a recursive call must pass, at a fixed parameter position, a variable bound by a pattern inside a `match` on that parameter (a strict part of it), e.g. `| [x, ..rest] -> f(rest)`; this keeps every function terminating
+comprehensions.polypact:28:48: error: type mismatch: expected `List<_>`, found `int`
+comprehensions.polypact:29:59: error: type mismatch: expected `bool`, found `int`
+comprehensions.polypact:30:49: error: type mismatch: expected `string`, found `int`
+comprehensions.polypact:31:52: error: unbound variable `x`
+comprehensions.polypact:32:70: error: this pattern may not match; use `<-` with a list of one element instead of `let`
+comprehensions.polypact:33:30: error: `len` takes a list or a string, but this has type `int`
+comprehensions.polypact:34:39: error: `==` cannot compare values of type `E`; only int, float, bool, string and enum types can be compared
+comprehensions.polypact:34:72: error: `contains` looks into a list or a string, but this has type `int`
+comprehensions.polypact:34:95: error: type mismatch: expected `string`, found `int`
+comprehensions.polypact:35:22: error: function `slice` expects 2 or 3 argument(s), but 1 were given
+comprehensions.polypact:36:23: error: function `trim` expects 1 argument(s), but 2 were given
+comprehensions.polypact:37:4: error: `slice` is a built-in function and cannot be redefined
+comprehensions.polypact:42:20: error: a list comprehension cannot call operations
+  8:18: `next` is an operation of effect `Count`
+  note: bind the result with `let` before the list if it is the same for all elements

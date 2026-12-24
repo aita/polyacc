@@ -4,7 +4,7 @@ handler_steps.polypact:20:19: error: `:=` changes the state of the handler, `n`,
   note: name other values with `let x = e in ...`
 handler_steps.polypact:21:19: error: a clause gives the result of the operation, not a pair with the new state
   note: write `n := e; result` to change the state, and only the result to keep it
-handler_steps.polypact:22:23: error: `n := ...` cannot be used here
+handler_steps.polypact:22:25: error: `n := ...` cannot be used here
   note: it changes the state of a handler: it is a step of a clause of the handler, as in `| next() -> n := n + 1; n`, also in the branches of `if` and `match`, and has no value
 handler_steps.polypact:24:23: error: `x := ...` cannot be used here
   note: it changes the state of a handler: it is a step of a clause of the handler, as in `| next() -> n := n + 1; n`, also in the branches of `if` and `match`, and has no value

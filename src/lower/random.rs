@@ -394,7 +394,10 @@ impl Gen {
         if *t == T::Int {
             return out + &n + ")";
         }
-        format!("{}let v: int = {} in {})", out, n, self.expr(t, d))
+        self.env.push(("v".into(), T::Int));
+        let body = self.expr(t, d);
+        self.env.pop();
+        format!("{}let v: int = {} in {})", out, n, body)
     }
 
     /// A function whose parameters change their places in each round
@@ -533,6 +536,11 @@ impl Gen {
     /// What makes a value of just this type
     fn special(&mut self, t: &T, d: usize) -> String {
         match t {
+            T::Int if self.r.one_in(8) => match self.r.below(3) {
+                0 => format!("parse_int({}, base: {})", self.expr(&T::Str, d), [2, 10, 16, 36][self.r.below(4)]),
+                1 => format!("parse_int({}, base: ({} & 63))", self.expr(&T::Str, d), self.expr(t, d)),
+                _ => format!("len({})", self.typed(&T::Str, d)),
+            },
             T::Int => match self.r.below(12) {
                 0 => format!("note_int({})", self.expr(t, d)),
                 1 => format!("(-{})", self.expr(t, d)),
@@ -545,6 +553,13 @@ impl Gen {
                     format!("({} {} {})", self.expr(t, d), op, self.expr(t, d))
                 }
             },
+            T::Bool if self.r.one_in(6) => {
+                let u = self.r.pick(&[T::Int, T::Str, T::Bool, T::E]).clone();
+                match self.r.below(4) {
+                    0 => format!("contains({}, {})", { let l = T::List(Box::new(u.clone())); self.typed(&l, d) }, self.expr(&u, d)),
+                    n => format!("{}({}, {})", ["contains", "starts_with", "ends_with"][n - 1], self.typed(&T::Str, d), self.expr(&T::Str, d)),
+                }
+            }
             T::Bool => match self.r.below(8) {
                 7 => format!("same_start({}, {})", self.expr(&T::Loc, d), self.expr(&T::Loc, d)),
                 0 => format!("note_bool({})", self.expr(t, d)),
@@ -555,6 +570,15 @@ impl Gen {
                     let u = self.r.pick(&[T::Int, T::Str, T::Bool, T::E]).clone();
                     format!("({} {} {})", self.expr(&u, d), self.r.pick(&["==", "!="]), self.expr(&u, d))
                 }
+            },
+            T::Str if self.r.one_in(3) => match self.r.below(7) {
+                0 => format!("slice({}, {})", self.expr(t, d), self.expr(&T::Int, d)),
+                1 => format!("slice({}, {}, {})", self.expr(t, d), self.expr(&T::Int, d), self.expr(&T::Int, d)),
+                2 => format!("replace({}, {}, {})", self.expr(t, d), self.expr(t, d), self.expr(t, d)),
+                3 => format!("remove({}, {})", self.expr(t, d), self.expr(t, d)),
+                4 => format!("join({}, {})", self.expr(&T::List(Box::new(T::Str)), d), self.expr(t, d)),
+                5 => format!("unescape({})", self.expr(t, d)),
+                _ => format!("{}({})", self.r.pick(&["trim", "trim_start", "trim_end", "to_lower", "to_upper"]), self.expr(t, d)),
             },
             T::Str => match self.r.below(6) {
                 0 => format!("note_str({})", self.expr(t, d)),
@@ -591,14 +615,17 @@ impl Gen {
                 format!("{{ ({}) with {}: {} }}", self.typed(t, d), f, self.expr(&u, d))
             }
             T::R => format!("R {{ v: {}, a: {}, s: {} }}", self.expr(&T::V, d), self.expr(&T::Int, d), self.expr(&T::Str, d)),
+            T::List(_) if self.r.one_in(3) => self.comprehension(t, d),
             T::List(e) => match self.r.below(6) {
                 0 => format!("({} ++ {})", self.typed(t, d), self.typed(t, d)),
                 1 => format!("reverse({})", self.typed(t, d)),
+                2 if **e == T::Str && self.r.one_in(2) => format!("split({}, {})", self.expr(&T::Str, d), self.expr(&T::Str, d)),
                 2 if **e == T::Str => format!("chars({})", self.expr(&T::Str, d)),
                 2 | 3 => format!("[{}, ..{}]", self.expr(e, d), self.expr(t, d)),
                 4 => format!("[{}, {}, ..{}]", self.expr(e, d), self.expr(e, d), self.expr(t, d)),
                 _ => format!("[{}]", (0..1 + self.r.below(3)).map(|_| self.expr(e, d)).collect::<Vec<_>>().join(", ")),
             },
+            T::Opt(e) if self.r.one_in(4) => format!("{}({})", self.r.pick(&["first", "last"]), self.typed(&T::List(e.clone()), d)),
             T::Opt(e) => format!("Some({})", self.expr(e, d)),
             T::Tup(ts) => format!("({})", ts.iter().map(|t| self.expr(t, d)).collect::<Vec<_>>().join(", ")),
             T::Map(k, v) => match self.r.below(4) {
@@ -606,6 +633,36 @@ impl Gen {
                 _ => format!("map_set({}, {}, {})", self.typed(t, d), self.expr(k, d), self.expr(v, d)),
             },
         }
+    }
+
+    /// `[e | p <- list, condition, ...]`: in it, no operations, reports or calls
+    fn comprehension(&mut self, t: &T, d: usize) -> String {
+        let T::List(e) = t else { unreachable!("a list") };
+        let (place, calls, depth) = (self.place, self.calls, self.env.len());
+        let infer = std::mem::replace(&mut self.infer, false);
+        (self.place, self.calls) = (Place::Pure, 0);
+        let mut quals = vec![];
+        for k in 0..1 + self.r.below(3) {
+            let u = self.ty(1);
+            quals.push(match self.r.below(if k == 0 { 2 } else { 4 }) {
+                0 | 1 => {
+                    let list = self.typed(&T::List(Box::new(u.clone())), d.min(2));
+                    let p = self.pat(&u, 2);
+                    format!("{} <- {}", self.name_holes(p, 2), list)
+                }
+                2 => {
+                    let list = self.expr(&u, d.min(2));
+                    let p = self.irrefutable(&u, 2);
+                    format!("let {}: {} = {}", self.name_holes(p, 2), u, list)
+                }
+                _ => self.expr(&T::Bool, d.min(2)),
+            });
+        }
+        let one = self.expr(e, d);
+        self.env.truncate(depth);
+        self.wholes.clear();
+        (self.place, self.calls, self.infer) = (place, calls, infer);
+        format!("[{} | {}]", one, quals.join(", "))
     }
 
     /// An expression where nothing else gives its type

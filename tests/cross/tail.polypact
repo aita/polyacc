@@ -44,11 +44,11 @@ fn rotate(a: int, b: int, c: int, xs: List<Item>) -> List<int> =
   | [I(x), ..rest] -> rotate(b ^ x, (c + a) % 100000, a, rest)
 
 // `x` in the call is not the parameter; `keep` is, and `it` once is and once is not
-fn last(x: int, keep: string, it: int, xs: List<Item>) -> string =
+fn final(x: int, keep: string, it: int, xs: List<Item>) -> string =
   match xs with
   | [] -> keep ++ int_to_string(x) ++ keep ++ int_to_string(it)
-  | [I(5), ..rest] -> let it = it + 1 in last(x, keep, it, rest)
-  | [I(y), ..rest] -> let x = y in last(x, keep, it, rest)
+  | [I(5), ..rest] -> let it = it + 1 in final(x, keep, it, rest)
+  | [I(y), ..rest] -> let x = y in final(x, keep, it, rest)
 
 // Under guards: an arm whose guard is false falls through to the next ones
 fn count(xs: List<Item>, small: int, pairs: int, big: int) -> List<int> =
@@ -147,7 +147,7 @@ fn run(c: string, xs: List<Item>) -> Res =
   match c with
   | "swap" -> Ints(swap(xs, 0, 1))
   | "rotate" -> Ints(rotate(1, 2, 3, xs))
-  | "last" -> Text(last(0, "<", 0, xs))
+  | "last" -> Text(final(0, "<", 0, xs))
   | "count" -> Ints(count(xs, 0, 0, 0))
   | "dot" -> Ints([dot(xs, [3, 0, 5, 7], 0)])
   | "all" -> Yes(all_small(xs, 100))
@@ -163,7 +163,7 @@ fn run(c: string, xs: List<Item>) -> Res =
   | "long" ->
       All(
         swap(xs, 0, 1) ++ rotate(1, 2, 3, xs) ++ count(xs, 0, 0, 0) ++ [order(xs, 0, 0)],
-        last(0, "<", 0, xs),
+        final(0, "<", 0, xs),
         [all_small(xs, 100), any(xs, 4711)],
         best(xs, None)
       )

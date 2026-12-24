@@ -324,10 +324,39 @@ impl Unifier {
 pub enum Builtin {
     IntOfString,
     FloatOfString,
+    /// `parse_int(s, base: n)`
+    IntOfBase,
+    /// `parse_float(s, base: 16)`
+    FloatOfHex,
+    IntToFloat,
     StringOfInt,
+    StringOfFloat,
     StringConcat,
     ListRev,
+    /// `len(x)` of a list or a string
     ListLength,
+    /// `contains(xs, x)` of a list or a string
+    Contains,
+    First,
+    Last,
+    StartsWith,
+    EndsWith,
+    /// `slice(s, from, to)`: characters; negative positions count from the end
+    Slice,
+    /// `replace(s, from, to)`: every `from`
+    Replace,
+    /// `remove(s, x)`: `replace(s, x, "")`, which `check_overloaded` makes of it
+    Remove,
+    Trim,
+    TrimStart,
+    TrimEnd,
+    /// Of ASCII letters, as `ToUpper`
+    ToLower,
+    ToUpper,
+    Split,
+    Join,
+    /// `unescape(s)`: the escapes `\n`, `\x41`, `\u3042`, `\u{1F600}`, ... replaced
+    Unescape,
     /// `trace(e)`: `e`; `polypact run` also prints it (a debugging aid)
     Trace,
     /// `loc_of(x)`: the location of the action that built `x`, a value of a variant type
@@ -353,13 +382,32 @@ pub enum Builtin {
 }
 
 impl Builtin {
+    /// Those that a spec can name (the names of the others are taken by one of these)
     pub const ALL: &'static [Builtin] = &[
         Builtin::IntOfString,
         Builtin::FloatOfString,
+        Builtin::IntToFloat,
         Builtin::StringOfInt,
+        Builtin::StringOfFloat,
         Builtin::StringConcat,
         Builtin::ListRev,
         Builtin::ListLength,
+        Builtin::Contains,
+        Builtin::First,
+        Builtin::Last,
+        Builtin::StartsWith,
+        Builtin::EndsWith,
+        Builtin::Slice,
+        Builtin::Replace,
+        Builtin::Remove,
+        Builtin::Trim,
+        Builtin::TrimStart,
+        Builtin::TrimEnd,
+        Builtin::ToLower,
+        Builtin::ToUpper,
+        Builtin::Split,
+        Builtin::Join,
+        Builtin::Unescape,
         Builtin::Trace,
         Builtin::LocOf,
         Builtin::At,
@@ -375,8 +423,26 @@ impl Builtin {
 
     pub fn name(self) -> &'static str {
         match self {
-            Builtin::IntOfString => "parse_int",
-            Builtin::FloatOfString => "parse_float",
+            Builtin::IntOfString | Builtin::IntOfBase => "parse_int",
+            Builtin::FloatOfString | Builtin::FloatOfHex => "parse_float",
+            Builtin::IntToFloat => "int_to_float",
+            Builtin::StringOfFloat => "float_to_string",
+            Builtin::Contains => "contains",
+            Builtin::First => "first",
+            Builtin::Last => "last",
+            Builtin::StartsWith => "starts_with",
+            Builtin::EndsWith => "ends_with",
+            Builtin::Slice => "slice",
+            Builtin::Replace => "replace",
+            Builtin::Remove => "remove",
+            Builtin::Trim => "trim",
+            Builtin::TrimStart => "trim_start",
+            Builtin::TrimEnd => "trim_end",
+            Builtin::ToLower => "to_lower",
+            Builtin::ToUpper => "to_upper",
+            Builtin::Split => "split",
+            Builtin::Join => "join",
+            Builtin::Unescape => "unescape",
             Builtin::StringOfInt => "int_to_string",
             Builtin::StringConcat => "concat",
             Builtin::ListRev => "reverse",
@@ -403,7 +469,26 @@ impl Builtin {
     pub fn signature(self, u: &mut Unifier) -> (Vec<Ty>, Ty) {
         match self {
             Builtin::IntOfString => (vec![Ty::String], Ty::Int),
-            Builtin::FloatOfString => (vec![Ty::String], Ty::Float),
+            Builtin::IntOfBase => (vec![Ty::String, Ty::Int], Ty::Int),
+            Builtin::FloatOfString | Builtin::FloatOfHex => (vec![Ty::String], Ty::Float),
+            Builtin::IntToFloat => (vec![Ty::Int], Ty::Float),
+            Builtin::StringOfFloat => (vec![Ty::Float], Ty::String),
+            Builtin::StartsWith | Builtin::EndsWith => (vec![Ty::String, Ty::String], Ty::Bool),
+            Builtin::Slice => (vec![Ty::String, Ty::Int, Ty::Int], Ty::String),
+            Builtin::Remove => (vec![Ty::String, Ty::String], Ty::String),
+            Builtin::Replace => (vec![Ty::String, Ty::String, Ty::String], Ty::String),
+            Builtin::Trim | Builtin::TrimStart | Builtin::TrimEnd | Builtin::ToLower | Builtin::ToUpper | Builtin::Unescape => (vec![Ty::String], Ty::String),
+            Builtin::Split => (vec![Ty::String, Ty::String], Ty::list(Ty::String)),
+            Builtin::Join => (vec![Ty::list(Ty::String), Ty::String], Ty::String),
+            Builtin::First | Builtin::Last => {
+                let a = u.fresh();
+                (vec![Ty::list(a.clone())], Ty::option(a))
+            }
+            // (Of lists; `check_overloaded` checks those on strings)
+            Builtin::Contains => {
+                let a = u.fresh();
+                (vec![Ty::list(a.clone()), a], Ty::Bool)
+            }
             Builtin::StringOfInt => (vec![Ty::Int], Ty::String),
             Builtin::StringConcat => (vec![Ty::list(Ty::String)], Ty::String),
             Builtin::ListRev => {

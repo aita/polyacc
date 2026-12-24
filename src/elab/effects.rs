@@ -463,8 +463,7 @@ impl<'d> Elab<'d> {
         let mut named: HashMap<String, usize> = HashMap::new();
         let mut idents: HashSet<String> = self.tokens.iter().filter_map(|t| t.name.clone()).collect();
         for g in raw {
-            // The IR has no spans, so equal guards have equal texts
-            let key = (g.token, format!("{:?}", crate::ir::expr(&g.expr)));
+            let key = (g.token, g.expr.text());
             let hidden = match known.get(&key) {
                 Some(&k) => self.guards[k].hidden,
                 None => {
@@ -537,7 +536,10 @@ pub fn state_expr(c: &super::Checked, h: &HandlerInfo, text: &str) -> Result<TEx
             expr::run_deferred(&c.types, &u, &mut diags, d);
         }
         if !diags.has_errors() {
-            return Ok(t);
+            return match super::desugar::sugar(&t) {
+                Some(what) => Err(format!("{} needs a function of the spec, which an expression outside of it cannot have", what)),
+                None => Ok(t),
+            };
         }
     }
     let first = diags.items.iter().find(|d| d.severity == crate::diag::Severity::Error);
@@ -587,5 +589,7 @@ pub(super) const NO_OPS_IN_FUN: (&str, &str) =
     ("a function cannot call operations", "the value of a function depends only on its arguments, so that handlers, repairs and tests can call it too; call the operation in the rule's action or guard, and pass its result to the function");
 pub(super) const NO_OPS_IN_TOKEN: (&str, &str) =
     ("the value of a token cannot call operations", "the lexer can be ahead of the parser; call the operation in the rule's action or guard");
+pub(super) const NO_OPS_IN_COMP: (&str, &str) =
+    ("a list comprehension cannot call operations", "bind the result with `let` before the list if it is the same for all elements");
 const NO_OPS_IN_HANDLER: (&str, &str) =
     ("a handler cannot call operations", "its clauses compute an operation's result and the new state from the arguments and the state");

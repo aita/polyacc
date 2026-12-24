@@ -26,6 +26,7 @@ mod types;
 pub(crate) use body::policy;
 
 const RUNTIME: &str = include_str!("runtime.ml");
+const STRINGS: &str = include_str!("strings.ml");
 const INT_NATIVE: &str = include_str!("native.ml");
 const INT_INT64: &str = include_str!("int64.ml");
 
@@ -349,7 +350,10 @@ impl<'a> Emitter<'a> {
         self.line("");
         let (base, engine) = RUNTIME.split_once("(*@@ENGINE@@*)").unwrap();
         let numbers = self.number_functions();
-        self.out.push_str(&base.replace("(*@@INT@@*)\n", if self.x.int64 { INT_INT64 } else { INT_NATIVE }).replace("(*@@NUMBERS@@*)\n", &numbers));
+        // What the functions on strings need of an int type is in its part of the runtime
+        let (int, positions) = if self.x.int64 { INT_INT64 } else { INT_NATIVE }.split_once("\n(*@@STRINGS@@*)\n").unwrap();
+        let strings = if self.x.p.code.uses_strings() { format!("\n{}\n{}", STRINGS, positions) } else { String::new() };
+        self.out.push_str(&base.replace("(*@@INT@@*)\n", &format!("{}{}", int, strings)).replace("(*@@NUMBERS@@*)\n", &numbers));
         self.line("");
         self.token_kinds();
         self.types();
@@ -736,7 +740,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Obj.repr (ty_int_of_string s l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "Obj.repr (ty_float_of_string s l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => format!("Obj.repr ({})", body::call(self.x, self.x.p.code.tokens[k], &["s".into()], || "l".into(), "x")),
                 Some(Convert::Extern(i)) => format!("Obj.repr (ty_x_{} x l s)", self.x.p.names.externs[i]),
             };
             self.line(format!("  | {} -> {} (* {} *)", k + FIRST_TOKEN, body, comment(&tok.display())));
@@ -796,7 +800,11 @@ impl<'a> Emitter<'a> {
         // A token is read when the parser needs it, so it dies young; but all are converted before any
         // action runs if an extern would see the difference
         let source = format!("(ty_lex {} ty_convert text {})", lex, xval);
-        let source = match c.tokens.iter().any(|t| matches!(t.convert, Some(Convert::Extern(_)))) {
+        let source = match c.tokens.iter().any(|t| match t.convert {
+            Some(Convert::Extern(_)) => true,
+            Some(Convert::Expr(k)) => !self.x.p.code.fun(self.x.p.code.tokens[k]).flags.externs.is_empty(),
+            _ => false,
+        }) {
             true => format!("(ty_listed (ty_tokens {}))", source),
             false => format!("{{ ty_list = []; ty_more = {} }}", source),
         };

@@ -51,6 +51,8 @@ pub enum TExprKind {
     List(Vec<TExpr>),
     Cons(Box<TExpr>, Box<TExpr>),
     Append(Box<TExpr>, Box<TExpr>),
+    /// `[e | quals]`. `desugar` replaces them by functions, once everything is checked
+    Comp(Box<TExpr>, Vec<TQual>),
     None,
     Some(Box<TExpr>),
     Call(Callee, Vec<TExpr>),
@@ -66,6 +68,38 @@ pub enum TExprKind {
     Fail(Box<TExpr>, Box<TExpr>),
     /// `$loc` (None) / `$loc(x)` (Some(slot))
     Loc(Option<usize>),
+}
+
+/// A part of a list comprehension after the `|`. Or-patterns are expanded: a generator takes an
+/// element if one of its patterns matches.
+#[derive(Clone, Debug)]
+pub enum TQual {
+    Gen(Vec<TPat>, TExpr),
+    Cond(TExpr),
+    Let(TPat, TExpr),
+}
+
+impl TQual {
+    pub fn expr(&self) -> &TExpr {
+        match self {
+            TQual::Gen(_, e) | TQual::Cond(e) | TQual::Let(_, e) => e,
+        }
+    }
+
+    pub fn expr_mut(&mut self) -> &mut TExpr {
+        match self {
+            TQual::Gen(_, e) | TQual::Cond(e) | TQual::Let(_, e) => e,
+        }
+    }
+
+    /// Whether it binds the variable `x`
+    pub fn binds(&self, x: &str) -> bool {
+        match self {
+            TQual::Gen(ps, _) => ps[0].binds(x),
+            TQual::Cond(_) => false,
+            TQual::Let(p, _) => p.binds(x),
+        }
+    }
 }
 
 /// An arm of a `match`. Or-patterns are already expanded into one arm per alternative.
@@ -150,8 +184,51 @@ impl TExpr {
             TExprKind::Var(VarRef::Local(y)) => x == y,
             TExprKind::Let(p, a, b) => a.uses(x) || !p.binds(x) && b.uses(x),
             TExprKind::Match(s, arms) => s.uses(x) || arms.iter().any(|a| !a.pat.binds(x) && (a.guard.as_ref().is_some_and(|g| g.uses(x)) || a.body.uses(x))),
+            TExprKind::Comp(e, quals) => {
+                for q in quals {
+                    if q.expr().uses(x) {
+                        return true;
+                    }
+                    if q.binds(x) {
+                        return false;
+                    }
+                }
+                e.uses(x)
+            }
             _ => self.children().into_iter().any(|e| e.uses(x)),
         }
+    }
+
+    /// The direct subexpressions, to change them
+    pub fn children_mut(&mut self) -> Vec<&mut TExpr> {
+        match &mut self.kind {
+            TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } => es.iter_mut().collect(),
+            TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => es.iter_mut().collect(),
+            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) => vec![a],
+            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) | TExprKind::Fail(a, b) => vec![a, b],
+            TExprKind::If(a, b, c) => vec![a, b, c],
+            TExprKind::Match(s, arms) => {
+                let mut out: Vec<&mut TExpr> = vec![s];
+                for arm in arms {
+                    out.extend(arm.guard.as_mut());
+                    out.push(&mut arm.body);
+                }
+                out
+            }
+            TExprKind::Comp(e, quals) => quals.iter_mut().map(TQual::expr_mut).chain([&mut **e]).collect(),
+            _ => vec![],
+        }
+    }
+
+    /// The same text for expressions that differ only in where they are written
+    pub fn text(&self) -> String {
+        fn clear(e: &mut TExpr) {
+            e.span = Span::default();
+            e.children_mut().into_iter().for_each(clear);
+        }
+        let mut e = self.clone();
+        clear(&mut e);
+        format!("{:?}", e)
     }
 
     /// The direct subexpressions
@@ -170,8 +247,8 @@ impl TExpr {
                 }
                 out
             }
+            TExprKind::Comp(e, quals) => quals.iter().map(TQual::expr).chain([&**e]).collect(),
             _ => vec![],
         }
     }
-
 }

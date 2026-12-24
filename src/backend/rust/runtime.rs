@@ -2476,7 +2476,13 @@ fn ty_sexp_float(f: f64) -> String {
     if f.is_infinite() {
         return if f > 0.0 { "inf".into() } else { "-inf".into() };
     }
-    let s = format!("{:e}", f);
+    let mut s = format!("{:e}", f);
+    // Of two shortest numbers that are equally near, `{:e}` gives the upper one; others the even one
+    let places = s.trim_start_matches('-').find('e').unwrap().saturating_sub(2);
+    let even = format!("{:.*e}", places, f);
+    if even.parse() == Ok(f) {
+        s = even;
+    }
     let (mant, exp) = s.split_once('e').unwrap();
     let mut exp: i32 = exp.parse().unwrap();
     let neg = mant.starts_with('-');

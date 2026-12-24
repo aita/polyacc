@@ -15,7 +15,7 @@ use polypact::ir::{Callee, Expr, ExprKind, Ir};
 use polypact::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 /// The IR version this backend reads (`polypact::ir::IR_VERSION` when it was written)
-const IR_VERSION: u32 = 8;
+const IR_VERSION: u32 = 9;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const DRIVER: &str = include_str!("driver.py");
@@ -23,6 +23,7 @@ const DRIVER: &str = include_str!("driver.py");
 /// The built-in functions the runtime implements (an IR from a newer polypact may use others)
 const BUILTINS: &[&str] = &[
     "parse_int", "parse_float", "int_to_string", "concat", "reverse", "len", "trace", "loc_of", "at", "same_start", "chars", "char_code", "char_of", "map_empty", "map_get", "map_set", "map_remove",
+    "int_to_float", "float_to_string", "parse_int_base", "parse_hex_float", "contains", "starts_with", "ends_with", "slice", "replace", "trim", "trim_start", "trim_end", "to_lower", "to_upper", "split", "join", "unescape",
 ];
 
 /// The binary operators the runtime implements
@@ -139,7 +140,7 @@ impl Backend for PyRef {
 
     fn driver(&self, ir: &Ir, opts: &Options, spec: &str) -> Result<Driver, NoDriver> {
         // The driver supplies the externs of the conformance specs; others it cannot run
-        let known = ["unescape", "hex", "mk"];
+        let known = ["classify", "unquote", "hex", "mk"];
         if let Some(e) = ir.externs.iter().find(|e| !known.contains(&e.name.as_str())) {
             return Err(NoDriver::Skip(format!("no implementation of extern `{}` for spec {}", e.name, spec)));
         }

@@ -2,7 +2,7 @@
 //! a function may call itself (directly or through other functions) only structurally.
 
 use super::expr::{self, ExprChecker};
-use super::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
+use super::texpr::{Callee, TExpr, TExprKind, TPat, TQual, VarRef};
 use super::types::{Builtin, Ty, BUILTIN_CTORS};
 use super::{Elab, FunInfo};
 use crate::ast;
@@ -203,6 +203,23 @@ fn collect_calls(e: &TExpr, env: &mut Vec<(String, Option<Size>)>, out: &mut Vec
                 collect_calls(&arm.body, env, out);
                 env.truncate(depth);
             }
+        }
+        TExprKind::Comp(e, quals) => {
+            let depth = env.len();
+            for q in quals {
+                collect_calls(q.expr(), env, out);
+                match q {
+                    // An element is a strict part of the list
+                    TQual::Gen(ps, xs) => {
+                        let size = size_of(xs, env);
+                        bind_pat(&ps[0], size, true, env);
+                    }
+                    TQual::Let(p, a) => bind_scrut(p, a, env),
+                    TQual::Cond(_) => {}
+                }
+            }
+            collect_calls(e, env, out);
+            env.truncate(depth);
         }
         TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } | TExprKind::Tuple(es) | TExprKind::List(es) => {
             es.iter().for_each(|a| collect_calls(a, env, out))

@@ -35,3 +35,13 @@ let ty_char_of (n : int64) : string =
   ty_char_of_int (if n >= 0L && n <= 0x10FFFFL then Int64.to_int n else -1)
 
 let ty_sexp_int (n : int64) = Int64.to_string n
+
+(*@@STRINGS@@*)
+let ty_str_len (s : string) : int64 = Int64.of_int (ty_count s)
+
+(* (An int, for the positions: no string is that long) *)
+let ty_position (n : int64) : int = Int64.to_int (max (-0x3FFFFFFFFFFFFFFFL) (min 0x3FFFFFFFFFFFFFFFL n))
+let ty_slice (s : string) (from : int64) (upto : int64) : string = ty_sub s (ty_position from) (ty_position upto)
+let ty_int_of_base (s : string) (base : int64) (loc : loc) : int64 =
+  if base < 2L || base > 36L then raise (Ty_error (Printf.sprintf "parse_int: the base %Ld is not between 2 and 36" base, loc));
+  ty_int64_of_base s (Int64.to_int base) loc

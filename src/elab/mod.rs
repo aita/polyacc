@@ -5,6 +5,7 @@ mod checks_tests;
 pub mod exhaust;
 pub mod expr;
 pub mod features;
+mod desugar;
 mod diagnostics;
 pub mod effects;
 mod funs;
@@ -406,6 +407,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
     };
     e.run(spec);
     if !e.diags.has_errors() {
+        e.desugar();
         for (i, f) in e.funs.iter_mut().enumerate() {
             f.looped = tail::analyze(i, f);
         }

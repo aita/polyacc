@@ -165,8 +165,9 @@ fn allocates(op: &Op) -> bool {
     match op {
         Op::Prim(p, _) => {
             use Prim::*;
-            matches!(p, IntToStr | Join | Append | Reverse | Chars | CharOf | WithLoc | MapGet | MapSet | MapRemove)
+            matches!(p, IntToStr | Join | Append | Reverse | Chars | CharOf | WithLoc | MapGet | MapSet | MapRemove | FloatToStr | Slice | Replace | Trim | TrimStart | TrimEnd | ToLower | ToUpper | Split | JoinWith)
         }
+        Op::Checked(Checked::Unescape, ..) => true,
         Op::Ctor { .. } | Op::Record { .. } | Op::Tuple(_) | Op::List(_) | Op::Prepend(..) | Op::Some(_) | Op::Concat(_) => true,
         _ => false,
     }

@@ -158,7 +158,8 @@ so a string can have some inside.
 
 `NotesExterns` is a struct with a function pointer for each `extern`, and a pointer `ctx` for your
 own use, which each function gets. A function writes its result to `*out` and returns `NULL`, or
-returns a message, a C string, to report an error of the input. What it makes goes in the arena
+returns a message, a C string, to report an error of the input. The parser copies the message, so it
+can be in a buffer that you use again. What the function makes goes in the arena
 (`notes_arena_alloc`, [`notes_arena_strndup`](#strings)).
 
 ## Checkpoints

@@ -21,7 +21,7 @@ start main
 rule main = | xs=list(item) -> xs
 
 rule item =
-  | a=e "," b=e ";" -> if bad(b) then fail("bad " ++ first(b), loc: loc_of(b)) else Pair(a, b)
+  | a=e "," b=e ";" -> if bad(b) then fail("bad " ++ leftmost(b), loc: loc_of(b)) else Pair(a, b)
   | a=e "=" xs=list(NAME) ";" -> Sum(a, no_twice(xs, $loc(xs)))
   | "?" p=pick ";"            -> p
   | a=e "?" ";" ->
@@ -37,7 +37,7 @@ rule item =
 rule pick =
   | "(" a=e b=e ")" ->
       match (a, b) with
-      | (Name("x"), _) -> fail(first(b), loc: (if bad(b) then loc_of(b) else $loc))
+      | (Name("x"), _) -> fail(leftmost(b), loc: (if bad(b) then loc_of(b) else $loc))
       | (Name("y"), _) -> fail(deep(b), loc: first_loc(b, $loc(a)))
       | (_, Neg(Name(n))) if n == "z" -> fail("no z")
       | _ -> Pick(a)
@@ -62,14 +62,14 @@ fn left(e: E) -> loc =
   | Add(a, _) -> left(a)
   | _ -> loc_of(e)
 
-fn first(e: E) -> string =
+fn leftmost(e: E) -> string =
   match e with
   | Name(n) -> n
-  | Add(a, _) -> first(a)
-  | Neg(a) -> "-" ++ first(a)
+  | Add(a, _) -> leftmost(a)
+  | Neg(a) -> "-" ++ leftmost(a)
 
 // These fail themselves for some names: the message does before the location
-fn deep(e: E) -> string = if bad(e) then fail("message") else first(e)
+fn deep(e: E) -> string = if bad(e) then fail("message") else leftmost(e)
 
 fn first_loc(e: E, l: loc) -> loc =
   match e with

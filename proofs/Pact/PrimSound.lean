@@ -213,6 +213,73 @@ def Res.Ok (Q : α → Prop) : Res α → Prop
 theorem ofInt_ok (D : Decls) (l : Loc) (r : Except Err Int64) : (Res.ofInt l r).Ok (fun v => v.has D .int = true) := by
   cases r <;> simp [Res.ofInt, Res.Ok, ofInt_has]
 
+theorem has_float {D : Decls} {v : Val} (h : v.has D .float = true) : ∃ f, v = .float f := by
+  cases v <;> simp [Val.has] at h
+  · rename_i c l vs; cases c <;> simp [conTys] at h
+  · exact ⟨_, rfl⟩
+
+/-- What a function on strings gives -/
+def StrOk (D : Decls) (t : Ty) : Option (Except Err Val) → Prop
+  | some (.ok v) => v.has D t = true
+  | some (.error _) => True
+  | none => False
+
+theorem str_sound (D : Decls) (host : Host) (o : StrPrim) (vs : List Val) (hv : Val.hasAll D vs (strTy o).1 = true) :
+    StrOk D (strTy o).2 (strEval host o vs) := by
+  cases o <;> simp only [strTy] at hv ⊢
+  case len | trim | trimStart | trimEnd | lower | upper | unescape | parseHex =>
+    obtain ⟨v, rfl, h1⟩ := hasAll_one hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    simp only [strEval]
+    first
+      | (split <;> simp [StrOk, ofStr_has, Val.has]; done)
+      | simp [StrOk, ofStr_has, ofInt_has]
+  case contains | startsWith | endsWith =>
+    obtain ⟨v, w, rfl, h1, h2⟩ := hasAll_two hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    obtain ⟨b, l', rfl⟩ := has_string h2
+    simp [strEval, StrOk, ofBool_has]
+  case slice =>
+    obtain ⟨v, w, x, rfl, h1, h2, h3⟩ := hasAll_three hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    obtain ⟨b, l', rfl⟩ := has_int h2
+    obtain ⟨c, l'', rfl⟩ := has_int h3
+    simp [strEval, StrOk, ofStr_has]
+  case replace =>
+    obtain ⟨v, w, x, rfl, h1, h2, h3⟩ := hasAll_three hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    obtain ⟨b, l', rfl⟩ := has_string h2
+    obtain ⟨c, l'', rfl⟩ := has_string h3
+    simp [strEval, StrOk, ofStr_has]
+  case split =>
+    obtain ⟨v, w, rfl, h1, h2⟩ := hasAll_two hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    obtain ⟨b, l', rfl⟩ := has_string h2
+    simp only [strEval, StrOk]
+    refine ofList_has fun x hx => ?_
+    obtain ⟨c, _, rfl⟩ := List.mem_map.1 hx
+    exact ofStr_has _ _
+  case join =>
+    obtain ⟨v, w, rfl, h1, h2⟩ := hasAll_two hv
+    obtain ⟨xs, hx, hxs⟩ := has_list h1
+    obtain ⟨b, l', rfl⟩ := has_string h2
+    obtain ⟨ss, hs⟩ := toStr_some hxs
+    simp [strEval, hx, hs, StrOk, ofStr_has]
+  case parseBase =>
+    obtain ⟨v, w, rfl, h1, h2⟩ := hasAll_two hv
+    obtain ⟨a, l, rfl⟩ := has_string h1
+    obtain ⟨b, l', rfl⟩ := has_int h2
+    simp only [strEval]
+    cases parseBase a b <;> simp [Except.map, StrOk, ofInt_has]
+  case intToFloat =>
+    obtain ⟨v, rfl, h1⟩ := hasAll_one hv
+    obtain ⟨a, l, rfl⟩ := has_int h1
+    simp [strEval, StrOk, Val.has]
+  case floatToString =>
+    obtain ⟨v, rfl, h1⟩ := hasAll_one hv
+    obtain ⟨a, rfl⟩ := has_float h1
+    simp [strEval, StrOk, ofStr_has]
+
 theorem prim_sound (cx : Cx) (o : Prim) (vs : List Val) (ts : List Ty) (t : Ty) (h : primTy cx.types o ts = some t)
     (hv : Val.hasAll cx.types vs ts = true) : (primEval cx o vs).Ok (fun v => v.has cx.types t = true) := by
   unfold primTy at h
@@ -313,6 +380,14 @@ theorem prim_sound (cx : Cx) (o : Prim) (vs : List Val) (ts : List Ty) (t : Ty) 
   · simp at h; subst h
     obtain ⟨v, rfl, h1⟩ := hasAll_one hv
     simpa only [primEval, Res.Ok] using h1
+  -- The functions on strings
+  · split at h <;> simp at h
+    rename_i ts o e
+    subst e; subst h
+    have hs := str_sound cx.types cx.host o vs hv
+    simp only [primEval]
+    revert hs
+    split <;> simp_all [StrOk, Res.Ok]
   -- A field
   · split at h <;> try simp at h
     rename_i e; subst e

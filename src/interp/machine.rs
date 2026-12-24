@@ -452,6 +452,9 @@ impl Model {
                     Checked::Shl => BinOp::Shl,
                     Checked::Shr => BinOp::Shr,
                     Checked::ParseInt => return Ok(Val::Int(rt::int_of_string(str_(x), loc(at))?)),
+                    Checked::ParseIntBase => return Ok(Val::Int(rt::int_of_base(str_(x), int(f.get(&xs[1], regs)), loc(at))?)),
+                    Checked::ParseHexFloat => return Ok(Val::Float(rt::hex_float(str_(x), loc(at))?)),
+                    Checked::Unescape => return Ok(Val::str(&rt::unescape(str_(x), loc(at))?)),
                     Checked::ParseFloat => return Ok(Val::Float(rt::float_of_string(str_(x), loc(at))?)),
                 };
                 Val::Int(rt::int_op(op, int(x), int(f.get(&xs[1], regs)), loc(at))?)
@@ -549,6 +552,10 @@ impl Model {
             Prim::Reverse => Val::List(list(x(0)).iter().rev().cloned().collect()),
             Prim::Len => Val::Int(list(x(0)).len() as i64),
             Prim::Chars => Val::List(str_(x(0)).chars().map(|c| Val::str(c.encode_utf8(&mut [0; 4]))).collect()),
+            Prim::StrLen | Prim::StrContains | Prim::StartsWith | Prim::EndsWith | Prim::Slice | Prim::Replace | Prim::Trim => rt::string_prim(p, &(0..xs.len()).map(x).collect::<Vec<_>>()),
+            Prim::TrimStart | Prim::TrimEnd | Prim::ToLower | Prim::ToUpper | Prim::Split | Prim::JoinWith | Prim::IntToFloat | Prim::FloatToStr => {
+                rt::string_prim(p, &(0..xs.len()).map(x).collect::<Vec<_>>())
+            }
             Prim::CharCode => Val::Int(str_(x(0)).chars().next().map_or(-1, |c| c as i64)),
             Prim::CharOf => Val::str(&u32::try_from(int(x(0))).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}').to_string()),
             Prim::LocOf => match x(0) {

@@ -23,6 +23,7 @@ mod cython;
 pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
+const STRINGS: &str = include_str!("strings.py");
 /// The class for options in options
 const SOME: &str = include_str!("some.py");
 
@@ -228,6 +229,11 @@ impl<'a> Emitter<'a> {
         self.out.push_str(&RUNTIME.replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
+        if self.x.p.code.uses_strings() {
+            self.out.push_str(STRINGS);
+            self.line("");
+            self.line("");
+        }
         if self.x.has_some {
             self.out.push_str(SOME);
             self.line("");
@@ -391,6 +397,7 @@ impl<'a> Emitter<'a> {
 
     fn actions_and_tables(&mut self) {
         body::functions(self.x, &mut self.out);
+        body::tokens(self.x, &mut self.out);
         let fns = body::actions(self.x, &mut self.out);
         self.makers();
         let g = self.g;
@@ -501,7 +508,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "_conv_int".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "lambda s, l, x: _float_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => format!("_k{}", self.x.p.code.tokens[k].0),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", self.n.externs[i]),
             };
             let _ = writeln!(convert, "    {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
@@ -677,7 +684,7 @@ impl<'a> Emitter<'a> {
 /// modules it imports.
 fn runtime_globals() -> Vec<String> {
     let mut out: Vec<String> = ["_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
-    for l in RUNTIME.lines().chain(SOME.lines()) {
+    for l in RUNTIME.lines().chain(SOME.lines()).chain(STRINGS.lines()) {
         let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);
         let end = l.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(l.len());
         if end > 0 && !l.starts_with(|c: char| c.is_ascii_digit()) && l[end..].trim_start().starts_with(['(', ':', '=']) {

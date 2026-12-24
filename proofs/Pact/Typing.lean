@@ -87,6 +87,20 @@ def comparable (D : Decls) : Ty → Bool
     | _ => false
   | _ => false
 
+/-- The types of the operands of a function on strings, and of its result -/
+def strTy : StrPrim → List Ty × Ty
+  | .len => ([.string], .int)
+  | .contains | .startsWith | .endsWith => ([.string, .string], .bool)
+  | .slice => ([.string, .int, .int], .string)
+  | .replace => ([.string, .string, .string], .string)
+  | .trim | .trimStart | .trimEnd | .lower | .upper | .unescape => ([.string], .string)
+  | .split => ([.string, .string], .list .string)
+  | .join => ([.list .string, .string], .string)
+  | .parseBase => ([.string, .int], .int)
+  | .parseHex => ([.string], .float)
+  | .intToFloat => ([.int], .float)
+  | .floatToString => ([.float], .string)
+
 /-- The type of the result of a built-in function -/
 def primTy (D : Decls) (o : Prim) (ts : List Ty) : Option Ty :=
   match o, ts with
@@ -110,6 +124,7 @@ def primTy (D : Decls) (o : Prim) (ts : List Ty) : Option Ty :=
   | .at_, [.loc, .named i] => if isNode D i then some (.named i) else none
   | .sameStart, [.loc, .loc] => some .bool
   | .trace, [t] => some t
+  | .str o, ts => if ts = (strTy o).1 then some (strTy o).2 else none
   | .field i k, [.named j] => if i = j then
       match D[i]? with
       | some (.record _ fs) => fs[k]?.map (·.2)

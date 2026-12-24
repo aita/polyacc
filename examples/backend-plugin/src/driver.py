@@ -9,7 +9,12 @@ import MODULE as m
 class Externs:
     """The externs of the conformance specs (docs/IR.md, "The conformance kit")."""
 
-    def unescape(self, a0):
+    def classify(self, a0):
+        if a0 == "bad":
+            raise m.ActionError("a bad kind")
+        return "kind " + a0
+
+    def unquote(self, a0):
         out = []
         i = 1
         while i < len(a0) - 1:

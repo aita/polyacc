@@ -4,7 +4,7 @@ use super::exhaust;
 use super::texpr::*;
 use super::types::*;
 use super::{check_tuple_size, EffectInfo, ExternInfo, FunInfo, Level};
-use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind, UnOp};
+use crate::ast::{Arm, BinOp, Expr, ExprKind, Pat, PatKind, Qual, UnOp};
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
 
@@ -48,6 +48,8 @@ pub enum Deferred {
     },
     /// `==` / `!=` on a comparable type
     Compare { span: Span, ty: Ty, op: BinOp },
+    /// The argument of `len`
+    Length { span: Span, ty: Ty },
     /// The key type of a `map_*` call
     MapKey { span: Span, ty: Ty },
 }
@@ -99,6 +101,12 @@ pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: 
                 diags.push(if zt == Ty::Loc { d.note("`same_start(l, m)` says whether two locations begin at the same place") } else { d });
             }
         }
+        Deferred::Length { span, ty } => {
+            let zt = u.zonk(&ty);
+            if !matches!(zt, Ty::List(_) | Ty::String | Ty::Error | Ty::Var(_)) {
+                diags.error(span, format!("`len` takes a list or a string, but this has type `{}`", types.show(&zt)));
+            }
+        }
         Deferred::MapKey { span, ty } => {
             let zt = u.zonk(&ty);
             if !is_map_key(types, &zt) {
@@ -120,32 +128,7 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
         let msg = format!("cannot infer the type of this expression (`{}`)", types.show(&e.ty));
         diags.push(Diagnostic::error(e.span, msg).note("give it a type with `let`, e.g. `let v: List<int> = [] in v`"));
     }
-    let mut kids: Vec<&mut TExpr> = Vec::new();
-    match &mut e.kind {
-        TExprKind::Ctor { args, .. } => kids.extend(args.iter_mut()),
-        TExprKind::Record { fields, .. } => kids.extend(fields.iter_mut()),
-        TExprKind::Field { expr, .. } => kids.push(expr),
-        TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => kids.extend(es.iter_mut()),
-        TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) | TExprKind::Fail(a, b) => {
-            kids.push(a);
-            kids.push(b);
-        }
-        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) => kids.push(a),
-        TExprKind::If(a, b, c) => {
-            kids.push(a);
-            kids.push(b);
-            kids.push(c);
-        }
-        TExprKind::Match(s, arms) => {
-            kids.push(s);
-            for arm in arms.iter_mut() {
-                kids.extend(arm.guard.as_mut());
-                kids.push(&mut arm.body);
-            }
-        }
-        _ => {}
-    }
-    for k in kids {
+    for k in e.children_mut() {
         zonk_expr(u, types, diags, k, reported);
     }
     let located = match &e.kind {
@@ -349,6 +332,7 @@ impl<'a> ExprChecker<'a> {
                 let tt = self.check(t, &ty);
                 self.mk(TExprKind::Cons(Box::new(th), Box::new(tt)), ty, span)
             }
+            ExprKind::Comp(e, quals) => self.check_comp(span, e, quals, exp),
             ExprKind::Append(l, r) => {
                 // `++` concatenates lists or strings; the left operand decides which.
                 let t = self.u.fresh();
@@ -401,8 +385,16 @@ impl<'a> ExprChecker<'a> {
             ExprKind::Call(name, args, kwargs) => match Level::from_name(&name.node) {
                 Some(level) if !self.funs.iter().any(|f| f.name == name.node) => self.check_report(span, level, args, kwargs, exp),
                 _ => {
+                    if let ("parse_int" | "parse_float", [(k, base)]) = (name.node.as_str(), &kwargs[..]) {
+                        if k.node == "base" && args.len() == 1 {
+                            return self.check_based(span, name.node.as_str(), &args[0], base, exp);
+                        }
+                    }
                     if let Some((k, _)) = kwargs.first() {
-                        self.diags.error(k.span, format!("`{}` takes no keyword arguments", name.node));
+                        self.diags.error(k.span, match name.node.as_str() {
+                            "parse_int" | "parse_float" => format!("`{}` takes one keyword argument, `base:`", name.node),
+                            _ => format!("`{}` takes no keyword arguments", name.node),
+                        });
                     }
                     self.check_call(span, name.node.as_str(), name.span, args, exp)
                 }
@@ -458,34 +450,19 @@ impl<'a> ExprChecker<'a> {
                 let takes_arms = self.matches.last() == Some(&span.hi);
                 self.matches.push(span.hi);
                 for (ai, Arm { pat: p, guard, body }) in arms.iter().enumerate() {
-                    let alts = if count_or(p) > MAX_ALTERNATIVES {
-                        self.diags.error(p.span, format!("this pattern stands for more than {} patterns without `|`", MAX_ALTERNATIVES));
-                        vec![Pat { kind: PatKind::Wild, span: p.span }]
-                    } else {
-                        expand_or(p)
-                    };
-                    let mut first: Option<Vec<(String, Ty, Span)>> = None;
-                    let mut tps = Vec::new();
-                    for alt in &alts {
-                        let mut binds = Vec::new();
-                        let before = self.diags.items.len();
-                        let tp = self.check_pat(alt, &t, &mut binds);
-                        if takes_arms && ai > 0 {
-                            for mut d in self.diags.items.split_off(before) {
-                                if d.message.starts_with("type mismatch") {
-                                    d = d.note("on one line, this arm belongs to the inner `match`, which takes every arm after it; start the arms on lines of their own, or put the inner `match` in parentheses");
-                                }
-                                self.diags.push(d);
+                    let before = self.diags.items.len();
+                    let mut binds = Vec::new();
+                    let tps = self.check_or(p, &t, &mut binds);
+                    if takes_arms && ai > 0 {
+                        for mut d in self.diags.items.split_off(before) {
+                            if d.message.starts_with("type mismatch") {
+                                d = d.note("on one line, this arm belongs to the inner `match`, which takes every arm after it; start the arms on lines of their own, or put the inner `match` in parentheses");
                             }
+                            self.diags.push(d);
                         }
-                        match &first {
-                            None => first = Some(binds),
-                            Some(fb) => self.same_binds(p.span, fb, &binds),
-                        }
-                        tps.push((tp, alt.span));
                     }
                     let depth = self.scopes.len();
-                    for (n, ty, _) in first.unwrap_or_default() {
+                    for (n, ty, _) in binds {
                         self.scopes.push((n.clone(), ty, VarRef::Local(n)));
                     }
                     let tg = guard.as_ref().map(|g| self.check(g, &Ty::Bool));
@@ -566,6 +543,61 @@ impl<'a> ExprChecker<'a> {
     fn lit(&mut self, kind: TExprKind, ty: Ty, span: Span, exp: &Ty) -> TExpr {
         self.expect(span, &ty, exp);
         self.mk(kind, ty, span)
+    }
+
+    /// `[e | p <- xs, cond, let q = a]`
+    fn check_comp(&mut self, span: Span, e: &Expr, quals: &[Qual], exp: &Ty) -> TExpr {
+        let elem = self.u.fresh();
+        let ty = Ty::list(elem.clone());
+        self.expect(span, &ty, exp);
+        let no_ops = self.no_ops;
+        self.no_ops = no_ops.or(Some(super::effects::NO_OPS_IN_COMP));
+        let depth = self.scopes.len();
+        let mut out = Vec::new();
+        for q in quals {
+            let (p, t, q) = match q {
+                Qual::Cond(c) => {
+                    let c = self.check(c, &Ty::Bool);
+                    out.push(TQual::Cond(c));
+                    continue;
+                }
+                Qual::Gen(p, xs) => {
+                    let t = self.u.fresh();
+                    let xs = self.check(xs, &Ty::list(t.clone()));
+                    (p, t, TQual::Gen(vec![], xs))
+                }
+                Qual::Let(p, ann, a) => {
+                    let t = match ann {
+                        Some(te) => super::resolve_type(self.types, self.diags, te),
+                        None => self.u.fresh(),
+                    };
+                    let a = self.check(a, &t);
+                    (p, t, TQual::Let(TPat::Wild, a))
+                }
+            };
+            let mut binds = Vec::new();
+            match q {
+                TQual::Gen(_, xs) => {
+                    let pats = self.check_or(p, &t, &mut binds);
+                    out.push(TQual::Gen(pats.into_iter().map(|(p, _)| p).collect(), xs));
+                }
+                TQual::Let(_, a) => {
+                    let tp = self.check_pat(p, &t, &mut binds);
+                    if !tp.is_irrefutable() {
+                        self.diags.error(p.span, "this pattern may not match; use `<-` with a list of one element instead of `let`");
+                    }
+                    out.push(TQual::Let(tp, a));
+                }
+                TQual::Cond(_) => unreachable!(),
+            }
+            for (n, ty, _) in binds {
+                self.scopes.push((n.clone(), ty, VarRef::Local(n)));
+            }
+        }
+        let te = self.check(e, &elem);
+        self.scopes.truncate(depth);
+        self.no_ops = no_ops;
+        self.mk(TExprKind::Comp(Box::new(te), out), ty, span)
     }
 
     /// `C(e1, ..., en)`
@@ -860,7 +892,79 @@ impl<'a> ExprChecker<'a> {
         self.mk(TExprKind::Call(Callee::Report(level), vec![diag, msg, loc]), Ty::Unit, span)
     }
 
+    /// `parse_int(s, base: n)`, `parse_float(s, base: 16)`
+    fn check_based(&mut self, span: Span, name: &str, s: &Expr, base: &Expr, exp: &Ty) -> TExpr {
+        let ts = self.check(s, &Ty::String);
+        let tb = self.check(base, &Ty::Int);
+        if name == "parse_int" {
+            if matches!(tb.kind, TExprKind::Int(n) if !(2..=36).contains(&n)) {
+                self.diags.error(base.span, "the base of `parse_int` is from 2 to 36");
+            }
+            self.expect(span, &Ty::Int, exp);
+            return self.mk(TExprKind::Call(Callee::Builtin(Builtin::IntOfBase), vec![ts, tb]), Ty::Int, span);
+        }
+        let b = match tb.kind {
+            TExprKind::Int(10) => Builtin::FloatOfString,
+            _ => Builtin::FloatOfHex,
+        };
+        if !matches!(tb.kind, TExprKind::Int(10 | 16)) {
+            self.diags.error(base.span, "the base of `parse_float` is `10` or `16`, written as a number");
+        }
+        self.expect(span, &Ty::Float, exp);
+        self.mk(TExprKind::Call(Callee::Builtin(b), vec![ts]), Ty::Float, span)
+    }
+
+    /// The built-in functions that take several numbers or types of arguments
+    fn check_overloaded(&mut self, span: Span, name: &str, args: &[Expr], exp: &Ty) -> Option<TExpr> {
+        let call = |b: Builtin, args: Vec<TExpr>| TExprKind::Call(Callee::Builtin(b), args);
+        Some(match (name, args) {
+            ("len", [x]) => {
+                let t = self.u.fresh();
+                let tx = self.check(x, &t);
+                self.deferred.push(Deferred::Length { span: x.span, ty: t });
+                self.expect(span, &Ty::Int, exp);
+                self.mk(call(Builtin::ListLength, vec![tx]), Ty::Int, span)
+            }
+            ("contains", [xs, x]) => {
+                let t = self.u.fresh();
+                let txs = self.check(xs, &t);
+                let elem = match self.u.resolve(&t) {
+                    Ty::String => Ty::String,
+                    _ => {
+                        let elem = self.u.fresh();
+                        if self.u.unify(&t, &Ty::list(elem.clone())).is_err() {
+                            self.diags.error(xs.span, format!("`contains` looks into a list or a string, but this has type `{}`", self.show(&t)));
+                        }
+                        self.deferred.push(Deferred::Compare { span, ty: elem.clone(), op: BinOp::Eq });
+                        elem
+                    }
+                };
+                let tx = self.check(x, &elem);
+                self.expect(span, &Ty::Bool, exp);
+                self.mk(call(Builtin::Contains, vec![txs, tx]), Ty::Bool, span)
+            }
+            // Up to the end: `let s = a in slice(s, b, len(s))`
+            ("slice", [s, from]) => {
+                let (ts, from) = (self.check(s, &Ty::String), self.check(from, &Ty::Int));
+                self.expect(span, &Ty::String, exp);
+                let var = |this: &Self| this.mk(TExprKind::Var(VarRef::Local("$s".into())), Ty::String, span);
+                let len = self.mk(call(Builtin::ListLength, vec![var(self)]), Ty::Int, span);
+                let slice = self.mk(call(Builtin::Slice, vec![var(self), from, len]), Ty::String, span);
+                self.mk(TExprKind::Let(TPat::Var("$s".into()), Box::new(ts), Box::new(slice)), Ty::String, span)
+            }
+            ("remove", [s, x]) => {
+                let args = vec![self.check(s, &Ty::String), self.check(x, &Ty::String), self.mk(TExprKind::Str(String::new()), Ty::String, span)];
+                self.expect(span, &Ty::String, exp);
+                self.mk(call(Builtin::Replace, args), Ty::String, span)
+            }
+            _ => return None,
+        })
+    }
+
     fn check_call(&mut self, span: Span, name: &str, name_span: Span, args: &[Expr], exp: &Ty) -> TExpr {
+        if let Some(e) = self.check_overloaded(span, name, args, exp) {
+            return e;
+        }
         let (callee, params, ret) = if let Some(b) = Builtin::from_name(name) {
             let (p, r) = b.signature(self.u);
             if let Some(Ty::Map(k, _)) = p.first().or(Some(&r)) {
@@ -913,7 +1017,13 @@ impl<'a> ExprChecker<'a> {
         };
         if params.len() != args.len() {
             let what = if matches!(callee, Callee::Op { .. }) { "operation" } else { "function" };
-            self.diags.error(span, format!("{} `{}` expects {} argument(s), but {} were given", what, name, params.len(), args.len()));
+            let slice = callee == Callee::Builtin(Builtin::Slice);
+            let want = if slice { "2 or 3".to_string() } else { params.len().to_string() };
+            let mut d = Diagnostic::error(span, format!("{} `{}` expects {} argument(s), but {} were given", what, name, want, args.len()));
+            if matches!(callee, Callee::Builtin(Builtin::IntOfString | Builtin::FloatOfString)) && args.len() == 2 {
+                d = d.note(format!("the base of the number is a keyword argument: `{}(s, base: 16)`", name));
+            }
+            self.diags.push(d);
             return self.err_expr(span);
         }
         let targs = args.iter().zip(&params).map(|(a, p)| self.check(a, p)).collect();
@@ -944,6 +1054,27 @@ impl<'a> ExprChecker<'a> {
                 self.diags.error(*sp, msg);
             }
         }
+    }
+
+    /// The alternatives of a pattern without `|`, each with its place, and the variables of all
+    fn check_or(&mut self, p: &Pat, t: &Ty, binds: &mut Vec<(String, Ty, Span)>) -> Vec<(TPat, Span)> {
+        let alts = if count_or(p) > MAX_ALTERNATIVES {
+            self.diags.error(p.span, format!("this pattern stands for more than {} patterns without `|`", MAX_ALTERNATIVES));
+            vec![Pat { kind: PatKind::Wild, span: p.span }]
+        } else {
+            expand_or(p)
+        };
+        let mut out = Vec::new();
+        for (k, alt) in alts.iter().enumerate() {
+            let mut own = Vec::new();
+            let tp = self.check_pat(alt, t, &mut own);
+            match k {
+                0 => *binds = own,
+                _ => self.same_binds(p.span, binds, &own),
+            }
+            out.push((tp, alt.span));
+        }
+        out
     }
 
     fn bind_var(&mut self, x: &str, ty: &Ty, span: Span, binds: &mut Vec<(String, Ty, Span)>) {
@@ -1154,6 +1285,7 @@ pub fn children(e: &Expr) -> Vec<&Expr> {
         K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().collect(),
         K::Seq(a, b) | K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => vec![a, b],
         K::If(a, b, c) => vec![a, b, c],
+        K::Comp(e, quals) => quals.iter().map(Qual::expr).chain([&**e]).collect(),
         K::Match(s, arms) => std::iter::once(&**s).chain(arms.iter().flat_map(|a| a.guard.iter().chain([&a.body]))).collect(),
     }
 }

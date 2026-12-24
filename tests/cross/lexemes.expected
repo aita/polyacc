@@ -1,0 +1,2487 @@
+# 0
+accepted
+value [(I 31) (I 65535) (I 15) (I 10) (I 9223372036854775807)]
+strict ok [(I 31) (I 65535) (I 15) (I 10) (I 9223372036854775807)]
+tokens 2:1:1-1:5 2:1:6-1:13 2:1:14-1:18 2:1:19-1:25 2:1:26-1:44 0:1:44-1:44
+# 1
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_int: invalid integer ''" :expected [] :found "'0x'"}
+error {SyntaxError :loc @1:4-1:8 :message "parse_int: invalid integer '12'" :expected [] :found "'0b12'"}
+strict error 1:1: parse_int: invalid integer ''
+tokens 1:1:1-1:3 1:1:4-1:8 0:1:8-1:8
+# 2
+rejected
+error {SyntaxError :loc @1:1-1:19 :message "parse_int: integer out of range '8000000000000000'" :expected [] :found "'0x8000000000000000'"}
+strict error 1:1: parse_int: integer out of range '8000000000000000'
+tokens 1:1:1-1:19 0:1:19-1:19
+# 3
+accepted
+value [(Q {Num :value 12 :unit None}) (Q {Num :value 34 :unit (Some "ms")}) (Q {Num :value 5 :unit (Some "%")}) (Q {Num :value 7 :unit (Some "x")})]
+strict ok [(Q {Num :value 12 :unit None}) (Q {Num :value 34 :unit (Some "ms")}) (Q {Num :value 5 :unit (Some "%")}) (Q {Num :value 7 :unit (Some "x")})]
+tokens 3:1:1-1:3 3:1:4-1:8 3:1:9-1:11 3:1:12-1:16 0:1:16-1:16
+# 4
+rejected
+error {SyntaxError :loc @1:1-1:23 :message "parse_int: integer out of range '99999999999999999999'" :expected [] :found "'99999999999999999999kg'"}
+strict error 1:1: parse_int: integer out of range '99999999999999999999'
+tokens 1:1:1-1:23 0:1:23-1:23
+# 5
+rejected
+error {SyntaxError :loc @1:44-1:46 :message "parse_float: invalid float 'p'" :expected [] :found "'hp'"}
+error {SyntaxError :loc @1:47-1:48 :message "parse_float: invalid float ''" :expected [] :found "'h'"}
+error {SyntaxError :loc @1:49-1:52 :message "parse_float: invalid float 'x1'" :expected [] :found "'hx1'"}
+error {SyntaxError :loc @1:53-1:55 :message "parse_float: invalid float '.'" :expected [] :found "'h.'"}
+strict error 1:44: parse_float: invalid float 'p'
+tokens 4:1:1-1:3 4:1:4-1:12 4:1:13-1:16 4:1:17-1:20 4:1:21-1:26 4:1:27-1:33 4:1:34-1:43 1:1:44-1:46 1:1:47-1:48 1:1:49-1:52 1:1:53-1:55 0:1:55-1:55
+# 6
+accepted
+value [(F 1.9999999999999998) (F 2.0) (F 1.0) (F 1.0000000000000002) (F 1.0000000000000004)]
+strict ok [(F 1.9999999999999998) (F 2.0) (F 1.0) (F 1.0000000000000002) (F 1.0000000000000004)]
+tokens 4:1:1-1:22 4:1:23-1:44 4:1:45-1:66 4:1:67-1:104 4:1:105-1:126 0:1:126-1:126
+# 7
+accepted
+value [(F 8.98846567431158e+307) (F inf) (F 1.7976931348623157e+308) (F inf) (F -inf) (F 0.0) (F 0.0)]
+strict ok [(F 8.98846567431158e+307) (F inf) (F 1.7976931348623157e+308) (F inf) (F -inf) (F 0.0) (F 0.0)]
+tokens 4:1:1-1:8 4:1:9-1:16 4:1:17-1:41 4:1:42-1:66 4:1:67-1:91 4:1:92-1:116 4:1:117-1:140 0:1:140-1:140
+# 8
+accepted
+value [(F 2.2250738585072014e-308) (F 5e-324) (F 0.0) (F 5e-324) (F 0.0) (F 2.225073858507201e-308) (F 2.2250738585072014e-308) (F 1e-323) (F 5e-324)]
+strict ok [(F 2.2250738585072014e-308) (F 5e-324) (F 0.0) (F 5e-324) (F 0.0) (F 2.225073858507201e-308) (F 2.2250738585072014e-308) (F 1e-323) (F 5e-324)]
+tokens 4:1:1-1:9 4:1:10-1:18 4:1:19-1:27 4:1:28-1:38 4:1:39-1:47 4:1:48-1:72 4:1:73-1:98 4:1:99-1:107 4:1:108-1:141 0:1:141-1:141
+# 9
+rejected
+error {SyntaxError :loc @1:97-1:101 :message "parse_float: invalid float '1p+'" :expected [] :found "'h1p+'"}
+error {SyntaxError :loc @1:102-1:108 :message "parse_float: invalid float '1p1.0'" :expected [] :found "'h1p1.0'"}
+error {SyntaxError :loc @1:109-1:113 :message "parse_float: invalid float '1-1'" :expected [] :found "'h1-1'"}
+error {SyntaxError :loc @1:114-1:118 :message "parse_float: invalid float '+-1'" :expected [] :found "'h+-1'"}
+strict error 1:97: parse_float: invalid float '1p+'
+tokens 4:1:1-1:35 4:1:36-1:71 4:1:72-1:96 1:1:97-1:101 1:1:102-1:108 1:1:109-1:113 1:1:114-1:118 0:1:118-1:118
+# 10
+accepted
+value [(S "a\n\t\r\u{0}\u{7}\u{8}\u{c}\u{b}/\\\"'`z") (S "Aéあ😀😀\u{0}")]
+strict ok [(S "a\n\t\r\u{0}\u{7}\u{8}\u{c}\u{b}/\\\"'`z") (S "Aéあ😀😀\u{0}")]
+tokens 5:1:1-2:26 5:2:27-2:69 0:2:69-2:69
+# 11
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 5:1:6-1:10 0:1:10-1:10
+# 12
+rejected
+error {SyntaxError :loc @1:1-1:7 :message "unescape: invalid escape '\\\\x'" :expected [] :found "'\"\\\\xg1\"'"}
+error {SyntaxError :loc @1:8-1:14 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u12\"'"}
+error {SyntaxError :loc @1:15-1:21 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u{}\"'"}
+error {SyntaxError :loc @1:22-1:35 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u{1234567}\"'"}
+error {SyntaxError :loc @1:36-1:48 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u{110000}\"'"}
+error {SyntaxError :loc @1:49-1:57 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\ud800\"'"}
+error {SyntaxError :loc @1:58-1:72 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\udc00\\\\ud800\"'"}
+error {SyntaxError :loc @1:73-1:83 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u{d800}\"'"}
+error {SyntaxError :loc @1:84-1:98 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\ud83d\\\\u0041\"'"}
+error {SyntaxError :loc @1:99-1:103 :message "unescape: invalid escape '\\\\é'" :expected [] :found "'\"\\\\é\"'"}
+error {SyntaxError :loc @1:104-1:108 :message "unescape: invalid escape '\\\\😀'" :expected [] :found "'\"\\\\😀\"'"}
+error {SyntaxError :loc @1:109-1:116 :message "unescape: invalid escape '\\\\u'" :expected [] :found "'\"\\\\u{12\"'"}
+strict error 1:1: unescape: invalid escape '\\x'
+tokens 1:1:1-1:7 1:1:8-1:14 1:1:15-1:21 1:1:22-1:35 1:1:36-1:48 1:1:49-1:57 1:1:58-1:72 1:1:73-1:83 1:1:84-1:98 1:1:99-1:103 1:1:104-1:108 1:1:109-1:116 0:1:116-1:116
+# 13
+rejected
+error {SyntaxError :loc @1:14-1:18 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:14: a bad kind
+tokens 7:1:1-1:6 7:1:7-1:13 1:1:14-1:18 0:1:18-1:18
+# 14
+accepted
+value [(At @1:1-1:2) (At @1:3-1:5) (At @2:3-2:6)]
+strict ok [(At @1:1-1:2) (At @1:3-1:5) (At @2:3-2:6)]
+tokens 8:1:1-1:2 8:1:3-1:5 8:2:3-2:6 0:2:6-2:6
+# 15
+accepted
+value [(O None) (O (Some "abc"))]
+strict ok [(O None) (O (Some "abc"))]
+tokens 9:1:1-1:2 9:1:3-1:7 0:1:7-1:7
+# 16
+accepted
+value [(I 31) (I -31) (I 1295) (I 0) (I -9223372036854775808) (I 9223372036854775807) (I 1)]
+strict ok [(I 31) (I -31) (I 1295) (I 0) (I -9223372036854775808) (I 9223372036854775807) (I 1)]
+tokens 10:1:1-1:7 10:1:8-1:15 10:1:16-1:22 10:1:23-1:27 10:1:28-1:49 10:1:50-1:70 10:1:71-1:150 0:1:150-1:150
+# 17
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: the base 1 is not between 2 and 36" :expected [] :found "'#1#1'"}
+strict error 1:1: parse_int: the base 1 is not between 2 and 36
+tokens 1:1:1-1:5 0:1:5-1:5
+# 18
+rejected
+error {SyntaxError :loc @1:1-1:6 :message "parse_int: the base 37 is not between 2 and 36" :expected [] :found "'#1#37'"}
+strict error 1:1: parse_int: the base 37 is not between 2 and 36
+tokens 1:1:1-1:6 0:1:6-1:6
+# 19
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '2'" :expected [] :found "'#2#2'"}
+error {SyntaxError :loc @1:6-1:10 :message "parse_int: invalid integer ''" :expected [] :found "'##10'"}
+error {SyntaxError :loc @1:11-1:16 :message "parse_int: invalid integer '-'" :expected [] :found "'-##10'"}
+error {SyntaxError :loc @1:17-1:23 :message "parse_int: invalid integer '+1'" :expected [] :found "'#+1#10'"}
+error {SyntaxError :loc @1:24-1:30 :message "parse_int: invalid integer '_1'" :expected [] :found "'#_1#10'"}
+error {SyntaxError :loc @1:31-1:38 :message "parse_int: invalid integer '1_0'" :expected [] :found "'#1_0#10'"}
+error {SyntaxError :loc @1:39-1:44 :message "parse_int: invalid integer 'é'" :expected [] :found "'#é#36'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:5 1:1:6-1:10 1:1:11-1:16 1:1:17-1:23 1:1:24-1:30 1:1:31-1:38 1:1:39-1:44 0:1:44-1:44
+# 20
+rejected
+error {SyntaxError :loc @1:1-1:21 :message "parse_int: integer out of range '8000000000000000'" :expected [] :found "'#8000000000000000#16'"}
+error {SyntaxError :loc @1:22-1:43 :message "parse_int: integer out of range '-8000000000000001'" :expected [] :found "'-#8000000000000001#16'"}
+error {SyntaxError :loc @1:44-1:71 :message "parse_int: integer out of range 'zzzzzzzzzzzzzzzzzzzzzzz'" :expected [] :found "'#zzzzzzzzzzzzzzzzzzzzzzz#36'"}
+strict error 1:1: parse_int: integer out of range '8000000000000000'
+tokens 1:1:1-1:21 1:1:22-1:43 1:1:44-1:71 0:1:71-1:71
+# 21
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "no base in #12" :expected [] :found "'#12'"}
+strict error 1:1: no base in #12
+tokens 1:1:1-1:4 0:1:4-1:4
+# 22
+accepted
+value [(L ["llo wörld" "ld" "ll" "" "llo w" "" "héllo wörld"]) (L ["" "" "" "" "" "" ""]) (L ["" "ab" "" "ab" "" "" "ab"]) (L ["本語😀!" "!" "本語" "" "本" "" "日本語😀!"]) (L ["abc" "abc" "" "" "" "" "abc"]) (L ["" "abc" "" "abc" "" "" "abc"])]
+strict ok [(L ["llo wörld" "ld" "ll" "" "llo w" "" "héllo wörld"]) (L ["" "" "" "" "" "" ""]) (L ["" "ab" "" "ab" "" "" "ab"]) (L ["本語😀!" "!" "本語" "" "本" "" "日本語😀!"]) (L ["abc" "abc" "" "" "" "" "abc"]) (L ["" "abc" "" "abc" "" "" "abc"])]
+tokens 11:1:1-1:6 6:1:7-1:20 3:1:21-1:22 3:1:23-1:24 11:1:25-1:30 6:1:31-1:33 3:1:34-1:35 3:1:36-1:37 11:1:38-1:43 6:1:44-1:48 3:1:49-1:50 3:1:51-1:52 11:1:53-1:58 6:1:59-1:66 3:1:67-1:68 3:1:69-1:70 11:1:71-1:76 6:1:77-1:82 3:1:83-1:84 3:1:85-1:86 11:1:87-1:92 6:1:93-1:98 3:1:99-1:100 3:1:101-1:102 0:1:102-1:102
+# 23
+accepted
+value [(All [(I 5) (B true) (B false) (B true)]) (All [(I 3) (B true) (B true) (B true)]) (All [(I 0) (B true) (B true) (B true)]) (All [(I 0) (B false) (B false) (B false)]) (All [(I 4) (B true) (B false) (B true)]) (All [(I 2) (B true) (B true) (B true)]) (All [(I 3) (B true) (B false) (B true)]) (All [(I 2) (B false) (B false) (B false)])]
+strict ok [(All [(I 5) (B true) (B false) (B true)]) (All [(I 3) (B true) (B true) (B true)]) (All [(I 0) (B true) (B true) (B true)]) (All [(I 0) (B false) (B false) (B false)]) (All [(I 4) (B true) (B false) (B true)]) (All [(I 2) (B true) (B true) (B true)]) (All [(I 3) (B true) (B false) (B true)]) (All [(I 2) (B false) (B false) (B false)])]
+tokens 12:1:1-1:5 6:1:6-1:13 6:1:14-1:19 12:1:20-1:24 6:1:25-1:30 6:1:31-1:33 12:1:34-1:38 6:1:39-1:41 6:1:42-1:44 12:1:45-1:49 6:1:50-1:52 6:1:53-1:56 12:1:57-1:61 6:1:62-1:68 6:1:69-1:72 12:1:73-1:77 6:1:78-1:82 6:1:83-1:86 12:1:87-1:91 6:1:92-1:97 6:1:98-1:102 12:1:103-1:107 6:1:108-1:112 6:1:113-1:118 0:1:118-1:118
+# 24
+accepted
+value [(L ["ba" "a"]) (L ["aa" "aa"]) (L ["abc" "abc"]) (L ["" ""]) (L ["a😀.b😀.c" "abc"])]
+strict ok [(L ["ba" "a"]) (L ["aa" "aa"]) (L ["abc" "abc"]) (L ["" ""]) (L ["a😀.b😀.c" "abc"])]
+tokens 13:1:1-1:8 6:1:9-1:14 6:1:15-1:19 6:1:20-1:23 13:1:24-1:31 6:1:32-1:40 6:1:41-1:45 6:1:46-1:48 13:1:49-1:56 6:1:57-1:62 6:1:63-1:65 6:1:66-1:69 13:1:70-1:77 6:1:78-1:80 6:1:81-1:84 6:1:85-1:88 13:1:89-1:96 6:1:97-1:104 6:1:105-1:108 6:1:109-1:113 0:1:113-1:113
+# 25
+accepted
+value [(All [(L ["a" " b " "" "c"]) (S "a| b ||c") (I 4) (L ["a" "b" "c"])]) (All [(L [""]) (S "") (I 1) (L [])]) (All [(L ["abc"]) (S "abc") (I 1) (L ["abc"])]) (All [(L ["" ""]) (S "|") (I 2) (L [])]) (All [(L ["a" "Xb"]) (S "a|Xb") (I 2) (L ["a" "Xb"])]) (All [(L ["é" "ü" ""]) (S "é|ü|") (I 3) (L ["é" "ü"])])]
+strict ok [(All [(L ["a" " b " "" "c"]) (S "a| b ||c") (I 4) (L ["a" "b" "c"])]) (All [(L [""]) (S "") (I 1) (L [])]) (All [(L ["abc"]) (S "abc") (I 1) (L ["abc"])]) (All [(L ["" ""]) (S "|") (I 2) (L [])]) (All [(L ["a" "Xb"]) (S "a|Xb") (I 2) (L ["a" "Xb"])]) (All [(L ["é" "ü" ""]) (S "é|ü|") (I 3) (L ["é" "ü"])])]
+tokens 14:1:1-1:6 6:1:7-1:17 6:1:18-1:21 14:1:22-1:27 6:1:28-1:30 6:1:31-1:34 14:1:35-1:40 6:1:41-1:46 6:1:47-1:49 14:1:50-1:55 6:1:56-1:59 6:1:60-1:63 14:1:64-1:69 6:1:70-1:77 6:1:78-1:82 14:1:83-1:88 6:1:89-1:95 6:1:96-1:99 0:1:99-1:99
+# 26
+accepted
+value [(L ["hello, Àéßİi [@`{z" "HELLO, ÀéßİI [@`{Z"]) (L ["" ""])]
+strict ok [(L ["hello, Àéßİi [@`{z" "HELLO, ÀéßİI [@`{Z"]) (L ["" ""])]
+tokens 15:1:1-1:5 6:1:6-1:26 15:1:27-1:31 6:1:32-1:34 0:1:34-1:34
+# 27
+accepted
+value [(L ["a b  " "a b   \n" "  \t\r\n\u{b}\u{c} a b  "]) (L ["" "" ""]) (L ["" "" ""]) (L ["x" "x" "x"]) (L ["　a" "　a" "　a"])]
+strict ok [(L ["a b  " "a b   \n" "  \t\r\n\u{b}\u{c} a b  "]) (L ["" "" ""]) (L ["" "" ""]) (L ["x" "x" "x"]) (L ["　a" "　a" "　a"])]
+tokens 16:1:1-1:5 5:1:6-3:2 16:3:3-3:7 6:3:8-3:13 16:3:14-3:18 6:3:19-3:21 16:3:22-3:26 6:3:27-3:30 16:3:31-3:35 5:3:36-3:45 0:3:45-3:45
+# 28
+accepted
+value [(S "1.0") (S "0.1875") (S "1.2676506002282294e+30") (S "-0.0") (S "inf") (S "-inf") (S "5e-324") (S "9007199254740992.0") (S "1.8014398509481984e+16") (S "649166431721383.2")]
+strict ok [(S "1.0") (S "0.1875") (S "1.2676506002282294e+30") (S "-0.0") (S "inf") (S "-inf") (S "5e-324") (S "9007199254740992.0") (S "1.8014398509481984e+16") (S "649166431721383.2")]
+tokens 17:1:1-1:6 4:1:7-1:9 17:1:10-1:15 4:1:16-1:25 17:1:26-1:31 4:1:32-1:38 17:1:39-1:44 4:1:45-1:48 17:1:49-1:54 4:1:55-1:62 17:1:63-1:68 4:1:69-1:77 17:1:78-1:83 4:1:84-1:92 17:1:93-1:98 4:1:99-1:104 17:1:105-1:110 4:1:111-1:116 17:1:117-1:122 4:1:123-1:144 0:1:144-1:144
+# 29
+accepted
+value [(F 9007199254740992.0) (F -9.223372036854776e+18) (F 9.223372036854776e+18) (F 0.0) (F 9007199254740996.0)]
+strict ok [(F 9007199254740992.0) (F -9.223372036854776e+18) (F 9.223372036854776e+18) (F 0.0) (F 9007199254740996.0)]
+tokens 17:1:1-1:6 10:1:7-1:27 17:1:28-1:33 10:1:34-1:58 17:1:59-1:64 10:1:65-1:88 17:1:89-1:94 10:1:95-1:100 17:1:101-1:106 10:1:107-1:127 0:1:127-1:127
+# 30
+accepted
+value [(N [6 7 14]) (N []) (N [])]
+strict ok [(N [6 7 14]) (N []) (N [])]
+tokens 18:1:1-1:4 25:1:5-1:6 3:1:6-1:7 27:1:7-1:8 3:1:9-1:10 27:1:10-1:11 3:1:12-1:14 27:1:14-1:15 3:1:16-1:18 26:1:18-1:19 18:1:20-1:23 25:1:24-1:25 26:1:25-1:26 18:1:27-1:30 25:1:31-1:32 3:1:32-1:33 26:1:33-1:34 0:1:34-1:34
+# 31
+accepted
+value [(P [#(1 "aab") #(1 "bab") #(2 "bab") #(3 "aab") #(3 "bab")]) (P []) (P [])]
+strict ok [(P [#(1 "aab") #(1 "bab") #(2 "bab") #(3 "aab") #(3 "bab")]) (P []) (P [])]
+tokens 19:1:1-1:6 25:1:7-1:8 3:1:8-1:9 27:1:9-1:10 3:1:11-1:12 27:1:12-1:13 3:1:14-1:15 26:1:15-1:16 6:1:17-1:21 19:1:22-1:27 25:1:28-1:29 26:1:29-1:30 6:1:31-1:35 19:1:36-1:41 25:1:42-1:43 3:1:43-1:44 26:1:44-1:45 6:1:46-1:48 0:1:48-1:48
+# 32
+accepted
+value [(P [#(1 "k") #(3 "m") #(5 "k")]) (P [])]
+strict ok [(P [#(1 "k") #(3 "m") #(5 "k")]) (P [])]
+tokens 20:1:1-1:6 25:1:7-1:8 3:1:8-1:10 27:1:10-1:11 3:1:12-1:13 27:1:13-1:14 3:1:15-1:17 27:1:17-1:18 3:1:19-1:21 27:1:21-1:22 3:1:23-1:25 26:1:25-1:26 20:1:27-1:32 25:1:33-1:34 3:1:34-1:35 26:1:35-1:36 0:1:36-1:36
+# 33
+accepted
+value [(All [(N [1 2 3]) (N [2 4 6]) (N [3 6 9])]) (All [])]
+strict ok [(All [(N [1 2 3]) (N [2 4 6]) (N [3 6 9])]) (All [])]
+tokens 21:1:1-1:7 25:1:8-1:9 3:1:9-1:10 27:1:10-1:11 3:1:12-1:13 27:1:13-1:14 3:1:15-1:16 26:1:16-1:17 21:1:18-1:24 25:1:25-1:26 26:1:26-1:27 0:1:27-1:27
+# 34
+accepted
+value [(All [(OI (Some 5)) (OI (Some 7)) (At @1:1-1:15) (All [(At @1:7-1:14) (At @1:7-1:14) (At @1:7-1:14)])]) (All [(OI (Some 1)) (OI (Some 1)) (At @1:16-1:24) (All [(At @1:22-1:23)])]) (All [(OI None) (OI None) (At @1:25-1:32) (All [])])]
+strict ok [(All [(OI (Some 5)) (OI (Some 7)) (At @1:1-1:15) (All [(At @1:7-1:14) (At @1:7-1:14) (At @1:7-1:14)])]) (All [(OI (Some 1)) (OI (Some 1)) (At @1:16-1:24) (All [(At @1:22-1:23)])]) (All [(OI None) (OI None) (At @1:25-1:32) (All [])])]
+tokens 22:1:1-1:5 25:1:6-1:7 3:1:7-1:8 27:1:8-1:9 3:1:10-1:11 27:1:11-1:12 3:1:13-1:14 26:1:14-1:15 22:1:16-1:20 25:1:21-1:22 3:1:22-1:23 26:1:23-1:24 22:1:25-1:29 25:1:30-1:31 26:1:31-1:32 0:1:32-1:32
+# 35
+accepted
+value [(B true) (B false) (B false) (B true)]
+strict ok [(B true) (B false) (B false) (B true)]
+tokens 23:1:1-1:4 25:1:5-1:6 6:1:6-1:9 27:1:9-1:10 6:1:11-1:14 26:1:14-1:15 6:1:16-1:19 23:1:20-1:23 25:1:24-1:25 6:1:25-1:28 26:1:28-1:29 6:1:30-1:33 23:1:34-1:37 25:1:38-1:39 26:1:39-1:40 6:1:41-1:43 23:1:44-1:47 25:1:48-1:49 6:1:49-1:52 27:1:52-1:53 6:1:54-1:57 26:1:57-1:58 6:1:59-1:62 0:1:62-1:62
+# 36
+rejected
+error {SyntaxError :loc @1:57-1:58 :message "expected an item or \")\", found \"(\"" :expected ["BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\"" "\")\""] :found "\"(\""}
+strict error 1:57: expected an item or ")", found "("
+tokens 24:1:1-1:7 6:1:8-1:12 24:1:13-1:19 10:1:20-1:25 24:1:26-1:32 25:1:33-1:34 6:1:34-1:37 10:1:38-1:43 24:1:44-1:50 6:1:51-1:54 3:1:55-1:56 25:1:57-1:58 0:1:58-1:58
+# 37
+accepted
+value [(All [(S "aa") (I 6) (All [(S "bbbb") (I 4)]) (Q {Num :value 7 :unit None})])]
+strict ok [(All [(S "aa") (I 6) (All [(S "bbbb") (I 4)]) (Q {Num :value 7 :unit None})])]
+tokens 24:1:1-1:7 25:1:8-1:9 6:1:9-1:12 10:1:13-1:18 24:1:19-1:25 25:1:26-1:27 6:1:27-1:30 10:1:31-1:36 26:1:37-1:38 3:1:39-1:40 26:1:40-1:41 0:1:41-1:41
+# 38
+rejected
+error {SyntaxError :loc @1:8-1:10 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+strict error 1:8: expected "(" before NUM
+tokens 21:1:1-1:7 3:1:8-1:10 0:1:10-1:10
+# 39
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 22:1:5-1:9 12:1:10-1:14 0:1:14-1:14
+# 40
+accepted
+value [(S "X")]
+strict ok [(S "X")]
+tokens 6:1:1-1:4 0:1:4-1:4
+# 41
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:21-1:28 :message "expected a text after `split`, found \"replace\"" :expected ["STR" "RAW"] :found "\"replace\""}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 10:1:6-1:11 9:1:12-1:14 14:1:15-1:20 13:1:21-1:28 6:1:29-1:32 3:1:33-1:35 27:1:36-1:37 21:1:38-1:44 24:1:45-1:51 9:1:52-1:53 27:1:54-1:55 0:1:55-1:55
+# 42
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "expected \"(\" after `nested`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:13-1:17 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:8: expected "(" after `nested`, found BASED
+tokens 21:1:1-1:7 2:1:8-1:12 1:1:13-1:17 13:1:18-1:25 4:1:26-1:32 0:1:32-1:32
+# 43
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected \"(\" after `has`, found \"trim\"" :expected ["\"(\""] :found "\"trim\""}
+error {SyntaxError :loc @1:10-1:13 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:24-1:28 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:29-1:31 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:5: expected "(" after `has`, found "trim"
+tokens 23:1:1-1:4 16:1:5-1:9 1:1:10-1:13 10:1:14-1:19 18:1:20-1:23 1:1:24-1:28 1:1:29-1:31 4:1:32-1:38 0:1:38-1:38
+# 44
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\" after `sum`, found \"slice\"" :expected ["\"(\""] :found "\"slice\""}
+error {SyntaxError :loc @1:28-1:33 :message "expected \"(\" after `small`, found \"float\"" :expected ["\"(\""] :found "\"float\""}
+error {SyntaxError :loc @1:40-1:43 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:5: expected "(" after `sum`, found "slice"
+tokens 18:1:1-1:4 11:1:5-1:10 6:1:11-1:13 5:1:14-1:21 20:1:22-1:27 17:1:28-1:33 2:1:34-1:39 1:1:40-1:43 19:1:44-1:49 0:1:49-1:49
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 10:1:6-1:11 0:1:11-1:11
+# 46
+rejected
+error {SyntaxError :loc @1:19-1:21 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+error {SyntaxError :loc @1:34-1:38 :message "expected a text after `find`, found \"ends\"" :expected ["STR" "RAW"] :found "\"ends\""}
+strict error 1:19: expected "(" before NUM
+tokens 24:1:1-1:7 6:1:8-1:13 22:1:14-1:18 3:1:19-1:21 24:1:22-1:28 12:1:29-1:33 22:1:34-1:38 16:1:39-1:43 13:1:44-1:51 1:1:52-1:56 20:1:57-1:62 0:1:62-1:62
+# 47
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `trim`, found \"case\"" :expected ["STR" "RAW"] :found "\"case\""}
+strict error 1:6: expected a text after `trim`, found "case"
+tokens 16:1:1-1:5 15:1:6-1:10 27:1:11-1:12 6:1:13-1:18 3:1:19-1:21 8:1:22-1:23 7:1:24-1:29 0:1:29-1:29
+# 48
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 49
+rejected
+error {SyntaxError :loc @1:21-1:21 :message "expected \"(\" after `pairs`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:21: expected "(" after `pairs`, found end of input
+tokens 6:1:1-1:6 7:1:7-1:12 3:1:13-1:15 19:1:16-1:21 0:1:21-1:21
+# 50
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:7: parse_int: invalid integer '2'
+tokens 19:1:1-1:6 1:1:7-1:10 26:1:11-1:12 6:1:13-1:18 5:1:19-1:26 9:1:27-1:29 2:1:30-1:34 6:1:35-1:38 0:1:38-1:38
+# 51
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+error {SyntaxError :loc @1:30-1:34 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:38-1:42 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:43-1:47 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:48-1:52 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:9: expected an item or end of input, found ","
+tokens 8:1:1-1:2 3:1:3-1:5 6:1:6-1:8 27:1:9-1:10 20:1:11-1:16 24:1:17-1:23 6:1:24-1:29 1:1:30-1:34 3:1:35-1:37 1:1:38-1:42 1:1:43-1:47 1:1:48-1:52 21:1:53-1:59 9:1:60-1:61 20:1:62-1:67 0:1:67-1:67
+# 52
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: parse_int: invalid integer '9'
+tokens 6:1:1-1:6 1:1:7-1:11 3:1:12-1:14 0:1:14-1:14
+# 53
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `find`, found SOME" :expected ["STR" "RAW"] :found "SOME"}
+strict error 1:6: expected a text after `find`, found SOME
+tokens 12:1:1-1:5 9:1:6-1:7 0:1:7-1:7
+# 54
+rejected
+error {SyntaxError :loc @1:16-1:20 :message "expected \"(\" after `sum`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:36-1:43 :message "expected \"(\" after `small`, found \"replace\"" :expected ["\"(\""] :found "\"replace\""}
+error {SyntaxError :loc @1:50-1:53 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:16: expected "(" after `sum`, found BASED
+tokens 5:1:1-1:8 3:1:9-1:11 18:1:12-1:15 2:1:16-1:20 7:1:21-1:26 9:1:27-1:29 20:1:30-1:35 13:1:36-1:43 6:1:44-1:49 1:1:50-1:53 9:1:54-1:56 15:1:57-1:61 14:1:62-1:67 0:1:67-1:67
+# 55
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "expected \"(\" after `ends`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:5: expected "(" after `ends`, found end of input
+tokens 22:1:1-1:5 0:1:5-1:5
+# 56
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "expected a text after `split`, found \"find\"" :expected ["STR" "RAW"] :found "\"find\""}
+strict error 1:9: expected a text after `split`, found "find"
+tokens 8:1:1-1:2 14:1:3-1:8 12:1:9-1:13 26:1:14-1:15 24:1:16-1:22 25:1:23-1:24 2:1:25-1:29 19:1:30-1:35 9:1:36-1:37 23:1:38-1:41 0:1:41-1:41
+# 57
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected \"(\" after `ends`, found \"pairs\"" :expected ["\"(\""] :found "\"pairs\""}
+strict error 1:6: expected "(" after `ends`, found "pairs"
+tokens 22:1:1-1:5 19:1:6-1:11 0:1:11-1:11
+# 58
+rejected
+error {SyntaxError :loc @1:20-1:25 :message "expected a text after `slice`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+strict error 1:20: expected a text after `slice`, found "split"
+tokens 10:1:1-1:6 24:1:7-1:13 11:1:14-1:19 14:1:20-1:25 27:1:26-1:27 8:1:28-1:29 4:1:30-1:36 6:1:37-1:40 1:1:41-1:45 1:1:46-1:48 25:1:49-1:50 26:1:51-1:52 14:1:53-1:58 11:1:59-1:64 0:1:64-1:64
+# 59
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:49-1:51 :message "expected \"(\" after `pairs`, found SOME" :expected ["\"(\""] :found "SOME"}
+strict error 1:12: unescape: invalid escape '\\q'
+tokens 24:1:1-1:7 23:1:8-1:11 1:1:12-1:16 3:1:17-1:19 6:1:20-1:23 2:1:24-1:29 10:1:30-1:35 24:1:36-1:42 19:1:43-1:48 9:1:49-1:51 20:1:52-1:57 12:1:58-1:62 24:1:63-1:69 13:1:70-1:77 6:1:78-1:81 0:1:81-1:81
+# 60
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 61
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:6: expected an item or end of input, found ","
+tokens 2:1:1-1:5 27:1:6-1:7 26:1:8-1:9 27:1:10-1:11 10:1:12-1:17 10:1:18-1:23 3:1:24-1:26 15:1:27-1:31 2:1:32-1:37 0:1:37-1:37
+# 62
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 22:1:5-1:9 18:1:10-1:13 13:1:14-1:21 3:1:22-1:24 14:1:25-1:30 20:1:31-1:36 6:1:37-1:39 1:1:40-1:42 22:1:43-1:47 7:1:48-1:53 21:1:54-1:60 13:1:61-1:68 0:1:68-1:68
+# 63
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `small`, found RAW" :expected ["\"(\""] :found "RAW"}
+error {SyntaxError :loc @1:22-1:23 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:7: expected "(" after `small`, found RAW
+tokens 20:1:1-1:6 6:1:7-1:12 7:1:13-1:18 6:1:19-1:21 26:1:22-1:23 14:1:24-1:29 27:1:30-1:31 6:1:32-1:35 2:1:36-1:40 9:1:41-1:42 27:1:43-1:44 1:1:45-1:47 1:1:48-1:51 1:1:52-1:56 0:1:56-1:56
+# 64
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 65
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `pairs`, found \"pairs\"" :expected ["\"(\""] :found "\"pairs\""}
+strict error 1:7: expected "(" after `pairs`, found "pairs"
+tokens 19:1:1-1:6 19:1:7-1:12 7:1:13-1:18 27:1:19-1:20 19:1:21-1:26 22:1:27-1:31 10:1:32-1:37 2:1:38-1:42 0:1:42-1:42
+# 66
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 67
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 10:1:6-1:11 12:1:12-1:16 3:1:17-1:19 13:1:20-1:27 11:1:28-1:33 1:1:34-1:36 26:1:37-1:38 23:1:39-1:42 11:1:43-1:48 14:1:49-1:54 20:1:55-1:60 0:1:60-1:60
+# 68
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:19-1:19 :message "expected an item or \"(\" after `double`, found end of input" :expected ["BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\"" "\"(\""] :found "end of input"}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 9:1:3-1:4 3:1:5-1:7 2:1:8-1:12 24:1:13-1:19 0:1:19-1:19
+# 69
+rejected
+error {SyntaxError :loc @1:14-1:21 :message "expected a text after `case`, found \"replace\"" :expected ["STR" "RAW"] :found "\"replace\""}
+error {SyntaxError :loc @1:50-1:54 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:69-1:75 :message "expected \"(\" after `ends`, found \"nested\"" :expected ["\"(\""] :found "\"nested\""}
+strict error 1:14: expected a text after `case`, found "replace"
+tokens 5:1:1-1:8 15:1:9-1:13 13:1:14-1:21 2:1:22-1:27 7:1:28-1:33 9:1:34-1:36 5:1:37-1:44 22:1:45-1:49 1:1:50-1:54 10:1:55-1:60 6:1:61-1:63 22:1:64-1:68 21:1:69-1:75 0:1:75-1:75
+# 70
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected a text after `slice`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+error {SyntaxError :loc @1:37-1:39 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:40-1:43 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:7: expected a text after `slice`, found NUM
+tokens 11:1:1-1:6 3:1:7-1:9 6:1:10-1:15 6:1:16-1:19 2:1:20-1:24 2:1:25-1:30 7:1:31-1:36 1:1:37-1:39 1:1:40-1:43 0:1:43-1:43
+# 71
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 9:1:4-1:5 2:1:6-1:11 25:1:12-1:13 11:1:14-1:19 3:1:20-1:22 20:1:23-1:28 4:1:29-1:35 22:1:36-1:40 1:1:41-1:45 6:1:46-1:49 15:1:50-1:54 26:1:55-1:56 0:1:56-1:56
+# 72
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected HEXF or INT after `float`, found \"sum\"" :expected ["HEXF" "INT"] :found "\"sum\""}
+strict error 1:7: expected HEXF or INT after `float`, found "sum"
+tokens 17:1:1-1:6 18:1:7-1:10 17:1:11-1:16 2:1:17-1:22 1:1:23-1:27 1:1:28-1:32 2:1:33-1:38 20:1:39-1:44 27:1:45-1:46 0:1:46-1:46
+# 73
+rejected
+error {SyntaxError :loc @1:42-1:42 :message "expected a text after `replace`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:42: expected a text after `replace`, found end of input
+tokens 3:1:1-1:3 9:1:4-1:5 3:1:6-1:8 24:1:9-1:15 4:1:16-1:22 3:1:23-1:25 3:1:26-1:28 7:1:29-1:34 13:1:35-1:42 0:1:42-1:42
+# 74
+rejected
+error {SyntaxError :loc @1:6-1:13 :message "expected \"(\" after `ends`, found \"replace\"" :expected ["\"(\""] :found "\"replace\""}
+strict error 1:6: expected "(" after `ends`, found "replace"
+tokens 22:1:1-1:5 13:1:6-1:13 9:1:14-1:15 3:1:16-1:18 25:1:19-1:20 14:1:21-1:26 6:1:27-1:29 16:1:30-1:34 19:1:35-1:40 4:1:41-1:47 3:1:48-1:50 18:1:51-1:54 9:1:55-1:56 11:1:57-1:62 18:1:63-1:66 0:1:66-1:66
+# 75
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:7: expected end of input, found ")"
+tokens 3:1:1-1:3 3:1:4-1:6 26:1:7-1:8 17:1:9-1:14 0:1:14-1:14
+# 76
+rejected
+error {SyntaxError :loc @1:14-1:16 :message "expected a text after `case`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+error {SyntaxError :loc @1:40-1:44 :message "expected a text after `replace`, found \"ends\"" :expected ["STR" "RAW"] :found "\"ends\""}
+strict error 1:14: expected a text after `case`, found NUM
+tokens 6:1:1-1:4 9:1:5-1:6 9:1:7-1:8 15:1:9-1:13 3:1:14-1:16 3:1:17-1:19 2:1:20-1:24 24:1:25-1:31 13:1:32-1:39 22:1:40-1:44 10:1:45-1:50 1:1:51-1:55 16:1:56-1:60 0:1:60-1:60
+# 77
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:1: expected a main or end of input, found "("
+tokens 25:1:1-1:2 20:1:3-1:8 20:1:9-1:14 23:1:15-1:18 13:1:19-1:26 6:1:27-1:32 9:1:33-1:35 6:1:36-1:39 0:1:39-1:39
+# 78
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:32-1:33 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 10:1:1-1:6 1:1:7-1:11 9:1:12-1:13 27:1:14-1:15 3:1:16-1:18 4:1:19-1:25 7:1:26-1:31 27:1:32-1:33 9:1:34-1:35 27:1:36-1:37 0:1:37-1:37
+# 79
+rejected
+error {SyntaxError :loc @1:26-1:31 :message "expected \")\" before RAW; \"(\" at 1:24 has no matching \")\"" :expected ["NUM" "\")\""] :found "RAW"}
+strict error 1:26: expected ")" before RAW; "(" at 1:24 has no matching ")"
+tokens 6:1:1-1:4 15:1:5-1:9 5:1:10-1:17 20:1:18-1:23 25:1:24-1:25 6:1:26-1:31 27:1:32-1:33 13:1:34-1:41 4:1:42-1:48 19:1:49-1:54 19:1:55-1:60 4:1:61-1:67 0:1:67-1:67
+# 80
+rejected
+error {SyntaxError :loc @1:10-1:15 :message "expected NUM after `slice ...`, found \"small\"" :expected ["NUM"] :found "\"small\""}
+strict error 1:10: expected NUM after `slice ...`, found "small"
+tokens 11:1:1-1:6 6:1:7-1:9 20:1:10-1:15 13:1:16-1:23 21:1:24-1:30 3:1:31-1:33 8:1:34-1:35 7:1:36-1:41 9:1:42-1:44 10:1:45-1:50 8:1:51-1:52 0:1:52-1:52
+# 81
+rejected
+error {SyntaxError :loc @1:14-1:18 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:33-1:36 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:14: unescape: invalid escape '\\q'
+tokens 3:1:1-1:3 8:1:4-1:5 3:1:6-1:8 22:1:9-1:13 1:1:14-1:18 7:1:19-1:24 26:1:25-1:26 10:1:27-1:32 1:1:33-1:36 0:1:36-1:36
+# 82
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:31-1:36 :message "expected a text after `case`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 7:1:1-1:6 1:1:7-1:11 21:1:12-1:18 2:1:19-1:23 8:1:24-1:25 15:1:26-1:30 2:1:31-1:36 21:1:37-1:43 17:1:44-1:49 6:1:50-1:53 6:1:54-1:57 20:1:58-1:63 21:1:64-1:70 24:1:71-1:77 20:1:78-1:83 0:1:83-1:83
+# 83
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "expected a text after `replace`, found \"trim\"" :expected ["STR" "RAW"] :found "\"trim\""}
+error {SyntaxError :loc @1:23-1:28 :message "expected \"(\" after `small`, found KIND" :expected ["\"(\""] :found "KIND"}
+error {SyntaxError :loc @1:37-1:41 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:56-1:58 :message "expected a text after `slice`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+strict error 1:9: expected a text after `replace`, found "trim"
+tokens 13:1:1-1:8 16:1:9-1:13 6:1:14-1:16 20:1:17-1:22 7:1:23-1:28 3:1:29-1:31 2:1:32-1:36 1:1:37-1:41 3:1:42-1:44 9:1:45-1:46 3:1:47-1:49 11:1:50-1:55 3:1:56-1:58 17:1:59-1:64 0:1:64-1:64
+# 84
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 85
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "expected \"(\" after `nested`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:7: expected "(" after `nested`, found end of input
+tokens 21:1:1-1:7 0:1:7-1:7
+# 86
+rejected
+error {SyntaxError :loc @1:6-1:12 :message "expected a text after `case`, found \"nested\"" :expected ["STR" "RAW"] :found "\"nested\""}
+strict error 1:6: expected a text after `case`, found "nested"
+tokens 15:1:1-1:5 21:1:6-1:12 27:1:13-1:14 0:1:14-1:14
+# 87
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 0:1:2-1:2
+# 88
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:13 :message "expected a text after `split`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 2:1:3-1:7 14:1:8-1:13 0:1:13-1:13
+# 89
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:13-1:17 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:33-1:35 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: expected "(" before NUM
+tokens 22:1:1-1:5 3:1:6-1:8 1:1:9-1:12 1:1:13-1:17 4:1:18-1:24 26:1:25-1:26 3:1:27-1:29 3:1:30-1:32 1:1:33-1:35 16:1:36-1:40 15:1:41-1:45 20:1:46-1:51 3:1:52-1:54 3:1:55-1:57 0:1:57-1:57
+# 90
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:18-1:22 :message "expected a text after `trim`, found \"trim\"" :expected ["STR" "RAW"] :found "\"trim\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 6:1:3-1:6 7:1:7-1:12 16:1:13-1:17 16:1:18-1:22 27:1:23-1:24 6:1:25-1:28 0:1:28-1:28
+# 91
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected HEXF or INT after `float`, found BASED" :expected ["HEXF" "INT"] :found "BASED"}
+strict error 1:7: expected HEXF or INT after `float`, found BASED
+tokens 17:1:1-1:6 2:1:7-1:12 27:1:13-1:14 25:1:15-1:16 0:1:16-1:16
+# 92
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 93
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\" after `sum`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:16-1:19 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:5: expected "(" after `sum`, found BASED
+tokens 18:1:1-1:4 2:1:5-1:10 22:1:11-1:15 1:1:16-1:19 11:1:20-1:25 27:1:26-1:27 21:1:28-1:34 10:1:35-1:40 3:1:41-1:43 11:1:44-1:49 14:1:50-1:55 3:1:56-1:58 0:1:58-1:58
+# 94
+rejected
+error {SyntaxError :loc @1:19-1:21 :message "expected a text after `case`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+strict error 1:19: expected a text after `case`, found NUM
+tokens 16:1:1-1:5 5:1:6-1:13 15:1:14-1:18 3:1:19-1:21 16:1:22-1:26 24:1:27-1:33 6:1:34-1:37 18:1:38-1:41 0:1:41-1:41
+# 95
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:22-1:29 :message "expected \"(\" after `ends`, found STR" :expected ["\"(\""] :found "STR"}
+error {SyntaxError :loc @1:48-1:50 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:8: expected "(" after `nested`, found BASED
+tokens 21:1:1-1:7 2:1:8-1:13 9:1:14-1:16 22:1:17-1:21 5:1:22-1:29 3:1:30-1:32 9:1:33-1:34 3:1:35-1:37 6:1:38-1:43 23:1:44-1:47 1:1:48-1:50 3:1:51-1:53 0:1:53-1:53
+# 96
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected a text after `slice`, found MARK" :expected ["STR" "RAW"] :found "MARK"}
+error {SyntaxError :loc @1:26-1:26 :message "expected a text after `split ...`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:7: expected a text after `slice`, found MARK
+tokens 11:1:1-1:6 8:1:7-1:8 10:1:9-1:14 14:1:15-1:20 6:1:21-1:26 0:1:26-1:26
+# 97
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:6: expected end of input, found ")"
+tokens 2:1:1-1:5 26:1:6-1:7 5:1:8-1:15 5:1:16-1:23 1:1:24-1:27 17:1:28-1:33 15:1:34-1:38 0:1:38-1:38
+# 98
+accepted
+value [(I 31) (At @1:6-1:7)]
+strict ok [(I 31) (At @1:6-1:7)]
+tokens 2:1:1-1:5 8:1:6-1:7 0:1:7-1:7
+# 99
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found "("
+tokens 25:1:1-1:2 15:1:3-1:7 8:1:8-1:9 8:1:10-1:11 3:1:12-1:14 9:1:15-1:17 3:1:18-1:20 27:1:21-1:22 1:1:23-1:25 8:1:26-1:27 0:1:27-1:27
+# 100
+rejected
+error {SyntaxError :loc @1:10-1:15 :message "expected a text after `trim`, found \"small\"" :expected ["STR" "RAW"] :found "\"small\""}
+strict error 1:10: expected a text after `trim`, found "small"
+tokens 6:1:1-1:4 16:1:5-1:9 20:1:10-1:15 9:1:16-1:18 0:1:18-1:18
+# 101
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 5:1:5-1:12 5:1:13-1:20 27:1:21-1:22 1:1:23-1:26 20:1:27-1:32 26:1:33-1:34 21:1:35-1:41 6:1:42-1:45 5:1:46-1:53 7:1:54-1:59 3:1:60-1:62 9:1:63-1:64 0:1:64-1:64
+# 102
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:9: expected "(" after `ends`, found RAW
+tokens 3:1:1-1:3 22:1:4-1:8 6:1:9-1:12 3:1:13-1:15 0:1:15-1:15
+# 103
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:11-1:15 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:7: parse_int: invalid integer '2'
+tokens 20:1:1-1:6 1:1:7-1:10 1:1:11-1:15 12:1:16-1:20 14:1:21-1:26 0:1:26-1:26
+# 104
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "expected a text after `case`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:13 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:6: expected a text after `case`, found NUM
+tokens 15:1:1-1:5 3:1:6-1:8 1:1:9-1:13 9:1:14-1:15 9:1:16-1:18 25:1:19-1:20 0:1:20-1:20
+# 105
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:10: expected end of input, found ")"
+tokens 4:1:1-1:7 9:1:8-1:9 26:1:10-1:11 25:1:12-1:13 7:1:14-1:19 2:1:20-1:25 5:1:26-1:33 2:1:34-1:39 22:1:40-1:44 27:1:45-1:46 20:1:47-1:52 0:1:52-1:52
+# 106
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 107
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:13-1:15 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:5: unescape: invalid escape '\\q'
+tokens 6:1:1-1:4 1:1:5-1:9 6:1:10-1:12 1:1:13-1:15 15:1:16-1:20 20:1:21-1:26 23:1:27-1:30 0:1:30-1:30
+# 108
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:25-1:29 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 1:1:6-1:10 8:1:11-1:12 4:1:13-1:19 16:1:20-1:24 1:1:25-1:29 22:1:30-1:34 5:1:35-1:42 9:1:43-1:45 0:1:45-1:45
+# 109
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 110
+accepted
+value [(S "Ab")]
+strict ok [(S "Ab")]
+tokens 5:1:1-1:8 0:1:8-1:8
+# 111
+rejected
+error {SyntaxError :loc @1:17-1:20 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:29-1:31 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:17: parse_int: invalid integer '2'
+tokens 6:1:1-1:4 10:1:5-1:10 6:1:11-1:13 3:1:14-1:16 1:1:17-1:20 9:1:21-1:22 25:1:23-1:24 23:1:25-1:28 1:1:29-1:31 0:1:31-1:31
+# 112
+rejected
+error {SyntaxError :loc @1:10-1:10 :message "expected a text after `trim`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:10: expected a text after `trim`, found end of input
+tokens 2:1:1-1:5 16:1:6-1:10 0:1:10-1:10
+# 113
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected a text after `case`, found \"ends\"" :expected ["STR" "RAW"] :found "\"ends\""}
+strict error 1:12: expected a text after `case`, found "ends"
+tokens 10:1:1-1:6 15:1:7-1:11 22:1:12-1:16 5:1:17-1:24 3:1:25-1:27 0:1:27-1:27
+# 114
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected HEXF or INT after `float`, found RAW" :expected ["HEXF" "INT"] :found "RAW"}
+strict error 1:7: expected HEXF or INT after `float`, found RAW
+tokens 17:1:1-1:6 6:1:7-1:9 11:1:10-1:15 0:1:15-1:15
+# 115
+rejected
+error {SyntaxError :loc @1:13-1:15 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:13: parse_float: invalid float 'x'
+tokens 16:1:1-1:5 6:1:6-1:8 18:1:9-1:12 1:1:13-1:15 6:1:16-1:21 22:1:22-1:26 6:1:27-1:29 3:1:30-1:32 16:1:33-1:37 1:1:38-1:40 25:1:41-1:42 26:1:43-1:44 0:1:44-1:44
+# 116
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+error {SyntaxError :loc @1:40-1:42 :message "expected a text after `split`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+strict error 1:6: expected "(" after `ends`, found RAW
+tokens 22:1:1-1:5 6:1:6-1:8 4:1:9-1:15 10:1:16-1:21 15:1:22-1:26 6:1:27-1:30 6:1:31-1:33 14:1:34-1:39 3:1:40-1:42 0:1:42-1:42
+# 117
+rejected
+error {SyntaxError :loc @1:4-1:8 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:12-1:16 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:17-1:21 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:4: parse_int: invalid integer '9'
+tokens 3:1:1-1:3 1:1:4-1:8 3:1:9-1:11 1:1:12-1:16 1:1:17-1:21 0:1:21-1:21
+# 118
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 27:1:3-1:4 0:1:4-1:4
+# 119
+rejected
+error {SyntaxError :loc @1:19-1:23 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:19: parse_int: invalid integer '9'
+tokens 2:1:1-1:6 2:1:7-1:11 9:1:12-1:13 2:1:14-1:18 1:1:19-1:23 21:1:24-1:30 5:1:31-1:38 0:1:38-1:38
+# 120
+rejected
+error {SyntaxError :loc @1:8-1:10 :message "expected \"(\" after `has`, found NUM" :expected ["\"(\""] :found "NUM"}
+strict error 1:8: expected "(" after `has`, found NUM
+tokens 6:1:1-1:3 23:1:4-1:7 3:1:8-1:10 13:1:11-1:18 9:1:19-1:21 17:1:22-1:27 4:1:28-1:34 15:1:35-1:39 23:1:40-1:43 11:1:44-1:49 10:1:50-1:55 10:1:56-1:61 3:1:62-1:64 3:1:65-1:67 0:1:67-1:67
+# 121
+accepted
+value [(I 4)]
+strict ok [(I 4)]
+tokens 10:1:1-1:6 0:1:6-1:6
+# 122
+rejected
+error {SyntaxError :loc @1:16-1:18 :message "expected a text after `slice`, found SOME" :expected ["STR" "RAW"] :found "SOME"}
+strict error 1:16: expected a text after `slice`, found SOME
+tokens 7:1:1-1:6 3:1:7-1:9 11:1:10-1:15 9:1:16-1:18 13:1:19-1:26 0:1:26-1:26
+# 123
+rejected
+error {SyntaxError :loc @1:6-1:9 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:6: expected "(" after `ends`, found RAW
+tokens 22:1:1-1:5 6:1:6-1:9 15:1:10-1:14 3:1:15-1:17 21:1:18-1:24 20:1:25-1:30 12:1:31-1:35 3:1:36-1:38 17:1:39-1:44 6:1:45-1:47 12:1:48-1:52 26:1:53-1:54 6:1:55-1:57 6:1:58-1:61 25:1:62-1:63 0:1:63-1:63
+# 124
+rejected
+error {SyntaxError :loc @1:23-1:26 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:39-1:43 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:23: parse_int: invalid integer '2'
+tokens 4:1:1-1:7 10:1:8-1:13 8:1:14-1:15 9:1:16-1:17 9:1:18-1:20 9:1:21-1:22 1:1:23-1:26 14:1:27-1:32 10:1:33-1:38 1:1:39-1:43 3:1:44-1:46 3:1:47-1:49 25:1:50-1:51 26:1:52-1:53 6:1:54-1:59 0:1:59-1:59
+# 125
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:6-1:9 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:10-1:14 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 1:1:6-1:9 1:1:10-1:14 27:1:15-1:16 5:1:17-1:24 27:1:25-1:26 17:1:27-1:32 20:1:33-1:38 2:1:39-1:44 1:1:45-1:49 9:1:50-1:52 9:1:53-1:55 0:1:55-1:55
+# 126
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:7-1:10 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:14-1:18 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:30-1:33 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:5: expected "(" before ")"
+tokens 18:1:1-1:4 26:1:5-1:6 1:1:7-1:10 6:1:11-1:13 1:1:14-1:18 12:1:19-1:23 2:1:24-1:29 1:1:30-1:33 9:1:34-1:36 15:1:37-1:41 21:1:42-1:48 20:1:49-1:54 0:1:54-1:54
+# 127
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:4-1:8 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:25-1:29 :message "expected HEXF or INT after `float`, found \"find\"" :expected ["HEXF" "INT"] :found "\"find\""}
+error {SyntaxError :loc @1:30-1:34 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 1:1:4-1:8 4:1:9-1:15 3:1:16-1:18 17:1:19-1:24 12:1:25-1:29 1:1:30-1:34 24:1:35-1:41 23:1:42-1:45 3:1:46-1:48 12:1:49-1:53 13:1:54-1:61 17:1:62-1:67 6:1:68-1:73 3:1:74-1:76 0:1:76-1:76
+# 128
+rejected
+error {SyntaxError :loc @1:17-1:21 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:43-1:47 :message "expected a text after `find`, found \"case\"" :expected ["STR" "RAW"] :found "\"case\""}
+strict error 1:17: a bad kind
+tokens 3:1:1-1:3 7:1:4-1:9 6:1:10-1:13 3:1:14-1:16 1:1:17-1:21 20:1:22-1:27 3:1:28-1:30 4:1:31-1:37 12:1:38-1:42 15:1:43-1:47 0:1:47-1:47
+# 129
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 130
+rejected
+error {SyntaxError :loc @1:4-1:6 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:24-1:28 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:4: parse_float: invalid float 'x'
+tokens 6:1:1-1:3 1:1:4-1:6 10:1:7-1:12 12:1:13-1:17 10:1:18-1:23 1:1:24-1:28 18:1:29-1:32 23:1:33-1:36 7:1:37-1:42 16:1:43-1:47 0:1:47-1:47
+# 131
+rejected
+error {SyntaxError :loc @1:22-1:23 :message "expected a text after `replace`, found \")\"" :expected ["STR" "RAW"] :found "\")\""}
+strict error 1:22: expected a text after `replace`, found ")"
+tokens 24:1:1-1:7 2:1:8-1:13 13:1:14-1:21 26:1:22-1:23 26:1:24-1:25 2:1:26-1:31 18:1:32-1:35 24:1:36-1:42 2:1:43-1:47 0:1:47-1:47
+# 132
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:13-1:15 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:8: unescape: invalid escape '\\q'
+tokens 24:1:1-1:7 1:1:8-1:12 1:1:13-1:15 3:1:16-1:18 9:1:19-1:21 0:1:21-1:21
+# 133
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected \"(\" after `nested`, found \"ends\"" :expected ["\"(\""] :found "\"ends\""}
+error {SyntaxError :loc @1:34-1:35 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:12: expected "(" after `nested`, found "ends"
+tokens 6:1:1-1:4 21:1:5-1:11 22:1:12-1:16 3:1:17-1:19 9:1:20-1:22 9:1:23-1:25 6:1:26-1:29 23:1:30-1:33 26:1:34-1:35 19:1:36-1:41 6:1:42-1:44 6:1:45-1:47 13:1:48-1:55 2:1:56-1:61 9:1:62-1:63 0:1:63-1:63
+# 134
+rejected
+error {SyntaxError :loc @1:21-1:25 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:33-1:36 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:51-1:53 :message "expected a text after `trim`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+strict error 1:21: a bad kind
+tokens 2:1:1-1:5 24:1:6-1:12 8:1:13-1:14 11:1:15-1:20 1:1:21-1:25 6:1:26-1:29 6:1:30-1:32 1:1:33-1:36 9:1:37-1:38 4:1:39-1:45 16:1:46-1:50 3:1:51-1:53 0:1:53-1:53
+# 135
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "expected a text after `split`, found \",\"" :expected ["STR" "RAW"] :found "\",\""}
+strict error 1:15: expected a text after `split`, found ","
+tokens 6:1:1-1:6 9:1:7-1:8 14:1:9-1:14 27:1:15-1:16 18:1:17-1:20 21:1:21-1:27 5:1:28-1:35 3:1:36-1:38 7:1:39-1:44 0:1:44-1:44
+# 136
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+error {SyntaxError :loc @1:22-1:26 :message "expected a text after `slice`, found \"case\"" :expected ["STR" "RAW"] :found "\"case\""}
+strict error 1:8: expected an item or end of input, found "("
+tokens 4:1:1-1:7 25:1:8-1:9 6:1:10-1:15 11:1:16-1:21 15:1:22-1:26 19:1:27-1:32 17:1:33-1:38 1:1:39-1:43 14:1:44-1:49 0:1:49-1:49
+# 137
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 138
+rejected
+error {SyntaxError :loc @1:9-1:14 :message "expected a text after `replace`, found \"small\"" :expected ["STR" "RAW"] :found "\"small\""}
+strict error 1:9: expected a text after `replace`, found "small"
+tokens 13:1:1-1:8 20:1:9-1:14 23:1:15-1:18 4:1:19-1:25 5:1:26-1:33 4:1:34-1:40 6:1:41-1:44 6:1:45-1:50 8:1:51-1:52 27:1:53-1:54 2:1:55-1:60 0:1:60-1:60
+# 139
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found \"small\"" :expected ["\"(\""] :found "\"small\""}
+strict error 1:8: expected "(" after `nested`, found "small"
+tokens 21:1:1-1:7 20:1:8-1:13 5:1:14-1:21 20:1:22-1:27 19:1:28-1:33 10:1:34-1:39 11:1:40-1:45 15:1:46-1:50 26:1:51-1:52 27:1:53-1:54 2:1:55-1:59 2:1:60-1:65 4:1:66-1:72 1:1:73-1:77 6:1:78-1:83 0:1:83-1:83
+# 140
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected a text after `case`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:29-1:31 :message "expected HEXF or INT after `float`, found NUM" :expected ["HEXF" "INT"] :found "NUM"}
+strict error 1:12: expected a text after `case`, found BASED
+tokens 7:1:1-1:6 15:1:7-1:11 2:1:12-1:16 6:1:17-1:20 26:1:21-1:22 17:1:23-1:28 3:1:29-1:31 26:1:32-1:33 5:1:34-1:41 6:1:42-1:44 7:1:45-1:50 3:1:51-1:53 0:1:53-1:53
+# 141
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected NUM or \")\" after `pairs (`, found \"case\"" :expected ["NUM" "\")\""] :found "\"case\""}
+error {SyntaxError :loc @1:17-1:21 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:12: expected NUM or ")" after `pairs (`, found "case"
+tokens 3:1:1-1:3 19:1:4-1:9 25:1:10-1:11 15:1:12-1:16 1:1:17-1:21 17:1:22-1:27 16:1:28-1:32 3:1:33-1:35 0:1:35-1:35
+# 142
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:6: expected "(" before ")"
+tokens 22:1:1-1:5 26:1:6-1:7 15:1:8-1:12 27:1:13-1:14 6:1:15-1:18 3:1:19-1:21 21:1:22-1:28 1:1:29-1:33 20:1:34-1:39 21:1:40-1:46 22:1:47-1:51 2:1:52-1:57 4:1:58-1:64 23:1:65-1:68 17:1:69-1:74 0:1:74-1:74
+# 143
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+error {SyntaxError :loc @1:22-1:26 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:43-1:48 :message "expected \"(\" after `has`, found \"small\"" :expected ["\"(\""] :found "\"small\""}
+strict error 1:8: expected an item or end of input, found "("
+tokens 4:1:1-1:7 25:1:8-1:9 7:1:10-1:15 7:1:16-1:21 1:1:22-1:26 7:1:27-1:32 6:1:33-1:38 23:1:39-1:42 20:1:43-1:48 9:1:49-1:50 19:1:51-1:56 7:1:57-1:62 6:1:63-1:66 0:1:66-1:66
+# 144
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `trim`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+strict error 1:6: expected a text after `trim`, found BASED
+tokens 16:1:1-1:5 2:1:6-1:10 19:1:11-1:16 2:1:17-1:21 3:1:22-1:24 3:1:25-1:27 10:1:28-1:33 1:1:34-1:38 22:1:39-1:43 6:1:44-1:46 3:1:47-1:49 9:1:50-1:51 17:1:52-1:57 24:1:58-1:64 12:1:65-1:69 0:1:69-1:69
+# 145
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "expected a text after `replace`, found \",\"" :expected ["STR" "RAW"] :found "\",\""}
+strict error 1:15: expected a text after `replace`, found ","
+tokens 6:1:1-1:6 13:1:7-1:14 27:1:15-1:16 1:1:17-1:21 0:1:21-1:21
+# 146
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:6-1:9 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:24-1:24 :message "expected a text after `find`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 1:1:6-1:9 3:1:10-1:12 6:1:13-1:15 25:1:16-1:17 9:1:18-1:19 12:1:20-1:24 0:1:24-1:24
+# 147
+rejected
+error {SyntaxError :loc @1:7-1:14 :message "expected \"(\" after `pairs`, found STR" :expected ["\"(\""] :found "STR"}
+error {SyntaxError :loc @1:30-1:33 :message "expected a text after `case`, found \"sum\"" :expected ["STR" "RAW"] :found "\"sum\""}
+error {SyntaxError :loc @1:34-1:38 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:7: expected "(" after `pairs`, found STR
+tokens 19:1:1-1:6 5:1:7-1:14 4:1:15-1:21 6:1:22-1:24 15:1:25-1:29 18:1:30-1:33 1:1:34-1:38 3:1:39-1:41 26:1:42-1:43 6:1:44-1:46 0:1:46-1:46
+# 148
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:5-1:7 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 1:1:5-1:7 22:1:8-1:12 9:1:13-1:14 6:1:15-1:18 0:1:18-1:18
+# 149
+rejected
+error {SyntaxError :loc @1:3-1:7 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:8-1:11 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:12-1:16 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:3: unescape: invalid escape '\\q'
+tokens 8:1:1-1:2 1:1:3-1:7 1:1:8-1:11 1:1:12-1:16 2:1:17-1:22 25:1:23-1:24 0:1:24-1:24
+# 150
+rejected
+error {SyntaxError :loc @1:26-1:27 :message "expected a text after `trim`, found \"(\"" :expected ["STR" "RAW"] :found "\"(\""}
+error {SyntaxError :loc @1:38-1:43 :message "expected a text after `slice`, found \"small\"" :expected ["STR" "RAW"] :found "\"small\""}
+error {SyntaxError :loc @1:57-1:57 :message "expected a text after `split`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:26: expected a text after `trim`, found "("
+tokens 5:1:1-1:8 6:1:9-1:12 9:1:13-1:14 2:1:15-1:20 16:1:21-1:25 25:1:26-1:27 6:1:28-1:31 11:1:32-1:37 20:1:38-1:43 3:1:44-1:46 9:1:47-1:49 9:1:50-1:51 14:1:52-1:57 0:1:57-1:57
+# 151
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:34-1:37 :message "expected a text after `split`, found \"sum\"" :expected ["STR" "RAW"] :found "\"sum\""}
+strict error 1:9: parse_int: invalid integer '2'
+tokens 5:1:1-1:8 1:1:9-1:12 4:1:13-1:19 27:1:20-1:21 6:1:22-1:24 6:1:25-1:27 14:1:28-1:33 18:1:34-1:37 5:1:38-1:45 27:1:46-1:47 0:1:47-1:47
+# 152
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected a text after `replace`, found SOME" :expected ["STR" "RAW"] :found "SOME"}
+error {SyntaxError :loc @1:31-1:37 :message "expected \"(\" after `nested`, found HEXF" :expected ["\"(\""] :found "HEXF"}
+error {SyntaxError :loc @1:38-1:42 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:9: expected a text after `replace`, found SOME
+tokens 13:1:1-1:8 9:1:9-1:10 7:1:11-1:16 24:1:17-1:23 21:1:24-1:30 4:1:31-1:37 1:1:38-1:42 0:1:42-1:42
+# 153
+rejected
+error {SyntaxError :loc @1:12-1:15 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:36-1:39 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:12: parse_int: invalid integer '2'
+tokens 5:1:1-1:8 6:1:9-1:11 1:1:12-1:15 20:1:16-1:21 10:1:22-1:27 11:1:28-1:33 26:1:34-1:35 1:1:36-1:39 0:1:39-1:39
+# 154
+rejected
+error {SyntaxError :loc @1:8-1:10 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:8: parse_float: invalid float 'x'
+tokens 9:1:1-1:3 6:1:4-1:7 1:1:8-1:10 27:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 155
+rejected
+error {SyntaxError :loc @1:14-1:17 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:14: parse_int: invalid integer '2'
+tokens 3:1:1-1:3 9:1:4-1:5 5:1:6-1:13 1:1:14-1:17 10:1:18-1:23 3:1:24-1:26 6:1:27-1:29 2:1:30-1:35 2:1:36-1:40 0:1:40-1:40
+# 156
+rejected
+error {SyntaxError :loc @1:13-1:18 :message "expected \"(\" after `pairs`, found INT" :expected ["\"(\""] :found "INT"}
+error {SyntaxError :loc @1:19-1:23 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:13: expected "(" after `pairs`, found INT
+tokens 7:1:1-1:6 19:1:7-1:12 10:1:13-1:18 1:1:19-1:23 0:1:23-1:23
+# 157
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "expected a text after `replace`, found \"trim\"" :expected ["STR" "RAW"] :found "\"trim\""}
+strict error 1:9: expected a text after `replace`, found "trim"
+tokens 13:1:1-1:8 16:1:9-1:13 20:1:14-1:19 18:1:20-1:23 0:1:23-1:23
+# 158
+rejected
+error {SyntaxError :loc @1:4-1:8 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:4: unescape: invalid escape '\\q'
+tokens 6:1:1-1:3 1:1:4-1:8 5:1:9-1:16 23:1:17-1:20 3:1:21-1:23 19:1:24-1:29 5:1:30-1:37 5:1:38-1:45 1:1:46-1:48 23:1:49-1:52 3:1:53-1:55 0:1:55-1:55
+# 159
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:11-1:14 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:6: a bad kind
+tokens 12:1:1-1:5 1:1:6-1:10 1:1:11-1:14 0:1:14-1:14
+# 160
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "expected \"(\" after `ends`, found SOME" :expected ["\"(\""] :found "SOME"}
+error {SyntaxError :loc @1:18-1:19 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:42-1:47 :message "expected a text after `trim`, found \"slice\"" :expected ["STR" "RAW"] :found "\"slice\""}
+error {SyntaxError :loc @1:53-1:55 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: expected "(" after `ends`, found SOME
+tokens 22:1:1-1:5 9:1:6-1:8 9:1:9-1:10 21:1:11-1:17 26:1:18-1:19 2:1:20-1:24 10:1:25-1:30 2:1:31-1:36 16:1:37-1:41 11:1:42-1:47 16:1:48-1:52 1:1:53-1:55 7:1:56-1:61 24:1:62-1:68 0:1:68-1:68
+# 161
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found \"split\"" :expected ["\"(\""] :found "\"split\""}
+strict error 1:8: expected "(" after `nested`, found "split"
+tokens 21:1:1-1:7 14:1:8-1:13 21:1:14-1:20 0:1:20-1:20
+# 162
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found INT" :expected ["\"(\""] :found "INT"}
+strict error 1:8: expected "(" after `nested`, found INT
+tokens 21:1:1-1:7 10:1:8-1:13 18:1:14-1:17 3:1:18-1:20 11:1:21-1:26 9:1:27-1:29 9:1:30-1:32 6:1:33-1:38 6:1:39-1:44 6:1:45-1:48 4:1:49-1:55 0:1:55-1:55
+# 163
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 164
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected \"(\" after `pairs`, found SOME" :expected ["\"(\""] :found "SOME"}
+error {SyntaxError :loc @1:21-1:24 :message "expected a text after `replace ...`, found \"sum\"" :expected ["STR" "RAW"] :found "\"sum\""}
+error {SyntaxError :loc @1:29-1:32 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:39-1:41 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:7: expected "(" after `pairs`, found SOME
+tokens 19:1:1-1:6 9:1:7-1:9 13:1:10-1:17 6:1:18-1:20 18:1:21-1:24 23:1:25-1:28 1:1:29-1:32 20:1:33-1:38 1:1:39-1:41 27:1:42-1:43 6:1:44-1:46 16:1:47-1:51 15:1:52-1:56 0:1:56-1:56
+# 165
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected \"(\" after `pairs`, found SOME" :expected ["\"(\""] :found "SOME"}
+strict error 1:7: expected "(" after `pairs`, found SOME
+tokens 19:1:1-1:6 9:1:7-1:9 27:1:10-1:11 26:1:12-1:13 23:1:14-1:17 1:1:18-1:20 18:1:21-1:24 2:1:25-1:30 7:1:31-1:36 26:1:37-1:38 11:1:39-1:44 6:1:45-1:48 8:1:49-1:50 1:1:51-1:55 20:1:56-1:61 0:1:61-1:61
+# 166
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 11:1:1-1:6 1:1:7-1:11 16:1:12-1:16 9:1:17-1:19 0:1:19-1:19
+# 167
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 168
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected a text after `slice`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:6: expected a text after `slice`, found end of input
+tokens 11:1:1-1:6 0:1:6-1:6
+# 169
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:9: parse_int: invalid integer '2'
+tokens 13:1:1-1:8 1:1:9-1:12 15:1:13-1:17 2:1:18-1:22 7:1:23-1:28 11:1:29-1:34 23:1:35-1:38 0:1:38-1:38
+# 170
+accepted
+value [(L ["" "" ""]) (O None)]
+strict ok [(L ["" "" ""]) (O None)]
+tokens 16:1:1-1:5 6:1:6-1:8 9:1:9-1:10 0:1:10-1:10
+# 171
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `pairs`, found \"float\"" :expected ["\"(\""] :found "\"float\""}
+strict error 1:7: expected "(" after `pairs`, found "float"
+tokens 19:1:1-1:6 17:1:7-1:12 15:1:13-1:17 0:1:17-1:17
+# 172
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `trim`, found \",\"" :expected ["STR" "RAW"] :found "\",\""}
+strict error 1:6: expected a text after `trim`, found ","
+tokens 16:1:1-1:5 27:1:6-1:7 11:1:8-1:13 16:1:14-1:18 3:1:19-1:21 7:1:22-1:27 0:1:27-1:27
+# 173
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected a text after `split`, found INT" :expected ["STR" "RAW"] :found "INT"}
+strict error 1:7: expected a text after `split`, found INT
+tokens 14:1:1-1:6 10:1:7-1:12 11:1:13-1:18 2:1:19-1:24 17:1:25-1:30 0:1:30-1:30
+# 174
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected \"(\" after `has`, found \"trim\"" :expected ["\"(\""] :found "\"trim\""}
+strict error 1:5: expected "(" after `has`, found "trim"
+tokens 23:1:1-1:4 16:1:5-1:9 26:1:10-1:11 27:1:12-1:13 3:1:14-1:16 3:1:17-1:19 6:1:20-1:22 2:1:23-1:28 22:1:29-1:33 24:1:34-1:40 7:1:41-1:46 0:1:46-1:46
+# 175
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected a text after `slice`, found \"(\"" :expected ["STR" "RAW"] :found "\"(\""}
+strict error 1:7: expected a text after `slice`, found "("
+tokens 11:1:1-1:6 25:1:7-1:8 3:1:9-1:11 25:1:12-1:13 1:1:14-1:18 10:1:19-1:24 20:1:25-1:30 6:1:31-1:33 21:1:34-1:40 0:1:40-1:40
+# 176
+rejected
+error {SyntaxError :loc @1:10-1:12 :message "expected HEXF or INT after `float`, found NUM" :expected ["HEXF" "INT"] :found "NUM"}
+error {SyntaxError :loc @1:24-1:26 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:10: expected HEXF or INT after `float`, found NUM
+tokens 9:1:1-1:3 17:1:4-1:9 3:1:10-1:12 7:1:13-1:18 22:1:19-1:23 6:1:24-1:26 18:1:27-1:30 7:1:31-1:36 15:1:37-1:41 27:1:42-1:43 24:1:44-1:50 1:1:51-1:55 16:1:56-1:60 0:1:60-1:60
+# 177
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \"(\" after `has`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:4: expected "(" after `has`, found end of input
+tokens 23:1:1-1:4 0:1:4-1:4
+# 178
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `sum`, found SOME" :expected ["\"(\""] :found "SOME"}
+strict error 1:5: expected "(" after `sum`, found SOME
+tokens 18:1:1-1:4 9:1:5-1:6 25:1:7-1:8 24:1:9-1:15 5:1:16-1:23 9:1:24-1:26 21:1:27-1:33 0:1:33-1:33
+# 179
+rejected
+error {SyntaxError :loc @1:8-1:10 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:23-1:25 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:43-1:47 :message "expected \"(\" after `ends`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:53-1:57 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:8: parse_float: invalid float 'x'
+tokens 21:1:1-1:7 1:1:8-1:10 12:1:11-1:15 21:1:16-1:22 1:1:23-1:25 2:1:26-1:30 4:1:31-1:37 22:1:38-1:42 2:1:43-1:47 12:1:48-1:52 1:1:53-1:57 0:1:57-1:57
+# 180
+rejected
+error {SyntaxError :loc @1:11-1:15 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:11: a bad kind
+tokens 8:1:1-1:2 8:1:3-1:4 14:1:5-1:10 1:1:11-1:15 3:1:16-1:18 9:1:19-1:20 0:1:20-1:20
+# 181
+accepted
+value [(Q {Num :value 7 :unit (Some "m")})]
+strict ok [(Q {Num :value 7 :unit (Some "m")})]
+tokens 3:1:1-1:3 0:1:3-1:3
+# 182
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 183
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `find`, found SOME" :expected ["STR" "RAW"] :found "SOME"}
+error {SyntaxError :loc @1:18-1:23 :message "expected \"(\" after `nested`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:6: expected a text after `find`, found SOME
+tokens 12:1:1-1:5 9:1:6-1:7 9:1:8-1:10 21:1:11-1:17 6:1:18-1:23 17:1:24-1:29 17:1:30-1:35 20:1:36-1:41 18:1:42-1:45 1:1:46-1:50 1:1:51-1:53 0:1:53-1:53
+# 184
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 185
+rejected
+error {SyntaxError :loc @1:13-1:15 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:13: expected "(" after `ends`, found RAW
+tokens 4:1:1-1:7 22:1:8-1:12 6:1:13-1:15 18:1:16-1:19 18:1:20-1:23 16:1:24-1:28 0:1:28-1:28
+# 186
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 19:1:6-1:11 0:1:11-1:11
+# 187
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:5: a bad kind
+tokens 18:1:1-1:4 1:1:5-1:9 8:1:10-1:11 21:1:12-1:18 21:1:19-1:25 2:1:26-1:30 27:1:31-1:32 3:1:33-1:35 0:1:35-1:35
+# 188
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:18-1:22 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 3:1:6-1:8 3:1:9-1:11 17:1:12-1:17 1:1:18-1:22 0:1:22-1:22
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:13-1:17 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:18-1:22 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 21:1:6-1:12 1:1:13-1:17 1:1:18-1:22 8:1:23-1:24 21:1:25-1:31 6:1:32-1:37 11:1:38-1:43 17:1:44-1:49 1:1:50-1:53 19:1:54-1:59 8:1:60-1:61 0:1:61-1:61
+# 190
+rejected
+error {SyntaxError :loc @1:12-1:19 :message "expected \"(\" after `ends`, found STR" :expected ["\"(\""] :found "STR"}
+error {SyntaxError :loc @1:23-1:27 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:47-1:52 :message "expected a text after `split`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:58-1:61 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:12: expected "(" after `ends`, found STR
+tokens 7:1:1-1:6 22:1:7-1:11 5:1:12-1:19 9:1:20-1:22 1:1:23-1:27 24:1:28-1:34 6:1:35-1:40 14:1:41-1:46 2:1:47-1:52 12:1:53-1:57 1:1:58-1:61 8:1:62-1:63 26:1:64-1:65 0:1:65-1:65
+# 191
+rejected
+error {SyntaxError :loc @1:6-1:12 :message "expected \"(\" after `ends`, found HEXF" :expected ["\"(\""] :found "HEXF"}
+strict error 1:6: expected "(" after `ends`, found HEXF
+tokens 22:1:1-1:5 4:1:6-1:12 2:1:13-1:17 27:1:18-1:19 4:1:20-1:26 12:1:27-1:31 3:1:32-1:34 1:1:35-1:39 2:1:40-1:44 1:1:45-1:47 27:1:48-1:49 13:1:50-1:57 24:1:58-1:64 3:1:65-1:67 0:1:67-1:67
+# 192
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 25:1:6-1:7 15:1:8-1:12 16:1:13-1:17 21:1:18-1:24 5:1:25-1:32 6:1:33-1:36 5:1:37-1:44 6:1:45-1:48 25:1:49-1:50 8:1:51-1:52 2:1:53-1:58 1:1:59-1:63 1:1:64-1:66 0:1:66-1:66
+# 193
+rejected
+error {SyntaxError :loc @1:14-1:17 :message "expected HEXF or INT after `float`, found \"sum\"" :expected ["HEXF" "INT"] :found "\"sum\""}
+strict error 1:14: expected HEXF or INT after `float`, found "sum"
+tokens 24:1:1-1:7 17:1:8-1:13 18:1:14-1:17 11:1:18-1:23 21:1:24-1:30 22:1:31-1:35 27:1:36-1:37 3:1:38-1:40 9:1:41-1:42 0:1:42-1:42
+# 194
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:19-1:23 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:24-1:28 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:36-1:40 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: expected "(" before ")"
+tokens 19:1:1-1:6 26:1:7-1:8 1:1:9-1:12 11:1:13-1:18 1:1:19-1:23 1:1:24-1:28 3:1:29-1:31 23:1:32-1:35 1:1:36-1:40 20:1:41-1:46 22:1:47-1:51 23:1:52-1:55 25:1:56-1:57 12:1:58-1:62 0:1:62-1:62
+# 195
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:18-1:22 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:37-1:41 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:5: unescape: invalid escape '\\q'
+tokens 23:1:1-1:4 1:1:5-1:9 2:1:10-1:14 3:1:15-1:17 1:1:18-1:22 14:1:23-1:28 5:1:29-1:36 1:1:37-1:41 4:1:42-1:48 6:1:49-1:54 26:1:55-1:56 3:1:57-1:59 0:1:59-1:59
+# 196
+rejected
+error {SyntaxError :loc @1:12-1:17 :message "expected a text after `split`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+strict error 1:12: expected a text after `split`, found BASED
+tokens 2:1:1-1:5 14:1:6-1:11 2:1:12-1:17 18:1:18-1:21 14:1:22-1:27 1:1:28-1:32 0:1:32-1:32
+# 197
+rejected
+error {SyntaxError :loc @1:8-1:11 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:29-1:33 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:42-1:46 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:8: parse_int: invalid integer '2'
+tokens 3:1:1-1:3 6:1:4-1:7 1:1:8-1:11 16:1:12-1:16 17:1:17-1:22 20:1:23-1:28 1:1:29-1:33 13:1:34-1:41 1:1:42-1:46 0:1:46-1:46
+# 198
+rejected
+error {SyntaxError :loc @1:7-1:14 :message "expected \"(\" after `small`, found STR" :expected ["\"(\""] :found "STR"}
+strict error 1:7: expected "(" after `small`, found STR
+tokens 20:1:1-1:6 5:1:7-1:14 18:1:15-1:18 12:1:19-1:23 6:1:24-1:26 14:1:27-1:32 6:1:33-1:35 2:1:36-1:41 24:1:42-1:48 24:1:49-1:55 9:1:56-1:58 9:1:59-1:61 1:1:62-1:65 0:1:65-1:65
+# 199
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `small`, found \"small\"" :expected ["\"(\""] :found "\"small\""}
+error {SyntaxError :loc @1:19-1:22 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:7: expected "(" after `small`, found "small"
+tokens 20:1:1-1:6 20:1:7-1:12 19:1:13-1:18 1:1:19-1:22 9:1:23-1:25 18:1:26-1:29 21:1:30-1:36 3:1:37-1:39 0:1:39-1:39
+# 200
+rejected
+error {SyntaxError :loc @1:5-1:10 :message "expected \"(\" after `has`, found \"split\"" :expected ["\"(\""] :found "\"split\""}
+strict error 1:5: expected "(" after `has`, found "split"
+tokens 23:1:1-1:4 14:1:5-1:10 4:1:11-1:17 8:1:18-1:19 1:1:20-1:24 22:1:25-1:29 24:1:30-1:36 0:1:36-1:36
+# 201
+rejected
+error {SyntaxError :loc @1:11-1:17 :message "expected \"(\" after `has`, found \"double\"" :expected ["\"(\""] :found "\"double\""}
+error {SyntaxError :loc @1:38-1:39 :message "expected \"(\" after `small`, found MARK" :expected ["\"(\""] :found "MARK"}
+strict error 1:11: expected "(" after `has`, found "double"
+tokens 6:1:1-1:6 23:1:7-1:10 24:1:11-1:17 5:1:18-1:25 10:1:26-1:31 20:1:32-1:37 8:1:38-1:39 0:1:39-1:39
+# 202
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\" after `pairs`, found MARK" :expected ["\"(\""] :found "MARK"}
+strict error 1:7: expected "(" after `pairs`, found MARK
+tokens 19:1:1-1:6 8:1:7-1:8 25:1:9-1:10 24:1:11-1:17 12:1:18-1:22 9:1:23-1:25 25:1:26-1:27 26:1:28-1:29 17:1:30-1:35 1:1:36-1:39 23:1:40-1:43 1:1:44-1:48 0:1:48-1:48
+# 203
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:10-1:14 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:29-1:33 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: parse_float: invalid float 'x'
+tokens 7:1:1-1:6 1:1:7-1:9 1:1:10-1:14 12:1:15-1:19 3:1:20-1:22 2:1:23-1:28 1:1:29-1:33 17:1:34-1:39 27:1:40-1:41 6:1:42-1:44 4:1:45-1:51 0:1:51-1:51
+# 204
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found \"pairs\"" :expected ["\"(\""] :found "\"pairs\""}
+strict error 1:8: expected "(" after `nested`, found "pairs"
+tokens 21:1:1-1:7 19:1:8-1:13 0:1:13-1:13
+# 205
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 0:1:3-1:3
+# 206
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `find`, found \")\"" :expected ["STR" "RAW"] :found "\")\""}
+strict error 1:6: expected a text after `find`, found ")"
+tokens 12:1:1-1:5 26:1:6-1:7 14:1:8-1:13 3:1:14-1:16 5:1:17-1:24 4:1:25-1:31 10:1:32-1:37 24:1:38-1:44 3:1:45-1:47 25:1:48-1:49 20:1:50-1:55 24:1:56-1:62 6:1:63-1:66 0:1:66-1:66
+# 207
+rejected
+error {SyntaxError :loc @1:13-1:17 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:13: a bad kind
+tokens 3:1:1-1:3 8:1:4-1:5 22:1:6-1:10 25:1:11-1:12 1:1:13-1:17 3:1:18-1:20 19:1:21-1:26 10:1:27-1:32 0:1:32-1:32
+# 208
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 4:1:6-1:12 16:1:13-1:17 0:1:17-1:17
+# 209
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "expected a text after `trim`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+error {SyntaxError :loc @1:24-1:27 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:28-1:31 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:41-1:43 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:9: expected a text after `trim`, found "has"
+tokens 3:1:1-1:3 16:1:4-1:8 23:1:9-1:12 12:1:13-1:17 6:1:18-1:23 1:1:24-1:27 1:1:28-1:31 3:1:32-1:34 14:1:35-1:40 1:1:41-1:43 19:1:44-1:49 13:1:50-1:57 22:1:58-1:62 3:1:63-1:65 21:1:66-1:72 0:1:72-1:72
+# 210
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 7:1:1-1:6 1:1:7-1:11 18:1:12-1:15 6:1:16-1:21 14:1:22-1:27 15:1:28-1:32 1:1:33-1:37 23:1:38-1:41 0:1:41-1:41
+# 211
+rejected
+error {SyntaxError :loc @1:4-1:8 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:37-1:38 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+error {SyntaxError :loc @1:51-1:55 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:56-1:60 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:4: unescape: invalid escape '\\q'
+tokens 3:1:1-1:3 1:1:4-1:8 21:1:9-1:15 8:1:16-1:17 2:1:18-1:23 4:1:24-1:30 6:1:31-1:36 27:1:37-1:38 2:1:39-1:43 4:1:44-1:50 1:1:51-1:55 1:1:56-1:60 6:1:61-1:64 0:1:64-1:64
+# 212
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `case`, found \")\"" :expected ["STR" "RAW"] :found "\")\""}
+error {SyntaxError :loc @1:8-1:10 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:11-1:15 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:6: expected a text after `case`, found ")"
+tokens 15:1:1-1:5 26:1:6-1:7 1:1:8-1:10 1:1:11-1:15 5:1:16-1:23 6:1:24-1:27 0:1:27-1:27
+# 213
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:22 :message "expected \"(\" after `pairs`, found STR" :expected ["\"(\""] :found "STR"}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 6:1:3-1:8 19:1:9-1:14 5:1:15-1:22 25:1:23-1:24 24:1:25-1:31 21:1:32-1:38 13:1:39-1:46 19:1:47-1:52 19:1:53-1:58 9:1:59-1:60 18:1:61-1:64 5:1:65-1:72 0:1:72-1:72
+# 214
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:32-1:36 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:7: parse_int: invalid integer '9'
+tokens 6:1:1-1:6 1:1:7-1:11 3:1:12-1:14 7:1:15-1:20 10:1:21-1:26 12:1:27-1:31 1:1:32-1:36 9:1:37-1:39 26:1:40-1:41 2:1:42-1:47 0:1:47-1:47
+# 215
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 216
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected a text after `split`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+strict error 1:7: expected a text after `split`, found "split"
+tokens 14:1:1-1:6 14:1:7-1:12 18:1:13-1:16 3:1:17-1:19 10:1:20-1:25 1:1:26-1:30 23:1:31-1:34 23:1:35-1:38 20:1:39-1:44 2:1:45-1:49 1:1:50-1:54 10:1:55-1:60 13:1:61-1:68 0:1:68-1:68
+# 217
+rejected
+error {SyntaxError :loc @1:19-1:25 :message "expected a text after `replace`, found \"double\"" :expected ["STR" "RAW"] :found "\"double\""}
+strict error 1:19: expected a text after `replace`, found "double"
+tokens 8:1:1-1:2 3:1:3-1:5 2:1:6-1:10 13:1:11-1:18 24:1:19-1:25 18:1:26-1:29 15:1:30-1:34 0:1:34-1:34
+# 218
+rejected
+error {SyntaxError :loc @1:10-1:14 :message "expected a text after `slice`, found \"trim\"" :expected ["STR" "RAW"] :found "\"trim\""}
+error {SyntaxError :loc @1:25-1:30 :message "expected a text after `slice`, found \"small\"" :expected ["STR" "RAW"] :found "\"small\""}
+strict error 1:10: expected a text after `slice`, found "trim"
+tokens 6:1:1-1:3 11:1:4-1:9 16:1:10-1:14 6:1:15-1:18 11:1:19-1:24 20:1:25-1:30 6:1:31-1:34 3:1:35-1:37 6:1:38-1:41 18:1:42-1:45 0:1:45-1:45
+# 219
+rejected
+error {SyntaxError :loc @1:17-1:21 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:32-1:34 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:52-1:52 :message "expected \")\" after `double (...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 1:17: parse_int: invalid integer '9'
+tokens 2:1:1-1:6 8:1:7-1:8 3:1:9-1:11 16:1:12-1:16 1:1:17-1:21 26:1:22-1:23 25:1:24-1:25 14:1:26-1:31 1:1:32-1:34 25:1:35-1:36 5:1:37-1:44 5:1:45-1:52 0:1:52-1:52
+# 220
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:17: expected end of input, found ")"
+tokens 5:1:1-1:8 5:1:9-1:16 26:1:17-1:18 1:1:19-1:21 3:1:22-1:24 21:1:25-1:31 16:1:32-1:36 10:1:37-1:42 6:1:43-1:48 6:1:49-1:54 0:1:54-1:54
+# 221
+rejected
+error {SyntaxError :loc @1:20-1:25 :message "expected a text after `find ...`, found \"pairs\"" :expected ["STR" "RAW"] :found "\"pairs\""}
+strict error 1:20: expected a text after `find ...`, found "pairs"
+tokens 7:1:1-1:6 12:1:7-1:11 5:1:12-1:19 19:1:20-1:25 21:1:26-1:32 18:1:33-1:36 25:1:37-1:38 11:1:39-1:44 20:1:45-1:50 0:1:50-1:50
+# 222
+rejected
+error {SyntaxError :loc @1:5-1:9 :message "expected \"(\" after `has`, found \"case\"" :expected ["\"(\""] :found "\"case\""}
+error {SyntaxError :loc @1:10-1:13 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:5: expected "(" after `has`, found "case"
+tokens 23:1:1-1:4 15:1:5-1:9 1:1:10-1:13 5:1:14-1:21 15:1:22-1:26 17:1:27-1:32 8:1:33-1:34 0:1:34-1:34
+# 223
+rejected
+error {SyntaxError :loc @1:13-1:19 :message "expected \"(\" after `sum`, found \"double\"" :expected ["\"(\""] :found "\"double\""}
+strict error 1:13: expected "(" after `sum`, found "double"
+tokens 3:1:1-1:3 8:1:4-1:5 6:1:6-1:8 18:1:9-1:12 24:1:13-1:19 0:1:19-1:19
+# 224
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+error {SyntaxError :loc @1:3-1:6 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:27-1:32 :message "expected a text after `find`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+strict error 1:1: expected a main or end of input, found "("
+tokens 25:1:1-1:2 1:1:3-1:6 9:1:7-1:8 7:1:9-1:14 4:1:15-1:21 12:1:22-1:26 2:1:27-1:32 14:1:33-1:38 13:1:39-1:46 12:1:47-1:51 13:1:52-1:59 3:1:60-1:62 1:1:63-1:67 0:1:67-1:67
+# 225
+rejected
+error {SyntaxError :loc @1:21-1:26 :message "expected \"(\" before RAW" :expected ["\"(\""] :found "RAW"}
+error {SyntaxError :loc @1:42-1:46 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:52-1:56 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:21: expected "(" before RAW
+tokens 6:1:1-1:4 2:1:5-1:10 10:1:11-1:16 23:1:17-1:20 6:1:21-1:26 17:1:27-1:32 4:1:33-1:39 9:1:40-1:41 1:1:42-1:46 12:1:47-1:51 1:1:52-1:56 17:1:57-1:62 3:1:63-1:65 11:1:66-1:71 23:1:72-1:75 0:1:75-1:75
+# 226
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 227
+rejected
+error {SyntaxError :loc @1:8-1:10 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:8: parse_float: invalid float 'x'
+tokens 4:1:1-1:7 1:1:8-1:10 6:1:11-1:14 3:1:15-1:17 0:1:17-1:17
+# 228
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:9: expected "(" before ")"
+tokens 9:1:1-1:2 20:1:3-1:8 26:1:9-1:10 0:1:10-1:10
+# 229
+accepted
+value [(Q {Num :value 12 :unit None})]
+strict ok [(Q {Num :value 12 :unit None})]
+tokens 3:1:1-1:3 0:1:3-1:3
+# 230
+rejected
+error {SyntaxError :loc @1:6-1:12 :message "expected a text after `case`, found \"double\"" :expected ["STR" "RAW"] :found "\"double\""}
+strict error 1:6: expected a text after `case`, found "double"
+tokens 15:1:1-1:5 24:1:6-1:12 26:1:13-1:14 8:1:15-1:16 21:1:17-1:23 0:1:23-1:23
+# 231
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:12: unescape: invalid escape '\\q'
+tokens 8:1:1-1:2 6:1:3-1:8 9:1:9-1:11 1:1:12-1:16 22:1:17-1:21 13:1:22-1:29 5:1:30-1:37 23:1:38-1:41 17:1:42-1:47 18:1:48-1:51 22:1:52-1:56 2:1:57-1:62 20:1:63-1:68 3:1:69-1:71 0:1:71-1:71
+# 232
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 1:1:3-1:7 6:1:8-1:10 5:1:11-1:18 9:1:19-1:21 15:1:22-1:26 10:1:27-1:32 19:1:33-1:38 0:1:38-1:38
+# 233
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected RAW or \")\" after `has (`, found BASED" :expected ["RAW" "\")\""] :found "BASED"}
+strict error 1:7: expected RAW or ")" after `has (`, found BASED
+tokens 23:1:1-1:4 25:1:5-1:6 2:1:7-1:12 6:1:13-1:18 3:1:19-1:21 9:1:22-1:24 0:1:24-1:24
+# 234
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 235
+rejected
+error {SyntaxError :loc @1:5-1:11 :message "expected \"(\" after `sum`, found \"nested\"" :expected ["\"(\""] :found "\"nested\""}
+error {SyntaxError :loc @1:18-1:20 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:21-1:25 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:41-1:45 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:5: expected "(" after `sum`, found "nested"
+tokens 18:1:1-1:4 21:1:5-1:11 11:1:12-1:17 1:1:18-1:20 1:1:21-1:25 24:1:26-1:32 12:1:33-1:37 6:1:38-1:40 1:1:41-1:45 14:1:46-1:51 3:1:52-1:54 11:1:55-1:60 14:1:61-1:66 0:1:66-1:66
+# 236
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected a text after `case`, found SOME" :expected ["STR" "RAW"] :found "SOME"}
+error {SyntaxError :loc @1:23-1:25 :message "expected a text after `case`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+error {SyntaxError :loc @1:26-1:29 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:35-1:37 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:48-1:52 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:6: expected a text after `case`, found SOME
+tokens 15:1:1-1:5 9:1:6-1:7 3:1:8-1:10 4:1:11-1:17 15:1:18-1:22 3:1:23-1:25 1:1:26-1:29 2:1:30-1:34 1:1:35-1:37 7:1:38-1:43 6:1:44-1:47 1:1:48-1:52 16:1:53-1:57 0:1:57-1:57
+# 237
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:15-1:19 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 6:1:6-1:11 3:1:12-1:14 1:1:15-1:19 23:1:20-1:23 12:1:24-1:28 0:1:28-1:28
+# 238
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:31-1:34 :message "expected a text after `slice`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+strict error 1:8: unescape: invalid escape '\\q'
+tokens 4:1:1-1:7 1:1:8-1:12 4:1:13-1:19 2:1:20-1:24 11:1:25-1:30 23:1:31-1:34 26:1:35-1:36 9:1:37-1:38 9:1:39-1:41 1:1:42-1:46 10:1:47-1:52 0:1:52-1:52
+# 239
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 240
+rejected
+error {SyntaxError :loc @1:5-1:11 :message "expected \"(\" after `sum`, found \"nested\"" :expected ["\"(\""] :found "\"nested\""}
+strict error 1:5: expected "(" after `sum`, found "nested"
+tokens 18:1:1-1:4 21:1:5-1:11 14:1:12-1:17 18:1:18-1:21 5:1:22-1:29 19:1:30-1:35 3:1:36-1:38 6:1:39-1:42 21:1:43-1:49 3:1:50-1:52 3:1:53-1:55 14:1:56-1:61 0:1:61-1:61
+# 241
+accepted
+value [(S "")]
+strict ok [(S "")]
+tokens 6:1:1-1:3 0:1:3-1:3
+# 242
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected a text after `slice`, found INT" :expected ["STR" "RAW"] :found "INT"}
+error {SyntaxError :loc @1:18-1:19 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:7: expected a text after `slice`, found INT
+tokens 11:1:1-1:6 10:1:7-1:12 8:1:13-1:14 6:1:15-1:17 25:1:18-1:19 6:1:20-1:23 6:1:24-1:27 0:1:27-1:27
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:22-1:26 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 12:1:6-1:10 10:1:11-1:16 22:1:17-1:21 1:1:22-1:26 17:1:27-1:32 15:1:33-1:37 24:1:38-1:44 2:1:45-1:50 1:1:51-1:54 20:1:55-1:60 6:1:61-1:64 16:1:65-1:69 5:1:70-1:77 3:1:78-1:80 0:1:80-1:80
+# 244
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:11: expected an item or end of input, found ","
+tokens 5:1:1-1:8 8:1:9-1:10 27:1:11-1:12 1:1:13-1:17 15:1:18-1:22 3:1:23-1:25 21:1:26-1:32 2:1:33-1:37 0:1:37-1:37
+# 245
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:8: unescape: invalid escape '\\q'
+tokens 4:1:1-1:7 1:1:8-1:12 9:1:13-1:14 3:1:15-1:17 26:1:18-1:19 7:1:20-1:25 9:1:26-1:28 0:1:28-1:28
+# 246
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\" after `pairs`, found \",\"" :expected ["\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:13-1:17 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:7: expected "(" after `pairs`, found ","
+tokens 19:1:1-1:6 27:1:7-1:8 1:1:9-1:12 1:1:13-1:17 22:1:18-1:22 14:1:23-1:28 24:1:29-1:35 16:1:36-1:40 0:1:40-1:40
+# 247
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected \"(\" after `ends`, found BASED" :expected ["\"(\""] :found "BASED"}
+strict error 1:6: expected "(" after `ends`, found BASED
+tokens 22:1:1-1:5 2:1:6-1:11 7:1:12-1:17 9:1:18-1:20 0:1:20-1:20
+# 248
+accepted
+value [(Q {Num :value 3 :unit (Some "k")})]
+strict ok [(Q {Num :value 3 :unit (Some "k")})]
+tokens 3:1:1-1:3 0:1:3-1:3
+# 249
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:6-1:9 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 1:1:6-1:9 27:1:10-1:11 3:1:12-1:14 16:1:15-1:19 8:1:20-1:21 0:1:21-1:21
+# 250
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:7: expected end of input, found ")"
+tokens 10:1:1-1:6 26:1:7-1:8 14:1:9-1:14 15:1:15-1:19 12:1:20-1:24 5:1:25-1:32 5:1:33-1:40 3:1:41-1:43 25:1:44-1:45 1:1:46-1:50 27:1:51-1:52 2:1:53-1:57 1:1:58-1:62 19:1:63-1:68 1:1:69-1:73 0:1:73-1:73
+# 251
+rejected
+error {SyntaxError :loc @1:15-1:19 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:15: unescape: invalid escape '\\q'
+tokens 9:1:1-1:3 2:1:4-1:8 11:1:9-1:14 1:1:15-1:19 9:1:20-1:21 26:1:22-1:23 1:1:24-1:26 23:1:27-1:30 12:1:31-1:35 11:1:36-1:41 7:1:42-1:47 2:1:48-1:52 0:1:52-1:52
+# 252
+rejected
+error {SyntaxError :loc @1:20-1:23 :message "expected a text after `find`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+error {SyntaxError :loc @1:32-1:36 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:20: expected a text after `find`, found "has"
+tokens 9:1:1-1:3 5:1:4-1:11 6:1:12-1:14 12:1:15-1:19 23:1:20-1:23 5:1:24-1:31 1:1:32-1:36 2:1:37-1:42 23:1:43-1:46 13:1:47-1:54 3:1:55-1:57 1:1:58-1:61 4:1:62-1:68 0:1:68-1:68
+# 253
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+strict error 1:7: expected "(" before NUM
+tokens 20:1:1-1:6 3:1:7-1:9 15:1:10-1:14 23:1:15-1:18 21:1:19-1:25 3:1:26-1:28 24:1:29-1:35 8:1:36-1:37 27:1:38-1:39 0:1:39-1:39
+# 254
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "expected \"(\" after `nested`, found MARK" :expected ["\"(\""] :found "MARK"}
+error {SyntaxError :loc @1:27-1:32 :message "expected \"(\" after `has`, found BASED" :expected ["\"(\""] :found "BASED"}
+strict error 1:14: expected "(" after `nested`, found MARK
+tokens 3:1:1-1:3 6:1:4-1:6 21:1:7-1:13 8:1:14-1:15 4:1:16-1:22 23:1:23-1:26 2:1:27-1:32 24:1:33-1:39 27:1:40-1:41 0:1:41-1:41
+# 255
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 256
+rejected
+error {SyntaxError :loc @1:18-1:21 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:46-1:51 :message "expected a text after `find`, found INT" :expected ["STR" "RAW"] :found "INT"}
+error {SyntaxError :loc @1:62-1:62 :message "expected a text after `replace`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:18: parse_int: invalid integer '2'
+tokens 9:1:1-1:2 5:1:3-1:10 4:1:11-1:17 1:1:18-1:21 20:1:22-1:27 16:1:28-1:32 26:1:33-1:34 6:1:35-1:40 12:1:41-1:45 10:1:46-1:51 3:1:52-1:54 13:1:55-1:62 0:1:62-1:62
+# 257
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "expected a text after `replace`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:11: expected a text after `replace`, found end of input
+tokens 3:1:1-1:3 13:1:4-1:11 0:1:11-1:11
+# 258
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `case`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:13-1:17 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:45-1:50 :message "expected \"(\" after `sum`, found INT" :expected ["\"(\""] :found "INT"}
+strict error 1:6: expected a text after `case`, found BASED
+tokens 15:1:1-1:5 2:1:6-1:10 8:1:11-1:12 1:1:13-1:17 15:1:18-1:22 3:1:23-1:25 16:1:26-1:30 6:1:31-1:33 4:1:34-1:40 18:1:41-1:44 10:1:45-1:50 15:1:51-1:55 2:1:56-1:60 0:1:60-1:60
+# 259
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:25-1:30 :message "expected a text after `replace`, found \"pairs\"" :expected ["STR" "RAW"] :found "\"pairs\""}
+error {SyntaxError :loc @1:31-1:35 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 23:1:4-1:7 3:1:8-1:10 6:1:11-1:16 13:1:17-1:24 19:1:25-1:30 1:1:31-1:35 25:1:36-1:37 3:1:38-1:40 0:1:40-1:40
+# 260
+rejected
+error {SyntaxError :loc @1:15-1:15 :message "expected a text after `case`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:15: expected a text after `case`, found end of input
+tokens 6:1:1-1:6 6:1:7-1:10 15:1:11-1:15 0:1:15-1:15
+# 261
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:7 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:39-1:44 :message "expected a text after `slice`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 1:1:3-1:7 21:1:8-1:14 9:1:15-1:16 2:1:17-1:22 9:1:23-1:24 5:1:25-1:32 11:1:33-1:38 14:1:39-1:44 23:1:45-1:48 1:1:49-1:53 24:1:54-1:60 12:1:61-1:65 21:1:66-1:72 10:1:73-1:78 0:1:78-1:78
+# 262
+rejected
+error {SyntaxError :loc @1:12-1:17 :message "expected \"(\" after `nested`, found KIND" :expected ["\"(\""] :found "KIND"}
+error {SyntaxError :loc @1:21-1:25 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:35-1:39 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:45-1:49 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:12: expected "(" after `nested`, found KIND
+tokens 6:1:1-1:4 21:1:5-1:11 7:1:12-1:17 9:1:18-1:20 1:1:21-1:25 6:1:26-1:28 11:1:29-1:34 1:1:35-1:39 6:1:40-1:42 8:1:43-1:44 1:1:45-1:49 11:1:50-1:55 15:1:56-1:60 0:1:60-1:60
+# 263
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected a text after `trim`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+error {SyntaxError :loc @1:20-1:24 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:40-1:42 :message "expected a text after `trim`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+strict error 1:8: expected a text after `trim`, found "split"
+tokens 8:1:1-1:2 16:1:3-1:7 14:1:8-1:13 17:1:14-1:19 1:1:20-1:24 3:1:25-1:27 24:1:28-1:34 16:1:35-1:39 3:1:40-1:42 16:1:43-1:47 9:1:48-1:50 7:1:51-1:56 7:1:57-1:62 1:1:63-1:65 24:1:66-1:72 0:1:72-1:72
+# 264
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:13-1:17 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:24-1:28 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:37-1:41 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:64-1:68 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:6: parse_float: invalid float 'x'
+tokens 16:1:1-1:5 1:1:6-1:8 6:1:9-1:12 1:1:13-1:17 7:1:18-1:23 1:1:24-1:28 3:1:29-1:31 2:1:32-1:36 1:1:37-1:41 9:1:42-1:43 24:1:44-1:50 2:1:51-1:55 5:1:56-1:63 1:1:64-1:68 0:1:68-1:68
+# 265
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected a text after `find`, found \"(\"" :expected ["STR" "RAW"] :found "\"(\""}
+error {SyntaxError :loc @1:35-1:41 :message "expected a text after `replace`, found \"double\"" :expected ["STR" "RAW"] :found "\"double\""}
+error {SyntaxError :loc @1:42-1:46 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:70-1:72 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:9: expected a text after `find`, found "("
+tokens 3:1:1-1:3 12:1:4-1:8 25:1:9-1:10 7:1:11-1:16 9:1:17-1:19 24:1:20-1:26 13:1:27-1:34 24:1:35-1:41 1:1:42-1:46 3:1:47-1:49 3:1:50-1:52 6:1:53-1:58 6:1:59-1:64 16:1:65-1:69 1:1:70-1:72 0:1:72-1:72
+# 266
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected a text after `slice`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+strict error 1:7: expected a text after `slice`, found "has"
+tokens 11:1:1-1:6 23:1:7-1:10 2:1:11-1:15 4:1:16-1:22 9:1:23-1:24 1:1:25-1:29 2:1:30-1:34 0:1:34-1:34
+# 267
+rejected
+error {SyntaxError :loc @1:6-1:12 :message "expected a text after `trim`, found HEXF" :expected ["STR" "RAW"] :found "HEXF"}
+error {SyntaxError :loc @1:17-1:19 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: expected a text after `trim`, found HEXF
+tokens 16:1:1-1:5 4:1:6-1:12 25:1:13-1:14 8:1:15-1:16 1:1:17-1:19 18:1:20-1:23 25:1:24-1:25 21:1:26-1:32 23:1:33-1:36 3:1:37-1:39 17:1:40-1:45 14:1:46-1:51 1:1:52-1:55 17:1:56-1:61 0:1:61-1:61
+# 268
+rejected
+error {SyntaxError :loc @1:20-1:25 :message "expected HEXF or INT after `float`, found RAW" :expected ["HEXF" "INT"] :found "RAW"}
+error {SyntaxError :loc @1:38-1:39 :message "expected \"(\" after `pairs`, found \",\"" :expected ["\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:40-1:42 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:20: expected HEXF or INT after `float`, found RAW
+tokens 6:1:1-1:4 10:1:5-1:10 9:1:11-1:13 17:1:14-1:19 6:1:20-1:25 10:1:26-1:31 19:1:32-1:37 27:1:38-1:39 1:1:40-1:42 14:1:43-1:48 23:1:49-1:52 2:1:53-1:57 14:1:58-1:63 18:1:64-1:67 1:1:68-1:71 0:1:71-1:71
+# 269
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 0:1:4-1:4
+# 270
+rejected
+error {SyntaxError :loc @1:20-1:22 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:20: expected "(" after `ends`, found RAW
+tokens 6:1:1-1:6 9:1:7-1:8 6:1:9-1:14 22:1:15-1:19 6:1:20-1:22 19:1:23-1:28 22:1:29-1:33 12:1:34-1:38 12:1:39-1:43 1:1:44-1:47 1:1:48-1:52 2:1:53-1:57 23:1:58-1:61 16:1:62-1:66 0:1:66-1:66
+# 271
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:3: expected an item or end of input, found "("
+tokens 9:1:1-1:2 25:1:3-1:4 24:1:5-1:11 0:1:11-1:11
+# 272
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 11:1:3-1:8 12:1:9-1:13 5:1:14-1:21 14:1:22-1:27 1:1:28-1:32 6:1:33-1:35 6:1:36-1:39 5:1:40-1:47 12:1:48-1:52 25:1:53-1:54 0:1:54-1:54
+# 273
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected a text after `find`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+strict error 1:8: expected a text after `find`, found "split"
+tokens 9:1:1-1:2 12:1:3-1:7 14:1:8-1:13 7:1:14-1:19 22:1:20-1:24 3:1:25-1:27 1:1:28-1:32 13:1:33-1:40 15:1:41-1:45 24:1:46-1:52 3:1:53-1:55 8:1:56-1:57 3:1:58-1:60 0:1:60-1:60
+# 274
+rejected
+error {SyntaxError :loc @1:20-1:21 :message "expected a text after `trim`, found MARK" :expected ["STR" "RAW"] :found "MARK"}
+error {SyntaxError :loc @1:22-1:24 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:43-1:47 :message "expected a text after `find`, found \"find\"" :expected ["STR" "RAW"] :found "\"find\""}
+strict error 1:20: expected a text after `trim`, found MARK
+tokens 24:1:1-1:7 4:1:8-1:14 16:1:15-1:19 8:1:20-1:21 1:1:22-1:24 6:1:25-1:28 7:1:29-1:34 3:1:35-1:37 12:1:38-1:42 12:1:43-1:47 10:1:48-1:53 0:1:53-1:53
+# 275
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:13 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:14-1:18 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 11:1:3-1:8 1:1:9-1:13 1:1:14-1:18 2:1:19-1:23 0:1:23-1:23
+# 276
+rejected
+error {SyntaxError :loc @1:20-1:25 :message "expected \")\" before \"small\"; \"(\" at 1:18 has no matching \")\"" :expected ["NUM" "\")\""] :found "\"small\""}
+strict error 1:20: expected ")" before "small"; "(" at 1:18 has no matching ")"
+tokens 2:1:1-1:6 6:1:7-1:12 22:1:13-1:17 25:1:18-1:19 20:1:20-1:25 10:1:26-1:31 6:1:32-1:37 0:1:37-1:37
+# 277
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected \"(\" after `nested`, found MARK" :expected ["\"(\""] :found "MARK"}
+strict error 1:8: expected "(" after `nested`, found MARK
+tokens 21:1:1-1:7 8:1:8-1:9 18:1:10-1:13 11:1:14-1:19 20:1:20-1:25 22:1:26-1:30 8:1:31-1:32 14:1:33-1:38 24:1:39-1:45 23:1:46-1:49 0:1:49-1:49
+# 278
+rejected
+error {SyntaxError :loc @1:14-1:18 :message "expected a text after `case`, found \"ends\"" :expected ["STR" "RAW"] :found "\"ends\""}
+error {SyntaxError :loc @1:19-1:23 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:14: expected a text after `case`, found "ends"
+tokens 5:1:1-1:8 15:1:9-1:13 22:1:14-1:18 1:1:19-1:23 0:1:23-1:23
+# 279
+rejected
+error {SyntaxError :loc @1:9-1:14 :message "expected a text after `replace`, found INT" :expected ["STR" "RAW"] :found "INT"}
+error {SyntaxError :loc @1:29-1:33 :message "expected a text after `slice`, found \"case\"" :expected ["STR" "RAW"] :found "\"case\""}
+strict error 1:9: expected a text after `replace`, found INT
+tokens 13:1:1-1:8 10:1:9-1:14 5:1:15-1:22 11:1:23-1:28 15:1:29-1:33 27:1:34-1:35 5:1:36-1:43 0:1:43-1:43
+# 280
+rejected
+error {SyntaxError :loc @1:17-1:23 :message "expected \"(\" after `nested`, found HEXF" :expected ["\"(\""] :found "HEXF"}
+error {SyntaxError :loc @1:32-1:38 :message "expected NUM or \")\" after `pairs (`, found \"double\"" :expected ["NUM" "\")\""] :found "\"double\""}
+strict error 1:17: expected "(" after `nested`, found HEXF
+tokens 3:1:1-1:3 7:1:4-1:9 21:1:10-1:16 4:1:17-1:23 19:1:24-1:29 25:1:30-1:31 24:1:32-1:38 0:1:38-1:38
+# 281
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "expected an item or \"(\" after `double`, found end of input" :expected ["BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\"" "\"(\""] :found "end of input"}
+strict error 1:7: expected an item or "(" after `double`, found end of input
+tokens 24:1:1-1:7 0:1:7-1:7
+# 282
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:4: expected an item or end of input, found ","
+tokens 9:1:1-1:3 27:1:4-1:5 6:1:6-1:8 25:1:9-1:10 1:1:11-1:13 4:1:14-1:20 15:1:21-1:25 7:1:26-1:31 1:1:32-1:34 6:1:35-1:38 3:1:39-1:41 23:1:42-1:45 0:1:45-1:45
+# 283
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected HEXF or INT after `float`, found end of input" :expected ["HEXF" "INT"] :found "end of input"}
+strict error 1:6: expected HEXF or INT after `float`, found end of input
+tokens 17:1:1-1:6 0:1:6-1:6
+# 284
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 285
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 286
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected a text after `slice`, found \"sum\"" :expected ["STR" "RAW"] :found "\"sum\""}
+strict error 1:7: expected a text after `slice`, found "sum"
+tokens 11:1:1-1:6 18:1:7-1:10 23:1:11-1:14 1:1:15-1:19 3:1:20-1:22 0:1:22-1:22
+# 287
+rejected
+error {SyntaxError :loc @1:20-1:21 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:20: expected an item or end of input, found ","
+tokens 4:1:1-1:7 6:1:8-1:11 5:1:12-1:19 27:1:20-1:21 25:1:22-1:23 0:1:23-1:23
+# 288
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 19:1:1-1:6 1:1:7-1:11 0:1:11-1:11
+# 289
+rejected
+error {SyntaxError :loc @1:22-1:26 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:22: parse_int: invalid integer '9'
+tokens 3:1:1-1:3 3:1:4-1:6 6:1:7-1:12 2:1:13-1:18 3:1:19-1:21 1:1:22-1:26 19:1:27-1:32 13:1:33-1:40 7:1:41-1:46 12:1:47-1:51 1:1:52-1:56 1:1:57-1:61 8:1:62-1:63 0:1:63-1:63
+# 290
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected HEXF or INT after `float`, found \",\"" :expected ["HEXF" "INT"] :found "\",\""}
+error {SyntaxError :loc @1:22-1:25 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:7: expected HEXF or INT after `float`, found ","
+tokens 17:1:1-1:6 27:1:7-1:8 19:1:9-1:14 4:1:15-1:21 1:1:22-1:25 14:1:26-1:31 7:1:32-1:37 27:1:38-1:39 2:1:40-1:45 0:1:45-1:45
+# 291
+rejected
+error {SyntaxError :loc @1:13-1:16 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:13: parse_int: invalid integer '2'
+tokens 7:1:1-1:6 2:1:7-1:12 1:1:13-1:16 6:1:17-1:19 0:1:19-1:19
+# 292
+rejected
+error {SyntaxError :loc @1:6-1:8 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+error {SyntaxError :loc @1:21-1:25 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:6: expected "(" before NUM
+tokens 22:1:1-1:5 3:1:6-1:8 3:1:9-1:11 7:1:12-1:17 6:1:18-1:20 1:1:21-1:25 25:1:26-1:27 18:1:28-1:31 18:1:32-1:35 27:1:36-1:37 16:1:38-1:42 1:1:43-1:45 5:1:46-1:53 16:1:54-1:58 0:1:58-1:58
+# 293
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 19:1:6-1:11 3:1:12-1:14 0:1:14-1:14
+# 294
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:9: parse_int: invalid integer '9'
+tokens 13:1:1-1:8 1:1:9-1:13 27:1:14-1:15 6:1:16-1:18 0:1:18-1:18
+# 295
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 6:1:3-1:6 7:1:7-1:12 24:1:13-1:19 6:1:20-1:25 0:1:25-1:25
+# 296
+rejected
+error {SyntaxError :loc @1:15-1:18 :message "expected \"(\" after `nested`, found RAW" :expected ["\"(\""] :found "RAW"}
+error {SyntaxError :loc @1:33-1:38 :message "expected a text after `replace`, found \"pairs\"" :expected ["STR" "RAW"] :found "\"pairs\""}
+strict error 1:15: expected "(" after `nested`, found RAW
+tokens 6:1:1-1:4 3:1:5-1:7 21:1:8-1:14 6:1:15-1:18 3:1:19-1:21 9:1:22-1:24 13:1:25-1:32 19:1:33-1:38 0:1:38-1:38
+# 297
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:5-1:7 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:14-1:18 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:31-1:33 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:34-1:38 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:45-1:47 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:48-1:50 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 1:1:5-1:7 14:1:8-1:13 1:1:14-1:18 6:1:19-1:21 18:1:22-1:25 22:1:26-1:30 1:1:31-1:33 1:1:34-1:38 6:1:39-1:44 1:1:45-1:47 1:1:48-1:50 4:1:51-1:57 7:1:58-1:63 0:1:63-1:63
+# 298
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: parse_int: invalid integer '9'
+tokens 14:1:1-1:6 1:1:7-1:11 11:1:12-1:17 25:1:18-1:19 22:1:20-1:24 4:1:25-1:31 5:1:32-1:39 24:1:40-1:46 0:1:46-1:46
+# 299
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 0:1:5-1:5
+# 300
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:21-1:23 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:29-1:33 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 8:1:6-1:7 17:1:8-1:13 24:1:14-1:20 1:1:21-1:23 9:1:24-1:25 3:1:26-1:28 1:1:29-1:33 0:1:33-1:33
+# 301
+rejected
+error {SyntaxError :loc @1:9-1:15 :message "expected a text after `replace`, found HEXF" :expected ["STR" "RAW"] :found "HEXF"}
+error {SyntaxError :loc @1:19-1:21 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:9: expected a text after `replace`, found HEXF
+tokens 13:1:1-1:8 4:1:9-1:15 3:1:16-1:18 1:1:19-1:21 4:1:22-1:28 9:1:29-1:30 9:1:31-1:32 0:1:32-1:32
+# 302
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "expected HEXF or INT after `float`, found end of input" :expected ["HEXF" "INT"] :found "end of input"}
+strict error 1:11: expected HEXF or INT after `float`, found end of input
+tokens 9:1:1-1:2 3:1:3-1:5 17:1:6-1:11 0:1:11-1:11
+# 303
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:25-1:27 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: a bad kind
+tokens 15:1:1-1:5 1:1:6-1:10 4:1:11-1:17 25:1:18-1:19 12:1:20-1:24 1:1:25-1:27 6:1:28-1:30 0:1:30-1:30
+# 304
+accepted
+value [(O None)]
+strict ok [(O None)]
+tokens 9:1:1-1:2 0:1:2-1:2
+# 305
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "expected an item or \"(\" after `double`, found end of input" :expected ["BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\"" "\"(\""] :found "end of input"}
+strict error 1:7: expected an item or "(" after `double`, found end of input
+tokens 24:1:1-1:7 0:1:7-1:7
+# 306
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:14-1:17 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 2:1:5-1:10 3:1:11-1:13 1:1:14-1:17 23:1:18-1:21 17:1:22-1:27 9:1:28-1:29 9:1:30-1:32 0:1:32-1:32
+# 307
+rejected
+error {SyntaxError :loc @1:14-1:18 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:14: unescape: invalid escape '\\q'
+tokens 2:1:1-1:6 4:1:7-1:13 1:1:14-1:18 19:1:19-1:24 15:1:25-1:29 16:1:30-1:34 3:1:35-1:37 22:1:38-1:42 1:1:43-1:47 6:1:48-1:51 9:1:52-1:53 5:1:54-1:61 0:1:61-1:61
+# 308
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 309
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 9:1:6-1:7 3:1:8-1:10 27:1:11-1:12 6:1:13-1:16 14:1:17-1:22 8:1:23-1:24 22:1:25-1:29 17:1:30-1:35 6:1:36-1:38 11:1:39-1:44 2:1:45-1:50 0:1:50-1:50
+# 310
+rejected
+error {SyntaxError :loc @1:11-1:15 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:16-1:20 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:33-1:38 :message "expected \"(\" after `sum`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:11: unescape: invalid escape '\\q'
+tokens 4:1:1-1:7 6:1:8-1:10 1:1:11-1:15 1:1:16-1:20 3:1:21-1:23 2:1:24-1:28 18:1:29-1:32 6:1:33-1:38 11:1:39-1:44 14:1:45-1:50 19:1:51-1:56 15:1:57-1:61 2:1:62-1:67 1:1:68-1:72 0:1:72-1:72
+# 311
+accepted
+value [(At @1:1-1:2) (I 4) (F 3.0)]
+strict ok [(At @1:1-1:2) (I 4) (F 3.0)]
+tokens 8:1:1-1:2 10:1:3-1:8 4:1:9-1:15 0:1:15-1:15
+# 312
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 313
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 3:1:6-1:8 10:1:9-1:14 10:1:15-1:20 0:1:20-1:20
+# 314
+rejected
+error {SyntaxError :loc @1:11-1:14 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:18-1:22 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:11: parse_int: invalid integer '2'
+tokens 6:1:1-1:3 24:1:4-1:10 1:1:11-1:14 3:1:15-1:17 1:1:18-1:22 21:1:23-1:29 24:1:30-1:36 17:1:37-1:42 11:1:43-1:48 23:1:49-1:52 1:1:53-1:56 6:1:57-1:59 18:1:60-1:63 14:1:64-1:69 9:1:70-1:72 0:1:72-1:72
+# 315
+accepted
+value [(Q {Num :value 7 :unit (Some "m")})]
+strict ok [(Q {Num :value 7 :unit (Some "m")})]
+tokens 3:1:1-1:3 0:1:3-1:3
+# 316
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:20-1:25 :message "expected a text after `split ...`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 3:1:3-1:5 8:1:6-1:7 14:1:8-1:13 6:1:14-1:19 2:1:20-1:25 15:1:26-1:30 3:1:31-1:33 6:1:34-1:37 0:1:37-1:37
+# 317
+rejected
+error {SyntaxError :loc @1:11-1:15 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:33-1:39 :message "expected HEXF or INT after `float`, found \"nested\"" :expected ["HEXF" "INT"] :found "\"nested\""}
+strict error 1:11: unescape: invalid escape '\\q'
+tokens 4:1:1-1:7 3:1:8-1:10 1:1:11-1:15 12:1:16-1:20 3:1:21-1:23 3:1:24-1:26 17:1:27-1:32 21:1:33-1:39 0:1:39-1:39
+# 318
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"(\" after `has`, found MARK" :expected ["\"(\""] :found "MARK"}
+error {SyntaxError :loc @1:36-1:39 :message "expected a text after `find`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+strict error 1:11: expected "(" after `has`, found MARK
+tokens 6:1:1-1:6 23:1:7-1:10 8:1:11-1:12 10:1:13-1:18 3:1:19-1:21 3:1:22-1:24 7:1:25-1:30 12:1:31-1:35 23:1:36-1:39 0:1:39-1:39
+# 319
+rejected
+error {SyntaxError :loc @1:6-1:9 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:6: parse_int: invalid integer '2'
+tokens 16:1:1-1:5 1:1:6-1:9 0:1:9-1:9
+# 320
+rejected
+error {SyntaxError :loc @1:9-1:11 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:18-1:21 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:29-1:33 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:9: parse_float: invalid float 'x'
+tokens 5:1:1-1:8 1:1:9-1:11 19:1:12-1:17 1:1:18-1:21 22:1:22-1:26 26:1:27-1:28 1:1:29-1:33 22:1:34-1:38 12:1:39-1:43 17:1:44-1:49 6:1:50-1:53 6:1:54-1:56 0:1:56-1:56
+# 321
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:7: expected end of input, found ")"
+tokens 6:1:1-1:6 26:1:7-1:8 23:1:9-1:12 5:1:13-1:20 10:1:21-1:26 1:1:27-1:30 2:1:31-1:36 2:1:37-1:41 1:1:42-1:46 1:1:47-1:51 14:1:52-1:57 0:1:57-1:57
+# 322
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:6: expected an item or end of input, found "("
+tokens 2:1:1-1:5 25:1:6-1:7 13:1:8-1:15 23:1:16-1:19 12:1:20-1:24 0:1:24-1:24
+# 323
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 324
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected a text after `split`, found \"has\"" :expected ["STR" "RAW"] :found "\"has\""}
+strict error 1:7: expected a text after `split`, found "has"
+tokens 14:1:1-1:6 23:1:7-1:10 6:1:11-1:16 2:1:17-1:21 26:1:22-1:23 25:1:24-1:25 1:1:26-1:30 1:1:31-1:35 26:1:36-1:37 11:1:38-1:43 0:1:43-1:43
+# 325
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "expected a text after `find ...`, found MARK" :expected ["STR" "RAW"] :found "MARK"}
+error {SyntaxError :loc @1:23-1:25 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+strict error 1:12: expected a text after `find ...`, found MARK
+tokens 12:1:1-1:5 6:1:6-1:11 8:1:12-1:13 3:1:14-1:16 20:1:17-1:22 3:1:23-1:25 2:1:26-1:31 0:1:31-1:31
+# 326
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:5-1:9 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 1:1:5-1:9 0:1:9-1:9
+# 327
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected a text after `trim`, found \"slice\"" :expected ["STR" "RAW"] :found "\"slice\""}
+strict error 1:6: expected a text after `trim`, found "slice"
+tokens 16:1:1-1:5 11:1:6-1:11 9:1:12-1:13 27:1:14-1:15 7:1:16-1:21 1:1:22-1:24 19:1:25-1:30 3:1:31-1:33 16:1:34-1:38 1:1:39-1:41 6:1:42-1:45 21:1:46-1:52 3:1:53-1:55 12:1:56-1:60 6:1:61-1:66 0:1:66-1:66
+# 328
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:7: a bad kind
+tokens 14:1:1-1:6 1:1:7-1:11 14:1:12-1:17 15:1:18-1:22 9:1:23-1:25 15:1:26-1:30 6:1:31-1:34 3:1:35-1:37 24:1:38-1:44 9:1:45-1:47 1:1:48-1:52 1:1:53-1:57 25:1:58-1:59 21:1:60-1:66 24:1:67-1:73 0:1:73-1:73
+# 329
+rejected
+error {SyntaxError :loc @1:8-1:13 :message "expected \"(\" after `nested`, found \"pairs\"" :expected ["\"(\""] :found "\"pairs\""}
+strict error 1:8: expected "(" after `nested`, found "pairs"
+tokens 21:1:1-1:7 19:1:8-1:13 9:1:14-1:15 22:1:16-1:20 21:1:21-1:27 14:1:28-1:33 1:1:34-1:36 7:1:37-1:42 26:1:43-1:44 17:1:45-1:50 22:1:51-1:55 25:1:56-1:57 14:1:58-1:63 21:1:64-1:70 26:1:71-1:72 0:1:72-1:72
+# 330
+rejected
+error {SyntaxError :loc @1:19-1:20 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:19: expected end of input, found ")"
+tokens 8:1:1-1:2 10:1:3-1:8 3:1:9-1:11 4:1:12-1:18 26:1:19-1:20 0:1:20-1:20
+# 331
+rejected
+error {SyntaxError :loc @1:15-1:15 :message "expected a text after `replace`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:15: expected a text after `replace`, found end of input
+tokens 24:1:1-1:7 13:1:8-1:15 0:1:15-1:15
+# 332
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 333
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 0:1:5-1:5
+# 334
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 335
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `case`, found \"find\"" :expected ["STR" "RAW"] :found "\"find\""}
+error {SyntaxError :loc @1:11-1:14 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:25-1:29 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:6: expected a text after `case`, found "find"
+tokens 15:1:1-1:5 12:1:6-1:10 1:1:11-1:14 12:1:15-1:19 22:1:20-1:24 1:1:25-1:29 25:1:30-1:31 26:1:32-1:33 26:1:34-1:35 8:1:36-1:37 6:1:38-1:43 20:1:44-1:49 6:1:50-1:55 9:1:56-1:58 1:1:59-1:63 0:1:63-1:63
+# 336
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `case`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:19-1:24 :message "expected \"(\" after `pairs`, found INT" :expected ["\"(\""] :found "INT"}
+error {SyntaxError :loc @1:39-1:40 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:6: expected a text after `case`, found BASED
+tokens 15:1:1-1:5 2:1:6-1:10 8:1:11-1:12 19:1:13-1:18 10:1:19-1:24 8:1:25-1:26 6:1:27-1:32 7:1:33-1:38 27:1:39-1:40 26:1:41-1:42 11:1:43-1:48 27:1:49-1:50 27:1:51-1:52 25:1:53-1:54 6:1:55-1:60 0:1:60-1:60
+# 337
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 4:1:6-1:12 15:1:13-1:17 22:1:18-1:22 6:1:23-1:26 17:1:27-1:32 7:1:33-1:38 4:1:39-1:45 17:1:46-1:51 2:1:52-1:56 3:1:57-1:59 0:1:59-1:59
+# 338
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 339
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:11-1:13 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: parse_int: invalid integer '9'
+tokens 15:1:1-1:5 1:1:6-1:10 1:1:11-1:13 3:1:14-1:16 20:1:17-1:22 0:1:22-1:22
+# 340
+rejected
+error {SyntaxError :loc @1:14-1:16 :message "expected \"(\" before NUM" :expected ["\"(\""] :found "NUM"}
+error {SyntaxError :loc @1:32-1:37 :message "expected \"(\" after `pairs`, found KIND" :expected ["\"(\""] :found "KIND"}
+error {SyntaxError :loc @1:52-1:57 :message "expected \"(\" after `small`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:58-1:62 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:14: expected "(" before NUM
+tokens 5:1:1-1:8 22:1:9-1:13 3:1:14-1:16 6:1:17-1:19 6:1:20-1:25 19:1:26-1:31 7:1:32-1:37 5:1:38-1:45 20:1:46-1:51 2:1:52-1:57 1:1:58-1:62 6:1:63-1:65 0:1:65-1:65
+# 341
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:19-1:23 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 17:1:6-1:11 23:1:12-1:15 3:1:16-1:18 1:1:19-1:23 5:1:24-1:31 19:1:32-1:37 6:1:38-1:40 20:1:41-1:46 22:1:47-1:51 1:1:52-1:54 12:1:55-1:59 18:1:60-1:63 0:1:63-1:63
+# 342
+accepted
+value [(S "kind name")]
+strict ok [(S "kind name")]
+tokens 7:1:1-1:6 0:1:6-1:6
+# 343
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "expected a text after `find ...`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:8: expected a text after `find ...`, found end of input
+tokens 12:1:1-1:5 6:1:6-1:8 0:1:8-1:8
+# 344
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "expected \"(\" after `sum`, found \",\"" :expected ["\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:25-1:29 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:12: expected "(" after `sum`, found ","
+tokens 24:1:1-1:7 18:1:8-1:11 27:1:12-1:13 4:1:14-1:20 23:1:21-1:24 1:1:25-1:29 14:1:30-1:35 13:1:36-1:43 0:1:43-1:43
+# 345
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \"(\" after `sum`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:4: expected "(" after `sum`, found end of input
+tokens 18:1:1-1:4 0:1:4-1:4
+# 346
+rejected
+error {SyntaxError :loc @1:11-1:16 :message "expected a text after `split ...`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:32-1:36 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:60-1:65 :message "expected a text after `split`, found \"pairs\"" :expected ["STR" "RAW"] :found "\"pairs\""}
+strict error 1:11: expected a text after `split ...`, found BASED
+tokens 14:1:1-1:6 6:1:7-1:10 2:1:11-1:16 4:1:17-1:23 3:1:24-1:26 16:1:27-1:31 1:1:32-1:36 6:1:37-1:39 10:1:40-1:45 5:1:46-1:53 14:1:54-1:59 19:1:60-1:65 3:1:66-1:68 25:1:69-1:70 9:1:71-1:72 0:1:72-1:72
+# 347
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "expected \"(\" after `small`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:19-1:20 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:7: expected "(" after `small`, found BASED
+tokens 20:1:1-1:6 2:1:7-1:11 3:1:12-1:14 6:1:15-1:18 25:1:19-1:20 15:1:21-1:25 16:1:26-1:30 21:1:31-1:37 17:1:38-1:43 9:1:44-1:45 6:1:46-1:51 3:1:52-1:54 3:1:55-1:57 4:1:58-1:64 9:1:65-1:66 0:1:66-1:66
+# 348
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "expected a text after `find`, found \"case\"" :expected ["STR" "RAW"] :found "\"case\""}
+strict error 1:6: expected a text after `find`, found "case"
+tokens 12:1:1-1:5 15:1:6-1:10 9:1:11-1:12 20:1:13-1:18 10:1:19-1:24 7:1:25-1:30 7:1:31-1:36 0:1:36-1:36
+# 349
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected HEXF or INT after `float`, found \"ends\"" :expected ["HEXF" "INT"] :found "\"ends\""}
+strict error 1:12: expected HEXF or INT after `float`, found "ends"
+tokens 2:1:1-1:5 17:1:6-1:11 22:1:12-1:16 26:1:17-1:18 19:1:19-1:24 1:1:25-1:29 20:1:30-1:35 17:1:36-1:41 8:1:42-1:43 27:1:44-1:45 3:1:46-1:48 12:1:49-1:53 25:1:54-1:55 0:1:55-1:55
+# 350
+rejected
+error {SyntaxError :loc @1:10-1:14 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:24-1:28 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:29-1:33 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:34-1:38 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:10: a bad kind
+tokens 10:1:1-1:6 6:1:7-1:9 1:1:10-1:14 3:1:15-1:17 19:1:18-1:23 1:1:24-1:28 1:1:29-1:33 1:1:34-1:38 24:1:39-1:45 17:1:46-1:51 20:1:52-1:57 27:1:58-1:59 26:1:60-1:61 1:1:62-1:64 22:1:65-1:69 0:1:69-1:69
+# 351
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected a text after `split`, found NUM" :expected ["STR" "RAW"] :found "NUM"}
+error {SyntaxError :loc @1:28-1:32 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: expected a text after `split`, found NUM
+tokens 14:1:1-1:6 3:1:7-1:9 2:1:10-1:15 3:1:16-1:18 8:1:19-1:20 4:1:21-1:27 1:1:28-1:32 21:1:33-1:39 0:1:39-1:39
+# 352
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 0:1:4-1:4
+# 353
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:9: unescape: invalid escape '\\q'
+tokens 2:1:1-1:5 3:1:6-1:8 1:1:9-1:13 19:1:14-1:19 23:1:20-1:23 12:1:24-1:28 8:1:29-1:30 1:1:31-1:35 6:1:36-1:39 5:1:40-1:47 12:1:48-1:52 0:1:52-1:52
+# 354
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected a text after `trim`, found \"split\"" :expected ["STR" "RAW"] :found "\"split\""}
+error {SyntaxError :loc @1:17-1:19 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:20-1:24 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:33-1:35 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:36-1:38 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: expected a text after `trim`, found "split"
+tokens 16:1:1-1:5 14:1:6-1:11 2:1:12-1:16 1:1:17-1:19 1:1:20-1:24 3:1:25-1:27 12:1:28-1:32 1:1:33-1:35 1:1:36-1:38 7:1:39-1:44 0:1:44-1:44
+# 355
+rejected
+error {SyntaxError :loc @1:18-1:21 :message "expected a text after `split`, found \"sum\"" :expected ["STR" "RAW"] :found "\"sum\""}
+strict error 1:18: expected a text after `split`, found "sum"
+tokens 6:1:1-1:4 3:1:5-1:7 8:1:8-1:9 8:1:10-1:11 14:1:12-1:17 18:1:18-1:21 10:1:22-1:27 25:1:28-1:29 21:1:30-1:36 1:1:37-1:40 0:1:40-1:40
+# 356
+rejected
+error {SyntaxError :loc @1:9-1:14 :message "expected NUM or \")\" after `pairs (`, found \"pairs\"" :expected ["NUM" "\")\""] :found "\"pairs\""}
+error {SyntaxError :loc @1:41-1:42 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:9: expected NUM or ")" after `pairs (`, found "pairs"
+tokens 19:1:1-1:6 25:1:7-1:8 19:1:9-1:14 22:1:15-1:19 5:1:20-1:27 4:1:28-1:34 2:1:35-1:40 27:1:41-1:42 15:1:43-1:47 24:1:48-1:54 26:1:55-1:56 12:1:57-1:61 0:1:61-1:61
+# 357
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 358
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected a text after `case`, found INT" :expected ["STR" "RAW"] :found "INT"}
+error {SyntaxError :loc @1:28-1:30 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:39-1:41 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:6: expected a text after `case`, found INT
+tokens 15:1:1-1:5 10:1:6-1:11 26:1:12-1:13 24:1:14-1:20 21:1:21-1:27 1:1:28-1:30 11:1:31-1:36 9:1:37-1:38 1:1:39-1:41 4:1:42-1:48 18:1:49-1:52 2:1:53-1:58 0:1:58-1:58
+# 359
+accepted
+value [(At @1:1-1:2) (F 3.0) (Q {Num :value 3 :unit (Some "k")}) (S "Ab") (F 3.0) (S "X")]
+strict ok [(At @1:1-1:2) (F 3.0) (Q {Num :value 3 :unit (Some "k")}) (S "Ab") (F 3.0) (S "X")]
+tokens 8:1:1-1:2 4:1:3-1:9 3:1:10-1:12 5:1:13-1:20 4:1:21-1:27 6:1:28-1:31 0:1:31-1:31
+# 360
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: parse_int: invalid integer '9'
+tokens 7:1:1-1:6 1:1:7-1:11 27:1:12-1:13 3:1:14-1:16 21:1:17-1:23 12:1:24-1:28 14:1:29-1:34 20:1:35-1:40 25:1:41-1:42 3:1:43-1:45 0:1:45-1:45
+# 361
+rejected
+error {SyntaxError :loc @1:14-1:14 :message "expected a text after `find`, found end of input" :expected ["STR" "RAW"] :found "end of input"}
+strict error 1:14: expected a text after `find`, found end of input
+tokens 6:1:1-1:4 2:1:5-1:9 12:1:10-1:14 0:1:14-1:14
+# 362
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 363
+accepted
+value [(I 2) (Q {Num :value 12 :unit None}) (I 2)]
+strict ok [(I 2) (Q {Num :value 12 :unit None}) (I 2)]
+tokens 2:1:1-1:6 3:1:7-1:9 2:1:10-1:15 0:1:15-1:15
+# 364
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:9: parse_int: invalid integer '2'
+tokens 13:1:1-1:8 1:1:9-1:12 5:1:13-1:20 6:1:21-1:24 6:1:25-1:27 0:1:27-1:27
+# 365
+rejected
+error {SyntaxError :loc @1:9-1:14 :message "expected a text after `replace`, found \"float\"" :expected ["STR" "RAW"] :found "\"float\""}
+strict error 1:9: expected a text after `replace`, found "float"
+tokens 13:1:1-1:8 17:1:9-1:14 25:1:15-1:16 18:1:17-1:20 13:1:21-1:28 1:1:29-1:32 27:1:33-1:34 10:1:35-1:40 19:1:41-1:46 0:1:46-1:46
+# 366
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "expected \"(\" before \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:31-1:36 :message "expected \"(\" after `ends`, found \"float\"" :expected ["\"(\""] :found "\"float\""}
+error {SyntaxError :loc @1:40-1:43 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:10: expected "(" before ")"
+tokens 3:1:1-1:3 19:1:4-1:9 26:1:10-1:11 6:1:12-1:17 5:1:18-1:25 22:1:26-1:30 17:1:31-1:36 3:1:37-1:39 1:1:40-1:43 14:1:44-1:49 0:1:49-1:49
+# 367
+rejected
+error {SyntaxError :loc @1:26-1:26 :message "expected \"(\" after `nested`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:26: expected "(" after `nested`, found end of input
+tokens 4:1:1-1:7 10:1:8-1:13 7:1:14-1:19 21:1:20-1:26 0:1:26-1:26
+# 368
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:30-1:34 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:35-1:39 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:52-1:56 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:9: parse_int: invalid integer '2'
+tokens 6:1:1-1:3 12:1:4-1:8 1:1:9-1:12 6:1:13-1:16 4:1:17-1:23 17:1:24-1:29 1:1:30-1:34 1:1:35-1:39 15:1:40-1:44 8:1:45-1:46 3:1:47-1:49 9:1:50-1:51 1:1:52-1:56 0:1:56-1:56
+# 369
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 370
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `small`, found RAW" :expected ["\"(\""] :found "RAW"}
+error {SyntaxError :loc @1:22-1:25 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:26-1:30 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:31-1:35 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:36-1:38 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:7: expected "(" after `small`, found RAW
+tokens 20:1:1-1:6 6:1:7-1:12 17:1:13-1:18 3:1:19-1:21 1:1:22-1:25 1:1:26-1:30 1:1:31-1:35 1:1:36-1:38 2:1:39-1:44 0:1:44-1:44
+# 371
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+error {SyntaxError :loc @1:17-1:21 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:11: expected an item or end of input, found "("
+tokens 24:1:1-1:7 6:1:8-1:10 25:1:11-1:12 18:1:13-1:16 1:1:17-1:21 16:1:22-1:26 14:1:27-1:32 9:1:33-1:34 3:1:35-1:37 6:1:38-1:41 6:1:42-1:47 12:1:48-1:52 3:1:53-1:55 3:1:56-1:58 0:1:58-1:58
+# 372
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected HEXF or INT after `float`, found RAW" :expected ["HEXF" "INT"] :found "RAW"}
+strict error 1:7: expected HEXF or INT after `float`, found RAW
+tokens 17:1:1-1:6 6:1:7-1:10 12:1:11-1:15 17:1:16-1:21 1:1:22-1:25 21:1:26-1:32 6:1:33-1:36 6:1:37-1:42 16:1:43-1:47 11:1:48-1:53 0:1:53-1:53
+# 373
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected a text after `split`, found BASED" :expected ["STR" "RAW"] :found "BASED"}
+error {SyntaxError :loc @1:31-1:35 :message "expected a text after `replace`, found \"trim\"" :expected ["STR" "RAW"] :found "\"trim\""}
+strict error 1:7: expected a text after `split`, found BASED
+tokens 14:1:1-1:6 2:1:7-1:12 3:1:13-1:15 4:1:16-1:22 13:1:23-1:30 16:1:31-1:35 22:1:36-1:40 11:1:41-1:46 15:1:47-1:51 23:1:52-1:55 1:1:56-1:60 9:1:61-1:63 0:1:63-1:63
+# 374
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "expected \"(\" after `small`, found \",\"" :expected ["\"(\""] :found "\",\""}
+strict error 1:10: expected "(" after `small`, found ","
+tokens 9:1:1-1:3 20:1:4-1:9 27:1:10-1:11 21:1:12-1:18 27:1:19-1:20 22:1:21-1:25 14:1:26-1:31 24:1:32-1:38 6:1:39-1:42 9:1:43-1:44 8:1:45-1:46 22:1:47-1:51 3:1:52-1:54 0:1:54-1:54
+# 375
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "expected \"(\" after `nested`, found BASED" :expected ["\"(\""] :found "BASED"}
+error {SyntaxError :loc @1:13-1:15 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:18-1:22 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:38-1:41 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:8: expected "(" after `nested`, found BASED
+tokens 21:1:1-1:7 2:1:8-1:12 1:1:13-1:15 8:1:16-1:17 1:1:18-1:22 19:1:23-1:28 14:1:29-1:34 3:1:35-1:37 1:1:38-1:41 18:1:42-1:45 0:1:45-1:45
+# 376
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:6: a bad kind
+tokens 12:1:1-1:5 1:1:6-1:10 22:1:11-1:15 20:1:16-1:21 22:1:22-1:26 0:1:26-1:26
+# 377
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected an item or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:4: expected an item or end of input, found "("
+tokens 9:1:1-1:3 25:1:4-1:5 22:1:6-1:10 14:1:11-1:16 3:1:17-1:19 24:1:20-1:26 19:1:27-1:32 15:1:33-1:37 18:1:38-1:41 24:1:42-1:48 2:1:49-1:53 24:1:54-1:60 0:1:60-1:60
+# 378
+rejected
+error {SyntaxError :loc @1:1-1:4 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_int: invalid integer '2'
+tokens 1:1:1-1:4 3:1:5-1:7 26:1:8-1:9 0:1:9-1:9
+# 379
+rejected
+error {SyntaxError :loc @1:4-1:6 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:20-1:24 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:46-1:50 :message "expected \"(\" after `has`, found \"case\"" :expected ["\"(\""] :found "\"case\""}
+strict error 1:4: parse_float: invalid float 'x'
+tokens 6:1:1-1:3 1:1:4-1:6 12:1:7-1:11 5:1:12-1:19 1:1:20-1:24 3:1:25-1:27 2:1:28-1:32 7:1:33-1:38 3:1:39-1:41 23:1:42-1:45 15:1:46-1:50 3:1:51-1:53 21:1:54-1:60 6:1:61-1:64 0:1:64-1:64
+# 380
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:5 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 1:1:3-1:5 7:1:6-1:11 3:1:12-1:14 5:1:15-1:22 2:1:23-1:28 9:1:29-1:31 0:1:31-1:31
+# 381
+rejected
+error {SyntaxError :loc @1:5-1:12 :message "expected \"(\" after `sum`, found \"replace\"" :expected ["\"(\""] :found "\"replace\""}
+error {SyntaxError :loc @1:13-1:17 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:23-1:25 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:5: expected "(" after `sum`, found "replace"
+tokens 18:1:1-1:4 13:1:5-1:12 1:1:13-1:17 16:1:18-1:22 1:1:23-1:25 9:1:26-1:28 3:1:29-1:31 0:1:31-1:31
+# 382
+rejected
+error {SyntaxError :loc @1:6-1:12 :message "expected \"(\" after `ends`, found HEXF" :expected ["\"(\""] :found "HEXF"}
+strict error 1:6: expected "(" after `ends`, found HEXF
+tokens 22:1:1-1:5 4:1:6-1:12 13:1:13-1:20 0:1:20-1:20
+# 383
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "expected HEXF or INT after `float`, found BASED" :expected ["HEXF" "INT"] :found "BASED"}
+strict error 1:7: expected HEXF or INT after `float`, found BASED
+tokens 17:1:1-1:6 2:1:7-1:11 27:1:12-1:13 24:1:14-1:20 24:1:21-1:27 0:1:27-1:27
+# 384
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 26:1:3-1:4 0:1:4-1:4
+# 385
+rejected
+error {SyntaxError :loc @1:20-1:22 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:20: parse_float: invalid float 'x'
+tokens 7:1:1-1:6 8:1:7-1:8 10:1:9-1:14 12:1:15-1:19 1:1:20-1:22 22:1:23-1:27 0:1:27-1:27
+# 386
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:16-1:18 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:46-1:50 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:51-1:55 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:62-1:66 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 2:1:4-1:8 4:1:9-1:15 1:1:16-1:18 10:1:19-1:24 21:1:25-1:31 7:1:32-1:37 2:1:38-1:42 6:1:43-1:45 1:1:46-1:50 1:1:51-1:55 17:1:56-1:61 1:1:62-1:66 0:1:66-1:66
+# 387
+rejected
+error {SyntaxError :loc @1:9-1:13 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:9: parse_int: invalid integer '9'
+tokens 13:1:1-1:8 1:1:9-1:13 0:1:13-1:13
+# 388
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \"(\" after `has`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:4: expected "(" after `has`, found end of input
+tokens 23:1:1-1:4 0:1:4-1:4
+# 389
+rejected
+error {SyntaxError :loc @1:4-1:8 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:19-1:23 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:24-1:28 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:4: unescape: invalid escape '\\q'
+tokens 3:1:1-1:3 1:1:4-1:8 2:1:9-1:14 6:1:15-1:18 1:1:19-1:23 1:1:24-1:28 2:1:29-1:34 26:1:35-1:36 11:1:37-1:42 3:1:43-1:45 16:1:46-1:50 13:1:51-1:58 11:1:59-1:64 16:1:65-1:69 0:1:69-1:69
+# 390
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 19:1:6-1:11 6:1:12-1:15 0:1:15-1:15
+# 391
+rejected
+error {SyntaxError :loc @1:10-1:14 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:27-1:31 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:32-1:36 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:10: a bad kind
+tokens 9:1:1-1:2 4:1:3-1:9 1:1:10-1:14 7:1:15-1:20 2:1:21-1:26 1:1:27-1:31 1:1:32-1:36 11:1:37-1:42 18:1:43-1:46 3:1:47-1:49 17:1:50-1:55 6:1:56-1:61 8:1:62-1:63 20:1:64-1:69 0:1:69-1:69
+# 392
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 393
+rejected
+error {SyntaxError :loc @1:15-1:21 :message "expected a text after `replace`, found \"nested\"" :expected ["STR" "RAW"] :found "\"nested\""}
+strict error 1:15: expected a text after `replace`, found "nested"
+tokens 2:1:1-1:6 13:1:7-1:14 21:1:15-1:21 0:1:21-1:21
+# 394
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 26:1:3-1:4 1:1:5-1:9 9:1:10-1:12 1:1:13-1:17 14:1:18-1:23 15:1:24-1:28 0:1:28-1:28
+# 395
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected \"(\" after `pairs`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:6: expected "(" after `pairs`, found end of input
+tokens 19:1:1-1:6 0:1:6-1:6
+# 396
+rejected
+error {SyntaxError :loc @1:12-1:15 :message "expected \"(\" after `ends`, found RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:12: expected "(" after `ends`, found RAW
+tokens 3:1:1-1:3 9:1:4-1:6 22:1:7-1:11 6:1:12-1:15 11:1:16-1:21 8:1:22-1:23 1:1:24-1:26 1:1:27-1:29 27:1:30-1:31 3:1:32-1:34 6:1:35-1:38 3:1:39-1:41 6:1:42-1:45 4:1:46-1:52 0:1:52-1:52
+# 397
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:22-1:26 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:12: parse_int: invalid integer '9'
+tokens 3:1:1-1:3 8:1:4-1:5 7:1:6-1:11 1:1:12-1:16 15:1:17-1:21 1:1:22-1:26 2:1:27-1:32 6:1:33-1:35 15:1:36-1:40 6:1:41-1:44 0:1:44-1:44
+# 398
+rejected
+error {SyntaxError :loc @1:13-1:18 :message "expected a text after `slice`, found \"pairs\"" :expected ["STR" "RAW"] :found "\"pairs\""}
+strict error 1:13: expected a text after `slice`, found "pairs"
+tokens 2:1:1-1:6 11:1:7-1:12 19:1:13-1:18 8:1:19-1:20 1:1:21-1:25 2:1:26-1:30 19:1:31-1:36 20:1:37-1:42 9:1:43-1:45 24:1:46-1:52 3:1:53-1:55 10:1:56-1:61 23:1:62-1:65 0:1:65-1:65
+# 399
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 400
+rejected
+error {SyntaxError :loc @1:7-1:13 :message "expected \"(\" after `pairs`, found HEXF" :expected ["\"(\""] :found "HEXF"}
+strict error 1:7: expected "(" after `pairs`, found HEXF
+tokens 19:1:1-1:6 4:1:7-1:13 12:1:14-1:18 16:1:19-1:23 1:1:24-1:28 12:1:29-1:33 26:1:34-1:35 25:1:36-1:37 15:1:38-1:42 6:1:43-1:48 23:1:49-1:52 6:1:53-1:56 21:1:57-1:63 15:1:64-1:68 1:1:69-1:73 0:1:73-1:73
+# 401
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "expected an item or \"(\" after `double`, found end of input" :expected ["BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\"" "\"(\""] :found "end of input"}
+strict error 1:7: expected an item or "(" after `double`, found end of input
+tokens 24:1:1-1:7 0:1:7-1:7
+# 402
+rejected
+error {SyntaxError :loc @1:8-1:15 :message "expected \"(\" after `has`, found STR" :expected ["\"(\""] :found "STR"}
+error {SyntaxError :loc @1:21-1:24 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:33-1:36 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:8: expected "(" after `has`, found STR
+tokens 3:1:1-1:3 23:1:4-1:7 5:1:8-1:15 22:1:16-1:20 1:1:21-1:24 3:1:25-1:27 16:1:28-1:32 1:1:33-1:36 6:1:37-1:42 0:1:42-1:42
+# 403
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:6-1:10 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:1: a bad kind
+tokens 1:1:1-1:5 1:1:6-1:10 2:1:11-1:15 12:1:16-1:20 10:1:21-1:26 27:1:27-1:28 0:1:28-1:28
+# 404
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 0:1:2-1:2
+# 405
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected a text after `split`, found \"(\"" :expected ["STR" "RAW"] :found "\"(\""}
+strict error 1:7: expected a text after `split`, found "("
+tokens 14:1:1-1:6 25:1:7-1:8 0:1:8-1:8
+# 406
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 407
+rejected
+error {SyntaxError :loc @1:8-1:12 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:15-1:18 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:8: a bad kind
+tokens 3:1:1-1:3 23:1:4-1:7 1:1:8-1:12 27:1:13-1:14 1:1:15-1:18 4:1:19-1:25 15:1:26-1:30 16:1:31-1:35 21:1:36-1:42 12:1:43-1:47 2:1:48-1:52 3:1:53-1:55 0:1:55-1:55
+# 408
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "expected HEXF or INT after `float`, found NUM" :expected ["HEXF" "INT"] :found "NUM"}
+strict error 1:7: expected HEXF or INT after `float`, found NUM
+tokens 17:1:1-1:6 3:1:7-1:9 7:1:10-1:15 0:1:15-1:15
+# 409
+rejected
+error {SyntaxError :loc @1:15-1:19 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:37-1:37 :message "expected \"(\" after `pairs`, found end of input" :expected ["\"(\""] :found "end of input"}
+strict error 1:15: unescape: invalid escape '\\q'
+tokens 3:1:1-1:3 2:1:4-1:9 22:1:10-1:14 1:1:15-1:19 4:1:20-1:26 2:1:27-1:31 19:1:32-1:37 0:1:37-1:37
+# 410
+rejected
+error {SyntaxError :loc @1:6-1:11 :message "expected a text after `case`, found \"small\"" :expected ["STR" "RAW"] :found "\"small\""}
+strict error 1:6: expected a text after `case`, found "small"
+tokens 15:1:1-1:5 20:1:6-1:11 3:1:12-1:14 21:1:15-1:21 2:1:22-1:27 4:1:28-1:34 19:1:35-1:40 6:1:41-1:46 21:1:47-1:53 23:1:54-1:57 11:1:58-1:63 27:1:64-1:65 0:1:65-1:65
+# 411
+rejected
+error {SyntaxError :loc @1:7-1:13 :message "expected HEXF or INT after `float`, found \"nested\"" :expected ["HEXF" "INT"] :found "\"nested\""}
+error {SyntaxError :loc @1:22-1:26 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:43-1:47 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:7: expected HEXF or INT after `float`, found "nested"
+tokens 17:1:1-1:6 21:1:7-1:13 18:1:14-1:17 25:1:18-1:19 26:1:20-1:21 1:1:22-1:26 3:1:27-1:29 15:1:30-1:34 5:1:35-1:42 1:1:43-1:47 0:1:47-1:47
+# 412
+rejected
+error {SyntaxError :loc @1:9-1:16 :message "expected a text after `replace`, found \"replace\"" :expected ["STR" "RAW"] :found "\"replace\""}
+strict error 1:9: expected a text after `replace`, found "replace"
+tokens 13:1:1-1:8 13:1:9-1:16 2:1:17-1:21 9:1:22-1:23 26:1:24-1:25 1:1:26-1:30 8:1:31-1:32 0:1:32-1:32
+# 413
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+strict error 1:6: a bad kind
+tokens 2:1:1-1:5 1:1:6-1:10 0:1:10-1:10
+# 414
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "expected a text after `slice`, found \",\"" :expected ["STR" "RAW"] :found "\",\""}
+strict error 1:15: expected a text after `slice`, found ","
+tokens 5:1:1-1:8 11:1:9-1:14 27:1:15-1:16 13:1:17-1:24 9:1:25-1:26 23:1:27-1:30 14:1:31-1:36 18:1:37-1:40 9:1:41-1:43 0:1:43-1:43
+# 415
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:42-1:46 :message "expected \"(\" after `nested`, found \"trim\"" :expected ["\"(\""] :found "\"trim\""}
+strict error 1:7: unescape: invalid escape '\\q'
+tokens 17:1:1-1:6 1:1:7-1:11 4:1:12-1:18 5:1:19-1:26 5:1:27-1:34 21:1:35-1:41 16:1:42-1:46 14:1:47-1:52 3:1:53-1:55 16:1:56-1:60 0:1:60-1:60
+# 416
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected \"(\" after `small`, found \"slice\"" :expected ["\"(\""] :found "\"slice\""}
+strict error 1:7: expected "(" after `small`, found "slice"
+tokens 20:1:1-1:6 11:1:7-1:12 0:1:12-1:12
+# 417
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:4: expected an item or end of input, found ","
+tokens 3:1:1-1:3 27:1:4-1:5 1:1:6-1:8 9:1:9-1:11 6:1:12-1:15 13:1:16-1:23 7:1:24-1:29 4:1:30-1:36 0:1:36-1:36
+# 418
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:4: expected end of input, found ")"
+tokens 3:1:1-1:3 26:1:4-1:5 20:1:6-1:11 11:1:12-1:17 9:1:18-1:19 1:1:20-1:24 1:1:25-1:29 22:1:30-1:34 1:1:35-1:39 22:1:40-1:44 17:1:45-1:50 1:1:51-1:54 0:1:54-1:54
+# 419
+rejected
+error {SyntaxError :loc @1:1-1:3 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:4-1:6 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:9-1:12 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+error {SyntaxError :loc @1:23-1:27 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:42-1:45 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:1: parse_float: invalid float 'x'
+tokens 1:1:1-1:3 1:1:4-1:6 8:1:7-1:8 1:1:9-1:12 23:1:13-1:16 11:1:17-1:22 1:1:23-1:27 2:1:28-1:32 3:1:33-1:35 10:1:36-1:41 1:1:42-1:45 0:1:45-1:45
+# 420
+rejected
+error {SyntaxError :loc @1:7-1:11 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:44-1:45 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:7: a bad kind
+tokens 17:1:1-1:6 1:1:7-1:11 24:1:12-1:18 27:1:19-1:20 5:1:21-1:28 24:1:29-1:35 5:1:36-1:43 27:1:44-1:45 0:1:45-1:45
+# 421
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:8: expected end of input, found ")"
+tokens 4:1:1-1:7 26:1:8-1:9 6:1:10-1:15 14:1:16-1:21 19:1:22-1:27 21:1:28-1:34 6:1:35-1:37 8:1:38-1:39 23:1:40-1:43 26:1:44-1:45 9:1:46-1:47 21:1:48-1:54 6:1:55-1:60 0:1:60-1:60
+# 422
+rejected
+error {SyntaxError :loc @1:7-1:12 :message "expected a text after `slice`, found KIND" :expected ["STR" "RAW"] :found "KIND"}
+strict error 1:7: expected a text after `slice`, found KIND
+tokens 11:1:1-1:6 7:1:7-1:12 13:1:13-1:20 2:1:21-1:25 26:1:26-1:27 0:1:27-1:27
+# 423
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 424
+rejected
+error {SyntaxError :loc @1:5-1:7 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:5: parse_float: invalid float 'x'
+tokens 23:1:1-1:4 1:1:5-1:7 6:1:8-1:11 7:1:12-1:17 0:1:17-1:17
+# 425
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:1: expected a main or end of input, found ","
+tokens 27:1:1-1:2 25:1:3-1:4 11:1:5-1:10 2:1:11-1:15 4:1:16-1:22 21:1:23-1:29 22:1:30-1:34 9:1:35-1:37 3:1:38-1:40 3:1:41-1:43 1:1:44-1:47 9:1:48-1:50 0:1:50-1:50
+# 426
+rejected
+error {SyntaxError :loc @1:4-1:7 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:4: parse_int: invalid integer '2'
+tokens 9:1:1-1:3 1:1:4-1:7 18:1:8-1:11 8:1:12-1:13 24:1:14-1:20 27:1:21-1:22 3:1:23-1:25 9:1:26-1:27 0:1:27-1:27
+# 427
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "parse_int: invalid integer '2'" :expected [] :found "'0b2'"}
+strict error 1:7: parse_int: invalid integer '2'
+tokens 20:1:1-1:6 1:1:7-1:10 2:1:11-1:15 0:1:15-1:15
+# 428
+rejected
+error {SyntaxError :loc @1:7-1:9 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+error {SyntaxError :loc @1:44-1:48 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:7: parse_float: invalid float 'x'
+tokens 7:1:1-1:6 1:1:7-1:9 6:1:10-1:15 22:1:16-1:20 10:1:21-1:26 6:1:27-1:32 24:1:33-1:39 8:1:40-1:41 9:1:42-1:43 1:1:44-1:48 19:1:49-1:54 0:1:54-1:54
+# 429
+rejected
+error {SyntaxError :loc @1:9-1:11 :message "parse_float: invalid float 'x'" :expected [] :found "'hx'"}
+strict error 1:9: parse_float: invalid float 'x'
+tokens 13:1:1-1:8 1:1:9-1:11 10:1:12-1:17 12:1:18-1:22 12:1:23-1:27 12:1:28-1:32 27:1:33-1:34 0:1:34-1:34
+# 430
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\"(\""}
+strict error 1:1: expected a main or end of input, found "("
+tokens 25:1:1-1:2 19:1:3-1:8 11:1:9-1:14 0:1:14-1:14
+# 431
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:28-1:32 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:12: unescape: invalid escape '\\q'
+tokens 9:1:1-1:2 3:1:3-1:5 14:1:6-1:11 1:1:12-1:16 6:1:17-1:22 22:1:23-1:27 1:1:28-1:32 11:1:33-1:38 5:1:39-1:46 23:1:47-1:50 18:1:51-1:54 27:1:55-1:56 0:1:56-1:56
+# 432
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:13-1:17 :message "parse_int: invalid integer '9'" :expected [] :found "'#9#9'"}
+strict error 1:1: parse_int: invalid integer '9'
+tokens 1:1:1-1:5 1:1:6-1:10 25:1:11-1:12 1:1:13-1:17 27:1:18-1:19 24:1:20-1:26 22:1:27-1:31 2:1:32-1:37 18:1:38-1:41 1:1:42-1:45 9:1:46-1:47 21:1:48-1:54 16:1:55-1:59 14:1:60-1:65 0:1:65-1:65
+# 433
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \")\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\")\""}
+strict error 1:1: expected a main or end of input, found ")"
+tokens 26:1:1-1:2 10:1:3-1:8 0:1:8-1:8
+# 434
+rejected
+error {SyntaxError :loc @1:1-1:5 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+error {SyntaxError :loc @1:41-1:44 :message "expected \"(\" before RAW" :expected ["\"(\""] :found "RAW"}
+strict error 1:1: unescape: invalid escape '\\q'
+tokens 1:1:1-1:5 14:1:6-1:11 6:1:12-1:17 7:1:18-1:23 18:1:24-1:27 6:1:28-1:30 6:1:31-1:36 23:1:37-1:40 6:1:41-1:44 0:1:44-1:44
+# 435
+rejected
+error {SyntaxError :loc @1:19-1:23 :message "unescape: invalid escape '\\\\q'" :expected [] :found "'\"\\\\q\"'"}
+strict error 1:19: unescape: invalid escape '\\q'
+tokens 6:1:1-1:3 7:1:4-1:9 6:1:10-1:12 19:1:13-1:18 1:1:19-1:23 8:1:24-1:25 3:1:26-1:28 26:1:29-1:30 9:1:31-1:33 2:1:34-1:39 0:1:39-1:39
+# 436
+rejected
+error {SyntaxError :loc @1:12-1:16 :message "expected \"(\" after `pairs`, found \"ends\"" :expected ["\"(\""] :found "\"ends\""}
+strict error 1:12: expected "(" after `pairs`, found "ends"
+tokens 2:1:1-1:5 19:1:6-1:11 22:1:12-1:16 16:1:17-1:21 9:1:22-1:24 9:1:25-1:27 26:1:28-1:29 8:1:30-1:31 19:1:32-1:37 0:1:37-1:37
+# 437
+rejected
+error {SyntaxError :loc @1:6-1:10 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:11-1:15 :message "a bad kind" :expected [] :found "'$bad'"}
+error {SyntaxError :loc @1:31-1:32 :message "expected an item or end of input, found \",\"" :expected ["end of input" "BASED" "NUM" "HEXF" "STR" "RAW" "KIND" "MARK" "SOME" "INT" "\"slice\"" "\"find\"" "\"replace\"" "\"split\"" "\"case\"" "\"trim\"" "\"float\"" "\"sum\"" "\"pairs\"" "\"small\"" "\"nested\"" "\"ends\"" "\"has\"" "\"double\""] :found "\",\""}
+strict error 1:6: a bad kind
+tokens 22:1:1-1:5 1:1:6-1:10 1:1:11-1:15 6:1:16-1:18 2:1:19-1:24 10:1:25-1:30 27:1:31-1:32 4:1:33-1:39 3:1:40-1:42 0:1:42-1:42

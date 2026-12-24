@@ -299,14 +299,6 @@ fn mem(xs: List<string>, x: string) -> bool =
   | [] -> false
   | [y, ..rest] -> y == x || mem(rest, x)
 
-fn prefix_chars(p: List<string>, s: List<string>) -> bool =
-  match (p, s) with
-  | ([], _) -> true
-  | ([a, ..ps], [b, ..ss]) -> a == b && prefix_chars(ps, ss)
-  | _ -> false
-
-fn starts_with(s: string, p: string) -> bool = prefix_chars(chars(p), chars(s))
-
 fn drop_underscores(cs: List<string>) -> List<string> =
   match cs with
   | ["_", ..rest] -> drop_underscores(rest)

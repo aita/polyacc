@@ -21,6 +21,9 @@ use crate::span::Span;
 const CONT_INDENT: usize = 6;
 /// Continuation indentation of a long right-hand side: under its first symbol, after `  | `
 const RHS_CONT_INDENT: usize = 4;
+/// In front of a word of a right-hand side that is indented more if it begins a line. (A control
+/// character is in no token.)
+const DEEPER: char = '\u{1}';
 
 /// The spelling of a binary operator.
 pub fn binop_str(op: BinOp) -> &'static str {
@@ -950,7 +953,7 @@ impl<'a> Printer<'a> {
                     words.last_mut().unwrap().push_str(name);
                     return words;
                 }
-                let args: Vec<String> = args.iter().map(|a| self.symbol(a).join(" ")).collect();
+                let args: Vec<String> = args.iter().map(|a| self.symbol(a).join(" ").replace(DEEPER, "")).collect();
                 vec![format!("{}({})", n.node, args.join(", "))]
             }
             SymbolKind::Group(alts) => {
@@ -977,8 +980,12 @@ impl<'a> Printer<'a> {
                         }
                     }
                     words[n].insert_str(0, if i == 0 { "(" } else { "| " });
+                    // What is right below the `|` of its alternative would not belong to it
+                    if i > 0 {
+                        words[n + 1..].iter_mut().for_each(|w| *w = format!("{}{}", DEEPER, w.trim_start_matches(DEEPER)));
+                    }
                     // A short alternative does not break
-                    let whole = words[n..].join(" ");
+                    let whole = words[n..].join(" ").replace(DEEPER, "");
                     if width(&whole) < self.width / 2 {
                         words.truncate(n);
                         words.push(whole);
@@ -1307,7 +1314,8 @@ impl<'a> Printer<'a> {
         let after_attrs = gs.last().map(|&g| self.groups[g].t1 + 1);
         // The attributes go on a line of their own after `|` if they are written so, or if the
         // line would be too long; not when there are no symbols
-        let inline_width = 4 + attrs.iter().chain(&items).map(|w| width(w) + 1).sum::<usize>();
+        let shown = |w: &String| width(w.trim_start_matches(DEEPER));
+        let inline_width = 4 + attrs.iter().chain(&items).map(|w| shown(w) + 1).sum::<usize>();
         let own_line = !items.is_empty()
             && after_attrs.is_some_and(|t| {
                 self.has_newline(self.toks[t - 1].span.hi as usize, self.toks[t].span.lo as usize) || inline_width > self.width
@@ -1348,10 +1356,12 @@ impl<'a> Printer<'a> {
         let last = rhs_words.len().saturating_sub(1);
         for (k, w) in rhs_words.into_iter().enumerate() {
             let arrow = if k == last && !a.implied { 3 } else { 0 };
+            let deeper = if w.starts_with(DEEPER) { 2 } else { 0 };
+            let w = w.replace(DEEPER, "");
             let cur = rhs.last_mut().unwrap();
             let fresh = cur.trim().is_empty();
             if !fresh && width(cur) + 1 + width(&w) + arrow > self.width {
-                rhs.push(format!("{}{}", " ".repeat(RHS_CONT_INDENT), w));
+                rhs.push(format!("{}{}", " ".repeat(RHS_CONT_INDENT + deeper), w));
             } else {
                 if !fresh {
                     cur.push(' ');
@@ -1544,7 +1554,7 @@ impl<'a> Printer<'a> {
         use ExprKind::*;
         match e.kind {
             Match(..) | If(..) | Let(..) | Seq(..) => self.body(e, 2),
-            CtorRecord(..) | Update(..) | List(_) | Cons(..) | Call(..) | Ctor(..) | Fail(..) | Tuple(_) => {
+            CtorRecord(..) | Update(..) | List(_) | Comp(..) | Cons(..) | Call(..) | Ctor(..) | Fail(..) | Tuple(_) => {
                 let d = self.expr(e);
                 concat(vec![text(" "), d])
             }
@@ -1614,6 +1624,53 @@ impl<'a> Printer<'a> {
         }
         parts.push(self.closing_comments(end));
         group(concat(vec![text(open), nest(2, concat(parts)), Doc::SoftLine, text(close)]))
+    }
+
+    /// `[e | p <- xs, cond, let q = a]`; on lines, the parts after the `|` stand below each other
+    fn comprehension(&mut self, e: &'a Expr, quals: &'a [Qual], end: usize) -> Doc {
+        let block = self.new_block();
+        let mut parts = vec![Doc::SoftLine];
+        parts.extend(self.leading_inner(self.core(e.span).lo as usize));
+        // (An arm would take the `|`)
+        let parens = self.ends_in_match(e) && !self.parenthesized(e.span);
+        let d = self.expr(e);
+        parts.push(if parens { concat(vec![text("("), align(d), text(")")]) } else { d });
+        parts.push(self.trailing(e.span.hi as usize, block));
+        for (k, q) in quals.iter().enumerate() {
+            let lo = match q {
+                Qual::Gen(p, _) | Qual::Let(p, ..) => p.span.lo,
+                Qual::Cond(e) => self.core(e.span).lo,
+            };
+            let lead = self.leading_inner(lo as usize);
+            parts.push(Doc::Line);
+            if k == 0 {
+                parts.push(text("| "));
+                parts.extend(lead);
+            } else {
+                parts.push(if_break(text("  "), Doc::Nil));
+                parts.extend(lead);
+            }
+            parts.push(match q {
+                Qual::Gen(p, xs) => {
+                    let p = self.pat(p);
+                    let xs = self.expr(xs);
+                    nest(4, concat(vec![p, text(" <- "), xs]))
+                }
+                Qual::Cond(c) => nest(4, self.expr(c)),
+                Qual::Let(p, ty, x) => {
+                    let p = self.pat(p);
+                    let ty = ty.as_ref().map_or(String::new(), |t| format!(": {}", self.ty(t)));
+                    let x = self.expr(x);
+                    nest(4, concat(vec![text("let "), p, text(ty), text(" = "), x]))
+                }
+            });
+            if k + 1 < quals.len() {
+                parts.push(text(","));
+            }
+            parts.push(self.trailing(q.expr().span.hi as usize, block));
+        }
+        parts.push(self.closing_comments(end));
+        group(concat(vec![text("["), nest(2, concat(parts)), Doc::SoftLine, text("]")]))
     }
 
     fn plain<'e>(es: impl IntoIterator<Item = &'e Expr>) -> Vec<(String, &'e Expr)> {
@@ -1705,6 +1762,7 @@ impl<'a> Printer<'a> {
                 es.push(("..".to_string(), cur));
                 self.seq("[", &es, "]", e.span.hi as usize)
             }
+            ExprKind::Comp(x, quals) => self.comprehension(x, quals, e.span.hi as usize),
             ExprKind::Append(..) => {
                 let mut ops = Vec::new();
                 self.append_operands(e, &mut ops);

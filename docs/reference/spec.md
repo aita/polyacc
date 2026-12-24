@@ -316,7 +316,8 @@ $ polypact run tokens.polypact -e '99999999999999999999'
 <-e>:1:1: error: parse_int: integer out of range '99999999999999999999'
 ```
 
-The expression can call functions and [externs](#extern), but no [operations of effects](effects.md),
+There are [functions](expressions.md#built-in-functions) for the usual conversions, such as numbers in
+other bases and the escapes of strings. The expression can call functions and [externs](#extern), but no [operations of effects](effects.md),
 since the lexer may be ahead of the parser.
 
 ```pact file=words.polypact

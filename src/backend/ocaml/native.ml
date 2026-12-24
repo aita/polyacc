@@ -65,3 +65,12 @@ let ty_int_of_string (s : string) (loc : loc) : int =
 let ty_char_code (s : string) : int = ty_char_code_int s
 let ty_char_of (n : int) : string = ty_char_of_int (if n <= 0x10FFFF then n else -1)
 let ty_sexp_int (n : int) = string_of_int n
+
+(*@@STRINGS@@*)
+let ty_str_len (s : string) : int = ty_count s
+let ty_slice : string -> int -> int -> string = ty_sub
+
+let ty_int_of_base (s : string) (base : int) (loc : loc) : int =
+  let v = ty_int64_of_base s base loc in
+  if Int64.of_int (Int64.to_int v) <> v then raise (Ty_error ("parse_int: integer out of range " ^ ty_py_repr s, loc));
+  Int64.to_int v

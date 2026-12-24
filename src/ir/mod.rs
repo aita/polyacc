@@ -27,12 +27,12 @@ pub mod tree;
 pub mod verify;
 
 use crate::elab::texpr::{Callee as TCallee, TArm, TExpr, TExprKind, TPat, VarRef};
-use crate::elab::types::{Payload, Ty, TypeKind};
+use crate::elab::types::{Builtin, Payload, Ty, TypeKind};
 use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 8;
+pub const IR_VERSION: u32 = 9;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -705,6 +705,7 @@ pub fn expr(e: &TExpr) -> Expr {
     let b = |x: &TExpr| Box::new(expr(x));
     let many = |xs: &[TExpr]| xs.iter().map(expr).collect::<Vec<_>>();
     let kind = match &e.kind {
+        TExprKind::Comp(..) => unreachable!("replaced by `desugar`"),
         TExprKind::Var(VarRef::Slot(i)) => ExprKind::Slot(*i),
         TExprKind::Var(VarRef::Local(x)) => ExprKind::Local(x.clone()),
         TExprKind::Int(n) => ExprKind::Int(*n),
@@ -723,6 +724,8 @@ pub fn expr(e: &TExpr) -> Expr {
         TExprKind::Some(x) => ExprKind::Some(b(x)),
         TExprKind::Call(callee, args) => {
             let c = match callee {
+                TCallee::Builtin(Builtin::IntOfBase) => Callee::Builtin("parse_int_base".to_string()),
+                TCallee::Builtin(Builtin::FloatOfHex) => Callee::Builtin("parse_hex_float".to_string()),
                 TCallee::Builtin(bi) => Callee::Builtin(bi.name().to_string()),
                 TCallee::Extern(i) => Callee::Extern(*i),
                 TCallee::Fun(f) => Callee::Function(*f),

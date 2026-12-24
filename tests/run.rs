@@ -232,7 +232,16 @@ fn features_and_start_rules() {
 fn externs_are_unavailable() {
     let (code, _, err) = polypact(&["run", "tests/cross/strs.polypact", "-e", "\"a\";", "--max-errors", "1"], None);
     assert_eq!(code, 1);
-    assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polypact run`\n");
+    assert_eq!(err, "<-e>:1:1: error: extern `unquote` is not available in `polypact run`\n");
+}
+
+#[test]
+fn specs_whose_tests_pass() {
+    for name in ["list_guards", "match_layout", "token_values"] {
+        let (code, out, err) = polypact(&["test", &format!("tests/run/{}.polypact", name)], None);
+        assert_eq!((code, err.as_str()), (0, ""), "{}: {}", name, out);
+        assert!(out.contains(" passed; 0 failed\n") && !out.contains("\n0 passed"), "{}: {}", name, out);
+    }
 }
 
 #[test]

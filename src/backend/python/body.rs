@@ -96,6 +96,17 @@ pub fn functions(x: &Cx, out: &mut String) {
     }
 }
 
+/// The values of tokens (`_Converter`)
+pub fn tokens(x: &Cx, out: &mut String) {
+    for id in &x.p.code.tokens {
+        let f = x.p.code.fun(*id);
+        let mut b = Body::new(x, f, None);
+        let text = b.names[f.params[0].var.index()].clone();
+        b.function();
+        let _ = write!(out, "def _k{}({}: str, __loc: Loc, __x: _t.Any) -> {}:\n    # {}\n{}\n\n", id.0, text, x.ann(f.ret), f.name, b.out);
+    }
+}
+
 /// The action functions, and for each production the function that the table has. (Productions with the
 /// same action share one.)
 pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
@@ -606,7 +617,12 @@ impl<'a> Body<'a> {
                 return;
             }
             self.cond_subjects(c);
-            let s = self.cond(c, false).s;
+            let mut s = self.cond(c, false).s;
+            // Cython leaves out code that it sees is never run, and then does not know the variables
+            // that only that code sets. (The words may be in a string: that does no harm.)
+            if self.cy.is_some() && ["True", "False", "\" == \"", "\" != \""].iter().any(|w| s.contains(w)) {
+                s = format!("NO or ({})", s);
+            }
             // (What comes before is for all arms: variables, and new maps)
             debug_assert!(first || self.before.borrow().is_empty() || !self.out.is_empty());
             if first {
@@ -1266,6 +1282,9 @@ impl<'a> Body<'a> {
                     Checked::Shr => "_int_shr",
                     Checked::ParseInt => "_int_of_string",
                     Checked::ParseFloat => "_float_of_string",
+                    Checked::ParseIntBase => "_int_of_base",
+                    Checked::ParseHexFloat => "_hex_float",
+                    Checked::Unescape => "_unescape",
                 };
                 fun(f, [self.atoms(xs), vec![self.atom(at).s]].concat())
             }
@@ -1324,6 +1343,7 @@ impl<'a> Body<'a> {
             e(format!("{} {} {}", x.at(inner), sign, y.at(inner)), p).any(x.any || y.any)
         };
         let fun = |f: &'static str| e(format!("{}({})", self.rt(f), a(0).s), POSTFIX);
+        let all = |f: &'static str| e(format!("{}({})", self.rt(f), self.atoms(xs).join(", ")), POSTFIX);
         if let Prim::Eq(_) | Prim::Ne(_) = p {
             if let (Some(a), Some(b)) = (self.constant(&xs[0]), self.constant(&xs[1])) {
                 return self.literal(&Lit::Bool((a == b) == matches!(p, Prim::Eq(_))));
@@ -1369,6 +1389,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => e(format!("FrozenList(reversed({}))", self.typed(&xs[0]).s), POSTFIX),
             Prim::Len => fun("len"),
             Prim::Chars => fun("FrozenList"),
+            Prim::StrContains => all("_str_contains"),
+            Prim::StartsWith => all("_str_starts"),
+            Prim::EndsWith => all("_str_ends"),
+            Prim::Slice => all("_str_slice"),
+            Prim::Replace => all("_str_replace"),
+            Prim::Trim => all("_str_trim"),
+            Prim::TrimStart => all("_str_trim_start"),
+            Prim::TrimEnd => all("_str_trim_end"),
+            Prim::ToLower => all("_str_lower"),
+            Prim::ToUpper => all("_str_upper"),
+            Prim::JoinWith => all("_str_join"),
+            Prim::StrLen => fun("len"),
+            Prim::Split => e(format!("{}({})", if self.cy.is_some() { "fl_new" } else { "FrozenList" }, [self.cy.map(|_| "a".to_string()), Some(all("_str_split").s)].into_iter().flatten().collect::<Vec<_>>().join(", ")), POSTFIX),
+            Prim::IntToFloat => fun("float"),
+            Prim::FloatToStr => fun("repr"),
             Prim::CharCode => fun("_char_code"),
             Prim::CharOf => fun("_char_of"),
             Prim::LocOf => self.loc_of(&xs[0]),

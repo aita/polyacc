@@ -7,13 +7,13 @@ skip / /
 
 effect Names = | seen(string) -> bool
 
-handler Seen(names: Map<string, bool> = map_set(map_empty(), first(""), true)) : Names =
+handler Seen(names: Map<string, bool> = map_set(map_empty(), named(""), true)) : Names =
   | seen(n) ->
       let old = match map_get(names, n) with Some(_) -> true | None -> false
       names := map_set(names, n, true)
       old
 
-fn first(n: string) -> string = if n == "" then fail("no names") else n
+fn named(n: string) -> string = if n == "" then fail("no names") else n
 
 start main
 

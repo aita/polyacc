@@ -432,7 +432,12 @@ end
 /-- The built-in operations that cannot fail: all but `Checked` -/
 def Prim.total : Prim → Bool
   | .div | .rem | .shl | .shr | .parseInt | .parseFloat => false
+  | .str .unescape | .str .parseBase | .str .parseHex => false
   | _ => true
+
+theorem str_total {host : Host} {o : StrPrim} (ho : (Prim.str o).total = true) {vs : List Val} {e : Err} : strEval host o vs ≠ some (.error e) := by
+  intro h
+  cases o <;> simp [Prim.total] at ho <;> (unfold strEval at h; dsimp only at h; split at h <;> simp_all [Option.bind_eq_some_iff, Option.map_eq_some_iff])
 
 /-- An operation that cannot fail is total on operands of its types -/
 theorem prim_total (cx : Cx) {o : Prim} (ho : o.total = true) {vs : List Val} {ts : List Ty} {t : Ty} (ht : primTy cx.types o ts = some t)
@@ -441,6 +446,7 @@ theorem prim_total (cx : Cx) {o : Prim} (ho : o.total = true) {vs : List Val} {t
   have hf : ∀ e l, primEval cx o vs ≠ .fail e l := by
     intro e l
     fun_cases primEval cx o vs <;> simp_all [Prim.total]
+    case case27 o e' he => exact absurd he (str_total (by simpa [Prim.total] using ho))
     cases o <;> simp_all [intChecked]
   cases hr : primEval cx o vs with
   | ok v => exact ⟨v, rfl⟩

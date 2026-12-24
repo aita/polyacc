@@ -98,8 +98,9 @@ fn main() -> std::process::ExitCode {
 - **Terminals.** 0 is the end of input; its runtime name is `end of input`. 1 is `error`, which
   is also the kind of the lexer's error tokens. The tokens follow, in declaration order.
   - `name` is the display name used in messages (`"+"`, `NUM`).
-  - `convert` says how the lexer computes a token's value: the text itself, a built-in
-    (`parse_int`, `parse_float`) or an extern.
+  - `convert` says how the lexer computes a token's value: the text itself, a built-in function on
+    the text (`parse_int`, `parse_float`), an extern on it, or an expression (`Expr`) in which
+    `Slot(0)` is the text and `$loc` the token's location.
   - After the tokens come the *hidden terminals* of guarded occurrences (`Terminal::guard`), in
     the order of `guards`. The tables and productions use them like any terminal, but no lexer
     produces them: they are not token kinds of the public API.
@@ -127,10 +128,17 @@ fn main() -> std::process::ExitCode {
   - `Fail(msg, loc)` is an action error at `loc`: evaluate `msg`, then `loc`. A spec's `fail(msg)` has
     the location `Loc(None)`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
 - **Calls** (`Callee`):
-  - `Builtin(name)`: `parse_int`, `parse_float`, `int_to_string`, `concat`, `reverse`, `len`,
-    `trace` (the identity), `loc_of`, `at`, `same_start` (whether two locations have equal starts), `chars`, `char_code`, `char_of`, `map_empty`,
-    `map_get`, `map_set`, `map_remove`. Their semantics are in DESIGN §3.5 and their error
-    messages in the runtimes.
+  - `Builtin(name)`. Their semantics are in DESIGN §3.5 and their error messages in the runtimes.
+    - `trace` (the identity), `loc_of`, `at`, `same_start` (whether two locations have equal starts),
+      `map_empty`, `map_get`, `map_set`, `map_remove`;
+    - `reverse`, `len` (of a list or a string: see the type of the argument), `concat`, `chars`,
+      `char_code`, `char_of`, `int_to_string`, `parse_int`, `parse_float`;
+    - `int_to_float`, `float_to_string`, `parse_int_base` (`parse_int(s, base: n)`: the string and the
+      base), `parse_hex_float` (`parse_float(s, base: 16)`), `unescape`, `contains`, `starts_with`,
+      `ends_with`, `slice` (always three arguments), `replace`, `trim`, `trim_start`, `trim_end`,
+      `to_lower`, `to_upper`, `split`, `join`. `contains` is the one on strings.
+    - List comprehensions, and `first`, `last` and `contains` on lists, are not in the IR: they are
+      calls of functions (`each_N`, ...) that `functions` has after those of the spec.
   - `Extern(i)`: a host function. An error it raises is an action error at `$loc`.
   - `Function(i)`: a Pact `fn`.
   - `Report(level)`: `error`, `warning` or `none`, with the arguments (`Option<Diagnostic>`,
@@ -187,8 +195,8 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - Take the longest match from the current position; skips produce no token.
   - With no match, produce an ERROR token (kind 1) of one character. Its value is the error
     `unexpected character 'c'` (Python `repr` quoting); `found` is the quoted character.
-  - A failing conversion (`parse_int: invalid integer '...'`, an extern error) also produces an
-    ERROR token, with that message.
+  - A failing conversion (`parse_int: invalid integer '...'`, an extern error, `fail`) also produces an
+    ERROR token, with that message. The location of its error is the one that `fail` gives, or else the token's.
   - Columns count characters and lines start at 1. Offsets are indexes into the text, in the units of
     the language's strings (bytes, UTF-16 units or characters).
   - The end-of-input token is empty and sits at the end.
@@ -422,7 +430,8 @@ interpreter itself.
   `<diag>` is the diagnostic constructor's S-expression, or `-` for none. Lines end with `\n`;
   the output is UTF-8.
 - **Externs.** Drivers implement the externs of the conformance specs:
-  - `unescape(String) -> String` (strs): strip the surrounding quotes and decode `\n \t \r \" \\`;
+  - `classify(String) -> String` (lexemes): `kind ` and the text; the error `a bad kind` for `bad`;
+  - `unquote(String) -> String` (strs): strip the surrounding quotes and decode `\n \t \r \" \\`;
     any other escape is the error `invalid escape sequence`.
   - `hex(String) -> Int` (feat): parse the hexadecimal digits after `0x`; more than 15 of them are the error
     `too many digits`.

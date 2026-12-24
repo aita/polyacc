@@ -158,9 +158,9 @@ impl Verify<'_> {
         for (i, p) in f.params.iter().enumerate() {
             self.define(p.var)?;
             let ok = match (p.source, f.kind) {
-                (ParamSource::Arg, FunKind::User | FunKind::Clause { .. }) => true,
+                (ParamSource::Arg, FunKind::User | FunKind::Token | FunKind::Clause { .. }) => true,
                 (ParamSource::Rhs(j), FunKind::Action) => rhs.insert(j),
-                (ParamSource::Rhs(j), FunKind::Guard | FunKind::Token) => j == 0 && rhs.insert(j),
+                (ParamSource::Rhs(j), FunKind::Guard) => j == 0 && rhs.insert(j),
                 (ParamSource::State, FunKind::Clause { handler, .. }) => i == 0 && self.c.handlers[handler].state == self.ty(p.var),
                 _ => false,
             };
@@ -454,7 +454,15 @@ impl Verify<'_> {
                     }
                     Prim::Not => (vec![Bool], Bool),
                     Prim::IntToStr | Prim::CharOf => (vec![Int], Str),
-                    Prim::CharCode => (vec![Str], Int),
+                    Prim::CharCode | Prim::StrLen => (vec![Str], Int),
+                    Prim::IntToFloat => (vec![Int], Float),
+                    Prim::FloatToStr => (vec![Float], Str),
+                    Prim::StrContains | Prim::StartsWith | Prim::EndsWith => (vec![Str, Str], Bool),
+                    Prim::Slice => (vec![Str, Int, Int], Str),
+                    Prim::Replace => (vec![Str, Str, Str], Str),
+                    Prim::Trim | Prim::TrimStart | Prim::TrimEnd | Prim::ToLower | Prim::ToUpper => (vec![Str], Str),
+                    Prim::Split => (vec![Str, Str], Type::List(find(Str).ok_or("no type string")?)),
+                    Prim::JoinWith => (vec![Type::List(find(Str).ok_or("no type string")?), Str], Str),
                     Prim::Chars => (vec![Str], Type::List(find(Str).ok_or("no type string")?)),
                     Prim::Join => (vec![Type::List(find(Str).ok_or("no type string")?)], Str),
                     Prim::Append | Prim::Reverse | Prim::Len => {
@@ -504,7 +512,9 @@ impl Verify<'_> {
                 let (args, out) = match c {
                     Checked::Div | Checked::Rem | Checked::Shl | Checked::Shr => (vec![Int, Int], Int),
                     Checked::ParseInt => (vec![Str], Int),
-                    Checked::ParseFloat => (vec![Str], Float),
+                    Checked::ParseIntBase => (vec![Str, Int], Int),
+                    Checked::ParseFloat | Checked::ParseHexFloat => (vec![Str], Float),
+                    Checked::Unescape => (vec![Str], Str),
                 };
                 self.atoms(xs, &args)?;
                 self.atom(at, &Loc)?;

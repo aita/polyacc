@@ -629,10 +629,15 @@ cdef extern from "Python.h":
 
 
 # The runtime of the module (its globals), and what is used of it here
+# False, but not to the compiler
+cdef bint NO = False
 cdef dict NS = None
 cdef object NO_LOC, START_POS, FrozenInstanceError, newobj
 cdef object ActionError, ActionError_, Unreachable, Level, Map, SyntaxErrorInfo
 cdef object Some, map_some
+# (Only in a module whose spec uses them)
+cdef object str_contains, str_starts, str_ends, str_slice, str_replace, str_trim, str_trim_start, str_trim_end
+cdef object str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
 cdef object int_of_string, float_of_string, int_div, int_rem, int_shl, int_shr, char_code, char_of, at, py_deep
 cdef object Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of, conv_str, conv_int
 # The dataclasses the classes of this module stand for, and the names of their fields
@@ -1215,6 +1220,8 @@ cdef class Runtime:
         global ActionError, ActionError_, Unreachable, Level, SyntaxErrorInfo, int_of_string, float_of_string, int_div, int_rem
         global int_shl, int_shr, char_code, char_of, at, py_deep, Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of
         global conv_str, conv_int
+        global str_contains, str_starts, str_ends, str_slice, str_replace, str_trim, str_trim_start, str_trim_end
+        global str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
         cdef int i
         ns = NS
         ActionError = ns["ActionError"]
@@ -1227,6 +1234,21 @@ cdef class Runtime:
         Some = ns.get("Some")
         map_some = ns.get("_map_some")
         float_of_string = ns["_float_of_string"]
+        str_contains = ns.get("_str_contains")
+        str_starts = ns.get("_str_starts")
+        str_ends = ns.get("_str_ends")
+        str_slice = ns.get("_str_slice")
+        str_replace = ns.get("_str_replace")
+        str_trim = ns.get("_str_trim")
+        str_trim_start = ns.get("_str_trim_start")
+        str_trim_end = ns.get("_str_trim_end")
+        str_lower = ns.get("_str_lower")
+        str_upper = ns.get("_str_upper")
+        str_join = ns.get("_str_join")
+        str_split = ns.get("_str_split")
+        int_of_base = ns.get("_int_of_base")
+        hex_float = ns.get("_hex_float")
+        unescape = ns.get("_unescape")
         int_div = ns["_int_div"]
         int_rem = ns["_int_rem"]
         int_shl = ns["_int_shl"]

@@ -64,8 +64,8 @@ fn empty() -> List<int> = []
 fn unused(a: int, _b: string) -> int = a
 fn len_(xs: List<int>) -> int = len(xs)
 fn s_(e: string, l: string) -> string = e ++ l
-fn join(xs: List<string>) -> string =
-  match xs with [] -> "" | [x] -> x | [x, ..rest] -> x ++ "," ++ join(rest)
+fn commas(xs: List<string>) -> string =
+  match xs with [] -> "" | [x] -> x | [x, ..rest] -> x ++ "," ++ commas(rest)
 
 fn deep(t: T, n: int) -> List<int> =
   match t with
@@ -324,7 +324,7 @@ rule stmt =
   | "k" u=uval               -> let v = at($loc, u) in Us([u, v], [loc_of(u), loc_of(v)])
   | "z" n=NUM                -> I(errs(n))
   | "z" "z" n=NUM            -> let _i64 = n in let _int_div = hide(n) in I(_i64 + _int_div)
-  | "o" n=NUM                -> S(join(show_opts(n)))
+  | "o" n=NUM                -> S(commas(show_opts(n)))
   | "i" xs=list(NUM)         -> I(len(g2(xs)))
   | "v" xs=list(NUM) -> match xs with [_, ..rest] -> L(tails(rest, [])) | [] -> L(tails(xs, []))
   | "e" t=tree               -> I(len(flat(t)))

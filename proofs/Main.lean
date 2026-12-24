@@ -39,6 +39,83 @@ def parseFloat (s : String) : Option Float := do
     else if e < 0 then Float.ofScientific m true e.natAbs else Float.ofScientific m false e.natAbs
   return if neg then -f else f
 
+/-- m * 2^e, rounded -/
+def scaled (m : Nat) (e : Int) : Float :=
+  -- Out of range whatever the digits are
+  let size := e + (if m = 0 then 0 else m.log2 : Int)
+  if m = 0 || size < -1100 then 0.0 else if size > 1100 then 1.0 / 0.0
+  else if e < 0 then Float.ofScientific (m * 5 ^ e.natAbs) true e.natAbs else Float.ofScientific (m * 2 ^ e.natAbs) false 0
+
+/-- The value of a text that is a hexadecimal number, as `parse_float(s, base: 16)` takes them -/
+def parseHex (s : String) : Option Float := do
+  let (neg, cs) := match s.toList with
+    | '-' :: cs => (true, cs)
+    | '+' :: cs => (false, cs)
+    | cs => (false, cs)
+  let cs := match cs with
+    | '0' :: 'x' :: cs | '0' :: 'X' :: cs => cs
+    | cs => cs
+  let isHex (c : Char) := ((Strings.digit c).getD 99) < 16
+  let (whole, cs) := cs.span isHex
+  let (part, cs) := match cs with
+    | '.' :: cs => cs.span isHex
+    | cs => ([], cs)
+  let m ← Strings.number 16 (whole ++ part)
+  let e ← match cs with
+    | [] => some (0 : Int)
+    | c :: cs => if c != 'p' && c != 'P' then none else
+      let (neg, ds) := match cs with
+        | '-' :: ds => (true, ds)
+        | '+' :: ds => (false, ds)
+        | ds => (false, ds)
+      if isDigits ds then some (if neg then -(digitsToNat ds : Int) else digitsToNat ds) else none
+  let f := scaled m (e - 4 * part.length)
+  return if neg then -f else f
+
+/-- The digits and the exponent of the decimal number of `p` digits next to m * 2^e: d * 10^x -/
+def nearest (m : Nat) (e : Int) (p : Nat) : Nat × Int :=
+  let up := m * 2 ^ e.toNat
+  let down := 2 ^ (-e).toNat
+  let at_ (x : Int) : Nat :=
+    let (a, b) := if x < 0 then (up * 10 ^ x.natAbs, down) else (up, down * 10 ^ x.natAbs)
+    let q : Nat := a / b
+    let r : Nat := a % b
+    if 2 * r > b || (2 * r == b && q % 2 == 1) then q + 1 else q
+  -- A guess of the exponent that is too small by a few, and up from there
+  let x := (m.log2 + e) * 30103 / 100000 - p - 2
+  let x := ((List.range 6).map fun (k : Nat) => x + (k : Int)).find? (fun x => at_ x < 10 ^ p) |>.getD x
+  (at_ x, x)
+
+/-- As `repr` in Python: the shortest number that is read as the float -/
+def floatToString (f : Float) : String := Id.run do
+  let bits := f.toBits.toNat
+  let sign := if bits ≥ 2 ^ 63 then "-" else ""
+  let exp : Nat := bits / 2 ^ 52 % 2048
+  let frac : Nat := bits % 2 ^ 52
+  if exp == 2047 then return if frac == 0 then sign ++ "inf" else "nan"
+  if exp == 0 && frac == 0 then return sign ++ "0.0"
+  let (m, e) := if exp == 0 then (frac, (-1074 : Int)) else (frac + 2 ^ 52, (exp : Int) - 1075)
+  let mut best := nearest m e 17
+  for p in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] do
+    let (d, x) := nearest m e p
+    if (Float.ofScientific d (x < 0) x.natAbs).toBits == f.abs.toBits then
+      best := (d, x)
+      break
+  let mut (d, x) := best
+  while d % 10 == 0 && d != 0 do (d, x) := (d / 10, x + 1)
+  let ds := toString d
+  -- The number is 0.ds * 10^point
+  let point := x + ds.length
+  let zeros (n : Int) := String.ofList (List.replicate n.toNat '0')
+  if point > 16 || point < -3 then
+    let tail := (ds.drop 1).toString
+    let e := point - 1
+    let digits := toString e.natAbs
+    return s!"{sign}{ds.take 1}{if tail.isEmpty then "" else "." ++ tail}e{if e < 0 then "-" else "+"}{if digits.length < 2 then "0" else ""}{digits}"
+  if point ≤ 0 then return s!"{sign}0.{zeros (-point)}{ds}"
+  if point ≥ ds.length then return s!"{sign}{ds}{zeros (point - ds.length)}.0"
+  return s!"{sign}{ds.take point.toNat}.{ds.drop point.toNat}"
+
 /-- What an extern function does on some arguments -/
 abbrev Outcome := Except String Val
 
@@ -81,7 +158,7 @@ def evaluate (S : Spec) (O : Order) (j : Json) : Except String String := do
     | o => .error <$> o.getStr?
   let cx : Cx :=
     { types := P.types
-      host := { extern := hostExtern P.types externs, level := hostLevel over (← bool j "werror"), parseFloat }
+      host := { extern := hostExtern P.types externs, level := hostLevel over (← bool j "werror"), parseFloat, parseHex, floatToString }
       here := ← locOf (← field j "here") }
   -- `P.run cx`, with the order computed once
   let run := call P cx O

@@ -581,6 +581,9 @@ pub enum Prim {
     Ne(Scalar),
     Not,
     IntToStr,
+    IntToFloat,
+    /// As values are printed (docs/IR.md)
+    FloatToStr,
     /// The concatenation of a list of strings (`concat`)
     Join,
     /// Of two lists
@@ -590,6 +593,21 @@ pub enum Prim {
     Chars,
     CharCode,
     CharOf,
+    /// The operations on strings (docs/IR.md); positions count characters
+    StrLen,
+    StrContains,
+    StartsWith,
+    EndsWith,
+    Slice,
+    Replace,
+    Trim,
+    TrimStart,
+    TrimEnd,
+    ToLower,
+    ToUpper,
+    Split,
+    /// Of a list of strings, with a separator
+    JoinWith,
     LocOf,
     /// `at(l, x)`
     WithLoc,
@@ -618,6 +636,10 @@ pub enum Checked {
     Shr,
     ParseInt,
     ParseFloat,
+    /// Of a string and the base
+    ParseIntBase,
+    ParseHexFloat,
+    Unescape,
 }
 
 /// Whether an integer fits 63 bits
@@ -630,6 +652,32 @@ pub fn fits63(n: i64) -> bool {
 impl Code {
     pub fn fun(&self, f: FunId) -> &Fun {
         &self.funs[f.index()]
+    }
+
+    /// The functions that are called with their arguments: the `fn` declarations, and those for the
+    /// values of tokens, whose argument is the text. With each a name that no other has: a number for
+    /// the latter
+    pub fn functions(&self) -> impl Iterator<Item = (&Fun, String)> {
+        (0..self.funs.len() as u32).map(FunId).filter(|f| self.fun(*f).is_function()).map(|f| (self.fun(f), self.fun_name(f)))
+    }
+
+    /// These, and the clauses and initial states of the handlers
+    pub fn callable(&self) -> impl Iterator<Item = (FunId, &Fun)> {
+        let is = |f: &Fun| f.is_function() || matches!(f.kind, FunKind::Clause { .. } | FunKind::Init { .. });
+        (0..self.funs.len() as u32).map(|k| (FunId(k), self.fun(FunId(k)))).filter(move |(_, f)| is(f))
+    }
+
+    pub fn fun_name(&self, f: FunId) -> String {
+        match self.fun(f).kind {
+            FunKind::Token => f.0.to_string(),
+            _ => self.fun(f).name.clone(),
+        }
+    }
+}
+
+impl Fun {
+    pub fn is_function(&self) -> bool {
+        matches!(self.kind, FunKind::User | FunKind::Token)
     }
 }
 
@@ -733,6 +781,28 @@ impl Stmt {
             Stmt::Let { op, .. } | Stmt::Do(op) => Some(op),
             _ => None,
         }
+    }
+}
+
+impl Code {
+    /// Whether it uses the functions on strings, which are in a part of the runtime of their own
+    pub fn uses_strings(&self) -> bool {
+        struct Uses(bool);
+        impl Visit for Uses {
+            fn stmt(&mut self, s: &Stmt) {
+                self.0 |= match s.op() {
+                    Some(Op::Prim(p, _)) => {
+                        use Prim::*;
+                        matches!(p, FloatToStr | StrLen | StrContains | StartsWith | EndsWith | Slice | Replace | Trim | TrimStart | TrimEnd | ToLower | ToUpper | Split | JoinWith)
+                    }
+                    Some(Op::Checked(c, ..)) => matches!(c, Checked::ParseIntBase | Checked::ParseHexFloat | Checked::Unescape),
+                    _ => false,
+                };
+            }
+        }
+        let mut uses = Uses(false);
+        self.funs.iter().for_each(|f| f.body.visit(&mut uses));
+        uses.0
     }
 }
 

@@ -720,9 +720,10 @@ static bool ty_fail(TyCtx *cx, tyP_str msg, TyPLoc loc) {
     return false;
 }
 
-/* What an extern returned: NULL, or the message of an error at loc */
+/* What an extern returned: NULL, or the message of an error at loc. It is copied, as the extern may
+ * write the next one in the same buffer. */
 static inline bool ty_ok(TyCtx *cx, const char *msg, const TyPLoc *loc) {
-    return !msg || ty_fail(cx, tyP_str_of(msg), *loc);
+    return !msg || ty_fail(cx, tyP_arena_strdup(cx->arena, msg), *loc);
 }
 
 /* Length of the valid UTF-8 character at s[0..n), or 0 if the bytes there are not valid UTF-8. */

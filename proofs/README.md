@@ -36,6 +36,7 @@ comes to the same with enough of it.
 
 In `Pact/`:
 
+- `Strings`: the built-in functions on strings
 - `Syntax`, `Eval`, `Typing`: types, values, patterns, expressions; the semantics; the types of values and primitives
 - `Exhaust`, `ExhaustSound`, `ExhaustComplete`: the algorithm of `src/elab/exhaust.rs`, and both directions of its correctness
 - `OrPat`: patterns with alternatives, and their expansion
@@ -51,7 +52,8 @@ In `Pact/`:
 - `let` is a match with one arm, `&&` and `||` are conditionals. Programs have no or-patterns: those are expanded into arms before (`OrPat`), as elaboration does.
 - Handler clauses are functions that take the state first and return a pair of the result and the new state, which is what elaboration makes of a clause with `x := e`. A failure carries no state.
 - Reports are a list that evaluation adds to; it is kept when evaluation fails.
-- Floats are opaque: they can be compared with `==`, and the host gives the value of a decimal number, so rounding is not modeled.
+- The functions on strings are defined on lists of characters (`Strings`). List comprehensions, and `first`, `last` and `contains` on lists, are functions of the program already, as elaboration makes them.
+- Floats are opaque: they can be compared with `==`, and the host gives the value of a decimal or hexadecimal number and the text of a float, so rounding is not modeled.
   (The host of the link rounds with Lean's `Float.ofScientific`, which agrees with Rust on numbers next to the middle between two floats.)
 
 ### The lowering
@@ -88,7 +90,7 @@ What it does not compare: programs that polypact rejects for their types (they h
 known), the output of `trace`, the states after an error, floats that are not numbers, and the generated parsers, which the
 conformance tests compare with the interpreter.
 
-`Link/Read.lean` is the only file that knows the form of the IR (version 8, the typed expressions; the action IR is not read).
+`Link/Read.lean` is the only file that knows the form of the IR (version 9, the typed expressions; the action IR is not read).
 
 ## Not proved
 

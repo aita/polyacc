@@ -67,15 +67,14 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
 /// The call of a `fn`. `loc`: the location it is called with; `out`: the variable for its value if it
 /// can fail
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, reporter: &str, out: Option<&str>) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(x, f);
+    let s = shape(x, x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.cx.then(|| "cx".to_string()));
     all.extend(s.loc.then(loc));
     all.extend(s.reports.then(|| reporter.to_string()));
     all.extend(args.iter().cloned());
     all.extend((s.fails && s.ret.is_some()).then(|| out.expect("a place for the value").to_string()));
-    format!("ty_fn_{}({})", f.name, all.join(", "))
+    format!("ty_fn_{}({})", x.p.code.fun_name(f), all.join(", "))
 }
 
 pub fn can_fail(x: &Cx, f: FunId) -> bool {
@@ -95,7 +94,7 @@ fn large(x: &Cx, t: TyId) -> bool {
 /// The `fn` declarations of the spec, `ty_fn_<name>`
 pub fn functions(x: &Cx, out: &mut String) {
     let mut defs = String::new();
-    for f in x.p.code.funs.iter().filter(|f| f.kind == FunKind::User) {
+    for (f, name) in x.p.code.functions() {
         let s = shape(x, f);
         let mut b = Body::new(x, f, if s.fails { How::Out } else { How::Value });
         b.function();
@@ -119,7 +118,7 @@ pub fn functions(x: &Cx, out: &mut String) {
             Some(t) => x.ct(t),
             None => "void".into(),
         };
-        let head = format!("[[maybe_unused]] static {} ty_fn_{}({})", ret, f.name, ps.join(", "));
+        let head = format!("[[maybe_unused]] static {} ty_fn_{}({})", ret, name, ps.join(", "));
         *out += &format!("{};\n", head);
         defs += &format!("{} {{\n{}}}\n\n", head, b.out);
     }
@@ -552,6 +551,9 @@ impl<'a> Body<'a> {
                 let (f, sign) = match c {
                     Checked::ParseInt => ("ty_int_of_string", None),
                     Checked::ParseFloat => ("ty_float_of_string", None),
+                    Checked::ParseIntBase => ("ty_int_of_base", None),
+                    Checked::ParseHexFloat => ("ty_hex_float", None),
+                    Checked::Unescape => ("ty_unescape", None),
                     Checked::Div => ("ty_int_op", Some("'/'")),
                     Checked::Rem => ("ty_int_op", Some("'%'")),
                     Checked::Shl => ("ty_int_op", Some("'<'")),
@@ -705,6 +707,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => new(format!("ty_rev<{}>", x.ct(x.elem(ty)))),
             Prim::Len => e(format!("(int64_t){}", method(0, "size", vec![]).s), UNARY),
             Prim::Chars => new("ty_chars".into()),
+            Prim::StrLen => fun("ty_str_len", self.atoms(xs)),
+            Prim::StrContains => fun("ty_contains", self.atoms(xs)),
+            Prim::StartsWith => fun("ty_starts_with", self.atoms(xs)),
+            Prim::EndsWith => fun("ty_ends_with", self.atoms(xs)),
+            Prim::Slice => fun("ty_slice", self.atoms(xs)),
+            Prim::Replace => new("ty_replace".into()),
+            Prim::Trim => fun("ty_trim", self.atoms(xs)),
+            Prim::TrimStart => fun("ty_trim_start", self.atoms(xs)),
+            Prim::TrimEnd => fun("ty_trim_end", self.atoms(xs)),
+            Prim::ToLower => new("ty_to_lower".into()),
+            Prim::ToUpper => new("ty_to_upper".into()),
+            Prim::Split => new("ty_split".into()),
+            Prim::JoinWith => new("ty_join".into()),
+            Prim::IntToFloat => fun("static_cast<double>", self.atoms(xs)),
+            Prim::FloatToStr => new("ty_float_to_string".into()),
             Prim::CharCode => fun("ty_char_code", self.atoms(xs)),
             Prim::CharOf => new("ty_char_of".into()),
             Prim::LocOf => method(0, "loc", vec![]),

@@ -24,6 +24,7 @@ pub(crate) use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.rs");
 const ARENA_RUNTIME: &str = include_str!("arena_rt.rs");
+const STRINGS: &str = include_str!("strings.rs");
 /// What the generated code defines for the runtime (`runtime.rs`): the values on the stack are
 /// arena values, and actions get the arena and the externs.
 const GLUE: &str = r#"/// A value on the parser's stack
@@ -161,8 +162,8 @@ fn rs_bytes(b: &[u8]) -> String {
 }
 
 /// Constructs that cannot be represented by the Rust backend.
-pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::values_unsupported(c, "Rust")
+pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
+    vec![]
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -251,6 +252,10 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.out.push_str(&runtime(ARENA_RUNTIME));
         self.line("");
+        if self.x.p.code.uses_strings() {
+            self.out.push_str(STRINGS);
+            self.line("");
+        }
         self.token_kinds();
         self.types();
         self.externs();
@@ -469,7 +474,7 @@ impl<'a> Emitter<'a> {
         let mut inits = vec![];
         for (h, f) in code.handlers.iter().zip(&names.state) {
             let q = if body::can_fail(x, h.init) { "?" } else { "" };
-            inits.push(format!("{}: {}{}", f, body::call(x, h.init, &[], || "NO_LOC".into(), "r_"), q));
+            inits.push(format!("{}: {}{}", f, body::call(x, h.init, &[], || "NO_LOC".into(), "cx_", "r_"), q));
         }
         let value = if code.handlers.is_empty() { "()".into() } else { format!("{} {{ {} }}", names.states, inits.join(", ")) };
         self.line(if fails { format!("    Ok({})", value) } else { format!("    {}", value) });
@@ -539,7 +544,7 @@ impl<'a> Emitter<'a> {
         self.line("    let r_ = TyReporter::new(cx.a, &level_of);");
         let cells = if self.c.has_effects() { ", s: ty_state_cells(scratch.arena())" } else { "" };
         self.line(format!("    let cx_ = TyCx {{ a: scratch.arena(), x: cx.x{} }};", cells));
-        let call = body::call(self.x, f, &["v".into()], || "NO_LOC".into(), "&r_");
+        let call = body::call(self.x, f, &["v".into()], || "NO_LOC".into(), "cx_", "&r_");
         self.line(format!("    let res = {};", if body::can_fail(self.x, f) { call } else { format!("Ok({})", call) }));
         self.line("    r_.finish(res)");
         self.line("}");
@@ -731,7 +736,14 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Some(ty_int_of_string(s, l).map(|v| StackValue::new(cx.a, v)))".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "Some(ty_float_of_string(s, l).map(|v| StackValue::new(cx.a, v)))".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => {
+                    let f = self.x.p.code.tokens[k];
+                    let call = body::call(self.x, f, &["s".into()], || "l".into(), "cx", "");
+                    match body::can_fail(self.x, f) {
+                        true => format!("Some({}.map(|v| StackValue::new(cx.a, v)))", call),
+                        false => format!("Some(Ok(StackValue::new(cx.a, {})))", call),
+                    }
+                }
                 Some(Convert::Extern(i)) => format!(
                     "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| StackValue::new(cx.a, v)))",
                     self.x.p.names.externs[i]

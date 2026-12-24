@@ -28,6 +28,7 @@ pub(crate) use body::POLICY;
 const RUNTIME_H: &str = include_str!("runtime.h");
 const RUNTIME_API_H: &str = include_str!("runtime_api.h");
 const RUNTIME_C: &str = include_str!("runtime.c");
+const STRINGS: &str = include_str!("strings.c");
 /// Public names of the generated API that the runtime does not have
 const API_NAMES: &str = "TyPParseOptions";
 
@@ -273,7 +274,7 @@ impl Emitter<'_> {
             self.line(l);
         }
         self.line("");
-        let rt = subst(RUNTIME_C, n);
+        let rt = subst(RUNTIME_C, n) + &if self.x.p.code.uses_strings() { subst(STRINGS, n) } else { String::new() };
         // Internal helpers may be unused by a given grammar
         for l in rt.lines() {
             if let Some(rest) = l.strip_prefix("static ") {
@@ -450,7 +451,7 @@ impl Emitter<'_> {
         }
         self.hl("/* The extern functions declared in the grammar. Each receives ctx and the arena, stores its result");
         self.hl(" * in *out and returns NULL, or returns an error message reported at the rule being reduced. The message");
-        self.hl(" * is a C string, so that `return \"no such type\";` is all it takes. */");
+        self.hl(" * is a C string, which is copied: `return \"no such type\";` is all it takes. */");
         self.hl(format!("struct {}Externs {{", n.camel));
         self.hl("    void *ctx;");
         for (ext, f) in x.p.code.externs.iter().zip(&x.p.names.externs) {
@@ -671,7 +672,18 @@ impl Emitter<'_> {
                     self.line("        if (!ty_float_of_string(cx, s, loc, &r)) return false;");
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
-                Convert::Expr(_) => unreachable!("rejected"),
+                Convert::Expr(i) => {
+                    let f = x.p.code.tokens[*i];
+                    let r = decl(&x.ct(x.p.code.fun(f).ret), "r");
+                    let call = body::call(x, f, &["s".into()], || "&loc".into(), "&r");
+                    match body::can_fail(x, f) {
+                        true => {
+                            self.line(format!("        {} = {{0}};", r));
+                            self.line(format!("        if (!{}) return false;", call));
+                        }
+                        false => self.line(format!("        {} = {};", r, call)),
+                    }
+                }
                 Convert::Extern(i) => {
                     self.line(format!("        {} = {{0}};", decl(&x.ct(x.p.code.externs[*i].ret), "r")));
                     self.line(format!("        if (!ty_ok(cx, cx->x->{}(cx->x->ctx, cx->arena, s, &r), &loc)) return false;", x.p.names.externs[*i]));

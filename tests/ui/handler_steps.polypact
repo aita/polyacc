@@ -9,7 +9,7 @@ effect Count =
   | peek(Option<int>) -> int
   | odd(int) -> int
   | bad(int) -> int
-  | last() -> int
+  | newest() -> int
 
 handler Counter(n: int = 0) : Count =
   | next()     -> n := n + 1; n
@@ -19,7 +19,7 @@ handler Counter(n: int = 0) : Count =
   | peek(n1)   -> match n1 with Some(n) -> n | None -> 0
   | odd(k)     -> m := k; n
   | bad(k)     -> (n, n + k)
-  | last()     -> 1 + (n := 2)
+  | newest()     -> 1 + (n := 2)
 
 fn f(x: int) -> int = x := 1; x
 
@@ -27,4 +27,4 @@ token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip / +/
 start s
 rule s =
-  | n=NUM -> skip_to(n); next() + reset(true) + peek(None) + odd(1) + bad(1) + last() + f(1) + (match pair() with (a, _) -> a)
+  | n=NUM -> skip_to(n); next() + reset(true) + peek(None) + odd(1) + bad(1) + newest() + f(1) + (match pair() with (a, _) -> a)

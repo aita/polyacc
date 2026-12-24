@@ -83,14 +83,13 @@ fn shape(f: &Fun) -> Shape {
 
 /// The call of a `fn`
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(f);
+    let s = shape(x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.externs.then(|| externs.to_string()));
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "r_".to_string()));
     all.extend(args.iter().cloned());
-    format!("tyFn_{}({})", f.name, all.join(", "))
+    format!("tyFn_{}({})", x.p.code.fun_name(f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `tyFn_<name>`. They take the externs, the location where their
@@ -98,7 +97,7 @@ pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> Stri
 /// need
 pub fn functions(x: &Cx) -> Vec<String> {
     let mut out = vec![];
-    for f in x.p.code.funs.iter().filter(|f| f.kind == FunKind::User) {
+    for (f, name) in x.p.code.functions() {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -108,7 +107,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
         ps.extend(f.params.iter().map(|p| format!("{} {}", x.java(f.vars[p.var.index()].ty), b.names[p.var.index()])));
         let ret = if x.types().is_unit(f.ret) { "void".into() } else { x.java(f.ret) };
         b.function();
-        out.push(format!("static {} tyFn_{}({}) {{", ret, f.name, ps.join(", ")));
+        out.push(format!("static {} tyFn_{}({}) {{", ret, name, ps.join(", ")));
         out.append(&mut b.out);
         out.extend(["}".into(), String::new()]);
     }
@@ -536,6 +535,9 @@ impl<'a> Body<'a> {
                     Checked::Shr => "tyIntShr",
                     Checked::ParseInt => "tyIntOfString",
                     Checked::ParseFloat => "tyFloatOfString",
+                    Checked::ParseIntBase => "tyIntOfBase",
+                    Checked::ParseHexFloat => "tyHexFloat",
+                    Checked::Unescape => "tyUnescape",
                 };
                 call_of(f, &[self.atoms(xs), vec![self.atom(at).s]].concat())
             }
@@ -612,6 +614,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => self.generic("tyRev", x.elem(ty), &self.atoms(xs)),
             Prim::Len => e(format!("(long) {}", a(0).call("size", &[]).s), UNARY),
             Prim::Chars => fun("tyChars"),
+            Prim::StrLen => fun("tyStrLen"),
+            Prim::Slice => fun("tySlice"),
+            Prim::Replace => fun("tyReplace"),
+            Prim::Trim => fun("tyTrim"),
+            Prim::TrimStart => fun("tyTrimStart"),
+            Prim::TrimEnd => fun("tyTrimEnd"),
+            Prim::ToLower => fun("tyToLower"),
+            Prim::ToUpper => fun("tyToUpper"),
+            Prim::Split => fun("tySplit"),
+            Prim::StrContains => method("contains"),
+            Prim::StartsWith => method("startsWith"),
+            Prim::EndsWith => method("endsWith"),
+            Prim::JoinWith => call_of("String.join", &[a(1).s, a(0).s]),
+            Prim::IntToFloat => e(format!("(double) {}", a(0).at(UNARY)), UNARY),
+            Prim::FloatToStr => fun("tySexpFloat"),
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
             Prim::LocOf => method("loc"),

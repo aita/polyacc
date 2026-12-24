@@ -18,6 +18,7 @@ mod types;
 pub use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.go");
+const STRINGS: &str = include_str!("strings.go");
 
 const KEYWORDS: &[&str] = &[
     "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for", "func", "go", "goto", "if",
@@ -36,8 +37,8 @@ const RESERVED: &[&str] = &[
 ];
 
 /// Every construct can be represented in Go.
-pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::values_unsupported(c, "Go")
+pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
+    vec![]
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -135,7 +136,8 @@ impl<'a> Emitter<'a> {
         self.line(format!("package {}", package_name(&c.name)));
         self.line("");
         self.line("import (");
-        for imp in ["math", "sort", "strconv", "strings", "sync", "unicode/utf8"] {
+        let errors = self.x.p.code.uses_strings().then_some("errors");
+        for imp in errors.into_iter().chain(["math", "sort", "strconv", "strings", "sync", "unicode/utf8"]) {
             self.line(format!("\t{}", go_str(imp)));
         }
         self.line(")");
@@ -143,6 +145,10 @@ impl<'a> Emitter<'a> {
         self.table_types();
         self.out.push_str(&super::runtime(RUNTIME, "//", c.has_effects()));
         self.line("");
+        if self.x.p.code.uses_strings() {
+            self.out.push_str(STRINGS);
+            self.line("");
+        }
         self.token_kinds();
         self.tuple_types();
         self.types();
@@ -549,7 +555,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "return tyIntOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "return tyFloatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => format!("return {}", body::call(self.x, self.x.p.code.tokens[k], "x", &["s".into()], "l")),
                 Some(Convert::Extern(i)) => format!("return x.{}(s)", self.x.p.names.externs[i]),
             };
             self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));

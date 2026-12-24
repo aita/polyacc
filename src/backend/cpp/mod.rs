@@ -36,6 +36,7 @@ pub(crate) use body::POLICY;
 const RUNTIME_HPP: &str = include_str!("runtime.hpp");
 const RUNTIME_API_HPP: &str = include_str!("runtime_api.hpp");
 const RUNTIME_CPP: &str = include_str!("runtime.cpp");
+const STRINGS: &str = include_str!("strings.cpp");
 /// C++ keywords, standard macros and names the generated code uses unqualified, which generated
 /// identifiers must avoid.
 const KEYWORDS: &[&str] = &[
@@ -93,7 +94,7 @@ fn namespace(c: &Checked) -> String {
 /// Identifiers that occur in the runtime.
 fn runtime_names() -> HashSet<String> {
     let mut out = HashSet::new();
-    for src in [RUNTIME_HPP, RUNTIME_API_HPP, RUNTIME_CPP] {
+    for src in [RUNTIME_HPP, RUNTIME_API_HPP, RUNTIME_CPP, STRINGS] {
         let mut cur = String::new();
         // Without comments and strings
         let code: String = src
@@ -220,7 +221,8 @@ impl<'a> Emitter<'a> {
         }
         self.line("");
         // Internal helpers may be unused by a given grammar
-        for l in RUNTIME_CPP.lines() {
+        let strings = if self.x.p.code.uses_strings() { STRINGS } else { "" };
+        for l in RUNTIME_CPP.lines().chain(strings.lines()) {
             if l.starts_with("static ") && l.contains('(') {
                 self.line(format!("[[maybe_unused]] {}", l));
             } else {
@@ -667,7 +669,18 @@ impl<'a> Emitter<'a> {
                     self.line("        out.emplace<double>(r);");
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
-                Convert::Expr(_) => unreachable!("rejected"),
+                Convert::Expr(i) => {
+                    let f = x.p.code.tokens[*i];
+                    let t = x.ct(x.p.code.fun(f).ret);
+                    let call = body::call(x, f, &["s".into()], || "loc".into(), "", Some("r"));
+                    if body::can_fail(x, f) {
+                        self.line(format!("        {} r{{}};", t));
+                        self.line(format!("        if (!{}) return false;", call));
+                    } else {
+                        self.line(format!("        {} r = {};", t, call));
+                    }
+                    self.line(format!("        ty_put<{}>(*cx.a, out, r);", t));
+                }
                 Convert::Extern(i) => {
                     self.line(format!("        auto r = cx.x->{}(*cx.a, s);", x.p.names.externs[*i]));
                     self.line("        if (!r) return ty_fail(cx, r.error(), loc);");

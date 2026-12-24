@@ -7,12 +7,12 @@ type Item =
   | Pair { key: string, value: string }
   | Bad(string)
 
-token STR(string)   = /"([^"\\\n]|\\.)*"/ -> unescape($text)
+token STR(string)   = /"([^"\\\n]|\\.)*"/ -> unquote($text)
 token IDENT(string) = /[a-z]+/
 token ":" ";"
 skip /[ \t\n]+/
 
-extern unescape(string) -> string
+extern unquote(string) -> string
 
 start items
 

@@ -446,7 +446,7 @@ fn acts(c: &Checked, a: &UserAction) -> bool {
         let here = match &e.kind {
             TExprKind::Fail(..) => true,
             TExprKind::Binary(BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr, _, _) => true,
-            TExprKind::Call(Callee::Builtin(b), _) => matches!(b, Builtin::IntOfString | Builtin::FloatOfString | Builtin::Trace),
+            TExprKind::Call(Callee::Builtin(b), _) => matches!(b, Builtin::IntOfString | Builtin::FloatOfString | Builtin::IntOfBase | Builtin::FloatOfHex | Builtin::Unescape | Builtin::Trace),
             TExprKind::Call(Callee::Fun(f), _) => {
                 !seen.contains(f) && {
                     seen.push(*f);

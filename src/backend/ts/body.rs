@@ -114,14 +114,13 @@ fn shape(f: &Fun) -> Shape {
 
 /// The call of a `fn`
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(f);
+    let s = shape(x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.externs.then(|| externs.to_string()));
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "$r".to_string()));
     all.extend(args.iter().cloned());
-    format!("$fn_{}({})", f.name, all.join(", "))
+    format!("$fn_{}({})", x.p.code.fun_name(f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `$fn_<name>`. They take the externs, the location where their
@@ -129,7 +128,7 @@ pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> Stri
 /// need
 pub fn functions(x: &Cx) -> Vec<String> {
     let mut out = vec![];
-    for f in x.p.code.funs.iter().filter(|f| f.kind == FunKind::User) {
+    for (f, name) in x.p.code.functions() {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -139,7 +138,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
         ps.extend(f.params.iter().map(|p| format!("{}: {}", b.names[p.var.index()], x.ts(f.vars[p.var.index()].ty))));
         let ret = if x.types().is_unit(f.ret) { "void".into() } else { x.ts(f.ret) };
         b.function();
-        out.push(format!("function $fn_{}({}): {} {{", f.name, ps.join(", "), ret));
+        out.push(format!("function $fn_{}({}): {} {{", name, ps.join(", "), ret));
         out.append(&mut b.out);
         out.extend(["}".into(), String::new()]);
     }
@@ -741,6 +740,9 @@ impl<'a> Body<'a> {
                     Checked::Shr => "$intShr",
                     Checked::ParseInt => "$intOfString",
                     Checked::ParseFloat => "$floatOfString",
+                    Checked::ParseIntBase => "$intOfBase",
+                    Checked::ParseHexFloat => "$hexFloat",
+                    Checked::Unescape => "$unescape",
                 };
                 call_of(f, &[self.atoms(xs), vec![self.atom(at).s]].concat())
             }
@@ -844,6 +846,23 @@ impl<'a> Body<'a> {
             Prim::Len => call_of("BigInt", &[a(0).dot(if x.linked(list()) { "n" } else { "length" }).s]),
             Prim::Chars if x.linked(ty) => self.of_list("$list", ty, &[fun("$chars").s]),
             Prim::Chars => fun("$chars"),
+            Prim::StrLen => fun("$strLen"),
+            Prim::Slice => fun("$slice"),
+            Prim::Replace => fun("$replace"),
+            Prim::Trim => fun("$trim"),
+            Prim::TrimStart => fun("$trimStart"),
+            Prim::TrimEnd => fun("$trimEnd"),
+            Prim::ToLower => fun("$toLower"),
+            Prim::ToUpper => fun("$toUpper"),
+            Prim::StrContains => a(0).call("includes", &[a(1).s]),
+            Prim::StartsWith => a(0).call("startsWith", &[a(1).s]),
+            Prim::EndsWith => a(0).call("endsWith", &[a(1).s]),
+            Prim::Split if x.linked(ty) => self.of_list("$list", ty, &[fun("$split").s]),
+            Prim::Split => fun("$split"),
+            Prim::JoinWith if x.linked(list()) => call_of("$toArray", &[a(0).s]).call("join", &[a(1).s]),
+            Prim::JoinWith => a(0).call("join", &[a(1).s]),
+            Prim::IntToFloat => fun("Number"),
+            Prim::FloatToStr => fun("$sexpFloat"),
             Prim::CharCode => fun("$charCode"),
             Prim::CharOf => fun("$charOf"),
             Prim::LocOf => match self.atom_ty(&xs[0]).map(|t| x.types().get(t)) {

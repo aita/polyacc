@@ -1,0 +1,119 @@
+// Values of tokens written as expressions, with functions, matches, locations, options, records,
+// errors and externs; the functions on strings, numbers and lists; and list comprehensions
+grammar Lexemes
+
+type Num = { value: int, unit: Option<string> }
+
+type V =
+  | I(int)
+  | F(float)
+  | S(string)
+  | B(bool)
+  | L(List<string>)
+  | N(List<int>)
+  | P(List<(int, string)>)
+  | O(Option<string>)
+  | OI(Option<int>)
+  | Q(Num)
+  | At(loc)
+  | All(List<V>)
+
+extern classify(string) -> string
+
+fn based(s: string) -> int =
+  let digits = remove(slice(s, 2), "_")
+  match to_lower(slice(s, 0, 2)) with
+  | "0x" -> parse_int(digits, base: 16)
+  | "0o" -> parse_int(digits, base: 8)
+  | "0b" -> parse_int(digits, base: 2)
+  | _ -> fail("bad prefix")
+
+fn measured(s: string) -> Num =
+  match [c | c <- chars(s), !(char_code(c) >= 48 && char_code(c) <= 57)] with
+  | [] -> Num { value: parse_int(s), unit: None }
+  | cs ->
+      let unit = join(cs, "")
+      Num { value: parse_int(slice(s, 0, -len(unit))), unit: Some(unit) }
+
+// `x` is a part of `v`, so the function may call itself in a comprehension
+fn double(v: V) -> V =
+  match v with
+  | All(vs) -> All([double(x) | x <- vs])
+  | I(n) -> I(n * 2)
+  | S(s) -> S(s ++ s)
+  | _ -> v
+
+token BASED(int)           = /0[xXoObB][0-9a-zA-Z_]*/ -> based($text)
+token NUM(Num)             = /[0-9]+[a-z%]*/ -> measured($text)
+token HEXF(float)          = /h[-+]?[0-9a-fA-FxX.pP+-]*/ -> parse_float(slice($text, 1), base: 16)
+token STR(string)          = /"([^"\\]|\\(.|\n))*"/ -> unescape(slice($text, 1, -1))
+token RAW(string)          = /'[^']*'/ -> slice($text, 1, -1)
+token KIND(string)         = /\$[a-z]+/ -> classify(slice($text, 1))
+token MARK(loc)            = /@+/ -> $loc
+token SOME(Option<string>) = /\?[a-z]*/ -> if len($text) == 1 then None else Some(slice($text, 1))
+token INT(int)             = /-?#[^ \n]*/ ->
+    match split($text, "#") with
+    | [sign, n, b] -> parse_int(sign ++ n, base: parse_int(b))
+    | _ -> fail("no base in " ++ $text, loc: $loc)
+
+token "slice" "find" "replace" "split" "case" "trim" "float" "sum" "pairs" "small" "nested" "ends"
+      "has" "double" "(" ")" ","
+skip /[ \t\n]+/
+
+start main
+
+rule main = | xs=list(item) -> xs
+
+rule item =
+  | n=BASED                                         -> I(n)
+  | n=NUM                                           -> Q(n)
+  | f=HEXF                                          -> F(f)
+  | s=STR                                           -> S(s)
+  | s=RAW                                           -> S(s)
+  | s=KIND                                          -> S(s)
+  | l=MARK                                          -> At(l)
+  | o=SOME                                          -> O(o)
+  | n=INT                                           -> I(n)
+  | "slice" s=text n=NUM m=NUM ->
+      let i = n.value
+      let j = m.value
+      L(
+        [
+          slice(s, i),
+          slice(s, -i),
+          slice(s, i, j),
+          slice(s, -i, j),
+          slice(s, i, -j),
+          slice(s, -i, -j),
+          slice(s, 0, 4000000000000000000)
+        ]
+      )
+  | "find" s=text t=text ->
+      All([I(len(s)), B(contains(s, t)), B(starts_with(s, t)), B(ends_with(s, t))])
+  | "replace" s=text a=text b=text                  -> L([replace(s, a, b), remove(s, a)])
+  | "split" s=text t=text ->
+      let parts = split(s, t)
+      All([L(parts), S(join(parts, "|")), I(len(parts)), L([trim(p) | p <- parts, p != ""])])
+  | "case" s=text                                   -> L([to_lower(s), to_upper(s)])
+  | "trim" s=text                                   -> L([trim(s), trim_start(s), trim_end(s)])
+  | "float" f=HEXF                                  -> S(float_to_string(f))
+  | "float" n=INT                                   -> F(int_to_float(n))
+  | "sum" "(" xs=separated_list(",", NUM) ")" ->
+      N([x.value + n | let n = len(xs), x <- xs, x.value > 1])
+  | "pairs" "(" xs=separated_list(",", NUM) ")" s=text ->
+      P([(x.value, c ++ s) | x <- xs, c <- chars(s), x.value != 2 || c != "a"])
+  | "small" "(" xs=separated_list(",", NUM) ")" ->
+      // (Only the elements that a pattern matches)
+      P([(n, u) | Num { value: n, unit: Some(u @ ("k" | "m")) } <- xs])
+  | "nested" "(" xs=separated_list(",", NUM) ")" ->
+      All([N([x.value * y.value | y <- xs]) | x <- xs])
+  | "ends" "(" xs=separated_list(",", NUM) ")" ->
+      let ns = [x.value | x <- xs]
+      All([OI(first(ns)), OI(last(ns)), At($loc), All([At($loc(xs)) | _ <- ns])])
+  | "has" "(" xs=separated_list(",", RAW) ")" s=RAW -> B(contains(xs, s))
+  | "double" x=item                                 -> double(x)
+  | "double" "(" xs=list(item) ")"                  -> double(All(xs))
+
+rule text =
+  | s=RAW -> s
+  | s=STR -> s

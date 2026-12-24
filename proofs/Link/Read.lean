@@ -132,15 +132,32 @@ def level : String → Except String Level
   | "error" => .ok .error
   | l => .error s!"unknown level {l}"
 
-/-- A built-in function; `t` is the type of the call -/
-def builtin (name : String) (t : Ty) : Except String Prim :=
+/-- A built-in function; `t` is the type of the call, `args` of its arguments -/
+def builtin (name : String) (t : Ty) (args : List Ty) : Except String Prim :=
   match name, t with
   | "parse_int", _ => .ok .parseInt
   | "parse_float", _ => .ok .parseFloat
   | "int_to_string", _ => .ok .intToString
   | "concat", _ => .ok .concat
   | "reverse", _ => .ok .reverse
-  | "len", _ => .ok .len
+  | "len", _ => .ok (if args = [.string] then .str .len else .len)
+  | "contains", _ => .ok (.str .contains)
+  | "starts_with", _ => .ok (.str .startsWith)
+  | "ends_with", _ => .ok (.str .endsWith)
+  | "slice", _ => .ok (.str .slice)
+  | "replace", _ => .ok (.str .replace)
+  | "trim", _ => .ok (.str .trim)
+  | "trim_start", _ => .ok (.str .trimStart)
+  | "trim_end", _ => .ok (.str .trimEnd)
+  | "to_lower", _ => .ok (.str .lower)
+  | "to_upper", _ => .ok (.str .upper)
+  | "split", _ => .ok (.str .split)
+  | "join", _ => .ok (.str .join)
+  | "unescape", _ => .ok (.str .unescape)
+  | "parse_int_base", _ => .ok (.str .parseBase)
+  | "parse_hex_float", _ => .ok (.str .parseHex)
+  | "int_to_float", _ => .ok (.str .intToFloat)
+  | "float_to_string", _ => .ok (.str .floatToString)
   | "trace", _ => .ok .trace
   | "loc_of", _ => .ok .locOf
   | "same_start", _ => .ok .sameStart
@@ -234,7 +251,9 @@ partial def expr (N : Names) (j : Json) : Read Expr := do
     let c ← field j "callee"
     let es ← many "args"
     match ← kind c with
-    | "Builtin" => return prim (← builtin (← str c "name") t) es
+    | "Builtin" =>
+      let ts ← (← arr j "args").toList.mapM fun a => do ty (← field a "ty")
+      return prim (← builtin (← str c "name") t ts) es
     | "Extern" => return .extern (← nat c "id") (.ofList es)
     | "Function" => return .call (← nat c "id") (.ofList es)
     | "Operation" =>
@@ -278,7 +297,7 @@ def root (N : Names) (name : String) (t : Ty) (j : Json) : Read Root := do
 
 def spec' (j : Json) : Read Spec := do
   let version ← nat j "version"
-  if version ≠ 8 then throw s!"IR version {version}, expected 8"
+  if version ≠ 9 then throw s!"IR version {version}, expected 9"
   let functions ← arr j "functions"
   let effects ← arr j "effects"
   let handlers ← arr j "handlers"

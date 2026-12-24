@@ -1,0 +1,42 @@
+// Mistakes in list comprehensions and in calls of the functions on strings, numbers and lists
+grammar Comprehensions
+
+type E = | Num(int) | List(List<E>) | Pair(E, E)
+
+extern f(string) -> string
+
+effect Count = | next() -> int
+handler Counter(n: int = 0) : Count =
+  | next() -> n := n + 1; n
+
+token A(string) = /a+/
+token B(int) = /b+/ -> parse_int($text, base: 40)
+token C(float) = /c+/ -> parse_float($text, base: 8)
+token D(int) = /d+/ -> parse_int($text, bass: 8)
+token G(int) = /g+/ -> parse_int($text, 8)
+skip / +/
+
+fn ok(e: E) -> E =
+  match e with
+  | List(es) -> List([ok(x) | x <- es])
+  | Pair(a, b) -> Pair(ok(a), ok(b))
+  | _ -> e
+
+fn endless(e: E) -> E = List([endless(e) | _ <- [1, 2]])
+fn unused(xs: List<int>) -> List<int> = [1 | x <- xs]
+fn shadow(xs: List<int>, x: int) -> List<int> = [x + 1 | x <- xs, let x = x * 2, x > x]
+fn wrong_list(n: int) -> List<int> = [x | x <- n]
+fn wrong_cond(xs: List<int>) -> List<int> = [x | x <- xs, x]
+fn wrong_elem(xs: List<int>) -> List<string> = [x | x <- xs]
+fn not_in_scope(xs: List<int>) -> List<int> = [x | x > 1, x <- xs]
+fn refutable(xs: List<Option<int>>) -> List<int> = [y | x <- xs, let Some(y) = x]
+fn lens(n: int) -> int = len(n)
+fn has(xs: List<E>, n: int) -> bool = contains(xs, Num(n)) || contains(n, 1) || contains("a", 1)
+fn few() -> string = slice("a")
+fn many() -> string = trim("a", "b")
+fn slice(x: int) -> int = x
+
+start s
+
+rule s =
+  | xs=list(A) -> [next() | _ <- xs]

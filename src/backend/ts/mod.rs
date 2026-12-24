@@ -29,6 +29,7 @@ mod types;
 pub use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.ts");
+const STRINGS: &str = include_str!("strings.ts");
 
 /// Reserved words of JavaScript / TypeScript, and globals the generated code uses
 const KEYWORDS: &[&str] = &[
@@ -149,6 +150,10 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.out.push_str(RUNTIME);
         self.line("");
+        if self.x.p.code.uses_strings() {
+            self.out.push_str(STRINGS);
+            self.line("");
+        }
         self.token_kinds();
         self.types();
         self.externs();
@@ -377,7 +382,10 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "(s, l) => $intOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "(s, l) => $floatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => {
+                    let call = body::call(self.x, self.x.p.code.tokens[k], "x as Externs", &["s".into()], "l");
+                    format!("(s, l, x) => {}", call)
+                }
                 Some(Convert::Extern(i)) => format!("(s, _l, x) => (x as Externs).{}(s)", self.x.p.names.externs[i]),
             };
             convs.push(format!("{}: {}", k + FIRST_TOKEN, conv));

@@ -167,8 +167,8 @@ pub fn set_conformance_externs(it: &Interp) {
     let names: Vec<String> = it.checked().externs.iter().map(|e| e.name.clone()).collect();
     for name in names {
         match name.as_str() {
-            "unescape" => it.set_extern(
-                "unescape",
+            "unquote" => it.set_extern(
+                "unquote",
                 Box::new(move |a: &[Val]| {
                     let a0 = s(&a[0]);
                     let mut out = String::new();
@@ -189,6 +189,7 @@ pub fn set_conformance_externs(it: &Interp) {
                     Ok(Val::Str(Rc::from(out.as_str())))
                 }),
             ),
+            "classify" => it.set_extern("classify", Box::new(move |a: &[Val]| if s(&a[0]) == "bad" { Err("a bad kind".to_string()) } else { Ok(Val::Str(Rc::from(format!("kind {}", s(&a[0])).as_str()))) })),
             "hex" => it.set_extern("hex", Box::new(move |a: &[Val]| {
                 let a0 = s(&a[0]);
                 if a0.len() > 17 {

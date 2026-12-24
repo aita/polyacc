@@ -52,7 +52,7 @@ extern pick((int, string), List<Option<V>>) -> Pair
 start top item
 
 fn twice(x: int) -> bool = x == x && true || false != (x == 0)
-fn first(xs: List<V>) -> V =
+fn oldest(xs: List<V>) -> V =
   match xs with
   | [] -> Nil
   | [x] | [x, _] -> x
@@ -171,3 +171,5 @@ fn nested2(a: Option<int>, b: Option<int>) -> int =
   match a with
   | Some(x) -> match b with Some(y) -> x + y | None -> x
   | None -> match b with Some(y) -> y | None -> 0
+fn comps(xs: List<Option<int>>) -> List<(int, string)> =
+  [(n, s) | Some(n) <- xs, let m = n * 2, m > parse_int("ff", base: 16), s <- ["a", "b"]]

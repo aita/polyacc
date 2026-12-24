@@ -618,9 +618,17 @@ fn ts_externs(name: &str) -> &'static str {
   },
 };"#
         }
+        "lexemes" => {
+            r#"const X: m.Externs = {
+  classify(a0: string): string {
+    if (a0 === "bad") throw new m.ActionError("a bad kind");
+    return "kind " + a0;
+  },
+};"#
+        }
         "strs" => {
             r#"const X: m.Externs = {
-  unescape(a0: string): string {
+  unquote(a0: string): string {
     let out = "";
     for (let i = 1; i < a0.length - 1; i++) {
       const c = a0[i]!;
@@ -801,6 +809,16 @@ fn java_externs(name: &str) -> &'static str {
     };
 "#
         }
+        "lexemes" => {
+            r#"
+    static final Externs X = a0 -> {
+        if (a0.equals("bad")) {
+            throw new ActionError("a bad kind");
+        }
+        return "kind " + a0;
+    };
+"#
+        }
         "strs" => {
             r#"
     static final Externs X = a0 -> {
@@ -966,10 +984,22 @@ struct Ext : m::Externs {
 static const Ext X;
 "#
         }
+        "lexemes" => {
+            r#"
+struct Ext : m::Externs {
+    m::Result<std::string_view, std::string> classify(m::Arena& a, std::string_view a0) const override {
+        if (a0 == "bad") return m::err("a bad kind");
+        return a.str("kind " + std::string(a0));
+    }
+};
+
+static const Ext X;
+"#
+        }
         "strs" => {
             r#"
 struct Ext : m::Externs {
-    m::Result<std::string_view, std::string> unescape(m::Arena& a, std::string_view a0) const override {
+    m::Result<std::string_view, std::string> unquote(m::Arena& a, std::string_view a0) const override {
         std::string out;
         for (size_t i = 1; i + 1 < a0.size(); i++) {
             char c = a0[i];
@@ -1105,11 +1135,13 @@ fn compare_native(name: &str, cases: &[(String, String)], want: &str, other: &st
         let hidden = match name {
             "funs" => word("ar") || word("shl") || repaired_by(a, "\\\"ar\\\""),
             "tail" => number("63") || number("64"),
+            // In base 16
+            "lexemes" => input.contains("7fffffffffffffff") || input.contains("-#8000000000000000#"),
             _ => false,
         };
         let lexical_errors = |out: &str| out.lines().rfind(|l| l.starts_with("tokens")).unwrap_or("").split(' ').filter(|t| t.starts_with("1:")).count();
         let excused = a.replace("integer overflow in division", "integer overflow") == *b
-            || hidden && b.contains("integer overflow")
+            || hidden && (b.contains("integer overflow") || b.contains("integer out of range"))
             || mentions_wide_int(input) && lexical_errors(b) > lexical_errors(a)
             || (mentions_wide_int(input) || mentions_wide_int(a)) && (b.contains("integer overflow") || b.contains("integer out of range"));
         assert!(excused, "{}: the interpreter and OCaml (int) disagree on case {:?}\n--- interpreter\n{}--- ocaml\n{}", name, cases.get(idx), a, b);
@@ -2934,7 +2966,7 @@ fn cross_strs() {
         vocab: &["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"],
         py_externs: r#"
 class Ext:
-    def unescape(self, a0: str) -> str:
+    def unquote(self, a0: str) -> str:
         out = []
         i = 1
         while i < len(a0) - 1:
@@ -2962,7 +2994,7 @@ X = (Ext(),)
         go_externs: r#"
 type ext struct{}
 
-func (ext) Unescape(a0 string) string {
+func (ext) Unquote(a0 string) string {
 	var b strings.Builder
 	for i := 1; i < len(a0)-1; i++ {
 		c := a0[i]
@@ -2993,7 +3025,7 @@ var X ext
 struct Ext;
 
 impl m::Externs for Ext {
-    fn unescape<'a>(&self, arena: &'a m::Arena, a0: &'a str) -> Result<&'a str, String> {
+    fn unquote<'a>(&self, arena: &'a m::Arena, a0: &'a str) -> Result<&'a str, String> {
         let mut out = String::new();
         let mut it = a0[1..a0.len() - 1].chars();
         while let Some(c) = it.next() {
@@ -3014,7 +3046,7 @@ impl m::Externs for Ext {
 }
 "#,
         c_externs: r#"
-static const char *ext_unescape(void *ctx, StrsArena *arena, strs_str a0, strs_str *out) {
+static const char *ext_unquote(void *ctx, StrsArena *arena, strs_str a0, strs_str *out) {
     size_t n = a0.len;
     char *b = strs_arena_alloc(arena, n);
     size_t k = 0;
@@ -3038,11 +3070,11 @@ static const char *ext_unescape(void *ctx, StrsArena *arena, strs_str a0, strs_s
     return NULL;
 }
 
-static const StrsExterns X = {NULL, ext_unescape};
+static const StrsExterns X = {NULL, ext_unquote};
 "#,
         ml_externs: r#"
 let x : externs = {
-  unescape = (fun a0 ->
+  unquote = (fun a0 ->
     let b = Buffer.create (String.length a0) in
     let i = ref 1 in
     while !i < String.length a0 - 1 do
@@ -3061,6 +3093,66 @@ let x : externs = {
     done;
     Buffer.contents b);
 }
+"#,
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_lexemes() {
+    run_spec(&Spec {
+        path: "tests/cross/lexemes.polypact",
+        starts: &[("main", "Main")],
+        vocab: &[
+            "0x1F", "0b1_0", "0b2", "12", "3k", "7m", "h1.8p1", "hx", "\"\\x41b\"", "\"\\q\"", "'aXa'", "'X'", "''", "$name", "$bad", "@", "?", "?a", "#11#3", "#9#9", "slice", "find", "replace",
+            "split", "case", "trim", "float", "sum", "pairs", "small", "nested", "ends", "has", "double", "(", ")", ",",
+        ],
+        py_externs: r#"
+class Ext:
+    def classify(self, a0: str) -> str:
+        if a0 == "bad":
+            raise m.ActionError("a bad kind")
+        return "kind " + a0
+
+X = (Ext(),)
+"#,
+        go_externs: r#"
+type ext struct{}
+
+func (ext) Classify(a0 string) string {
+	if a0 == "bad" {
+		panic(&m.ActionError{Message: "a bad kind"})
+	}
+	return "kind " + a0
+}
+
+var X ext
+"#,
+        rs_externs: r#"
+struct Ext;
+
+impl m::Externs for Ext {
+    fn classify<'a>(&self, arena: &'a m::Arena, a0: &'a str) -> Result<&'a str, String> {
+        if a0 == "bad" { Err("a bad kind".to_string()) } else { Ok(arena.alloc_str(&format!("kind {}", a0))) }
+    }
+}
+"#,
+        c_externs: r#"
+static const char *ext_classify(void *ctx, LexemesArena *arena, lexemes_str a0, lexemes_str *out) {
+    (void)ctx;
+    if (a0.len == 3 && memcmp(a0.ptr, "bad", 3) == 0) return "a bad kind";
+    char *b = lexemes_arena_alloc(arena, a0.len + 5);
+    memcpy(b, "kind ", 5);
+    memcpy(b + 5, a0.ptr, a0.len);
+    *out = (lexemes_str){b, a0.len + 5};
+    return NULL;
+}
+
+static const LexemesExterns X = {NULL, ext_classify};
+"#,
+        ml_externs: r#"
+let x : externs = { classify = (fun a0 -> if a0 = "bad" then raise (Action_error "a bad kind") else "kind " ^ a0) }
 "#,
         ml_features: &[],
         features: &[],

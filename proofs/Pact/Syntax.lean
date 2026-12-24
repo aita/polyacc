@@ -122,6 +122,15 @@ inductive Pat where
   | con (c : Con) (args : List Pat)
   deriving Repr, Inhabited
 
+/-- Built-in functions on strings, and conversions that `Prim` does not have -/
+inductive StrPrim where
+  | len | contains | startsWith | endsWith | slice | replace
+  | trim | trimStart | trimEnd | lower | upper
+  | split | join
+  | unescape | parseBase | parseHex
+  | intToFloat | floatToString
+  deriving DecidableEq, Repr
+
 /-- Built-in functions and operators that evaluate all their operands -/
 inductive Prim where
   | add | sub | mul | neg | div | rem
@@ -132,6 +141,7 @@ inductive Prim where
   | parseInt | parseFloat | intToString | chars | charCode | charOf
   | locOf | at_ | sameStart
   | trace
+  | str (o : StrPrim)
   /-- Field k of record type `ty` -/
   | field (ty k : Nat)
   | mapEmpty (k v : Ty) | mapGet | mapSet | mapRemove

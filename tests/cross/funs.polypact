@@ -75,11 +75,11 @@ fn show_ints(xs: List<int>) -> List<string> =
   | [] -> []
   | [x, ..rest] -> [int_to_string(x), ..show_ints(rest)]
 
-fn join(xs: List<string>, sep: string) -> string =
+fn joined(xs: List<string>, sep: string) -> string =
   match xs with
   | [] -> ""
   | [x] -> x
-  | [x, ..rest] -> x ++ sep ++ join(rest, sep)
+  | [x, ..rest] -> x ++ sep ++ joined(rest, sep)
 
 // Errors in functions are reported at the rule being reduced
 fn num_of(s: string) -> int = parse_int(s)
@@ -211,10 +211,10 @@ fn codes(cs: List<string>) -> List<string> =
 rule prog = | ss=separated_list(";", stmt) -> ss
 
 rule stmt =
-  | "tree" t=tree                               -> Text(join(show_ints(leaves(trace(t))), ","))
+  | "tree" t=tree                               -> Text(joined(show_ints(leaves(trace(t))), ","))
   | "mirror" t=tree                             -> Tr(mirror(t))
   | "evens" "(" xs=separated_list(",", NUM) ")" -> Ints(evens(xs))
-  | "rev" ws=list(WORD)                         -> Text(join(rev_onto([], ws), " "))
+  | "rev" ws=list(WORD)                         -> Text(joined(rev_onto([], ws), " "))
   | "pt" a=NUM b=NUM w=WORD ms=list(modifier) ->
       Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] }))
   | "num" w=WORD                                -> Num_(num_of(w))
@@ -224,7 +224,7 @@ rule stmt =
   | "op" w=WORD a=NUM b=NUM                     -> Num_(op(w, a, b))
   | "chs" w=WORD ->
       Text(
-        join(codes(chars(w)), " ")
+        joined(codes(chars(w)), " ")
           ++ " "
           ++ int_to_string(char_code(""))
           ++ char_of(-1)

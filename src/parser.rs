@@ -1940,13 +1940,74 @@ impl<'d> Parser<'d> {
             );
             return Err(Reported);
         }
+        if self.arrow_at(self.pos) {
+            let d = Diagnostic::error(self.span().to(self.toks[self.pos + 1].span), "expected `->` or `if` and a guard, found `<-`");
+            self.diags.push(d.note("a `match` in front of the `|` of a list comprehension goes in parentheses: `[(match x with ...) | x <- xs]`"));
+            return Err(Reported);
+        }
         let guard = if self.eat(&Tok::Kw(Kw::If)) { Some(self.delimited_expr()?) } else { None };
         self.expect(&Tok::Arrow, if guard.is_some() { "`->`" } else { "`->` or `if` and a guard" })?;
         Ok(Arm { pat, guard, body: self.arm_body()? })
     }
 
-    /// After `[`: `[a, b]` or `[a, b, ..rest]`.
+    /// Whether `|` and a later `<-` are between here and the end of the bracket (`all`: or the next
+    /// comma), outside of other brackets
+    fn arrow_ahead(&self, all: bool) -> bool {
+        let (mut depth, mut bar) = (0, !all);
+        for k in self.pos..self.toks.len() {
+            match self.toks[k].tok {
+                Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RBrace if depth == 0 => return false,
+                Tok::RParen | Tok::RBracket | Tok::RBrace => depth -= 1,
+                Tok::Comma if depth == 0 && !all => return false,
+                Tok::Bar if depth == 0 => bar = true,
+                Tok::Lt if depth == 0 && bar && self.arrow_at(k) => return true,
+                Tok::Eof => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Whether `<-` is at token `k` (it is no token: `a <-1` compares)
+    fn arrow_at(&self, k: usize) -> bool {
+        self.toks[k].tok == Tok::Lt && self.toks.get(k + 1).is_some_and(|t| t.tok == Tok::Minus && t.span.lo == self.toks[k].span.hi)
+    }
+
+    /// After `[`: `e | p <- xs, cond, let q = a]`
+    fn comprehension(&mut self, lo: Span) -> PResult<Expr> {
+        let e = self.arm_body()?;
+        self.expect(&Tok::Bar, "`|` and `x <- xs`")?;
+        let mut quals = Vec::new();
+        loop {
+            quals.push(if self.eat(&Tok::Kw(Kw::Let)) {
+                let (p, ty, e) = self.let_head()?;
+                Qual::Let(p, ty, e)
+            } else if self.arrow_ahead(false) {
+                let p = self.pattern()?;
+                if !self.arrow_at(self.pos) {
+                    return self.err("`<-`");
+                }
+                self.bump();
+                self.bump();
+                Qual::Gen(p, self.delimited_expr()?)
+            } else {
+                Qual::Cond(self.delimited_expr()?)
+            });
+            if !self.eat(&Tok::Comma) || self.at(&Tok::RBracket) {
+                break;
+            }
+        }
+        let hi = self.expect(&Tok::RBracket, "`,` or `]`")?;
+        self.wrap(quals.len())?;
+        Ok(Expr { kind: ExprKind::Comp(Box::new(e), quals), span: lo.to(hi) })
+    }
+
+    /// After `[`: `[a, b]`, `[a, b, ..rest]` or a comprehension.
     fn list_expr(&mut self, lo: Span) -> PResult<Expr> {
+        if self.arrow_ahead(true) {
+            return self.comprehension(lo);
+        }
         let mut es = Vec::new();
         let mut rest = None;
         while !self.at(&Tok::RBracket) {

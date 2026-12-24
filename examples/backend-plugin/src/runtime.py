@@ -320,6 +320,100 @@ def _float_of_string(s, loc):
     return float(s)
 
 
+# The functions on strings: positions count characters
+_SPACE = " \t\n\r\x0b\x0c"
+_LOWER = {c: c + 32 for c in range(65, 91)}
+_UPPER = {c: c - 32 for c in range(97, 123)}
+_HEX_RE = _re.compile(r"([-+]?)(?:0[xX])?((?=\.?[0-9a-fA-F])[0-9a-fA-F]*(?:\.[0-9a-fA-F]*)?)(?:[pP]([-+]?)([0-9]+))?")
+_ESCAPES = {
+    "n": "\n",
+    "t": "\t",
+    "r": "\r",
+    "0": "\0",
+    "a": "\x07",
+    "b": "\x08",
+    "f": "\x0c",
+    "v": "\x0b",
+    "/": "/",
+    "\\": "\\",
+    '"': '"',
+    "'": "'",
+    "`": "`",
+}
+_ESCAPE_RE = _re.compile(
+    r"\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]{1,6})\}"
+    r"|u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|(.?))",
+    _re.DOTALL,
+)
+
+
+def _str_trim(s):
+    return s.strip(_SPACE)
+
+
+def _str_trim_start(s):
+    return s.lstrip(_SPACE)
+
+
+def _str_trim_end(s):
+    return s.rstrip(_SPACE)
+
+
+def _str_lower(s):
+    """(Only of ASCII letters)"""
+    return s.translate(_LOWER)
+
+
+def _str_upper(s):
+    return s.translate(_UPPER)
+
+
+def _int_of_base(s, base, loc):
+    if not 2 <= base <= 36:
+        raise _ActionError(f"parse_int: the base {base} is not between 2 and 36", loc)
+    digits = s[1:] if s[:1] == "-" else s
+    if not (digits.isascii() and digits.isalnum() and int(max(digits.lower()), 36) < base):
+        raise _ActionError(f"parse_int: invalid integer {py_repr(s)}", loc)
+    digits = digits.lstrip("0")
+    # (int() may refuse, or take long for, many digits)
+    v = 2**64 if len(digits) > 64 else int(digits or "0", base)
+    if s[0] == "-":
+        v = -v
+    if not -(2**63) <= v < 2**63:
+        raise _ActionError(f"parse_int: integer out of range {py_repr(s)}", loc)
+    return v
+
+
+def _hex_float(s, loc):
+    m = _HEX_RE.fullmatch(s)
+    if not m:
+        raise _ActionError(f"parse_float: invalid float {py_repr(s)}", loc)
+    sign, number, minus, exp = m.groups()
+    exp = (exp or "0").lstrip("0")
+    try:
+        return float.fromhex(f"{sign}0x{number}p{minus or ''}{exp[:16] or '0'}")
+    except OverflowError:
+        return float(sign + "inf")
+
+
+def _unescape(s, loc):
+    def one(m):
+        x, braces, high, low, u, name = m.groups()
+        if high:
+            return chr(0x10000 + ((int(high, 16) & 0x3FF) << 10) + (int(low, 16) & 0x3FF))
+        if name is None:
+            c = int(x or braces or u, 16)
+            if c <= 0x10FFFF and not 0xD800 <= c <= 0xDFFF:
+                return chr(c)
+            name = "u"
+        elif name in _ESCAPES:
+            return _ESCAPES[name]
+        name = "\\" + name
+        raise _ActionError(f"unescape: invalid escape {py_repr(name)}", loc)
+
+    return _ESCAPE_RE.sub(one, s)
+
+
 def _i64(x):
     return ((x + 0x8000000000000000) & 0xFFFFFFFFFFFFFFFF) - 0x8000000000000000
 
@@ -402,6 +496,23 @@ BUILTINS = {
     "chars": lambda a, loc: Lst(a[0]),
     "char_code": lambda a, loc: ord(a[0][0]) if a[0] else -1,
     "char_of": lambda a, loc: _char_of(a[0]),
+    "int_to_float": lambda a, loc: float(a[0]),
+    "float_to_string": lambda a, loc: repr(a[0]),
+    "parse_int_base": lambda a, loc: _int_of_base(a[0], a[1], loc),
+    "parse_hex_float": lambda a, loc: _hex_float(a[0], loc),
+    "contains": lambda a, loc: a[1] in a[0],
+    "starts_with": lambda a, loc: a[0].startswith(a[1]),
+    "ends_with": lambda a, loc: a[0].endswith(a[1]),
+    "slice": lambda a, loc: a[0][a[1] : a[2]],
+    "replace": lambda a, loc: a[0].replace(a[1], a[2]) if a[1] else a[0],
+    "trim": lambda a, loc: _str_trim(a[0]),
+    "trim_start": lambda a, loc: _str_trim_start(a[0]),
+    "trim_end": lambda a, loc: _str_trim_end(a[0]),
+    "to_lower": lambda a, loc: _str_lower(a[0]),
+    "to_upper": lambda a, loc: _str_upper(a[0]),
+    "split": lambda a, loc: Lst(a[0].split(a[1]) if a[1] else [a[0]]),
+    "join": lambda a, loc: a[1].join(a[0]),
+    "unescape": lambda a, loc: _unescape(a[0], loc),
     "map_empty": lambda a, loc: Map(),
     "map_get": lambda a, loc: a[0].get(a[1]),
     "map_set": lambda a, loc: a[0].set(a[1], a[2]),
@@ -797,7 +908,9 @@ def _convert(kind, text, loc, x):
         return text
     if c["k"] == "Builtin":
         return BUILTINS[c["name"]]([text], loc)
-    return _call_extern(c["id"], [text], loc, x)
+    if c["k"] == "Extern":
+        return _call_extern(c["id"], [text], loc, x)
+    return ev(c["expr"], _Cx([text], [loc], loc, x), [])
 
 
 def tokenize(text, config=0, x=None):

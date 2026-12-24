@@ -63,7 +63,7 @@ pub fn lower(c: &Checked, g: &Grammar, interpreter: bool) -> Code {
         let token = c.tokens.iter().find(|t| t.convert == Some(crate::elab::Convert::Expr(k))).expect("the token of a value");
         let mut b = Body::new(&mut l, None);
         let v = b.var("text", &Ty::String);
-        b.param(v, ParamSource::Rhs(0));
+        b.param(v, ParamSource::Arg);
         b.slots = vec![b.atom_of(v)];
         b.locs = vec![Atom::Here];
         let block = b.block(e, Dest::Fun);
@@ -517,6 +517,7 @@ impl<'l, 'c> Body<'l, 'c> {
     fn expr(&mut self, e: &TExpr, out: &mut Vec<Stmt>) -> Reach<Atom> {
         let lit = |l: Lit| Ok(Atom::Lit(l));
         let op = match &e.kind {
+            TExprKind::Comp(..) => unreachable!("replaced by `desugar`"),
             TExprKind::Var(VarRef::Slot(i)) => return Ok(self.slots[*i].clone()),
             TExprKind::Var(VarRef::Local(x)) => return Ok(self.env.iter().rev().find(|(y, _)| x == y).expect("unbound local after type checking").1.clone()),
             TExprKind::Int(n) if fits63(*n) => return lit(Lit::Int(*n)),
@@ -671,12 +672,31 @@ impl<'l, 'c> Body<'l, 'c> {
             },
             Callee::Builtin(b) => {
                 let xs = self.exprs(args, out)?;
+                let on_string = args.first().is_some_and(|a| a.ty == Ty::String);
                 match b {
                     Builtin::IntOfString => Op::Checked(Checked_::ParseInt, xs, at),
                     Builtin::FloatOfString => Op::Checked(Checked_::ParseFloat, xs, at),
                     Builtin::StringOfInt => Op::Prim(Prim::IntToStr, xs),
                     Builtin::ListRev => Op::Prim(Prim::Reverse, xs),
-                    Builtin::ListLength => Op::Prim(Prim::Len, xs),
+                    Builtin::ListLength => Op::Prim(if on_string { Prim::StrLen } else { Prim::Len }, xs),
+                    Builtin::IntOfBase => Op::Checked(Checked_::ParseIntBase, xs, at),
+                    Builtin::FloatOfHex => Op::Checked(Checked_::ParseHexFloat, xs, at),
+                    Builtin::Unescape => Op::Checked(Checked_::Unescape, xs, at),
+                    Builtin::IntToFloat => Op::Prim(Prim::IntToFloat, xs),
+                    Builtin::StringOfFloat => Op::Prim(Prim::FloatToStr, xs),
+                    Builtin::Contains => Op::Prim(Prim::StrContains, xs),
+                    Builtin::StartsWith => Op::Prim(Prim::StartsWith, xs),
+                    Builtin::EndsWith => Op::Prim(Prim::EndsWith, xs),
+                    Builtin::Slice => Op::Prim(Prim::Slice, xs),
+                    Builtin::Replace => Op::Prim(Prim::Replace, xs),
+                    Builtin::Trim => Op::Prim(Prim::Trim, xs),
+                    Builtin::TrimStart => Op::Prim(Prim::TrimStart, xs),
+                    Builtin::TrimEnd => Op::Prim(Prim::TrimEnd, xs),
+                    Builtin::ToLower => Op::Prim(Prim::ToLower, xs),
+                    Builtin::ToUpper => Op::Prim(Prim::ToUpper, xs),
+                    Builtin::Split => Op::Prim(Prim::Split, xs),
+                    Builtin::Join => Op::Prim(Prim::JoinWith, xs),
+                    Builtin::First | Builtin::Last | Builtin::Remove => unreachable!("replaced by then"),
                     Builtin::LocOf => Op::Prim(Prim::LocOf, xs),
                     Builtin::SameStart => Op::Prim(Prim::SameStart, xs),
                     Builtin::Chars => Op::Prim(Prim::Chars, xs),

@@ -1,0 +1,20 @@
+// List comprehensions, and functions on lists that need the type of the elements, in guards. The two
+// guards with `contains` are the same, so they are one hidden token.
+grammar ListGuards
+
+type Item = Special(string) | Other(string)
+
+token WORD(string) = /[a-z]+/
+token "!"
+skip / +/
+
+start items
+rule items = | xs=item* -> xs
+rule item =
+  | w=WORD if len([c | c <- split(w, "x")]) > 1 -> Special(w)
+  | w=WORD if contains(["a", "b"], w)           -> Special(w)
+  | w=WORD if contains(["a", "b"], w) "!"       -> Special(w)
+  | w=WORD                                      -> Other(w)
+
+test items "a axe foo b ab b!" =
+  [Special("a"), Special("axe"), Other("foo"), Special("b"), Other("ab"), Special("b")]

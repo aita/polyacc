@@ -122,8 +122,7 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
 
 /// The call of a `fn`
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, externs: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(x, f);
+    let s = shape(x, x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.loc.then(loc));
     all.extend(s.externs.then(|| externs.to_string()));
@@ -132,7 +131,7 @@ pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, externs
     if all.is_empty() {
         all.push("()".into());
     }
-    format!("ty_fn_{} {}", f.name, all.join(" "))
+    format!("ty_fn_{} {}", x.p.code.fun_name(f), all.join(" "))
 }
 
 /// The functions of each function that calls others in a circle, and before them those that they call
@@ -167,8 +166,8 @@ fn groups(x: &Cx) -> Vec<Vec<usize>> {
         }
     }
     let (mut seen, mut order) = (vec![false; funs.len()], vec![]);
-    (0..funs.len()).filter(|f| funs[*f].kind == FunKind::User).for_each(|f| visit(&calls, f, &mut seen, &mut order));
-    let mut seen: Vec<bool> = funs.iter().map(|f| f.kind != FunKind::User).collect();
+    (0..funs.len()).filter(|f| funs[*f].is_function()).for_each(|f| visit(&calls, f, &mut seen, &mut order));
+    let mut seen: Vec<bool> = funs.iter().map(|f| !f.is_function()).collect();
     let mut out = vec![];
     for f in order.into_iter().rev() {
         let mut group = vec![];
@@ -199,6 +198,7 @@ pub fn functions(x: &Cx, out: &mut String) {
     for group in groups(x) {
         for (k, &id) in group.iter().enumerate() {
             let f = &x.p.code.funs[id];
+            let name = x.p.code.fun_name(FunId(id as u32));
             let s = shape(x, f);
             let mut b = Body::new(x, f, group.iter().copied().filter(|g| *g != id).collect());
             let mut ps = vec![];
@@ -216,7 +216,7 @@ pub fn functions(x: &Cx, out: &mut String) {
                 0 => "let",
                 _ => "and",
             };
-            *out += &format!("{} ty_fn_{} {} : {} =\n", word, f.name, ps.join(" "), x.ml(f.ret));
+            *out += &format!("{} ty_fn_{} {} : {} =\n", word, name, ps.join(" "), x.ml(f.ret));
             let lines = b.block(&f.body, To::Value).all;
             indent(lines).into_iter().for_each(|l| *out += &format!("{}\n", l));
             *out += "\n";
@@ -621,6 +621,9 @@ impl<'a> Body<'a> {
                     Checked::Shr => "ty_int_shr",
                     Checked::ParseInt => "ty_int_of_string",
                     Checked::ParseFloat => "ty_float_of_string",
+                    Checked::ParseIntBase => "ty_int_of_base",
+                    Checked::ParseHexFloat => "ty_hex_float",
+                    Checked::Unescape => "ty_unescape",
                 };
                 e(format!("{} {}", apply(f, xs, true).s, self.atom(at, true).at(ATOM)), APPLY)
             }
@@ -700,6 +703,21 @@ impl<'a> Body<'a> {
             Prim::Len if int64 => e(format!("Int64.of_int (List.length {})", a(0).at(ATOM)), APPLY),
             Prim::Len => apply("List.length", &[0]),
             Prim::Chars => apply("ty_chars", &[0]),
+            Prim::StrContains => apply("ty_contains", &[0, 1]),
+            Prim::StartsWith => apply("ty_starts_with", &[0, 1]),
+            Prim::EndsWith => apply("ty_ends_with", &[0, 1]),
+            Prim::Replace => apply("ty_replace", &[0, 1, 2]),
+            Prim::Trim => apply("ty_trim", &[0]),
+            Prim::TrimStart => apply("ty_trim_start", &[0]),
+            Prim::TrimEnd => apply("ty_trim_end", &[0]),
+            Prim::Split => apply("ty_split", &[0, 1]),
+            Prim::ToLower => apply("String.lowercase_ascii", &[0]),
+            Prim::ToUpper => apply("String.uppercase_ascii", &[0]),
+            Prim::StrLen => apply("ty_str_len", &[0]),
+            Prim::Slice => apply("ty_slice", &[0, 1, 2]),
+            Prim::JoinWith => apply("ty_join", &[0, 1]),
+            Prim::IntToFloat => apply(if int64 { "Int64.to_float" } else { "float_of_int" }, &[0]),
+            Prim::FloatToStr => apply("ty_sexp_float", &[0]),
             Prim::CharCode => apply("ty_char_code", &[0]),
             Prim::CharOf => apply("ty_char_of", &[0]),
             Prim::LocOf => match own(0) {

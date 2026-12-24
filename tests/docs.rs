@@ -479,6 +479,6 @@ fn command_line_is_complete() {
 #[test]
 fn builtins_are_complete() {
     let page = std::fs::read_to_string(root().join("docs/reference/expressions.md")).unwrap();
-    let missing: Vec<&str> = polypact::elab::types::Builtin::ALL.iter().map(|b| b.name()).filter(|b| !page.contains(&format!("| `{}(", b))).collect();
+    let missing: Vec<&str> = polypact::elab::types::Builtin::ALL.iter().map(|b| b.name()).filter(|b| !page.contains(&format!("| `{}(", b)) && !page.contains(&format!("<br>`{}(", b))).collect();
     assert!(missing.is_empty(), "not in docs/reference/expressions.md: {:?}", missing);
 }

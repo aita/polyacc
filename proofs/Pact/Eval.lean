@@ -1,4 +1,5 @@
 import Pact.Syntax
+import Pact.Strings
 /-!
 # Evaluation
 
@@ -17,6 +18,8 @@ inductive Err where
   | invalidInt (s : String)
   | intRange (s : String)
   | invalidFloat (s : String)
+  | badBase (n : Int64)
+  | invalidEscape (s : String)
   /-- `fail(m, loc: l)` -/
   | user (m : String)
   /-- An extern function raised an error -/
@@ -40,6 +43,8 @@ def Err.message : Err → String
   | .invalidInt s => "parse_int: invalid integer " ++ pyRepr s
   | .intRange s => "parse_int: integer out of range " ++ pyRepr s
   | .invalidFloat s => "parse_float: invalid float " ++ pyRepr s
+  | .badBase n => s!"parse_int: the base {n} is not between 2 and 36"
+  | .invalidEscape s => "unescape: invalid escape " ++ pyRepr s
   | .user m => m
   | .host m => m
 
@@ -204,6 +209,18 @@ def parseInt (s : String) : Except Err Int64 :=
     let n : Int := if neg then -(digitsToNat ds : Int) else digitsToNat ds
     if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok (Int64.ofInt n) else .error (.intRange s)
 
+def parseBase (s : String) (base : Int64) : Except Err Int64 :=
+  if base < 2 ∨ 36 < base then .error (.badBase base)
+  else
+    let (neg, ds) := match s.toList with
+      | '-' :: ds => (true, ds)
+      | ds => (false, ds)
+    match Strings.number base.toInt.toNat ds with
+    | none => .error (.invalidInt s)
+    | some n =>
+      let n : Int := if neg then -(n : Int) else n
+      if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok (Int64.ofInt n) else .error (.intRange s)
+
 def charOf (n : Int64) : String :=
   let k := n.toInt
   if 0 ≤ k ∧ k.toNat.isValidChar then (Char.ofNat k.toNat).toString else "\uFFFD"
@@ -237,6 +254,9 @@ structure Host where
   level : Option Val → Level → Level
   /-- The value of a decimal number: how it is rounded is not modeled -/
   parseFloat : String → Option Float
+  /-- The same of a hexadecimal one, and the shortest decimal number for a float -/
+  parseHex : String → Option Float
+  floatToString : Float → String
 
 /-- Where an expression is evaluated -/
 structure Cx where
@@ -248,6 +268,37 @@ structure Cx where
 def Res.ofInt (at_ : Loc) : Except Err Int64 → Res Val
   | .ok n => .ok (.ofInt n)
   | .error e => .fail e at_
+
+/-- The functions on strings; none if the operands are not of their types -/
+def strEval (host : Host) (o : StrPrim) (vs : List Val) : Option (Except Err Val) :=
+  let ofChars (cs : List Char) : Option (Except Err Val) := some (.ok (.ofStr (String.ofList cs)))
+  match o, vs with
+  | .len, [.con (.str s) _ _] => some (.ok (.ofInt (Int64.ofNat s.toList.length)))
+  | .contains, [.con (.str s) _ _, .con (.str t) _ _] => some (.ok (.ofBool (Strings.contains t.toList s.toList)))
+  | .startsWith, [.con (.str s) _ _, .con (.str t) _ _] => some (.ok (.ofBool (t.toList.isPrefixOf s.toList)))
+  | .endsWith, [.con (.str s) _ _, .con (.str t) _ _] => some (.ok (.ofBool (t.toList.isSuffixOf s.toList)))
+  | .slice, [.con (.str s) _ _, .con (.int i) _ _, .con (.int j) _ _] => ofChars (Strings.slice s.toList i j)
+  | .replace, [.con (.str s) _ _, .con (.str a) _ _, .con (.str b) _ _] =>
+    ofChars (if a.toList.isEmpty then s.toList else Strings.replace a.toList b.toList 0 s.toList)
+  | .trim, [.con (.str s) _ _] => ofChars (Strings.trimEnd (Strings.trimStart s.toList))
+  | .trimStart, [.con (.str s) _ _] => ofChars (Strings.trimStart s.toList)
+  | .trimEnd, [.con (.str s) _ _] => ofChars (Strings.trimEnd s.toList)
+  | .lower, [.con (.str s) _ _] => ofChars (s.toList.map Strings.lower)
+  | .upper, [.con (.str s) _ _] => ofChars (s.toList.map Strings.upper)
+  | .split, [.con (.str s) _ _, .con (.str t) _ _] =>
+    let parts := if t.toList.isEmpty then [s.toList] else Strings.split t.toList 0 [] s.toList
+    some (.ok (.ofList (parts.map fun cs => .ofStr (String.ofList cs))))
+  | .join, [a, .con (.str t) _ _] => (a.toList.bind (·.mapM Val.toStr)).map fun ss => .ok (.ofStr (t.intercalate ss))
+  | .unescape, [.con (.str s) _ _] => some (match Strings.unescape s.toList.length s.toList with
+    | .ok cs => .ok (.ofStr (String.ofList cs))
+    | .error cs => .error (.invalidEscape (String.ofList ('\\' :: cs))))
+  | .parseBase, [.con (.str s) _ _, .con (.int b) _ _] => some ((parseBase s b).map .ofInt)
+  | .parseHex, [.con (.str s) _ _] => some (match host.parseHex s with
+    | some f => .ok (.float f)
+    | none => .error (.invalidFloat s))
+  | .intToFloat, [.con (.int n) _ _] => some (.ok (.float n.toFloat))
+  | .floatToString, [.float f] => some (.ok (.ofStr (host.floatToString f)))
+  | _, _ => none
 
 def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
   match o, vs with
@@ -284,6 +335,10 @@ def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
   | .at_, [.loc l, .con c _ args] => .ok (relocate cx.types l c args)
   | .sameStart, [.loc l, .loc m] => .ok (.ofBool (l.start = m.start))
   | .trace, [v] => .ok v
+  | .str o, vs => match strEval cx.host o vs with
+    | some (.ok v) => .ok v
+    | some (.error e) => .fail e cx.here
+    | none => .stuck
   | .field _ k, [.con _ _ vs] => match vs[k]? with
     | some v => .ok v
     | none => .stuck

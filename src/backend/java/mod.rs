@@ -21,6 +21,7 @@ mod types;
 pub use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.java");
+const STRINGS: &str = include_str!("strings.java");
 
 const KEYWORDS: &[&str] = &[
     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double",
@@ -285,6 +286,10 @@ impl<'a> Emitter<'a> {
         }
         self.out.push_str(&runtime);
         self.line("");
+        if self.x.p.code.uses_strings() {
+            self.out.push_str(STRINGS);
+            self.line("");
+        }
         self.token_kinds();
         self.tuple_types();
         self.types();
@@ -516,7 +521,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "tyIntOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "tyFloatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Expr(_)) => unreachable!("rejected"),
+                Some(Convert::Expr(k)) => body::call(self.x, self.x.p.code.tokens[k], "x", &["s".into()], "l"),
                 Some(Convert::Extern(i)) => format!("x.{}(s)", self.x.p.names.externs[i]),
             };
             self.line(format!("        case {} -> {}; // {}", k + FIRST_TOKEN, body, comment(&tok.display())));

@@ -1,5 +1,4 @@
 token_values.polypact:4:8: warning: effect `Count` is never used
-token_values.polypact:10:28: error: type mismatch: expected `List<_>`, found `string`
 token_values.polypact:11:24: error: the value of a token cannot call operations
   4:18: `next` is an operation of effect `Count`
   note: the lexer can be ahead of the parser; call the operation in the rule's action or guard

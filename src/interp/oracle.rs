@@ -10,6 +10,7 @@ use crate::elab::tail::Tail;
 use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
 use crate::elab::types::{Builtin, Payload, Ty};
 use crate::grammar::{ProdAction, SlotSrc, UserAction};
+use crate::ir::code::Prim;
 use std::rc::Rc;
 
 /// What an action sees: its slots, their locations and `$loc`.
@@ -86,6 +87,7 @@ impl Model {
             TExprKind::Str(s) => Val::str(s),
             TExprKind::Bool(b) => Val::Bool(*b),
             TExprKind::Unit => Val::Unit,
+            TExprKind::Comp(..) => unreachable!("a function after `desugar`"),
             TExprKind::Ctor { ty, ctor, args } => {
                 let args = many(args, env)?;
                 // A constructor's own `loc: loc` field is its location (as in the generated parsers)
@@ -319,6 +321,48 @@ impl Model {
                 }
             }
             Callee::Builtin(Builtin::FloatOfString) => Val::Float(rt::float_of_string(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::IntOfBase) => match a[1] {
+                Val::Int(base) => Val::Int(rt::int_of_base(&s(&a[0]), base, loc)?),
+                _ => unreachable!(),
+            },
+            Callee::Builtin(Builtin::FloatOfHex) => Val::Float(rt::hex_float(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::Unescape) => Val::str(&rt::unescape(&s(&a[0]), loc)?),
+            Callee::Builtin(Builtin::ListLength) if matches!(a[0], Val::Str(_)) => rt::string_prim(Prim::StrLen, &[&a[0]]),
+            Callee::Builtin(
+                b @ (Builtin::Contains
+                | Builtin::StartsWith
+                | Builtin::EndsWith
+                | Builtin::Slice
+                | Builtin::Replace
+                | Builtin::Trim
+                | Builtin::TrimStart
+                | Builtin::TrimEnd
+                | Builtin::ToLower
+                | Builtin::ToUpper
+                | Builtin::Split
+                | Builtin::Join
+                | Builtin::IntToFloat
+                | Builtin::StringOfFloat),
+            ) => {
+                let p = match b {
+                    Builtin::Contains => Prim::StrContains,
+                    Builtin::StartsWith => Prim::StartsWith,
+                    Builtin::EndsWith => Prim::EndsWith,
+                    Builtin::Slice => Prim::Slice,
+                    Builtin::Replace => Prim::Replace,
+                    Builtin::Trim => Prim::Trim,
+                    Builtin::TrimStart => Prim::TrimStart,
+                    Builtin::TrimEnd => Prim::TrimEnd,
+                    Builtin::ToLower => Prim::ToLower,
+                    Builtin::ToUpper => Prim::ToUpper,
+                    Builtin::Split => Prim::Split,
+                    Builtin::Join => Prim::JoinWith,
+                    Builtin::IntToFloat => Prim::IntToFloat,
+                    _ => Prim::FloatToStr,
+                };
+                rt::string_prim(p, &a.iter().collect::<Vec<_>>())
+            }
+            Callee::Builtin(Builtin::First | Builtin::Last | Builtin::Remove) => unreachable!("replaced by then"),
             Callee::Builtin(Builtin::StringOfInt) => match a[0] {
                 Val::Int(n) => Val::str(&n.to_string()),
                 _ => unreachable!(),

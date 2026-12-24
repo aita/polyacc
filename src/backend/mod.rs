@@ -306,7 +306,7 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> RepairTables {
     RepairTables { terms, nts, keep: c.repair, recovers, brackets }
 }
 
-/// Why a backend refuses a spec with effects, guarded terminals or tokens whose value is an expression, if
+/// Why a backend refuses a spec with effects or guarded terminals, if
 /// it has no code for them.
 pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
     let what = match (c.effects.is_empty(), c.guards.is_empty()) {
@@ -315,13 +315,7 @@ pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
         (false, false) => Some("effects and guarded terminals are"),
         (true, true) => None,
     };
-    what.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).chain(values_unsupported(c, backend)).collect()
-}
-
-/// The same for the values of tokens alone
-pub fn values_unsupported(c: &Checked, backend: &str) -> Vec<String> {
-    let values = (!c.token_values.is_empty()).then_some("token values other than `-> f($text)`, with an extern `f`, are");
-    values.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
+    what.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
 }
 
 /// The text of a runtime for a parser with or without effects and guards. In a runtime,

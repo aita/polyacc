@@ -1,0 +1,39 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+0x1F 0XfF_ff 0o17 0b1010 0x7fffffffffffffff
+0x 0b12
+0x8000000000000000
+12 34ms 5% 007x
+99999999999999999999kg
+h1 h0x1.8p3 h.8 h1. h-0x0 h+Ap-1 hff.ffP+2 hp h hx1 h.
+h0x1.fffffffffffff7p0 h0x1.fffffffffffff8p0 h0x1.00000000000008p0 h0x1.000000000000080000000000000001p0 h0x1.00000000000018p0
+h1p1023 h1p1024 h0x1.fffffffffffff7p1023 h0x1.fffffffffffff8p1023 h-1p99999999999999999999 h1p-99999999999999999999 h0p99999999999999999999
+h1p-1022 h1p-1074 h1p-1075 h1.8p-1075 h1p-1076 h0x0.fffffffffffffp-1022 h0x0.fffffffffffff8p-1022 h3p-1075 h1.000000000000000000000001p-1075
+h100000000000000000000000000000000 h0.00000000000000000000000000000001 h123456789abcdef01234567 h1p+ h1p1.0 h1-1 h+-1
+"a\n\t\r\0\a\b\f\v\/\\\"\'\`z" "\x41\xe9\u3042\u{1F600}\ud83d\ude00\u{0}"
+"\q" "ok"
+"\xg1" "\u12" "\u{}" "\u{1234567}" "\u{110000}" "\ud800" "\udc00\ud800" "\u{d800}" "\ud83d\u0041" "\é" "\😀" "\u{12"
+$name $value $bad
+@ @@\n  @@@
+? ?abc
+#1f#16 -#1f#16 #zz#36 #0#2 -#8000000000000000#16 #7fffffffffffffff#16 #0000000000000000000000000000000000000000000000000000000000000000000000000001#2
+#1#1
+#1#37
+#2#2 ##10 -##10 #+1#10 #_1#10 #1_0#10 #é#36
+#8000000000000000#16 -#8000000000000001#16 #zzzzzzzzzzzzzzzzzzzzzzz#36
+#12
+slice 'héllo wörld' 2 4 slice '' 0 1 slice 'ab' 5 9 slice '日本語😀!' 1 3 slice 'abc' 0 0 slice 'abc' 3 3
+find 'héllo' 'llo' find 'abc' '' find '' '' find '' 'a' find 'aXbX' 'X' find '😀😀' '😀' find 'aab' 'ab' find 'ab' 'abc'
+replace 'aaa' 'aa' 'b' replace 'abcabc' 'bc' '' replace 'abc' '' 'x' replace '' 'a' 'b' replace 'a.b.c' '.' '😀.'
+split 'a, b ,,c' ',' split '' ',' split 'abc' '' split ',' ',' split 'aXXXb' 'XX' split 'é→ü→' '→'
+case 'Hello, ÀéßİI [@`{z' case ''
+trim "  \t\r\n\v\f a b \u{a0} \n" trim '   ' trim '' trim 'x' trim "\u3000a"
+float h1 float h0x1.8p-3 float h1p100 float h-0 float h1p2000 float h-1p2000 float h1p-1074 float h1p53 float h1p54 float h0x1.2734eb480bd3ap49
+float #9007199254740993#10 float -#9223372036854775808#10 float #9223372036854775807#10 float #0#10 float #9007199254740995#10
+sum (1, 2, 3k, 10) sum () sum (1)
+pairs (1, 2, 3) 'ab' pairs () 'ab' pairs (1) ''
+small (1k, 2, 3m, 4g, 5k) small (1)
+nested (1, 2, 3) nested ()
+ends (5, 6, 7) ends (1) ends ()
+has ('a', 'b') 'b' has ('a') 'b' has () '' has ('é', 'ü') 'ü'
+double 'ab' double #4#10 double ('a' #3#10 double 'b' 1 (
+double ('a' #3#10 double ('b' #1#10 ) 7)

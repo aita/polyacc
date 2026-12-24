@@ -81,31 +81,31 @@ fn shape(f: &Fun) -> Shape {
 }
 
 /// What a function that code calls is named
-fn fn_name(f: &Fun) -> String {
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
     match f.kind {
         FunKind::Clause { .. } => format!("tyOp_{}", f.name),
         FunKind::Init { .. } => format!("tyInit_{}", f.name),
-        _ => format!("tyFn_{}", f.name),
+        _ => format!("tyFn_{}", x.p.code.fun_name(id)),
     }
 }
 
 /// The call of a function
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
-    let f = x.p.code.fun(f);
-    let s = shape(f);
+    let s = shape(x.p.code.fun(f));
     let mut all = vec![];
     all.extend(s.externs.then(|| externs.to_string()));
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "r_".to_string()));
     all.extend(args.iter().cloned());
-    format!("{}({})", fn_name(f), all.join(", "))
+    format!("{}({})", fn_name(x, f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `tyFn_<name>`. They take the externs, the location where their
 /// errors are and the collector of the reports before their own parameters, those of them that they
 /// need. So do the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
-    for f in x.p.code.funs.iter().filter(|f| matches!(f.kind, FunKind::User | FunKind::Clause { .. } | FunKind::Init { .. })) {
+    for (id, f) in x.p.code.callable() {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -115,7 +115,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         ps.extend(f.params.iter().map(|p| format!("{} {}", b.names[p.var.index()], x.go(f.vars[p.var.index()].ty))));
         let ret = if x.types().is_unit(f.ret) { String::new() } else { format!("{} ", x.go(f.ret)) };
         b.function();
-        *out += &format!("func {}({}) {}{{\n{}}}\n\n", fn_name(f), ps.join(", "), ret, b.out);
+        *out += &format!("func {}({}) {}{{\n{}}}\n\n", fn_name(x, id), ps.join(", "), ret, b.out);
     }
 }
 
@@ -594,6 +594,9 @@ impl<'a> Body<'a> {
                     Checked::Shr => "tyIntShr",
                     Checked::ParseInt => "tyIntOfString",
                     Checked::ParseFloat => "tyFloatOfString",
+                    Checked::ParseIntBase => "tyIntOfBase",
+                    Checked::ParseHexFloat => "tyHexFloat",
+                    Checked::Unescape => "tyUnescape",
                 };
                 call_of(f, &[self.atoms(xs), vec![self.atom(at).s]].concat())
             }
@@ -670,6 +673,21 @@ impl<'a> Body<'a> {
             Prim::Reverse => of_list("tyRev"),
             Prim::Len => call_of("int64", &[fun("len").s]),
             Prim::Chars => fun("tyChars"),
+            Prim::StrLen => fun("tyStrLen"),
+            Prim::Slice => fun("tySlice"),
+            Prim::Replace => fun("tyReplace"),
+            Prim::Trim => fun("tyTrim"),
+            Prim::TrimStart => fun("tyTrimStart"),
+            Prim::TrimEnd => fun("tyTrimEnd"),
+            Prim::ToLower => fun("tyToLower"),
+            Prim::ToUpper => fun("tyToUpper"),
+            Prim::Split => fun("tySplit"),
+            Prim::StrContains => fun("strings.Contains"),
+            Prim::StartsWith => fun("strings.HasPrefix"),
+            Prim::EndsWith => fun("strings.HasSuffix"),
+            Prim::JoinWith => fun("strings.Join"),
+            Prim::IntToFloat => fun("float64"),
+            Prim::FloatToStr => fun("tySexpFloat"),
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
             Prim::LocOf => method("Location"),

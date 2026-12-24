@@ -97,6 +97,59 @@ type TyReadRow = TyNums<4>;
 type TyReadStep = TyNums<4>;
 
 include!("../backend/rust/runtime.rs");
+include!("../backend/rust/strings.rs");
+
+use super::Val;
+
+/// The value of a function on strings
+pub fn string_prim(p: crate::ir::code::Prim, x: &[&Val]) -> Val {
+    use crate::ir::code::Prim;
+    let s = |i: usize| match x[i] {
+        Val::Str(s) => &**s,
+        _ => unreachable!("not a string"),
+    };
+    let int = |i: usize| match x[i] {
+        Val::Int(n) => *n,
+        _ => unreachable!("not an integer"),
+    };
+    match p {
+        Prim::StrLen => Val::Int(ty_str_len(s(0))),
+        Prim::StrContains => Val::Bool(s(0).contains(s(1))),
+        Prim::StartsWith => Val::Bool(s(0).starts_with(s(1))),
+        Prim::EndsWith => Val::Bool(s(0).ends_with(s(1))),
+        Prim::Slice => Val::str(ty_slice(s(0), int(1), int(2))),
+        Prim::Replace => Val::str(&ty_replace(s(0), s(1), s(2))),
+        Prim::Trim => Val::str(s(0).trim_matches(TY_SPACE)),
+        Prim::TrimStart => Val::str(s(0).trim_start_matches(TY_SPACE)),
+        Prim::TrimEnd => Val::str(s(0).trim_end_matches(TY_SPACE)),
+        Prim::ToLower => Val::str(&s(0).to_ascii_lowercase()),
+        Prim::ToUpper => Val::str(&s(0).to_ascii_uppercase()),
+        Prim::Split => Val::List(ty_split(s(0), s(1)).into_iter().map(Val::str).collect()),
+        Prim::JoinWith => {
+            let Val::List(xs) = x[0] else { unreachable!("not a list") };
+            let xs: Vec<&str> = xs.iter().map(|x| if let Val::Str(s) = x { &**s } else { unreachable!("not a string") }).collect();
+            Val::str(&xs.join(s(1)))
+        }
+        Prim::IntToFloat => Val::Float(int(0) as f64),
+        Prim::FloatToStr => match x[0] {
+            Val::Float(f) => Val::str(&ty_sexp_float(*f)),
+            _ => unreachable!("not a float"),
+        },
+        _ => unreachable!("not a function on strings"),
+    }
+}
+
+pub fn int_of_base(s: &str, base: i64, loc: Loc) -> Result<i64, ActionError> {
+    Ok(ty_int_of_base(s, base, loc)?)
+}
+
+pub fn hex_float(s: &str, loc: Loc) -> Result<f64, ActionError> {
+    Ok(ty_hex_float(s, loc)?)
+}
+
+pub fn unescape(s: &str, loc: Loc) -> Result<String, ActionError> {
+    Ok(ty_unescape(s, loc)?)
+}
 
 #[cfg(test)]
 mod expected_tests;

@@ -26,7 +26,8 @@ pub const TEXTS: &[&str] = &[
     "-9223372036854775809", "1.5", ".5", "5.", ".", "-1.25e3", "+2E-3", "1e400", "1e-400", "-0.0", "1e", "1e+", "0.1", "123456789012345678901234567890",
     "0.30000000000000004", "4.9e-324", "2.4703282292062327e-324", "2.4703282292062328e-324", "1.7976931348623157e308", "1.7976931348623159e308",
     "9007199254740993", "9007199254740992.99999999999999999999", "2.2250738585072011e-308", "é", "😀x", "it's", "\"q\"", "'\"", "back\\slash",
-    "tab\tnl\ncr\r", "\u{1}\u{7f}", "\u{85}\u{a0}", "٣",
+    "\\n\\x41\\u{1F600}", "\\ud83d\\ude00\\u3042", "\\ud83d", "\\u{110000}", "\\q", "\\x4", "0x1.8p3", "ff.8P-2", "1.fffffffffffff8p0", "1p-1075", "3p-1075",
+    "1p1024", "Zz9", "aabaab", " \t\u{b}x\u{3000} ", "tab\tnl\ncr\r", "\u{1}\u{7f}", "\u{85}\u{a0}", "٣",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -233,6 +234,11 @@ impl Gen<'_> {
         }
     }
 
+    /// A position in a string
+    fn position(&mut self) -> String {
+        self.rng.pick(&["0", "1", "2", "3", "7", "-1", "-2", "-4", "9223372036854775807", "-9223372036854775807"]).to_string()
+    }
+
     fn text(&mut self) -> String {
         let s = self.rng.pick(TEXTS).chars().filter(|c| *c >= ' ' || "\n\t\r".contains(*c));
         let esc = |c: char| match c {
@@ -422,6 +428,11 @@ impl Gen<'_> {
     fn own(&mut self, t: &T, depth: usize, env: &[Var], at: At) -> String {
         let d = depth - 1;
         match t {
+            T::Int if self.rng.once(8) => match self.rng.below(3) {
+                0 => format!("len({})", { let e = self.expr(&T::Str, d, env, at); self.typed(&T::Str, &e) }),
+                1 => format!("parse_int({}, base: {})", self.expr(&T::Str, d, env, at), self.rng.pick(&[2, 8, 10, 16, 36])),
+                _ => format!("parse_int({}, base: ({} & 63))", self.expr(&T::Str, d, env, at), self.expr(t, d, env, at)),
+            },
             T::Int => match self.rng.below(12) {
                 0 => self.int(),
                 1..=6 => {
@@ -438,7 +449,16 @@ impl Gen<'_> {
                     format!("len({})", self.typed(&u, &e))
                 }
             },
+            T::Float if self.rng.once(2) => match self.rng.below(2) {
+                0 => format!("int_to_float({})", self.expr(&T::Int, d, env, at)),
+                _ => format!("parse_float({}, base: 16)", self.expr(&T::Str, d, env, at)),
+            },
             T::Float => format!("parse_float({})", self.expr(&T::Str, d, env, at)),
+            T::Bool if self.rng.once(6) => {
+                let f = *self.rng.pick(&["contains", "starts_with", "ends_with"]);
+                let e = self.expr(&T::Str, d, env, at);
+                format!("{}({}, {})", f, self.typed(&T::Str, &e), self.expr(&T::Str, d, env, at))
+            }
             T::Bool => match self.rng.below(9) {
                 8 => format!("same_start({}, {})", self.expr(&T::Loc, d, env, at), self.expr(&T::Loc, d, env, at)),
                 0 => format!("(!{})", self.expr(t, d, env, at)),
@@ -449,6 +469,14 @@ impl Gen<'_> {
                     let e = self.expr(&u, d, env, at);
                     format!("({} {} {})", self.typed(&u, &e), self.rng.pick(&["==", "!="]), self.expr(&u, d, env, at))
                 }
+            },
+            T::Str if self.rng.once(2) => match self.rng.below(7) {
+                0 | 1 => format!("slice({}, {}, {})", self.expr(t, d, env, at), self.position(), self.position()),
+                2 => format!("replace({}, {}, {})", self.expr(t, d, env, at), self.expr(t, d, env, at), self.expr(t, d, env, at)),
+                3 => format!("join({}, {})", self.expr(&list(T::Str), d, env, at), self.expr(t, d, env, at)),
+                4 => format!("unescape({})", self.expr(t, d, env, at)),
+                5 => format!("float_to_string({})", self.expr(&T::Float, d, env, at)),
+                _ => format!("{}({})", self.rng.pick(&["trim", "trim_start", "trim_end", "to_lower", "to_upper"]), self.expr(t, d, env, at)),
             },
             T::Str => match self.rng.below(6) {
                 0 => self.text(),
@@ -491,6 +519,10 @@ impl Gen<'_> {
                 }
                 let k = self.rng.below(decl.ctors.len());
                 self.build(i, k, d, env, at)
+            }
+            T::List(u) if **u == T::Str && self.rng.once(2) => {
+                let by = if self.rng.once(2) { self.expr(u, d, env, at) } else { ["\"a\"", "\"-\"", "\".\""][self.rng.below(3)].into() };
+                format!("split({}, {})", self.expr(u, d, env, at), by)
             }
             T::List(u) => match self.rng.below(8) {
                 0 => "[]".into(),

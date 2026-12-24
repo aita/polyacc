@@ -48,7 +48,7 @@ const TARGETS: &[Target] = &[
         c: [
             r#"
 /* The string without its quotes and backslashes; `q` is an error */
-static const char *unescape(void *ctx, StrsArena *a, strs_str s, strs_str *out) {
+static const char *unquote(void *ctx, StrsArena *a, strs_str s, strs_str *out) {
     char *b = strs_arena_alloc(a, s.len + 1), *p = b;
     (void)ctx;
     for (size_t i = 0; i < s.len; i++) {
@@ -58,7 +58,7 @@ static const char *unescape(void *ctx, StrsArena *a, strs_str s, strs_str *out) 
     *out = (strs_str){b, (size_t)(p - b)};
     return NULL;
 }
-static const StrsExterns X = {NULL, unescape};
+static const StrsExterns X = {NULL, unquote};
 "#,
             "(void)selector;",
             ", &X",
@@ -68,7 +68,7 @@ static const StrsExterns X = {NULL, unescape};
         cpp: [
             r#"
 struct Ext : strs::Externs {
-    strs::Result<std::string_view, std::string> unescape(strs::Arena& a, std::string_view s) const override {
+    strs::Result<std::string_view, std::string> unquote(strs::Arena& a, std::string_view s) const override {
         std::string b;
         for (char c : s) {
             if (c == 'q') return strs::err("no q");

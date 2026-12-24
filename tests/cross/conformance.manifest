@@ -305,6 +305,14 @@ starts = ["items", "main", "class", "constructor", "delete", "import", "type"]
 vocab = ["class", "type", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"]
 configs = []
 
+[lexemes]
+path = tests/cross/lexemes.polypact
+inputs = tests/cross/lexemes.inputs
+expected = tests/cross/lexemes.expected
+starts = ["main"]
+vocab = ["0x1F", "0b1_0", "0b2", "12", "3k", "7m", "h1.8p1", "hx", "\"\\x41b\"", "\"\\q\"", "'aXa'", "'X'", "''", "$name", "$bad", "@", "?", "?a", "#11#3", "#9#9", "slice", "find", "replace", "split", "case", "trim", "float", "sum", "pairs", "small", "nested", "ends", "has", "double", "(", ")", ","]
+configs = []
+
 [strs]
 path = tests/cross/strs.polypact
 inputs = tests/cross/strs.inputs

@@ -292,17 +292,46 @@ as a parameter.
 
 ## Built-in functions
 
+Numbers and strings:
+
 | Function | Result |
 |---|---|
 | `parse_int(s: string) -> int` | The number that `s` is in decimal, perhaps after a `-`. An [error](#errors) if it is none, or too large |
+| `parse_int(s, base: n)` | The same in base `n`, 2 to 36. There is no prefix in `s`, such as `0x`, and no `_` |
 | `parse_float(s: string) -> float` | The same for floats, also `1e3`, and after a `+` |
+| `parse_float(s, base: 16)` | A float in hexadecimal, `1.8p3`, perhaps after `0x`. The exponent after the `p` is a power of two in decimal, and may be left out |
+| `int_to_float(n: int) -> float` | The float nearest to `n` |
 | `int_to_string(n: int) -> string` | `n` in decimal |
-| `concat(xs: List<string>) -> string` | The strings joined |
+| `float_to_string(x: float) -> string` | The shortest decimal number that is read as `x`: `1.0`, `5e-324`, `inf` |
+| `unescape(s: string) -> string` | `s` with its [escapes](#escapes) replaced. An error if there is an unknown one |
 | `chars(s: string) -> List<string>` | The characters of `s` (code points), each as a string |
 | `char_code(s: string) -> int` | The code point of the first character of `s`, `-1` for `""` |
 | `char_of(n: int) -> string` | The character with the code point `n`, U+FFFD if there is none |
+| `len(s: string) -> int` | The number of characters |
+| `slice(s: string, from: int, to: int) -> string` | The characters from position `from` up to `to`, without the one at `to`. Positions begin at 0; a negative one counts from the end. Without `to`, up to the end. Positions outside of `s` mean its start or end |
+| `contains(s: string, t: string) -> bool` | Whether `t` is in `s` |
+| `starts_with(s: string, t: string) -> bool`<br>`ends_with(s: string, t: string) -> bool` | Whether `s` begins, or ends, with `t` |
+| `replace(s: string, t: string, u: string) -> string` | `s` with `u` in place of each `t`, from left to right. For `t` = `""`, `s` |
+| `remove(s: string, t: string) -> string` | `replace(s, t, "")` |
+| `trim(s: string) -> string`<br>`trim_start(s: string) -> string`<br>`trim_end(s: string) -> string` | `s` without the white space at both ends, or one: spaces, `\t`, `\n`, `\r`, `\v` and `\f` |
+| `to_lower(s: string) -> string`<br>`to_upper(s: string) -> string` | `s` with its ASCII letters in lower, or upper, case. Others stay |
+| `split(s: string, by: string) -> List<string>` | The parts of `s` between each `by`. At least one, `[""]` for `""`. For `by` = `""`, `[s]` |
+| `join(xs: List<string>, by: string) -> string` | The strings joined, with `by` between them |
+| `concat(xs: List<string>) -> string` | The strings joined |
+
+Lists, for which there are also [comprehensions](#list-comprehensions):
+
+| Function | Result |
+|---|---|
 | `len(xs: List<T>) -> int` | The number of elements |
 | `reverse(xs: List<T>) -> List<T>` | The list backwards |
+| `first(xs: List<T>) -> Option<T>`<br>`last(xs: List<T>) -> Option<T>` | The first, or last, element, `None` for `[]` |
+| `contains(xs: List<T>, x: T) -> bool` | Whether an element `== x`. `T` is a type with `==` |
+
+Others:
+
+| Function | Result |
+|---|---|
 | `loc_of(x: T) -> loc` | The [location](rules.md#locations) of `x`, a value of a variant type |
 | `at(l: loc, x: T) -> T` | `x`, a value of a variant type, with the location `l` |
 | `same_start(l: loc, m: loc) -> bool` | Whether two locations begin at the same place |
@@ -312,31 +341,119 @@ as a parameter.
 | `map_set(m: Map<K, V>, k: K, v: V) -> Map<K, V>` | `m` with the value `v` for `k` |
 | `map_remove(m: Map<K, V>, k: K) -> Map<K, V>` | `m` without a value for `k` |
 
-Your functions, externs and effect operations cannot have these names. An example that reads the
-escapes of a string:
+Your functions, externs and effect operations cannot have these names. The functions on strings are
+for the [values of tokens](spec.md#values-of-tokens). An example with numbers in several bases, with
+`_` between digits, and strings:
+
+```pact file=lexemes.polypact
+grammar Lexemes
+
+type Value = Int(int) | Float(float) | String(string)
+
+token INT(int)        = /[0-9][0-9_]*/ -> parse_int(remove($text, "_"))
+token BASED(int)      = /0[xob][0-9a-fA-F_]+/ -> based($text)
+token FLOAT(float)    = /[0-9]+\.[0-9]+(e-?[0-9]+)?/ -> parse_float($text)
+token HEXFLOAT(float) = /0x[0-9a-f]+(\.[0-9a-f]+)?p-?[0-9]+/ -> parse_float($text, base: 16)
+token STRING(string)  = /"([^"\\]|\\.)*"/ -> unescape(slice($text, 1, -1))
+skip / +/
+
+fn based(s: string) -> int =
+  let digits = remove(slice(s, 2), "_")
+  match slice(s, 0, 2) with
+  | "0x" -> parse_int(digits, base: 16)
+  | "0o" -> parse_int(digits, base: 8)
+  | _ -> parse_int(digits, base: 2)
+
+start s
+
+rule s = | xs=value* -> xs
+
+rule value =
+  | n=INT      -> Int(n)
+  | n=BASED    -> Int(n)
+  | x=FLOAT    -> Float(x)
+  | x=HEXFLOAT -> Float(x)
+  | s=STRING   -> String(s)
+```
+
+```console
+$ polypact run lexemes.polypact -e '1_000 0xff_ff 0b101 1.5e3 0x1.8p3 "a\"b\u3042"'
+[(Int 1000) (Int 65535) (Int 5) (Float 1500.0) (Float 12.0) (String "a\"bあ")]
+```
+
+### Escapes
+
+`unescape` knows `\n`, `\t`, `\r`, `\0`, `\a`, `\b`, `\f`, `\v`, `\\`, `\"`, `\'`, `` \` `` and `\/`, and
+characters by their code point in hexadecimal: `\x41`, `\u3042` and `\u{1F600}`. Two `\u` with a
+surrogate pair, as in JSON, are one character. `\0` is the character 0 and takes no digits after it.
+For other rules, write a function on the characters:
 
 ```pact file=strings.polypact
 grammar Strings
 
-token STRING(string) = /"([^"\\]|\\.)*"/
+token STRING(string) = /"([^"\\]|\\.)*"/ -> plain(chars(slice($text, 1, -1)), [])
 
 start s
 
-rule s = | s=STRING -> unescape(chars(s), [])
+rule s = | s=STRING -> s
 
-fn unescape(cs: List<string>, done: List<string>) -> string =
+// A `\` stands for the character after it
+fn plain(cs: List<string>, done: List<string>) -> string =
   match cs with
   | [] -> concat(reverse(done))
-  | ["\\", "n", ..rest] -> unescape(rest, ["\n", ..done])
-  | ["\\", c, ..rest] -> unescape(rest, [c, ..done])
-  | ["\"", ..rest] -> unescape(rest, done)
-  | [c, ..rest] -> unescape(rest, [c, ..done])
+  | ["\\", c, ..rest] -> plain(rest, [c, ..done])
+  | [c, ..rest] -> plain(rest, [c, ..done])
 ```
 
 ```console
 $ polypact run strings.polypact -e '"a\"b\n\\"'
-"a\"b\n\\"
+"a\"bn\\"
 ```
+
+## List comprehensions
+
+`[e | x <- xs]` is the list of `e` for each `x` in the list `xs`. After the `|` come any number of
+parts, separated by `,` and read from left to right:
+
+| Part | Meaning |
+|---|---|
+| `p <- xs` | For each element of `xs`. If `p` is a [pattern](#match-and-patterns) that does not match an element, it is left out |
+| `cond` | Go on only if this `bool` is true |
+| `let p = e` | A name for a value |
+
+A later `<-` runs through its list once for each element of the ones before it.
+
+```pact file=comprehensions.polypact
+grammar Comprehensions
+
+type Item = Num(int) | Name(string)
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token NAME(string) = /[a-z]+/
+skip / /
+
+start s
+
+rule s =
+  | xs=item* ->
+      let nums = [n | Num(n) <- xs]
+      let names = [to_upper(s) | Name(s) <- xs, len(s) > 1]
+      (nums, names, [(n, s) | n <- nums, let m = n * n, m > 5, s <- names])
+
+rule item =
+  | n=NUM  -> Num(n)
+  | s=NAME -> Name(s)
+```
+
+```console
+$ polypact run comprehensions.polypact -e '1 ab 3 c de 4'
+#([1 3 4] ["AB" "DE"] [#(3 "AB") #(3 "DE") #(4 "AB") #(4 "DE")])
+```
+
+A comprehension can call functions and use `$loc`, but not call [operations](effects.md). In a function
+that calls itself, the variables of a `p <- xs` are parts of `xs`, so
+`| List(xs) -> List([simplify(x) | x <- xs])` is [allowed](#functions) in `simplify`. A `match` before the
+`|` needs parentheses, since the `|` would begin another arm.
 
 ## Maps
 
