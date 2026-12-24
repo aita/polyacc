@@ -1498,6 +1498,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => format!("(({}).len() as i64)", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
+                    Callee::Builtin(Builtin::SameStart) => format!("(({}).start == ({}).start)", a[0], a[1]),
                     Callee::Builtin(Builtin::At) => match &args[1].ty {
                         Ty::Named(id) => {
                             let own = self.own_loc_ctors(*id);

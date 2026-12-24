@@ -82,370 +82,370 @@ error {SyntaxError :loc @1:14-1:15 :message "expected a t after `-`, found \";\"
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 10:1:3-1:4 3:1:5-1:6 2:1:6-1:7 2:1:8-1:9 4:1:9-1:10 8:1:10-1:11 6:1:12-1:13 8:1:14-1:15 0:1:15-1:15
 # 16
+accepted
+value [(Starts true true false) (Starts false false false) (Starts true true false)]
+strict ok [(Starts true true false) (Starts false false false) (Starts true true false)]
+tokens 2:1:1-1:2 10:1:3-1:4 8:1:4-1:5 3:1:6-1:7 2:1:7-1:8 4:1:8-1:9 10:1:10-1:11 8:1:11-1:12 6:1:13-1:14 2:1:14-1:15 10:1:16-1:17 8:1:17-1:18 0:1:18-1:18
+# 17
+accepted
+value [(Starts true true false) (Starts true false true) (Starts false false false) (Starts true false true)]
+strict ok [(Starts true true false) (Starts true false true) (Starts false false false) (Starts true false true)]
+tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 10:1:7-1:8 8:1:8-1:9 3:1:10-1:11 2:1:11-1:12 4:1:12-1:13 5:1:14-1:15 2:1:16-1:17 10:1:18-1:19 8:1:19-1:20 3:1:21-1:22 2:1:22-1:23 5:1:24-1:25 2:1:26-1:27 4:1:27-1:28 10:1:29-1:30 8:1:30-1:31 3:1:32-1:33 3:1:33-1:34 2:1:34-1:35 4:1:35-1:36 5:1:37-1:38 2:1:39-1:40 4:1:40-1:41 5:1:42-1:43 2:1:44-1:45 10:1:46-1:47 8:1:47-1:48 0:1:48-1:48
+# 18
+accepted
+value [(Starts true true false) (Starts false false false)]
+strict ok [(Starts true true false) (Starts false false false)]
+tokens 2:2:2-2:3 5:3:1-3:2 2:3:3-3:4 10:3:5-3:6 8:3:6-3:7 3:4:1-4:2 2:4:3-4:4 4:4:5-4:6 10:4:7-4:8 8:4:8-4:9 0:4:9-4:9
+# 19
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected \";\" at end of input" :expected ["NAME" "\";\""] :found "end of input"}
 strict error 1:4: expected ";" at end of input
 tokens 2:1:1-1:2 9:1:3-1:4 0:1:4-1:4
-# 17
+# 20
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 7:1:3-1:4 8:1:5-1:6 0:1:6-1:6
-# 18
+# 21
 rejected
 error {SyntaxError :loc @1:2-1:2 :message "expected a t after `-`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:2: expected a t after `-`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
-# 19
+# 22
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 7:1:3-1:4 2:1:5-1:6 10:1:7-1:8 3:1:9-1:10 2:1:11-1:12 10:1:13-1:14 10:1:15-1:16 6:1:17-1:18 2:1:19-1:20 4:1:21-1:22 9:1:23-1:24 0:1:24-1:24
-# 20
+# 23
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 10:1:3-1:4 4:1:5-1:6 5:1:7-1:8 5:1:9-1:10 0:1:10-1:10
-# 21
+# 24
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 2:1:11-1:12 4:1:13-1:14 3:1:15-1:16 0:1:16-1:16
-# 22
+# 25
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \"=\"" :expected ["\"(\""] :found "\"=\""}
 strict error 1:3: expected "(" after `?`, found "="
 tokens 10:1:1-1:2 9:1:3-1:4 9:1:5-1:6 4:1:7-1:8 3:1:9-1:10 4:1:11-1:12 2:1:13-1:14 5:1:15-1:16 6:1:17-1:18 0:1:18-1:18
-# 23
+# 26
 rejected
-error {SyntaxError :loc @1:4-1:4 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:4: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:4-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:4: expected "+", ",", "=" or "?", found end of input
 tokens 6:1:1-1:2 2:1:3-1:4 0:1:4-1:4
-# 24
+# 27
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"?\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"?\""}
 strict error 1:3: expected an e after `(`, found "?"
 tokens 3:1:1-1:2 10:1:3-1:4 2:1:5-1:6 3:1:7-1:8 4:1:9-1:10 2:1:11-1:12 8:1:13-1:14 2:1:15-1:16 6:1:17-1:18 4:1:19-1:20 4:1:21-1:22 0:1:22-1:22
-# 25
+# 28
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 7:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 26
+# 29
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 27
+# 30
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 3:1:3-1:4 4:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 28
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
-tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 29
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 4:1:13-1:14 10:1:15-1:16 8:1:17-1:18 7:1:19-1:20 8:1:21-1:22 2:1:23-1:24 4:1:25-1:26 2:1:27-1:28 10:1:29-1:30 0:1:30-1:30
-# 30
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 31
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
+tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 32
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 4:1:13-1:14 10:1:15-1:16 8:1:17-1:18 7:1:19-1:20 8:1:21-1:22 2:1:23-1:24 4:1:25-1:26 2:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 33
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 34
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 35
 accepted
 value [(Pick (Name "error")) (Pair (Name "x") (Name "x")) (Pick (Name "error"))]
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
 error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NAME, \"(\", \"-\" or \"?\" after `, ...;`, found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
-strict error 1:3: expected "+", "," or "=", found NAME
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 9:1:13-1:14 8:1:15-1:16 2:1:17-1:18 7:1:19-1:20 2:1:21-1:22 8:1:23-1:24 8:1:25-1:26 0:1:26-1:26
-# 33
+# 36
 rejected
 error {SyntaxError :loc @1:2-1:2 :message "expected a t after `-`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:2: expected a t after `-`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
-# 34
+# 37
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 6:1:3-1:4 8:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 9:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 35
+# 38
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
-# 36
+# 39
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
 tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 8:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 7:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 37
+# 40
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 9:1:3-1:4 2:1:5-1:6 10:1:7-1:8 6:1:9-1:10 4:1:11-1:12 5:1:13-1:14 5:1:15-1:16 2:1:17-1:18 6:1:19-1:20 6:1:21-1:22 4:1:23-1:24 2:1:25-1:26 8:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 38
+# 41
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 39
+# 42
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:3: expected a t after `-`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 8:1:9-1:10 9:1:11-1:12 3:1:13-1:14 6:1:15-1:16 4:1:17-1:18 0:1:18-1:18
-# 40
+# 43
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 5:1:21-1:22 4:1:23-1:24 5:1:25-1:26 0:1:26-1:26
-# 41
+# 44
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before \"-\"" :expected ["\"(\""] :found "\"-\""}
 strict error 1:3: expected "(" before "-"
 tokens 10:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 10:1:13-1:14 6:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 2:1:23-1:24 5:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 42
+# 45
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 43
+# 46
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
-error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 44
+# 47
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 45
+# 48
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 8:1:9-1:10 8:1:11-1:12 10:1:13-1:14 6:1:15-1:16 6:1:17-1:18 10:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 46
+# 49
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 3:1:9-1:10 0:1:10-1:10
-# 47
+# 50
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 8:1:3-1:4 9:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 7:1:25-1:26 0:1:26-1:26
-# 48
+# 51
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 10:1:3-1:4 2:1:5-1:6 5:1:7-1:8 4:1:9-1:10 2:1:11-1:12 4:1:13-1:14 6:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 49
+# 52
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 error {SyntaxError :loc @1:11-1:12 :message "expected a t after `-`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 6:1:9-1:10 9:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 6:1:25-1:26 0:1:26-1:26
-# 50
+# 53
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 9:1:7-1:8 5:1:9-1:10 3:1:11-1:12 10:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 51
+# 54
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:8 2:1:9-1:10 7:1:11-1:12 4:1:13-1:14 8:1:15-1:16 3:1:17-1:18 0:1:18-1:18
-# 52
+# 55
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 error {SyntaxError :loc @1:30-1:30 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\""] :found "end of input"}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 4:1:13-1:14 6:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 8:1:23-1:24 2:1:25-1:26 7:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 53
+# 56
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 0:1:8-1:8
-# 54
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:10 4:1:11-1:12 3:1:13-1:14 5:1:15-1:16 2:1:17-1:18 7:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 55
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-error {SyntaxError :loc @1:15-1:16 :message "expected a t after `-`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
-strict error 1:3: expected "+", "," or "=", found "-"
-tokens 2:1:1-1:2 6:1:3-1:4 5:1:5-1:6 9:1:7-1:8 8:1:9-1:10 6:1:11-1:12 6:1:13-1:14 5:1:15-1:16 0:1:16-1:16
-# 56
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 9:1:9-1:10 5:1:11-1:12 2:1:13-1:14 10:1:15-1:16 2:1:17-1:18 10:1:19-1:20 0:1:20-1:20
 # 57
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:10 4:1:11-1:12 3:1:13-1:14 5:1:15-1:16 2:1:17-1:18 7:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 58
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected a t after `-`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
+tokens 2:1:1-1:2 6:1:3-1:4 5:1:5-1:6 9:1:7-1:8 8:1:9-1:10 6:1:11-1:12 6:1:13-1:14 5:1:15-1:16 0:1:16-1:16
+# 59
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 9:1:9-1:10 5:1:11-1:12 2:1:13-1:14 10:1:15-1:16 2:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 60
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \";\"" :expected ["\"(\""] :found "\";\""}
 strict error 1:3: expected "(" after `?`, found ";"
 tokens 10:1:1-1:2 8:1:3-1:4 5:1:5-1:6 3:1:7-1:8 10:1:9-1:10 9:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
-# 58
+# 61
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 6:1:3-1:4 3:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 4:1:13-1:14 10:1:15-1:16 10:1:17-1:18 10:1:19-1:20 2:1:21-1:22 0:1:22-1:22
-# 59
+# 62
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:14 6:1:15-1:16 6:1:17-1:18 0:1:18-1:18
-# 60
+# 63
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a t after `+`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:5: expected a t after `+`, found ","
 tokens 2:1:1-1:2 5:1:3-1:4 7:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 9:1:21-1:22 5:1:23-1:24 2:1:25-1:26 3:1:27-1:28 7:1:29-1:30 0:1:30-1:30
-# 61
+# 64
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 8:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 6:1:23-1:24 10:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 62
+# 65
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 63
+# 66
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 0:1:2-1:2
-# 64
+# 67
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 9:1:5-1:6 0:1:6-1:6
-# 65
+# 68
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 0:1:2-1:2
-# 66
+# 69
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 67
+# 70
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 error {SyntaxError :loc @1:15-1:16 :message "expected an e after `,`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 error {SyntaxError :loc @1:25-1:26 :message "expected \";\" before \"-\"" :expected ["NAME" "\";\""] :found "\"-\""}
 strict error 1:3: expected an e after `(`, found ","
 tokens 3:1:1-1:2 7:1:3-1:4 10:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 7:1:13-1:14 9:1:15-1:16 8:1:17-1:18 8:1:19-1:20 2:1:21-1:22 9:1:23-1:24 6:1:25-1:26 10:1:27-1:28 0:1:28-1:28
-# 68
+# 71
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 69
+# 72
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 0:1:8-1:8
-# 70
+# 73
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 71
+# 74
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" after `?`, found \",\"" :expected ["\"(\""] :found "\",\""}
 strict error 1:9: expected "(" after `?`, found ","
 tokens 2:1:1-1:2 9:1:3-1:4 8:1:5-1:6 10:1:7-1:8 7:1:9-1:10 6:1:11-1:12 8:1:13-1:14 5:1:15-1:16 6:1:17-1:18 9:1:19-1:20 5:1:21-1:22 6:1:23-1:24 0:1:24-1:24
-# 72
+# 75
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 10:1:5-1:6 6:1:7-1:8 3:1:9-1:10 9:1:11-1:12 9:1:13-1:14 9:1:15-1:16 0:1:16-1:16
-# 73
+# 76
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 9:1:3-1:4 10:1:5-1:6 2:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 9:1:15-1:16 3:1:17-1:18 2:1:19-1:20 9:1:21-1:22 8:1:23-1:24 0:1:24-1:24
-# 74
+# 77
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 10:1:3-1:4 2:1:5-1:6 8:1:7-1:8 7:1:9-1:10 0:1:10-1:10
-# 75
+# 78
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 76
+# 79
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
-# 77
+# 80
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 6:1:5-1:6 10:1:7-1:8 2:1:9-1:10 3:1:11-1:12 7:1:13-1:14 10:1:15-1:16 5:1:17-1:18 4:1:19-1:20 0:1:20-1:20
-# 78
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
-tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 79
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 80
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 81
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 82
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 83
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 84
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 7:1:5-1:6 7:1:7-1:8 5:1:9-1:10 0:1:10-1:10
-# 82
+# 85
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
-# 83
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
-tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 2:1:17-1:18 5:1:19-1:20 10:1:21-1:22 0:1:22-1:22
-# 84
-accepted
-value []
-strict ok []
-tokens 0:1:1-1:1
-# 85
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
-strict error 1:1: expected NAME before ","
-tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 10:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 86
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected NAME or \";\" after `=`, found \")\"" :expected ["NAME" "\";\""] :found "\")\""}
-strict error 1:5: expected NAME or ";" after `=`, found ")"
-tokens 2:1:1-1:2 9:1:3-1:4 4:1:5-1:6 9:1:7-1:8 5:1:9-1:10 7:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
+tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 2:1:17-1:18 5:1:19-1:20 10:1:21-1:22 0:1:22-1:22
 # 87
 accepted
 value []
@@ -453,1519 +453,1519 @@ strict ok []
 tokens 0:1:1-1:1
 # 88
 rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
+strict error 1:1: expected NAME before ","
+tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 10:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 89
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected NAME or \";\" after `=`, found \")\"" :expected ["NAME" "\";\""] :found "\")\""}
+strict error 1:5: expected NAME or ";" after `=`, found ")"
+tokens 2:1:1-1:2 9:1:3-1:4 4:1:5-1:6 9:1:7-1:8 5:1:9-1:10 7:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 90
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 91
+rejected
 error {SyntaxError :loc @1:2-1:2 :message "expected \"(\" after `?`, found end of input" :expected ["\"(\""] :found "end of input"}
 strict error 1:2: expected "(" after `?`, found end of input
 tokens 10:1:1-1:2 0:1:2-1:2
-# 89
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
-strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 2:1:3-1:4 10:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 2:1:13-1:14 10:1:15-1:16 6:1:17-1:18 0:1:18-1:18
-# 90
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
-# 91
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
-strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 6:1:9-1:10 0:1:10-1:10
 # 92
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 4:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+tokens 5:1:1-1:2 2:1:3-1:4 10:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 2:1:13-1:14 10:1:15-1:16 6:1:17-1:18 0:1:18-1:18
 # 93
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 94
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 6:1:9-1:10 0:1:10-1:10
+# 95
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
+strict error 1:1: expected NAME before "+"
+tokens 5:1:1-1:2 4:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 96
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a t after `+`, found \"?\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"?\""}
 strict error 1:5: expected a t after `+`, found "?"
 tokens 2:1:1-1:2 5:1:3-1:4 10:1:5-1:6 2:1:7-1:8 6:1:9-1:10 8:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 8:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 94
+# 97
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `,`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:5: expected an e after `,`, found ","
 tokens 2:1:1-1:2 7:1:3-1:4 7:1:5-1:6 2:1:7-1:8 5:1:9-1:10 3:1:11-1:12 8:1:13-1:14 7:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 95
+# 98
 accepted
 value [(Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 5:1:3-1:4 10:1:5-1:6 2:1:7-1:8 8:1:9-1:10 0:1:10-1:10
-# 96
+# 99
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 5:1:3-1:4 0:1:4-1:4
-# 97
+# 100
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 98
+# 101
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 10:1:5-1:6 2:1:7-1:8 3:1:9-1:10 4:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 99
+# 102
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 100
+# 103
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:7-1:8 :message "expected \")\" or \"+\" after `(...`, found \";\"" :expected ["\")\"" "\"+\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 3:1:3-1:4 2:1:5-1:6 8:1:7-1:8 4:1:9-1:10 0:1:10-1:10
-# 101
+# 104
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \",\"" :expected ["\"(\""] :found "\",\""}
 strict error 1:3: expected "(" after `?`, found ","
 tokens 10:1:1-1:2 7:1:3-1:4 9:1:5-1:6 6:1:7-1:8 9:1:9-1:10 6:1:11-1:12 5:1:13-1:14 5:1:15-1:16 2:1:17-1:18 4:1:19-1:20 3:1:21-1:22 2:1:23-1:24 4:1:25-1:26 4:1:27-1:28 7:1:29-1:30 0:1:30-1:30
-# 102
+# 105
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 error {SyntaxError :loc @1:17-1:18 :message "expected a t after `+`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 8:1:9-1:10 6:1:11-1:12 2:1:13-1:14 5:1:15-1:16 9:1:17-1:18 8:1:19-1:20 2:1:21-1:22 2:1:23-1:24 8:1:25-1:26 5:1:27-1:28 10:1:29-1:30 0:1:30-1:30
-# 103
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 3:1:13-1:14 5:1:15-1:16 5:1:17-1:18 7:1:19-1:20 2:1:21-1:22 9:1:23-1:24 0:1:24-1:24
-# 104
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
-tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 5:1:17-1:18 10:1:19-1:20 3:1:21-1:22 7:1:23-1:24 0:1:24-1:24
-# 105
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
-tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 7:1:19-1:20 2:1:21-1:22 4:1:23-1:24 4:1:25-1:26 9:1:27-1:28 10:1:29-1:30 0:1:30-1:30
 # 106
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 3:1:13-1:14 5:1:15-1:16 5:1:17-1:18 7:1:19-1:20 2:1:21-1:22 9:1:23-1:24 0:1:24-1:24
+# 107
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 5:1:17-1:18 10:1:19-1:20 3:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 108
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 7:1:19-1:20 2:1:21-1:22 4:1:23-1:24 4:1:25-1:26 9:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 109
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"-\"" :expected ["NAME" "\";\""] :found "\"-\""}
 strict error 1:5: expected ";" before "-"
 tokens 2:1:1-1:2 9:1:3-1:4 6:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 6:1:19-1:20 0:1:20-1:20
-# 107
+# 110
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 108
+# 111
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 4:1:9-1:10 7:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 0:1:20-1:20
-# 109
+# 112
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
 error {SyntaxError :loc @1:15-1:16 :message "expected \"+\" or \";\" after `, ...`, found \"(\"" :expected ["\"+\"" "\";\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found NAME
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 8:1:7-1:8 2:1:9-1:10 7:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 110
+# 113
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \")\"" :expected ["\"(\""] :found "\")\""}
 strict error 1:3: expected "(" after `?`, found ")"
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 0:1:10-1:10
-# 111
+# 114
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 7:1:29-1:30 0:1:30-1:30
-# 112
+# 115
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `?`, found \"=\"" :expected ["\";\""] :found "\"=\""}
 error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" before \"-\"" :expected ["\")\"" "\"+\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+strict error 1:5: expected ";" after `?`, found "="
 tokens 2:1:1-1:2 10:1:3-1:4 9:1:5-1:6 8:1:7-1:8 3:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 6:1:17-1:18 5:1:19-1:20 5:1:21-1:22 9:1:23-1:24 0:1:24-1:24
-# 113
+# 116
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 2:1:5-1:6 8:1:7-1:8 8:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 114
+# 117
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 9:1:7-1:8 3:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 115
+# 118
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 116
+# 119
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 7:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
-# 117
+# 120
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected an e after `(`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:7: expected an e after `(`, found "="
 tokens 3:1:1-1:2 6:1:3-1:4 3:1:5-1:6 9:1:7-1:8 4:1:9-1:10 9:1:11-1:12 7:1:13-1:14 5:1:15-1:16 2:1:17-1:18 6:1:19-1:20 10:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
-# 118
+# 121
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 10:1:3-1:4 2:1:5-1:6 6:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 7:1:17-1:18 2:1:19-1:20 10:1:21-1:22 7:1:23-1:24 0:1:24-1:24
-# 119
+# 122
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:3: expected an e after `(`, found ","
 tokens 3:1:1-1:2 7:1:3-1:4 2:1:5-1:6 5:1:7-1:8 10:1:9-1:10 2:1:11-1:12 6:1:13-1:14 8:1:15-1:16 0:1:16-1:16
-# 120
+# 123
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
 tokens 2:1:1-1:2 4:1:3-1:4 8:1:5-1:6 5:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 6:1:15-1:16 8:1:17-1:18 7:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 6:1:27-1:28 9:1:29-1:30 0:1:30-1:30
-# 121
+# 124
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 6:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 10:1:19-1:20 6:1:21-1:22 3:1:23-1:24 4:1:25-1:26 0:1:26-1:26
-# 122
+# 125
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 9:1:9-1:10 2:1:11-1:12 5:1:13-1:14 8:1:15-1:16 9:1:17-1:18 10:1:19-1:20 4:1:21-1:22 2:1:23-1:24 10:1:25-1:26 9:1:27-1:28 3:1:29-1:30 0:1:30-1:30
-# 123
+# 126
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `,`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:5: expected an e after `,`, found "+"
 tokens 2:1:1-1:2 7:1:3-1:4 5:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 124
+# 127
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before NAME" :expected ["\"(\""] :found "NAME"}
 strict error 1:3: expected "(" before NAME
 tokens 10:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 125
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
-tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 0:1:20-1:20
-# 126
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
-tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 127
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
-tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:10 6:1:11-1:12 0:1:12-1:12
 # 128
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 129
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
+tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 130
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `?`, found \"+\"" :expected ["\";\""] :found "\"+\""}
+strict error 1:5: expected ";" after `?`, found "+"
+tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 131
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 7:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 10:1:17-1:18 9:1:19-1:20 8:1:21-1:22 7:1:23-1:24 7:1:25-1:26 0:1:26-1:26
-# 129
+# 132
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 8:1:13-1:14 7:1:15-1:16 2:1:17-1:18 10:1:19-1:20 0:1:20-1:20
-# 130
+# 133
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 6:1:3-1:4 9:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 0:1:14-1:14
-# 131
+# 134
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 error {SyntaxError :loc @1:16-1:16 :message "expected a t after `+`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 10:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:14 5:1:15-1:16 0:1:16-1:16
-# 132
+# 135
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 5:1:7-1:8 9:1:9-1:10 0:1:10-1:10
-# 133
+# 136
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \";\"" :expected ["\"(\""] :found "\";\""}
 strict error 1:3: expected "(" after `?`, found ";"
 tokens 10:1:1-1:2 8:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 9:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 134
+# 137
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:8 0:1:8-1:8
-# 135
+# 138
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 136
+# 139
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" after `?`, found \"?\"" :expected ["\"(\""] :found "\"?\""}
 error {SyntaxError :loc @1:21-1:22 :message "expected NAME or \";\", found \"=\"" :expected ["NAME" "\";\""] :found "\"=\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+strict error 1:9: expected "(" after `?`, found "?"
 tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 10:1:7-1:8 10:1:9-1:10 8:1:11-1:12 2:1:13-1:14 9:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 0:1:22-1:22
-# 137
+# 140
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \";\"" :expected ["\"(\""] :found "\";\""}
 strict error 1:3: expected "(" after `?`, found ";"
 tokens 10:1:1-1:2 8:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 138
+# 141
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 7:1:9-1:10 2:1:11-1:12 2:1:13-1:14 6:1:15-1:16 7:1:17-1:18 9:1:19-1:20 10:1:21-1:22 5:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 139
+# 142
 rejected
 error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\""] :found "end of input"}
 strict error 1:6: expected ";" at end of input
 tokens 2:1:1-1:2 7:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 140
+# 143
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 10:1:19-1:20 10:1:21-1:22 0:1:22-1:22
-# 141
+# 144
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 142
+# 145
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 8:1:19-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 143
+# 146
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 7:1:13-1:14 7:1:15-1:16 10:1:17-1:18 9:1:19-1:20 4:1:21-1:22 5:1:23-1:24 4:1:25-1:26 5:1:27-1:28 6:1:29-1:30 0:1:30-1:30
-# 144
+# 147
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 error {SyntaxError :loc @1:8-1:8 :message "expected \";\" at end of input" :expected ["NAME" "\";\""] :found "end of input"}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 8:1:3-1:4 2:1:5-1:6 9:1:7-1:8 0:1:8-1:8
-# 145
+# 148
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 146
+# 149
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 147
+# 150
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \")\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\")\""}
 strict error 1:3: expected an e after `(`, found ")"
 tokens 3:1:1-1:2 4:1:3-1:4 7:1:5-1:6 3:1:7-1:8 2:1:9-1:10 9:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 148
+# 151
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \";\"" :expected ["\"(\""] :found "\";\""}
 strict error 1:3: expected "(" after `?`, found ";"
 tokens 10:1:1-1:2 8:1:3-1:4 7:1:5-1:6 0:1:6-1:6
-# 149
+# 152
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 150
+# 153
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 9:1:3-1:4 5:1:5-1:6 3:1:7-1:8 6:1:9-1:10 8:1:11-1:12 0:1:12-1:12
-# 151
+# 154
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 152
+# 155
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 9:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
-# 153
+# 156
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 10:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 10:1:17-1:18 0:1:18-1:18
-# 154
+# 157
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 8:1:15-1:16 10:1:17-1:18 2:1:19-1:20 2:1:21-1:22 8:1:23-1:24 10:1:25-1:26 0:1:26-1:26
-# 155
+# 158
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 156
+# 159
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 157
+# 160
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:3: expected a t after `-`, found "="
 tokens 6:1:1-1:2 9:1:3-1:4 9:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 9:1:13-1:14 7:1:15-1:16 2:1:17-1:18 4:1:19-1:20 7:1:21-1:22 0:1:22-1:22
-# 158
+# 161
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 6:1:3-1:4 6:1:5-1:6 10:1:7-1:8 8:1:9-1:10 9:1:11-1:12 0:1:12-1:12
-# 159
+# 162
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 160
+# 163
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 161
+# 164
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \",\"" :expected ["\"(\""] :found "\",\""}
 strict error 1:3: expected "(" after `?`, found ","
 tokens 10:1:1-1:2 7:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 5:1:11-1:12 4:1:13-1:14 2:1:15-1:16 5:1:17-1:18 2:1:19-1:20 5:1:21-1:22 0:1:22-1:22
-# 162
+# 165
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 163
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
-# 164
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
-strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 3:1:3-1:4 0:1:4-1:4
-# 165
-rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NAME or \";\", found \",\"" :expected ["NAME" "\";\""] :found "\",\""}
-strict error 1:7: expected NAME or ";", found ","
-tokens 2:1:1-1:2 9:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 4:1:15-1:16 0:1:16-1:16
 # 166
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
-strict error 1:3: expected an e after `(`, found "="
-tokens 3:1:1-1:2 9:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 167
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 6:1:3-1:4 3:1:5-1:6 6:1:7-1:8 5:1:9-1:10 9:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 8:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+tokens 5:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 168
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected NAME or \";\", found \",\"" :expected ["NAME" "\";\""] :found "\",\""}
+strict error 1:7: expected NAME or ";", found ","
+tokens 2:1:1-1:2 9:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 169
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
+strict error 1:3: expected an e after `(`, found "="
+tokens 3:1:1-1:2 9:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 170
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
+strict error 1:1: expected NAME before "+"
+tokens 5:1:1-1:2 6:1:3-1:4 3:1:5-1:6 6:1:7-1:8 5:1:9-1:10 9:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 8:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 171
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 8:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 8:1:19-1:20 7:1:21-1:22 9:1:23-1:24 9:1:25-1:26 0:1:26-1:26
-# 169
+# 172
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 5:1:7-1:8 3:1:9-1:10 10:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 2:1:21-1:22 5:1:23-1:24 5:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 170
+# 173
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:6 6:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 7:1:27-1:28 0:1:28-1:28
-# 171
+# 174
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `,`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:5: expected an e after `,`, found "+"
 tokens 2:1:1-1:2 7:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 7:1:11-1:12 2:1:13-1:14 4:1:15-1:16 4:1:17-1:18 0:1:18-1:18
-# 172
+# 175
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"?\"" :expected ["\";\""] :found "\"?\""}
+strict error 1:5: expected ";" before "?"
 tokens 2:1:1-1:2 10:1:3-1:4 10:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 3:1:19-1:20 3:1:21-1:22 7:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 173
+# 176
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \";\"" :expected ["\"(\""] :found "\";\""}
 strict error 1:3: expected "(" after `?`, found ";"
 tokens 10:1:1-1:2 8:1:3-1:4 10:1:5-1:6 4:1:7-1:8 10:1:9-1:10 2:1:11-1:12 10:1:13-1:14 2:1:15-1:16 10:1:17-1:18 2:1:19-1:20 3:1:21-1:22 6:1:23-1:24 0:1:24-1:24
-# 174
+# 177
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:9-1:10 :message "expected a t after `+`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 6:1:3-1:4 2:1:5-1:6 5:1:7-1:8 5:1:9-1:10 7:1:11-1:12 0:1:12-1:12
-# 175
+# 178
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 error {SyntaxError :loc @1:15-1:16 :message "expected \"+\" before \"-\"" :expected ["\")\"" "\"+\""] :found "\"-\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 8:1:9-1:10 3:1:11-1:12 2:1:13-1:14 6:1:15-1:16 4:1:17-1:18 0:1:18-1:18
-# 176
+# 179
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 7:1:9-1:10 5:1:11-1:12 2:1:13-1:14 9:1:15-1:16 4:1:17-1:18 2:1:19-1:20 2:1:21-1:22 5:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 177
+# 180
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 0:1:16-1:16
-# 178
+# 181
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 6:1:7-1:8 7:1:9-1:10 8:1:11-1:12 7:1:13-1:14 0:1:14-1:14
-# 179
+# 182
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 2:1:3-1:4 5:1:5-1:6 9:1:7-1:8 8:1:9-1:10 6:1:11-1:12 5:1:13-1:14 0:1:14-1:14
-# 180
+# 183
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 10:1:7-1:8 4:1:9-1:10 3:1:11-1:12 9:1:13-1:14 2:1:15-1:16 8:1:17-1:18 5:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 181
+# 184
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 7:1:3-1:4 5:1:5-1:6 4:1:7-1:8 10:1:9-1:10 2:1:11-1:12 10:1:13-1:14 10:1:15-1:16 10:1:17-1:18 8:1:19-1:20 2:1:21-1:22 0:1:22-1:22
-# 182
+# 185
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected an e after `(`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:4: expected an e after `(`, found end of input
 tokens 6:1:1-1:2 3:1:3-1:4 0:1:4-1:4
-# 183
+# 186
 rejected
 error {SyntaxError :loc @1:2-1:2 :message "expected \"(\" after `?`, found end of input" :expected ["\"(\""] :found "end of input"}
 strict error 1:2: expected "(" after `?`, found end of input
 tokens 10:1:1-1:2 0:1:2-1:2
-# 184
+# 187
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 7:1:3-1:4 2:1:5-1:6 10:1:7-1:8 8:1:9-1:10 7:1:11-1:12 4:1:13-1:14 6:1:15-1:16 3:1:17-1:18 6:1:19-1:20 2:1:21-1:22 6:1:23-1:24 9:1:25-1:26 0:1:26-1:26
-# 185
+# 188
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 3:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 5:1:11-1:12 7:1:13-1:14 5:1:15-1:16 0:1:16-1:16
-# 186
+# 189
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 187
+# 190
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:3: expected a t after `-`, found ","
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 7:1:19-1:20 5:1:21-1:22 2:1:23-1:24 5:1:25-1:26 7:1:27-1:28 10:1:29-1:30 0:1:30-1:30
-# 188
+# 191
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 5:1:3-1:4 5:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 9:1:13-1:14 7:1:15-1:16 0:1:16-1:16
-# 189
+# 192
 accepted
 value [(Pick (Name "error")) (Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 error {SyntaxError :loc @1:11-1:12 :message "expected NAME or \";\" after `=`, found \"=\"" :expected ["NAME" "\";\""] :found "\"=\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 8:1:3-1:4 8:1:5-1:6 2:1:7-1:8 9:1:9-1:10 9:1:11-1:12 5:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 8:1:25-1:26 0:1:26-1:26
-# 190
+# 193
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected a t after `-`, found \")\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\")\""}
 strict error 1:7: expected a t after `-`, found ")"
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 0:1:12-1:12
-# 191
+# 194
 accepted
 value [(Pick (Name "error")) (Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
-error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 3:1:3-1:4 8:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 8:1:21-1:22 2:1:23-1:24 8:1:25-1:26 0:1:26-1:26
-# 192
+# 195
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 2:1:11-1:12 5:1:13-1:14 3:1:15-1:16 4:1:17-1:18 3:1:19-1:20 0:1:20-1:20
-# 193
+# 196
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 194
+# 197
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 error {SyntaxError :loc @1:15-1:16 :message "expected \"+\" or \";\" after `, ...`, found \"=\"" :expected ["\"+\"" "\";\""] :found "\"=\""}
 strict error 1:3: expected a t after `-`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:10 7:1:11-1:12 2:1:13-1:14 9:1:15-1:16 3:1:17-1:18 10:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 195
+# 198
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before \"-\"" :expected ["\"(\""] :found "\"-\""}
 strict error 1:3: expected "(" before "-"
 tokens 10:1:1-1:2 6:1:3-1:4 4:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 196
+# 199
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:3: expected a t after `-`, found "="
 tokens 6:1:1-1:2 9:1:3-1:4 5:1:5-1:6 6:1:7-1:8 7:1:9-1:10 4:1:11-1:12 7:1:13-1:14 10:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 197
+# 200
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:7: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:7: expected "+", ",", "=" or "?", found NAME
 tokens 6:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 198
+# 201
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 4:1:7-1:8 5:1:9-1:10 2:1:11-1:12 4:1:13-1:14 10:1:15-1:16 2:1:17-1:18 7:1:19-1:20 0:1:20-1:20
-# 199
+# 202
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected an e after `(`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:7: expected an e after `(`, found ","
 tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:6 7:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 10:1:17-1:18 0:1:18-1:18
-# 200
-rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:5: expected "+", "," or "=", found NAME
-tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 9:1:9-1:10 2:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 201
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
-tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 7:1:7-1:8 5:1:9-1:10 0:1:10-1:10
-# 202
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
-tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 7:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 203
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:5: expected "+", ",", "=" or "?", found NAME
+tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 9:1:9-1:10 2:1:11-1:12 6:1:13-1:14 0:1:14-1:14
+# 204
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 7:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 205
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `?`, found \"+\"" :expected ["\";\""] :found "\"+\""}
+strict error 1:5: expected ";" after `?`, found "+"
+tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 7:1:23-1:24 6:1:25-1:26 0:1:26-1:26
+# 206
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 8:1:5-1:6 6:1:7-1:8 4:1:9-1:10 9:1:11-1:12 2:1:13-1:14 6:1:15-1:16 6:1:17-1:18 2:1:19-1:20 10:1:21-1:22 4:1:23-1:24 2:1:25-1:26 3:1:27-1:28 10:1:29-1:30 0:1:30-1:30
-# 204
+# 207
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 205
+# 208
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 10:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 206
+# 209
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 4:1:5-1:6 0:1:6-1:6
-# 207
+# 210
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 0:1:2-1:2
-# 208
+# 211
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 0:1:10-1:10
-# 209
+# 212
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 4:1:5-1:6 10:1:7-1:8 2:1:9-1:10 10:1:11-1:12 4:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 210
+# 213
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" or \";\" after `, ...`, found NAME" :expected ["\"+\"" "\";\""] :found "NAME"}
 strict error 1:13: expected "+" or ";" after `, ...`, found NAME
 tokens 2:1:1-1:2 7:1:3-1:4 6:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 0:1:16-1:16
-# 211
+# 214
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before \"(\"" :expected ["\")\"" "\"+\""] :found "\"(\""}
 strict error 1:5: expected "+" before "("
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 0:1:12-1:12
-# 212
+# 215
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 213
+# 216
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 4:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 2:1:19-1:20 7:1:21-1:22 3:1:23-1:24 5:1:25-1:26 0:1:26-1:26
-# 214
+# 217
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 6:1:5-1:6 7:1:7-1:8 10:1:9-1:10 10:1:11-1:12 2:1:13-1:14 7:1:15-1:16 2:1:17-1:18 4:1:19-1:20 9:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 215
+# 218
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \")\" before \"=\"; \"(\" at 1:3 has no matching \")\"" :expected ["\")\"" "\"+\""] :found "\"=\""}
 strict error 1:7: expected ")" before "="; "(" at 1:3 has no matching ")"
 tokens 6:1:1-1:2 3:1:3-1:4 2:1:5-1:6 9:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
-# 216
+# 219
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 7:1:3-1:4 10:1:5-1:6 2:1:7-1:8 9:1:9-1:10 8:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:18 8:1:19-1:20 9:1:21-1:22 0:1:22-1:22
-# 217
+# 220
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 218
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-error {SyntaxError :loc @1:17-1:18 :message "expected NAME or \";\" after `=`, found \"+\"" :expected ["NAME" "\";\""] :found "\"+\""}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:14 9:1:15-1:16 5:1:17-1:18 3:1:19-1:20 7:1:21-1:22 4:1:23-1:24 0:1:24-1:24
-# 219
-rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
-tokens 2:1:1-1:2 0:1:2-1:2
-# 220
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 3:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 221
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NAME or \";\" after `=`, found \"+\"" :expected ["NAME" "\";\""] :found "\"+\""}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:14 9:1:15-1:16 5:1:17-1:18 3:1:19-1:20 7:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 222
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 223
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 3:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 224
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 5:1:7-1:8 5:1:9-1:10 8:1:11-1:12 4:1:13-1:14 5:1:15-1:16 2:1:17-1:18 7:1:19-1:20 2:1:21-1:22 5:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 222
+# 225
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 8:1:3-1:4 7:1:5-1:6 2:1:7-1:8 6:1:9-1:10 10:1:11-1:12 8:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 223
+# 226
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 7:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 224
+# 227
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 error {SyntaxError :loc @1:9-1:10 :message "expected an e after `,`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
 error {SyntaxError :loc @1:15-1:16 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 8:1:3-1:4 2:1:5-1:6 7:1:7-1:8 8:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 225
+# 228
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 226
+# 229
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 227
+# 230
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 9:1:9-1:10 4:1:11-1:12 0:1:12-1:12
-# 228
+# 231
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NAME or \";\" after `=`, found \"=\"" :expected ["NAME" "\";\""] :found "\"=\""}
 strict error 1:5: expected NAME or ";" after `=`, found "="
 tokens 2:1:1-1:2 9:1:3-1:4 9:1:5-1:6 2:1:7-1:8 7:1:9-1:10 4:1:11-1:12 10:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 9:1:25-1:26 6:1:27-1:28 5:1:29-1:30 0:1:30-1:30
-# 229
+# 232
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 5:1:7-1:8 2:1:9-1:10 9:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 230
+# 233
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before \"-\"" :expected ["\")\"" "\"+\""] :found "\"-\""}
 strict error 1:5: expected "+" before "-"
 tokens 3:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 3:1:9-1:10 5:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 2:1:21-1:22 9:1:23-1:24 6:1:25-1:26 0:1:26-1:26
-# 231
+# 234
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 4:1:15-1:16 9:1:17-1:18 0:1:18-1:18
-# 232
+# 235
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 7:1:7-1:8 8:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 9:1:17-1:18 0:1:18-1:18
-# 233
+# 236
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 234
+# 237
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected a t after `-`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 error {SyntaxError :loc @1:24-1:24 :message "expected an e after `,`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:7: expected a t after `-`, found "="
 tokens 6:1:1-1:2 6:1:3-1:4 6:1:5-1:6 9:1:7-1:8 5:1:9-1:10 8:1:11-1:12 4:1:13-1:14 10:1:15-1:16 3:1:17-1:18 8:1:19-1:20 2:1:21-1:22 7:1:23-1:24 0:1:24-1:24
-# 235
+# 238
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 6:1:3-1:4 0:1:4-1:4
-# 236
+# 239
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 5:1:11-1:12 5:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 6:1:23-1:24 8:1:25-1:26 0:1:26-1:26
-# 237
+# 240
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 3:1:13-1:14 10:1:15-1:16 3:1:17-1:18 0:1:18-1:18
-# 238
+# 241
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:3: expected a t after `-`, found "="
 tokens 6:1:1-1:2 9:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 239
+# 242
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 9:1:13-1:14 6:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 2:1:25-1:26 6:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 240
+# 243
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 9:1:17-1:18 4:1:19-1:20 4:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 241
+# 244
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `? (`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
 strict error 1:5: expected an e after `? (`, found ";"
 tokens 10:1:1-1:2 3:1:3-1:4 8:1:5-1:6 6:1:7-1:8 7:1:9-1:10 2:1:11-1:12 4:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 5:1:23-1:24 2:1:25-1:26 9:1:27-1:28 3:1:29-1:30 0:1:30-1:30
-# 242
+# 245
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 10:1:23-1:24 2:1:25-1:26 5:1:27-1:28 0:1:28-1:28
-# 243
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
-strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:6 3:1:7-1:8 8:1:9-1:10 2:1:11-1:12 2:1:13-1:14 7:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 10:1:27-1:28 7:1:29-1:30 0:1:30-1:30
-# 244
-rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected a t after `+`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
-strict error 1:7: expected a t after `+`, found ","
-tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:8 10:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 245
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
-strict error 1:1: expected NAME before ","
-tokens 7:1:1-1:2 4:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 9:1:19-1:20 9:1:21-1:22 2:1:23-1:24 6:1:25-1:26 6:1:27-1:28 0:1:28-1:28
 # 246
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 10:1:15-1:16 5:1:17-1:18 7:1:19-1:20 10:1:21-1:22 2:1:23-1:24 4:1:25-1:26 8:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:6 3:1:7-1:8 8:1:9-1:10 2:1:11-1:12 2:1:13-1:14 7:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 10:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 247
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
-tokens 2:1:1-1:2 0:1:2-1:2
+error {SyntaxError :loc @1:7-1:8 :message "expected a t after `+`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
+strict error 1:7: expected a t after `+`, found ","
+tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:8 10:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 248
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
+strict error 1:1: expected NAME before ","
+tokens 7:1:1-1:2 4:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 9:1:19-1:20 9:1:21-1:22 2:1:23-1:24 6:1:25-1:26 6:1:27-1:28 0:1:28-1:28
+# 249
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
+strict error 1:1: expected NAME before "+"
+tokens 5:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 10:1:15-1:16 5:1:17-1:18 7:1:19-1:20 10:1:21-1:22 2:1:23-1:24 4:1:25-1:26 8:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 250
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 251
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 7:1:9-1:10 10:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 10:1:19-1:20 2:1:21-1:22 3:1:23-1:24 5:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 249
+# 252
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
-# 250
+# 253
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \")\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\")\""}
 error {SyntaxError :loc @1:21-1:22 :message "expected an e after `,`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:3: expected a t after `-`, found ")"
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 2:1:11-1:12 3:1:13-1:14 8:1:15-1:16 2:1:17-1:18 7:1:19-1:20 9:1:21-1:22 0:1:22-1:22
-# 251
+# 254
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 8:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 252
+# 255
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 9:1:13-1:14 3:1:15-1:16 7:1:17-1:18 6:1:19-1:20 8:1:21-1:22 0:1:22-1:22
-# 253
+# 256
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 254
+# 257
 accepted
 value [(Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:5-1:6 :message "expected a t after `+`, found \"=\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"=\""}
 strict error 1:5: expected a t after `+`, found "="
 tokens 2:1:1-1:2 5:1:3-1:4 9:1:5-1:6 3:1:7-1:8 2:1:9-1:10 8:1:11-1:12 8:1:13-1:14 0:1:14-1:14
-# 255
+# 258
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 7:1:3-1:4 7:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:12 2:1:13-1:14 10:1:15-1:16 7:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 256
+# 259
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 257
+# 260
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:9: expected "+" before NAME
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:14 0:1:14-1:14
-# 258
+# 261
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 6:1:11-1:12 4:1:13-1:14 0:1:14-1:14
-# 259
+# 262
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 260
+# 263
 accepted
 value [(Pick (Name "error"))]
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:5: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:5: expected "+", ",", "=" or "?", found NAME
 tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 3:1:9-1:10 7:1:11-1:12 9:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 8:1:23-1:24 0:1:24-1:24
-# 261
+# 264
 rejected
 error {SyntaxError :loc @1:2-1:2 :message "expected \"(\" after `?`, found end of input" :expected ["\"(\""] :found "end of input"}
 strict error 1:2: expected "(" after `?`, found end of input
 tokens 10:1:1-1:2 0:1:2-1:2
-# 262
+# 265
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 263
+# 266
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 264
+# 267
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NAME or \";\" after `=`, found \"+\"" :expected ["NAME" "\";\""] :found "\"+\""}
 strict error 1:5: expected NAME or ";" after `=`, found "+"
 tokens 2:1:1-1:2 9:1:3-1:4 5:1:5-1:6 5:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 265
+# 268
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:10-1:10 :message "expected a t after `+`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
-strict error 1:3: expected "=" before ";"
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 3:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
-# 266
+# 269
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 5:1:3-1:4 0:1:4-1:4
-# 267
+# 270
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 9:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 268
+# 271
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 6:1:11-1:12 2:1:13-1:14 7:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 269
+# 272
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 0:1:8-1:8
-# 270
+# 273
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 4:1:9-1:10 5:1:11-1:12 3:1:13-1:14 10:1:15-1:16 2:1:17-1:18 4:1:19-1:20 7:1:21-1:22 9:1:23-1:24 10:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 271
+# 274
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"?\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"?\""}
 strict error 1:3: expected an e after `(`, found "?"
 tokens 3:1:1-1:2 10:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 272
+# 275
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 5:1:3-1:4 8:1:5-1:6 10:1:7-1:8 0:1:8-1:8
-# 273
+# 276
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:3: expected a t after `-`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 3:1:5-1:6 2:1:7-1:8 9:1:9-1:10 0:1:10-1:10
-# 274
+# 277
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 3:1:3-1:4 10:1:5-1:6 2:1:7-1:8 8:1:9-1:10 9:1:11-1:12 7:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 275
+# 278
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 9:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 5:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 5:1:21-1:22 5:1:23-1:24 2:1:25-1:26 5:1:27-1:28 0:1:28-1:28
-# 276
+# 279
 rejected
-error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:15: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:15: expected "+", ",", "=" or "?", found NAME
 tokens 6:1:1-1:2 2:1:3-1:4 9:1:5-1:6 8:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 277
+# 280
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 278
+# 281
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before NAME" :expected ["\"(\""] :found "NAME"}
 strict error 1:3: expected "(" before NAME
 tokens 10:1:1-1:2 2:1:3-1:4 7:1:5-1:6 2:1:7-1:8 6:1:9-1:10 3:1:11-1:12 4:1:13-1:14 8:1:15-1:16 0:1:16-1:16
-# 279
+# 282
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 280
+# 283
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 5:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 281
+# 284
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 282
+# 285
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 283
+# 286
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 0:1:2-1:2
-# 284
+# 287
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 8:1:3-1:4 7:1:5-1:6 7:1:7-1:8 9:1:9-1:10 7:1:11-1:12 6:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 285
+# 288
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 5:1:23-1:24 0:1:24-1:24
-# 286
+# 289
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 287
+# 290
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:5: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:5: expected "+", ",", "=" or "?", found "-"
 tokens 6:1:1-1:2 2:1:3-1:4 6:1:5-1:6 6:1:7-1:8 2:1:9-1:10 8:1:11-1:12 6:1:13-1:14 9:1:15-1:16 6:1:17-1:18 2:1:19-1:20 6:1:21-1:22 7:1:23-1:24 0:1:24-1:24
-# 288
+# 291
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:7-1:8 :message "expected NAME or \";\", found \"=\"" :expected ["NAME" "\";\""] :found "\"=\""}
 strict error 1:7: expected NAME or ";", found "="
 tokens 2:1:1-1:2 9:1:3-1:4 2:1:5-1:6 9:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 10:1:17-1:18 7:1:19-1:20 2:1:21-1:22 2:1:23-1:24 6:1:25-1:26 8:1:27-1:28 0:1:28-1:28
-# 289
+# 292
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before \"-\"" :expected ["\")\"" "\"+\""] :found "\"-\""}
 strict error 1:5: expected "+" before "-"
 tokens 3:1:1-1:2 2:1:3-1:4 6:1:5-1:6 0:1:6-1:6
-# 290
+# 293
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 291
+# 294
 accepted
 value [(Pick (Name "error")) (Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 5:1:3-1:4 8:1:5-1:6 8:1:7-1:8 0:1:8-1:8
-# 292
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
-tokens 2:1:1-1:2 10:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 7:1:11-1:12 8:1:13-1:14 7:1:15-1:16 8:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 293
-rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
-tokens 2:1:1-1:2 0:1:2-1:2
-# 294
-rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:5: expected "+", "," or "=", found "-"
-tokens 6:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 5:1:13-1:14 2:1:15-1:16 7:1:17-1:18 0:1:18-1:18
 # 295
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:5: expected "+", "," or "=", found NAME
-tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"-\"" :expected ["\";\""] :found "\"-\""}
+strict error 1:5: expected ";" before "-"
+tokens 2:1:1-1:2 10:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 7:1:11-1:12 8:1:13-1:14 7:1:15-1:16 8:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 296
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
-tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
+tokens 2:1:1-1:2 0:1:2-1:2
 # 297
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:5: expected "+", ",", "=" or "?", found "-"
+tokens 6:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 5:1:13-1:14 2:1:15-1:16 7:1:17-1:18 0:1:18-1:18
 # 298
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-error {SyntaxError :loc @1:11-1:12 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
-tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:5: expected "+", ",", "=" or "?", found NAME
+tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 299
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 300
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 301
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 302
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 10:1:9-1:10 10:1:11-1:12 2:1:13-1:14 9:1:15-1:16 5:1:17-1:18 9:1:19-1:20 5:1:21-1:22 0:1:22-1:22
-# 300
+# 303
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 0:1:10-1:10
-# 301
+# 304
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 302
+# 305
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 2:1:9-1:10 6:1:11-1:12 5:1:13-1:14 2:1:15-1:16 10:1:17-1:18 6:1:19-1:20 0:1:20-1:20
-# 303
+# 306
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 304
+# 307
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:3: expected an e after `(`, found "+"
 tokens 3:1:1-1:2 5:1:3-1:4 0:1:4-1:4
-# 305
+# 308
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 9:1:7-1:8 2:1:9-1:10 3:1:11-1:12 5:1:13-1:14 2:1:15-1:16 8:1:17-1:18 10:1:19-1:20 2:1:21-1:22 8:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 306
+# 309
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 9:1:3-1:4 8:1:5-1:6 7:1:7-1:8 10:1:9-1:10 10:1:11-1:12 3:1:13-1:14 7:1:15-1:16 9:1:17-1:18 10:1:19-1:20 7:1:21-1:22 3:1:23-1:24 3:1:25-1:26 9:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 307
+# 310
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before NAME" :expected ["\";\""] :found "NAME"}
+strict error 1:5: expected ";" before NAME
 tokens 2:1:1-1:2 10:1:3-1:4 2:1:5-1:6 8:1:7-1:8 5:1:9-1:10 10:1:11-1:12 3:1:13-1:14 8:1:15-1:16 4:1:17-1:18 4:1:19-1:20 7:1:21-1:22 2:1:23-1:24 5:1:25-1:26 10:1:27-1:28 9:1:29-1:30 0:1:30-1:30
-# 308
+# 311
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 6:1:9-1:10 0:1:10-1:10
-# 309
+# 312
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected an e after `,`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:4: expected an e after `,`, found end of input
 tokens 2:1:1-1:2 7:1:3-1:4 0:1:4-1:4
-# 310
+# 313
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 311
+# 314
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 0:1:2-1:2
-# 312
+# 315
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 313
+# 316
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 5:1:15-1:16 2:1:17-1:18 4:1:19-1:20 4:1:21-1:22 2:1:23-1:24 5:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 314
+# 317
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" or \";\" after `, ...`, found NAME" :expected ["\"+\"" "\";\""] :found "NAME"}
 strict error 1:7: expected "+" or ";" after `, ...`, found NAME
 tokens 2:1:1-1:2 7:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 8:1:13-1:14 8:1:15-1:16 7:1:17-1:18 6:1:19-1:20 8:1:21-1:22 9:1:23-1:24 6:1:25-1:26 4:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 315
+# 318
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 9:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 10:1:19-1:20 5:1:21-1:22 0:1:22-1:22
-# 316
+# 319
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 317
+# 320
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \",\"; \"(\" at 1:1 has no matching \")\"" :expected ["\")\"" "\"+\""] :found "\",\""}
 strict error 1:5: expected ")" before ","; "(" at 1:1 has no matching ")"
 tokens 3:1:1-1:2 2:1:3-1:4 7:1:5-1:6 5:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 318
+# 321
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:5: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:5: expected "+", ",", "=" or "?", found NAME
 tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 8:1:9-1:10 8:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 319
+# 322
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 9:1:7-1:8 2:1:9-1:10 3:1:11-1:12 4:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 8:1:21-1:22 9:1:23-1:24 3:1:25-1:26 0:1:26-1:26
-# 320
+# 323
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 0:1:2-1:2
-# 321
+# 324
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:4-1:4 :message "expected \";\" at end of input" :expected ["\";\""] :found "end of input"}
+strict error 1:4: expected ";" at end of input
 tokens 2:1:1-1:2 10:1:3-1:4 0:1:4-1:4
-# 322
+# 325
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 10:1:3-1:4 5:1:5-1:6 8:1:7-1:8 3:1:9-1:10 7:1:11-1:12 2:1:13-1:14 9:1:15-1:16 0:1:16-1:16
-# 323
+# 326
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\" or \"=\", found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:2: expected "+", "," or "=", found end of input
+error {SyntaxError :loc @1:2-1:2 :message "expected \"+\", \",\", \"=\" or \"?\", found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:2: expected "+", ",", "=" or "?", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
-# 324
+# 327
 accepted
 value [(Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 9:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 4:1:13-1:14 10:1:15-1:16 5:1:17-1:18 3:1:19-1:20 2:1:21-1:22 10:1:23-1:24 2:1:25-1:26 2:1:27-1:28 8:1:29-1:30 0:1:30-1:30
-# 325
+# 328
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \"?\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"?\""}
 strict error 1:3: expected a t after `-`, found "?"
 tokens 6:1:1-1:2 10:1:3-1:4 9:1:5-1:6 4:1:7-1:8 4:1:9-1:10 3:1:11-1:12 2:1:13-1:14 6:1:15-1:16 2:1:17-1:18 4:1:19-1:20 6:1:21-1:22 2:1:23-1:24 10:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
-# 326
+# 329
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a t after `-`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:5: expected a t after `-`, found ","
 tokens 6:1:1-1:2 6:1:3-1:4 7:1:5-1:6 3:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 327
+# 330
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \")\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\")\""}
 strict error 1:3: expected a t after `-`, found ")"
 tokens 6:1:1-1:2 4:1:3-1:4 8:1:5-1:6 7:1:7-1:8 9:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 328
+# 331
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 10:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 9:1:11-1:12 9:1:13-1:14 9:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 6:1:23-1:24 7:1:25-1:26 6:1:27-1:28 8:1:29-1:30 0:1:30-1:30
-# 329
+# 332
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 10:1:5-1:6 8:1:7-1:8 3:1:9-1:10 7:1:11-1:12 2:1:13-1:14 6:1:15-1:16 0:1:16-1:16
-# 330
+# 333
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 0:1:2-1:2
-# 331
+# 334
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \")\"" :expected ["\"(\""] :found "\")\""}
 strict error 1:3: expected "(" after `?`, found ")"
 tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 4:1:21-1:22 0:1:22-1:22
-# 332
+# 335
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \",\"" :expected ["\"(\""] :found "\",\""}
 strict error 1:3: expected "(" after `?`, found ","
 tokens 10:1:1-1:2 7:1:3-1:4 3:1:5-1:6 10:1:7-1:8 7:1:9-1:10 9:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 333
+# 336
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 8:1:15-1:16 2:1:17-1:18 6:1:19-1:20 0:1:20-1:20
-# 334
+# 337
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 4:1:9-1:10 10:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 9:1:23-1:24 0:1:24-1:24
-# 335
+# 338
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 336
+# 339
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" after `?`, found \"?\"" :expected ["\"(\""] :found "\"?\""}
 strict error 1:3: expected "(" after `?`, found "?"
 tokens 10:1:1-1:2 10:1:3-1:4 4:1:5-1:6 5:1:7-1:8 10:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 7:1:17-1:18 9:1:19-1:20 2:1:21-1:22 9:1:23-1:24 0:1:24-1:24
-# 337
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 0:1:12-1:12
-# 338
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"(\"" :expected ["NAME" "\";\""] :found "\"(\""}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 2:1:9-1:10 9:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 0:1:20-1:20
-# 339
-rejected
-error {SyntaxError :loc @1:6-1:6 :message "expected \"+\", \",\" or \"=\" after `(...)`, found end of input" :expected ["\"+\"" "\",\"" "\"=\""] :found "end of input"}
-strict error 1:6: expected "+", "," or "=" after `(...)`, found end of input
-tokens 3:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
 # 340
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 0:1:12-1:12
+# 341
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"(\"" :expected ["NAME" "\";\""] :found "\"(\""}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 2:1:9-1:10 9:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 342
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected \"+\", \",\", \"=\" or \"?\" after `(...)`, found end of input" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "end of input"}
+strict error 1:6: expected "+", ",", "=" or "?" after `(...)`, found end of input
+tokens 3:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 343
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 341
+# 344
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `?`, found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:5: expected ";" after `?`, found ")"
 tokens 2:1:1-1:2 10:1:3-1:4 4:1:5-1:6 0:1:6-1:6
-# 342
+# 345
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
 strict error 1:5: expected an e after `(`, found ";"
 tokens 3:1:1-1:2 3:1:3-1:4 8:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
-# 343
+# 346
 accepted
 value [(Pick (Name "error"))]
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `?`, found \"+\"" :expected ["\";\""] :found "\"+\""}
+strict error 1:5: expected ";" after `?`, found "+"
 tokens 2:1:1-1:2 10:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:14 10:1:15-1:16 8:1:17-1:18 0:1:18-1:18
-# 344
+# 347
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 9:1:9-1:10 9:1:11-1:12 10:1:13-1:14 6:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 345
+# 348
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 4:1:7-1:8 0:1:8-1:8
-# 346
+# 349
 accepted
 value [(Pick (Name "error")) (Pick (Name "error"))]
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"(\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"(\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"(\""}
 error {SyntaxError :loc @1:19-1:20 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found "("
+strict error 1:3: expected "+", ",", "=" or "?", found "("
 tokens 2:1:1-1:2 3:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:10 6:1:11-1:12 3:1:13-1:14 6:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 6:1:23-1:24 8:1:25-1:26 0:1:26-1:26
-# 347
+# 350
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 348
+# 351
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before NAME" :expected ["\"(\""] :found "NAME"}
 strict error 1:3: expected "(" before NAME
 tokens 10:1:1-1:2 2:1:3-1:4 6:1:5-1:6 10:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 6:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 349
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
-strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 6:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 10:1:23-1:24 10:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 350
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
-strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 3:1:3-1:4 6:1:5-1:6 4:1:7-1:8 2:1:9-1:10 9:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
-# 351
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 10:1:15-1:16 9:1:17-1:18 2:1:19-1:20 6:1:21-1:22 7:1:23-1:24 0:1:24-1:24
 # 352
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 8:1:21-1:22 6:1:23-1:24 9:1:25-1:26 0:1:26-1:26
+tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 6:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 10:1:23-1:24 10:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 353
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 9:1:7-1:8 10:1:9-1:10 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+tokens 4:1:1-1:2 3:1:3-1:4 6:1:5-1:6 4:1:7-1:8 2:1:9-1:10 9:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 354
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 10:1:15-1:16 9:1:17-1:18 2:1:19-1:20 6:1:21-1:22 7:1:23-1:24 0:1:24-1:24
+# 355
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 8:1:21-1:22 6:1:23-1:24 9:1:25-1:26 0:1:26-1:26
+# 356
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 9:1:7-1:8 10:1:9-1:10 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 357
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 355
+# 358
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"(\"" :expected ["NAME" "\";\""] :found "\"(\""}
 strict error 1:7: expected ";" before "("
 tokens 2:1:1-1:2 9:1:3-1:4 2:1:5-1:6 3:1:7-1:8 5:1:9-1:10 6:1:11-1:12 9:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
-# 356
+# 359
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 357
+# 360
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 10:1:3-1:4 2:1:5-1:6 6:1:7-1:8 10:1:9-1:10 7:1:11-1:12 2:1:13-1:14 6:1:15-1:16 7:1:17-1:18 4:1:19-1:20 6:1:21-1:22 2:1:23-1:24 2:1:25-1:26 9:1:27-1:28 0:1:28-1:28
-# 358
+# 361
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" before NAME" :expected ["\")\"" "\"+\""] :found "NAME"}
 strict error 1:5: expected "+" before NAME
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 7:1:13-1:14 0:1:14-1:14
-# 359
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 6:1:7-1:8 2:1:9-1:10 4:1:11-1:12 5:1:13-1:14 0:1:14-1:14
-# 360
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
-tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 361
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 0:1:10-1:10
 # 362
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 6:1:7-1:8 2:1:9-1:10 4:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 363
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 364
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 365
 rejected
 error {SyntaxError :loc @1:4-1:4 :message "expected \";\" at end of input" :expected ["NAME" "\";\""] :found "end of input"}
 strict error 1:4: expected ";" at end of input
 tokens 2:1:1-1:2 9:1:3-1:4 0:1:4-1:4
-# 363
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
-strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 2:1:9-1:10 10:1:11-1:12 0:1:12-1:12
-# 364
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
-strict error 1:1: expected NAME before "="
-tokens 9:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 3:1:21-1:22 10:1:23-1:24 4:1:25-1:26 0:1:26-1:26
-# 365
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before NAME" :expected ["\"(\""] :found "NAME"}
-strict error 1:3: expected "(" before NAME
-tokens 10:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 366
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 0:1:2-1:2
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 2:1:9-1:10 10:1:11-1:12 0:1:12-1:12
 # 367
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
-tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 9:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 9:1:19-1:20 7:1:21-1:22 5:1:23-1:24 2:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
+strict error 1:1: expected NAME before "="
+tokens 9:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 2:1:19-1:20 3:1:21-1:22 10:1:23-1:24 4:1:25-1:26 0:1:26-1:26
 # 368
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before NAME" :expected ["\"(\""] :found "NAME"}
+strict error 1:3: expected "(" before NAME
+tokens 10:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 369
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 370
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 9:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 9:1:19-1:20 7:1:21-1:22 5:1:23-1:24 2:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 371
 accepted
 value [(Pick (Name "error"))]
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 0:1:6-1:6
-# 369
+# 372
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 9:1:3-1:4 8:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 6:1:15-1:16 7:1:17-1:18 5:1:19-1:20 2:1:21-1:22 4:1:23-1:24 6:1:25-1:26 2:1:27-1:28 0:1:28-1:28
-# 370
+# 373
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 371
+# 374
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 3:1:3-1:4 6:1:5-1:6 0:1:6-1:6
-# 372
+# 375
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:9-1:10 :message "expected a t after `+`, found \")\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\")\""}
-strict error 1:3: expected "=" before ";"
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 5:1:7-1:8 4:1:9-1:10 8:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 373
+# 376
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 0:1:2-1:2
-# 374
+# 377
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"?\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"?\""}
-strict error 1:3: expected "+", "," or "=", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"-\"" :expected ["\";\""] :found "\"-\""}
+strict error 1:5: expected ";" before "-"
 tokens 2:1:1-1:2 10:1:3-1:4 6:1:5-1:6 10:1:7-1:8 6:1:9-1:10 4:1:11-1:12 4:1:13-1:14 3:1:15-1:16 7:1:17-1:18 2:1:19-1:20 5:1:21-1:22 6:1:23-1:24 9:1:25-1:26 4:1:27-1:28 0:1:28-1:28
-# 375
+# 378
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 10:1:9-1:10 9:1:11-1:12 4:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 376
+# 379
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:3: expected "=" before ";"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ";"
 tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 8:1:17-1:18 4:1:19-1:20 2:1:21-1:22 4:1:23-1:24 2:1:25-1:26 0:1:26-1:26
-# 377
+# 380
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 378
+# 381
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 error {SyntaxError :loc @1:27-1:28 :message "expected an e after `(`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 6:1:3-1:4 2:1:5-1:6 7:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 10:1:15-1:16 2:1:17-1:18 8:1:19-1:20 3:1:21-1:22 6:1:23-1:24 3:1:25-1:26 7:1:27-1:28 3:1:29-1:30 0:1:30-1:30
-# 379
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
-strict error 1:1: expected NAME before "+"
-tokens 5:1:1-1:2 0:1:2-1:2
-# 380
-rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
-strict error 1:3: expected an e after `(`, found ";"
-tokens 3:1:1-1:2 8:1:3-1:4 10:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 381
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
-strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
-tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 382
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
@@ -1973,170 +1973,185 @@ strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 0:1:2-1:2
 # 383
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
-tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
+strict error 1:3: expected an e after `(`, found ";"
+tokens 3:1:1-1:2 8:1:3-1:4 10:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 384
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 385
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
+strict error 1:1: expected NAME before "+"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 386
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 387
 accepted
 value []
 strict ok []
 tokens 0:1:1-1:1
-# 385
+# 388
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 9:1:17-1:18 3:1:19-1:20 8:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 386
+# 389
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
-# 387
+# 390
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:8 4:1:9-1:10 2:1:11-1:12 6:1:13-1:14 0:1:14-1:14
-# 388
+# 391
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"=\" before \";\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\";\""}
-strict error 1:7: expected "=" before ";"
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \",\", \"=\" or \"?\", found \";\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\";\""}
+strict error 1:7: expected "+", ",", "=" or "?", found ";"
 tokens 6:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 6:1:15-1:16 2:1:17-1:18 7:1:19-1:20 4:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 389
+# 392
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `,`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:5: expected an e after `,`, found ","
 tokens 2:1:1-1:2 7:1:3-1:4 7:1:5-1:6 2:1:7-1:8 7:1:9-1:10 5:1:11-1:12 8:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 390
+# 393
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
 tokens 7:1:1-1:2 9:1:3-1:4 10:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
-# 391
+# 394
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a t after `-`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:3: expected a t after `-`, found ","
 tokens 6:1:1-1:2 7:1:3-1:4 0:1:4-1:4
-# 392
+# 395
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 7:1:9-1:10 7:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 0:1:18-1:18
-# 393
+# 396
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected a t after `+`, found \",\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\",\""}
 strict error 1:5: expected a t after `+`, found ","
 tokens 2:1:1-1:2 5:1:3-1:4 7:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
-# 394
+# 397
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
-# 395
+# 398
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 9:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 396
+# 399
 accepted
 value [(Pick (Name "error"))]
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 10:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 10:1:21-1:22 8:1:23-1:24 0:1:24-1:24
-# 397
+# 400
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"=\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"=\""}
 strict error 1:1: expected NAME before "="
 tokens 9:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 6:1:9-1:10 4:1:11-1:12 6:1:13-1:14 2:1:15-1:16 8:1:17-1:18 4:1:19-1:20 3:1:21-1:22 0:1:22-1:22
-# 398
+# 401
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 5:1:7-1:8 9:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 399
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
-strict error 1:1: expected NAME before ","
-tokens 7:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 6:1:19-1:20 8:1:21-1:22 6:1:23-1:24 7:1:25-1:26 0:1:26-1:26
-# 400
-rejected
-error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
-strict error 1:1: expected NAME before ","
-tokens 7:1:1-1:2 5:1:3-1:4 4:1:5-1:6 7:1:7-1:8 2:1:9-1:10 0:1:10-1:10
-# 401
-accepted
-value []
-strict ok []
-tokens 0:1:1-1:1
 # 402
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
 strict error 1:1: expected NAME before ","
-tokens 7:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+tokens 7:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 6:1:19-1:20 8:1:21-1:22 6:1:23-1:24 7:1:25-1:26 0:1:26-1:26
 # 403
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
+strict error 1:1: expected NAME before ","
+tokens 7:1:1-1:2 5:1:3-1:4 4:1:5-1:6 7:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 404
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 405
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \",\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\",\""}
+strict error 1:1: expected NAME before ","
+tokens 7:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 406
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected NAME before \"+\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\"+\""}
 strict error 1:1: expected NAME before "+"
 tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 10:1:13-1:14 5:1:15-1:16 10:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
-# 404
+# 407
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\")\""}
-strict error 1:3: expected "+", "," or "=", found ")"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \")\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\")\""}
+strict error 1:3: expected "+", ",", "=" or "?", found ")"
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
-# 405
+# 408
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \")\" or \"+\", found \"?\"" :expected ["\")\"" "\"+\""] :found "\"?\""}
-strict error 1:5: expected ")" or "+", found "?"
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \"?\"; \"(\" at 1:1 has no matching \")\"" :expected ["\")\"" "\"+\""] :found "\"?\""}
+strict error 1:5: expected ")" before "?"; "(" at 1:1 has no matching ")"
 tokens 3:1:1-1:2 2:1:3-1:4 10:1:5-1:6 0:1:6-1:6
-# 406
+# 409
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:7-1:8 :message "expected a t after `-`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
-error {SyntaxError :loc @1:21-1:22 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
+error {SyntaxError :loc @1:21-1:22 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 6:1:3-1:4 6:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 6:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
-# 407
+# 410
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 6:1:9-1:10 4:1:11-1:12 4:1:13-1:14 0:1:14-1:14
-# 408
+# 411
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \";\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\";\""}
 error {SyntaxError :loc @1:6-1:6 :message "expected an e after `,`, found end of input" :expected ["NAME" "\"(\"" "\"-\""] :found "end of input"}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ";"
 tokens 8:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
-# 409
+# 412
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:7: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:7: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:6 6:1:7-1:8 5:1:9-1:10 4:1:11-1:12 8:1:13-1:14 5:1:15-1:16 4:1:17-1:18 10:1:19-1:20 2:1:21-1:22 7:1:23-1:24 0:1:24-1:24
-# 410
+# 413
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an e after `,`, found \";\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\";\""}
 strict error 1:5: expected an e after `,`, found ";"
 tokens 2:1:1-1:2 7:1:3-1:4 8:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 5:1:13-1:14 8:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 6:1:23-1:24 2:1:25-1:26 5:1:27-1:28 0:1:28-1:28
-# 411
+# 414
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"+\"" :expected ["NAME" "\"(\"" "\"-\""] :found "\"+\""}
 strict error 1:3: expected an e after `(`, found "+"
 tokens 3:1:1-1:2 5:1:3-1:4 0:1:4-1:4
-# 412
+# 415
 accepted
 value [(Pick (Name "error"))]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NAME, \"(\", \"-\" or \"?\", found \")\"" :expected ["end of input" "NAME" "\"(\"" "\"-\"" "\"?\""] :found "\")\""}
 strict error 1:1: expected end of input, NAME, "(", "-" or "?", found ")"
 tokens 4:1:1-1:2 3:1:3-1:4 2:1:5-1:6 9:1:7-1:8 9:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:16 8:1:17-1:18 0:1:18-1:18
-# 413
+# 416
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found NAME" :expected ["\"+\"" "\",\"" "\"=\""] :found "NAME"}
-strict error 1:3: expected "+", "," or "=", found NAME
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found NAME" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "NAME"}
+strict error 1:3: expected "+", ",", "=" or "?", found NAME
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 8:1:7-1:8 6:1:9-1:10 7:1:11-1:12 2:1:13-1:14 6:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
-# 414
+# 417
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\" or \"=\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\""] :found "\"-\""}
-strict error 1:3: expected "+", "," or "=", found "-"
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \",\", \"=\" or \"?\", found \"-\"" :expected ["\"+\"" "\",\"" "\"=\"" "\"?\""] :found "\"-\""}
+strict error 1:3: expected "+", ",", "=" or "?", found "-"
 tokens 2:1:1-1:2 6:1:3-1:4 8:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 7:1:17-1:18 0:1:18-1:18
-# 415
+# 418
 accepted
 value [(Pick (Name "error")) (Pick (Name "error"))]
 error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"(\"" :expected ["NAME" "\";\""] :found "\"(\""}

@@ -130,7 +130,7 @@ inductive Prim where
   | eq | ne | not
   | append | concat | reverse | len
   | parseInt | parseFloat | intToString | chars | charCode | charOf
-  | locOf | at_
+  | locOf | at_ | sameStart
   | trace
   /-- Field k of record type `ty` -/
   | field (ty k : Nat)

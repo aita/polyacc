@@ -22,7 +22,7 @@ const DRIVER: &str = include_str!("driver.py");
 
 /// The built-in functions the runtime implements (an IR from a newer polyacc may use others)
 const BUILTINS: &[&str] = &[
-    "parse_int", "parse_float", "int_to_string", "concat", "reverse", "len", "trace", "loc_of", "at", "chars", "char_code", "char_of", "map_empty", "map_get", "map_set", "map_remove",
+    "parse_int", "parse_float", "int_to_string", "concat", "reverse", "len", "trace", "loc_of", "at", "same_start", "chars", "char_code", "char_of", "map_empty", "map_get", "map_set", "map_remove",
 ];
 
 /// The binary operators the runtime implements

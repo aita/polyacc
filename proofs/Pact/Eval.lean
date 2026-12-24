@@ -282,6 +282,7 @@ def primEval (cx : Cx) (o : Prim) (vs : List Val) : Res Val :=
   | .charOf, [.con (.int a) _ _] => .ok (.ofStr (charOf a))
   | .locOf, [.con _ l _] => .ok (.loc l)
   | .at_, [.loc l, .con c _ args] => .ok (relocate cx.types l c args)
+  | .sameStart, [.loc l, .loc m] => .ok (.ofBool (l.start = m.start))
   | .trace, [v] => .ok v
   | .field _ k, [.con _ _ vs] => match vs[k]? with
     | some v => .ok v

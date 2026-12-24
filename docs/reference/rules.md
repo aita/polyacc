@@ -359,6 +359,9 @@ $ polyacc run locations.polyacc -e 'f =
 - `loc_of(e)` is the location of `e`, a value of a variant type, and `at(l, e)` is `e` with the
   location `l`. In the example, `Add(a, Name(x))` would give `Name(x)` the location of the whole
   sum.
+- `same_start(l, m)` is true if the locations `l` and `m` begin at the same place. As parentheses are
+  not in the tree, `same_start($loc(e), loc_of(e))` is false for the `e` in `(a)`: it shows that `e`
+  was written in them. Locations cannot be compared with `==`.
 - An alternative without symbols has an empty location, where the previous token ends.
 
 If a constructor has a field of its own that is called `loc` and is of type `loc`, that field is the

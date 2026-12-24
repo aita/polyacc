@@ -143,6 +143,7 @@ def builtin (name : String) (t : Ty) : Except String Prim :=
   | "len", _ => .ok .len
   | "trace", _ => .ok .trace
   | "loc_of", _ => .ok .locOf
+  | "same_start", _ => .ok .sameStart
   | "at", _ => .ok .at_
   | "chars", _ => .ok .chars
   | "char_code", _ => .ok .charCode

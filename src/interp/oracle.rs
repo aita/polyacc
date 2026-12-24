@@ -324,6 +324,10 @@ impl Model {
                 Val::Ctor { loc, .. } => Val::Loc(*loc),
                 _ => unreachable!("loc_of of a non-variant value"),
             },
+            Callee::Builtin(Builtin::SameStart) => match (&a[0], &a[1]) {
+                (Val::Loc(l), Val::Loc(m)) => Val::Bool(l.start == m.start),
+                _ => unreachable!(),
+            },
             Callee::Builtin(Builtin::At) => match (&a[0], &a[1]) {
                 (Val::Loc(l), Val::Ctor { ty, ctor, args, .. }) => {
                     // A constructor's own `loc: loc` field is its location: replaced too

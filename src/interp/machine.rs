@@ -555,6 +555,7 @@ impl Model {
                 Val::Ctor { loc, .. } => Val::Loc(*loc),
                 _ => unreachable!("loc_of of a non-variant value"),
             },
+            Prim::SameStart => Val::Bool(loc_of(&xs[0], f, rhs, regs).start == loc_of(&xs[1], f, rhs, regs).start),
             Prim::WithLoc => {
                 let l = loc_of(&xs[0], f, rhs, regs);
                 let Val::Ctor { ty, ctor, args, .. } = x(1) else { unreachable!("at of a non-variant value") };

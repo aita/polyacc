@@ -334,6 +334,8 @@ pub enum Builtin {
     LocOf,
     /// `at(l, x)`: `x` (a value of a variant type) with the location `l`
     At,
+    /// `same_start(l, m)`: whether two locations begin at the same position
+    SameStart,
     /// `chars(s)`: the characters of a string, each a string of one character
     Chars,
     /// `char_code(s)`: the code point of the first character of `s` (-1 if empty)
@@ -361,6 +363,7 @@ impl Builtin {
         Builtin::Trace,
         Builtin::LocOf,
         Builtin::At,
+        Builtin::SameStart,
         Builtin::Chars,
         Builtin::CharCode,
         Builtin::CharOf,
@@ -381,6 +384,7 @@ impl Builtin {
             Builtin::Trace => "trace",
             Builtin::LocOf => "loc_of",
             Builtin::At => "at",
+            Builtin::SameStart => "same_start",
             Builtin::Chars => "chars",
             Builtin::CharCode => "char_code",
             Builtin::CharOf => "char_of",
@@ -419,6 +423,7 @@ impl Builtin {
                 let a = u.fresh();
                 (vec![Ty::Loc, a.clone()], a)
             }
+            Builtin::SameStart => (vec![Ty::Loc, Ty::Loc], Ty::Bool),
             Builtin::Chars => (vec![Ty::String], Ty::list(Ty::String)),
             Builtin::CharCode => (vec![Ty::String], Ty::Int),
             Builtin::CharOf => (vec![Ty::Int], Ty::String),

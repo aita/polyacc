@@ -666,6 +666,7 @@ impl<'l, 'c> Body<'l, 'c> {
                     Builtin::ListRev => Op::Prim(Prim::Reverse, xs),
                     Builtin::ListLength => Op::Prim(Prim::Len, xs),
                     Builtin::LocOf => Op::Prim(Prim::LocOf, xs),
+                    Builtin::SameStart => Op::Prim(Prim::SameStart, xs),
                     Builtin::Chars => Op::Prim(Prim::Chars, xs),
                     Builtin::CharCode => Op::Prim(Prim::CharCode, xs),
                     Builtin::CharOf => Op::Prim(Prim::CharOf, xs),

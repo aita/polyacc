@@ -1532,6 +1532,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListRev) => format!("FrozenList(reversed({}))", a[0]),
                     Callee::Builtin(Builtin::ListLength) => format!("len({})", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
+                    Callee::Builtin(Builtin::SameStart) => format!("(({}).start == ({}).start)", a[0], a[1]),
                     Callee::Builtin(Builtin::LocOf) => {
                         // The automatic field is `loc_` in constructors with a `loc` field of another type
                         let Ty::Named(id) = &args[0].ty else { unreachable!("loc_of of a non-variant") };

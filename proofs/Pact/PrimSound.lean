@@ -306,6 +306,11 @@ theorem prim_sound (cx : Cx) (o : Prim) (vs : List Val) (ts : List Ty) (t : Ty) 
     simp only [primEval, Res.Ok]
     exact relocate_has h2
   · simp at h; subst h
+    obtain ⟨v, w, rfl, h1, h2⟩ := hasAll_two hv
+    obtain ⟨l, rfl⟩ := has_loc h1
+    obtain ⟨m, rfl⟩ := has_loc h2
+    simp only [primEval, Res.Ok, ofBool_has]
+  · simp at h; subst h
     obtain ⟨v, rfl, h1⟩ := hasAll_one hv
     simpa only [primEval, Res.Ok] using h1
   -- A field

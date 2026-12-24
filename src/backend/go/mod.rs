@@ -1410,6 +1410,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::ListLength) => format!("int64(len({}))", a[0]),
                     Callee::Builtin(Builtin::Trace) => a[0].clone(),
                     Callee::Builtin(Builtin::LocOf) => format!("({}).Location()", a[0]),
+                    Callee::Builtin(Builtin::SameStart) => format!("(({}).Start == ({}).Start)", a[0], a[1]),
                     Callee::Builtin(Builtin::Chars) => format!("tyChars({})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("tyCharCode({})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("tyCharOf({})", a[0]),

@@ -543,7 +543,8 @@ impl Gen {
                     format!("({} {} {})", self.expr(t, d), op, self.expr(t, d))
                 }
             },
-            T::Bool => match self.r.below(7) {
+            T::Bool => match self.r.below(8) {
+                7 => format!("same_start({}, {})", self.expr(&T::Loc, d), self.expr(&T::Loc, d)),
                 0 => format!("note_bool({})", self.expr(t, d)),
                 1 => format!("(!{})", self.expr(t, d)),
                 2 | 3 => format!("({} {} {})", self.expr(t, d), self.r.pick(&["&&", "||"]), self.expr(t, d)),

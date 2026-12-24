@@ -1213,6 +1213,7 @@ impl<'a> FnGen<'a> {
                 Ty::Named(id) => format!("$loc_{}({})", id.0, a[0]),
                 _ => unreachable!("loc_of of a value that is not a variant"),
             },
+            Builtin::SameStart => format!("$sameStart({}, {})", a[0], a[1]),
             Builtin::At => match &args[1].ty {
                 Ty::Named(id) => format!("$at_{}({}, {})", id.0, a[1], a[0]),
                 _ => unreachable!("at of a value that is not a variant"),

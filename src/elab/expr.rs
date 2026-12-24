@@ -93,7 +93,8 @@ pub fn run_deferred(types: &TypeTable, u: &Unifier, diags: &mut Diagnostics, d: 
                     if op == BinOp::Eq { "==" } else { "!=" },
                     types.show(&zt)
                 );
-                diags.error(span, msg);
+                let d = Diagnostic::error(span, msg);
+                diags.push(if zt == Ty::Loc { d.note("`same_start(l, m)` says whether two locations begin at the same place") } else { d });
             }
         }
         Deferred::MapKey { span, ty } => {

@@ -589,6 +589,7 @@ pub enum Prim {
     LocOf,
     /// `at(l, x)`
     WithLoc,
+    SameStart,
     MapGet,
     MapSet,
     MapRemove,

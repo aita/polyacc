@@ -108,6 +108,7 @@ def primTy (D : Decls) (o : Prim) (ts : List Ty) : Option Ty :=
   | .charOf, [.int] => some .string
   | .locOf, [.named i] => if isNode D i then some .loc else none
   | .at_, [.loc, .named i] => if isNode D i then some (.named i) else none
+  | .sameStart, [.loc, .loc] => some .bool
   | .trace, [t] => some t
   | .field i k, [.named j] => if i = j then
       match D[i]? with

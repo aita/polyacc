@@ -935,6 +935,10 @@ static int64_t ty_char_code(tyP_str s) {
     return ty_utf8_next(&p, p + s.len);
 }
 
+static bool ty_same_start(TyPLoc a, TyPLoc b) {
+    return a.start.offset == b.start.offset && a.start.line == b.start.line && a.start.col == b.start.col;
+}
+
 /* Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol. */
 static inline TyPLoc ty_range_loc(const TyPLoc *locs, int lo, int hi, TyPLoc loc) {
     if (lo < hi) return (TyPLoc){locs[lo].start, locs[hi - 1].end};

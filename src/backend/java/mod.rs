@@ -1420,6 +1420,7 @@ impl<'a> FnGen<'a> {
             Builtin::ListLength => format!("(long) ({}).size()", a[0]),
             Builtin::Trace => a[0].clone(),
             Builtin::LocOf => format!("({}).loc()", a[0]),
+            Builtin::SameStart => format!("({}).start().equals(({}).start())", a[0], a[1]),
             Builtin::At => format!("({}).withLoc({})", a[1], a[0]),
             Builtin::MapEmpty => {
                 let Ty::Map(k, v) = &e.ty else { unreachable!() };

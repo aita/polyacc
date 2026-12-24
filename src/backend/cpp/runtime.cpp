@@ -271,6 +271,10 @@ static std::string ty_char_string(int64_t n) {
     return List<std::string_view>::of(a, out.data(), out.size());
 }
 
+[[maybe_unused]] static bool ty_same_start(const Loc& a, const Loc& b) {
+    return a.start.offset == b.start.offset && a.start.line == b.start.line && a.start.col == b.start.col;
+}
+
 [[maybe_unused]] static int64_t ty_char_code(std::string_view s) {
     if (s.empty()) return -1;
     size_t i = 0;

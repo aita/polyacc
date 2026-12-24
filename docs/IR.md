@@ -128,7 +128,7 @@ fn main() -> std::process::ExitCode {
     the location `Loc(None)`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
 - **Calls** (`Callee`):
   - `Builtin(name)`: `parse_int`, `parse_float`, `int_to_string`, `concat`, `reverse`, `len`,
-    `trace` (the identity), `loc_of`, `at`, `chars`, `char_code`, `char_of`, `map_empty`,
+    `trace` (the identity), `loc_of`, `at`, `same_start` (whether two locations have equal starts), `chars`, `char_code`, `char_of`, `map_empty`,
     `map_get`, `map_set`, `map_remove`. Their semantics are in DESIGN §3.5 and their error
     messages in the runtimes.
   - `Extern(i)`: a host function. An error it raises is an action error at `$loc`.

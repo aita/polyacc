@@ -297,6 +297,7 @@ as a parameter.
 | `reverse(xs: List<T>) -> List<T>` | The list backwards |
 | `loc_of(x: T) -> loc` | The [location](rules.md#locations) of `x`, a value of a variant type |
 | `at(l: loc, x: T) -> T` | `x`, a value of a variant type, with the location `l` |
+| `same_start(l: loc, m: loc) -> bool` | Whether two locations begin at the same place |
 | `trace(x: T) -> T` | `x`. `polyacc run` also prints it, for debugging |
 | `map_empty() -> Map<K, V>` | [A map](#maps) without entries |
 | `map_get(m: Map<K, V>, k: K) -> Option<V>` | The value for `k` |

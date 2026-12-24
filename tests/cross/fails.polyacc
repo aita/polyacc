@@ -1,4 +1,4 @@
-// `fail` with a location, in actions, functions and inlined rules.
+// `fail` with a location, in actions, functions and inlined rules, and `same_start`.
 grammar Fails
 
 type E =
@@ -10,6 +10,7 @@ type Item =
   | Pair(E, E)
   | Sum(E, List<string>)
   | Pick(E)
+  | Starts(bool, bool, bool)
 
 token NAME(string) = /[a-z]+/
 token "(" ")" "+" "-" "," ";" "=" "?"
@@ -24,6 +25,11 @@ rule item =
       { if bad(b) then fail("bad " ++ first(b), loc: loc_of(b)) else Pair(a, b) }
   | a=e "=" xs=list(NAME) ";" { Sum(a, no_twice(xs, $loc(xs))) }
   | "?" p=pick ";"            { p }
+  | a=e "?" ";"               { Starts(
+                                  same_start($loc(a), loc_of(a)),
+                                  same_start(left(a), $loc),
+                                  !same_start(loc_of(a), left(a))
+                                ) }
   | error ";"                 { Pick(Name("error")) }
 
 // The location comes from the branches of an `if` and a `match`; the message is evaluated first
@@ -49,6 +55,11 @@ fn bad(e: E) -> bool =
   | Name(n) -> n == "b"
   | Add(a, b) -> bad(a) || bad(b)
   | Neg(a) -> bad(a)
+
+fn left(e: E) -> loc =
+  match e with
+  | Add(a, _) -> left(a)
+  | _ -> loc_of(e)
 
 fn first(e: E) -> string =
   match e with

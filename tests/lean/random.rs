@@ -438,7 +438,8 @@ impl Gen<'_> {
                 }
             },
             T::Float => format!("parse_float({})", self.expr(&T::Str, d, env, at)),
-            T::Bool => match self.rng.below(8) {
+            T::Bool => match self.rng.below(9) {
+                8 => format!("same_start({}, {})", self.expr(&T::Loc, d, env, at), self.expr(&T::Loc, d, env, at)),
                 0 => format!("(!{})", self.expr(t, d, env, at)),
                 1 | 2 => format!("({} {} {})", self.expr(t, d, env, at), self.rng.pick(&["&&", "||"]), self.expr(t, d, env, at)),
                 3 | 4 => format!("({} {} {})", self.expr(&T::Int, d, env, at), self.rng.pick(&["<", "<=", ">", ">="]), self.expr(&T::Int, d, env, at)),

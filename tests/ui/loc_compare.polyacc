@@ -1,0 +1,7 @@
+// Locations are not compared with `==`
+grammar LocCompare
+type E = Name(string)
+token NAME(string) = /[a-z]+/
+start s
+rule s = | a=NAME b=NAME { if $loc(a) == $loc(b) then Name(a) else Name(b) }
+fn same_start(a: loc, b: loc) -> bool = true

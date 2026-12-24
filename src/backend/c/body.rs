@@ -760,6 +760,7 @@ impl<'a> Body<'a> {
             Prim::CharCode => e(format!("ty_char_code({})", a(0).s), POSTFIX),
             Prim::CharOf => new("ty_char_of".into()),
             Prim::LocOf => e(format!("{}->loc", a(0).at(POSTFIX)), POSTFIX),
+            Prim::SameStart => e(format!("ty_same_start({}, {})", a(0).s, a(1).s), POSTFIX),
             Prim::WithLoc => new(format!("ty_at_{}", x.mangle(ty))),
             Prim::MapGet => e(format!("ty_mapget_{}({}, {})", map(), a(0).s, a(1).s), POSTFIX),
             Prim::MapSet => new(format!("ty_mapset_{}", x.mangle(ty))),

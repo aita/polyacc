@@ -464,6 +464,7 @@ impl Verify<'_> {
                             _ => (vec![t], Int),
                         }
                     }
+                    Prim::SameStart => (vec![Loc, Loc], Bool),
                     Prim::LocOf | Prim::WithLoc => {
                         let x = xs.last().map(|a| self.of(a)).transpose()?.ok_or("no operands")?;
                         let x = types.get(x).clone();

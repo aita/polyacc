@@ -710,6 +710,7 @@ impl<'a> Body<'a> {
                 Some(t) => e(format!("ty_at_{} {} {}", t, a(0).at(ATOM), self.typed(&xs[1]).at(ATOM)), APPLY),
                 None => e(format!("{{ {} with loc = {} }}", self.typed(&xs[1]).at(ATOM), a(0).at(OR)), ATOM),
             },
+            Prim::SameStart => e(format!("({} : loc).start = ({} : loc).start", a(0).at(OR), a(1).at(OR)), COMPARE),
             Prim::MapGet => apply("Pmap.find_opt", &[1, 0]),
             Prim::MapSet => apply("Pmap.add", &[1, 2, 0]),
             Prim::MapRemove => apply("Pmap.remove", &[1, 0]),

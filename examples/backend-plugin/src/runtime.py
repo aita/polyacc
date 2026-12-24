@@ -390,6 +390,7 @@ BUILTINS = {
     "trace": _b_trace,
     "loc_of": lambda a, loc: a[0].loc,
     "at": _b_at,
+    "same_start": lambda a, loc: a[0].start == a[1].start,
     "chars": lambda a, loc: Lst(a[0]),
     "char_code": lambda a, loc: ord(a[0][0]) if a[0] else -1,
     "char_of": lambda a, loc: _char_of(a[0]),

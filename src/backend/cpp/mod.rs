@@ -1939,6 +1939,7 @@ impl<'a> FnGen<'a> {
             Callee::Builtin(Builtin::ListLength) => self.declare("c", &e.ty, &format!("(int64_t){}.size()", paren(&a[0]))),
             Callee::Builtin(Builtin::Trace) => a[0].clone(),
             Callee::Builtin(Builtin::LocOf) => format!("{}.loc()", paren(&a[0])),
+            Callee::Builtin(Builtin::SameStart) => format!("ty_same_start({}, {})", a[0], a[1]),
             Callee::Builtin(Builtin::Chars) => self.declare("c", &e.ty, &format!("ty_chars(*cx.a, {})", a[0])),
             Callee::Builtin(Builtin::CharCode) => format!("ty_char_code({})", a[0]),
             Callee::Builtin(Builtin::CharOf) => self.declare("c", &e.ty, &format!("ty_char_of(*cx.a, {})", a[0])),

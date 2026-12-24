@@ -424,6 +424,10 @@ function $reverse<T>(xs: $List<T>): $List<T> {
   return r;
 }
 
+function $sameStart(a: Loc, b: Loc): boolean {
+  return a.start.offset === b.start.offset && a.start.line === b.start.line && a.start.col === b.start.col;
+}
+
 function $charCode(s: string): bigint {
   const c = s.codePointAt(0);
   return c === undefined ? -1n : BigInt(c);

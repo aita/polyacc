@@ -343,6 +343,7 @@ fn prim(p: &Prim, types: &Types) -> String {
         Prim::CharOf => "char_of",
         Prim::LocOf => "loc_of",
         Prim::WithLoc => "with_loc",
+        Prim::SameStart => "same_start",
         Prim::MapGet => "map_get",
         Prim::MapSet => "map_set",
         Prim::MapRemove => "map_remove",
