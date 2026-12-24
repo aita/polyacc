@@ -997,26 +997,27 @@ let ty_repair_budget = 4000
 (* A symbol a repair inserts: a terminal (nt = -1) or a nonterminal with its value (in tok) *)
 type ty_insert = { nt : int; itok : token }
 
-type ty_rframe = { rstate : int; rbelow : ty_rframe option }
+(* A frame of the search, which goes on from the parser's stack and looks at nothing but the states *)
+let ty_repair_frame (state : int) (below : ty_frame) : ty_frame = { fstate = state; fvalue = ty_unit; floc = no_loc; below = Some below }
 
 (* Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error *)
-let rec ty_repair_step (t : ty_tables) (top : ty_rframe) (kind : int) : int * ty_rframe =
-  let code = ty_action t top.rstate kind in
+let rec ty_repair_step (t : ty_tables) (top : ty_frame) (kind : int) : int * ty_frame =
+  let code = ty_action t top.fstate kind in
   if code = ty_none then (2, top)
   else if code = -1 then (1, top)
-  else if code >= 0 then (0, { rstate = code; rbelow = Some top })
+  else if code >= 0 then (0, ty_repair_frame code top)
   else begin
     let p = -code - 2 in
     let f = ref top in
     for _ = 1 to t.prod_len.(p) do
-      match !f.rbelow with Some b -> f := b | None -> assert false
+      match !f.below with Some b -> f := b | None -> assert false
     done;
-    ty_repair_step t { rstate = ty_goto t !f.rstate t.prod_lhs.(p); rbelow = Some !f } kind
+    ty_repair_step t (ty_repair_frame (ty_goto t !f.fstate t.prod_lhs.(p)) !f) kind
   end
 
 (* The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as
    -n - 1) *)
-let ty_repair_search (t : ty_tables) (top : ty_rframe) (toks : token array) : (int * int list) option =
+let ty_repair_search (t : ty_tables) (top : ty_frame) (toks : token array) : (int * int list) option =
   let cands =
     Array.append
       (Array.map (fun (n, _) -> -n - 1) t.repair_nts)
@@ -1051,7 +1052,7 @@ let ty_repair_search (t : ty_tables) (top : ty_rframe) (toks : token array) : (i
             if c >= 0 then
               let st, nf = ty_repair_step t fr c in
               if st <> 0 then None else Some nf
-            else match ty_goto_opt t fr.rstate (-c - 1) with None -> None | Some s -> Some { rstate = s; rbelow = Some fr }
+            else match ty_goto_opt t fr.fstate (-c - 1) with None -> None | Some s -> Some (ty_repair_frame s fr)
           in
           (match nf with
            | None -> ()
@@ -1097,8 +1098,7 @@ let ty_try_repair (h : handling_error) (pending : ty_insert list ref) (buf : tok
     end
   in
   let toks = Array.of_list (fill 0 [ la ]) in
-  let rec rstack (f : ty_frame) = { rstate = f.fstate; rbelow = (match f.below with None -> None | Some b -> Some (rstack b)) } in
-  match ty_repair_search t (rstack e.top) toks with
+  match ty_repair_search t e.top toks with
   | None -> None
   | Some (d, seq) -> (
       let at = toks.(d).loc.start in
