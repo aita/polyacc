@@ -399,7 +399,7 @@ fn answer(t: &Test, v: &Val) -> bool {
 }
 
 /// Policies like those of the backends, and others that are harder
-pub const POLICIES: [(&str, NestPolicy); 11] = {
+pub const POLICIES: [(&str, NestPolicy); 12] = {
     const BASE: NestPolicy =
         NestPolicy { effects: EffectsInExpr::LeftToRight, int: IntModel::Wrap64, statement: |_| false, conditional: Conditional::Any, native: false, switch: |_| false, open_enums: false, max_depth: 16 };
     const HEADS: fn(&Test) -> bool = |t| !matches!(t, Test::Str(_));
@@ -407,6 +407,7 @@ pub const POLICIES: [(&str, NestPolicy); 11] = {
         ("Python", crate::backend::python::POLICY),
         ("Python with Cython", crate::backend::python::CYTHON),
         ("C", crate::backend::c::POLICY),
+        ("C++", crate::backend::cpp::POLICY),
         ("Go", crate::backend::go::POLICY),
         ("Java", crate::backend::java::POLICY),
         ("OCaml", crate::backend::ocaml::policy(false)),

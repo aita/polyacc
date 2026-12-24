@@ -19,6 +19,7 @@ use style::CStyle;
 use types::Cx;
 
 mod body;
+pub mod expr;
 pub mod style;
 mod types;
 #[cfg(test)]
@@ -177,7 +178,7 @@ fn comment(s: &str) -> String {
     s.replace("*/", "* /").replace("/*", "/ *").replace("??", "? ?").replace('\n', " ")
 }
 
-fn c_float(f: f64) -> String {
+pub fn c_float(f: f64) -> String {
     if f.is_nan() {
         return "NAN".into();
     }
@@ -188,7 +189,7 @@ fn c_float(f: f64) -> String {
     if s.contains('.') || s.contains('e') { s } else { format!("{}.0", s) }
 }
 
-fn c_int(n: i64) -> String {
+pub fn c_int(n: i64) -> String {
     if n == i64::MIN {
         "INT64_MIN".into()
     } else if n < -(i32::MAX as i64) {

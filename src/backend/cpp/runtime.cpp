@@ -17,6 +17,14 @@ struct TyCtx {
     return false;
 }
 
+/// The result of an extern: its value goes to out; false with its error, at loc, if it failed
+template <class T>
+[[maybe_unused]] static bool ty_ok(TyCtx& cx, const Result<T, std::string>& r, Loc loc, T& out) {
+    if (!r) return ty_fail(cx, r.error(), loc);
+    out = *r;
+    return true;
+}
+
 /// The collector of the reports of a `#[check]` function, passed to the functions that report. The
 /// function runs in a scratch arena: `add` copies what a report keeps into the parse's (`a`).
 /// `level_of` gives the level a diagnostic is overridden to, if any.
@@ -157,6 +165,11 @@ template <class T>
         k += s.size();
     }
     return std::string_view(p, n);
+}
+
+/// `a ++ b`: the strings are only looked at now
+[[maybe_unused]] static std::string_view ty_concat(Arena& a, std::initializer_list<std::string_view> xs) {
+    return ty_concat(a, List<std::string_view>(xs.begin(), xs.size()));
 }
 
 [[maybe_unused]] static std::string_view ty_string_of_int(Arena& a, int64_t v) { return a.str(std::to_string(v)); }
@@ -1854,26 +1867,10 @@ struct TyBuilder {
     return true;
 }
 
-[[maybe_unused]] static bool ty_m_first(TyCtx&, Value* v, const Loc*, Loc, Value& out) {
-    out = v[0];
-    return true;
-}
-
-template <class T>
-[[maybe_unused]] static bool ty_m_none(TyCtx& cx, Value*, const Loc*, Loc, Value& out) {
-    ty_put(*cx.a, out, std::optional<T>());
-    return true;
-}
-
-template <class T>
-[[maybe_unused]] static bool ty_m_some(TyCtx& cx, Value* v, const Loc*, Loc, Value& out) {
-    ty_put(*cx.a, out, std::optional<T>(std::in_place, ty_get<T>(v[0])));
-    return true;
-}
-
-template <class T>
-[[maybe_unused]] static bool ty_m_empty(TyCtx&, Value*, const Loc*, Loc, Value& out) {
-    out = List<T>();
+/// The value of a symbol, as it is
+template <int I>
+[[maybe_unused]] static bool ty_m_pick(TyCtx&, Value* v, const Loc*, Loc, Value& out) {
+    out = v[I];
     return true;
 }
 

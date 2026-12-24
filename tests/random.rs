@@ -129,6 +129,61 @@ int main(void) {
 }
 "##;
 
+const CPP_MAIN: &str = r##"#include "random_spec.hpp"
+#include <iostream>
+
+namespace {
+
+struct Externs : random_spec::Externs {
+    mutable int calls = 0;
+
+    template <class T>
+    random_spec::Result<T, std::string> next(T x) const {
+        if (++calls % 19 != 0 && calls <= 5000) return x;
+        return random_spec::err("note " + std::to_string(calls) + " fails");
+    }
+    random_spec::Result<random_spec::Unit, std::string> note(random_spec::Arena&, int64_t x) const override {
+        std::cout << "note " << x << "\n";
+        return next(random_spec::Unit{});
+    }
+    random_spec::Result<int64_t, std::string> note_int(random_spec::Arena&, int64_t x) const override {
+        std::cout << "note_int " << x << "\n";
+        return next(x);
+    }
+    random_spec::Result<std::string_view, std::string> note_str(random_spec::Arena&, std::string_view x) const override {
+        std::cout << "note_str " << x << "\n";
+        return next(x);
+    }
+    random_spec::Result<bool, std::string> note_bool(random_spec::Arena&, bool x) const override {
+        std::cout << "note_bool " << (x ? "true" : "false") << "\n";
+        return next(x);
+    }
+};
+
+} // namespace
+
+int main() {
+    const char* const inputs[] = {INPUTS};
+    random_spec::Levels levels;
+    Externs externs;
+    int k = 0;
+    for (const char* input : inputs) {
+        externs.calls = 7 * k;
+        if (k++ == 8) {
+            levels.set("plain", random_spec::Level::None);
+            levels.set("RN01", random_spec::Level::Warning);
+        }
+        random_spec::Arena a;
+        auto r = random_spec::try_parse_main(a, input, externs, levels);
+        std::cout << "# " << input << "\n" << (r.accepted ? random_spec::to_sexp(*r.value) : "-") << "\n";
+        for (const auto& e : r.errors) std::cout << "error " << random_spec::to_sexp(e) << "\n";
+        for (const auto& d : r.diagnostics)
+            std::cout << "report " << random_spec::level_name(d.level) << " " << d.loc.start.line << ":" << d.loc.start.col << " " << d.message << " "
+                      << (d.diagnostic ? random_spec::to_sexp(*d.diagnostic) : "-") << "\n";
+    }
+}
+"##;
+
 const OCAML_MAIN: &str = r##"open P_random
 
 let calls = ref 0
@@ -402,6 +457,19 @@ fn inputs(between: &str) -> String {
     random::INPUTS.map(|s| format!("{:?}", s)).join(between)
 }
 
+/// Each program does the same in this target
+fn both(target: &str, name: &str, compile: &[&str], files: &[(&str, String)]) {
+    let mut good = 0;
+    for (seed, src, want) in programs() {
+        good += 1;
+        let src = src.replacen("grammar Random", &format!("grammar {}", name), 1);
+        for nest in ["1", "0"] {
+            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", target], compile, files));
+        }
+    }
+    assert!(good > 0, "none of the programs is right");
+}
+
 #[test]
 fn c() {
     if !have("c") {
@@ -412,15 +480,21 @@ fn c() {
     if have("c-sanitizers") {
         gcc.extend(SANITIZE);
     }
-    let main = [("main.c", C_MAIN.replace("INPUTS", &inputs(", ")))];
-    let mut good = 0;
-    for (seed, src, want) in programs() {
-        good += 1;
-        for nest in ["1", "0"] {
-            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "c"], &gcc, &main));
-        }
+    both("c", "Random", &gcc, &[("main.c", C_MAIN.replace("INPUTS", &inputs(", ")))]);
+}
+
+#[test]
+fn cpp() {
+    if !have("cpp") {
+        return;
     }
-    assert!(good > 0, "none of the programs is right");
+    // (`random` is a function of the C library, which no namespace can be named like)
+    let cxx = common::cxx();
+    let mut args = vec![&cxx[..], "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wno-tautological-compare", "-Wno-type-limits", "main.cpp", "random_spec.cpp", "-o", "random"];
+    if have("cpp-sanitizers") {
+        args.extend(SANITIZE);
+    }
+    both("cpp", "RandomSpec", &args, &[("main.cpp", CPP_MAIN.replace("INPUTS", &inputs(", ")))]);
 }
 
 /// With `int` as OCaml's `int`, an input can fail where the program computes more than 63 bits: up to

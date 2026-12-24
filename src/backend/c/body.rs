@@ -1,6 +1,7 @@
 //! Functions and actions in C, from the lowered code: `emit::flow` decides which statements there
 //! are and in which order, `emit::nest` what goes into an expression; this prints them.
 
+use super::expr::*;
 use super::types::{Cx, Kind};
 use super::{c_float, c_ident, c_int, c_str, comment, decl, ptr, KEYWORDS};
 use crate::emit::matching::{Path, Step, Test};
@@ -24,35 +25,6 @@ pub const POLICY: NestPolicy = NestPolicy {
 
 /// Names that the functions use for themselves
 const LOCALS: &[&str] = &["cx", "v_", "l_", "loc_", "out", "r_"];
-
-/// An expression, and how tightly it binds, so that parentheses are only where C or a reader needs
-/// them (compilers warn about both too many and too few)
-#[derive(Clone, Debug)]
-struct E {
-    s: String,
-    p: u8,
-}
-
-const OR: u8 = 4;
-const AND: u8 = 5;
-const BITS: u8 = 6;
-const EQ: u8 = 9;
-const LESS: u8 = 10;
-const SUM: u8 = 12;
-const PRODUCT: u8 = 13;
-const UNARY: u8 = 14;
-const POSTFIX: u8 = 15;
-
-fn e(s: impl Into<String>, p: u8) -> E {
-    E { s: s.into(), p }
-}
-
-impl E {
-    /// As an operand of something that binds as tightly as `p`
-    fn at(&self, p: u8) -> String {
-        if self.p >= p { self.s.clone() } else { format!("({})", self.s) }
-    }
-}
 
 /// How a function gives its value
 #[derive(Clone, Copy, PartialEq)]
@@ -875,36 +847,5 @@ impl<'a> Body<'a> {
             Cond::Tests { on, any } => self.tests(on, any),
             Cond::And(a, b) => both(vec![self.cond(a, false), self.cond(b, false)]),
         }
-    }
-}
-
-fn label(k: usize) -> String {
-    if k == 0 { "done".into() } else { format!("done_{}", k + 1) }
-}
-
-fn not(x: E) -> E {
-    match x.s.strip_prefix('!') {
-        Some(s) if x.p == UNARY => e(s, UNARY),
-        _ => e(format!("!{}", x.at(UNARY)), UNARY),
-    }
-}
-
-fn both(xs: Vec<E>) -> E {
-    junction(xs, " && ", AND)
-}
-
-fn either(xs: Vec<E>) -> E {
-    if xs.len() == 1 {
-        return both(xs);
-    }
-    // (`a && b || c` is right, but compilers and readers want the parentheses)
-    let xs = xs.into_iter().map(|x| if x.p == AND { e(format!("({})", x.s), POSTFIX) } else { x }).collect();
-    junction(xs, " || ", OR)
-}
-
-fn junction(mut xs: Vec<E>, sign: &str, p: u8) -> E {
-    match xs.len() {
-        1 => xs.remove(0),
-        _ => e(xs.iter().map(|x| x.at(p)).collect::<Vec<_>>().join(sign), p),
     }
 }
