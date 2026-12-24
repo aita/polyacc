@@ -10,7 +10,8 @@
 
 use super::lalr::{nullable, Tables};
 use super::{GSym, Grammar, NontermKind};
-use std::collections::{HashMap, VecDeque};
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A derivation: frames from a start symbol's rule down to the conflicting item. Each frame is a
 /// production and a position: of the nonterminal descended into (outer frames), or of the dot
@@ -22,6 +23,14 @@ pub struct Derivation {
 /// Searching stops after this many (state, item, lookahead) triples.
 const LIMIT: usize = 200_000;
 
+/// All searches for one grammar stop after this many steps, a few seconds: the conflicts after that
+/// have no example. (The 79 of the C++ grammar in examples/ without `#[glr]` take 240 million.)
+const WORK: usize = 400_000_000;
+/// Counting the readings of an example stops after this many steps: there may be exponentially many ways to split it
+const COUNT: u32 = 300_000;
+/// What a triple that is found counts for, compared to an item looked at
+const FOUND: usize = 20;
+
 pub struct Finder<'a> {
     g: &'a Grammar,
     t: &'a Tables,
@@ -29,6 +38,8 @@ pub struct Finder<'a> {
     first: Vec<Vec<bool>>,
     /// Predecessors of each state: (state, symbol) with a transition on symbol to it
     rev: Vec<Vec<(usize, GSym)>>,
+    /// What is left of `WORK`
+    left: Cell<usize>,
 }
 
 type Node = (usize, usize, usize, Option<usize>);
@@ -74,7 +85,11 @@ impl<'a> Finder<'a> {
                 rev[to].push((s, sym));
             }
         }
-        Finder { g, t, nul, first, rev }
+        Finder { g, t, nul, first, rev, left: Cell::new(WORK) }
+    }
+
+    fn spend(&self, work: usize) {
+        self.left.set(self.left.get().saturating_sub(work));
     }
 
     /// Whether `a` can start `syms`, and whether `syms` can be empty.
@@ -101,6 +116,8 @@ impl<'a> Finder<'a> {
         let target: Node = (state, prod, dot, la);
         let mut next: HashMap<Node, Option<Node>> = HashMap::new();
         next.insert(target, None);
+        // Items at their start: all of a nonterminal, with the same lookahead, come from the same ones
+        let mut predicted: HashSet<(usize, usize, Option<usize>)> = HashSet::new();
         let mut q = VecDeque::from([target]);
         let mut root = None;
         while let Some(n @ (s, p, d, la)) = q.pop_front() {
@@ -108,10 +125,15 @@ impl<'a> Finder<'a> {
                 root = Some(n);
                 break;
             }
-            if next.len() > LIMIT {
+            if d == 0 && !predicted.insert((s, g.prods[p].lhs, la)) {
+                continue;
+            }
+            self.spend(if d > 0 { self.rev[s].len() } else { self.t.states[s].items.len() });
+            if next.len() > LIMIT || self.left.get() == 0 {
                 return None;
             }
             let mut push = |m: Node, next: &mut HashMap<Node, Option<Node>>| {
+                self.spend(FOUND);
                 if let std::collections::hash_map::Entry::Vacant(v) = next.entry(m) {
                     v.insert(Some(n));
                     q.push_back(m);
@@ -238,13 +260,19 @@ pub fn hidden(g: &Grammar, nul: &[bool], x: GSym) -> bool {
 }
 
 /// Whether the sentential form `syms` has two parse trees from nonterminal `start` (nonterminals in
-/// `syms` stand for themselves). Derivations through cycles are not counted.
+/// `syms` stand for themselves). Derivations through cycles are not counted, and nor are those that
+/// are not found within `COUNT` steps.
 pub fn ambiguous(g: &Grammar, start: usize, syms: &[GSym]) -> bool {
     let mut memo: HashMap<(GSym, usize, usize), u32> = HashMap::new();
-    count(g, GSym::N(start), 0, syms.len(), syms, &mut memo) >= 2
+    let mut left = COUNT;
+    count(g, GSym::N(start), 0, syms.len(), syms, &mut memo, &mut left) >= 2 && left > 0
 }
 
-fn count(g: &Grammar, x: GSym, i: usize, j: usize, syms: &[GSym], memo: &mut HashMap<(GSym, usize, usize), u32>) -> u32 {
+fn count(g: &Grammar, x: GSym, i: usize, j: usize, syms: &[GSym], memo: &mut HashMap<(GSym, usize, usize), u32>, left: &mut u32) -> u32 {
+    *left = left.saturating_sub(1);
+    if *left == 0 {
+        return 0;
+    }
     if let Some(&c) = memo.get(&(x, i, j)) {
         return c;
     }
@@ -252,7 +280,7 @@ fn count(g: &Grammar, x: GSym, i: usize, j: usize, syms: &[GSym], memo: &mut Has
     let mut c = if j == i + 1 && syms[i] == x { 1 } else { 0 };
     if let GSym::N(n) = x {
         for &p in &g.prods_of[n] {
-            c += count_seq(g, &g.prods[p].rhs, i, j, syms, memo);
+            c += count_seq(g, &g.prods[p].rhs, i, j, syms, memo, left);
             if c >= 2 {
                 break;
             }
@@ -263,15 +291,15 @@ fn count(g: &Grammar, x: GSym, i: usize, j: usize, syms: &[GSym], memo: &mut Has
     c
 }
 
-fn count_seq(g: &Grammar, rhs: &[GSym], i: usize, j: usize, syms: &[GSym], memo: &mut HashMap<(GSym, usize, usize), u32>) -> u32 {
+fn count_seq(g: &Grammar, rhs: &[GSym], i: usize, j: usize, syms: &[GSym], memo: &mut HashMap<(GSym, usize, usize), u32>, left: &mut u32) -> u32 {
     match rhs.split_first() {
         None => (i == j) as u32,
         Some((&x, rest)) => {
             let mut c = 0;
             for k in i..=j {
-                let a = count(g, x, i, k, syms, memo);
+                let a = count(g, x, i, k, syms, memo, left);
                 if a > 0 {
-                    c += a * count_seq(g, rest, k, j, syms, memo);
+                    c += a * count_seq(g, rest, k, j, syms, memo, left);
                     if c >= 2 {
                         return 2;
                     }

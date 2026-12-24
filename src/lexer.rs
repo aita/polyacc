@@ -390,7 +390,9 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
                     _ => i += 1,
                 }
             }
-            let end = i.min(b.len());
+            // (A `\` may be the last character)
+            i = i.min(b.len());
+            let end = i;
             let body = src[start + 1..end].to_string();
             if closed {
                 i += 1;
@@ -550,6 +552,16 @@ mod tests {
                 Tok::Eof
             ]
         );
+    }
+
+    /// A file may end anywhere, in an escape too
+    #[test]
+    fn prefixes() {
+        let src = r#"token A = /a[^\/]\é/ -> "\u{1F600}\é\"" /* /* */ */ %prec $x $error :: 'x' 0x1f 1.5e+3 #[a] // é"#;
+        for (i, _) in src.char_indices().chain([(src.len(), ' ')]) {
+            let toks = lex(&src[..i], &mut Diagnostics::new());
+            assert!(toks.windows(2).all(|t| t[0].span.hi <= t[1].span.lo) && toks.last().unwrap().span.lo as usize == i, "{}", &src[..i]);
+        }
     }
 
     #[test]

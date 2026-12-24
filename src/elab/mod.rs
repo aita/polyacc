@@ -1920,6 +1920,7 @@ pub fn resolve_type(types: &TypeTable, diags: &mut Diagnostics, t: &TypeExpr) ->
             }
             _ => match types.by_name.get(n) {
                 Some(&id) => Ty::Named(id),
+                None if diags.full() => Ty::Error,
                 None => {
                     let mut d = Diagnostic::error(t.span, format!("unknown type `{}`", n));
                     let lower = n.to_lowercase();

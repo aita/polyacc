@@ -363,3 +363,48 @@ pub fn seeds() -> std::ops::RangeInclusive<u64> {
         _ => panic!("POLYPACT_SEEDS takes a number of seeds or a range of them (`21..40`), not `{}`", s),
     }
 }
+
+/// Debug output without the spans
+fn strip_spans(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find("Span { lo: ") {
+        out.push_str(&rest[..i]);
+        let j = rest[i..].find('}').unwrap();
+        out.push('_');
+        rest = &rest[i + j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The syntax tree of a spec without locations, if it has no syntax errors
+pub fn ast(src: &str) -> Option<String> {
+    let mut diags = polypact::diag::Diagnostics::new();
+    let toks = polypact::lexer::lex(src, &mut diags);
+    let spec = polypact::parser::parse_part(toks, &mut diags)?;
+    if diags.has_errors() {
+        return None;
+    }
+    Some(strip_spans(&format!("{:?}", spec)))
+}
+
+/// A small deterministic generator (xorshift64*)
+pub struct Rng(pub u64);
+
+impl Rng {
+    pub fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    pub fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}

@@ -102,7 +102,7 @@ parent directory with shared files.
 
 ## `polypact check`
 
-`polypact check <spec>` reports the errors and warnings of a spec. It fails if there are errors.
+`polypact check <spec>` reports the errors and warnings of a spec, at most 1000 of each. It fails if there are errors.
 
 ```console
 $ polypact check sums.polypact

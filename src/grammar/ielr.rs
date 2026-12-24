@@ -92,10 +92,14 @@ struct Splitter<'a> {
     states: &'a [State],
     /// LALR lookaheads of each state's kernel items: more than any canonical state has
     kernel_la: Vec<Vec<BitSet>>,
+    /// The index of each kernel item in its state
+    kernel_at: Vec<HashMap<Item, usize>>,
     nullable: Vec<bool>,
     first: Vec<BitSet>,
     preds: Vec<Vec<usize>>,
     closures: Vec<Option<Rc<HashMap<usize, Given>>>>,
+    /// What `when` says of the predicted items of a state, by nonterminal and token
+    predicted: HashMap<(usize, usize, usize), Rc<Part>>,
     contests: Vec<Contest>,
     contest_ids: HashMap<Contest, usize>,
     outcomes: HashMap<(usize, BitSet), Rc<Outcome>>,
@@ -122,10 +126,12 @@ pub fn split(g: &Grammar, states: &[State], la: &Lookaheads, keep: Keep) -> Opti
         keep,
         states,
         kernel_la: la.kernels(g, states),
+        kernel_at: states.iter().map(|s| s.kernel.iter().enumerate().map(|(i, &k)| (k, i)).collect()).collect(),
         first: first(g, &nullable),
         nullable,
         preds,
         closures: states.iter().map(|_| None).collect(),
+        predicted: HashMap::new(),
         contests: vec![],
         contest_ids: HashMap::new(),
         outcomes: HashMap::new(),
@@ -244,34 +250,42 @@ impl Splitter<'_> {
 
     /// Where item (p, d) of a successor of state s (d > 0), or of s itself with d - 1, comes from
     fn origin(&self, s: usize, (p, d): Item) -> Origin {
-        match self.states[s].kernel.iter().position(|&k| k == (p, d)) {
-            Some(i) => Origin::Kernel(i),
+        match self.kernel_at[s].get(&(p, d)) {
+            Some(&i) => Origin::Kernel(i),
             None => Origin::Closure(self.g.prods[p].lhs),
         }
     }
 
     /// When `token` follows item (p, d) of state s, which is in its kernel or predicted
-    fn when(&mut self, s: usize, item: Item, token: usize) -> Part {
-        let mut from = BitSet::new(self.states[s].kernel.len());
-        match self.origin(s, item) {
-            Origin::Kernel(i) => {
-                from.insert(i);
-            }
-            Origin::Closure(n) => {
-                let c = self.closure(s);
-                if c[&n].tokens.contains(token) {
-                    return Part::Always;
-                }
-                from = c[&n].from.clone();
-            }
-        }
+    fn when(&mut self, s: usize, item: Item, token: usize) -> Rc<Part> {
         // No canonical state has a lookahead that the LALR state does not have
-        for (i, la) in self.kernel_la[s].iter().enumerate() {
-            if !la.contains(token) {
-                from.remove(i);
+        let n = match self.origin(s, item) {
+            Origin::Kernel(i) => {
+                let mut from = BitSet::new(self.states[s].kernel.len());
+                if self.kernel_la[s][i].contains(token) {
+                    from.insert(i);
+                }
+                return Rc::new(Part::If(from));
             }
+            Origin::Closure(n) => n,
+        };
+        if let Some(part) = self.predicted.get(&(s, n, token)) {
+            return part.clone();
         }
-        Part::If(from)
+        let c = self.closure(s);
+        let part = Rc::new(if c[&n].tokens.contains(token) {
+            Part::Always
+        } else {
+            let mut from = c[&n].from.clone();
+            for (i, la) in self.kernel_la[s].iter().enumerate() {
+                if !la.contains(token) {
+                    from.remove(i);
+                }
+            }
+            Part::If(from)
+        });
+        self.predicted.insert((s, n, token), part.clone());
+        part
     }
 
     // ---------------- Requirements ----------------
@@ -357,7 +371,7 @@ impl Splitter<'_> {
             }
         };
         for (s, c) in contested {
-            let parts = c.reductions.iter().map(|&p| self.when(s, (p, self.g.prods[p].rhs.len()), c.token)).collect();
+            let parts = c.reductions.iter().map(|&p| (*self.when(s, (p, self.g.prods[p].rhs.len()), c.token)).clone()).collect();
             let contest = *self.contest_ids.entry(c.clone()).or_insert_with(|| {
                 self.contests.push(c);
                 self.contests.len() - 1
@@ -378,14 +392,20 @@ impl Splitter<'_> {
     fn before(&mut self, s: usize, q: usize, part: &Part, token: usize) -> Part {
         let Part::If(items) = part else { return Part::Always };
         let mut from = BitSet::new(self.states[q].kernel.len());
+        let mut last = None;
         for i in items.iter() {
             let (p, d) = self.states[s].kernel[i];
-            match self.when(q, (p, d - 1), token) {
+            let part = self.when(q, (p, d - 1), token);
+            if last.as_ref().is_some_and(|l| Rc::ptr_eq(l, &part)) {
+                continue;
+            }
+            match &*part {
                 Part::Always => return Part::Always,
                 Part::If(f) => {
-                    from.union_with(&f);
+                    from.union_with(f);
                 }
             }
+            last = Some(part);
         }
         Part::If(from)
     }
@@ -411,7 +431,7 @@ impl Splitter<'_> {
             }
             let (p, d) = self.states[s].kernel[i];
             for q in self.preds[s].clone() {
-                if let Part::If(from) = self.when(q, (p, d - 1), token) {
+                if let Part::If(from) = &*self.when(q, (p, d - 1), token) {
                     todo.extend(from.iter().map(|j| (q, j, token)));
                 }
             }

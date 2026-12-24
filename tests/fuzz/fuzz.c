@@ -138,6 +138,7 @@ static T(Checkpoint) finish(T(Arena) *a, Saved s, T(Tokens) ts, Rnd *r, Saved *k
     static void fuzz_##rule(T(Arena) *a, const char *text, size_t len, uint8_t selector, Rnd *r) {                    \
         T(ParseOptions) options = {0};                                                                                \
         CONFIG                                                                                                        \
+        const size_t max_depth = options.max_depth = rnd_depth(r);                                                    \
         Value v;                                                                                                      \
         Value w;                                                                                                      \
         T(ParseError) want, some;                                                                                     \
@@ -195,7 +196,7 @@ static T(Checkpoint) finish(T(Arena) *a, Saved s, T(Tokens) ts, Rnd *r, Saved *k
     }
 #define WITH_CHECKPOINTS(rule, Value, ts, got_, errors_, value_)                                                    \
     {                                                                                                               \
-        Saved kept[8], first = {P(start_##rule)(a CHECKPOINT_ARGS), 0};                                             \
+        Saved kept[8], first = {P(with_max_depth)(P(start_##rule)(a CHECKPOINT_ARGS), max_depth), 0};               \
         size_t n = 0;                                                                                               \
         T(Checkpoint) end = finish(a, first, ts, r, kept, &n);                                                      \
         if (!REPAIRS) {                                                                                             \
@@ -207,7 +208,7 @@ static T(Checkpoint) finish(T(Arena) *a, Saved s, T(Tokens) ts, Rnd *r, Saved *k
         }                                                                                                           \
     }
 #else
-#define WITH_CHECKPOINTS(rule, Value, ts, got_, errors_, value_)
+#define WITH_CHECKPOINTS(rule, Value, ts, got_, errors_, value_) (void)max_depth;
 #endif
 
 STARTS(START)

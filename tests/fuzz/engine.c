@@ -188,7 +188,8 @@ static void mutate(void) {
     }
     case 7: insert(i, cur + i, len); break;
     case 8:
-        for (uint32_t k = below(8) ? 0 : below(60); k > 0; k--) insert(i, cur + i, len);
+        /* Now and then so often that values and stacks get deep */
+        for (uint32_t k = below(8) ? 0 : below(below(4) ? 60 : 4000); k > 0 && cur_len + len <= max_len; k--) insert(i, cur + i, len);
         break;
     case 9:
         if (below(3) == 0) cur_len = i;

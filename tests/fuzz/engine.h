@@ -44,6 +44,12 @@ static inline Rnd rnd_of(const uint8_t *data, size_t size) {
     return r;
 }
 
+/* A limit of the nesting of values for a parse: often the default, or few levels */
+static inline size_t rnd_depth(Rnd *r) {
+    static const size_t depths[] = {0, 0, 0, 1, 2, 3, 7, 1500};
+    return depths[rnd_below(r, sizeof depths / sizeof *depths)];
+}
+
 #ifdef __cplusplus
 }
 #endif

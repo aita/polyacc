@@ -23,7 +23,9 @@ characters are characters like others, in C too, whose strings carry their lengt
 shows it up to the first NUL.
 
 **Time and memory grow with the input.** The time of a parse grows with the length of the input, and what it needs
-of memory is a multiple of that, but nothing in the parser stops a long input. Exceptions to the first:
+of memory is a multiple of that, but nothing in the parser stops a long input: there is no option for it, as the
+caller knows the length before the parse, and the memory follows from it. Lengths and offsets have the size of a pointer, and a size that would
+overflow stops the program instead of giving too little memory. Exceptions to the first:
 
 - `#[glr]`: where the grammar is ambiguous, the time is a polynomial in the length of the ambiguous part, of
   the third degree with `e = e "+" e` left ambiguous, and of a higher one with longer right-hand sides. So
@@ -91,8 +93,10 @@ But:
   than compute, call the externs that the program passes, and use time and memory. Who does not trust a
   grammar should read what it does with the externs.
 - **A grammar can take any amount of time and memory** in polypact: tables may grow exponentially with the
-  grammar, and so does the number of configurations with its features. What a small grammar could blow up most easily has limits (regular expressions, repetition,
-nesting, expansion of inline rules), but they are no protection by themselves. Run it with limits from outside.
+  grammar, and so does the number of configurations with its features. What a small grammar could blow up most
+  easily has limits (regular expressions, repetition, nesting, expansion of inline rules, the search for examples of
+  conflicts, 1000 errors and as many warnings), but they are no protection by themselves. Run it with limits from
+  outside.
 - **Plugins are programs.** A backend added from outside (`docs/IR.md`) is Rust code built into a polypact
   binary of its own, and does what it likes; so may the drivers that `polypact conformance` compiles and runs.
 
@@ -104,5 +108,6 @@ untrusted source.
 
 ## How this is tested
 
-Fuzzing of the C and C++ parsers with sanitizers, mutated inputs in every language, growth of the time with
-the input, the Rust parsers under Miri, and specs with hostile strings and names: see `docs/DESIGN.md` §10.
+Fuzzing of the C and C++ parsers with sanitizers, mutated inputs in every language, values at the limit of nesting
+in every language with its default stack, growth of the time with the input, the Rust parsers under Miri, specs with
+hostile strings and names, specs made to take long, and mutated specs for polypact itself: see `docs/DESIGN.md` §10.

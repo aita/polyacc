@@ -83,6 +83,12 @@ impl Diagnostic {
     }
 }
 
+/// With this many errors, or warnings, those after them are left out, so that what is written about a spec does not take much
+/// more time and space than the spec
+const MAX_ITEMS: usize = 1000;
+/// Longer messages and notes are cut
+const MAX_TEXT: usize = 4000;
+
 #[derive(Default, Debug)]
 pub struct Diagnostics {
     pub items: Vec<Diagnostic>,
@@ -94,11 +100,26 @@ impl Diagnostics {
     }
 
     /// Adds a diagnostic, unless the same one is already there (the instances of a parameterized
-    /// rule would report a problem in its body once each)
-    pub fn push(&mut self, d: Diagnostic) {
-        if !self.items.contains(&d) {
-            self.items.push(d);
+    /// rule would report a problem in its body once each), or there are `MAX_ITEMS` of its kind
+    pub fn push(&mut self, mut d: Diagnostic) {
+        for text in d.notes.iter_mut().chain([&mut d.message]).filter(|t| t.len() > MAX_TEXT) {
+            text.truncate((0..=MAX_TEXT).rev().find(|&i| text.is_char_boundary(i)).unwrap());
+            text.push_str("...");
         }
+        let mut same = self.items.iter().filter(|x| x.severity == d.severity);
+        if same.clone().count() == MAX_ITEMS || same.any(|x| *x == d) {
+            return;
+        }
+        self.items.push(d);
+        if self.items.iter().filter(|x| x.severity == self.items[self.items.len() - 1].severity).count() == MAX_ITEMS {
+            let last = self.items.last_mut().unwrap();
+            last.notes.push(format!("there may be more {}s: only {} are shown", sev_str(last.severity), MAX_ITEMS));
+        }
+    }
+
+    /// Whether there are so many errors that others are left out
+    pub fn full(&self) -> bool {
+        self.items.len() >= MAX_ITEMS && self.error_count() == MAX_ITEMS
     }
 
     pub fn error(&mut self, span: Span, msg: impl Into<String>) {
@@ -169,9 +190,9 @@ fn snippet(out: &mut String, file: &SourceFile, span: Span, label: Option<&Strin
     let (line, col) = file.line_col(span.lo);
     let (eline, ecol) = file.line_col(span.hi);
     let _ = writeln!(out, "  --> {}:{}:{}", file.name, line, col);
-    let text = file.line_text(line);
     let gutter = line.to_string().len();
     let end = if eline == line { ecol } else { usize::MAX };
+    let (text, col, end) = excerpt(file.line_text(line), col, end);
     let width = text.chars().take(end - 1).skip(col - 1).map(columns).sum::<usize>().max(1);
     let _ = writeln!(out, "{:>g$} |", "", g = gutter);
     let _ = writeln!(out, "{} | {}", line, text);
@@ -187,6 +208,25 @@ fn snippet(out: &mut String, file: &SourceFile, span: Span, label: Option<&Strin
     out.push('\n');
 }
 
+/// Of a long line only what is around the columns `[col, end)`, and where these are then
+fn excerpt(text: &str, col: usize, end: usize) -> (Cow<'_, str>, usize, usize) {
+    const WIDTH: usize = 400;
+    // (Characters have at most 4 bytes)
+    if text.len() <= WIDTH {
+        return (Cow::Borrowed(text), col, end);
+    }
+    let from = (col - 1).saturating_sub(WIDTH / 4);
+    let mut rest = text.chars().skip(from);
+    let mut out: String = if from > 0 { "...".into() } else { String::new() };
+    let col = col - from + out.len();
+    let end = end.saturating_sub(from).saturating_add(out.len());
+    out.extend(rest.by_ref().take(WIDTH));
+    if rest.next().is_some() {
+        out.push_str("...");
+    }
+    (Cow::Owned(out), col, end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +235,30 @@ mod tests {
     fn escapes() {
         assert!(matches!(visible("a\tb\n é"), Cow::Borrowed(_)));
         assert_eq!(visible("\x1b[31m\r\x7f\u{9b}\u{202e}\u{2066}x"), "\\x1b[31m\\x0d\\x7f\\u{9b}\\u{202e}\\u{2066}x");
+    }
+
+    /// Many errors in a long line do not write it once for each
+    #[test]
+    fn long_lines() {
+        let src = &"é$".repeat(100_000);
+        let file = SourceFile::new("f", src.as_str());
+        let mut all = Diagnostics::new();
+        for k in 0..100_000 {
+            all.error(Span::new(3 * k + 2, 3 * k + 3), "m");
+        }
+        assert_eq!(all.error_count(), MAX_ITEMS);
+        let texts: Vec<String> = all.items.iter().map(|d| render(&file, d)).collect();
+        assert!(texts.iter().all(|t| t.len() < 3000) && texts[MAX_ITEMS - 1].contains("there may be more errors: only 1000 are shown"));
+        for t in &texts {
+            let lines: Vec<&str> = t.lines().collect();
+            let at = lines[4].chars().position(|c| c == '^').unwrap();
+            assert_eq!(lines[3].chars().nth(at), Some('$'), "{}", t);
+        }
+        all = Diagnostics::new();
+        all.push(Diagnostic::error(Span::new(0, 1), src).note(src));
+        assert!(all.items[0].message.len() < 5000 && all.items[0].notes[0].ends_with("$..."));
+        let whole = render(&file, &Diagnostic::error(Span::new(0, src.len()), "m"));
+        assert!(whole.len() < 3000 && whole.contains("$..."));
     }
 
     /// The caret stays under the text it points at, whatever is before it

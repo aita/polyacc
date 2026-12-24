@@ -21,9 +21,24 @@ use crate::span::Span;
 const CONT_INDENT: usize = 6;
 /// Continuation indentation of a long right-hand side: under its first symbol, after `  | `
 const RHS_CONT_INDENT: usize = 4;
-/// In front of a word of a right-hand side that is indented more if it begins a line. (A control
-/// character is in no token.)
-const DEEPER: char = '\u{1}';
+
+/// A part of a right-hand side, between which its lines may break
+struct Word {
+    text: String,
+    /// How much more it is indented if it begins a line: the alternatives of groups that it is in, but those
+    /// that it starts and those without a `|`
+    depth: usize,
+}
+
+impl Word {
+    fn new(text: String) -> Word {
+        Word { text, depth: 0 }
+    }
+}
+
+fn joined(words: &[Word]) -> String {
+    words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ")
+}
 
 /// The spelling of a binary operator.
 pub fn binop_str(op: BinOp) -> &'static str {
@@ -801,6 +816,8 @@ impl<'a> Printer<'a> {
         out.push(self.trailing(eq, block));
         let mut first = true;
         let mut i = 0;
+        // Where the constructors end that are on the same source line, with no comments between them
+        let mut j = 0;
         while i < td.ctors.len() {
             let start = {
                 let k = self.tok_idx(td.ctors[i].span.lo as usize);
@@ -813,16 +830,16 @@ impl<'a> Printer<'a> {
             let lead = self.leading(start, &mut first);
             out.push(Doc::HardLine);
             out.extend(indent_comments(lead, 2));
-            // The constructors on the same source line, with no comments between them
-            let mut j = i + 1;
-            while j < td.ctors.len()
-                && self.line_of(td.ctors[j].span.lo as usize) == self.line_of(td.ctors[i].span.lo as usize)
-                && !self.has_comment_in(td.ctors[i].span.lo as usize, td.ctors[j].span.lo as usize)
+            while j <= i
+                || j < td.ctors.len()
+                    && self.line_of(td.ctors[j].span.lo as usize) == self.line_of(td.ctors[i].span.lo as usize)
+                    && !self.has_comment_in(td.ctors[i].span.lo as usize, td.ctors[j].span.lo as usize)
             {
                 j += 1;
             }
-            let row = format!("  | {}", ctors[i..j].join(" | "));
-            if width(&row) <= self.width || j == i + 1 {
+            // (Each takes four columns or more, and what is longer does not fit)
+            let row = format!("  | {}", ctors[i..j.min(i + self.width)].join(" | "));
+            if j - i <= self.width && width(&row) <= self.width || j == i + 1 {
                 if j == i + 1 && width(&row) > self.width {
                     out.push(text("  | "));
                     out.push(align(self.ctor_broken(&td.ctors[i])));
@@ -1008,27 +1025,27 @@ impl<'a> Printer<'a> {
     // ---------- Rules ----------
 
     /// A symbol, as the words between which a line may break: a group's symbols and actions
-    fn symbol(&mut self, s: &'a Symbol) -> Vec<String> {
+    fn symbol(&mut self, s: &'a Symbol) -> Vec<Word> {
         match &s.kind {
-            SymbolKind::Terminal(n) | SymbolKind::Nonterminal(n) => vec![n.clone()],
-            SymbolKind::Literal(_) => vec![self.slice(s.span).to_string()],
+            SymbolKind::Terminal(n) | SymbolKind::Nonterminal(n) => vec![Word::new(n.clone())],
+            SymbolKind::Literal(_) => vec![Word::new(self.slice(s.span).to_string())],
             SymbolKind::Apply(n, args) => {
                 // `x*`: the name's place is the suffix
                 let name = self.slice(n.span);
                 if let ("?" | "*" | "+", [x]) = (name, &args[..]) {
                     let mut words = self.symbol(x);
-                    words.last_mut().unwrap().push_str(name);
+                    words.last_mut().unwrap().text.push_str(name);
                     return words;
                 }
-                let args: Vec<String> = args.iter().map(|a| self.symbol(a).join(" ").replace(DEEPER, "")).collect();
-                vec![format!("{}({})", n.node, args.join(", "))]
+                let args: Vec<String> = args.iter().map(|a| joined(&self.symbol(a))).collect();
+                vec![Word::new(format!("{}({})", n.node, args.join(", ")))]
             }
             SymbolKind::Group(alts) => {
-                let mut words: Vec<String> = Vec::new();
+                let mut words: Vec<Word> = Vec::new();
                 for (i, a) in alts.iter().enumerate() {
                     let n = words.len();
                     for g in self.attrs_from(self.tok_idx(a.span.lo as usize)) {
-                        words.push(self.attr_text(g));
+                        words.push(Word::new(self.attr_text(g)));
                     }
                     for it in &a.items {
                         words.extend(self.item(it));
@@ -1042,37 +1059,37 @@ impl<'a> Printer<'a> {
                         };
                         // On the line of the last symbol, unless they are too long for that
                         match words.last_mut() {
-                            Some(w) if !a.items.is_empty() && width(w) + width(&action) < self.width / 2 => *w = format!("{} {}", w, action),
-                            _ => words.push(action),
+                            Some(w) if !a.items.is_empty() && width(&w.text) + width(&action) < self.width / 2 => w.text = format!("{} {}", w.text, action),
+                            _ => words.push(Word::new(action)),
                         }
                     }
-                    words[n].insert_str(0, if i == 0 { "(" } else { "| " });
+                    words[n].text.insert_str(0, if i == 0 { "(" } else { "| " });
                     // What is right below the `|` of its alternative would not belong to it
                     if i > 0 {
-                        words[n + 1..].iter_mut().for_each(|w| *w = format!("{}{}", DEEPER, w.trim_start_matches(DEEPER)));
+                        words[n + 1..].iter_mut().for_each(|w| w.depth += 1);
                     }
                     // A short alternative does not break
-                    let whole = words[n..].join(" ").replace(DEEPER, "");
+                    let whole = joined(&words[n..]);
                     if width(&whole) < self.width / 2 {
                         words.truncate(n);
-                        words.push(whole);
+                        words.push(Word::new(whole));
                     }
                 }
-                words.last_mut().unwrap().push(')');
+                words.last_mut().unwrap().text.push(')');
                 words
             }
-            SymbolKind::Error => vec!["error".into()],
+            SymbolKind::Error => vec![Word::new("error".into())],
         }
     }
 
-    fn item(&mut self, it: &'a Item) -> Vec<String> {
+    fn item(&mut self, it: &'a Item) -> Vec<Word> {
         let mut words = self.symbol(&it.sym);
         if let Some(b) = &it.binder {
-            words[0].insert_str(0, &format!("{}=", b.node));
+            words[0].text.insert_str(0, &format!("{}=", b.node));
         }
         if let Some(g) = &it.guard {
             let g = self.flat(g);
-            words.last_mut().unwrap().push_str(&format!(" if {}", g));
+            words.last_mut().unwrap().text.push_str(&format!(" if {}", g));
         }
         words
     }
@@ -1403,19 +1420,18 @@ impl<'a> Printer<'a> {
         let blank = !was_first && self.blank_before(start);
         let gs = self.attrs_from(k);
         let attrs: Vec<String> = gs.iter().map(|&g| self.attr_text(g)).collect();
-        let items: Vec<String> = a.items.iter().flat_map(|it| self.item(it)).collect();
+        let items: Vec<Word> = a.items.iter().flat_map(|it| self.item(it)).collect();
         let after_attrs = gs.last().map(|&g| self.groups[g].t1 + 1);
         // The attributes go on a line of their own after `|` if they are written so, or if the
         // line would be too long; not when there are no symbols
-        let shown = |w: &String| width(w.trim_start_matches(DEEPER));
-        let inline_width = 4 + attrs.iter().chain(&items).map(|w| shown(w) + 1).sum::<usize>();
+        let inline_width = 4 + attrs.iter().chain(items.iter().map(|w| &w.text)).map(|w| width(w) + 1).sum::<usize>();
         let own_line = !items.is_empty()
             && after_attrs.is_some_and(|t| {
                 self.has_newline(self.toks[t - 1].span.hi as usize, self.toks[t].span.lo as usize) || inline_width > self.width
             });
         let mut head = None;
         let mut head_trailing = Doc::Nil;
-        let mut rhs_words: Vec<String> = Vec::new();
+        let mut rhs_words: Vec<Word> = Vec::new();
         let indent;
         if own_line {
             head = Some(format!("| {}", attrs.join(" ")));
@@ -1425,8 +1441,8 @@ impl<'a> Printer<'a> {
             rhs_words.extend(items);
         } else {
             indent = 2;
-            rhs_words.push("|".into());
-            rhs_words.extend(attrs);
+            rhs_words.push(Word::new("|".into()));
+            rhs_words.extend(attrs.into_iter().map(Word::new));
             rhs_words.extend(items);
         }
         // A comment after the symbols stays at the end of their line (the action goes on the
@@ -1449,17 +1465,15 @@ impl<'a> Printer<'a> {
         let last = rhs_words.len().saturating_sub(1);
         for (k, w) in rhs_words.into_iter().enumerate() {
             let arrow = if k == last && !a.implied { 3 } else { 0 };
-            let deeper = if w.starts_with(DEEPER) { 2 } else { 0 };
-            let w = w.replace(DEEPER, "");
             let cur = rhs.last_mut().unwrap();
             let fresh = cur.trim().is_empty();
-            if !fresh && width(cur) + 1 + width(&w) + arrow > self.width {
-                rhs.push(format!("{}{}", " ".repeat(RHS_CONT_INDENT + deeper), w));
+            if !fresh && width(cur) + 1 + width(&w.text) + arrow > self.width {
+                rhs.push(format!("{}{}", " ".repeat(RHS_CONT_INDENT + 2 * w.depth), w.text));
             } else {
                 if !fresh {
                     cur.push(' ');
                 }
-                cur.push_str(&w);
+                cur.push_str(&w.text);
             }
         }
         if a.implied {
@@ -1677,13 +1691,33 @@ impl<'a> Printer<'a> {
     /// `a op b op c`, breaking before the operators
     fn chain(&mut self, operands: Vec<&'a Expr>, op: &str) -> Doc {
         let mut rest = Vec::new();
-        let first = self.expr(operands[0]);
-        for o in &operands[1..] {
+        let first = self.operand(operands[0]);
+        for (k, o) in operands.iter().enumerate().skip(1) {
             rest.push(Doc::Line);
             rest.push(text(format!("{} ", op)));
-            rest.push(self.expr(o));
+            rest.push(if k + 1 < operands.len() { self.operand(o) } else { self.expr(o) });
         }
         group(concat(vec![first, nest(2, concat(rest))]))
+    }
+
+    /// An expression before an operator or `.field`. A block at its end was ended by a line further to the left:
+    /// as this may not be so here, what would take the rest gets parentheses.
+    fn operand(&mut self, e: &'a Expr) -> Doc {
+        let d = self.expr(e);
+        if self.ends_in_body(e) && !self.parenthesized(e.span) {
+            concat(vec![text("("), align(d), text(")")])
+        } else {
+            d
+        }
+    }
+
+    /// Whether `e` ends with an `if` or `match` that is not in brackets
+    fn ends_in_body(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Match(..) | ExprKind::If(..) => true,
+            ExprKind::Binary(_, _, r) | ExprKind::Append(_, r) | ExprKind::Not(r) | ExprKind::Unary(_, r) => !self.parenthesized(r.span) && self.ends_in_body(r),
+            _ => false,
+        }
     }
 
     /// `open e1, e2, ... close`, one per line if they do not fit; each element with a prefix
@@ -1825,7 +1859,7 @@ impl<'a> Printer<'a> {
                 group(concat(vec![text("{ "), b, text(" with"), fs, Doc::Line, text("}")]))
             }
             ExprKind::Field(x, f) => {
-                let d = self.expr(x);
+                let d = self.operand(x);
                 concat(vec![d, text(format!(".{}", f.node))])
             }
             ExprKind::Tuple(es) => {

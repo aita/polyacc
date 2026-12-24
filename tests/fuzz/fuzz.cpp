@@ -143,6 +143,7 @@ Copies copies;
     void fuzz_##rule(m::Arena& a, std::string_view text, uint8_t selector, Rnd& r) {                                                 \
         m::ParseOptions options;                                                                                                     \
         CONFIG                                                                                                                       \
+        const size_t max_depth = options.max_depth = rnd_depth(&r);                                                                  \
         const auto want = m::parse_##rule(a, text PARSE_ARGS, options);                                                              \
         const std::string errors = errors_string(want.errors), value = want.value ? m::to_sexp(*want.value) : "";                    \
         if (want.value) copies.add(rnd_below(&r, 4), *want.value, value);                                                            \
@@ -188,7 +189,7 @@ Copies copies;
     {                                                                                                                                                          \
         using V = std::decay_t<decltype(*want.value)>;                                                                                                         \
         std::vector<Saved> kept;                                                                                                                               \
-        const End end = end_of<V>(finish(Saved{m::start_##rule(a CHECKPOINT_ARGS), 0}, ts, r, &kept));                                                         \
+        const End end = end_of<V>(finish(Saved{m::start_##rule(a CHECKPOINT_ARGS).with_max_depth(max_depth), 0}, ts, r, &kept));                               \
         if (!REPAIRS) {                                                                                                                                        \
             if (end.accepted && end.errors.size() < 100) CHECK(got.value && errors_string(got.errors) == errors_string(end.errors) && got_value == end.value); \
             else CHECK(!got.value && !got.errors.empty() && got.errors[0] == end.errors[0]);                                                                   \
@@ -196,7 +197,7 @@ Copies copies;
         if (!kept.empty()) CHECK(end_of<V>(finish(kept[rnd_below(&r, kept.size())], ts, r, nullptr)) == end);                                                  \
     }
 #else
-#define WITH_CHECKPOINTS(rule, ts, got, got_value)
+#define WITH_CHECKPOINTS(rule, ts, got, got_value) (void)max_depth;
 #endif
 
 STARTS(START)

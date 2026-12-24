@@ -4,6 +4,9 @@
 use polypact::lexer::Tok;
 use std::path::{Path, PathBuf};
 
+mod common;
+use common::{ast, Rng};
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -34,30 +37,6 @@ fn specs() -> Vec<PathBuf> {
 /// UI test specs keep their layout: their expected diagnostics give lines and columns
 fn is_ui(p: &Path) -> bool {
     p.strip_prefix(root()).unwrap().starts_with("tests/ui")
-}
-
-/// Debug output without the spans
-fn strip_spans(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find("Span { lo: ") {
-        out.push_str(&rest[..i]);
-        let j = rest[i..].find('}').unwrap();
-        out.push('_');
-        rest = &rest[i + j + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn ast(src: &str) -> Option<String> {
-    let mut diags = polypact::diag::Diagnostics::new();
-    let toks = polypact::lexer::lex(src, &mut diags);
-    let spec = polypact::parser::parse_part(toks, &mut diags)?;
-    if diags.has_errors() {
-        return None;
-    }
-    Some(strip_spans(&format!("{:?}", spec)))
 }
 
 /// The diagnostics' messages (without locations) and `polypact dump` of the spec
@@ -215,26 +194,6 @@ fn every_spec() {
 
 // ---------- Fuzzing ----------
 
-/// A small deterministic generator (xorshift64*)
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
-    }
-
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
-
-    fn chance(&mut self, percent: usize) -> bool {
-        self.below(100) < percent
-    }
-}
-
 /// `src` with comments inserted between tokens (with probability `comment` %) and the
 /// whitespace between tokens changed (with probability `space` %; to a single space if `flat`).
 /// The layout has a meaning, so each declaration is changed on its own, and one that does not
@@ -369,6 +328,30 @@ fn check_invariants(src: &str, width: usize) -> Result<(), String> {
         return Err(format!("blank lines at the start or end, or two in a row:\n{}", out));
     }
     Ok(())
+}
+
+/// What the layout ends in the source needs another line or parentheses in the output
+#[test]
+fn ends_of_blocks_and_groups() {
+    let group = "grammar T\ntoken A(string) = /a/\ntoken \"*\" \"::\"\nstart e\nrule e = | xs=(A | \"*\" -> \"all\" | \"::\" x=A -> \"::\" ++ x)+ -> xs\n";
+    let nested = "grammar T\ntoken A B C\nstart e\nrule e = | A (A B -> 1 | B (C B -> 1 | A B C -> 2 | C B A -> 3) C -> 2 | A B C C -> 3) C B A -> 5\n";
+    let ends = |e: &str| format!("grammar T\ntype R = {{ x: int }}\nfn f(o: bool, r: R) -> int =\n{}\n", e);
+    let specs = [
+        group.to_string(),
+        nested.to_string(),
+        ends("  if o then 3 else\n          1\n      + 2"),
+        ends("  1 * match o with\n    | true -> 1\n    | _ ->\n          1\n   + 2 * 3"),
+        ends("  1 + if o then 3 else\n          -if o then 2 else\n                1\n             + 2\n      + 3"),
+        ends("  max(match o with\n    | true -> 1\n    | _ -> 1, // c\n    3)"),
+        ends("  max(\n    1\n    , 2\n    )"),
+        ends("  if o then r else\n          r\n      .x"),
+    ];
+    for spec in specs {
+        assert!(ast(&spec).is_some(), "{}", spec);
+        for width in 20..100 {
+            check_invariants(&spec, width).unwrap_or_else(|e| panic!("width {}: {}", width, e));
+        }
+    }
 }
 
 /// Mutated specs: comments between the tokens, other whitespace (or everything on one line),

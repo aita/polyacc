@@ -57,7 +57,7 @@ pub struct Parser<'d> {
 
 /// Tokens that go on with the line above at its own column: no step of a block starts so
 fn goes_on(t: &Tok) -> bool {
-    matches!(t, Tok::Bar | Tok::Kw(Kw::Then | Kw::Else | Kw::With | Kw::In))
+    matches!(t, Tok::Bar | Tok::Comma | Tok::Kw(Kw::Then | Kw::Else | Kw::With | Kw::In))
 }
 
 const INDENT: &str = "a line that goes on with the one above has to be indented more; the steps of a block stand below each other";

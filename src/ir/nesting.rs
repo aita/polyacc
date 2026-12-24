@@ -5,7 +5,7 @@
 
 use super::code::*;
 use super::facts::reachable;
-use crate::grammar::{GSym, Grammar};
+use crate::grammar::{cycles::cycles, GSym, Grammar};
 
 /// What a production does with the depths of the values of its right-hand side
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -85,38 +85,6 @@ pub fn nesting(g: &Grammar, code: &mut Code) -> Vec<Option<Nesting>> {
         } else if let Some(d) = d {
             d.of.retain(|&j| matches!(p.rhs[j], GSym::N(k) if counts[k]));
             d.adds &= !d.of.is_empty();
-        }
-    }
-    out
-}
-
-/// A number for each node of a graph, given with its edges in both directions: the same for those that
-/// reach each other
-fn cycles(into: &[Vec<usize>], from: &[Vec<usize>]) -> Vec<usize> {
-    // The nodes in the order in which a depth-first walk leaves them
-    let (mut seen, mut left) = (vec![false; into.len()], Vec::new());
-    for root in 0..into.len() {
-        let mut path = vec![(root, 0)];
-        while let Some((x, next)) = path.last_mut() {
-            if *next == 0 && std::mem::replace(&mut seen[*x], true) {
-                path.pop();
-            } else if let Some(&y) = into[*x].get(*next) {
-                *next += 1;
-                path.push((y, 0));
-            } else {
-                left.push(*x);
-                path.pop();
-            }
-        }
-    }
-    let mut out = vec![usize::MAX; into.len()];
-    for &root in left.iter().rev() {
-        let mut todo = vec![root];
-        while let Some(x) = todo.pop() {
-            if out[x] == usize::MAX {
-                out[x] = root;
-                todo.extend(&from[x]);
-            }
         }
     }
     out

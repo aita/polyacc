@@ -1,6 +1,7 @@
 //! What a function needs and does (`Fun::flags`), computed from the bodies: the least solution
 //! over the calls.
 
+use crate::grammar::cycles::cycles;
 use crate::ir::code::*;
 
 /// Set the flags of all functions, and what their parameters and `loops` say about `Again`
@@ -32,43 +33,39 @@ impl Visit for Agains {
 pub fn flags(code: &Code) -> Vec<Flags> {
     let owns: Vec<Own> = code.funs.iter().map(Own::of).collect();
     let mut out: Vec<Flags> = owns.iter().map(|o| o.flags.clone()).collect();
-    loop {
-        let mut changed = false;
-        for (f, own) in owns.iter().enumerate() {
-            for &(g, here) in &own.calls {
-                let callee = out[g.index()].clone();
-                let me = &mut out[f];
-                let before = me.clone();
-                me.fails = me.fails.max(callee.fails);
-                me.reports |= callee.reports;
-                me.traces |= callee.traces;
-                merge(&mut me.reads, &callee.reads);
-                merge(&mut me.writes, &callee.writes);
-                merge(&mut me.allocates, &callee.allocates);
-                merge(&mut me.externs, &callee.externs);
-                if here {
-                    me.uses_loc = me.uses_loc.max(callee.uses_loc);
-                }
-                changed |= *me != before;
-            }
-        }
-        if !changed {
-            break;
+    let n = owns.len();
+    let (mut into, mut from) = (vec![vec![]; n], vec![vec![]; n]);
+    for (f, own) in owns.iter().enumerate() {
+        for (g, _) in &own.calls {
+            into[f].push(g.index());
+            from[g.index()].push(f);
         }
     }
-    // The functions that each one reaches through calls
-    let mut stack = vec![false; owns.len()];
-    for (f, s) in stack.iter_mut().enumerate() {
-        let (mut seen, mut todo) = (vec![false; owns.len()], vec![f]);
-        while let (Some(g), false) = (todo.pop(), *s) {
-            for (h, _) in &owns[g].calls {
-                *s |= h.index() == f;
-                if !std::mem::replace(&mut seen[h.index()], true) {
-                    todo.push(h.index());
-                }
+    // What a function does is known once that of those it calls is
+    let mut todo: Vec<usize> = (0..n).rev().collect();
+    while let Some(f) = todo.pop() {
+        let before = out[f].clone();
+        for &(g, here) in &owns[f].calls {
+            let callee = out[g.index()].clone();
+            let me = &mut out[f];
+            me.fails = me.fails.max(callee.fails);
+            me.reports |= callee.reports;
+            me.traces |= callee.traces;
+            merge(&mut me.reads, &callee.reads);
+            merge(&mut me.writes, &callee.writes);
+            merge(&mut me.allocates, &callee.allocates);
+            merge(&mut me.externs, &callee.externs);
+            if here {
+                me.uses_loc = me.uses_loc.max(callee.uses_loc);
             }
         }
+        if out[f] != before {
+            todo.extend(&from[f]);
+        }
     }
+    // Those that call themselves, directly or through others
+    let cycle = cycles(&into, &from);
+    let stack: Vec<bool> = (0..n).map(|f| into[f].iter().any(|&g| cycle[g] == cycle[f])).collect();
     for ((f, own), s) in out.iter_mut().zip(&owns).zip(stack) {
         f.recursion = match (s, own.loops) {
             (true, _) => Recursion::Stack,

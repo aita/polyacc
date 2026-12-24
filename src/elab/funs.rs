@@ -7,6 +7,7 @@ use super::types::{Builtin, Ty, BUILTIN_CTORS};
 use super::{Elab, FunInfo};
 use crate::ast;
 use crate::diag::{Diagnostic, Diagnostics};
+use crate::grammar::cycles::cycles;
 use crate::span::Span;
 
 impl<'d> Elab<'d> {
@@ -263,35 +264,26 @@ fn check_termination(funs: &[FunInfo], diags: &mut Diagnostics) {
             out
         })
         .collect();
-    // reach[f][g]: f calls g, directly or not
-    let mut reach = vec![vec![false; n]; n];
+    // The functions of each cycle, by the first of them
+    let (mut into, mut from) = (vec![Vec::new(); n], vec![Vec::new(); n]);
     for (f, cs) in calls.iter().enumerate() {
         for c in cs {
-            reach[f][c.callee] = true;
+            into[f].push(c.callee);
+            from[c.callee].push(f);
         }
     }
-    for k in 0..n {
-        let via = reach[k].clone();
-        for row in reach.iter_mut() {
-            if row[k] {
-                for (r, v) in row.iter_mut().zip(&via) {
-                    *r |= *v;
-                }
-            }
-        }
-    }
-    let mut done = vec![false; n];
+    let cycle = cycles(&into, &from);
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); n];
     for f in 0..n {
-        if done[f] || !reach[f][f] {
+        members[cycle[f]].push(f);
+    }
+    for f in 0..n {
+        let scc = std::mem::take(&mut members[cycle[f]]);
+        // The recursive calls: (caller, call)
+        let rec: Vec<(usize, &Call)> = scc.iter().flat_map(|&g| calls[g].iter().filter(|c| cycle[c.callee] == cycle[f]).map(move |c| (g, c))).collect();
+        if rec.is_empty() {
             continue;
         }
-        // The cycle(s) through f: the functions that f reaches and that reach f
-        let scc: Vec<usize> = (0..n).filter(|&g| reach[f][g] && reach[g][f]).collect();
-        for &g in &scc {
-            done[g] = true;
-        }
-        // The recursive calls: (caller, call)
-        let rec: Vec<(usize, &Call)> = scc.iter().flat_map(|&g| calls[g].iter().filter(|c| scc.contains(&c.callee)).map(move |c| (g, c))).collect();
         if assign(&scc, &rec, funs).is_some() {
             continue;
         }

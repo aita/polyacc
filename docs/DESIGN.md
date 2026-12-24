@@ -1658,6 +1658,7 @@ polypact/
       classify.rs         what to do first with a token that may be a guarded terminal (§3.6)
       table_tests.rs      tests of the tables by their behaviour, and against a canonical LR(1) construction
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
+      cycles.rs           which nodes of a graph are on a cycle
       errors.rs           automatic syntax error messages (§7.4)
       dot.rs              Graphviz drawings of the LR automaton, the rules' references and lexer DFAs
     backend/
@@ -1708,6 +1709,7 @@ polypact/
       code.rs, text.rs, verify.rs
                           the action IR, its text form and its invariants (§5.1)
       facts.rs            facts about types, for backends
+      nesting.rs          which productions nest values deeper (§6.7)
     emit/                 what backends share to print the action IR: nest, flow, matching, moves, names (§5.1)
     imports.rs            `import`: finding, reading and joining the files (§3.1)
     files.rs              writing files (temporary file and rename) and private temporary directories
@@ -1727,6 +1729,8 @@ polypact/
   tests/common/           what the tests share: tools, slots, kept builds, Cython extensions
   tests/zz_tools.rs       the last test program: lists what was skipped for want of tools
   tests/run.rs            the `polypact run` command line
+  tests/depth_limit.rs    the limit of nesting as each target takes it (§6.7)
+  tests/hostile_specs.rs  specs made to take long; tests/tool_fuzz.rs mutates those of the repository
   tests/bytes.rs          input that is not valid UTF-8, in C, C++, Go and OCaml
   tests/kinds.rs          tokens of kinds that the grammar has not, in C, C++ and Rust
   tests/lean.rs           checks the proofs in proofs/, and compares their model of Pact with the interpreter and the checks
@@ -1770,6 +1774,8 @@ Still a single crate with no external crates. Splitting it into `polypact-core` 
 - **Time.** All programs the tests run share 4 places (fewer with fewer CPUs), and a large C++ parser with the sanitizers takes several, for its memory. Built drivers are kept in `target/tmp/built`, keyed by their files, the commands and the versions of the compilers, so a spec whose generated code did not change is not compiled again (remove the directory to force it). `POLYPACT_TIMES=1` prints how long each program took.
 - **Fuzzing** (`tests/fuzz.rs`, `tests/fuzz/`): the C and C++ parsers of eight specs under AddressSanitizer and UndefinedBehaviorSanitizer. The engine is a small one of our own (gcc's `-fsanitize-coverage=trace-pc`; libFuzzer needs clang): it keeps inputs that reach new edges, and mutates them with the words of the grammar and with sentences from `src/generate.rs`. Each input goes through the strict and the recovering parse, the token entry points (also with the tokens shuffled), the checkpoints, driven to the end and resumed from old ones, the inspection functions, and arenas used again after `reset`; the harness also checks that these agree. A normal run takes a fixed number of inputs with a fixed seed, about 30 s of CPU. `POLYPACT_FUZZ=600` fuzzes each parser for 600 s instead, with longer inputs and `examples/c/c.polypact` too, and `POLYPACT_FUZZ_SEED` chooses other mutations. A failure prints the input and how to run it again.
 - **Growth** (`tests/growth.rs`, `tests/growth/`): the time of a parse grows with the length of the input, not faster, in every target, plain, with `#[repair]`, and with `#[glr]` (ambiguous statements, a sum beyond the limit, lists that recurse on the right): tokens, blanks, comments, comments that are never closed, long tokens, lexical and syntax errors, with and without places to recover, in deep nesting, maps, lists, 200,000 nested brackets. A driver per language doubles an input until it takes 5 ms of CPU time and measures one 8 times as long; more than 36 times the time, in five attempts, is a failure (linear is 8, with the memory leaving the cache up to 24; quadratic 64). What is known to grow faster is listed there with its reason, and measured to see that the test would notice.
+- **Extreme input**: `tests/cross/deep.polypact` has values nested to the limit of §6.7 and beyond it, in every way a value can be nested, run with the stack that programs get by default; `tests/depth_limit.rs` sets other limits, and the parsers under the fuzzer get random ones, with pieces repeated up to 4000 times.
+- **Fuzzing polypact itself** (`tests/tool_fuzz.rs`): the specs of the repository with tokens left out, repeated up to 300 times, swapped, taken from other specs, moved to other lines and changed. Checking, formatting and generating end within a minute without a panic, and the formatter's output has the syntax tree of its input. `POLYPACT_TOOL_FUZZ=600` runs for 600 s, `POLYPACT_TOOL_FUZZ_SEED` chooses other mutations. `tests/hostile_specs.rs` has files of hundreds of kilobytes made to take long: polypact ends within a minute and prints no more than some times the size of the file.
 - **Hostile specs** (`tests/hostile.rs`): the generated code of every target without its strings and comments has nothing of the strings, comments, messages and the file name of a spec, NUL characters included; externs and features may have nearly any name; the output of `polypact graph` and of `--json` is well formed. `tests/python/test_hostile.py` passes wrong tokens, values and checkpoints to a Python parser, with and without the extension: exceptions, but no crash.
 - **Miri**: `scripts/miri.sh` runs the Rust drivers of the cross-language specs under Miri, on about 25 short inputs per spec, half of them mutants, `to_owned` and `Owned` included, and the API test. It needs a nightly toolchain with Miri, so it isn't part of `cargo test`.
 - Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.

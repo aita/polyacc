@@ -191,7 +191,11 @@ struct ReParser<'a> {
 
 impl<'a> ReParser<'a> {
     fn error(&self, lo: usize, hi: usize, msg: impl Into<String>) -> ReError {
-        ReError { lo, hi: hi.min(self.s.len()).max(lo), msg: msg.into() }
+        // Whole characters
+        let inside = |i: &usize| self.s.get(*i).is_some_and(|b| b & 0xC0 == 0x80);
+        let lo = (0..=lo).rev().find(|i| !inside(i)).unwrap_or(0);
+        let hi = (hi..self.s.len()).find(|i| !inside(i)).unwrap_or(self.s.len()).max(lo);
+        ReError { lo, hi, msg: msg.into() }
     }
 
     fn peek(&self) -> Option<u8> {
@@ -376,7 +380,7 @@ impl<'a> ReParser<'a> {
             b's' => Atom::ascii_set(space),
             b'S' => neg(space),
             b'x' => {
-                let h = self.s.get(self.i..self.i + 2).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+                let h = self.s.get(self.i..self.i + 2).filter(|h| h.iter().all(u8::is_ascii_hexdigit)).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
                 match h {
                     Some(v) if v < 0x80 => {
                         self.i += 2;
@@ -399,7 +403,7 @@ impl<'a> ReParser<'a> {
                     return Err(self.error(lo, self.i + 1, "expected `}` to close `\\u{`"));
                 };
                 self.i = close + 1;
-                let v = std::str::from_utf8(&self.s[start..close]).ok().filter(|h| !h.is_empty() && h.len() <= 6).and_then(|h| u32::from_str_radix(h, 16).ok());
+                let v = std::str::from_utf8(&self.s[start..close]).ok().filter(|h| !h.is_empty() && h.len() <= 6 && h.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|h| u32::from_str_radix(h, 16).ok());
                 match v.and_then(char::from_u32) {
                     Some(ch) => Atom::char(ch),
                     None => return Err(self.error(lo, self.i, "`\\u{...}` needs a Unicode scalar value in hex (at most 10FFFF, not a surrogate)")),
@@ -797,6 +801,9 @@ mod tests {
         assert_eq!(parse("[z-a]").unwrap_err().msg, "invalid range: start is greater than end");
         assert_eq!(parse("a{3,1}").unwrap_err().msg, "invalid repetition: 3 > 1");
         assert!(parse("^a").is_err());
+        let e = parse("a\\x1é").unwrap_err();
+        assert_eq!((e.lo, e.hi, e.msg.as_str()), (1, 6, "expected two hex digits after `\\x`"));
+        assert!(parse("\\x+1").is_err() && parse("\\u{+41}").is_err());
         assert!(parse(r"\p{Letter}").is_ok());
         assert_eq!(parse(r"\p{Letters}").unwrap_err().msg, "unknown Unicode property `Letters`");
         assert_eq!(parse(r"\p{lu}").unwrap_err().msg, "unknown Unicode property `lu`; did you mean `Lu`?");

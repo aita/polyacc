@@ -4,6 +4,7 @@
 //! The LR(1) tables are built in `lalr`, with `ielr` to split states.
 
 pub mod classify;
+pub mod cycles;
 pub mod counterexample;
 pub mod errors;
 pub mod dot;
