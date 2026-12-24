@@ -2378,6 +2378,8 @@ def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
             return "{" + " ".join(parts) + "}"
         return parts[0] if len(parts) == 1 else "(" + " ".join(parts) + ")"
     tag = d[0]
+    if tag == "S":
+        return "None" if v is None else f"(Some {_sexp(getattr(v, 'value'), d[1], info)})"
     if tag == "L":
         assert isinstance(v, FrozenList)
         return "[" + " ".join(_sexp(x, d[1], info) for x in v) + "]"

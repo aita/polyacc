@@ -92,9 +92,10 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 |---|---|
 | `int`, `float`, `bool`, `string` | `int`, `float`, `bool`, `str` |
 | `List<T>` | `FrozenList[T]`, a sequence that cannot be changed. It equals other `FrozenList`s, not lists or tuples |
-| `Option<T>` | `T` or `None`. (No `Option<Option<T>>`) |
+| `Option<T>` | `T` or `None` |
+| `Option<Option<T>>` | `Some[T \| None]` or `None`: `Some(x)`, with the attribute `value` |
 | `(A, B)`, `()` | `tuple[A, B]`, `()` |
-| `Map<K, V>` | `Map[K, V]`, with `get`, `set`, `remove`, `items`, `len(m)` and `k in m`. `set` and `remove` give a new map |
+| `Map<K, V>` | `Map[K, V]`, with `get`, `set`, `remove`, `items`, `len(m)` and `k in m`. (If `V` is an option, `m.get(k)` is `None` also for a key whose value is `None`.) `set` and `remove` give a new map |
 | an enumeration | an `Enum`: `Priority.High` |
 | a variant type | a base class `Part`, and a frozen dataclass for each constructor: `Text`, `Link`, `Line` |
 | a record | a frozen dataclass |

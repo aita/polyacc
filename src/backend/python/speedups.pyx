@@ -622,6 +622,7 @@ cdef extern from "Python.h":
 cdef dict NS = None
 cdef object NO_LOC, START_POS, FrozenInstanceError, newobj
 cdef object ActionError, ActionError_, Unreachable, Level, Map, SyntaxErrorInfo
+cdef object Some, map_some
 cdef object int_of_string, float_of_string, int_div, int_rem, int_shl, int_shr, char_code, char_of, at, py_deep
 cdef object Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of, conv_str, conv_int
 # The dataclasses the classes of this module stand for, and the names of their fields
@@ -1200,6 +1201,7 @@ cdef class Runtime:
 
     def functions(self, prods):
         """Called when the module's runtime, types and functions are complete: _PRODS with compiled actions."""
+        global Some, map_some
         global ActionError, ActionError_, Unreachable, Level, SyntaxErrorInfo, int_of_string, float_of_string, int_div, int_rem
         global int_shl, int_shr, char_code, char_of, at, py_deep, Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of
         global conv_str, conv_int
@@ -1211,6 +1213,9 @@ cdef class Runtime:
         Level = ns["Level"]
         SyntaxErrorInfo = ns["SyntaxErrorInfo"]
         int_of_string = ns["_int_of_string"]
+        # (Only in a module with options in options)
+        Some = ns.get("Some")
+        map_some = ns.get("_map_some")
         float_of_string = ns["_float_of_string"]
         int_div = ns["_int_div"]
         int_rem = ns["_int_rem"]

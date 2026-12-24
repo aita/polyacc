@@ -303,7 +303,8 @@ def desc(t: Any) -> Any:
     """How `_sexp` prints values of a type: `to_sexp` only sees the value, and an option in it is not known"""
     args = typing.get_args(t)
     if isinstance(t, types.UnionType) or typing.get_origin(t) is typing.Union:
-        return ("O", desc(args[0]))
+        some = typing.get_origin(args[0]) is getattr(m, "Some", None) is not None
+        return ("S", desc(typing.get_args(args[0])[0])) if some else ("O", desc(args[0]))
     kinds = {m.FrozenList: "L", m.Map: "M", tuple: "T"}
     kind = kinds.get(typing.get_origin(t))
     if kind == "T":
@@ -510,9 +511,6 @@ fn python() {
     for (seed, src, want) in programs() {
         // (Python has a module `random`)
         let src = src.replace("grammar Random", "grammar Rand");
-        if polyacc::compile_python("rand.polyacc", &src).is_err_and(|e| e.concat().contains("nested options")) {
-            continue;
-        }
         good += 1;
         for nest in ["1", "0"] {
             let commands = if have("mypy") { &mypy[..] } else { &mypy[1..] };

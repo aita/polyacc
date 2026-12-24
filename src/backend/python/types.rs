@@ -42,7 +42,7 @@ impl<'a> Cx<'a> {
             taken.extend(t.ctors.iter().chain([&t.record]).flat_map(|c| c.parts.values().cloned()));
         }
         taken.extend(n.funs.iter().chain([&n.features, &n.levels]).chain(n.feature.iter().map(|f| &f.ty)).cloned());
-        Cx { p, taken, deep: deep(&p.code), has_some: p.facts.iter().any(|f| f.used && f.nested_option), open: open(p), made: Default::default() }
+        Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default() }
     }
 
     pub fn types(&self) -> &'a Types {
@@ -139,6 +139,12 @@ impl<'a> Cx<'a> {
             Type::Tuple(ts) => format!("(\"T\", ({},))", ts.iter().map(|t| self.desc(*t)).collect::<Vec<_>>().join(", ")),
         }
     }
+}
+
+/// Whether there is a type with an option in an option (also of a function that is never called: it is
+/// printed too)
+pub fn has_some(p: &Program) -> bool {
+    p.facts.iter().any(|f| f.nested_option)
 }
 
 fn open(p: &Program) -> Vec<bool> {
@@ -305,6 +311,9 @@ impl Emitter<'_> {
                 TypeDefKind::Variant(cs) => cs.iter().zip(&names.ctors).for_each(|(c, n)| class(&n.name, &c.name, "c", &n.fields, &c.fields)),
                 TypeDefKind::Record(fs) => class(&names.name, &d.name, "r", &names.record.fields, fs),
             }
+        }
+        if x.has_some {
+            self.line("    Some: (\"Some\", \"c\", ((\"value\", \"\", \"?\"),)),");
         }
         self.line("}");
         self.line("");

@@ -6,7 +6,11 @@ use crate::emit::names::{Kind as K, Scope, Style, What};
 fn strings(lists: &[&[&str]]) -> Vec<String> {
     lists.iter().flat_map(|l| l.iter()).map(|s| s.to_string()).collect()
 }
-pub struct PythonStyle;
+
+pub struct PythonStyle {
+    /// Whether the runtime has the class `Some`
+    pub some: bool,
+}
 
 impl Style for PythonStyle {
     fn name(&self, what: What) -> Option<(Scope, String)> {
@@ -37,7 +41,7 @@ impl Style for PythonStyle {
 
     fn reserved(&self, scope: Scope) -> Vec<String> {
         match scope {
-            Scope::Module => strings(&[RESERVED, KEYWORDS]),
+            Scope::Module => strings(&[RESERVED, KEYWORDS, if self.some { &["Some"] } else { &[] }]),
             Scope::LevelFields => strings(&[&["get", "set"]]),
             _ => vec![],
         }

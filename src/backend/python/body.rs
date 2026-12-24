@@ -1380,7 +1380,7 @@ impl<'a> Body<'a> {
                 let (vars, loc) = self.ordered(&xs[..1], &xs[1]);
                 in_order(vars, e(format!("{}({}, {})", self.rt("_at"), a(1).s, loc[0]), POSTFIX).any(true))
             }
-            Prim::MapGet if self.x.wraps(ty) => e(format!("_map_some({}, {})", self.typed(&xs[0]).s, a(1).s), POSTFIX),
+            Prim::MapGet if self.x.wraps(ty) => e(format!("{}({}, {})", self.rt("_map_some"), self.typed(&xs[0]).s, a(1).s), POSTFIX),
             Prim::MapGet => method("get"),
             Prim::MapSet => method("set"),
             Prim::MapRemove => method("remove"),

@@ -1,4 +1,4 @@
-// Maps whose values are options, which TypeScript represents (Python and Go reject them), and
+// Maps whose values are options, and
 // string keys in code point order (UTF-8 byte order, not UTF-16). Used by ts_map_options in tests/cross.rs.
 grammar MapOptions
 

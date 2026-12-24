@@ -361,10 +361,6 @@ Maps are values like all others: `map_set` makes a new one, and the old one stay
 are of type `int`, `string`, `bool` or an enumeration. Maps cannot be compared or matched, and there
 is no function that lists the entries.
 
-Python cannot represent an option of an option, and so no map whose values are options either. Do
-without `Option<Option<T>>` and `Map<K, Option<V>>` in a spec for this target.
-`polyacc build` rejects them in the types of the tree and of functions.
-
 ## Errors
 
 `fail("message")` ends the evaluation with an error of the input. In an action it is a syntax error

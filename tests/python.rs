@@ -210,19 +210,33 @@ fn python_pact_types() {
     assert!(r.status.success(), "mypy --strict {}:\n{}", out.path, String::from_utf8_lossy(&r.stdout));
 }
 
-/// `T | None` cannot hold an option of an option. A spec that has one is refused, also if it is only inside
-/// an action or function
+/// Options of options (tests/python/test_options.py)
 #[test]
 fn python_nested_options() {
-    let map = "let m: Map<int, Option<int>> = map_set(map_empty(), 1, None) in match map_get(m, n) with | None -> 0 | Some(None) -> 1 | Some(Some(x)) -> x";
-    let head = "grammar Opt\ntoken NUM(int) = /[0-9]+/\nstart top\n";
-    let action = format!("{}rule top = | n=NUM -> {}\n", head, map);
-    let fun = format!("{}rule top = | n=NUM -> f(n)\nfn f(n: int) -> int = {}\n", head, map);
-    for (src, place) in [(action, "a value in `top -> NUM`"), (fun, "a value in `f`")] {
-        let e = polyacc::compile_target("python", "opt.polyacc", &src).err().unwrap().join("\n");
-        assert!(e.starts_with(place) && e.contains("nested options cannot be represented in Python"), "{}", e);
-        for t in ["go", "rust", "c", "cpp", "ocaml", "ts", "java"] {
-            polyacc::compile_target(t, "opt.polyacc", &src).unwrap();
+    if !have("python") {
+        return;
+    }
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/options.polyacc");
+    run_case(&spec, "test_options.py", false);
+    run_case(&spec, "test_options.py", true);
+}
+
+/// Without them, the module has no class `Some`, and a type of the spec may have the name
+#[test]
+fn python_type_some() {
+    let head = "grammar Opt\ntype Some = Is(Option<int>) | Not\ntoken NUM(int) = /[0-9]+/\nstart top\n";
+    let plain = format!("{}rule top = | n=NUM -> Is(Some(n))\n", head);
+    let nested = format!("{}rule top = | n=NUM -> (Is(None), Some(Some(n)))\n", head);
+    for (src, class) in [(plain, "\nclass Some:"), (nested, "\nclass Some_:")] {
+        let out = polyacc::compile_python("opt.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))).contents;
+        assert!(out.contains(class), "no {:?}", class);
+        assert_eq!(out.matches("\nclass Some").count(), if class.contains('_') { 2 } else { 1 });
+        if have("mypy") {
+            let dir: PathBuf = polyacc::files::temp_dir(&format!("polyacc-py-{}-some", std::process::id())).unwrap();
+            std::fs::write(dir.join("opt.py"), &out).unwrap();
+            let r = Command::new("mypy").args(["--strict", "--no-incremental", "opt.py"]).current_dir(&dir).run();
+            assert!(r.status.success(), "mypy --strict:\n{}", String::from_utf8_lossy(&r.stdout));
+            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 }

@@ -1,0 +1,78 @@
+// Options of options, and maps whose values are options (tests/python/test_options.py)
+grammar Options
+
+type Node =
+  | Leaf(int)
+  | Twice(Option<Option<int>>, Option<Option<Node>>)
+
+type Rec = { deep: Option<Option<Option<int>>>, table: Map<string, Option<Node>> }
+
+type Out =
+  | Num(Option<Option<int>>)
+  | Lookup(Option<Option<int>>, int)
+  | Record(Rec)
+  | Got(Option<Option<Node>>, string)
+  | Pairs(List<(Option<Option<bool>>, Option<Option<()>>)>)
+
+// The name is that of the class of the runtime, which keeps it
+feature some = | off | on
+
+extern flip(Option<Option<int>>) -> Option<Option<int>>
+extern nodes(Map<string, Option<Node>>) -> Option<Option<Node>>
+
+token NUM(int)     = /[0-9]+/
+token WORD(string) = /[a-z]+/
+token "?" "#" "=" "!" "&" "@" "none" "," "(" ")"
+skip /[ \n]+/
+
+start main
+
+rule main =
+  | "?" n=option(num)  -> Num(flip(n))
+  | "#" ws=list(entry) n=NUM ->
+      let m = table(
+        // Only inside of the action
+        ws,
+        map_empty()
+      )
+      Lookup(
+        map_get(m, "a"),
+        match map_get(m, "b") with
+        | None -> -1
+        | Some(None) -> -2
+        | Some(Some(x)) -> x + n
+      )
+  | "=" d=option(deep) -> Record(Rec { deep: d, table: map_empty() })
+  | "!" n=option(node) -> Got(nodes(map_set(map_empty(), "a", keep(n))), show(n))
+  | #[when(some == on)]
+    "@" "@"            -> Num(None)
+  | "@" -> Pairs([(None, None), (Some(None), Some(None)), (Some(Some(true)), Some(Some(())))])
+  | "&" n=NUM          -> Num(if n == 0 then None else if n == 1 then Some(None) else Some(Some(n)))
+
+rule num = | "none" -> None | n=NUM -> Some(n)
+rule deep = | "&" n=num -> Some(n) | "none" -> None
+rule node =
+  | "none"                                   -> None
+  | n=NUM                                    -> Some(Leaf(n))
+  | "(" a=option(num) "," b=option(node) ")" -> Some(Twice(a, b))
+rule entry = | w=WORD -> (w, None) | w=WORD "=" n=NUM -> (w, Some(n))
+
+fn table(ws: List<(string, Option<int>)>, m: Map<string, Option<int>>) -> Map<string, Option<int>> =
+  match ws with
+  | [] -> m
+  | [(w, n), ..rest] -> table(rest, map_set(m, w, n))
+
+fn keep(n: Option<Option<Node>>) -> Option<Node> =
+  match n with
+  | None -> None
+  | Some(x) -> x
+
+fn show(n: Option<Option<Node>>) -> string =
+  match n with
+  | None -> "-"
+  | Some(None) -> "none"
+  | Some(Some(Leaf(x))) -> int_to_string(x)
+  | Some(Some(Twice(Some(Some(x)), Some(Some(Leaf(y)))))) ->
+      int_to_string(x) ++ " " ++ int_to_string(y)
+  | Some(Some(Twice(Some(None), _))) -> "some none"
+  | Some(Some(Twice(_, b))) -> "(" ++ show(b) ++ ")"

@@ -5,7 +5,7 @@
 
 use super::layout::{self, Nums, Sections};
 use super::{camel_case, snake_case, OutputFile};
-use crate::elab::types::{Builtin, Payload, Ty, TypeKind};
+use crate::elab::types::{Builtin, Payload, TypeKind};
 use crate::emit::Program;
 use crate::elab::{Checked, Convert};
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
@@ -23,6 +23,8 @@ mod cython;
 pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
+/// The class for options in options
+const SOME: &str = include_str!("some.py");
 
 const KEYWORDS: &[&str] = &[
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
@@ -40,66 +42,23 @@ const RESERVED: &[&str] = &[
     "tokenize", "to_sexp", "diagnostic_info",
 ];
 
-/// Find types Python cannot represent. `T option option` cannot be distinguished with `T | None`.
-pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
-    let effects = super::effects_unsupported(c, "Python");
-    if !effects.is_empty() {
-        return effects;
+/// There is nothing in a spec that Python cannot have, other than effects
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "Python")
+}
+
+/// The names and the lowered code
+fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
+    let p = Program::new(c, g, &style::PythonStyle { some: false });
+    if types::has_some(&p) {
+        // The runtime then has a public class of that name
+        return Program::new(c, g, &style::PythonStyle { some: true });
     }
-    fn nested_option(t: &Ty) -> bool {
-        match t {
-            Ty::Option(x) => matches!(**x, Ty::Option(_)) || nested_option(x),
-            Ty::List(x) => nested_option(x),
-            // `map_get` gives an option of the value
-            Ty::Map(k, v) => matches!(**v, Ty::Option(_)) || nested_option(k) || nested_option(v),
-            Ty::Tuple(ts) => ts.iter().any(nested_option),
-            _ => false,
-        }
-    }
-    let mut tys: Vec<(String, Ty)> = Vec::new();
-    for d in &c.types.decls {
-        match &d.kind {
-            TypeKind::Variant(cs) => {
-                for ct in cs {
-                    for t in ct.payload.tys() {
-                        tys.push((format!("constructor `{}`", ct.name), t));
-                    }
-                }
-            }
-            TypeKind::Record(fs) => {
-                for f in fs {
-                    tys.push((format!("field `{}.{}`", d.name, f.name), f.ty.clone()));
-                }
-            }
-            TypeKind::Pending => {}
-        }
-    }
-    for n in &g.nonterms {
-        tys.push((format!("`{}`", n.name), n.ty.clone()));
-    }
-    for f in &c.funs {
-        for (p, t) in &f.params {
-            tys.push((format!("parameter `{}` of `{}`", p, f.name), t.clone()));
-        }
-        tys.push((format!("the result of `{}`", f.name), f.ret.clone()));
-    }
-    let nested = |w: &str, t: &str| format!("{} has type `{}`; nested options cannot be represented in Python (`T | None`)", w, t);
-    let mut out: Vec<String> = tys.into_iter().filter(|(_, t)| nested_option(t)).map(|(w, t)| nested(&w, &c.types.show(&t))).collect();
-    if out.is_empty() {
-        // The values that are only inside an action or function
-        let mut code = crate::lower::lower(c, g, false);
-        let facts = crate::ir::facts::facts(c, g, &mut code);
-        for f in &code.funs {
-            if let Some(v) = f.vars.iter().find(|v| facts[v.ty.index()].nested_option) {
-                out.push(nested(&format!("a value in `{}`", f.name), &code.types.show(v.ty)));
-            }
-        }
-    }
-    out
+    p
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = Program::new(c, g, &style::PythonStyle);
+    let p = program(c, g);
     let mut e = Emitter { c, g, v, x: &Cx::new(&p), n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
@@ -109,7 +68,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
 /// it (`cythonize -i _polyacc_<module>.pyx`): typed AST classes, and the lexer, the parsing loop, the
 /// actions and the functions in C.
 pub fn generate_cython(c: &Checked, g: &Grammar) -> OutputFile {
-    let p = Program::new(c, g, &style::PythonStyle);
+    let p = program(c, g);
     let (contents, _) = cython::generate(&Cx::new(&p));
     OutputFile { path: format!("{}.pyx", cython::extension(c)), contents }
 }
@@ -269,6 +228,11 @@ impl<'a> Emitter<'a> {
         self.out.push_str(&RUNTIME.replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
+        if self.x.has_some {
+            self.out.push_str(SOME);
+            self.line("");
+            self.line("");
+        }
         self.token_kinds();
         self.types();
         self.line("# From here on the names above stand for the compiled classes, if there are any");
@@ -707,6 +671,9 @@ impl<'a> Emitter<'a> {
                 all.push(format!("start_{}", base));
             }
         }
+        if self.x.has_some {
+            all.push("Some".into());
+        }
         for (i, d) in c.types.decls.iter().enumerate() {
             if matches!(d.kind, TypeKind::Pending) {
                 continue;
@@ -728,7 +695,7 @@ impl<'a> Emitter<'a> {
 /// modules it imports.
 fn runtime_globals() -> Vec<String> {
     let mut out: Vec<String> = ["_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
-    for l in RUNTIME.lines() {
+    for l in RUNTIME.lines().chain(SOME.lines()) {
         let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);
         let end = l.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(l.len());
         if end > 0 && !l.starts_with(|c: char| c.is_ascii_digit()) && l[end..].trim_start().starts_with(['(', ':', '=']) {
