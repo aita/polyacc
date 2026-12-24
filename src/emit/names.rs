@@ -2,11 +2,13 @@
 //! which order; a `Style` for each target says what it is called and which names it must stay away
 //! from. If a name is taken, it gets a `_` at its end, until it is free.
 //!
-//! Names of the local variables of functions are not among them.
+//! `locals` gives the variables of one function their names.
 
 use crate::elab::types::{Payload, Ty, TypeDecl, TypeKind};
 use crate::elab::Checked;
 use crate::grammar::Grammar;
+use super::nest::{Place, Plan};
+use crate::ir::code::{Fun, VarId};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,4 +319,28 @@ pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
         out.starts.push(StartNames { base, parts });
     }
     out
+}
+
+/// The names of the variables of a function, by variable; empty for those that are printed in place.
+/// `legal` makes a name of the spec one of the target, and `taken` knows the names that are not free.
+/// Each name is there once in the function.
+pub fn locals(f: &Fun, plan: &Plan, legal: &dyn Fn(&str) -> String, taken: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let all: HashSet<&str> = f.vars.iter().map(|v| v.name.as_str()).collect();
+    let mut used: HashSet<String> = HashSet::new();
+    let mut name = |(k, v): (usize, &crate::ir::code::Var)| {
+        if plan.place(VarId(k as u32)) == Place::InPlace {
+            return String::new();
+        }
+        // `x_2` is another `x`, which may not be there any more
+        let base = v.name.rsplit_once('_').filter(|(b, n)| all.contains(b) && n.bytes().all(|c| c.is_ascii_digit())).map_or(v.name.as_str(), |(b, _)| b);
+        let base = legal(base);
+        let mut out = base.clone();
+        let mut n = 2;
+        while taken(&out) || !used.insert(out.clone()) {
+            out = format!("{}_{}", base, n);
+            n += 1;
+        }
+        out
+    };
+    f.vars.iter().enumerate().map(&mut name).collect()
 }

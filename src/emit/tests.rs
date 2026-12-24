@@ -6,7 +6,7 @@ use super::*;
 use crate::ir::code::*;
 
 const BASE: NestPolicy =
-    NestPolicy { effects: EffectsInExpr::LeftToRight, int: IntModel::Wrap64, statement: |_| false, conditional: true, native: false, switch: |_| false, max_depth: 16 };
+    NestPolicy { effects: EffectsInExpr::LeftToRight, int: IntModel::Wrap64, statement: |_| false, conditional: Conditional::Any, native: false, switch: |_| false, open_enums: false, max_depth: 16 };
 
 /// The code of a spec with these declarations
 fn code(decls: &str) -> Code {
@@ -52,7 +52,7 @@ fn conditional_expressions() {
     };
     assert_eq!([expressions(16), expressions(3)], [1, 0]);
     let code = code(src);
-    let statement = nest(&code, &code.funs[0], &NestPolicy { conditional: false, ..BASE });
+    let statement = nest(&code, &code.funs[0], &NestPolicy { conditional: Conditional::No, ..BASE });
     assert!((0..code.funs[0].vars.len()).all(|v| !statement.is_expression(VarId(v as u32))));
 }
 
@@ -85,18 +85,62 @@ fn matches() {
         m.clone()
     };
     let m = arms("fn g(v: V) -> int = match v with N(1) -> 1 | P(N(x), _) -> x | N(x) -> x | P(P(_, _), N(y)) -> y | _ -> 0");
-    let s = matching::switch(&m).unwrap();
+    let s = matching::switch(&m, |_| true).unwrap();
     let rows: Vec<Vec<usize>> = s.cases.iter().map(|(_, rows)| rows.iter().map(|r| r.arm).collect()).collect();
     assert_eq!((rows, s.default.iter().map(|r| r.arm).collect::<Vec<_>>()), (vec![vec![0, 2], vec![1, 3]], vec![4]));
     let chain = matching::chain(&m);
     // Two arms look at the first argument of `P`
     assert_eq!(chain.shared.iter().map(|p| p.steps.clone()).collect::<Vec<_>>(), [[Step::Arg { ty: s_type(&s), ctor: 1, arg: 0 }]]);
     // An arm for anything in the middle
-    assert!(matching::switch(&arms("fn g(v: V, w: E) -> int = match (v, w) with (N(_), _) -> 1 | (_, A) -> 2 | (Q, _) -> 3 | _ -> 0")).is_none());
+    assert!(matching::switch(&arms("fn g(v: V, w: E) -> int = match (v, w) with (N(_), _) -> 1 | (_, A) -> 2 | (Q, _) -> 3 | _ -> 0"), |_| true).is_none());
+}
+
+/// The statements of the first function, with the variables they name
+fn stms(decl: &str, policy: NestPolicy) -> String {
+    use super::flow::{flow, Exit, Stm, Value};
+    fn show(f: &Fun, b: &[Stm]) -> String {
+        let name = |v: &VarId| &f.vars[v.index()].name;
+        let one = |s: &Stm| match s {
+            Stm::Let(v, _) | Stm::Choose(v, _) | Stm::Part(v, ..) => format!("{} =", name(v)),
+            Stm::Declare(v) => format!("var {}", name(v)),
+            Stm::Assign(v, Value::Op(_)) => format!("{} := op", name(v)),
+            Stm::Assign(v, _) => format!("{} :=", name(v)),
+            Stm::Do(_) => "do".into(),
+            Stm::If(arms, other) => {
+                format!("if {}{{{}}}", arms.iter().map(|(_, b)| format!("{{{}}} ", show(f, b))).collect::<String>(), show(f, other))
+            }
+            Stm::Switch { cases, default, .. } => {
+                let bodies = cases.iter().map(|(_, b)| b).chain(default);
+                format!("switch {}", bodies.map(|b| format!("{{{}}}", show(f, b))).collect::<Vec<_>>().join(" "))
+            }
+            Stm::Return(Some(Value::Op(_))) => "return op".into(),
+            Stm::Return(_) => "return".into(),
+            Stm::Unreachable => "never".into(),
+            _ => "other".into(),
+        };
+        b.iter().map(one).collect::<Vec<_>>().join("; ")
+    }
+    let code = code(decl);
+    let f = &code.funs[0];
+    show(f, &flow(f, &nest(&code, f, &policy), &policy, Exit::Return, &|_| false))
+}
+
+#[test]
+fn statements() {
+    let c = crate::backend::c::POLICY;
+    // The call has a statement of its own, and that is the assignment
+    assert_eq!(stms("fn g(v: V) -> int = (match v with N(x) -> f(x) | P(_, _) -> 1 | Q -> 2) + 1", c), "var t_2; switch {t_2 := op} {t_2 :=} {t_2 :=}; return");
+    assert_eq!(stms("fn g(x: int) -> int = f(x)", BASE.flat()), "return op");
+    // One case to test for is no switch
+    let two = "fn g(v: V) -> int = match v with N(x) if f(x) > 1 -> 1 | N(2) -> 2 | _ -> 3";
+    assert!(!stms(two, c).contains("switch"), "{}", stms(two, c));
+    // Nothing tests `b`, so it goes, with what only it reads; the call stays
+    let unread = "fn g(x: int) -> int = let a = f(x) in let b = N(a * 2) in match (b, x) with (_, 1) | (N(_), 1) -> 1 | _ -> 2";
+    assert_eq!(stms(unread, c.flat()), "do; if {return} {}; return");
 }
 
 fn s_type(s: &matching::Switch) -> usize {
-    match s.cases[0].0 {
+    match s.cases[0].0[0] {
         Test::Ctor { ty, .. } => ty,
         _ => panic!(),
     }

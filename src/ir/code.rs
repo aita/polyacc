@@ -484,7 +484,8 @@ pub struct Arm {
     /// Alternatives (`p | q`), each with a pattern for each value of `on`. All bind the same
     /// variables. If the arm has a guard, no value matches two of them
     pub alts: Vec<Vec<Pat>>,
-    /// It yields a bool; if that is false, go on with the next arm
+    /// It yields a bool; if that is false, go on with the next arm. Its end is a `Yield`, unless it
+    /// never comes to its value
     pub guard: Option<Block>,
     pub body: Block,
 }

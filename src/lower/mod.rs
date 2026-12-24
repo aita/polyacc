@@ -896,7 +896,12 @@ impl<'l, 'c> Body<'l, 'c> {
             let mut known = Vec::new();
             let alts = rows.iter().map(|r| self.pats(r, &tys, &mut known, &mut binds)).collect();
             self.env.append(&mut binds);
-            let guard = guard.as_ref().map(|g| self.block(g, Dest::Inner));
+            // It ends in its value, so that a branch in it is a `Join`
+            let guard = guard.as_ref().map(|g| {
+                let mut stmts = Vec::new();
+                let end = self.expr(g, &mut stmts).map_or_else(|end| end, |v| End::Yield(vec![v]));
+                Block { stmts, end }
+            });
             let body = self.block(body, d);
             self.env.truncate(depth);
             lowered.push(Arm { alts, guard, body });

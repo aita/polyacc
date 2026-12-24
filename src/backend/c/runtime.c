@@ -681,6 +681,11 @@ static bool ty_fail(TyCtx *cx, const char *msg, TyPLoc loc) {
     return false;
 }
 
+/* What an extern returned: NULL, or the message of an error at loc */
+static inline bool ty_ok(TyCtx *cx, const char *msg, const TyPLoc *loc) {
+    return !msg || ty_fail(cx, msg, *loc);
+}
+
 /* Length of the valid UTF-8 character at s[0..n), or 0 if the bytes there are not valid UTF-8. */
 static size_t ty_utf8_len(const unsigned char *s, size_t n) {
     unsigned c = s[0];
@@ -1911,7 +1916,7 @@ static bool ty_repair_dfs(TyRepair *r, const TyTrial *st, int left, int at, size
         r->budget--;
         int c = r->cands[ci];
         TyTrial s;
-    ty_rcopy(&s, st);
+        ty_rcopy(&s, st);
         bool ok = true;
         if (c >= 0) {
             ok = ty_repair_step(r->t, &s, c) == 0;

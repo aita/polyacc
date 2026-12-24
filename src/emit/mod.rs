@@ -1,9 +1,11 @@
 //! What backends share to print the action IR (`ir::code`) in their languages, beyond the IR itself:
-//! which operations go into expressions (`nest`), three ways to print a `match` (`matching`), the
-//! assignments of a jump (`moves`) and the public names (`names`).
+//! which operations go into expressions (`nest`), a function as structured statements (`flow`),
+//! the decisions of a `match` (`matching`), the assignments of a jump (`moves`), and the names
+//! (`names`).
 //!
-//! All backends use the `header`, none the rest yet; docs/DESIGN.md §5 tells how far the change is.
+//! All backends use the `header`, the C backend all of it; docs/DESIGN.md §5.1 tells how far the change is.
 
+pub mod flow;
 pub mod matching;
 pub mod moves;
 pub mod names;
@@ -13,9 +15,45 @@ pub mod nest;
 #[cfg(test)]
 mod tests;
 
+use crate::elab::Checked;
+use crate::grammar::Grammar;
+use crate::ir::code::{Code, TyId, Type};
+use crate::ir::facts::{facts, TypeFacts};
+
+pub use flow::{flow, Cond, Exit, Stm, Value};
 pub use moves::{moves, Move};
-pub use names::{names, Names, Style};
-pub use nest::{nest, Def, EffectsInExpr, NestPolicy, Place, Plan};
+pub use names::{locals, names, Names, Style};
+pub use nest::{logic, nest, operands, Conditional, Def, EffectsInExpr, Logic, NestPolicy, Place, Plan};
+
+/// A spec with its code and names, as a backend reads it
+pub struct Program<'a> {
+    pub c: &'a Checked,
+    pub g: &'a Grammar,
+    pub code: Code,
+    /// By type
+    pub facts: Vec<TypeFacts>,
+    pub names: Names,
+    /// The types of the values of the rules, and of the nonterminals
+    pub rules: Vec<TyId>,
+    pub nonterms: Vec<TyId>,
+}
+
+impl<'a> Program<'a> {
+    pub fn new(c: &'a Checked, g: &'a Grammar, style: &dyn Style) -> Program<'a> {
+        let mut code = crate::lower::lower(c, g, false);
+        let rules = c.rules.iter().map(|r| code.types.of(&r.ty)).collect();
+        let nonterms = g.nonterms.iter().map(|n| code.types.of(&n.ty)).collect();
+        // Looking a key up gives an option of the map's value, also if no action does it
+        facts(c, g, &mut code);
+        for k in 0..code.types.all.len() {
+            if let Type::Map(_, v) = code.types.all[k] {
+                code.types.intern(Type::Option(v));
+            }
+        }
+        let facts = facts(c, g, &mut code);
+        Program { c, g, code, facts, names: names(c, g, style), rules, nonterms }
+    }
+}
 
 /// The first lines of every generated file, without the marks of a comment. There is no version and
 /// no time in them, so that the same spec gives the same file. `name`: the grammar's

@@ -8,6 +8,7 @@
 
 use super::matching::{self, Path, Test};
 use crate::ir::code::*;
+use std::collections::HashSet;
 
 /// How many effects one expression may have
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +21,16 @@ pub enum EffectsInExpr {
     LeftToRight,
 }
 
+/// Which branches can be expressions
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conditional {
+    No,
+    /// `a && b` and `a || b` only (Go)
+    Logic,
+    /// These, and `c ? a : b`
+    Any,
+}
+
 /// What a target can print as an expression
 #[derive(Clone, Copy, Debug)]
 pub struct NestPolicy {
@@ -27,14 +38,17 @@ pub struct NestPolicy {
     pub int: IntModel,
     /// This operation takes statements
     pub statement: fn(&Op) -> bool,
-    /// A `Join` of an `If` can be `c ? a : b`
-    pub conditional: bool,
+    /// What a `Join` of an `If` can be
+    pub conditional: Conditional,
     /// The target matches on patterns, whose variables it binds. Else the parts of a value are read
     /// by their `Path`s, and a value that is read more than once needs a name
     pub native: bool,
     /// The target decides by such tests with a `switch` on the value, if there is one
     /// (`matching::switch`)
     pub switch: fn(&Test) -> bool,
+    /// The host can make enum values that are none of the constructors, and the target checks for
+    /// them, so the tests of the last arm of a match may be made too (see `flow`)
+    pub open_enums: bool,
     /// How deep expressions may nest. CPython 3.13 takes 200 parentheses, and C11 only promises 63
     pub max_depth: u8,
 }
@@ -47,7 +61,7 @@ impl NestPolicy {
     }
 
     pub const fn flat(self) -> NestPolicy {
-        NestPolicy { effects: EffectsInExpr::None, conditional: false, max_depth: 0, ..self }
+        NestPolicy { effects: EffectsInExpr::None, conditional: Conditional::No, max_depth: 0, ..self }
     }
 }
 
@@ -73,13 +87,63 @@ pub enum Def<'f> {
 
 /// What to print where, for one function
 pub struct Plan<'f> {
+    code: &'f Code,
+    int: IntModel,
     places: Vec<Place>,
     defs: Vec<Def<'f>>,
     /// The joins that can be a conditional expression, by their variables
     expressions: Vec<bool>,
+    /// The other branches that can be `a && b` or `a || b`
+    logic: HashSet<*const End>,
+}
+
+/// `if a then b else false` and its like
+#[derive(Clone, Copy, Debug)]
+pub struct Logic<'f> {
+    /// `||`, else `&&`
+    pub or: bool,
+    /// The left operand is negated
+    pub not: bool,
+    pub left: &'f Atom,
+    pub right: &'f End,
+}
+
+/// The branch as `&&` or `||`, if one side of it is `true` or `false`
+pub fn logic(e: &End) -> Option<Logic<'_>> {
+    let End::If { cond, then, else_ } = e else { return None };
+    let constant = |b: &Block| match (&b.stmts[..], &b.end) {
+        ([], End::Yield(xs)) => match xs[..] {
+            [Atom::Lit(Lit::Bool(x))] => Some(x),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (or, not, right) = match (constant(then), constant(else_)) {
+        (_, Some(false)) => (false, false, &then.end),
+        (Some(true), _) => (true, false, &else_.end),
+        (Some(false), _) => (false, true, &else_.end),
+        (_, Some(true)) => (true, true, &then.end),
+        _ => return None,
+    };
+    Some(Logic { or, not, left: cond, right })
+}
+
+/// The operands that a target needs for the operation: a location only where the operation can fail,
+/// or if the function called uses it
+pub fn operands<'o>(code: &Code, int: IntModel, op: &'o Op) -> Vec<&'o Atom> {
+    match op {
+        Op::Arith(_, xs, _) if int == IntModel::Wrap64 => xs.iter().collect(),
+        Op::Wide(..) if int == IntModel::Wrap64 => vec![],
+        Op::Call { fun, args, .. } if !code.fun(*fun).flags.uses_loc.holds(int) => args.iter().collect(),
+        _ => op.atoms(),
+    }
 }
 
 impl<'f> Plan<'f> {
+    pub fn types(&self) -> &'f Types {
+        &self.code.types
+    }
+
     pub fn place(&self, v: VarId) -> Place {
         self.places[v.index()]
     }
@@ -94,6 +158,11 @@ impl<'f> Plan<'f> {
         self.expressions[v.index()]
     }
 
+    /// Whether a branch that is no `Join` is better printed as `a && b` or `a || b` (see `logic`)
+    pub fn is_logic(&self, e: &End) -> bool {
+        self.logic.contains(&(e as *const End))
+    }
+
     /// Whether all statements of the block are printed elsewhere, so that its end is all of it
     pub fn no_statements(&self, b: &Block) -> bool {
         b.stmts.iter().all(|s| match s {
@@ -106,6 +175,19 @@ impl<'f> Plan<'f> {
             }
             Stmt::Do(_) | Stmt::Report { .. } | Stmt::SetState { .. } => false,
         })
+    }
+
+    /// Whether the operation can do more than give a value; failing is that too
+    pub fn has_effect(&self, op: &Op) -> bool {
+        match op {
+            Op::Checked(..) | Op::Extern { .. } | Op::Trace(..) => true,
+            Op::Arith(..) | Op::Wide(..) => self.int == IntModel::Checked63,
+            Op::Call { fun, .. } => {
+                let f = &self.code.fun(*fun).flags;
+                f.fails.holds(self.int) || f.reports || f.traces || !f.writes.is_empty()
+            }
+            _ => false,
+        }
     }
 
     /// The variables of the target that the operand reads, those in what is printed in place included
@@ -123,14 +205,19 @@ impl<'f> Plan<'f> {
         }
         match self.def(*v) {
             Def::Param => unreachable!("a parameter has a name"),
-            Def::Op(op) => op.atoms().into_iter().for_each(|a| self.add_reads(a, out)),
+            Def::Op(op) => self.op_reads(op, out),
             Def::Join(e) => self.end_reads(e, out),
             Def::Part(on, p) => self.add_reads(&on[p.as_ref().expect("in place").on], out),
         }
     }
 
+    /// Those of an operation
+    pub fn op_reads(&self, op: &Op, out: &mut Vec<VarId>) {
+        operands(self.code, self.int, op).into_iter().for_each(|a| self.add_reads(a, out));
+    }
+
     /// Those of a conditional expression
-    fn end_reads(&self, e: &End, out: &mut Vec<VarId>) {
+    pub fn end_reads(&self, e: &End, out: &mut Vec<VarId>) {
         match e {
             End::Yield(xs) => xs.iter().for_each(|a| self.add_reads(a, out)),
             End::If { cond, then, else_ } => {
@@ -146,9 +233,9 @@ impl<'f> Plan<'f> {
 /// Decide for a function of the code
 pub fn nest<'f>(code: &'f Code, f: &'f Fun, policy: &NestPolicy) -> Plan<'f> {
     let n = f.vars.len();
-    let mut facts = Facts { uses: vec![0; n], named: vec![false; n], policy: *policy };
+    let mut facts = Facts { code, uses: vec![0; n], named: vec![false; n], policy: *policy };
     f.body.visit(&mut facts);
-    let plan = Plan { places: vec![Place::Name; n], defs: vec![Def::Param; n], expressions: vec![false; n] };
+    let plan = Plan { code, int: policy.int, places: vec![Place::Name; n], defs: vec![Def::Param; n], expressions: vec![false; n], logic: HashSet::new() };
     let mut nest = Nest { code, policy, facts, plan, status: vec![Status::Named; n], class: vec![Class::Pure; n], depth: vec![0; n], pending: vec![], one: policy.effects != EffectsInExpr::LeftToRight };
     nest.block(&f.body);
     nest.plan
@@ -163,14 +250,15 @@ enum Class {
     Effect,
 }
 
-struct Facts {
-    uses: Vec<u32>,
+struct Facts<'f> {
+    code: &'f Code,
+    uses: Vec<i64>,
     /// They are read more than once where they are used
     named: Vec<bool>,
     policy: NestPolicy,
 }
 
-impl Facts {
+impl Facts<'_> {
     fn name(&mut self, a: &Atom) {
         if let Atom::Var(v) = a {
             self.named[v.index()] = true;
@@ -178,7 +266,7 @@ impl Facts {
     }
 }
 
-impl Visit for Facts {
+impl Visit for Facts<'_> {
     fn atom(&mut self, a: &Atom) {
         if let Atom::Var(v) = a {
             self.uses[v.index()] += 1;
@@ -190,6 +278,10 @@ impl Visit for Facts {
             Stmt::Unpack { pat, of } if !self.policy.native && matching::case(std::slice::from_ref(pat)).binds.len() > 1 => self.name(of),
             // Its level is looked up, and it is kept
             Stmt::Report { diagnostic: Some(d), .. } => self.name(d),
+            // Those that the target does not need are no uses; the walk will count all
+            Stmt::Let { op, .. } | Stmt::Do(op) if operands(self.code, self.policy.int, op).len() < op.atoms().len() => {
+                op.atoms().last().and_then(|a| a.var()).into_iter().for_each(|v| self.uses[v.index()] -= 1);
+            }
             _ => {}
         }
     }
@@ -197,20 +289,16 @@ impl Visit for Facts {
     fn end(&mut self, e: &End) {
         let End::Match(m) = e else { return };
         for (k, a) in m.on.iter().enumerate() {
-            if !self.policy.native && matching::reads(m, k) > 1 && !by_switch(m, k, &self.policy) {
+            if !self.policy.native && matching::reads(m, k, self.policy.open_enums) > 1 && !by_switch(m, k, &self.code.types, &self.policy) {
                 self.name(a);
             }
         }
     }
 }
 
-/// Whether the target decides by one `switch` on value `k` and reads it nowhere else
-fn by_switch(m: &Match, k: usize, policy: &NestPolicy) -> bool {
-    matching::switch(m).is_some_and(|s| {
-        let rows = s.cases.iter().flat_map(|(_, rows)| rows).chain(&s.default);
-        let other = |c: &matching::Case| c.tests.iter().map(|(p, _)| p).chain(c.binds.iter().map(|(_, p)| p)).any(|p| p.on == k);
-        s.on == k && s.cases.iter().all(|(t, _)| (policy.switch)(t)) && !rows.into_iter().any(|r| other(&r.case))
-    })
+/// Whether the target decides by one `switch` on value `k` and reads it nowhere else, so just once
+fn by_switch(m: &Match, k: usize, types: &Types, policy: &NestPolicy) -> bool {
+    matching::switch(m, policy.switch).is_some_and(|s| s.on == k && s.reads_once() && s.decides(types))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -226,7 +314,7 @@ enum Status {
 struct Nest<'a, 'f> {
     code: &'f Code,
     policy: &'a NestPolicy,
-    facts: Facts,
+    facts: Facts<'f>,
     plan: Plan<'f>,
     status: Vec<Status>,
     class: Vec<Class>,
@@ -240,17 +328,11 @@ struct Nest<'a, 'f> {
 
 impl<'f> Nest<'_, 'f> {
     fn class_of(&self, op: &Op) -> Class {
-        let effect = match op {
-            Op::Checked(..) | Op::Extern { .. } | Op::Trace(..) => true,
-            Op::Arith(..) | Op::Wide(..) => self.policy.int == IntModel::Checked63,
-            Op::Call { fun, .. } => {
-                let f = &self.code.fun(*fun).flags;
-                f.fails.holds(self.policy.int) || f.reports || f.traces || !f.writes.is_empty()
-            }
-            Op::State(_) => return Class::State,
-            _ => false,
-        };
-        if effect { Class::Effect } else { Class::Pure }
+        match op {
+            Op::State(_) => Class::State,
+            _ if self.plan.has_effect(op) => Class::Effect,
+            _ => Class::Pure,
+        }
     }
 
     fn set(&mut self, v: VarId, s: Status) {
@@ -287,7 +369,7 @@ impl<'f> Nest<'_, 'f> {
                 Status::Floating => {
                     self.set(v, Status::InPlace);
                     if let Def::Op(op) = *self.plan.def(v) {
-                        self.add_operands(&op.atoms(), class);
+                        self.add_operands(&operands(self.code, self.policy.int, op), class);
                     }
                 }
                 Status::Pending => {
@@ -361,7 +443,11 @@ impl<'f> Nest<'_, 'f> {
         match s {
             Stmt::Let { var, op } => {
                 self.plan.defs[var.index()] = Def::Op(op);
-                let atoms = op.atoms();
+                let atoms = operands(self.code, self.policy.int, op);
+                if self.facts.uses[var.index()] == 0 && self.class_of(op) == Class::Pure {
+                    // The target does not need it, so it is not printed at all
+                    return self.set(*var, Status::InPlace);
+                }
                 let (class, depth) = (self.class_of(op), self.deepest(&atoms));
                 let movable = self.movable(*var, depth) && self.allowed(class) && !(self.policy.statement)(op);
                 if !movable {
@@ -375,7 +461,7 @@ impl<'f> Nest<'_, 'f> {
                     self.define(*var, class, depth);
                 }
             }
-            Stmt::Do(op) => self.root(&op.atoms(), true),
+            Stmt::Do(op) => self.root(&operands(self.code, self.policy.int, op), true),
             Stmt::Unpack { pat, of } => {
                 if self.policy.native {
                     self.root(&[of], false);
@@ -390,7 +476,7 @@ impl<'f> Nest<'_, 'f> {
                     self.plan.defs[v.index()] = Def::Join(end);
                 }
                 let (class, depth) = match (&**end, vars.first()) {
-                    (End::If { cond, then, else_ }, Some(v)) if self.policy.conditional => {
+                    (End::If { cond, then, else_ }, Some(v)) if self.can_be_expression(end) => {
                         let deep = self.deepest(&[cond]);
                         let mut class = self.operands(&[cond]);
                         for b in [then, else_] {
@@ -423,6 +509,15 @@ impl<'f> Nest<'_, 'f> {
                 self.inner(|s| s.block(detail));
             }
             Stmt::SetState { value, .. } => self.root(&[value], true),
+        }
+    }
+
+    /// Whether the target has an expression for such a branch
+    fn can_be_expression(&self, e: &End) -> bool {
+        match self.policy.conditional {
+            Conditional::No => false,
+            Conditional::Logic => matches!(e, End::Yield(_)) || logic(e).is_some_and(|l| self.can_be_expression(l.right)),
+            Conditional::Any => true,
         }
     }
 
@@ -460,6 +555,12 @@ impl<'f> Nest<'_, 'f> {
                 self.root(&[cond], true);
                 self.inner(|s| s.block(then));
                 self.inner(|s| s.block(else_));
+                if self.policy.conditional != Conditional::No
+                    && logic(e).is_some_and(|l| self.can_be_expression(l.right))
+                    && self.expression(e).is_some_and(|(_, d)| d <= self.policy.max_depth as u32)
+                {
+                    self.plan.logic.insert(e);
+                }
             }
             End::Match(m) => {
                 if self.policy.native {
@@ -467,7 +568,7 @@ impl<'f> Nest<'_, 'f> {
                 } else {
                     for (k, a) in m.on.iter().enumerate() {
                         // A `switch` on the only value evaluates it at once, and just then
-                        if m.on.len() == 1 && by_switch(m, k, self.policy) {
+                        if m.on.len() == 1 && by_switch(m, k, &self.code.types, self.policy) {
                             self.root(&[a], false);
                         } else {
                             self.taken_apart(a);
