@@ -19,12 +19,12 @@ impl Style for PythonStyle {
             What::Ctor { name, .. } => (Module, name.into()),
             What::CtorPart { ctor, .. } => (Module, format!("_mk_{}", ctor)),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::Free, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
             What::Feature(f) => (Module, camel_case(f)),
-            What::FeatureValue { value, .. } => (Scope::Free, value.to_uppercase()),
+            What::FeatureValue { value, .. } => (Scope::Values, value.to_uppercase()),
             What::TypePart { .. } | What::DiagnosticPart(_) => return None,
             What::Fun(f) => (Module, format!("_fn_{}", f)),
-            What::Extern(x) => (Scope::Free, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, Names::field(x)),
             What::Levels => (Module, "Levels".into()),
             What::LevelField { field, .. } => (Scope::LevelFields, Names::field(field)),
             What::Start(r) => (Scope::Free, snake_case(r)),
@@ -44,7 +44,7 @@ impl Style for PythonStyle {
     }
 
     fn is_legal(&self, scope: Scope, name: &str) -> bool {
-        scope != Scope::Terminals || enum_member(name)
+        !matches!(scope, Scope::Terminals | Scope::Values) || enum_member(name)
     }
 
     fn syntax_error(&self) -> String {

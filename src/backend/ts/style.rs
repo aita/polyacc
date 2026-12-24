@@ -18,11 +18,11 @@ impl Style for TsStyle {
             What::Ctor { name, kind: K::Enum, .. } => (Scope::Free, name.into()),
             What::Ctor { name, .. } => (Module, name.into()),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::Free, f.into()),
+            What::FeatureField(f) => (Scope::FeatureFields, property(f)),
             What::Feature(f) => (Module, camel_case(f)),
             What::FeatureValue { value, .. } => (Scope::Free, value.into()),
             What::TypePart { .. } | What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
-            What::Extern(x) => (Scope::Free, x.into()),
+            What::Extern(x) => (Scope::Externs, x.into()),
             What::Levels => (Module, "Levels".into()),
             What::LevelField { field, .. } => (Scope::LevelFields, lower_camel(field)),
             What::Start(r) => {
@@ -39,6 +39,8 @@ impl Style for TsStyle {
     fn reserved(&self, scope: Scope) -> Vec<String> {
         match scope {
             Scope::Module => strings(&[RESERVED, KEYWORDS, &["tokenize", "toSexp", "diagnosticInfo"]]),
+            // In an interface, `new(..): T` is a constructor
+            Scope::Externs => strings(&[&["__proto__", "new"]]),
             Scope::LevelFields => strings(&[&["get", "set"]]),
             _ => vec![],
         }

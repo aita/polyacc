@@ -75,6 +75,10 @@ impl Style for JavaStyle {
         if own_loc { "loc".into() } else { Names::field_name(name, auto_loc) }
     }
 
+    fn overloads(&self) -> bool {
+        true
+    }
+
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "tryParse", "parseTokens", "tryParseTokens", "start"]
     }

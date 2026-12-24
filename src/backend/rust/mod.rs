@@ -225,6 +225,8 @@ struct Names {
     feature_enum: Vec<String>,
     /// Struct of the diagnostics' levels (`Levels`), when the spec declares diagnostics
     levels: String,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
 
 impl Names {
@@ -295,7 +297,7 @@ impl Names {
                 n
             })
             .collect();
-        let mut n = Names { ty, inner, node, inner_lt: vec![], ctor, term, kinds, features, feature_enum, levels };
+        let mut n = Names { ty, inner, node, inner_lt: vec![], ctor, term, kinds, features, feature_enum, levels, public: crate::emit::names(c, g, &style::RustStyle) };
         n.inner_lt = c
             .types
             .decls
@@ -323,7 +325,12 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
+    }
+
+    /// Of a constructor whose fields have names
+    fn ctor_fields(fs: &[crate::elab::types::Field]) -> Vec<String> {
+        crate::emit::field_names(fs, true, |f, _, _| Self::field(f))
     }
 
     /// Whether the type for `t` holds a reference into the arena
@@ -532,9 +539,9 @@ impl<'a> Emitter<'a> {
                                 copies.push(format!("{}::{}({}) => {}::{}({}),", kind, cn, vs.join(", "), kind, cn, os.join(", ")));
                             }
                             Payload::Record(fs) => {
-                                let parts: Vec<String> = fs.iter().map(|f| format!("{}: {}", Names::field(&f.name), self.n.ra(&f.ty))).collect();
+                                let fns = Names::ctor_fields(fs);
+                                let parts: Vec<String> = fs.iter().zip(&fns).map(|(f, name)| format!("{}: {}", name, self.n.ra(&f.ty))).collect();
                                 self.line(format!("    {} {{ {} }},", cn, parts.join(", ")));
-                                let fns: Vec<String> = fs.iter().map(|f| Names::field(&f.name)).collect();
                                 // (Bound to `f0`, ...: a field may be called `a`, like the arena)
                                 let vs: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}", f, j)).collect();
                                 let os: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}.copy_into(a)", f, j)).collect();
@@ -647,9 +654,9 @@ impl<'a> Emitter<'a> {
         self.line("/// The extern functions declared in the grammar. Returning `Err(message)` reports an error");
         self.line("/// at the rule being reduced. Strings, lists and new nodes of a result go in `arena`.");
         self.line("pub trait Externs {");
-        for x in &c.externs {
+        for (x, name) in c.externs.iter().zip(self.n.public.externs.clone()) {
             let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!(", a{}: {}", i, self.n.ra(t))).collect();
-            self.line(format!("    fn {}<'a>(&self, arena: &'a Arena{}) -> Result<{}, String>;", Names::field(&x.name), ps.concat(), self.n.ra(&x.ret)));
+            self.line(format!("    fn {}<'a>(&self, arena: &'a Arena{}) -> Result<{}, String>;", name, ps.concat(), self.n.ra(&x.ret)));
         }
         self.line("}");
         self.line("");
@@ -707,8 +714,9 @@ impl<'a> Emitter<'a> {
         self.line("/// function reports it at, and `Some(Level::None)` drops it.");
         self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]");
         self.line(format!("pub struct {} {{", st));
-        for d in &c.diagnostics {
-            self.line(format!("    pub {}: Option<Level>,", Names::field(&d.field())));
+        let fields = self.n.public.level_fields.clone();
+        for f in &fields {
+            self.line(format!("    pub {}: Option<Level>,", f));
         }
         self.line("}");
         self.line("");
@@ -716,8 +724,8 @@ impl<'a> Emitter<'a> {
         self.line("    /// The level of the diagnostic with this index in `DIAGNOSTICS`, if it is set.");
         self.line("    pub fn get(&self, index: usize) -> Option<Level> {");
         self.line("        match index {");
-        for (i, d) in c.diagnostics.iter().enumerate() {
-            self.line(format!("            {} => self.{},", i, Names::field(&d.field())));
+        for (i, f) in fields.iter().enumerate() {
+            self.line(format!("            {} => self.{},", i, f));
         }
         self.line("            _ => None,");
         self.line("        }");
@@ -727,10 +735,10 @@ impl<'a> Emitter<'a> {
         self.line("    /// false if there is none.");
         self.line("    pub fn set(&mut self, name_or_code: &str, level: Level) -> bool {");
         self.line("        match name_or_code {");
-        for d in &c.diagnostics {
+        for (d, f) in c.diagnostics.iter().zip(&fields) {
             let mut pats = vec![rs_str(&d.kebab())];
             pats.extend(d.code.iter().map(|x| rs_str(x)));
-            self.line(format!("            {} => self.{} = Some(level),", pats.join(" | "), Names::field(&d.field())));
+            self.line(format!("            {} => self.{} = Some(level),", pats.join(" | "), f));
         }
         self.line("            _ => return false,");
         self.line("        }");
@@ -745,18 +753,19 @@ impl<'a> Emitter<'a> {
         if c.features.is_empty() {
             return;
         }
-        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+        let public = self.n.public.feature.clone();
+        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
             if f.is_bool() {
                 continue;
             }
             self.line(format!("/// Values of feature `{}`, in order.", f.name));
             self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]");
             self.line(format!("pub enum {} {{", e));
-            for (i, v) in f.values.iter().enumerate() {
+            for (i, v) in x.values.iter().enumerate() {
                 if i == 0 {
                     self.line("    #[default]");
                 }
-                self.line(format!("    {},", camel_case(v)));
+                self.line(format!("    {},", v));
             }
             self.line("}");
             self.line("");
@@ -765,14 +774,14 @@ impl<'a> Emitter<'a> {
         self.line("/// Which grammar the parser accepts: the spec's `feature` declarations.");
         self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]");
         self.line(format!("pub struct {} {{", st));
-        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
             let ty = if f.is_bool() { "bool".to_string() } else { e };
-            self.line(format!("    pub {}: {},", Names::field(&f.name), ty));
+            self.line(format!("    pub {}: {},", x.field, ty));
         }
         self.line("}");
         self.line("");
         let strides = crate::backend::feature_strides(c);
-        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("f.{} as usize * {}", Names::field(&f.name), s)).collect();
+        let terms: Vec<String> = public.iter().zip(&strides).map(|(x, s)| format!("f.{} as usize * {}", x.field, s)).collect();
         self.line(format!("fn ty_config(f: {}) -> usize {{", st));
         self.line(format!("    {}", terms.join(" + ")));
         self.line("}");
@@ -1066,7 +1075,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!(
                     "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| Value::new(cx.a, v)))",
-                    Names::field(&self.c.externs[i].name)
+                    self.n.public.externs[i]
                 ),
             };
             self.line(format!("        {} => {}, // {}", k + FIRST_TOKEN, body, tok.display()));
@@ -1137,7 +1146,7 @@ impl<'a> Emitter<'a> {
                             }
                             Payload::Record(fs) => {
                                 let binds: Vec<String> =
-                                    fs.iter().enumerate().map(|(j, f)| format!("{}: ty_f{}", Names::field(&f.name), j)).collect();
+                                    Names::ctor_fields(fs).iter().enumerate().map(|(j, f)| format!("{}: ty_f{}", f, j)).collect();
                                 let parts =
                                     fs.iter().enumerate().map(|(j, f)| format!("format!(\":{} {{}}\", ty_f{}.sexp())", f.name, j)).collect();
                                 (format!("{}::{} {{ {} }}", kind, cn, binds.join(", ")), parts)
@@ -1214,12 +1223,12 @@ impl<'a> Emitter<'a> {
             let r = &c.rules[rule];
             let ret = self.n.ra(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let base = module_name(&r.name);
+            let base = &self.n.public.starts[k].base;
             let run = if c.glr { "ty_glr_run" } else { "ty_run" };
             let run_rec = if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" };
             let limit = if c.glr { ", cx.a.glr_limit.get()" } else { "" };
             if let Some(f) = r.check {
-                self.check_fn(&base, f, &ret);
+                self.check_fn(base, f, &ret);
             }
             // The parse of a token sequence, shared by the public functions
             self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> Result<{}, SyntaxError> {{", base, tail_p, ret));
@@ -1412,7 +1421,7 @@ impl<'a> FnGen<'a> {
                     Payload::None => format!("{}::{}", kind, cn),
                     Payload::Tuple(_) => format!("{}::{}({})", kind, cn, vals.join(", ")),
                     Payload::Record(fs) => {
-                        let parts: Vec<String> = fs.iter().zip(&vals).map(|(f, v)| format!("{}: {}", Names::field(&f.name), v)).collect();
+                        let parts: Vec<String> = Names::ctor_fields(fs).iter().zip(&vals).map(|(f, v)| format!("{}: {}", f, v)).collect();
                         let k = format!("{}::{} {{ {} }}", kind, cn, parts.join(", "));
                         if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc) {
                             return format!(
@@ -1509,7 +1518,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::CharOf) => format!("ty_char_of(cx_.a, {})", a[0]),
                     Callee::Extern(i) => format!(
                         "cx_.x.{}(cx_.a{}).map_err(|m| ty_err(&m, {}))?",
-                        Names::field(&c.externs[*i].name),
+                        self.n.public.externs[*i],
                         a.iter().map(|x| format!(", {}", x)).collect::<String>(),
                         cx.loc
                     ),
@@ -1770,7 +1779,7 @@ impl<'a> FnGen<'a> {
                     }
                     let pat = match payload {
                         Payload::Tuple(_) => format!("{}::{}({}ty_f, ..)", kind, cn, "_, ".repeat(j)),
-                        Payload::Record(fs) => format!("{}::{} {{ {}: ty_f, .. }}", kind, cn, Names::field(&fs[j].name)),
+                        Payload::Record(fs) => format!("{}::{} {{ {}: ty_f, .. }}", kind, cn, Names::ctor_fields(fs)[j]),
                         Payload::None => unreachable!(),
                     };
                     let field = format!("(match {}.kind {{ {} => ty_f, _ => unreachable!() }})", acc, pat);

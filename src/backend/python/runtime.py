@@ -563,7 +563,9 @@ def _check_result(f: _t.Any, x: _t.Any, res: _t.Any, level_of: _t.Any) -> _t.Any
 
 def _at(x: _t.Any, loc: Loc) -> _t.Any:
     """`at(l, x)`: x with its location set to l."""
-    return _dc.replace(x, **{"loc_" if "loc_" in x.__dataclass_fields__ else "loc": loc})
+    # The automatic field is the only one that must be given by name
+    name = next((f.name for f in _dc.fields(x) if f.kw_only), "loc")
+    return _dc.replace(x, **{name: loc})
 
 
 def _i64(x: int) -> int:

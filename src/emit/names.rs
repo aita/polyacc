@@ -4,7 +4,7 @@
 //!
 //! `locals` gives the variables of one function their names.
 
-use crate::elab::types::{Payload, Ty, TypeDecl, TypeKind};
+use crate::elab::types::{Field, Payload, Ty, TypeDecl, TypeKind};
 use crate::elab::Checked;
 use crate::grammar::Grammar;
 use super::nest::{Place, Plan};
@@ -58,6 +58,8 @@ pub enum Scope {
     Module,
     /// The constructors of one type
     Members,
+    /// The same, but one may have the name of the type
+    Cases,
     /// The values of one feature
     Values,
     /// The constructors of all types
@@ -123,6 +125,12 @@ pub trait Style {
     /// In the order in which they are named. A part for the `#[check]` function is called `check`,
     /// and is only there if the rule has one
     fn start_parts(&self) -> &'static [&'static str];
+
+    /// Whether two functions with different parameters can have one name: `parse_x_tokens` for the text
+    /// of a rule `x_tokens`, and for the tokens of `x`
+    fn overloads(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -173,6 +181,32 @@ pub struct StartNames {
     pub parts: HashMap<&'static str, String>,
 }
 
+/// The names of the fields of a constructor (`ctor`) or record, which `field` gives (see `Style::field`),
+/// without two of the same: the later one gets a `_` at its end, until it is free. `loc: loc` comes first.
+pub fn field_names(fs: &[Field], ctor: bool, field: impl Fn(&str, bool, bool) -> String) -> Vec<String> {
+    let own = |f: &Field| ctor && f.name == "loc" && f.ty == Ty::Loc;
+    let auto = ctor && !fs.iter().any(own);
+    let mut seen = HashSet::new();
+    let mut out = vec![String::new(); fs.len()];
+    for first in [true, false] {
+        for (f, out) in fs.iter().zip(&mut out).filter(|(f, _)| own(f) == first) {
+            *out = field(&f.name, first, auto);
+            while !seen.insert(out.clone()) {
+                out.push('_');
+            }
+        }
+    }
+    out
+}
+
+/// The field with the location, beside those that the constructor has
+pub fn auto_loc_name(mut name: String, fields: &[String]) -> String {
+    while fields.contains(&name) {
+        name.push('_');
+    }
+    name
+}
+
 struct Namer<'a> {
     style: &'a dyn Style,
     taken: HashMap<Scope, HashSet<String>>,
@@ -201,21 +235,20 @@ impl Namer<'_> {
             Payload::None => {}
             Payload::Tuple(ts) => out.fields = (0..ts.len()).map(|k| self.style.position(k)).collect(),
             Payload::Record(fs) => {
-                let own = |f: &crate::elab::types::Field| f.name == "loc" && f.ty == Ty::Loc;
-                let auto = !fs.iter().any(own);
-                out.fields = fs.iter().map(|f| self.style.field(&f.name, own(f), auto)).collect();
-                if !auto {
+                out.fields = field_names(fs, true, |name, own, auto| self.style.field(name, own, auto));
+                if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc) {
                     return;
                 }
             }
         }
         let taken = matches!(payload, Payload::Record(fs) if fs.iter().any(|f| f.name == "loc"));
-        out.auto_loc = Some(self.style.auto_loc(taken));
+        out.auto_loc = Some(auto_loc_name(self.style.auto_loc(taken), &out.fields));
     }
 
     fn ctors(&mut self, d: &TypeDecl, kind: Kind, t: &mut TypeNames) {
         // The members of this type
         self.taken.remove(&Scope::Members);
+        self.taken.remove(&Scope::Cases);
         let TypeKind::Variant(cs) = &d.kind else { return };
         if self.style.name(What::Ctor { ty: &t.name, spec_ty: &d.name, name: "A", kind }).is_some_and(|(s, _)| s == Scope::Members) {
             let mut taken: HashSet<String> = self.style.reserved(Scope::Members).into_iter().collect();
@@ -263,7 +296,7 @@ pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
             }
         }
         if let TypeKind::Record(fs) = &d.kind {
-            t.record.fields = fs.iter().map(|f| style.field(&f.name, false, false)).collect();
+            t.record.fields = field_names(fs, false, |name, own, auto| style.field(name, own, auto));
         }
         out.types.push(t);
     }
@@ -305,15 +338,23 @@ pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
         out.level_fields = c.diagnostics.iter().map(|d| n.name(What::LevelField { name: &d.name, field: &d.field() })).collect();
         out.diagnostic_parts = n.parts(style.diagnostic_parts(), What::DiagnosticPart);
     }
+    // The functions of the rules before, by part and name
+    let mut others: Vec<(&'static str, String)> = vec![];
     for &(rule, _) in &g.starts {
         let r = &c.rules[rule];
         let mut base = n.name(What::Start(&r.name));
-        while style.start_parts().iter().any(|part| match style.name(What::StartPart { start: &base, part }) {
-            Some((Scope::Start, f)) => n.taken.get(&Scope::Module).is_some_and(|t| t.contains(&f)),
-            _ => false,
-        }) {
+        // Those that are not claimed one by one
+        let parts = |base: &str| -> Vec<(&'static str, String, Scope)> {
+            let all = style.start_parts().iter().filter_map(|&part| style.name(What::StartPart { start: base, part }).map(|(s, f)| (part, f, s)));
+            all.filter(|(_, _, s)| *s != Scope::Module).collect()
+        };
+        let clash = |(part, f, s): &(&str, String, Scope)| {
+            others.iter().any(|(p, o)| o == f && (p == part || !style.overloads())) || *s == Scope::Start && n.taken.get(&Scope::Module).is_some_and(|t| t.contains(f))
+        };
+        while parts(&base).iter().any(clash) {
             base.push('_');
         }
+        others.extend(parts(&base).into_iter().map(|(p, f, _)| (p, f)));
         let parts: Vec<&'static str> = style.start_parts().iter().copied().filter(|p| !p.eq_ignore_ascii_case("check") || r.check.is_some()).collect();
         let parts = n.parts(&parts, |part| What::StartPart { start: &base, part });
         out.starts.push(StartNames { base, parts });

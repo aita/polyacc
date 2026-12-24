@@ -1,8 +1,7 @@
 // Names that mean something in the languages of the generated code (their keywords, the names of their
 // libraries, what the runtimes use) for everything a spec names: types, constructors, fields, variables,
-// functions, rules, terminals. Left out, since some target does not take them: a field `int` followed by an
-// `int` (mypy), a type `TyStack` (Java), a field `__proto__` (TypeScript), `__class__`, `__slots__` and the
-// like as fields (Python), and two names that differ only in case, underscores or a `_` at the end.
+// functions, rules, terminals. Names that differ only in case, underscores or a `_` at the end are in
+// samenames.polyacc.
 grammar Reserved
 
 type Item =
@@ -473,6 +472,34 @@ type Item =
       xor: int,
     }
   | F33 { xor_eq: int, xs: int, yield: int, zip: int }
+  | F34 {
+      int: int,
+      __proto__: int,
+      __class__: int,
+      __slots__: int,
+      __dict__: int,
+      __hash__: int,
+      __init__: int,
+      __eq__: int,
+      __doc__: int,
+      __module__: int,
+      __weakref__: int,
+      __match_args__: int,
+    }
+  | F35 {
+      __annotations__: int,
+      __new__: int,
+      __repr__: int,
+      __str__: int,
+      __setattr__: int,
+      __dataclass_fields__: int,
+      __post_init__: int,
+      __x: int,
+      _ctor_: int,
+      _builtins: int,
+      _dc: int,
+      _0: int,
+    }
 
 type Ctors0 =
   | AboutToReduce
@@ -916,6 +943,10 @@ type Undefined_recursive_module = Tc202(int)
 type Value = Tc203(int)
 type Vec = Tc204(int)
 type Void = Tc205(int)
+type TyStack = Tc206(int)
+type TyLex = Tc207(int)
+type TyTab0 = Tc208(int)
+type TyNode = Tc209(int)
 type Types0 =
   | Ty0(AboutToReduce)
   | Ty1(Accepted)
@@ -1131,6 +1162,10 @@ type Types8 =
   | Ty203(Value)
   | Ty204(Vec)
   | Ty205(Void)
+  | Ty206(TyStack)
+  | Ty207(TyLex)
+  | Ty208(TyTab0)
+  | Ty209(TyNode)
 type Types =
   | Tg0(Types0)
   | Tg1(Types1)
@@ -1200,7 +1235,7 @@ token "__proto__" "_a" "_asdict" "_fields" "_replace" "a1" "a__b" "abort" "abs" 
       "uint32_t" "uint64" "uint64_t" "uint8" "uint8_t" "uintptr" "undefined" "union" "unit" "unix"
       "unsafe" "unsigned" "unsized" "use" "uses" "using" "utf8" "v" "val" "value" "valueOf" "var"
       "vector" "virtual" "void" "volatile" "wait" "wchar_t" "when" "where" "while" "window"
-      "withLoc" "x" "xor" "xor_eq" "xs" "yield" "zip"
+      "withLoc" "x" "xor" "xor_eq" "xs" "yield" "zip" "int" "_ctor_"
 token "@f" "@c" "@y" ";"
 skip /[ \n]+/
 
@@ -2080,6 +2115,34 @@ rule item =
                                           } }
   | "@f" "xor_eq" n=NUM ";"
       { F33 { xor_eq: n + 0, xs: n + 1, yield: n + 2, zip: n + 3 } }
+  | "@f" "int" n=NUM ";"                { F34 {
+                                            int: n + 0,
+                                            __proto__: n + 1,
+                                            __class__: n + 2,
+                                            __slots__: n + 3,
+                                            __dict__: n + 4,
+                                            __hash__: n + 5,
+                                            __init__: n + 6,
+                                            __eq__: n + 7,
+                                            __doc__: n + 8,
+                                            __module__: n + 9,
+                                            __weakref__: n + 10,
+                                            __match_args__: n + 11,
+                                          } }
+  | "@f" "_ctor_" n=NUM ";"             { F35 {
+                                            __annotations__: n + 0,
+                                            __new__: n + 1,
+                                            __repr__: n + 2,
+                                            __str__: n + 3,
+                                            __setattr__: n + 4,
+                                            __dataclass_fields__: n + 5,
+                                            __post_init__: n + 6,
+                                            __x: n + 7,
+                                            _ctor_: n + 8,
+                                            _builtins: n + 9,
+                                            _dc: n + 10,
+                                            _0: n + 11,
+                                          } }
   | "@c" n=NUM m=NUM ";"                { OfCtor(ctor(n, m)) }
   | "@y" n=NUM ";"                      { OfType(types(n)) }
   | EOF                                 { Pair("EOF", 0) }
@@ -3310,4 +3373,8 @@ fn types8(n: int) -> Types8 =
   | 202 -> Ty202(Tc202(n))
   | 203 -> Ty203(Tc203(n))
   | 204 -> Ty204(Tc204(n))
-  | _ -> Ty205(Tc205(n))
+  | 205 -> Ty205(Tc205(n))
+  | 206 -> Ty206(Tc206(n))
+  | 207 -> Ty207(Tc207(n))
+  | 208 -> Ty208(Tc208(n))
+  | _ -> Ty209(Tc209(n))

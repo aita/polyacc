@@ -2327,6 +2327,23 @@ fn cross_ints() {
     });
 }
 
+/// Names that a target's renaming makes the same
+#[test]
+fn cross_samenames() {
+    run_spec(&Spec {
+        path: "tests/cross/samenames.polyacc",
+        starts: &[("items", "Items")],
+        vocab: &["rec", "auto", "auto_", "own", "x", "_x", "_X", "red", "RED", "red_", "redX", "red_x", "f", ";", "(", ")", "1", "7"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// A grammar whose tables need split states (LR(1), not LALR(1))
 #[test]
 fn cross_lr1() {

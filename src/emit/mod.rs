@@ -3,7 +3,8 @@
 //! the decisions of a `match` (`matching`), the assignments of a jump (`moves`), and the names
 //! (`names`).
 //!
-//! All backends use the `header`, the C backend all of it; docs/DESIGN.md §5.1 tells how far the change is.
+//! All backends use the `header` and the names of what a type has no part in (externs, features, levels,
+//! starts), the C backend all of it; docs/DESIGN.md §5.1 tells how far the change is.
 
 pub mod flow;
 pub mod matching;
@@ -22,7 +23,7 @@ use crate::ir::facts::{facts, TypeFacts};
 
 pub use flow::{flow, Cond, Exit, Stm, Value};
 pub use moves::{moves, Move};
-pub use names::{locals, names, Names, Style};
+pub use names::{auto_loc_name, field_names, locals, names, Names, Style};
 pub use nest::{logic, nest, operands, Conditional, Def, EffectsInExpr, Logic, NestPolicy, Place, Plan};
 
 /// A spec with its code and names, as a backend reads it

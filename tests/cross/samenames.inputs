@@ -1,0 +1,7 @@
+rec 0; rec x 1; rec _x 2;
+auto 1; auto_ 2; own 3; x 4 own 5; _x 6; _X auto 7 auto_ 8;
+(auto 1); ( auto_ 2 ); (own 3); (x 4 (own 5)); (_x 6); ( _X (auto 7) (auto_ 8) );
+red; RED; red_; redX; red_x;
+f 0; f 1; f 7; f 100;
+rec; auto 1
+rec 1; f f; rec x 3;

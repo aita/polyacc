@@ -109,6 +109,7 @@ fn lower_camel(s: &str) -> String {
     let c = camel_case(s);
     let mut it = c.chars();
     match it.next() {
+        Some(f) if f.is_ascii_digit() => format!("f{}", c),
         Some(f) => f.to_ascii_lowercase().to_string() + it.as_str(),
         None => "f".into(),
     }
@@ -138,6 +139,8 @@ struct Names {
     /// The diagnostic type's name (`Diagnostic`, or a placeholder interface without diagnostics)
     diagnostic: String,
     externs: Vec<String>,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -224,7 +227,7 @@ impl Names {
         let term = terminal_idents(g, c).into_iter().map(|t| format!("TOK_{}", t)).collect();
         let mut xl: HashSet<String> = KEYWORDS.iter().chain(FIELD_RESERVED).map(|s| s.to_string()).collect();
         let externs = c.externs.iter().map(|x| claim_in(&mut xl, lower_camel(&x.name))).collect();
-        Names { class, ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_fields, feature_enum, levels, diagnostic, externs }
+        Names { class, ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_fields, feature_enum, levels, diagnostic, externs, public: crate::emit::names(c, g, &style::JavaStyle::new(c)) }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -242,11 +245,10 @@ impl Names {
 
     /// The record components of a constructor (without its automatic location).
     fn ctor_fields(c: &Checked, ty: TypeId, k: usize) -> Vec<String> {
-        let auto = Self::ctor_loc(c, ty, k).is_ok();
         match &c.types.ctor(ty, k).payload {
             Payload::None => vec![],
             Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("f{}", i)).collect(),
-            Payload::Record(fs) => fs.iter().map(|f| if !auto && f.name == "loc" { "loc".into() } else { Self::field_name(&f.name, auto) }).collect(),
+            Payload::Record(fs) => crate::emit::field_names(fs, true, |f, own, auto| if own { "loc".into() } else { Self::field_name(f, auto) }),
         }
     }
 
@@ -262,7 +264,7 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field_name(&f.name, false)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field_name(f, false))
     }
 
     /// The Java type of `t`; `boxed` for type arguments; `q` qualifies the generated and runtime
@@ -1193,8 +1195,7 @@ impl<'a> Emitter<'a> {
             let ret = self.n.j(&r.ty);
             let retb = self.n.jb(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let base = camel_case(&r.name);
-            let base = if base.is_empty() { "Start".to_string() } else { base };
+            let base = &self.n.public.starts[k].base;
             let params = format!("{}{}{}{}", x_param, f_param, l_param, if c.glr { ", int glrLimit" } else { "" });
             let pass = format!("{}{}{}{}", x_pass, f_pass, l_pass, if c.glr { ", glrLimit" } else { "" });
             let limit = if c.glr { "glrLimit, " } else { "" };
