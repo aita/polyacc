@@ -25,6 +25,7 @@
 use super::python::deflate::{base64, zlib};
 use super::{action_code, error_info};
 use crate::elab::{Checked, LexTarget};
+use crate::grammar::classify::Step;
 use crate::grammar::errors::Category;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
 use crate::lexgen::{merge, Dfa};
@@ -234,6 +235,60 @@ pub struct ParseLayout {
     pub cat_names: Vec<String>,
     /// In the order of `Variants::tables`
     pub configs: Vec<StateLayout>,
+    /// How the parser decides the reading of a token (all empty without guarded terminals)
+    pub classify: Classify,
+}
+
+/// `grammar::classify` as tables. A token whose terminal `t` has hidden ones (`bases[t] > 0`) is
+/// looked up at `rows[config][state * width + bases[t] - 1]`. If that is 0, the token is plain; else it
+/// is where the step starts in `steps`: a 0 and the production of a reduction that comes first, or the
+/// number of guards to try and, for each, twice its hidden terminal, plus 1 if the terminal must be shown to fit.
+#[derive(Clone, Debug)]
+pub struct Classify {
+    /// The spec has effects or guards
+    pub fx: bool,
+    pub bases: Vec<usize>,
+    /// The number of terminals that have hidden ones
+    pub width: usize,
+    pub rows: Vec<Nums>,
+    pub steps: Nums,
+    /// Each hidden terminal and the one of its token
+    pub hidden: Vec<(usize, usize)>,
+}
+
+fn classify(c: &Checked, g: &Grammar, v: &Variants) -> Classify {
+    let fx = c.has_effects();
+    let hidden: Vec<(usize, usize)> = g.terminals.iter().enumerate().filter_map(|(h, t)| t.guarded.map(|(base, _)| (h, base))).collect();
+    if hidden.is_empty() {
+        return Classify { fx, bases: vec![], width: 0, rows: v.tables.iter().map(|_| Nums::of([])).collect(), steps: Nums::of([]), hidden };
+    }
+    let (mut bases, mut width) = (vec![0; g.terminals.len()], 0);
+    for &(_, base) in &hidden {
+        if bases[base] == 0 {
+            width += 1;
+            bases[base] = width;
+        }
+    }
+    let mut steps = vec![0];
+    let mut known: HashMap<Vec<usize>, usize> = HashMap::new();
+    let mut rows = vec![];
+    for (_, t) in &v.tables {
+        let mut row = vec![0; t.steps.len() * width];
+        for (s, of) in t.steps.iter().enumerate() {
+            for (base, step) in of {
+                let code = match step {
+                    Step::Reduce(p) => vec![0, *p],
+                    Step::Guards(tries) => [tries.len()].into_iter().chain(tries.iter().map(|y| 2 * y.terminal + usize::from(y.probe))).collect(),
+                };
+                row[s * width + bases[*base] - 1] = *known.entry(code).or_insert_with_key(|code| {
+                    steps.extend(code);
+                    steps.len() - code.len()
+                });
+            }
+        }
+        rows.push(row);
+    }
+    Classify { fx, bases, width, rows: Nums::all(rows), steps: Nums::new(steps), hidden }
 }
 
 /// The tables of one configuration, indexed by state. Each has the same width in all configurations.
@@ -350,6 +405,7 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
         cats: Nums::new(cats),
         cat_names: cat_names.values().into_iter().map(|x| x.to_string()).collect(),
         configs: states,
+        classify: classify(c, g, v),
     }
 }
 
@@ -392,6 +448,9 @@ impl ParseLayout {
         self.kernel_off.bits = 32;
         self.kernel_items.bits = 32;
         self.cats.bits = 32;
+        for x in self.classify.rows.iter_mut().chain([&mut self.classify.steps]) {
+            x.bits = 32;
+        }
         for s in &mut self.configs {
             for x in [&mut s.act_base, &mut s.act_default, &mut s.goto_base, &mut s.kernel, &mut s.error] {
                 x.bits = 32;
@@ -512,7 +571,7 @@ pub fn number_types(p: &ParseLayout, l: Option<&LexLayout>) -> Vec<(&'static str
     let s = &p.configs[0];
     // The runtimes contain the lexer even if the spec has none
     let lex = |f: fn(&LexLayout) -> &Nums| l.map_or(8, |l| f(l).bits);
-    vec![
+    let mut out = vec![
         ("TyActCell", 2 * p.act.bits),
         ("TyGotoCell", 2 * p.goto.bits),
         ("TyActBase", s.act_base.bits),
@@ -526,7 +585,11 @@ pub fn number_types(p: &ParseLayout, l: Option<&LexLayout>) -> Vec<(&'static str
         ("TyLexClass", lex(|l| &l.class)),
         ("TyLexTrans", lex(|l| &l.trans)),
         ("TyLexAccept", lex(|l| &l.accept)),
-    ]
+    ];
+    if p.classify.fx {
+        out.extend([("TyReadRow", p.classify.rows[0].bits), ("TyReadStep", p.classify.steps.bits)]);
+    }
+    out
 }
 
 /// The tables as C and C++ source, which are the same but for string literals.

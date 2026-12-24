@@ -728,6 +728,26 @@ impl<'r, 'a> TyReporter<'r, 'a> {
     }
 }
 
+//@fx
+// ---------------- The states of the handlers ----------------
+
+/// The current state of a handler, which operations read and change. It has a value before any action or
+/// guard runs: the parser sets it.
+struct TyState<T>(TyCell<TyMaybeUninit<T>>);
+
+impl<T: Copy> TyState<T> {
+    #[inline]
+    fn get(&self) -> T {
+        unsafe { self.0.get().assume_init() }
+    }
+
+    #[inline]
+    fn set(&self, v: T) {
+        self.0.set(TyMaybeUninit::new(v));
+    }
+}
+
+//@end
 // ---------------- Persistent maps ----------------
 
 /// A persistent map in the arena (`Map<K, V>` in the spec): `set` and `remove` return a new

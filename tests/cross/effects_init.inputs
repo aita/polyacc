@@ -1,0 +1,7 @@
+// One case per line: [start<TAB>]input. A start rule with a `!` starts with the state of the manifest.
+a; b; a;
+main!	a; b; a;
+main!	z; a; z;
+main!	a b;
+main!	
+!

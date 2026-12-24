@@ -25,6 +25,8 @@ impl Style for JavaStyle {
             What::Terminal(t) => (Scope::Free, format!("TOK_{}", t)),
             What::Type(t) => (Module, camel_case(t)),
             What::Ctor { name, kind, .. } => (Scope::Members, if kind == K::Enum { upper_snake(name) } else { name.into() }),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, lower_camel(h)),
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, lower_camel(f)),
             What::Feature(f) => (Module, camel_case(f)),
@@ -61,7 +63,7 @@ impl Style for JavaStyle {
                 out.push(self.class.clone());
                 out
             }
-            Scope::FeatureFields | Scope::Externs => strings(&[KEYWORDS, FIELD_RESERVED]),
+            Scope::FeatureFields | Scope::States | Scope::Externs => strings(&[KEYWORDS, FIELD_RESERVED]),
             Scope::LevelFields => strings(&[KEYWORDS, FIELD_RESERVED, &["get", "set"]]),
             _ => vec![],
         }

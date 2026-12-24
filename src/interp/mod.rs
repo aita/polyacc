@@ -237,6 +237,8 @@ struct Model {
     error_fields: Vec<String>,
     /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
     log: RefCell<Option<Vec<String>>>,
+    /// The guards evaluated in the last step of `trace`: hidden terminals, and whether they held
+    tried: RefCell<Vec<(usize, bool)>>,
     /// Values carry their concrete syntax trees (`keep_trees`)
     trees: std::cell::Cell<bool>,
     /// The tree of the last parse
@@ -688,8 +690,6 @@ pub struct Interp {
     lex_by_config: Vec<usize>,
     /// Start rules: (name, start state)
     starts: Vec<(String, usize)>,
-    /// With effects or guards
-    fx: Option<rt::fx::Fx>,
     /// The initial states that replace the declared ones (`set_state`)
     initial: RefCell<HashMap<usize, Val>>,
     glr_limit: Cell<usize>,
@@ -720,6 +720,7 @@ impl Interp {
             externs: RefCell::new(HashMap::new()),
             error_fields,
             log: RefCell::new(None),
+            tried: RefCell::new(vec![]),
             trees: std::cell::Cell::new(false),
             tree: RefCell::new(None),
             missing_extern: RefCell::new(None),
@@ -737,22 +738,19 @@ impl Interp {
                 }) as rt::ActionImpl
             })
             .collect();
-        let fx = m.c.has_effects().then(|| {
-            let mg = m.clone();
-            rt::fx::Fx {
-                current: m.states.clone(),
-                guard: Box::new(move |t, v, loc| mg.guard(t, v, loc)),
-                base: m.g.terminals.iter().map(|t| t.guarded.map(|(base, _)| base)).collect(),
-                steps: v.tables.iter().map(|(_, t)| t.steps.clone()).collect(),
-            }
-        });
-        let sh = rt::shared(&m.c, &m.g, &v, actions, fx.as_ref().map(|f| f.current.clone()));
+        let mg = m.clone();
+        let guard = Box::new(move |t: usize, v: &Value, loc: Loc| {
+            let r = mg.guard(t, v, loc)?;
+            mg.tried.borrow_mut().push((t, r));
+            Ok(r)
+        }) as rt::GuardImpl;
+        let sh = rt::shared(&m.c, &m.g, &v, actions, guard, m.states.clone());
         let tables = v.tables.iter().enumerate().map(|(i, (_, t))| rt::parse_tables(&m.c, i, t, &sh)).collect();
         let mc = m.clone();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
         let lexers = if m.c.lexers.is_empty() { vec![] } else { rt::lex_tables(&m.c, convert) };
         let lex_by_config = m.c.lexer_by_config.clone();
-        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, fx, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT) }
+        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT) }
     }
 
     /// Evaluate the checked actions as they are, not the lowered ones: the reference for tests
@@ -847,12 +845,12 @@ impl Interp {
         self.starts.iter().map(|(n, _)| n.as_str()).collect()
     }
 
-    fn start(&self, config: usize, start: &str) -> Result<(rt::ParseTables, usize, usize), String> {
+    fn start(&self, config: usize, start: &str) -> Result<(rt::ParseTables, usize), String> {
         let Some(&(_, state)) = self.starts.iter().find(|(n, _)| n == start) else {
             return Err(format!("`{}` is not a start rule (start rules: {})", start, self.starts().join(", ")));
         };
         let i = self.by_config.get(config).copied().unwrap_or(0);
-        Ok((self.tables[i], state, i))
+        Ok((self.tables[i], state))
     }
 
     /// Split the input into tokens; the last is the end of input.
@@ -967,14 +965,11 @@ impl Interp {
     /// Parse, going on after errors, up to `max_errors` of them (0: the default, 100), as the
     /// generated parsers do.
     pub fn parse(&self, config: usize, start: &str, text: &str, max_errors: usize) -> Result<Outcome, String> {
-        let (t, state, i) = self.start(config, start)?;
+        let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
-        let (v, errors) = match &self.fx {
-            Some(fx) => match self.initial_states() {
-                Ok(s) => rt::fx::run(rt::fx::Machine::new(fx, i, t, state, rt::value(s)), toks, max_errors),
-                Err(e) => (None, vec![e]),
-            },
-            None => rt::run(t, self.glr_limit(), state, toks, max_errors),
+        let (v, errors) = match self.initial_states() {
+            Ok(s) => rt::run(t, self.glr_limit(), state, toks, max_errors, rt::value(s)),
+            Err(e) => (None, vec![e]),
         };
         let states = if v.is_some() { self.m.states() } else { vec![] };
         let value = v.map(|v| self.result(&v));
@@ -1073,7 +1068,7 @@ impl Interp {
         if self.m.c.glr {
             return Err("tracing is not available for GLR parsers".into());
         }
-        let (t, state, i) = self.start(config, start)?;
+        let (t, state) = self.start(config, start)?;
         let mut toks = self.tokenize(config, text)?.into_iter();
         let mut last = match self.initial_states() {
             Ok(s) => s,
@@ -1082,8 +1077,8 @@ impl Interp {
                 return Ok(false);
             }
         };
-        let none = rt::fx::Fx::none(self.tables.len());
-        let mut m = rt::fx::Machine::new(self.fx.as_ref().unwrap_or(&none), i, t, state, rt::value(last.clone()));
+        let mut cp = rt::start(t, state, rt::value(last.clone()));
+        self.m.tried.borrow_mut().clear();
         let show_state = |env: &rt::Env<'_>, out: &mut String| {
             let _ = writeln!(out, "  state {}", env.state());
             if items {
@@ -1092,14 +1087,19 @@ impl Interp {
                 }
             }
         };
-        if let Checkpoint::InputNeeded(env) = &m.cp {
+        if let Checkpoint::InputNeeded(env) = &cp {
             show_state(env, out);
         }
         loop {
             // The states that the last step changed. A step may both reduce and, for the state it
             // leads to, evaluate guards: the changes of both are printed before the guards.
-            if self.fx.is_some() {
-                let now = self.m.states();
+            let now = match &cp {
+                Checkpoint::InputNeeded(e) | Checkpoint::Shifting { after: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e.states()),
+                Checkpoint::HandlingError(h) => Some(h.env.states()),
+                Checkpoint::Accepted { states, .. } => Some(states.clone()),
+                Checkpoint::Rejected { .. } => None,
+            };
+            if let Some(now) = now.map(|s| s.downcast_ref::<Vec<Val>>().expect("the states of the handlers").clone()) {
                 for (h, (a, b)) in self.m.c.handlers.iter().zip(last.iter().zip(&now)) {
                     if !a.equals(b) {
                         let _ = writeln!(out, "effect  {} = {}", h.name, self.to_sexp(b));
@@ -1107,11 +1107,10 @@ impl Interp {
                 }
                 last = now;
             }
-            for (k, taken) in std::mem::take(&mut m.tried) {
+            for (k, taken) in self.m.tried.take() {
                 let _ = writeln!(out, "guard   {} => {}", self.m.g.terminals[k].name, taken);
             }
-            let cp = m.cp.clone();
-            match &cp {
+            cp = match &cp {
                 Checkpoint::InputNeeded(_) => {
                     let Some(tok) = toks.next() else { return Err("the input ended before the parser finished".into()) };
                     let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(tok.text), tok.loc);
@@ -1119,23 +1118,22 @@ impl Interp {
                     if let Some(e) = tok.value.0.downcast_ref::<SyntaxError>() {
                         let _ = writeln!(out, "error   {}", e);
                     }
-                    m.offer(tok);
+                    cp.offer(tok)
                 }
                 Checkpoint::Shifting { after, .. } => {
                     let sym = after.top().map(|e| e.symbol).unwrap_or("");
                     let _ = writeln!(out, "shift   {}", sym);
                     show_state(after, out);
-                    m.resume();
+                    cp.resume()
                 }
                 Checkpoint::AboutToReduce { env, production } => {
                     let item = env.production(*production);
-                    m.resume();
-                    let next = &m.cp;
+                    let next = cp.resume();
                     // `trace(e)` in the action
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
                     }
-                    let after = match next {
+                    let after = match &next {
                         Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
                         _ => None,
                     };
@@ -1149,6 +1147,7 @@ impl Interp {
                             let _ = writeln!(out, "reduce  {} -> {}", item.lhs, rhs);
                         }
                     }
+                    next
                 }
                 Checkpoint::HandlingError(h) => {
                     match &h.error {
@@ -1165,11 +1164,11 @@ impl Interp {
                     // Recovery first finishes a phrase the state can only reduce (default
                     // reductions), running its action: show what it logs and the errors it raises
                     let known = h.env.errors().len() + usize::from(h.error.is_some());
-                    m.resume();
+                    let next = cp.resume();
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
                     }
-                    let errors = match &m.cp {
+                    let errors = match &next {
                         Checkpoint::Shifting { after, .. } => after.errors(),
                         Checkpoint::Rejected { errors, .. } => errors.clone(),
                         _ => vec![],
@@ -1177,8 +1176,9 @@ impl Interp {
                     for e in errors.iter().skip(known) {
                         let _ = writeln!(out, "error   {}", e);
                     }
+                    next
                 }
-                Checkpoint::Accepted { value, errors } => {
+                Checkpoint::Accepted { value, errors, .. } => {
                     let v = self.m.val(&value.0);
                     let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
                     // `#[check(f)]` runs on the value, as in the parse functions
@@ -1197,7 +1197,7 @@ impl Interp {
                     let _ = writeln!(out, "reject  {}", error);
                     return Ok(false);
                 }
-            }
+            };
         }
     }
 }

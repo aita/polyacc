@@ -1,0 +1,24 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+// Which reading: a guard decides, else the token is plain
+0; 1; 00; - 0 - 1;
+1.5; 2.5; (1.5, 1);
+x = 1; nil = 1; nil; x;
+#2; #3; #12; #9;
+!x; ! 0;
+// An odd number of 10 or more fits no reading
+#11;
+#11; 2; #4;
+// A guard that fails, and what recovery does then
+#13;
+1; #13; 2;
+x = #2; 3;
+// Errors where a guarded token can stand
+# x; 1;
+# ;
+! ; 0;
+x x; 1
+(1, ; 2;
+expr	0
+expr	- 1.5 - (0, nil)
+expr	#
+expr	

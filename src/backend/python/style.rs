@@ -22,6 +22,8 @@ impl Style for PythonStyle {
             What::Ctor { name, kind: K::Enum, .. } => (Scope::Free, name.into()),
             What::Ctor { name, .. } => (Module, name.into()),
             What::CtorPart { ctor, .. } => (Module, format!("_mk_{}", ctor)),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, super::field(&snake_case(h))),
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, super::field(f)),
             What::Feature(f) => (Module, camel_case(f)),

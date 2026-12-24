@@ -32,12 +32,12 @@ const RESERVED: &[&str] = &[
     "real", "recover", "math", "sort", "strconv", "strings", "sync", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
     "ParseError", "ParseOptions", "Token", "ActionError", "StackElement", "LrItem", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
-    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map",
+    "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map", "NewStates",
 ];
 
 /// Every construct can be represented in Go.
 pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::effects_unsupported(c, "Go")
+    super::values_unsupported(c, "Go")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -141,13 +141,14 @@ impl<'a> Emitter<'a> {
         self.line(")");
         self.line("");
         self.table_types();
-        self.out.push_str(RUNTIME);
+        self.out.push_str(&super::runtime(RUNTIME, "//", c.has_effects()));
         self.line("");
         self.token_kinds();
         self.tuple_types();
         self.types();
         self.externs();
         self.features();
+        self.states();
         self.levels();
         self.actions_and_tables();
         self.lexer();
@@ -302,9 +303,85 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The type `States`, and the function for the initial ones
+    fn states(&mut self) {
+        if !self.c.has_effects() {
+            return;
+        }
+        let x = self.x;
+        let (code, names) = (&x.p.code, &x.p.names);
+        if code.handlers.is_empty() {
+            self.line("type tyStates = struct{}");
+            self.line("");
+            return;
+        }
+        let (st, ext) = (&names.states, !self.c.externs.is_empty());
+        self.line(format!("// {} are the states of the handlers. New{} gives the initial ones of the spec.", st, st));
+        self.line(format!("type {} struct {{", st));
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            self.line(format!("\t// The state of handler `{}`", h.name));
+            self.line(format!("\t{} {}", f, x.go(h.state)));
+        }
+        self.line("}");
+        self.line("");
+        self.line(format!("type tyStates = {}", st));
+        self.line("");
+        let inits: Vec<String> =
+            code.handlers.iter().zip(&names.state).map(|(h, f)| format!("{}: {}", f, body::call(x, h.init, "x", &[], "NoLoc"))).collect();
+        let param = if ext { "x Externs" } else { "" };
+        self.line(format!("// New{} returns the initial states of the handlers.", st));
+        if self.init_fails() {
+            self.line(format!("func New{}({}) (s {}, err error) {{", st, param, st));
+            self.line("\tdefer func() {");
+            self.line("\t\tif r := recover(); r != nil {");
+            self.line("\t\t\terr = tyErrorOf(r, NoLoc)");
+            self.line("\t\t}");
+            self.line("\t}()");
+            self.line(format!("\treturn {}{{{}}}, nil", st, inits.join(", ")));
+        } else {
+            self.line(format!("func New{}({}) {} {{", st, param, st));
+            self.line(format!("\treturn {}{{{}}}", st, inits.join(", ")));
+        }
+        self.line("}");
+        self.line("");
+    }
+
+    /// Whether an initial state can raise an error
+    fn init_fails(&self) -> bool {
+        let code = &self.x.p.code;
+        code.handlers.iter().any(|h| code.fun(h.init).flags.fails.holds(crate::ir::code::IntModel::Wrap64))
+    }
+
+    /// The lines that make `host`, what the actions of a parse get, from the states `given`, of type
+    /// `*States`. `failed` returns the error `err`
+    fn host(&mut self, given: &str, ext_arg: &str, failed: &str) {
+        if self.x.p.names.states.is_empty() {
+            self.line(format!("\thost := &tyHost{{Externs: {}}}", ext_arg));
+            return;
+        }
+        let st = self.x.p.names.states.clone();
+        let args = if self.c.externs.is_empty() { "" } else { "x" };
+        self.line(format!("\thost := &tyHost{{Externs: {}}}", ext_arg));
+        self.line(format!("\tif s := {}; s != nil {{", given));
+        self.line("\t\thost.s = *s");
+        if self.init_fails() {
+            self.line(format!("\t}} else if s, err := New{}({}); err != nil {{", st, args));
+            self.line(format!("\t\t{}", failed));
+            self.line("\t} else {");
+            self.line("\t\thost.s = s");
+        } else {
+            self.line("\t} else {");
+            self.line(format!("\t\thost.s = New{}({})", st, args));
+        }
+        self.line("\t}");
+    }
+
     fn actions_and_tables(&mut self) {
         body::functions(self.x, &mut self.out);
         let actions = body::actions(self.x, &mut self.out);
+        if self.c.has_effects() {
+            body::guards(self.x, &mut self.out);
+        }
         let g = self.g;
         self.line("var tyProds = []tyProd{");
         for (p, f) in actions.iter().enumerate() {
@@ -314,7 +391,7 @@ impl<'a> Emitter<'a> {
         self.line("}");
         self.line("");
         let names: Vec<String> =
-            (0..g.terminals.len()).map(|i| if i == 0 { go_str("end of input") } else { go_str(&g.terminals[i].name) }).collect();
+            (0..g.terminals.len()).map(|i| if i == 0 { go_str("end of input") } else { go_str(g.terminals[i].shown()) }).collect();
         self.line(format!("var tyTermNames = []string{{{}}}", names.join(", ")));
         self.line("");
         let prefer: Vec<String> = g.prods.iter().map(|p| p.prefer.to_string()).collect();
@@ -348,6 +425,9 @@ impl<'a> Emitter<'a> {
         }
         let names: Vec<String> = t.cat_names.iter().map(|x| go_str(x)).collect();
         let _ = writeln!(out, "}}\n\nvar tyCats = {}\n\nvar tyCatNames = []string{{{}}}", Self::nums("Cat", &t.cats), names.join(", "));
+        if self.c.has_effects() {
+            let _ = writeln!(out, "\nvar tySteps = {}", Self::nums("ReadStep", &t.classify.steps));
+        }
         self.line(out);
         let multi = !self.c.features.is_empty();
         for (i, (_, t)) in self.v.tables.iter().enumerate() {
@@ -406,6 +486,19 @@ impl<'a> Emitter<'a> {
         self.line(format!("\trepair: {},", r.keep));
         self.line(format!("\trecovers: {},", r.recovers));
         self.line(format!("\tbrackets: []int8{{{}}},", ints(&r.brackets)));
+        if self.c.has_effects() {
+            let k = &self.tables.classify;
+            let bases: Vec<String> = k.bases.iter().map(|x| x.to_string()).collect();
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, b)| format!("{{{}, {}}}", h, b)).collect();
+            let more = format!(
+                "\tbases: []uint16{{{}}},\n\twidth: {},\n\treads: {},\n\tsteps: tySteps,\n\thidden: [][2]int{{{}}},\n\tguard: tyGuard,",
+                bases.join(", "),
+                k.width,
+                Self::nums("ReadRow", &k.rows[i]),
+                hidden.join(", ")
+            );
+            self.line(more);
+        }
         self.line("}");
         self.line("");
     }
@@ -484,6 +577,10 @@ impl<'a> Emitter<'a> {
             self.line("\t// token read, and for 1000 more (0: 200). An input that takes more is an error.");
             self.line("\tGlrLimit int");
         }
+        if !self.x.p.names.states.is_empty() {
+            self.line("\t// The states of the handlers at the start (nil: the initial ones of the spec)");
+            self.line(format!("\tStates *{}", self.x.p.names.states));
+        }
         self.line("\t// If set, it is where the reports of the `#[check]` function go, also those of a parse that succeeds");
         self.line("\tReports *[]Report");
         self.line("}");
@@ -515,6 +612,7 @@ impl<'a> Emitter<'a> {
         let ext_param = if has_ext { ", x Externs" } else { "" };
         let ext_pass = if has_ext { ", x" } else { "" };
         let has_levels = !self.x.p.names.levels.is_empty();
+        let fx = c.has_effects();
         self.parse_options(multi, has_levels);
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
@@ -537,7 +635,11 @@ impl<'a> Emitter<'a> {
             self.line("\to := tyOptions(opts)");
             let otables = if multi { "tyTablesFor(o.Features)" } else { "tyTables" };
             let (run, max) = if c.glr { ("tyGlrRun", "o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
-            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, {})", run, otables, state, max, ext_arg));
+            if fx {
+                let failed = format!("return tyResult[{}](nil, false, []*SyntaxError{{err.(*SyntaxError)}}, nil, o.Reports)", ret);
+                self.host("o.States", ext_arg, &failed);
+            }
+            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, {})", run, otables, state, max, if fx { "host" } else { ext_arg }));
             // `#[check(f)]`: its reports
             let check = self.x.p.code.checks[k];
             let run_check = |f, levels: &str| {
@@ -566,6 +668,21 @@ impl<'a> Emitter<'a> {
                 let start_param = if multi { format!("{}, features {}", ext_param, self.x.p.names.features) } else { ext_param.to_string() };
                 let tables = if multi { "tyTablesFor(features)" } else { "tyTables" };
                 self.line(format!("// Start{} is the entry point of the checkpoint API.", base));
+                if fx {
+                    let states = &self.x.p.names.states;
+                    let mut params = start_param.trim_start_matches(", ").to_string();
+                    if !states.is_empty() {
+                        self.line("// states: those of the handlers (nil: the initial ones of the spec).");
+                        params += &format!("{}states *{}", if params.is_empty() { "" } else { ", " }, states);
+                    }
+                    // An initial state may raise an error
+                    self.line(format!("func Start{}({}) {} {{", base, params, if self.init_fails() { "Checkpoint" } else { "*InputNeeded" }));
+                    self.host("states", ext_arg, "return &Rejected{err.(*SyntaxError), []*SyntaxError{err.(*SyntaxError)}}");
+                    self.line(format!("\treturn tyStart({}, {}, host)", tables, state));
+                    self.line("}");
+                    self.line("");
+                    continue;
+                }
                 self.line(format!("func Start{}({}) *InputNeeded {{ return tyStart({}, {}, {}) }}", base, start_param.trim_start_matches(", "), tables, state, ext_arg));
                 self.line("");
             }

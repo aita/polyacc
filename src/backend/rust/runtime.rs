@@ -385,6 +385,7 @@ impl TyLexTables {
 /// same again, what such a scan came through (every TY_FAR bytes, a position and state after which no
 /// token ended) is remembered, and a scan that comes there stops. So lexing is linear (Reps,
 /// "Maximal-munch tokenization in linear time").
+#[derive(Clone)]
 struct TyFar {
     /// At each multiple of TY_FAR (empty: nothing yet)
     states: Vec<Vec<u32>>,
@@ -444,6 +445,7 @@ fn ty_advance(data: &[u8], pos: Pos, n: usize) -> Pos {
 }
 
 /// The tokens of a text, made one at a time as they are asked for. The last one is EOF.
+#[derive(Clone)]
 struct TyLexer<'a> {
     t: &'static TyLexTables,
     text: &'a str,
@@ -584,6 +586,17 @@ struct TyParseTables {
     recovers: bool,
     // For each terminal: 1 an opening bracket, -1 a closing one, 0 none
     brackets: &'static [i8],
+    //@fx
+    // How a token is read (`read_step`): for each terminal with guarded occurrences, its column in the rows,
+    // plus 1; the number of columns; for each state and column, where the step starts, or 0; and the steps
+    bases: &'static [u16],
+    width: usize,
+    reads: TyReadRow,
+    steps: TyReadStep,
+    // Each hidden terminal, which stands for a guarded occurrence, and the terminal of its token
+    hidden: &'static [(usize, usize)],
+    guard: TyGuardFn,
+    //@end
 }
 
 impl TyParseTables {
@@ -620,6 +633,26 @@ impl TyParseTables {
     fn error(&self, state: usize) -> &'static TyErrInfo {
         &self.errors[self.state_error.at(state)]
     }
+    //@fx
+    /// What comes first when a token of terminal `kind` is the lookahead in this state. 0: it is plain.
+    /// Else a place in `steps`: a 0 and the production of a reduction, or the number of guards to try and
+    /// for each twice its hidden terminal, plus 1 if it must be shown first that the stack can take it
+    #[inline]
+    fn read_step(&self, state: usize, kind: usize) -> usize {
+        match self.bases.get(kind) {
+            None | Some(0) => 0,
+            Some(&b) => self.reads.at(state * self.width + b as usize - 1),
+        }
+    }
+    /// The terminal of the token that `kind` stands for
+    fn base(&self, kind: usize) -> usize {
+        self.hidden.iter().find(|x| x.0 == kind).map_or(kind, |x| x.1)
+    }
+    /// The terminals that a token may be read as: its own, then the hidden ones
+    fn readings(&self, kind: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::once(kind).chain(self.hidden.iter().filter(move |x| x.1 == kind).map(|x| x.0))
+    }
+    //@end
 }
 
 struct TyFrame<'a> {
@@ -628,7 +661,25 @@ struct TyFrame<'a> {
     loc: Loc,
     // There is no value: the phrase has a token made up to find more errors, or its action failed
     void: bool,
+    //@fx
+    // The states of the handlers after the step that made the frame
+    states: TyStates<'a>,
+    //@end
     below: Option<TyRc<TyFrame<'a>>>,
+}
+
+/// A frame above the stack of env
+fn ty_push<'a>(env: &Env<'a>, state: usize, value: TyV<'a>, loc: Loc, void: bool, below: TyRc<TyFrame<'a>>) -> TyRc<TyFrame<'a>> {
+    TyRc::new(TyFrame {
+        state,
+        value,
+        loc,
+        void,
+        //@fx
+        states: env.states.clone(),
+        //@end
+        below: Some(below),
+    })
 }
 
 /// Without this, freeing a stack would recurse to its bottom, and the input decides how deep it is.
@@ -723,7 +774,21 @@ pub struct Env<'a> {
     // The brackets opened in the tokens that recovery dropped since the error symbol was shifted
     nest: usize,
     errors: TyErrs,
+    //@fx
+    // The states of the handlers
+    states: TyStates<'a>,
+    // The terminal as which the lookahead is read, once that is decided (else TY_UNREAD)
+    read: usize,
+    // The parser before the first reduction that it made only because guarded readings of the lookahead
+    // make it: if the token turns out to be plain, the error is about this state
+    before: Option<TyRc<Env<'a>>>,
+    //@end
 }
+
+//@fx
+const TY_UNREAD: usize = usize::MAX;
+
+//@end
 
 impl<'a> Env<'a> {
     pub fn state(&self) -> usize {
@@ -741,14 +806,35 @@ impl<'a> Env<'a> {
 
     /// Names of the terminals that are `acceptable` now (excluding error).
     pub fn expected_tokens(&self) -> Vec<String> {
-        ty_expected(self).iter().map(|&k| self.tables.term_names[k].to_string()).collect()
+        //@fx
+        let kinds = ty_named(self.tables, &ty_expected(self));
+        //@plain
+        //- let kinds = ty_expected(self);
+        //@end
+        kinds.iter().map(|&k| self.tables.term_names[k].to_string()).collect()
     }
 
     /// Whether feeding terminal `kind` next leads to at least one shift (or accept). True also if
     /// that is not known after 1000 reductions.
+    //@fx
+    /// Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits.
+    //@end
     pub fn acceptable(&self, kind: usize) -> bool {
-        kind < self.tables.term_names.len() && ty_feed(self.tables, self.top.clone(), kind, TY_TRIAL_STEPS).is_some()
+        let t = self.tables;
+        let fits = |kind| ty_feed(t, self.top.clone(), kind, TY_TRIAL_STEPS).is_some();
+        //@fx
+        kind < t.term_names.len() && t.readings(kind).any(fits)
+        //@plain
+        //- kind < t.term_names.len() && fits(kind)
+        //@end
     }
+    //@fx
+
+    /// The states of the handlers.
+    pub fn states(&self) -> TyStates<'a> {
+        self.states.clone()
+    }
+    //@end
 
     /// Top of the stack, or None if the stack holds only the start state.
     pub fn top(&self) -> Option<StackElement<'a>> {
@@ -762,6 +848,9 @@ impl<'a> Env<'a> {
         let below = self.top.below.clone()?;
         let mut e = self.clone();
         e.top = below;
+        //@fx
+        ty_unread(&mut e);
+        //@end
         Some(e)
     }
 
@@ -822,7 +911,11 @@ pub enum Checkpoint<'a> {
     /// An error was detected.
     HandlingError(HandlingError<'a>),
     /// The input was accepted.
-    Accepted { value: TyV<'a>, errors: Vec<SyntaxError> },
+    //@fx
+    Accepted { value: TyV<'a>, errors: Vec<SyntaxError>, states: TyStates<'a> },
+    //@plain
+    //- Accepted { value: TyV<'a>, errors: Vec<SyntaxError> },
+    //@end
     /// Recovery failed. `error` is the first reported error.
     Rejected { error: SyntaxError, errors: Vec<SyntaxError> },
 }
@@ -834,8 +927,91 @@ fn ty_offer<'a>(env: &Env<'a>, tok: Token<'a>) -> Checkpoint<'a> {
         e.errors = ty_add_err(e.errors.take(), ty_token_error(&tok));
     }
     e.lookahead = Some(tok);
+    //@fx
+    e.read = TY_UNREAD;
+    e.before = None;
+    //@end
     ty_decide(e)
 }
+//@fx
+
+/// Offer a token that a repair makes up: it is plain, whatever its guards say
+fn ty_offer_plain<'a>(env: &Env<'a>, tok: Token<'a>) -> Checkpoint<'a> {
+    let mut e = env.clone();
+    e.read = tok.kind;
+    e.before = None;
+    e.lookahead = Some(tok);
+    ty_decide(e)
+}
+
+/// The parser with the states of the frame on top, and nothing decided about the lookahead: what has been
+/// dropped from the stack has no effects
+fn ty_unread(env: &mut Env<'_>) {
+    env.states = env.top.states.clone();
+    env.read = TY_UNREAD;
+    env.before = None;
+}
+
+/// What to do with the lookahead
+enum TyRead {
+    /// It is read as this terminal
+    As(usize),
+    /// A reduction comes first, whichever way it is read
+    Reduce(usize),
+    /// A guard raised an error
+    Failed(SyntaxError),
+}
+
+/// Decide how to read the lookahead: by the first guard that is true, or plainly
+fn ty_read<'a>(env: &mut Env<'a>, la: &Token<'a>) -> TyRead {
+    if env.read != TY_UNREAD {
+        return TyRead::As(env.read);
+    }
+    let t = env.tables;
+    let at = t.read_step(env.top.state, la.kind);
+    let mut read = la.kind;
+    if at > 0 {
+        let n = t.steps.at(at);
+        if n == 0 {
+            if env.before.is_none() && t.action(env.top.state, la.kind).is_none() {
+                env.before = Some(TyRc::new(env.clone()));
+            }
+            return TyRead::Reduce(t.steps.at(at + 1));
+        }
+        ty_set_states(env.cx, &env.states);
+        for i in 1..=n {
+            let (k, probe) = (t.steps.at(at + i) / 2, t.steps.at(at + i) % 2 == 1);
+            if probe && ty_feed(t, env.top.clone(), k, usize::MAX).is_none() {
+                continue;
+            }
+            match (t.guard)(k, &la.value, la.loc, env.cx) {
+                Ok(false) => {}
+                Ok(true) => {
+                    read = k;
+                    break;
+                }
+                Err(e) => return TyRead::Failed(ty_action_error(e)),
+            }
+        }
+        env.states = ty_get_states(env.cx);
+    }
+    env.read = read;
+    TyRead::As(read)
+}
+
+/// The terminals of `kinds` that a message or a list of expected tokens names: a hidden one adds nothing
+/// where its token is expected too, and several may have the same name
+fn ty_named(t: &TyParseTables, kinds: &[usize]) -> Vec<usize> {
+    let mut named: Vec<usize> = Vec::new();
+    for &k in kinds {
+        let base = t.base(k);
+        if (base == k || !kinds.contains(&base)) && !named.iter().any(|&x| t.term_names[x] == t.term_names[k]) {
+            named.push(k);
+        }
+    }
+    named
+}
+//@end
 
 impl<'a> Checkpoint<'a> {
     /// Feed the next token (only valid on InputNeeded).
@@ -865,15 +1041,34 @@ impl<'a> Checkpoint<'a> {
     }
 }
 
-fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>) -> Checkpoint<'a> {
+//@fx
+fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>, states: TyStates<'a>) -> Checkpoint<'a> {
+//@plain
+//- fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>) -> Checkpoint<'a> {
+//@end
+    let bottom = TyFrame {
+        state,
+        value: ty_unit(),
+        loc: NO_LOC,
+        void: false,
+        //@fx
+        states: states.clone(),
+        //@end
+        below: None,
+    };
     Checkpoint::InputNeeded(Env {
         tables: t,
-        top: TyRc::new(TyFrame { state, value: ty_unit(), loc: NO_LOC, void: false, below: None }),
+        top: TyRc::new(bottom),
         lookahead: None,
         cx,
         err_shifts: 0,
         nest: 0,
         errors: None,
+        //@fx
+        states,
+        read: TY_UNREAD,
+        before: None,
+        //@end
     })
 }
 
@@ -897,7 +1092,19 @@ fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
     }
     let Some(la) = env.lookahead.clone() else { return Checkpoint::InputNeeded(env) };
     let t = env.tables;
-    let Some(code) = t.action(env.top.state, la.kind) else {
+    //@fx
+    let mut env = env;
+    let kind = match ty_read(&mut env, &la) {
+        TyRead::As(kind) => kind,
+        TyRead::Reduce(production) => return Checkpoint::AboutToReduce { env, production },
+        TyRead::Failed(info) => {
+            return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, reduce: None, consume: false });
+        }
+    };
+    //@plain
+    //- let kind = la.kind;
+    //@end
+    let Some(code) = t.action(env.top.state, kind) else {
         if la.kind == 1 {
             return Checkpoint::HandlingError(HandlingError { info: ty_token_error(&la), env, error: None, pop: 0, reduce: None, consume: true });
         }
@@ -913,13 +1120,19 @@ fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
         let (value, n): (TyV<'_>, usize) =
             if la.kind == 1 { (ty_err_val(env.cx, &ty_token_error(&la)), TY_ERR_SHIFTS) } else { (la.value.clone(), env.err_shifts.saturating_sub(1)) };
         let mut after = env.clone();
-        after.top = TyRc::new(TyFrame { state: code as usize, value, loc: la.loc, void: false, below: Some(env.top.clone()) });
+        after.top = ty_push(&env, code as usize, value, la.loc, false, env.top.clone());
         after.lookahead = None;
         after.err_shifts = n;
         return Checkpoint::Shifting { before: env, after };
     }
     if code == -1 {
-        return Checkpoint::Accepted { value: env.top.value.clone(), errors: env.errors() };
+        return Checkpoint::Accepted {
+            value: env.top.value.clone(),
+            errors: env.errors(),
+            //@fx
+            states: env.states,
+            //@end
+        };
     }
     Checkpoint::AboutToReduce { env, production: (-code - 2) as usize }
 }
@@ -957,6 +1170,9 @@ fn ty_close<'a>(h: &HandlingError<'a>) -> Option<Env<'a>> {
         if ty_repair_step(t, top.clone(), k, &mut budget).0 != 2 {
             let mut env = e.clone();
             env.top = top;
+            //@fx
+            ty_unread(&mut env);
+            //@end
             return Some(env);
         }
         let b = t.error(top.state).bracket;
@@ -1024,6 +1240,9 @@ fn ty_try_recover<'a>(h: &HandlingError<'a>) -> Result<Checkpoint<'a>, TyErrs> {
             // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             let mut env = e.clone();
             env.top = top.clone();
+            //@fx
+            ty_unread(&mut env);
+            //@end
             match ty_reduce(&env, red) {
                 Ok(next) => top = next.top,
                 Err(err) => {
@@ -1045,7 +1264,11 @@ fn ty_try_recover<'a>(h: &HandlingError<'a>) -> Result<Checkpoint<'a>, TyErrs> {
     };
     let (lo, hi) = span.unwrap_or((top.loc.end, top.loc.end));
     let mut after = e.clone();
-    after.top = TyRc::new(TyFrame { state: code, value: ty_err_val(e.cx, &h.info), loc: Loc { start: lo, end: hi }, void: false, below: Some(top) });
+    //@fx
+    after.top = top.clone();
+    ty_unread(&mut after);
+    //@end
+    after.top = ty_push(&after, code, ty_err_val(e.cx, &h.info), Loc { start: lo, end: hi }, false, top);
     after.lookahead = la;
     after.err_shifts = TY_ERR_SHIFTS;
     after.nest = nest;
@@ -1078,9 +1301,15 @@ fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     locs.reverse();
     let loc = if n > 0 { Loc { start: locs[0].start, end: locs[n - 1].end } } else { Loc { start: f.loc.end, end: f.loc.end } };
     // The action does not run without the values
+    //@fx
+    ty_set_states(env.cx, &env.states);
+    //@end
     let value = if void { ty_unit() } else { fun(&vals, &locs, loc, env.cx)? };
     let mut e = env.clone();
-    e.top = TyRc::new(TyFrame { state: t.goto(f.state, lhs), value, loc, void, below: Some(f) });
+    //@fx
+    e.states = ty_get_states(env.cx);
+    //@end
+    e.top = ty_push(&e, t.goto(f.state, lhs), value, loc, void, f);
     Ok(e)
 }
 
@@ -1095,7 +1324,10 @@ fn ty_reduce_void<'a>(h: &HandlingError<'a>, prod: usize) -> Env<'a> {
         start = f.loc.start;
         f = f.below.clone().unwrap();
     }
-    e.top = TyRc::new(TyFrame { state: e.tables.goto(f.state, lhs), value: ty_unit(), loc: Loc { start, end }, void: true, below: Some(f) });
+    //@fx
+    e.states = e.top.states.clone();
+    //@end
+    e.top = ty_push(&e, e.tables.goto(f.state, lhs), ty_unit(), Loc { start, end }, true, f);
     if let Some(err) = &h.error {
         e.errors = ty_add_err(e.errors.take(), err.clone());
     }
@@ -1115,8 +1347,7 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: TyRc<TyFrame<'a>>, kind: usize, mut s
             return Some(top);
         }
         if code >= 0 {
-            let loc = top.loc;
-            return Some(TyRc::new(TyFrame { state: code as usize, value: ty_unit(), loc, void: false, below: Some(top) }));
+            return Some(ty_repair_frame(code as usize, top));
         }
         if steps == 0 {
             return Some(top);
@@ -1127,7 +1358,7 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: TyRc<TyFrame<'a>>, kind: usize, mut s
         for _ in 0..n {
             f = f.below.clone().unwrap();
         }
-        top = TyRc::new(TyFrame { state: t.goto(f.state, lhs), value: ty_unit(), loc: f.loc, void: false, below: Some(f.clone()) });
+        top = ty_repair_frame(t.goto(f.state, lhs), f);
     }
 }
 
@@ -1171,13 +1402,14 @@ fn ty_describe(t: &TyParseTables, at: &[usize], kinds: &[usize], named: &[usize]
 }
 
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
-    let kinds = ty_expected(env);
-    ty_syntax_error_of(env, &kinds, &kinds)
-}
-
-/// The error of the lookahead where the terminals `kinds` are expected, of which `named` are listed
-/// (all, unless some are hidden terminals)
-fn ty_syntax_error_of(env: &Env<'_>, kinds: &[usize], named: &[usize]) -> SyntaxError {
+    //@fx
+    let env = env.before.as_deref().unwrap_or(env);
+    let kinds = &ty_expected(env);
+    let named = &ty_named(env.tables, kinds);
+    //@plain
+    //- let kinds = &ty_expected(env);
+    //- let named = kinds;
+    //@end
     let la = env.lookahead.as_ref().unwrap();
     let t = env.tables;
     let s = env.top.state;
@@ -1231,10 +1463,38 @@ fn ty_syntax_error_of(env: &Env<'_>, kinds: &[usize], named: &[usize]) -> Syntax
 /// Where the fast loop stopped
 enum TyFastEnd<'a> {
     Accepted(TyV<'a>),
-    /// At the first error: the checkpoint the checkpoint API would have reached there, and a lexer
-    /// error token still to be offered to it (then the checkpoint is InputNeeded)
-    Stopped(Checkpoint<'a>, Option<Token<'a>>),
+    //@fx
+    /// At the first error
+    Stopped,
+    //@plain
+    //- /// At the first error: the checkpoint the checkpoint API would have reached there, and a lexer
+    //- /// error token still to be offered to it (then the checkpoint is InputNeeded)
+    //- Stopped(Checkpoint<'a>, Option<Token<'a>>),
+    //@end
 }
+//@fx
+
+/// Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack
+fn ty_shiftable(t: &TyParseTables, states: &[usize], kind: usize) -> bool {
+    // The stack is the first `n` of `states`, then `more`
+    let (mut n, mut more) = (states.len(), Vec::new());
+    loop {
+        let state = more.last().copied().unwrap_or(states[n - 1]);
+        match t.action(state, kind) {
+            None => return false,
+            Some(code) if code >= -1 => return true,
+            Some(code) => {
+                let (lhs, len, _) = t.prods[(-code - 2) as usize];
+                let above = len.min(more.len());
+                more.truncate(more.len() - above);
+                n -= len - above;
+                let state = more.last().copied().unwrap_or(states[n - 1]);
+                more.push(t.goto(state, lhs));
+            }
+        }
+    }
+}
+//@end
 
 /// The parsing loop without checkpoints: plain vectors for the stack, no intermediate states.
 fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<Item = Token<'a>>, last: &mut Option<Token<'a>>, x: TyCx<'a>) -> TyFastEnd<'a> {
@@ -1258,11 +1518,15 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
                     values.push(value);
                     locs.push(loc);
                 }
-                Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
-                    let env = ty_env_of(t, &states, &values, &locs, $tok, x);
-                    return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, reduce: Some($prod), consume: false }), None);
-                }
+                //@fx
+                Err(_) => return TyFastEnd::Stopped,
+                //@plain
+                //- Err(e) => {
+                //-     let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
+                //-     let env = ty_env_of(t, &states, &values, &locs, $tok, x);
+                //-     return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, reduce: Some($prod), consume: false }), None);
+                //- }
+                //@end
             }
         }};
     }
@@ -1275,13 +1539,50 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
         if tok.kind == 0 {
             *last = Some(tok.clone());
         }
+        //@fx
         if tok.kind == 1 {
-            return TyFastEnd::Stopped(Checkpoint::InputNeeded(ty_env_of(t, &states, &values, &locs, None, x)), Some(tok));
+            return TyFastEnd::Stopped;
         }
-        loop {
-            let Some(code) = t.action(state, tok.kind) else {
-                return TyFastEnd::Stopped(ty_decide(ty_env_of(t, &states, &values, &locs, Some(tok), x)), None);
-            };
+        // As which terminal it is read, and whether that is decided
+        let mut kind = tok.kind;
+        let mut decided = false;
+        'read: loop {
+            let at = if decided { 0 } else { t.read_step(state, tok.kind) };
+            if at > 0 {
+                let n = t.steps.at(at);
+                if n == 0 {
+                    reduce!(t.steps.at(at + 1), Some(tok));
+                    while state >= t.reducing {
+                        reduce!(t.act_default.at(state), Some(tok));
+                    }
+                    continue 'read;
+                }
+                for i in 1..=n {
+                    let y = t.steps.at(at + i);
+                    if y % 2 == 1 && !ty_shiftable(t, &states, y / 2) {
+                        continue;
+                    }
+                    match (t.guard)(y / 2, &tok.value, tok.loc, x) {
+                        Ok(false) => {}
+                        Ok(true) => {
+                            kind = y / 2;
+                            break;
+                        }
+                        Err(_) => return TyFastEnd::Stopped,
+                    }
+                }
+            }
+            decided = true;
+            let Some(code) = t.action(state, kind) else { return TyFastEnd::Stopped };
+        //@plain
+        //- if tok.kind == 1 {
+        //-     return TyFastEnd::Stopped(Checkpoint::InputNeeded(ty_env_of(t, &states, &values, &locs, None, x)), Some(tok));
+        //- }
+        //- loop {
+        //-     let Some(code) = t.action(state, tok.kind) else {
+        //-         return TyFastEnd::Stopped(ty_decide(ty_env_of(t, &states, &values, &locs, Some(tok), x)), None);
+        //-     };
+        //@end
             if code >= 0 {
                 state = code as usize;
                 states.push(state);
@@ -1300,15 +1601,17 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
     }
 }
 
-/// The persistent Env of a stack held in vectors
-fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>], locs: &[Loc], la: Option<Token<'a>>, x: TyCx<'a>) -> Env<'a> {
-    let mut top: Option<TyRc<TyFrame<'a>>> = None;
-    for i in 0..states.len() {
-        top = Some(TyRc::new(TyFrame { state: states[i], value: values[i].clone(), loc: locs[i], void: false, below: top }));
-    }
-    Env { tables: t, top: top.unwrap(), lookahead: la, cx: x, err_shifts: 0, nest: 0, errors: None }
-}
-
+//@plain
+//- /// The persistent Env of a stack held in vectors
+//- fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>], locs: &[Loc], la: Option<Token<'a>>, x: TyCx<'a>) -> Env<'a> {
+//-     let mut top: Option<TyRc<TyFrame<'a>>> = None;
+//-     for i in 0..states.len() {
+//-         top = Some(TyRc::new(TyFrame { state: states[i], value: values[i].clone(), loc: locs[i], void: false, below: top }));
+//-     }
+//-     Env { tables: t, top: top.unwrap(), lookahead: la, cx: x, err_shifts: 0, nest: 0, errors: None }
+//- }
+//-
+//@end
 /// The errors, if there are as many as the caller wants
 fn ty_full(cp: &Checkpoint<'_>, max: usize) -> Option<Vec<SyntaxError>> {
     let (env, last) = match cp {
@@ -1325,14 +1628,28 @@ fn ty_full(cp: &Checkpoint<'_>, max: usize) -> Option<Vec<SyntaxError>> {
 }
 
 /// Parse, and go on after errors, up to `max` of them: the value, if there is one, and the errors.
-fn ty_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
-    let mut last: Option<Token<'a>> = None;
-    match ty_fast(t, state, &mut tokens, &mut last, x) {
+//@fx
+///
+/// In the fast loop there is one version of the states of the handlers, the current one. To go on after an
+/// error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+/// keeps them. (Actions and conversions are pure.)
+fn ty_run<'a>(t: &'static TyParseTables, state: usize, tokens: impl Iterator<Item = Token<'a>> + Clone, max: usize, x: TyCx<'a>, states: TyStates<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+    ty_set_states(x, &states);
+    match ty_fast(t, state, &mut tokens.clone(), &mut None, x) {
         TyFastEnd::Accepted(v) => (Some(v), vec![]),
-        TyFastEnd::Stopped(Checkpoint::InputNeeded(env), Some(tok)) => ty_go_on(t, ty_offer(&env, tok), &mut tokens, last, max),
-        TyFastEnd::Stopped(cp, _) => ty_go_on(t, cp, &mut tokens, last, max),
+        TyFastEnd::Stopped => ty_go_on(t, ty_start(t, state, x, states), &mut { tokens }, None, max),
     }
 }
+//@plain
+//- fn ty_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+//-     let mut last: Option<Token<'a>> = None;
+//-     match ty_fast(t, state, &mut tokens, &mut last, x) {
+//-         TyFastEnd::Accepted(v) => (Some(v), vec![]),
+//-         TyFastEnd::Stopped(Checkpoint::InputNeeded(env), Some(tok)) => ty_go_on(t, ty_offer(&env, tok), &mut tokens, last, max),
+//-         TyFastEnd::Stopped(cp, _) => ty_go_on(t, cp, &mut tokens, last, max),
+//-     }
+//- }
+//@end
 
 /// EOF after the last token
 fn ty_end<'a>(last: Option<&Token<'a>>) -> Token<'a> {
@@ -1374,12 +1691,16 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
                 Some(TyInsert { nt: Some(nt), tok }) => {
                     let mut e = env.clone();
-                    e.top = TyRc::new(TyFrame { state: t.goto(e.top.state, nt), value: tok.value, loc: tok.loc, void: false, below: Some(env.top.clone()) });
+                    e.top = ty_push(env, t.goto(e.top.state, nt), tok.value, tok.loc, false, env.top.clone());
                     ty_decide(e)
                 }
                 Some(TyInsert { nt: None, tok }) => {
                     void = lost;
-                    ty_offer(env, tok)
+                    //@fx
+                    ty_offer_plain(env, tok)
+                    //@plain
+                    //- ty_offer(env, tok)
+                    //@end
                 }
                 None => {
                     since += 1;
@@ -1393,7 +1714,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
             Checkpoint::Shifting { after, .. } if void => {
                 void = false;
                 let mut e = after.clone();
-                e.top = TyRc::new(TyFrame { state: e.top.state, value: ty_unit(), loc: e.top.loc, void: true, below: e.top.below.clone() });
+                e.top = ty_push(after, e.top.state, ty_unit(), e.top.loc, true, e.top.below.clone().unwrap());
                 ty_decide(e)
             }
             Checkpoint::HandlingError(h) => {
@@ -1426,7 +1747,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     ty_recover(h)
                 }
             }
-            Checkpoint::Accepted { value, errors } => return ((!lost).then(|| value.clone()), ty_first(errors, max)),
+            Checkpoint::Accepted { value, errors, .. } => return ((!lost).then(|| value.clone()), ty_first(errors, max)),
             Checkpoint::Rejected { errors, .. } => return (None, ty_first(errors, max)),
             _ => cp.resume(),
         }
@@ -1468,7 +1789,16 @@ struct TyInsert<'a> {
 
 /// A frame of the search, which looks at nothing but its state
 fn ty_repair_frame<'a>(state: usize, below: TyRc<TyFrame<'a>>) -> TyRc<TyFrame<'a>> {
-    TyRc::new(TyFrame { state, value: ty_unit(), loc: NO_LOC, void: false, below: Some(below) })
+    TyRc::new(TyFrame {
+        state,
+        value: ty_unit(),
+        loc: NO_LOC,
+        void: false,
+        //@fx
+        states: below.states.clone(),
+        //@end
+        below: Some(below),
+    })
 }
 
 /// Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error or without a budget.
@@ -1507,19 +1837,44 @@ struct TyRepairSearch<'t, 'a> {
 }
 
 impl<'a> TyRepairSearch<'_, 'a> {
+    //@fx
+    /// The token that the parser gets to from token i, if a token is taken in any reading
+    fn reach(&mut self, fr: TyRc<TyFrame<'a>>, i: usize) -> usize {
+        let (t, n) = (self.t, self.toks.len());
+        let mut far = i;
+        if i < n {
+            for k in t.readings(self.toks[i].kind) {
+                far = far.max(match ty_repair_step(t, fr.clone(), k, &mut self.budget) {
+                    (2, _) => i,
+                    (1, _) => n,
+                    (_, nf) => self.reach(nf, i + 1),
+                });
+                if far == n {
+                    break;
+                }
+            }
+        }
+        far
+    }
+
+    //@end
     /// Look at a repair. True if none can be better
     fn check(&mut self, mut fr: TyRc<TyFrame<'a>>, d: usize, seq: &[i64]) -> bool {
         let n = self.toks.len();
-        let mut i = d;
-        while i < n {
-            let (st, nf) = ty_repair_step(self.t, fr, self.toks[i].kind, &mut self.budget);
-            fr = nf;
-            match st {
-                0 => i += 1,
-                1 => i = n,
-                _ => break,
-            }
-        }
+        //@fx
+        let i = self.reach(fr, d);
+        //@plain
+        //- let mut i = d;
+        //- while i < n {
+        //-     let (st, nf) = ty_repair_step(self.t, fr, self.toks[i].kind, &mut self.budget);
+        //-     fr = nf;
+        //-     match st {
+        //-         0 => i += 1,
+        //-         1 => i = n,
+        //-         _ => break,
+        //-     }
+        //- }
+        //@end
         if i >= n.min(d + TY_REPAIR_CHECK) && self.best.as_ref().is_none_or(|b| i > b.0) {
             self.best = Some((i, (d, seq.to_vec())));
         }
@@ -1588,7 +1943,11 @@ fn ty_repair_search<'a>(t: &TyParseTables, keep: bool, top: &TyRc<TyFrame<'a>>, 
 /// input repairs.
 fn ty_unfit(env: &Env<'_>) -> bool {
     let (t, s) = (env.tables, env.top.state);
-    s < t.reducing && env.lookahead.as_ref().is_some_and(|la| t.action(s, la.kind).is_none())
+    //@fx
+    s < t.reducing && env.lookahead.is_some() && env.read != TY_UNREAD && t.action(s, env.read).is_none()
+    //@plain
+    //- s < t.reducing && env.lookahead.as_ref().is_some_and(|la| t.action(s, la.kind).is_none())
+    //@end
 }
 
 /// Repair the error of h if possible (see _try_repair in the Python runtime). `keep`: the value is kept.
@@ -1653,6 +2012,9 @@ fn ty_try_repair<'a>(
     }
     pending.extend(inserted);
     c.lookahead = None;
+    //@fx
+    ty_unread(&mut c);
+    //@end
     Some(c)
 }
 

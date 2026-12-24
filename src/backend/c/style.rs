@@ -41,6 +41,8 @@ impl Style for CStyle {
             What::Ctor { spec_ty, name, .. } => (Module, format!("{}{}_{}", hi, snake(spec_ty).to_ascii_uppercase(), up(name))),
             What::CtorPart { name, part: "member", .. } => (Scope::Cases, c_field(&snake_case(&c_ident(name)))),
             What::CtorPart { spec_ty, name, .. } => (Module, format!("{}{}_{}", lo, snake(spec_ty), snake_case(&c_ident(name)))),
+            What::States => (Module, format!("{}States", cm)),
+            What::State(h) => (Scope::States, c_field(&snake(h))),
             What::Features => (Module, format!("{}Features", cm)),
             What::FeatureField(f) => (Scope::FeatureFields, c_field(f)),
             What::Feature(f) => (Module, format!("{}{}", cm, camel_case(f))),

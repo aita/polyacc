@@ -263,7 +263,7 @@ impl Emitter<'_> {
         self.line("\tcase nil:");
         self.line("\t\treturn \"None\"");
         let defs = (0..x.types().defs.len()).map(|d| ty(Type::Named(d)));
-        let starts = x.p.c.starts.iter().map(|&s| x.p.rules[s]);
+        let starts = x.p.c.starts.iter().map(|&s| x.p.rules[s]).chain(x.p.code.handlers.iter().map(|h| h.state));
         let mut seen: HashSet<String> = HashSet::new();
         for t in defs.chain(starts) {
             let of = match x.types().get(t) {

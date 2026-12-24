@@ -135,7 +135,7 @@ fn reference_backend() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}{}", text, String::from_utf8_lossy(&out.stderr));
     // It has no effects and guarded terminals, so polypact skips the specs that use them
-    assert!(text.ends_with(" passed; 0 failed; 3 skipped\n") && text.contains("PASS funs ("), "{}", text);
+    assert!(text.ends_with(" passed; 0 failed; 5 skipped\n") && text.contains("PASS funs ("), "{}", text);
     assert!(text.contains("SKIP effects: effects and guarded terminals are not supported by the pyref backend yet\n"), "{}", text);
     // `build -t pyref` writes a module that parses on its own
     let dir = polypact::files::temp_dir(&format!("polypact-pyref-test-{}", std::process::id())).unwrap();

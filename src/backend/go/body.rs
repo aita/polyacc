@@ -80,7 +80,16 @@ fn shape(f: &Fun) -> Shape {
     Shape { externs: !f.flags.externs.is_empty(), loc: f.flags.uses_loc.holds(POLICY.int), reports: f.flags.reports }
 }
 
-/// The call of a `fn`
+/// What a function that code calls is named
+fn fn_name(f: &Fun) -> String {
+    match f.kind {
+        FunKind::Clause { .. } => format!("tyOp_{}", f.name),
+        FunKind::Init { .. } => format!("tyInit_{}", f.name),
+        _ => format!("tyFn_{}", f.name),
+    }
+}
+
+/// The call of a function
 pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> String {
     let f = x.p.code.fun(f);
     let s = shape(f);
@@ -89,14 +98,14 @@ pub fn call(x: &Cx, f: FunId, externs: &str, args: &[String], loc: &str) -> Stri
     all.extend(s.loc.then(|| loc.to_string()));
     all.extend(s.reports.then(|| "r_".to_string()));
     all.extend(args.iter().cloned());
-    format!("tyFn_{}({})", f.name, all.join(", "))
+    format!("{}({})", fn_name(f), all.join(", "))
 }
 
 /// The `fn` declarations of the spec, `tyFn_<name>`. They take the externs, the location where their
 /// errors are and the collector of the reports before their own parameters, those of them that they
-/// need
+/// need. So do the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
-    for f in x.p.code.funs.iter().filter(|f| f.kind == FunKind::User) {
+    for f in x.p.code.funs.iter().filter(|f| matches!(f.kind, FunKind::User | FunKind::Clause { .. } | FunKind::Init { .. })) {
         let s = shape(f);
         let mut b = Body::new(x, f);
         let mut ps = vec![];
@@ -106,7 +115,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         ps.extend(f.params.iter().map(|p| format!("{} {}", b.names[p.var.index()], x.go(f.vars[p.var.index()].ty))));
         let ret = if x.types().is_unit(f.ret) { String::new() } else { format!("{} ", x.go(f.ret)) };
         b.function();
-        *out += &format!("func tyFn_{}({}) {}{{\n{}}}\n\n", f.name, ps.join(", "), ret, b.out);
+        *out += &format!("func {}({}) {}{{\n{}}}\n\n", fn_name(f), ps.join(", "), ret, b.out);
     }
 }
 
@@ -133,7 +142,7 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
                         _ => {
                             let mut b = Body::new(x, fun);
                             b.function();
-                            *out += &format!("// {}\nfunc tyA{}(v_ []any, l_ []Loc, loc_ Loc, x_ Externs) any {{\n{}}}\n\n", fun.name, p, b.out);
+                            *out += &format!("// {}\nfunc tyA{}(v_ []any, l_ []Loc, loc_ Loc, x_ tyCx) any {{\n{}}}\n\n", fun.name, p, b.out);
                             format!("tyA{}", p)
                         }
                     };
@@ -143,6 +152,20 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
         });
     }
     all
+}
+
+/// `tyGuard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut String) {
+    let mut cases = String::new();
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f);
+        b.function();
+        *out += &format!("// {}\nfunc tyG{}(v_ any, loc_ Loc, x_ tyCx) bool {{\n{}}}\n\n", f.name, k, b.out);
+        cases += &format!("\tcase {}:\n\t\treturn tyG{}(v, loc, x)\n", h, k);
+    }
+    *out += &format!("func tyGuard(kind int, v any, loc Loc, x tyCx) bool {{\n\tswitch kind {{\n{}\t}}\n\treturn false\n}}\n\n", cases);
 }
 
 /// The symbol, if the action gives `Some` of its value and that is the same in Go
@@ -225,7 +248,8 @@ impl<'a> Body<'a> {
         let read = flow::reads(&stms, &self.plan);
         for p in &f.params {
             if let (ParamSource::Rhs(j), true) = (p.source, read.contains(&p.var)) {
-                self.line(format!("{} := tyAs[{}](v_[{}])", self.names[p.var.index()], self.ty(p.var), j));
+                let v = if f.kind == FunKind::Guard { "v_".to_string() } else { format!("v_[{}]", j) };
+                self.line(format!("{} := tyAs[{}]({})", self.names[p.var.index()], self.ty(p.var), v));
             }
         }
         if f.loops {
@@ -322,7 +346,7 @@ impl<'a> Body<'a> {
                 self.line(format!("{}{}", if is_call { "" } else { "_ = " }, self.op(op, ty).s));
             }
             Stm::Drop(x) => self.line(format!("_ = {}", self.value(x, self.f.ret).s)),
-            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+            Stm::SetState(h, a) => self.line(format!("x_.s.{} = {}", self.x.p.names.state[*h], self.atom(a).s)),
             Stm::Report { level, diagnostic, body } => {
                 self.reports += 1;
                 let name = if self.reports == 1 { "level_".to_string() } else { format!("level{}_", self.reports) };
@@ -600,7 +624,8 @@ impl<'a> Body<'a> {
                 self.with_errors_at(c, x.p.code.externs[*ext].ret, false, at)
             }
             Op::RangeLoc { lo, hi } => e(format!("tyRangeLoc(l_, {}, {}, loc_)", lo, hi), POSTFIX),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(format!("x_.s.{}", x.p.names.state[*h]), POSTFIX),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

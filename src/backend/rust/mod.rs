@@ -34,10 +34,17 @@ type TyV<'a> = StackValue<'a>;
 struct TyCx<'a> {
     a: &'a Arena,
     x: &'a dyn Externs,
+    //@fx
+    /// The current states of the handlers
+    s: &'a TyStateCells<'a>,
+    //@end
 }
 
 type TyActionFn = for<'a> fn(&[TyV<'a>], &[Loc], Loc, TyCx<'a>) -> TyResult<TyV<'a>>;
 type TyConvertFn = for<'a> fn(usize, &'a str, Loc, TyCx<'a>) -> Option<TyResult<TyV<'a>>>;
+//@fx
+type TyGuardFn = for<'a> fn(usize, &TyV<'a>, Loc, TyCx<'a>) -> TyResult<bool>;
+//@end
 
 fn ty_unit<'a>() -> TyV<'a> {
     StackValue::unit()
@@ -80,7 +87,14 @@ fn ty_cx<'a>(a: &'a Arena, x: &dyn Externs) -> TyCx<'a> {
     // Safety: every parse state that holds the context is gone when the function that called this
     // returns, and the values in the arena cannot refer to the externs: the methods of `Externs`
     // return data of any lifetime the caller chooses, not of `self`.
-    TyCx { a, x: unsafe { std::mem::transmute::<&dyn Externs, &'a dyn Externs>(x) } }
+    let x = unsafe { std::mem::transmute::<&dyn Externs, &'a dyn Externs>(x) };
+    TyCx {
+        a,
+        x,
+        //@fx
+        s: ty_state_cells(a),
+        //@end
+    }
 }
 
 "#;
@@ -104,7 +118,7 @@ const RESERVED_TYPES: &[&str] = &[
     // Internal names of the generated code; those of the runtime are found by `declared_type`
     "TyActionFn", "TyConvertFn", "TyCx", "TyV", "TyActCells", "TyGotoCells",
     "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyCat", "TyLexClass", "TyLexTrans", "TyLexAccept",
-    "TyLexer", "TyShared", "TyScratch", "TyStack", "TyDiag",
+    "TyLexer", "TyShared", "TyScratch", "TyStack", "TyDiag", "TyStates", "TyStateCells", "TyReadRow", "TyReadStep",
 ];
 
 /// The type that a line of the runtime declares
@@ -148,7 +162,7 @@ fn rs_bytes(b: &[u8]) -> String {
 
 /// Constructs that cannot be represented by the Rust backend.
 pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::effects_unsupported(c, "Rust")
+    super::values_unsupported(c, "Rust")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -223,23 +237,25 @@ impl<'a> Emitter<'a> {
         self.line("use std::fmt;");
         self.line("use std::rc::Rc as TyRc;");
         self.line("");
-        self.out.push_str(GLUE);
+        let runtime = |text| super::runtime(text, "//", c.has_effects());
+        self.out.push_str(&runtime(GLUE));
         if !c.externs.is_empty() {
-            self.out.push_str(TY_CX_FN);
+            self.out.push_str(&runtime(TY_CX_FN));
         }
         self.line("/// The type of the diagnostics in reports");
         let diag = self.x.diagnostic().unwrap_or("()".into());
         self.line(format!("type TyDiag<'a> = {};", diag));
         self.line("");
         self.table_types();
-        self.out.push_str(RUNTIME);
+        self.out.push_str(&runtime(RUNTIME));
         self.line("");
-        self.out.push_str(ARENA_RUNTIME);
+        self.out.push_str(&runtime(ARENA_RUNTIME));
         self.line("");
         self.token_kinds();
         self.types();
         self.externs();
         self.features();
+        self.states();
         self.levels();
         self.actions_and_tables();
         self.lexer();
@@ -388,6 +404,83 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `<'a>` if the states of the handlers are in the arena
+    fn states_lifetime(&self) -> &'static str {
+        if self.x.p.code.handlers.iter().any(|h| self.x.p.facts[h.state.index()].arena) { "<'a>" } else { "" }
+    }
+
+    /// The type `States`, the cells in which the actions find them, and `ty_states`, the initial ones
+    fn states(&mut self) {
+        if !self.c.has_effects() {
+            return;
+        }
+        let x = self.x;
+        let (code, names) = (&x.p.code, &x.p.names);
+        let lt = self.states_lifetime();
+        if code.handlers.is_empty() {
+            self.line("type TyStates<'a> = ();\n");
+        } else {
+            self.line("/// The states of the handlers. `States::new` gives the initial ones of the spec.");
+            self.line("#[derive(Clone, Copy, Debug)]");
+            self.line(format!("pub struct {}{} {{", names.states, lt));
+            for (h, f) in code.handlers.iter().zip(&names.state) {
+                self.line(format!("    /// The state of handler `{}`", h.name));
+                self.line(format!("    pub {}: {},", f, x.ty(h.state)));
+            }
+            self.line("}\n");
+            let externs = if self.c.externs.is_empty() { "" } else { ", x: &dyn Externs" };
+            let fails = self.init_fails();
+            self.line(format!("impl{} {}{} {{", lt, names.states, lt));
+            self.line("    /// The initial states");
+            let (ret, call) = if fails { ("Result<Self, SyntaxError>", "ty_states(cx).map_err(ty_action_error)") } else { ("Self", "ty_states(cx)") };
+            let arena = if lt.is_empty() { "arena: &Arena" } else { "arena: &'a Arena" };
+            self.line(format!("    pub fn new({}{}) -> {} {{", arena, externs, ret));
+            self.line(format!("        let cx = {};", if externs.is_empty() { "TyCx { a: arena, x: &TY_NO_EXTERNS, s: ty_state_cells(arena) }" } else { "ty_cx(arena, x)" }));
+            self.line(format!("        {}", call));
+            self.line("    }");
+            self.line("}\n");
+            self.line(format!("type TyStates<'a> = {}{};\n", names.states, lt));
+        }
+        self.line("/// The current states");
+        self.line("struct TyStateCells<'a> {");
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            self.line(format!("    {}: TyState<{}>,", f, x.ty(h.state)));
+        }
+        self.line("    ty_a: TyPhantomData<&'a ()>,");
+        self.line("}\n");
+        self.line("fn ty_state_cells<'a>(a: &'a Arena) -> &'a TyStateCells<'a> {");
+        self.line("    // Safety: a cell needs no value (`TyState`)");
+        self.line("    unsafe { &*(a.alloc_raw(size_of::<TyStateCells<'a>>(), align_of::<TyStateCells<'a>>()) as *const TyStateCells<'a>) }");
+        self.line("}\n");
+        self.line("#[inline]");
+        self.line("fn ty_get_states<'a>(cx: TyCx<'a>) -> TyStates<'a> {");
+        let all = |value: &dyn Fn(&String) -> String| names.state.iter().map(|f| format!("{}: {}", f, value(f))).collect::<Vec<_>>().join(", ");
+        let get = all(&|f| format!("cx.s.{}.get()", f));
+        self.line(if code.handlers.is_empty() { "    ()".into() } else { format!("    {} {{ {} }}", names.states, get) });
+        self.line("}\n");
+        self.line("#[inline]");
+        self.line("fn ty_set_states<'a>(cx: TyCx<'a>, states: &TyStates<'a>) {");
+        for f in &names.state {
+            self.line(format!("    cx.s.{}.set(states.{});", f, f));
+        }
+        self.line("}\n");
+        let fails = self.init_fails();
+        self.line(format!("fn ty_states<'a>(cx_: TyCx<'a>) -> {} {{", if fails { "TyResult<TyStates<'a>>" } else { "TyStates<'a>" }));
+        let mut inits = vec![];
+        for (h, f) in code.handlers.iter().zip(&names.state) {
+            let q = if body::can_fail(x, h.init) { "?" } else { "" };
+            inits.push(format!("{}: {}{}", f, body::call(x, h.init, &[], || "NO_LOC".into(), "r_"), q));
+        }
+        let value = if code.handlers.is_empty() { "()".into() } else { format!("{} {{ {} }}", names.states, inits.join(", ")) };
+        self.line(if fails { format!("    Ok({})", value) } else { format!("    {}", value) });
+        self.line("}\n");
+    }
+
+    /// Whether an initial state can raise an error
+    fn init_fails(&self) -> bool {
+        self.x.p.code.handlers.iter().any(|h| body::can_fail(self.x, h.init))
+    }
+
     fn features(&mut self) {
         let c = self.c;
         if c.features.is_empty() {
@@ -444,7 +537,8 @@ impl<'a> Emitter<'a> {
         self.line(format!("    let level_of = {};", level_of));
         self.line("    let scratch = TyScratch::new(cx.a);");
         self.line("    let r_ = TyReporter::new(cx.a, &level_of);");
-        self.line("    let cx_ = TyCx { a: scratch.arena(), x: cx.x };");
+        let cells = if self.c.has_effects() { ", s: ty_state_cells(scratch.arena())" } else { "" };
+        self.line(format!("    let cx_ = TyCx {{ a: scratch.arena(), x: cx.x{} }};", cells));
         let call = body::call(self.x, f, &["v".into()], || "NO_LOC".into(), "&r_");
         self.line(format!("    let res = {};", if body::can_fail(self.x, f) { call } else { format!("Ok({})", call) }));
         self.line("    r_.finish(res)");
@@ -455,6 +549,9 @@ impl<'a> Emitter<'a> {
     fn actions_and_tables(&mut self) {
         body::functions(self.x, &mut self.out);
         let fns = body::actions(self.x, &mut self.out);
+        if self.c.has_effects() {
+            body::guards(self.x, &mut self.out);
+        }
         let g = self.g;
         self.line("static TY_PRODS: &[(usize, usize, TyActionFn)] = &[");
         for (p, f) in fns.iter().enumerate() {
@@ -463,7 +560,7 @@ impl<'a> Emitter<'a> {
         }
         self.line("];");
         let names: Vec<String> =
-            (0..g.terminals.len()).map(|i| if i == 0 { rs_str("end of input") } else { rs_str(&g.terminals[i].name) }).collect();
+            (0..g.terminals.len()).map(|i| if i == 0 { rs_str("end of input") } else { rs_str(g.terminals[i].shown()) }).collect();
         self.line(format!("static TY_TERM_NAMES: &[&str] = &[{}];", names.join(", ")));
         let prefer: Vec<String> = g.prods.iter().map(|p| p.prefer.to_string()).collect();
         self.line(format!("static TY_PREFER: &[bool] = &[{}];", prefer.join(", ")));
@@ -558,6 +655,20 @@ impl<'a> Emitter<'a> {
         self.line(format!("    recovers: {},", r.recovers));
         let brackets: Vec<String> = r.brackets.iter().map(|x| x.to_string()).collect();
         self.line(format!("    brackets: &[{}],", brackets.join(", ")));
+        if self.c.has_effects() {
+            let k = &self.tables.classify;
+            let bases: Vec<String> = k.bases.iter().map(|x| x.to_string()).collect();
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, b)| format!("({}, {})", h, b)).collect();
+            let more = format!(
+                "    bases: &[{}],\n    width: {},\n    reads: {},\n    steps: {},\n    hidden: &[{}],\n    guard: ty_guard,",
+                bases.join(", "),
+                k.width,
+                nums(&k.rows[i]),
+                nums(&k.steps),
+                hidden.join(", ")
+            );
+            self.line(more);
+        }
         self.line("};");
         self.line("");
     }
@@ -654,7 +765,8 @@ impl<'a> Emitter<'a> {
     fn parse_options(&mut self, features: bool, levels: bool) {
         self.line("/// How to parse: `ParseOptions { max_errors: 1, ..Default::default() }.parse_x(&arena, text)`.");
         self.line("#[derive(Clone, Debug)]");
-        self.line("pub struct ParseOptions {");
+        let lt = self.states_lifetime();
+        self.line(format!("pub struct ParseOptions{} {{", lt));
         self.line("    /// Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error.");
         self.line("    pub max_errors: usize,");
         if features {
@@ -670,9 +782,14 @@ impl<'a> Emitter<'a> {
             self.line("    /// token read, and for 1000 more (0: the default, 200). An input that takes more is an error.");
             self.line("    pub glr_limit: usize,");
         }
+        let states = &self.x.p.names.states;
+        if !states.is_empty() {
+            self.line("    /// The states of the handlers at the start; None: the initial ones of the spec");
+            self.line(format!("    pub states: Option<{}{}>,", states, lt));
+        }
         self.line("}");
         self.line("");
-        self.line("impl Default for ParseOptions {");
+        self.line(format!("impl Default for ParseOptions{} {{", if lt.is_empty() { "" } else { "<'_>" }));
         self.line("    fn default() -> Self {");
         let mut fields = vec!["max_errors: TY_MAX_ERRORS"];
         if features {
@@ -683,6 +800,9 @@ impl<'a> Emitter<'a> {
         }
         if self.c.glr {
             fields.push("glr_limit: TY_GLR_LIMIT");
+        }
+        if !states.is_empty() {
+            fields.push("states: None");
         }
         self.line(format!("        ParseOptions {{ {} }}", fields.join(", ")));
         self.line("    }");
@@ -701,7 +821,13 @@ impl<'a> Emitter<'a> {
             la = ", levels";
         }
         let xp = if has_ext { ", x: &dyn Externs" } else { "" };
-        let cx = if has_ext { "ty_cx(arena, x)" } else { "TyCx { a: arena, x: &TY_NO_EXTERNS }" };
+        let fx = c.has_effects();
+        let states = self.x.p.names.states.clone();
+        let lt = self.states_lifetime();
+        // `ParseOptions<'a>` takes the lifetime of the methods
+        let (olt, mlt) = if lt.is_empty() { ("", "<'a>") } else { (lt, "") };
+        let cells = if fx { ", s: ty_state_cells(arena)" } else { "" };
+        let cx = if has_ext { "ty_cx(arena, x)".to_string() } else { format!("TyCx {{ a: arena, x: &TY_NO_EXTERNS{} }}", cells) };
         let tables = if multi { "ty_tables(features)" } else { "&TY_TABLES" };
         let lex = if c.tokens_vary { "ty_lexer(features)" } else { "&TY_LEXER" };
         let diag = self.x.diagnostic();
@@ -731,8 +857,17 @@ impl<'a> Emitter<'a> {
                 self.check_fn(base, f, &ret);
             }
             // The parse of a token sequence, shared by the public functions
-            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>, o: &ParseOptions) -> Parsed<{}{}> {{", base, ret, diag_ty));
-            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, cx);", run, otables, state, max));
+            let clone = if fx { " + Clone" } else { "" };
+            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}, o: &ParseOptions{}) -> Parsed<{}{}> {{", base, clone, olt, ret, diag_ty));
+            if !states.is_empty() && self.init_fails() {
+                self.line("    let states = match o.states.map_or_else(|| ty_states(cx), Ok) {");
+                self.line("        Ok(states) => states,");
+                self.line("        Err(e) => return Parsed { value: None, errors: vec![ty_action_error(e)], diagnostics: vec![] },");
+                self.line("    };");
+            } else if fx {
+                self.line(if states.is_empty() { "    let states = ();" } else { "    let states = o.states.unwrap_or_else(|| ty_states(cx));" });
+            }
+            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, cx{});", run, otables, state, max, if fx { ", states" } else { "" }));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
             if check.is_some() {
                 self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, if has_diag { ", &o.levels" } else { "" }));
@@ -757,19 +892,24 @@ impl<'a> Emitter<'a> {
             self.line(format!("    ParseOptions::default().parse_{}_tokens(arena, tokens{})", base, xa));
             self.line("}");
             self.line("");
-            self.line("impl ParseOptions {");
+            self.line(format!("impl{} ParseOptions{} {{", olt, olt));
             if !c.lexers.is_empty() {
                 self.line(format!("    /// `parse_{}` with these options", base));
-                self.line(format!("    pub fn parse_{}<'a>(&self, arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+                self.line(format!("    pub fn parse_{}{}(&self, arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, mlt, xp, ret, diag_ty));
                 self.line(format!("        let (o, cx) = (self, {});", cx));
                 self.line(format!("        ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx), o)", base, olex));
                 self.line("    }");
                 self.line("");
             }
             self.line(format!("    /// `parse_{}_tokens` with these options", base));
-            self.line(format!("    pub fn parse_{}_tokens<'a>(&self, arena: &'a Arena, tokens: Vec<Token<'a>>{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+            self.line(format!("    pub fn parse_{}_tokens{}(&self, arena: &'a Arena, tokens: Vec<Token<'a>>{}) -> Parsed<{}{}> {{", base, mlt, xp, ret, diag_ty));
             self.line(format!("        let (o, cx) = (self, {});", cx));
-            self.line(format!("        ty_parse_{}(cx, ty_check_tokens({}, cx, tokens), o)", base, otables));
+            if fx {
+                self.line(format!("        let tokens: Vec<Token<'a>> = ty_check_tokens({}, cx, tokens).collect();", otables));
+                self.line(format!("        ty_parse_{}(cx, tokens.iter().cloned(), o)", base));
+            } else {
+                self.line(format!("        ty_parse_{}(cx, ty_check_tokens({}, cx, tokens), o)", base, otables));
+            }
             self.line("    }");
             self.line("}");
             self.line("");
@@ -786,10 +926,29 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             self.line("/// Entry point of the checkpoint API: the values it builds live in `arena`.");
-            let fparam = if multi { format!(", features: {}", self.x.p.names.features) } else { String::new() };
-            let (xp, cx) = if has_ext { (", x: &'a dyn Externs", "TyCx { a: arena, x }") } else { ("", cx) };
+            let mut fparam = if multi { format!(", features: {}", self.x.p.names.features) } else { String::new() };
+            if !states.is_empty() {
+                self.line("/// `states`: of the handlers; None: the initial ones of the spec.");
+                fparam += &format!(", states: Option<{}{}>", states, lt);
+            }
+            let (xp, cx) = if has_ext { (", x: &'a dyn Externs", format!("TyCx {{ a: arena, x{} }}", cells)) } else { ("", cx.clone()) };
             self.line(format!("pub fn start_{}<'a>(arena: &'a Arena{}{}) -> Checkpoint<'a> {{", base, xp, fparam));
-            self.line(format!("    ty_start({}, {}, {})", tables, state, cx));
+            if !fx {
+                self.line(format!("    ty_start({}, {}, {})", tables, state, cx));
+            } else if states.is_empty() {
+                self.line(format!("    ty_start({}, {}, {}, ())", tables, state, cx));
+            } else {
+                self.line(format!("    let cx = {};", cx));
+                if self.init_fails() {
+                    self.line("    let states = match states.map_or_else(|| ty_states(cx), Ok).map_err(ty_action_error) {");
+                    self.line("        Ok(states) => states,");
+                    self.line("        Err(error) => return Checkpoint::Rejected { errors: vec![error.clone()], error },");
+                    self.line("    };");
+                } else {
+                    self.line("    let states = states.unwrap_or_else(|| ty_states(cx));");
+                }
+                self.line(format!("    ty_start({}, {}, cx, states)", tables, state));
+            }
             self.line("}");
             self.line("");
         }

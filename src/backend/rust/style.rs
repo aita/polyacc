@@ -18,6 +18,8 @@ impl Style for RustStyle {
             What::Type(t) => (Module, or_t(camel_case(t))),
             What::TypePart { ty, part, .. } => (Module, format!("{}{}", ty, part)),
             What::Ctor { name, .. } => (Scope::Cases, if KEYWORDS.contains(&name) { format!("{}_", name) } else { name.into() }),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, field(h)),
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, or_t(camel_case(f))),

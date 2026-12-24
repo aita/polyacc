@@ -24,7 +24,7 @@ impl Parser {
     fn error(&self, kinds: &[usize]) -> Option<(usize, SyntaxError)> {
         let end = (kinds.last() != Some(&EOF)).then_some(EOF);
         let tokens = kinds.iter().copied().chain(end).enumerate().map(|(i, k)| token(k, i)).collect();
-        let (_, errors) = run(self.t, self.glr.then_some(usize::MAX), self.state, tokens, 1);
+        let (_, errors) = run(self.t, self.glr.then_some(usize::MAX), self.state, tokens, 1, unit());
         errors.into_iter().find(|e| !e.message.starts_with("ambiguous input")).map(|e| (e.loc.start.offset, e))
     }
 
@@ -37,7 +37,14 @@ impl Parser {
     /// The terminals in the row of the state that an LR parser finds the error in
     fn row(&self, kinds: &[usize]) -> usize {
         let mut tokens = kinds.iter().enumerate().map(|(i, &k)| token(k, i));
-        let TyFastEnd::Stopped(Checkpoint::HandlingError(h), _) = ty_fast(self.t.0, self.state, &mut tokens, &mut None, TY_CX) else { panic!("no error") };
+        let mut cp = start(self.t, self.state, unit());
+        let h = loop {
+            cp = match &cp {
+                Checkpoint::InputNeeded(_) => cp.offer(tokens.next().expect("an error")),
+                Checkpoint::HandlingError(h) => break h.clone(),
+                _ => cp.resume(),
+            };
+        };
         self.t.0.actions(h.env.state()).filter(|x| x.0 != 1).count()
     }
 }
@@ -47,8 +54,9 @@ fn compare(name: &str, inputs: usize) -> (usize, usize, usize) {
     let path = format!("{}/{}", env!("CARGO_MANIFEST_DIR"), name);
     let out = crate::check(name, &std::fs::read_to_string(path).unwrap());
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
+    let host = Host::new(std::cell::RefCell::new(unit()));
     let action = |_: &[Value], _: &[Loc], _: Loc| Ok(unit());
-    let shared = shared(&c, &g, &v, g.prods.iter().map(|_| Box::new(action) as ActionImpl).collect(), None);
+    let shared = shared(&c, &g, &v, g.prods.iter().map(|_| Box::new(action) as ActionImpl).collect(), Box::new(|_, _, _| Ok(false)), host);
     let mut rng = Rng(7);
     let (mut errors, mut fewer, mut more) = (0, 0, 0);
     for n in 0..inputs {

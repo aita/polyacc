@@ -13,7 +13,7 @@ pub struct TypeFacts {
     /// Some code or declaration has a value of it. (`SyntaxError` need not have one.)
     pub used: bool,
     /// The host can get or make a value of it: it is part of the value of a rule or token, of a
-    /// diagnostic, or of a type of an extern
+    /// diagnostic, of the state of a handler, or of a type of an extern
     pub public: bool,
     /// It holds a string, list, map or node, which lie in the arena where there is one
     pub arena: bool,
@@ -56,13 +56,14 @@ pub fn facts(c: &Checked, g: &Grammar, code: &mut Code) -> Vec<TypeFacts> {
     }
     let mut public: Vec<TyId> = symbols.into_iter().map(|t| code.types.of(t)).collect();
     public.extend(code.externs.iter().flat_map(|x| x.params.iter().chain([&x.ret])));
+    public.extend(code.handlers.iter().map(|h| h.state));
     let defs: Vec<TyId> = (0..code.types.defs.len()).map(|d| code.types.intern(Type::Named(d))).collect();
     let types = &code.types;
     let error = c.syntax_error_type.0 as usize;
     public.extend(c.diagnostic_type.map(|d| defs[d.0 as usize]));
 
     let mut used: Vec<TyId> = (0..defs.len()).filter(|d| *d != error).map(|d| defs[d]).collect();
-    used.extend(public.iter().chain(code.handlers.iter().map(|h| &h.state)));
+    used.extend(&public);
     used.extend(code.funs.iter().flat_map(|f| f.vars.iter().map(|v| v.ty).chain([f.ret])));
     let mut literals = Literals(vec![]);
     code.funs.iter().for_each(|f| f.body.visit(&mut literals));

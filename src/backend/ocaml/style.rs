@@ -21,6 +21,8 @@ impl Style for OcamlStyle {
             What::Type(t) => (Module, ty(snake_case(t).to_ascii_lowercase())),
             What::TypePart { ty, .. } => (Module, format!("{}_kind", ty)),
             What::Ctor { name, .. } => (Scope::Ctors, ident_ok(name)),
+            What::States => (Module, ty("states".into())),
+            What::State(h) => (Scope::States, field(&snake_case(h).to_ascii_lowercase())),
             What::Features => (Scope::Free, "features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, ty(snake_case(f))),

@@ -338,6 +338,23 @@ starts = ["prog"]
 vocab = ["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "=", "1", "2"]
 configs = []
 
+[effects_init]
+path = tests/cross/effects_init.polypact
+inputs = tests/cross/effects_init.inputs
+expected = tests/cross/effects_init.expected
+starts = ["main"]
+vocab = ["a", "b", ";", ";", "$"]
+configs = []
+init = ["Seen=map_set(map_empty(), \"z\", true)"]
+
+[guards]
+path = tests/cross/guards.polypact
+inputs = tests/cross/guards.inputs
+expected = tests/cross/guards.expected
+starts = ["stmts", "expr"]
+vocab = ["0", "0", "1", "2", "12", "13", "1.5", "2.5", "x", "nil", "-", "(", ")", ",", ";", ";", "=", "#", "#", "!", "$"]
+configs = []
+
 [c_effects]
 path = examples/c/c_effects.polypact
 inputs = tests/cross/c_effects.inputs

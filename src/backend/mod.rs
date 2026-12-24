@@ -306,8 +306,8 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> RepairTables {
     RepairTables { terms, nts, keep: c.repair, recovers, brackets }
 }
 
-/// Why a built-in backend refuses a spec with effects, guarded terminals or tokens whose value is an
-/// expression: none generates code for them yet (`polypact run` runs them).
+/// Why a backend refuses a spec with effects, guarded terminals or tokens whose value is an expression, if
+/// it has no code for them.
 pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
     let what = match (c.effects.is_empty(), c.guards.is_empty()) {
         (false, true) => Some("effects are"),
@@ -315,8 +315,54 @@ pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
         (false, false) => Some("effects and guarded terminals are"),
         (true, true) => None,
     };
+    what.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).chain(values_unsupported(c, backend)).collect()
+}
+
+/// The same for the values of tokens alone
+pub fn values_unsupported(c: &Checked, backend: &str) -> Vec<String> {
     let values = (!c.token_values.is_empty()).then_some("token values other than `-> f($text)`, with an extern `f`, are");
-    what.into_iter().chain(values).map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
+    values.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
+}
+
+/// The text of a runtime for a parser with or without effects and guards. In a runtime,
+///
+/// ```text
+/// //@fx
+/// what a parser with effects or guards has
+/// //@plain
+/// //- what the others have in its place
+/// //@end
+/// ```
+///
+/// (`mark` is `//`, or what else starts a comment; `//@plain` and what follows it may be missing). So that
+/// what a grammar does not use costs nothing, and the file is a program as it is: `polypact run` includes
+/// that of Rust.
+pub fn runtime(text: &str, mark: &str, fx: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    // Whether the lines are for all, for those with effects or for the others
+    let mut part = None;
+    for l in text.lines() {
+        match l.trim_start().strip_prefix(mark) {
+            Some("@fx") => part = Some(true),
+            Some("@plain") => part = Some(false),
+            Some("@end") => part = None,
+            _ if part == Some(!fx) => {}
+            Some(rest) if part == Some(false) => {
+                let rest = rest.strip_prefix('-').unwrap_or_else(|| panic!("a line of a `plain` part is not a comment: {}", l));
+                if !rest.is_empty() {
+                    out.push_str(&l[..l.len() - l.trim_start().len()]);
+                    out.push_str(rest.strip_prefix(' ').unwrap_or(rest));
+                }
+                out.push('\n');
+            }
+            _ => {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+    }
+    assert!(part.is_none(), "a part of the runtime has no end");
+    out
 }
 
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.

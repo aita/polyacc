@@ -23,6 +23,8 @@ impl Style for CppStyle {
             What::Terminal(t) => (Module, format!("TOK_{}", t)),
             What::Type(t) => (Module, ident(t)),
             What::Ctor { name, .. } => (Scope::Members, ident(name)),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, field(&crate::backend::snake_case(h))),
             What::Features => (Scope::Free, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, camel_case(&ident(f))),

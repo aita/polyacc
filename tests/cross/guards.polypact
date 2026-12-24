@@ -1,0 +1,56 @@
+// Guarded terminals without effects (DESIGN §3.6): guards on tokens with and without a value, on
+// several tokens, after reductions that may lead nowhere, and guards that fail.
+grammar Guards
+
+type Expr =
+  | Num(int)
+  | Zero
+  | Real(float)
+  | Name(string)
+  | Neg(Expr)
+  | Sub(Expr, Expr)
+  | Pair(Expr, Expr)
+  | Unit
+  | Bad(string)
+
+type Stmt = Eval(Expr) | Set(string, Expr) | Even(int) | Small(int) | Tight(Expr)
+
+fn even(n: int) -> bool = n % 2 == 0
+
+fn checked(n: int) -> int = if n == 13 then fail("13 is not a number") else n
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token REAL(float)  = /[0-9]+\.[0-9]+/ -> parse_float($text)
+token NAME(string) = /[a-z]+/
+token "-" "(" ")" "," ";" "=" "#" "!"
+skip /[ \n]+/
+
+start stmts
+start expr
+
+rule stmts = | ss=stmt* -> ss
+
+rule stmt =
+  | e=expr ";"                               -> Eval(e)
+  | x=NAME if x != "nil" "=" e=expr ";"      -> Set(x, e)
+  | "#" n=NUM if even(checked(n)) ";"        -> Even(n)
+  | "#" n=NUM if n < 10 ";"                  -> Small(n)
+  | "!" if same_start($loc, $loc) e=expr ";" -> Tight(e)
+  | e=error ";"                              -> Eval(Bad(e.message))
+
+rule expr =
+  | e=unary            -> e
+  | a=expr "-" b=unary -> Sub(a, b)
+
+rule unary =
+  | e=atom      -> e
+  | "-" e=unary -> Neg(e)
+
+rule atom =
+  | n=NUM                     -> Num(n)
+  | n=NUM if n == 0           -> Zero
+  | r=REAL if r == 1.5        -> Unit
+  | r=REAL                    -> Real(r)
+  | x=NAME                    -> Name(x)
+  | "(" e=expr ")"            -> e
+  | "(" a=expr "," b=expr ")" -> Pair(a, b)

@@ -281,8 +281,9 @@ to get wrong; the two Python runtimes named at the top are the precise reference
 
 ### Effects and guarded terminals
 
-DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/interp/rt/fx.rs`
-(about 450 lines: classification, states, recovery and repair).
+DESIGN §3.6 and §3.8 give the reasons. The reference implementation is the runtime of Rust,
+`src/backend/rust/runtime.rs`, in the parts between `//@fx` and `//@plain` or `//@end`; the
+interpreter includes it.
 
 - **States.** The parser has one *current state* per handler, in the order of `handlers`: the
   initial one given by the caller, or the value of `init`. An operation evaluates its arguments

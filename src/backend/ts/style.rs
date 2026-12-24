@@ -17,6 +17,8 @@ impl Style for TsStyle {
             // The value of an enum is a string
             What::Ctor { name, kind: K::Enum, .. } => (Scope::Free, name.into()),
             What::Ctor { name, .. } => (Module, name.into()),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, lower_camel(h)),
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, property(f)),
             What::Feature(f) => (Module, camel_case(f)),

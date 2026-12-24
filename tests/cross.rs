@@ -166,6 +166,7 @@ CASES
 	} else {
 		out = append(out, "rejected")
 	}
+STATES
 	for _, e := range errs {
 		out = append(out, "error "+m.ToSexp(e))
 	}
@@ -302,6 +303,7 @@ CASES
     } else {
         out.push("rejected".into());
     }
+STATES
     for e in errs {
         out.push(format!("error {}", e));
     }
@@ -1291,6 +1293,46 @@ fn with_surrogates(line: &str) -> String {
     line.replace(is_surrogate, &format!("\\u{:04x}", first as u32 - 0x1000))
 }
 
+/// The states of the handlers that the cases with a `!` start with (`init` in conformance.manifest), as
+/// an expression of the language
+fn init_states(name: &str, lang: &str) -> &'static str {
+    match (name, lang) {
+        ("effects", "go") => {
+            r#"(func() *m.States {
+			s := m.NewStates()
+			s.Counter = 100
+			var none *m.Map[string, bool]
+			s.Scopes = &m.Names{Scopes: []*m.Map[string, bool]{none, none.Set("x", true).Set("T", false)}, Asked: 7}
+			return &s
+		})()"#
+        }
+        ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
+        ("effects_init", "rust") => r#"m::States { seen: m::Map::new().set(arena, "z", true) }"#,
+        ("effects", "rust") => {
+            r#"m::States {
+        counter: 100,
+        scopes: m::Names::new(arena, m::NamesData {
+            scopes: arena.alloc_slice(&[m::Map::new(), m::Map::new().set(arena, "x", true).set(arena, "T", false)]),
+            asked: 7,
+        }),
+        ..m::States::new(arena)
+    }"#
+        }
+        _ => "",
+    }
+}
+
+/// The states of the handlers at the end of a parse are read with the checkpoint API, which makes no
+/// repairs: without those of the cases that have errors, if the parse functions repair them
+fn without_repaired_states(out: &str) -> String {
+    let mut kept = String::new();
+    for case in out.split_inclusive("\n# ").flat_map(|c| c.strip_suffix("# ").map_or(vec![c], |c| vec![c, "# "])) {
+        let errors = case.lines().any(|l| l.starts_with("error "));
+        case.split_inclusive('\n').filter(|l| !errors || !l.starts_with("state ")).for_each(|l| kept.push_str(l));
+    }
+    kept
+}
+
 /// What the check of each language needs
 struct Cx<'a> {
     spec: &'a Spec,
@@ -1307,6 +1349,10 @@ struct Cx<'a> {
     diags: bool,
     /// `tokenize` takes the features too
     vary: bool,
+    /// The handlers of the spec, whose states the drivers print
+    handlers: Vec<String>,
+    /// The parse functions make repairs
+    repair: bool,
     /// Inputs with bytes that are not UTF-8, for C, C++, Go and OCaml, and what the drivers printed
     bytes: &'a Path,
     bytes_out: &'a std::sync::Mutex<Vec<(String, String)>>,
@@ -1415,8 +1461,9 @@ fn run_spec(spec: &Spec) {
     let want = big_stack(&|| interpret(spec, &src, &cases));
     let n = want.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
-    let diags = polypact::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
-    let vary = polypact::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
+    let checked = polypact::check(spec.path, &src).checked.unwrap();
+    let (diags, vary, repair) = (!checked.diagnostics.is_empty(), checked.tokens_vary, checked.repair);
+    let handlers: Vec<String> = checked.handlers.iter().map(|h| h.name.clone()).collect();
     // Inputs that are not Unicode text
     let line = |(start, text): &(String, String)| format!("[{}, {}]\n", json_str(start), json_str(text));
     let bytes = dir.join("bytes.jsonl");
@@ -1439,9 +1486,11 @@ fn run_spec(spec: &Spec) {
         compare(&name, "the expected output", &cases, short, &expected);
     }
 
+    let want = if repair && !handlers.is_empty() { without_repaired_states(&want) } else { want };
+
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
     let bytes_out = std::sync::Mutex::new(Vec::new());
-    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
+    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary, handlers, repair, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
     if miri {
         check_miri(&cx);
         eprintln!("{}: {} cases pass under Miri", name, n);
@@ -1460,6 +1509,8 @@ fn run_spec(spec: &Spec) {
         ("ocaml", |cx| check_ocaml(cx, false)),
         ("go", check_go),
     ];
+    // Those that have effects and guards so far
+    let ready = ["rust", "go"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -1467,7 +1518,7 @@ fn run_spec(spec: &Spec) {
             .map(|(tool, check)| {
                 let cx = &cx;
                 // (Without `py_externs` the spec is not for Python)
-                let skip = *tool == "python" && cx.spec.py_externs.is_empty();
+                let skip = *tool == "python" && cx.spec.py_externs.is_empty() || checked.has_effects() && !ready.contains(tool);
                 s.spawn(move || (!skip && have(tool)).then(|| check(cx)).is_some())
             })
             .collect();
@@ -1503,6 +1554,13 @@ fn big_stack(f: &(dyn Fn() -> String + Sync)) -> String {
     std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).unwrap().join().unwrap())
 }
 
+/// The `init` line of a spec in tests/cross/conformance.manifest
+fn conformance_init(name: &str) -> Option<String> {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cross/conformance.manifest")).unwrap();
+    let section = text.split_once(&format!("\n[{}]\n", name))?.1.split("\n[").next().unwrap().to_string();
+    section.lines().find_map(|l| l.strip_prefix("init = ").map(String::from))
+}
+
 /// The interpreter's output for the cases.
 fn interpret(spec: &Spec, src: &str, cases: &[(String, String)]) -> String {
     let out = polypact::check(spec.path, src);
@@ -1515,7 +1573,22 @@ fn interpret(spec: &Spec, src: &str, cases: &[(String, String)]) -> String {
         Some((st, k)) => (st.to_string(), configs[k.parse::<usize>().unwrap()]),
         None => (st.to_string(), 0),
     };
-    polypact::interp::cross_output(&it, &config_of, cases)
+    let name = Path::new(spec.path).file_stem().unwrap().to_string_lossy();
+    let init: Vec<String> = match conformance_init(&name) {
+        Some(line) => polypact::conformance::json_strings(&line).unwrap(),
+        None => vec![],
+    };
+    let mut out = String::new();
+    for (i, (start, text)) in cases.iter().enumerate() {
+        let (start, config) = config_of(start);
+        it.reset_states();
+        let start = start.strip_suffix('!').map_or(start.as_str(), |s| {
+            init.iter().for_each(|x| it.init(x).unwrap());
+            s
+        });
+        polypact::interp::cross_case(&it, i, start, config, text, &mut out);
+    }
+    out
 }
 
 /// Python, plain and with the extension built by Cython
@@ -1543,6 +1616,7 @@ fn check_go(cx: &Cx) {
     let has_ext = !cx.spec.go_externs.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
     let f = if cx.multi { "Features: F, " } else { "" };
+    let f = &if cx.handlers.is_empty() { f.to_string() } else { format!("{}States: S, ", f) };
     let mut cases_go = String::new();
     for (rule, gname) in cx.spec.starts {
         let _ = writeln!(cases_go, "\tcase {:?}:", rule);
@@ -1557,8 +1631,30 @@ fn check_go(cx: &Cx) {
     } else {
         (String::new(), String::new())
     };
+    let mut fxsetup = String::new();
+    let mut states_go = String::new();
+    if !cx.handlers.is_empty() {
+        fxsetup = "\n\tvar S *m.States\n\tstart, on := strings.CutSuffix(start, \"!\")\n\t_ = on\n".into();
+        if !init_states(cx.name, "go").is_empty() {
+            fxsetup += &format!("\tif on {{\n\t\tS = {}\n\t}}", init_states(cx.name, "go"));
+        }
+        // The states at the end, from the checkpoint API
+        let _ = writeln!(states_go, "\tif (failed == nil || failed.HasValue) && (len(errs) == 0 || {}) {{\n\t\tvar cp m.Checkpoint\n\t\tswitch start {{", !cx.repair);
+        for (rule, gname) in cx.spec.starts {
+            let args: Vec<&str> = [has_ext.then_some("X"), cx.multi.then_some("F"), Some("S")].into_iter().flatten().collect();
+            let _ = writeln!(states_go, "\t\tcase {:?}:\n\t\t\tcp = m.Start{}({})", rule, gname, args.join(", "));
+        }
+        states_go += "\t\t}\n\t\ttoks := m.Tokenize(src TXARG)\n\t\tfor done := false; !done; {\n\t\t\tswitch c := cp.(type) {\n";
+        states_go += "\t\t\tcase *m.InputNeeded:\n\t\t\t\tcp = c.Offer(toks[0])\n\t\t\t\ttoks = toks[1:]\n";
+        states_go += "\t\t\tcase interface{ Resume() m.Checkpoint }:\n\t\t\t\tcp = c.Resume()\n\t\t\tcase *m.Accepted:\n";
+        for h in &cx.handlers {
+            let _ = writeln!(states_go, "\t\t\t\tout = append(out, \"state {} \"+m.ToSexp(c.States.{}))", h, polypact::backend::camel_case(h));
+        }
+        states_go += "\t\t\t\tdone = true\n\t\t\t}\n\t\t}\n\t}\n";
+    }
     let driver = GO_DRIVER
-        .replace("FEATSETUP", &fsetup)
+        .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
+        .replace("STATES\n", &states_go)
         .replace("FEATS", &fdecl)
         .replace("PKG", &pkg)
         .replace("EXTERNS", cx.spec.go_externs)
@@ -1617,7 +1713,33 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
     let module = rs.path.trim_end_matches(".rs").to_string();
     let has_ext = !cx.spec.rs_externs.is_empty();
     let xarg = if has_ext { ", &ext" } else { "" };
-    let opts = if cx.multi { "m::ParseOptions { features: f, ..Default::default() }" } else { "m::ParseOptions::default()" };
+    let mut opts = vec![];
+    opts.extend(cx.multi.then_some("features: f"));
+    opts.extend((!cx.handlers.is_empty()).then_some("states: init(arena, on)"));
+    opts.push("..Default::default()");
+    let opts = if opts.len() == 1 { "m::ParseOptions::default()".to_string() } else { format!("m::ParseOptions {{ {} }}", opts.join(", ")) };
+    let init = init_states(cx.name, "rust");
+    let fxsetup = if cx.handlers.is_empty() { "" } else { "    let (start, on) = start.strip_suffix('!').map_or((start, false), |s| (s, true));\n" };
+    let init_fn = match (cx.handlers.is_empty(), init) {
+        (true, _) => String::new(),
+        (_, "") => "fn init<'a>(_arena: &'a m::Arena, _on: bool) -> Option<m::States<'a>> {\n    None\n}\n".into(),
+        (_, init) => format!("fn init<'a>(arena: &'a m::Arena, on: bool) -> Option<m::States<'a>> {{\n    on.then(|| {})\n}}\n", init),
+    };
+    // The states at the end, from the checkpoint API
+    let mut states_rs = String::new();
+    if !cx.handlers.is_empty() {
+        let _ = writeln!(states_rs, "    if accepted && (errs.is_empty() || {}) {{\n        let mut toks = m::tokenize(arena, src TXARG).into_iter();\n        let mut cp = match start {{", !cx.repair);
+        for (rule, _) in cx.spec.starts {
+            let _ = writeln!(states_rs, "            {:?} => m::start_{}(arena{}{}, init(arena, on)),", rule, rule, xarg, if cx.multi { ", f" } else { "" });
+        }
+        let _ = writeln!(states_rs, "            _ => unreachable!(),\n        }};\n        loop {{\n            cp = match &cp {{");
+        let _ = writeln!(states_rs, "                m::Checkpoint::InputNeeded(_) => cp.offer(toks.next().unwrap()),");
+        let _ = writeln!(states_rs, "                m::Checkpoint::Accepted {{ states, .. }} => {{");
+        for h in &cx.handlers {
+            let _ = writeln!(states_rs, "                    out.push(format!(\"state {} {{}}\", m::to_sexp(&states.{})));", h, polypact::backend::snake_case(h));
+        }
+        let _ = writeln!(states_rs, "                    break;\n                }}\n                _ => cp.resume(),\n            }};\n        }}\n    }}");
+    }
     let ds = if cx.diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
     let mut cases_rs = String::new();
     for (rule, _) in cx.spec.starts {
@@ -1634,7 +1756,7 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
                 let c = m::to_owned(v);
                 assert_eq!(Some(m::to_sexp(&c)), res.1, "to_owned");
                 assert!(m::to_sexp(&v).contains("NaN") || c.get() == v, "to_owned: not equal");
-                let r = owned_like(&c, |arena| o.parse_{rule}(arena, src{xarg}));
+                let r = owned_like(&c, |arena| ({opts}).parse_{rule}(arena, src{xarg}));
                 let own = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
                 assert_eq!(own, res, "Owned");
             }}
@@ -1655,10 +1777,11 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
         .replace("DIAG_A", if cx.diags { "m::Diagnostic<'a>" } else { "()" })
         .replace("DIAG_S", if cx.diags { "m::Diagnostic<'static>" } else { "()" })
         .replace("EXTSETUP", if has_ext { "\n    let ext = Ext;" } else { "" })
-        .replace("FEATSETUP", &fsetup)
+        .replace("FEATSETUP", &format!("{}\n{}", fsetup, fxsetup))
+        .replace("STATES\n", &states_rs)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
-        .replace("EXTERNS", cx.spec.rs_externs)
+        .replace("EXTERNS", &format!("{}\n{}", cx.spec.rs_externs, init_fn))
         .replace("CASES\n", &cases_rs)
         .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", f" } else { "" }))
         .replace(" XARG", xarg);
@@ -2017,6 +2140,97 @@ fn cross_dialects() {
             ["m.Features(level=m.Level_.FULL)", "m.Features{Level: m.Level_Full}", "m::Features { ext: false, level: m::Level_::Full }", "{.level = DIALECTS_LEVEL_FULL}"],
             ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true, ..Default::default() }", "{.ext = true}"],
             ["m.Features(ext=True, level=m.Level_.FULL)", "m.Features{Ext: true, Level: m.Level_Full}", "m::Features { ext: true, level: m::Level_::Full }", "{.ext = true, .level = DIALECTS_LEVEL_FULL}"],
+        ],
+    });
+}
+
+#[test]
+fn cross_effects() {
+    run_spec(&Spec {
+        path: "tests/cross/effects.polypact",
+        starts: &[("prog", "Prog"), ("expr", "Expr")],
+        vocab: &[
+            "T", "T", "x", "u", "let", "print", "async", "boom", "nameless", "typedef", "int", "for", "goto", "leave", "(", ")", "{", "}",
+            ";", ";", ";", "=", "+", ":", "#", "1", "$",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["default_features", "{ ext = true }"],
+        features: &[["m.Features()", "m.Features{}", "m::Features::default()", "{0}"], ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true }", "{.ext = true}"]],
+    });
+}
+
+#[test]
+fn cross_effects_repair() {
+    run_spec(&Spec {
+        path: "tests/cross/effects_repair.polypact",
+        starts: &[("prog", "Prog")],
+        vocab: &["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "=", "1", "2"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_effects_init() {
+    run_spec(&Spec {
+        path: "tests/cross/effects_init.polypact",
+        starts: &[("main", "Main")],
+        vocab: &["a", "b", ";", ";", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_guards() {
+    run_spec(&Spec {
+        path: "tests/cross/guards.polypact",
+        starts: &[("stmts", "Stmts"), ("expr", "Expr")],
+        vocab: &["0", "0", "1", "2", "12", "13", "1.5", "2.5", "x", "nil", "-", "(", ")", ",", ";", ";", "=", "#", "#", "!", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_c_effects() {
+    run_spec(&Spec {
+        path: "examples/c/c_effects.polypact",
+        starts: &[("translation_unit", "TranslationUnit")],
+        vocab: &[
+            "int", "T", "T", "U", "x", "y", "f", "1", "*", "+", "=", ":", ",", ";", ";", "(", ")", "(", ")", "[", "]", "{", "}", "struct",
+            "enum", "typedef", "typedef", "static", "sizeof", "if", "for", "return", "case",
+        ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["{ std = `C89; gnu = false }", "{ std = `C17; gnu = false }", "{ std = `C17; gnu = true }", "{ std = `C23; gnu = true }"],
+        features: &[
+            ["m.Features(std=m.Std.C89)", "m.Features{Std: m.StdC89}", "m::Features { std: m::Std::C89, gnu: false }", "{.std = C_STD_C89}"],
+            ["m.Features(std=m.Std.C17)", "m.Features{Std: m.StdC17}", "m::Features { std: m::Std::C17, gnu: false }", "{.std = C_STD_C17}"],
+            ["m.Features(std=m.Std.C17, gnu=True)", "m.Features{Std: m.StdC17, Gnu: true}", "m::Features { std: m::Std::C17, gnu: true }", "{.std = C_STD_C17, .gnu = true}"],
+            ["m.Features(std=m.Std.C23, gnu=True)", "m.Features{Std: m.StdC23, Gnu: true}", "m::Features { std: m::Std::C23, gnu: true }", "{.std = C_STD_C23, .gnu = true}"],
         ],
     });
 }

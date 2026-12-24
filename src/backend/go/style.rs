@@ -32,6 +32,8 @@ impl Style for GoStyle {
             What::Terminal(t) => (Scope::Free, format!("Tok{}", t)),
             What::Type(t) => (Module, camel_case(t)),
             What::Ctor { name, .. } => (Module, name.into()),
+            What::States => (Module, "States".into()),
+            What::State(h) => (Scope::States, field(h)),
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, camel_case(f)),

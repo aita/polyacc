@@ -149,6 +149,11 @@ pub fn cases_jsonl(cases: &[Case]) -> String {
     out
 }
 
+/// An array of strings, as in the manifest
+pub fn json_strings(text: &str) -> Option<Vec<String>> {
+    strings(&json_value(text).ok()?)
+}
+
 fn json_str(s: &str) -> String {
     crate::interp::Json::Str(s.to_string()).compact()
 }

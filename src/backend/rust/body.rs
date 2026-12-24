@@ -83,7 +83,16 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
     }
 }
 
-/// The call of a `fn`, without the `?` if it can fail. `loc`: the location it is called with
+/// What a function that code calls is named
+fn fn_name(f: &Fun) -> String {
+    match f.kind {
+        FunKind::Clause { .. } => format!("ty_op_{}", f.name),
+        FunKind::Init { .. } => format!("ty_init_{}", snake_case(&f.name)),
+        _ => format!("ty_fn_{}", f.name),
+    }
+}
+
+/// The call of a function, without the `?` if it can fail. `loc`: the location it is called with
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, reporter: &str) -> String {
     let f = x.p.code.fun(f);
     let s = shape(x, f);
@@ -92,16 +101,16 @@ pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, reporte
     all.extend(s.cx.then(|| "cx_".to_string()));
     all.extend(s.reports.then(|| reporter.to_string()));
     all.extend(args.iter().cloned());
-    format!("ty_fn_{}({})", f.name, all.join(", "))
+    format!("{}({})", fn_name(f), all.join(", "))
 }
 
 pub fn can_fail(x: &Cx, f: FunId) -> bool {
     shape(x, x.p.code.fun(f)).fails
 }
 
-/// The `fn` declarations of the spec, `ty_fn_<name>`
+/// The `fn` declarations of the spec, `ty_fn_<name>`, and the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
-    for f in x.p.code.funs.iter().filter(|f| f.kind == FunKind::User) {
+    for f in x.p.code.funs.iter().filter(|f| matches!(f.kind, FunKind::User | FunKind::Clause { .. } | FunKind::Init { .. })) {
         let s = shape(x, f);
         let mut b = Body::new(x, f);
         let unit = x.types().is_unit(f.ret);
@@ -129,7 +138,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         if f.params.iter().any(|p| p.assigned && reads.0[p.var.index()] <= 0) {
             *out += "#[allow(unused_assignments)]\n";
         }
-        *out += &format!("fn ty_fn_{}{}{} {{\n{}\n}}\n\n", f.name, lt, sig, indent(lines).join("\n"));
+        *out += &format!("fn {}{}{} {{\n{}\n}}\n\n", fn_name(f), lt, sig, indent(lines).join("\n"));
     }
 }
 
@@ -184,6 +193,23 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
     let all = x.p.code.actions.iter().enumerate().map(&mut action).collect();
     helpers(x, out);
     all
+}
+
+/// `ty_guard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut String) {
+    let mut arms = vec![];
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f);
+        let mut lines: Vec<String> =
+            f.params.iter().map(|p| format!("let {} = ty_get::<{}>(v_);", b.names[p.var.index()], x.ty(b.ty(p.var)))).collect();
+        lines.extend(b.block(&f.body, To::Return { how: How::Ok, word: false }));
+        *out += &format!("// {}\nfn ty_g{}<'a>(v_: &StackValue<'a>, loc_: Loc, cx_: TyCx<'a>) -> TyResult<bool> {{\n{}\n}}\n\n", f.name, k, indent(lines).join("\n"));
+        arms.push(format!("        {} => ty_g{}(v, loc, cx),\n", h, k));
+    }
+    arms.push("        _ => Ok(false),\n".into());
+    *out += &format!("fn ty_guard<'a>(kind: usize, v: &StackValue<'a>, loc: Loc, cx: TyCx<'a>) -> TyResult<bool> {{\n    match kind {{\n{}    }}\n}}\n\n", arms.concat());
 }
 
 fn action_body(x: &Cx, f: &Fun) -> Vec<String> {
@@ -376,7 +402,7 @@ impl<'a> Body<'a> {
                 let detail = self.block(detail, To::Record(&name, diagnostic.as_ref()));
                 out.extend(braces(&format!("if {} != Level::None", name), detail));
             }
-            Stmt::SetState { .. } => unreachable!("refused by `unsupported`"),
+            Stmt::SetState { handler, value } => out.push(format!("cx_.s.{}.set({});", self.x.p.names.state[*handler], self.atom(value, true).s)),
         }
     }
 
@@ -665,7 +691,8 @@ impl<'a> Body<'a> {
                 e(format!("{}.map_err(|m| ty_err(&m, {}))?", s.s, self.atom(at, true).s), POSTFIX)
             }
             Op::RangeLoc { lo, hi } => e(format!("ty_range_loc(l_, {}, {}, loc_)", lo, hi), POSTFIX),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(format!("cx_.s.{}.get()", x.p.names.state[*h]), POSTFIX),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

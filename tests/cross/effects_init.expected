@@ -1,0 +1,2033 @@
+# 0
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:2-1:3 2:1:4-1:5 3:1:5-1:6 2:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 1
+accepted
+value [#("a" false) #("b" false) #("a" true)]
+state Seen (Map ("a" true) ("b" true) ("z" true))
+strict ok [#("a" false) #("b" false) #("a" true)]
+tokens 2:1:1-1:2 3:1:2-1:3 2:1:4-1:5 3:1:5-1:6 2:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 2
+accepted
+value [#("z" true) #("a" false) #("z" true)]
+state Seen (Map ("a" true) ("z" true))
+strict ok [#("z" true) #("a" false) #("z" true)]
+tokens 2:1:1-1:2 3:1:2-1:3 2:1:4-1:5 3:1:5-1:6 2:1:7-1:8 3:1:8-1:9 0:1:9-1:9
+# 3
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NAME" :expected ["\";\""] :found "NAME"}
+strict error 1:3: expected ";" before NAME
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:4-1:5 0:1:5-1:5
+# 4
+accepted
+value []
+state Seen (Map ("z" true))
+strict ok []
+tokens 0:1:1-1:1
+# 5
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 0:1:2-1:2
+# 6
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 7
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 8
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 9
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 1:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 10
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 11
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 12
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 13
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 14
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 15
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 16
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 17
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 18
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 19
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 1:1:23-1:24 3:1:25-1:26 2:1:27-1:28 1:1:29-1:30 0:1:30-1:30
+# 20
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 21
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+# 22
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 23
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 24
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 25
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 26
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+# 27
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 28
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 29
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 30
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 1:1:21-1:22 1:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 31
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 1:1:19-1:20 2:1:21-1:22 1:1:23-1:24 3:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 32
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 33
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 34
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 35
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 36
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 37
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 38
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 39
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 40
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 41
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 42
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 1:1:23-1:24 3:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 43
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 44
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 46
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 47
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 48
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 49
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 1:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 50
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 1:1:29-1:30 0:1:30-1:30
+# 51
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 1:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 52
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 53
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 0:1:2-1:2
+# 54
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 55
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 56
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 57
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 58
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 59
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 60
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 61
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 62
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 63
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 64
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 65
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 66
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 67
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 68
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 69
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 70
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 71
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 72
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 73
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 74
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 75
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 76
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 77
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 78
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 79
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 80
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 81
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 82
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 83
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 84
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 85
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 86
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+# 87
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 88
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 89
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 90
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 91
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 92
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 1:1:21-1:22 2:1:23-1:24 1:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 93
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 1:1:17-1:18 1:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 94
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 95
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 96
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 97
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 98
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 99
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 100
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 101
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 102
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 3:1:19-1:20 1:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 103
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 104
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 105
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 106
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:15-1:16 1:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 107
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 1:1:29-1:30 0:1:30-1:30
+# 108
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 109
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 110
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 1:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 111
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 112
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 3:1:25-1:26 1:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 113
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 114
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 115
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 116
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 117
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 118
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 119
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 120
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 121
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 122
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 123
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 124
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 125
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 0:1:8-1:8
+# 126
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 127
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 128
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 129
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 130
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 1:1:21-1:22 0:1:22-1:22
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 132
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 133
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 134
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 135
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 136
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 137
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 138
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 139
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 140
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 141
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 142
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 143
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 144
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 145
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 146
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 147
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 1:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 148
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 149
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 150
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 151
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 152
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 153
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 154
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+# 155
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 156
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 157
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 158
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 159
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 1:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 160
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 161
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 162
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 163
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 164
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 165
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 166
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 167
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 168
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 169
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 170
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 1:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 171
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 172
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 173
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 174
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 175
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 176
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 177
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 178
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 179
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 180
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 181
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 182
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 183
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 184
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 185
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 186
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 187
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 2:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 188
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 0:1:20-1:20
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 190
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 191
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 192
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 193
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:19-1:20 3:1:21-1:22 1:1:23-1:24 3:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 194
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 195
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 0:1:8-1:8
+# 196
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 197
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 0:1:2-1:2
+# 198
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 199
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 1:1:15-1:16 3:1:17-1:18 1:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 200
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 201
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 202
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 203
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 1:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 204
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 205
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 206
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 1:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 207
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 208
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 209
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 210
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 211
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 212
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 213
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 214
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 215
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 216
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 217
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 218
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 1:1:23-1:24 1:1:25-1:26 1:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 219
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 1:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 220
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 221
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 222
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 223
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 224
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 225
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 226
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 227
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 228
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 229
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 1:1:15-1:16 1:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 231
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 232
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 233
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 1:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 234
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 235
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 1:1:13-1:14 3:1:15-1:16 1:1:17-1:18 1:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 236
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 1:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 237
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 238
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 239
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 240
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 1:1:17-1:18 1:1:19-1:20 1:1:21-1:22 0:1:22-1:22
+# 241
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 2:1:19-1:20 3:1:21-1:22 1:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 242
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 244
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 245
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 246
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 247
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 248
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 249
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 0:1:2-1:2
+# 250
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 251
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 252
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 253
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 254
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 255
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 256
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 257
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 258
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 259
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 260
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 261
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 262
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 0:1:8-1:8
+# 263
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 264
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 265
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 1:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+# 266
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 267
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 268
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 269
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 270
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 271
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 3:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 272
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 273
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 274
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 275
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:19-1:20 3:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 276
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 277
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 278
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 3:1:19-1:20 3:1:21-1:22 1:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 279
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 280
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 281
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 282
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 2:1:25-1:26 1:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 283
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 284
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 1:1:13-1:14 1:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 285
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 286
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 287
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 288
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 289
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 290
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 291
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 292
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 293
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 294
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 295
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 3:1:25-1:26 3:1:27-1:28 1:1:29-1:30 0:1:30-1:30
+# 296
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 1:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 297
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 298
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 299
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+# 300
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 301
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 302
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 303
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 1:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 304
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 305
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 1:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 306
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 307
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 308
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 2:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 309
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 310
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 311
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 312
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 313
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 314
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 315
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 1:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 316
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 317
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 1:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 318
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 2:1:23-1:24 2:1:25-1:26 1:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 319
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 320
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 321
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 322
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 323
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 1:1:15-1:16 1:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 324
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 1:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 325
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 326
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 327
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 328
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 329
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 330
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 331
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 332
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 333
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 334
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 335
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 336
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 337
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 338
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 339
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 340
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 341
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 342
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 343
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 344
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 345
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 346
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 347
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+# 348
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 349
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 350
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 351
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 352
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 353
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 354
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 355
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 356
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 357
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 1:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 358
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 359
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+# 360
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 361
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 362
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 363
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 0:1:2-1:2
+# 364
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 365
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 366
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 367
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 368
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 1:1:19-1:20 3:1:21-1:22 3:1:23-1:24 1:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 369
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 0:1:2-1:2
+# 370
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 371
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 0:1:12-1:12
+# 372
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 0:1:2-1:2
+# 373
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 374
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 375
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 1:1:23-1:24 0:1:24-1:24
+# 376
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 377
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 378
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 379
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 380
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 381
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 382
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 383
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 3:1:15-1:16 1:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 384
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 385
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 386
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 387
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 1:1:21-1:22 0:1:22-1:22
+# 388
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 389
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 390
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
+# 391
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 0:1:1-1:1
+# 392
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 393
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 1:1:13-1:14 1:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 394
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 395
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 396
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 3:1:19-1:20 1:1:21-1:22 0:1:22-1:22
+# 397
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 398
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 399
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 400
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:19-1:20 2:1:21-1:22 1:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 401
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 402
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 403
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 404
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 405
+rejected
+error {SyntaxError :loc @1:1-1:1 :message "no names" :expected [] :found ""}
+strict error 1:1: no names
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 0:1:18-1:18

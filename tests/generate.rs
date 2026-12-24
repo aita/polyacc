@@ -71,8 +71,9 @@ fn check_spec(path: &Path, seed: u64) -> Found {
                     if e.message.starts_with("ambiguous input") && c.glr {
                         found.ambiguous += 1;
                     } else {
-                        // An error of the grammar names the token it is at; an action's does not
-                        assert!(bad || e.found.is_empty(), "{}: does not parse: {:?}: {}", what, s.text, e);
+                        // An error of the grammar names the token it is at; an action's does not. (The
+                        // sentences have plain tokens only, which a guard may take another way)
+                        assert!(bad || e.found.is_empty() || !c.guards.is_empty(), "{}: does not parse: {:?}: {}", what, s.text, e);
                         found.action_errors += 1;
                     }
                 }

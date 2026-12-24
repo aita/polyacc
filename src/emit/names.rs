@@ -37,6 +37,10 @@ pub enum What<'a> {
     /// The type of an enumerated feature
     Feature(&'a str),
     FeatureValue { ty: &'a str, feature: &'a str, value: &'a str },
+    /// The struct of the handlers' states
+    States,
+    /// Its field for a handler
+    State(&'a str),
     /// A `fn` of the spec
     Fun(&'a str),
     Extern(&'a str),
@@ -66,6 +70,7 @@ pub enum Scope {
     Ctors,
     Terminals,
     FeatureFields,
+    States,
     Externs,
     LevelFields,
     /// The names for a start rule, which all get the `_` if one of them is taken in the module
@@ -140,6 +145,10 @@ pub struct Names {
     /// Empty without features
     pub features: String,
     pub feature: Vec<FeatureNames>,
+    /// Empty without handlers
+    pub states: String,
+    /// By handler
+    pub state: Vec<String>,
     pub funs: Vec<String>,
     pub externs: Vec<String>,
     /// Empty without diagnostics, as the next ones
@@ -331,6 +340,10 @@ pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
             x.values = f.values.iter().map(|v| n.name(What::FeatureValue { ty: &x.ty, feature: &f.name, value: v })).collect();
         }
         out.feature.push(x);
+    }
+    if !c.handlers.is_empty() {
+        out.states = n.name(What::States);
+        out.state = c.handlers.iter().map(|h| n.name(What::State(&h.name))).collect();
     }
     out.funs = c.funs.iter().map(|f| n.name(What::Fun(&f.name))).collect();
     if !c.diagnostics.is_empty() {

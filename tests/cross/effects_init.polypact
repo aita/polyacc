@@ -1,0 +1,22 @@
+// An initial state that raises an error: the parse fails with it, unless it gets another state
+grammar EffectsInit
+
+token NAME(string) = /[a-z]+/
+token ";"
+skip / /
+
+effect Names = | seen(string) -> bool
+
+handler Seen(names: Map<string, bool> = map_set(map_empty(), first(""), true)) : Names =
+  | seen(n) ->
+      let old = match map_get(names, n) with Some(_) -> true | None -> false
+      names := map_set(names, n, true)
+      old
+
+fn first(n: string) -> string = if n == "" then fail("no names") else n
+
+start main
+
+rule main = | xs=item* -> xs
+
+rule item = | n=NAME ";" -> (n, seen(n))

@@ -25,24 +25,39 @@ static NO_EXTERNS: NoExterns = NoExterns;
 pub type Value = Rc<dyn Any>;
 
 /// A value as the runtime holds it: the runtime's values have the lifetime of the input and
-/// the arena they live in, which the interpreter's `Rc`s do not need. On a frame of a spec with
-/// effects, also the handlers' states after the frame's shift or reduction (see `fx`).
+/// the arena they live in, which the interpreter's `Rc`s do not need.
 #[derive(Clone)]
-pub struct TyV<'a>(pub Value, pub Option<Value>, std::marker::PhantomData<&'a ()>);
+pub struct TyV<'a>(pub Value, std::marker::PhantomData<&'a ()>);
 
 impl<'a> TyV<'a> {
     pub fn new(v: Value) -> Self {
-        TyV(v, None, std::marker::PhantomData)
+        TyV(v, std::marker::PhantomData)
     }
 }
+
+/// What the parser and the evaluation of the actions share: the current states of the handlers
+pub type Host = Rc<std::cell::RefCell<Value>>;
 
 /// What the runtime passes to actions: the interpreter needs only the (empty) externs.
 #[derive(Clone, Copy)]
 struct TyCx<'a> {
     x: &'a dyn Externs,
+    s: &'a Host,
 }
 
-const TY_CX: TyCx<'static> = TyCx { x: &NO_EXTERNS };
+/// The states of all handlers, a `Vec<Val>`. What a spec does not have is empty: the interpreter
+/// always has the runtime for effects and guards
+type TyStates<'a> = Value;
+
+type TyGuardFn = &'static dyn for<'a> Fn(usize, &TyV<'a>, Loc, TyCx<'a>) -> TyResult<bool>;
+
+fn ty_get_states<'a>(cx: TyCx<'a>) -> TyStates<'a> {
+    cx.s.borrow().clone()
+}
+
+fn ty_set_states<'a>(cx: TyCx<'a>, states: &TyStates<'a>) {
+    *cx.s.borrow_mut() = states.clone();
+}
 
 type TyActionFn = &'static dyn for<'a> Fn(&[TyV<'a>], &[Loc], Loc, TyCx<'a>) -> TyResult<TyV<'a>>;
 type TyConvertFn = &'static dyn for<'a> Fn(usize, &'a str, Loc, TyCx<'a>) -> Option<TyResult<TyV<'a>>>;
@@ -78,21 +93,24 @@ type TyCat = TyNums<4>;
 type TyLexClass = TyNums<4>;
 type TyLexTrans = TyNums<4>;
 type TyLexAccept = TyNums<4>;
+type TyReadRow = TyNums<4>;
+type TyReadStep = TyNums<4>;
 
 include!("../backend/rust/runtime.rs");
 
-pub mod fx;
 #[cfg(test)]
 mod expected_tests;
 
 /// A production's action
 pub type ActionImpl = Box<dyn Fn(&[Value], &[Loc], Loc) -> Result<Value, ActionError>>;
+/// The guard of a hidden terminal, on the token's value and location
+pub type GuardImpl = Box<dyn Fn(usize, &Value, Loc) -> Result<bool, ActionError>>;
 /// The conversion of a token's text to its value (None: the token has no value)
 pub type ConvertImpl = Box<dyn Fn(usize, &str, Loc) -> Option<Result<Value, ActionError>>>;
 
 /// The parse tables of one configuration
 #[derive(Clone, Copy)]
-pub struct ParseTables(&'static TyParseTables);
+pub struct ParseTables(&'static TyParseTables, &'static Host);
 
 /// The lexer of one configuration
 #[derive(Clone, Copy)]
@@ -136,19 +154,26 @@ pub struct Shared {
     repair: bool,
     recovers: bool,
     brackets: &'static [i8],
+    bases: &'static [u16],
+    steps: &'static [u8],
+    hidden: &'static [(usize, usize)],
+    guard: TyGuardFn,
+    host: &'static Host,
 }
 
-/// `states`: the current states of the handlers, if the spec has some
-pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, states: Option<Rc<std::cell::RefCell<Value>>>) -> Shared {
+fn hr_guard<F: for<'a> Fn(usize, &TyV<'a>, Loc, TyCx<'a>) -> TyResult<bool>>(f: F) -> F {
+    f
+}
+
+pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, guard: GuardImpl, host: Host) -> Shared {
     let prods = g
         .prods
         .iter()
         .zip(actions)
         .map(|(p, a)| {
-            let states = states.clone();
             let f: TyActionFn = Box::leak(Box::new(hr_action(move |v, l, loc, _x| {
                 let v: Vec<Value> = v.iter().map(|x| x.0.clone()).collect();
-                a(&v, l, loc).map(|v| TyV(v, states.as_ref().map(|s| s.borrow().clone()), std::marker::PhantomData))
+                a(&v, l, loc).map(TyV::new)
             })));
             (p.lhs, p.rhs.len(), f)
         })
@@ -167,6 +192,11 @@ pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, 
         errors: leak(errors),
         cats: leak(layout.cats.bytes()),
         cat_names: leak(layout.cat_names.iter().map(|x| lstr(x)).collect()),
+        bases: leak(layout.classify.bases.iter().map(|&x| x as u16).collect()),
+        steps: leak(layout.classify.steps.bytes()),
+        hidden: leak(layout.classify.hidden.clone()),
+        guard: Box::leak(Box::new(hr_guard(move |k, v, loc, _x| guard(k, &v.0, loc)))),
+        host: Box::leak(Box::new(host)),
         layout,
         prods: leak(prods),
         term_names: leak(term_names),
@@ -211,8 +241,14 @@ pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTabl
         repair: sh.repair,
         recovers: sh.recovers,
         brackets: sh.brackets,
+        bases: sh.bases,
+        width: sh.layout.classify.width,
+        reads: TyNums::new(leak(sh.layout.classify.rows[i].bytes())),
+        steps: TyNums::new(sh.steps),
+        hidden: sh.hidden,
+        guard: sh.guard,
     };
-    ParseTables(Box::leak(Box::new(tables)))
+    ParseTables(Box::leak(Box::new(tables)), sh.host)
 }
 
 /// The lexers, as `backend::rust` writes them (`lexer`).
@@ -226,20 +262,32 @@ pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> 
 }
 
 pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
-    ty_lexer_new(l.0, text, TY_CX).collect()
+    // Conversions do not use the states
+    thread_local!(static NO_STATES: &'static Host = Box::leak(Box::new(Host::new(std::cell::RefCell::new(unit())))));
+    ty_lexer_new(l.0, text, TyCx { x: &NO_EXTERNS, s: NO_STATES.with(|s| *s) }).collect()
 }
 
 /// Reductions per token that a GLR parser may make, unless `glr_limit` says otherwise
 pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 
 /// Parse, going on after errors, up to `max_errors` of them (0: the default): the value, if there is
-/// one, and the errors. `glr_limit`: with `#[glr]`, reductions per token (0: no limit).
-pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize) -> (Option<Value>, Vec<SyntaxError>) {
+/// one, and the errors. `glr_limit`: with `#[glr]`, reductions per token (0: no limit). `states`: of the
+/// handlers at the start; at the end they are in the `Host`.
+///
+/// This is the loop that goes on after errors from the start, without the fast one: externs and `trace`
+/// are seen here, so nothing runs twice.
+pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize, states: Value) -> (Option<Value>, Vec<SyntaxError>) {
+    let cx = TyCx { x: &NO_EXTERNS, s: t.1 };
     let (v, errors) = match glr_limit {
-        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, TY_CX),
-        None => ty_run(t.0, state, tokens.into_iter(), max_errors, TY_CX),
+        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, cx),
+        None => ty_go_on(t.0, ty_start(t.0, state, cx, states), &mut tokens.into_iter(), None, max_errors),
     };
     (v.map(|v| v.0), errors)
+}
+
+/// The checkpoint API's start
+pub fn start<'a>(t: ParseTables, state: usize, states: Value) -> Checkpoint<'a> {
+    ty_start(t.0, state, TyCx { x: &NO_EXTERNS, s: t.1 }, states)
 }
 
 pub fn value<T: 'static>(v: T) -> Value {
