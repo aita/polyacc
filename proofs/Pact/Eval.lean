@@ -168,13 +168,22 @@ def ownLoc (D : Decls) : Con → Option Nat
     | _ => none
   | _ => none
 
-/-- The location of a value made at `here` -/
+/-- Whether values made with `c` carry a location: those of variant types but enums -/
+def carries (D : Decls) : Con → Bool
+  | .variant ty _ => match D[ty]? with
+    | some (.variant _ _ enum) => !enum
+    | _ => false
+  | _ => false
+
+/-- The location of a value made at `here`; always the same one where it means nothing -/
 def conLoc (D : Decls) (c : Con) (here : Loc) (args : List Val) : Loc :=
-  match ownLoc D c with
-  | some j => match args[j]? with
-    | some (.loc l) => l
-    | _ => here
-  | none => here
+  if carries D c then
+    match ownLoc D c with
+    | some j => match args[j]? with
+      | some (.loc l) => l
+      | _ => here
+    | none => here
+  else default
 
 /-- `at(l, v)` -/
 def relocate (D : Decls) (l : Loc) (c : Con) (args : List Val) : Val :=
@@ -327,7 +336,7 @@ abbrev Calls := Nat → List Val → M Val
 def perform (K : Calls) (h f : Nat) (vs : List Val) : M Val := do
   let r ← K f ((← M.getState h) :: vs)
   match r with
-  | .con _ _ [x, s] => do
+  | .con (.tuple 2) _ [x, s] => do
     M.setState h s
     return x
   | _ => M.stuck

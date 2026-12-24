@@ -57,14 +57,15 @@ theorem has_option {D : Decls} {v : Val} {a : Ty} (h : v.has D (.option a) = tru
   · obtain ⟨x, rfl, hx⟩ := hasAll_one h; exact .inr ⟨_, _, rfl, hx⟩
 
 theorem has_pair {D : Decls} {v : Val} {a b : Ty} (h : v.has D (.tuple [a, b]) = true) :
-    ∃ c l x y, v = .con c l [x, y] ∧ x.has D a = true ∧ y.has D b = true := by
+    ∃ l x y, v = .con (.tuple 2) l [x, y] ∧ x.has D a = true ∧ y.has D b = true := by
   cases v <;> try (simp [Val.has] at h; done)
   rename_i c l vs
   obtain ⟨ts, hc, hv⟩ := has_con h
   cases c <;> simp [conTys] at hc
   rw [← hc.2] at hv
+  obtain ⟨rfl, -⟩ := hc
   obtain ⟨x, y, rfl, hx, hy⟩ := hasAll_two hv
-  exact ⟨_, _, _, _, rfl, hx, hy⟩
+  exact ⟨_, _, _, rfl, hx, hy⟩
 
 theorem has_named {D : Decls} {v : Val} {i : Nat} (h : v.has D (.named i) = true) : ∃ c l vs, v = .con c l vs := by
   cases v <;> simp [Val.has] at h

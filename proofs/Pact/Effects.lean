@@ -175,7 +175,7 @@ theorem run_stateless {P : Program} (hP : P.PureFuns) (cx : Cx) (f : Nat) (vs : 
 the parts of the pair that it returns; the states of the other handlers stay -/
 theorem perform_eq {K : Calls} (hK : ∀ f vs, Stateless (K f vs)) {h f : Nat} {vs s : List Val} {st : Val} (hs : s[h]? = some st) :
     perform K h f vs s = match K f (st :: vs) [] with
-      | ⟨w, .ok (.con _ _ [x, st'], _)⟩ => ⟨w, .ok (x, s.set h st')⟩
+      | ⟨w, .ok (.con (.tuple 2) _ [x, st'], _)⟩ => ⟨w, .ok (x, s.set h st')⟩
       | ⟨w, .ok _⟩ => ⟨w, .stuck⟩
       | ⟨w, .fail e l⟩ => ⟨w, .fail e l⟩
       | ⟨w, .stuck⟩ => ⟨w, .stuck⟩ := by
@@ -185,7 +185,7 @@ theorem perform_eq {K : Calls} (hK : ∀ f vs, Stateless (K f vs)) {h f : Nat} {
   split <;> rename_i heq
   · simp only [M.bind, M.setState, M.pure_eq, M.pure, List.append_nil]
   · split
-    · rename_i h; simp only [Out.mk.injEq, Res.ok.injEq, Prod.mk.injEq] at h; exact absurd h.2.1 (heq _ _ _ _)
+    · rename_i h; simp only [Out.mk.injEq, Res.ok.injEq, Prod.mk.injEq] at h; exact absurd h.2.1 (heq _ _ _)
     · simp_all [M.stuck]
     · rename_i h; cases h
     · rename_i h; cases h

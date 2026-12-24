@@ -1,6 +1,8 @@
 import Pact.RecursionSound
 import Pact.OrPat
 import Pact.Ints
+import Pact.Trim
+import Pact.Moves
 /-! The axioms that the main theorems use. Lean's own `propext`, `Classical.choice` and `Quot.sound` are the only ones to expect -/
 #print axioms Pact.exhaustive_iff
 #print axioms Pact.exhaustive_sound
@@ -29,3 +31,17 @@ import Pact.Ints
 #print axioms Pact.shift_error
 #print axioms Pact.get_set
 #print axioms Pact.get_remove
+#print axioms Pact.expr_low
+#print axioms Pact.lower_run
+#print axioms Pact.lower_action
+#print axioms Pact.lower_trim_run
+#print axioms Pact.merge_plain
+#print axioms Pact.merge_guarded
+#print axioms Pact.disjoint_sound
+#print axioms Pact.block_agree
+#print axioms Pact.drop_unused
+#print axioms Pact.swap
+#print axioms Pact.sink
+#print axioms Pact.state_swap
+#print axioms Pact.nest
+#print axioms Pact.prim_total

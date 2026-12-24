@@ -110,7 +110,7 @@ theorem safe_perform {P : Program} {K : Calls} (hK : CallsOk P K) {h f : Nat} {v
     exact ⟨ht, hs⟩
   · refine safe_bind (hK f F (s :: vs) hf (by simp [hp, Val.hasAll, hs, hv])) fun r hr' => ?_
     rw [hr] at hr'
-    obtain ⟨c, l, x, s', rfl, hx, hs'⟩ := has_pair hr'
+    obtain ⟨l, x, s', rfl, hx, hs'⟩ := has_pair hr'
     refine safe_bind (Q := fun _ => True) ?_ fun _ _ => safe_pure hx
     intro σ hσ
     exact ⟨trivial, hasAll_set hσ h hst hs'⟩
