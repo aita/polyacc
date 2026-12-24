@@ -27,7 +27,7 @@ assert errs == [("1:12", 'expected an expr after `+`, found "+"')], errs
 
 # Tokens are discarded until one fits; the error symbol spans the popped and discarded input
 v, errs = run("x = 1 = 2 = 3; print x;")
-assert v is not None and v.startswith('[(Bad :msg "expected \\"+\\" or \\";\\", found \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
+assert v is not None and v.startswith('[(Bad :msg "expected \\"+\\" or \\";\\" after `= ...`, found \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
 assert v.endswith('(Print (Var "x"))]'), v
 assert len(errs) == 1
 
@@ -126,11 +126,12 @@ for tok in r.tokenize("print ( 1"):
         cp = cp.resume()
 assert isinstance(cp, r.InputNeeded)
 env = cp.env
-# The bottom entry is the (empty) builder of list(stmt); NUM is not reduced until a lookahead arrives
-assert [e.symbol for e in env.stack()] == ["list_rev(stmt)", '"print"', '"("', "NUM"], env.stack()
+# The bottom entry is the (empty) builder of list(stmt); NUM is reduced at once, without a lookahead
+assert [e.symbol for e in env.stack()] == ["list_rev(stmt)", '"print"', '"("', "expr"], env.stack()
 top = env.top()
-assert top is not None and top.symbol == "NUM" and top.value == 1 and str(top.loc) == "1:9-1:10"
-assert [str(it) for it in env.items()] == ["expr -> NUM ."], env.items()
+assert top is not None and top.symbol == "expr" and r.to_sexp(top.value) == "(Num 1)" and str(top.loc) == "1:9-1:10"
+assert [str(it) for it in env.items()] == ['expr -> expr . "+" expr', 'expr -> "(" expr . ")"'], env.items()
+assert env.lookahead is None
 popped = env.pop()
 assert popped is not None and [e.symbol for e in popped.stack()][-1] == '"("'
 assert any(str(it) == 'expr -> "(" . expr ")"' for it in popped.items()), popped.items()

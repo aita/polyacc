@@ -949,6 +949,9 @@ class _ParseTables(_t.NamedTuple):
     # Of each state: the numbers of its rows, its most frequent reduction, its kernel and its error record
     act_row: "_array.array[int]"
     act_default: "_array.array[int]"
+    # The states from this one on only reduce, by act_default, so the parser does it before it reads the
+    # next token
+    reducing: int
     goto_row: "_array.array[int]"
     kernel: "_array.array[int]"
     error: "_array.array[int]"
@@ -1039,6 +1042,7 @@ def _load_shared(data: str) -> _Shared:
 
 def _load_tables(
     data: str,
+    reducing: int,
     shared: _Shared,
     strs: tuple[str, ...],
     prods: tuple[tuple[int, int, _ActionFn], ...],
@@ -1064,6 +1068,7 @@ def _load_tables(
         shared,
         act_row,
         act_default,
+        reducing,
         goto_row,
         kernel,
         error,
@@ -1290,9 +1295,13 @@ def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
 
 def _decide(env: Env) -> Checkpoint:
     la = env._lookahead
+    t = env._tables
+    # Right after a recovery the token is read first: if the action fails, that token is discarded, so
+    # recovery comes to an end
+    if env._top.state >= t.reducing and (la is not None or env._err_shifts < _ERR_SHIFTS):
+        return AboutToReduce(env, t.act_default[env._top.state])
     if la is None:
         return InputNeeded(env)
-    t = env._tables
     code = _row(t, env._top.state).get(la.kind)
     if code is None:
         if la.kind == 1:
@@ -1403,20 +1412,23 @@ def _only_reduction(row: dict[int, int]) -> int | None:
 def _decide_watching(env: Env, watch: "_abc.Container[int]") -> Checkpoint:
     """_decide, after performing the reductions of productions not in watch."""
     la = env._lookahead
-    if la is None:
+    if la is None and env._err_shifts == _ERR_SHIFTS:
         return InputNeeded(env)
     t = env._tables
-    kind = la.kind
+    kind = -1 if la is None else la.kind
     top = env._top
     if _SPEEDUPS is not None:
         top, p, err = _SPEEDUPS.reduce_unwatched(t, top, kind, watch, env._externs)
     else:
         err = None
         while True:
-            code = _row(t, top.state).get(kind)
-            if code is None or code >= -1:
-                break
-            p = -code - 2
+            if top.state >= t.reducing:
+                p = t.act_default[top.state]
+            else:
+                code = _row(t, top.state).get(kind)
+                if code is None or code >= -1:
+                    break
+                p = -code - 2
             if p in watch:
                 break
             try:
@@ -1574,11 +1586,21 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
     values: list[_t.Any] = [None]
     locs: list[Loc] = [NO_LOC]
     push_s, push_v, push_l = states.append, values.append, locs.append
-    for tok in it:
-        kind = tok.kind
-        if kind == 1:
-            return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
-        while True:
+    reducing, act_default = tables.reducing, tables.act_default
+    # The next token, once it is read
+    tok: Token | None = None
+    kind = -1
+    while True:
+        if state >= reducing:
+            lhs, n, fn = prods[act_default[state]]
+        else:
+            if tok is None:
+                tok = next(it, None)
+                if tok is None:
+                    raise _Unreachable()
+                kind = tok.kind
+                if kind == 1:
+                    return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
             code = action[state].get(kind)
             if code is None:
                 # The row may have been _PENDING, even if another thread has made it since
@@ -1590,38 +1612,41 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
                 push_s(code)
                 push_v(tok.value)
                 push_l(tok.loc)
-                break
+                tok = None
+                continue
             if code == -1:
                 return True, values[-1], None
             lhs, n, fn = prods[-code - 2]
-            if fn is _m_first and n == 1:
-                # The production renames its one symbol: the value and location stay
-                state = goto[states[-2]][lhs]
-                states[-1] = state
-                continue
-            if n:
-                sts = states[-n:]
-                vals = values[-n:]
-                ls = locs[-n:]
-                loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
-                del states[-n:], values[-n:], locs[-n:]
-            else:
-                sts = []
-                vals = []
-                ls = []
-                end = locs[-1].end
-                loc = Loc(end, end)
-            try:
-                value = fn(vals, ls, loc, externs)
-            except (ActionError, _ActionError) as e:
-                info = SyntaxErrorInfo(e.loc if isinstance(e, _ActionError) else loc, e.message, FrozenList(), "")
-                env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
-                return False, HandlingError(env, info, info, n, False), None
-            state = goto[states[-1]][lhs]
-            push_s(state)
-            push_v(value)
-            push_l(loc)
-    raise _Unreachable()
+        if fn is _m_first and n == 1:
+            # The production renames its one symbol: the value and location stay
+            state = goto[states[-2]][lhs]
+            states[-1] = state
+            continue
+        if n:
+            sts = states[-n:]
+            vals = values[-n:]
+            ls = locs[-n:]
+            loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
+            del states[-n:], values[-n:], locs[-n:]
+        else:
+            sts = []
+            vals = []
+            ls = []
+            end = locs[-1].end
+            loc = Loc(end, end)
+            if goto[state] is _PENDING:
+                # The state only reduces: nothing has looked at its action row
+                _fill(tables, state)
+        try:
+            value = fn(vals, ls, loc, externs)
+        except (ActionError, _ActionError) as e:
+            info = SyntaxErrorInfo(e.loc if isinstance(e, _ActionError) else loc, e.message, FrozenList(), "")
+            env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
+            return False, HandlingError(env, info, info, n, False), None
+        state = goto[states[-1]][lhs]
+        push_s(state)
+        push_v(value)
+        push_l(loc)
 
 
 def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
@@ -1666,10 +1691,10 @@ def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token],
             if isinstance(nxt, _Insert):
                 e = cp.env
                 fr = _Frame(_goto_row(tables, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top)
-                cp = InputNeeded(_dc.replace(e, _top=fr))
+                cp = _decide(_dc.replace(e, _top=fr))
             else:
                 cp = cp.offer(nxt)
-        elif isinstance(cp, HandlingError) and tables.repair_terms and cp._pop == 0 and not cp._consume and not pending:
+        elif isinstance(cp, HandlingError) and tables.repair_terms and cp._pop == 0 and not cp._consume and cp.env._lookahead is not None and not pending:
             rep = _try_repair(cp, pending, buf, it)
             cp = rep if rep is not None else cp.resume()
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):

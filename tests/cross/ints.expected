@@ -210,11 +210,11 @@ strict error 1:1: parse_int: integer out of range '-9223372036854775809'
 tokens 1:1:1-1:21 1:1:22-1:23 1:1:24-1:43 3:1:44-1:46 3:1:47-1:49 3:1:50-1:74 2:1:75-1:76 1:1:77-1:97 2:1:98-1:99 2:1:100-1:120 4:1:121-1:122 3:1:123-1:147 1:1:148-1:167 0:1:167-1:167
 # 34
 rejected
-error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:30-1:50 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
 error {SyntaxError :loc @1:78-1:98 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
 error {SyntaxError :loc @1:101-1:121 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
-strict error 1:28: expected end of input, NUM or TEXT after `;`, found ";"
+strict error 1:28: expected end of input, NUM or TEXT, found ";"
 tokens 3:1:1-1:25 4:1:26-1:27 4:1:28-1:29 1:1:30-1:50 2:1:51-1:52 3:1:53-1:77 1:1:78-1:98 4:1:99-1:100 1:1:101-1:121 2:1:122-1:124 3:1:125-1:127 2:1:128-1:148 4:1:149-1:150 2:1:151-1:152 0:1:152-1:152
 # 35
 accepted
@@ -249,11 +249,11 @@ strict error 1:1: parse_int: integer out of range '-9223372036854775809'
 tokens 1:1:1-1:21 1:1:22-1:23 4:1:24-1:25 1:1:26-1:27 2:1:28-1:48 0:1:48-1:48
 # 40
 accepted
-value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 1) (Bad "parse_int: integer out of range '-9223372036854775809'") (Bad "parse_int: integer out of range '-9223372036854775809'") (Bad "parse_int: integer out of range '-9223372036854775809'") (Num 0) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"")]
+value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 1) (Bad "parse_int: integer out of range '-9223372036854775809'") (Bad "parse_int: integer out of range '-9223372036854775809'") (Bad "parse_int: integer out of range '-9223372036854775809'") (Num 0) (Bad "expected end of input, NUM or TEXT, found \";\"")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:29-1:48 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 error {SyntaxError :loc @1:49-1:69 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
-error {SyntaxError :loc @1:87-1:88 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:87-1:88 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:26 4:1:27-1:28 1:1:29-1:48 1:1:49-1:69 4:1:70-1:71 3:1:72-1:74 3:1:75-1:77 4:1:78-1:79 4:1:80-1:81 2:1:82-1:84 4:1:85-1:86 4:1:87-1:88 0:1:88-1:88
 # 41
@@ -475,9 +475,9 @@ strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:26 1:1:27-1:47 2:1:48-1:49 1:1:50-1:69 2:1:70-1:93 4:1:94-1:95 1:1:96-1:116 4:1:117-1:118 1:1:119-1:138 1:1:139-1:158 4:1:159-1:160 4:1:161-1:162 0:1:162-1:162
 # 73
 accepted
-value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 9223372036854775807) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"")]
+value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 9223372036854775807) (Bad "expected end of input, NUM or TEXT, found \";\"")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:22 4:1:23-1:24 4:1:25-1:26 0:1:26-1:26
 # 74
@@ -600,9 +600,9 @@ strict error 1:20: expected ";" at end of input
 tokens 2:1:1-1:20 0:1:20-1:20
 # 93
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:9-1:10 :message "unexpected character '-'" :expected [] :found "'-'"}
-strict error 1:5: expected end of input, NUM or TEXT after `;`, found ";"
+strict error 1:5: expected end of input, NUM or TEXT, found ";"
 tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 1:1:9-1:10 0:1:10-1:10
 # 94
 rejected
@@ -653,7 +653,7 @@ tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 2:1:7-1:27 3:1:28-1:30 3:1:31-1:55 2:1:56-1
 # 99
 rejected
 error {SyntaxError :loc @1:25-1:26 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
-error {SyntaxError :loc @1:77-1:78 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:77-1:78 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:79-1:98 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 strict error 1:25: expected ";" before NUM
 tokens 2:1:1-1:24 2:1:25-1:26 2:1:27-1:47 2:1:48-1:50 4:1:51-1:52 4:1:53-1:54 2:1:55-1:74 4:1:75-1:76 4:1:77-1:78 1:1:79-1:98 0:1:98-1:98
@@ -766,7 +766,7 @@ tokens 2:1:1-1:3 2:1:4-1:5 3:1:6-1:30 1:1:31-1:51 4:1:52-1:53 2:1:54-1:73 1:1:74
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "unexpected character '-'" :expected [] :found "'-'"}
 error {SyntaxError :loc @1:18-1:37 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
-error {SyntaxError :loc @1:65-1:66 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:65-1:66 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 strict error 1:9: unexpected character '-'
 tokens 3:1:1-1:3 4:1:4-1:5 2:1:6-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:15 4:1:16-1:17 1:1:18-1:37 4:1:38-1:39 4:1:40-1:41 2:1:42-1:62 4:1:63-1:64 4:1:65-1:66 2:1:67-1:90 2:1:91-1:114 0:1:114-1:114
 # 116
@@ -790,8 +790,8 @@ strict error 1:1: parse_int: integer out of range '9223372036854775808'
 tokens 1:1:1-1:20 2:1:21-1:41 1:1:42-1:62 4:1:63-1:64 3:1:65-1:67 2:1:68-1:88 1:1:89-1:108 2:1:109-1:128 1:1:129-1:130 3:1:131-1:155 0:1:155-1:155
 # 119
 rejected
-error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-strict error 1:23: expected end of input, NUM or TEXT after `;`, found ";"
+error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+strict error 1:23: expected end of input, NUM or TEXT, found ";"
 tokens 2:1:1-1:20 4:1:21-1:22 4:1:23-1:24 2:1:25-1:45 3:1:46-1:70 0:1:70-1:70
 # 120
 rejected
@@ -810,9 +810,9 @@ strict error 1:3: expected ";" before TEXT
 tokens 2:1:1-1:2 3:1:3-1:5 3:1:6-1:30 2:1:31-1:54 2:1:55-1:74 4:1:75-1:76 3:1:77-1:101 2:1:102-1:122 2:1:123-1:143 2:1:144-1:164 1:1:165-1:166 1:1:167-1:168 4:1:169-1:170 0:1:170-1:170
 # 122
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:17-1:37 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
-strict error 1:6: expected end of input, NUM or TEXT after `;`, found ";"
+strict error 1:6: expected end of input, NUM or TEXT, found ";"
 tokens 3:1:1-1:3 4:1:4-1:5 4:1:6-1:7 4:1:8-1:9 4:1:10-1:11 4:1:12-1:13 3:1:14-1:16 1:1:17-1:37 2:1:38-1:57 2:1:58-1:78 0:1:78-1:78
 # 123
 rejected
@@ -851,9 +851,9 @@ strict error 1:26: expected ";" before TEXT
 tokens 3:1:1-1:25 3:1:26-1:50 2:1:51-1:53 1:1:54-1:74 0:1:74-1:74
 # 128
 accepted
-value [(Num -9223372036854775808) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Bad "expected end of input, NUM or TEXT after `;`, found \";\"")]
-error {SyntaxError :loc @1:24-1:25 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-strict error 1:24: expected end of input, NUM or TEXT after `;`, found ";"
+value [(Num -9223372036854775808) (Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"")]
+error {SyntaxError :loc @1:24-1:25 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+strict error 1:24: expected end of input, NUM or TEXT, found ";"
 tokens 2:1:1-1:21 4:1:22-1:23 4:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 129
 accepted
@@ -885,7 +885,7 @@ tokens 1:1:1-1:21 2:1:22-1:45 2:1:46-1:48 0:1:48-1:48
 # 133
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '-'" :expected [] :found "'-'"}
-error {SyntaxError :loc @1:56-1:57 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:56-1:57 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:60-1:79 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 error {SyntaxError :loc @1:80-1:99 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 strict error 1:1: unexpected character '-'
@@ -911,8 +911,8 @@ strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:23 1:1:24-1:44 2:1:45-1:64 2:1:65-1:85 3:1:86-1:110 2:1:111-1:131 2:1:132-1:152 3:1:153-1:155 4:1:156-1:157 3:1:158-1:160 3:1:161-1:163 3:1:164-1:166 2:1:167-1:186 3:1:187-1:211 0:1:211-1:211
 # 137
 rejected
-error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-strict error 1:23: expected end of input, NUM or TEXT after `;`, found ";"
+error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+strict error 1:23: expected end of input, NUM or TEXT, found ";"
 tokens 2:1:1-1:20 4:1:21-1:22 4:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 138
 accepted
@@ -965,9 +965,9 @@ strict error 1:4: unexpected character '-'
 tokens 3:1:1-1:3 1:1:4-1:5 1:1:6-1:26 4:1:27-1:28 1:1:29-1:48 2:1:49-1:68 3:1:69-1:93 4:1:94-1:95 4:1:96-1:97 4:1:98-1:99 1:1:100-1:101 0:1:101-1:101
 # 146
 accepted
-value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num -9223372036854775808) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Bad "parse_int: integer out of range '9223372036854775808'")]
+value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num -9223372036854775808) (Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "parse_int: integer out of range '9223372036854775808'")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-error {SyntaxError :loc @1:26-1:27 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:26-1:27 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:33-1:52 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:23 4:1:24-1:25 4:1:26-1:27 4:1:28-1:29 3:1:30-1:32 1:1:33-1:52 3:1:53-1:77 4:1:78-1:79 0:1:79-1:79
@@ -1025,9 +1025,9 @@ strict ok []
 tokens 0:1:1-1:1
 # 156
 accepted
-value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 9223372036854775807) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Bad "expected end of input, NUM or TEXT after `;`, found \";\"")]
+value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Num 9223372036854775807) (Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:22 4:1:23-1:24 4:1:25-1:26 4:1:27-1:28 4:1:29-1:30 0:1:30-1:30
 # 157
@@ -1214,7 +1214,7 @@ tokens 3:1:1-1:3 1:1:4-1:24 2:1:25-1:45 1:1:46-1:66 2:1:67-1:90 3:1:91-1:93 0:1:
 rejected
 error {SyntaxError :loc @1:3-1:23 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
 error {SyntaxError :loc @1:44-1:45 :message "unexpected character '-'" :expected [] :found "'-'"}
-error {SyntaxError :loc @1:71-1:72 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:71-1:72 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:142-1:143 :message "unexpected character '-'" :expected [] :found "'-'"}
 strict error 1:3: expected ";" before NUM
 tokens 2:1:1-1:2 2:1:3-1:23 2:1:24-1:43 1:1:44-1:45 4:1:46-1:47 2:1:48-1:68 4:1:69-1:70 4:1:71-1:72 3:1:73-1:97 2:1:98-1:121 2:1:122-1:141 1:1:142-1:143 3:1:144-1:146 0:1:146-1:146
@@ -1284,10 +1284,10 @@ strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 2:1:3-1:23 3:1:24-1:26 2:1:27-1:28 4:1:29-1:30 2:1:31-1:32 4:1:33-1:34 0:1:34-1:34
 # 194
 accepted
-value [(Bad "parse_int: integer out of range '9223372036854775808'") (Bad "parse_int: invalid integer 'x'")]
-error {SyntaxError :loc @1:6-1:25 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
+value [(Bad "parse_int: integer out of range '9223372036854775808'") (Bad "parse_int: integer out of range '9223372036854775808'")]
 error {SyntaxError :loc @1:1-1:5 :message "parse_int: invalid integer 'x'" :expected [] :found ""}
-strict error 1:6: parse_int: integer out of range '9223372036854775808'
+error {SyntaxError :loc @1:6-1:25 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
+strict error 1:1: parse_int: invalid integer 'x'
 tokens 3:1:1-1:3 4:1:4-1:5 1:1:6-1:25 4:1:26-1:27 4:1:28-1:29 0:1:29-1:29
 # 195
 accepted
@@ -1535,7 +1535,6 @@ tokens 1:1:1-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
 # 232
 rejected
 error {SyntaxError :loc @1:26-1:49 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
-error {SyntaxError :loc @1:78-1:79 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:73-1:77 :message "parse_int: invalid integer 'x'" :expected [] :found ""}
 error {SyntaxError :loc @1:83-1:84 :message "unexpected character '-'" :expected [] :found "'-'"}
 error {SyntaxError :loc @1:85-1:105 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
@@ -1855,9 +1854,9 @@ strict ok []
 tokens 0:1:1-1:1
 # 280
 rejected
-error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:123-1:147 :message "expected \";\" before TEXT" :expected ["\";\""] :found "TEXT"}
-strict error 1:28: expected end of input, NUM or TEXT after `;`, found ";"
+strict error 1:28: expected end of input, NUM or TEXT, found ";"
 tokens 3:1:1-1:25 4:1:26-1:27 4:1:28-1:29 2:1:30-1:50 4:1:51-1:52 2:1:53-1:73 4:1:74-1:75 2:1:76-1:96 4:1:97-1:98 2:1:99-1:122 3:1:123-1:147 3:1:148-1:150 0:1:150-1:150
 # 281
 rejected
@@ -2133,11 +2132,11 @@ strict error 1:4: expected ";" before TEXT
 tokens 2:1:1-1:3 3:1:4-1:6 4:1:7-1:8 2:1:9-1:28 2:1:29-1:52 3:1:53-1:55 4:1:56-1:57 1:1:58-1:59 1:1:60-1:61 2:1:62-1:81 2:1:82-1:101 1:1:102-1:103 2:1:104-1:106 2:1:107-1:130 2:1:131-1:151 0:1:151-1:151
 # 322
 rejected
-error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 error {SyntaxError :loc @1:25-1:45 :message "parse_int: integer out of range '-9223372036854775809'" :expected [] :found "'-9223372036854775809'"}
 error {SyntaxError :loc @1:46-1:65 :message "parse_int: integer out of range '9223372036854775808'" :expected [] :found "'9223372036854775808'"}
 error {SyntaxError :loc @1:66-1:67 :message "unexpected character '-'" :expected [] :found "'-'"}
-strict error 1:23: expected end of input, NUM or TEXT after `;`, found ";"
+strict error 1:23: expected end of input, NUM or TEXT, found ";"
 tokens 2:1:1-1:20 4:1:21-1:22 4:1:23-1:24 1:1:25-1:45 1:1:46-1:65 1:1:66-1:67 3:1:68-1:70 3:1:71-1:73 0:1:73-1:73
 # 323
 rejected
@@ -2495,9 +2494,9 @@ strict error 1:21: expected ";" before TEXT
 tokens 2:1:1-1:20 3:1:21-1:23 2:1:24-1:44 0:1:44-1:44
 # 380
 accepted
-value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"") (Num 0) (Bad "expected end of input, NUM or TEXT after `;`, found \";\"") (Num 9223372036854775807)]
+value [(Bad "expected end of input, NUM or TEXT, found \";\"") (Bad "expected end of input, NUM or TEXT, found \";\"") (Num 0) (Bad "expected end of input, NUM or TEXT, found \";\"") (Num 9223372036854775807)]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
-error {SyntaxError :loc @1:10-1:11 :message "expected end of input, NUM or TEXT after `;`, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
+error {SyntaxError :loc @1:10-1:11 :message "expected end of input, NUM or TEXT, found \";\"" :expected ["end of input" "NUM" "TEXT"] :found "\";\""}
 strict error 1:1: expected end of input, NUM or TEXT, found ";"
 tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:7 4:1:8-1:9 4:1:10-1:11 2:1:12-1:31 4:1:32-1:33 0:1:33-1:33
 # 381

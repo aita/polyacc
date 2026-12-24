@@ -102,9 +102,11 @@ function drive(cp: m.Checkpoint<m.Program>, src: string): m.Checkpoint<m.Program
   eq(env.expectedTokens()[0], "end of input", "expected");
   check(env.acceptable(m.TokenKind.PLUS) && !env.acceptable(m.TokenKind.NUM), "acceptable");
   const top = env.top()!;
-  eq(top.symbol, "NUM", "top symbol");
-  eq(top.value, 1n, "top value");
-  eq(env.items().map(String).join("; "), "expr -> NUM .", "items");
+  // The action that makes an expr of the number has run: it needs no next token
+  eq(top.symbol, "expr", "top symbol");
+  eq(m.toSexp(top.value), "(Num 1)", "top value");
+  eq(env.items().length, 5, "items");
+  eq(String(env.items()[0]), "program -> list(def) expr .", "item");
   eq(env.pop()!.top()!.symbol, "list(def)", "pop");
   eq(m.startProgram().env.top(), null, "empty stack");
 }

@@ -1,0 +1,35 @@
+// One case per line: [start<TAB>]input. Every case runs in every configuration.
+(a, b := c);
+(a, b := $);
+(a, b := (;
+a; b, c; (d);
+  a;   b  ;
+bad c;
+bad $;
+a, bad bad;
+a < b;
+a < b < c;
+a < b, c < d;
+? a;
+? $;
+? ;
+a; ? ; b;
+# a;
+# ;
+# $;
+{ a b } ; { a ; { ;
+(a, );
+();
+( ) );
+a b ! c;
+! ! !
+!
+a b ! ! ! ; c;
+a b ; c
+; ; bad ; ; bad bad ; a;
+one	a
+one	(a := b
+one	a b
+one	bad b
+one	
+one	(a) $

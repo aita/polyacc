@@ -922,6 +922,7 @@ impl<'a> Emitter<'a> {
             ("goto_cells", "TyCells::new(TY_GOTO_CELLS)".into()),
             ("act_base", nums(&st.act_base)),
             ("act_default", nums(&st.act_default)),
+            ("reducing", st.reducing.to_string()),
             ("goto_base", nums(&st.goto_base)),
             ("prods", "TY_PRODS".into()),
             ("term_names", "TY_TERM_NAMES".into()),

@@ -64,7 +64,7 @@ impl BitSet {
 /// LR(0) item (production, dot position)
 pub type Item = (usize, usize);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct State {
     pub kernel: Vec<Item>,
     pub items: Vec<Item>,
@@ -100,6 +100,10 @@ pub struct Tables {
     pub goto: Vec<BTreeMap<usize, usize>>,
     /// Start state for each start symbol (same order as `Grammar::starts`)
     pub start_states: Vec<usize>,
+    /// The first of the states that only reduce (by a production that is not `idle`), which come
+    /// last: whatever the next token is, the parser reduces by the one production of the state's
+    /// row there, and so it does before it reads the token (docs/DESIGN.md §6.7)
+    pub reducing: usize,
     pub conflicts: Vec<Conflict>,
     /// Actions that lost an unresolved conflict, by (state, terminal), in the order found.
     /// A GLR parser performs them as well as the one in `action`.
@@ -109,6 +113,33 @@ pub struct Tables {
 }
 
 impl Tables {
+    /// Number the states anew: `order` has the old numbers. (Not for `steps`.)
+    fn reorder(&mut self, order: &[usize]) {
+        let mut new = vec![0; order.len()];
+        for (s, &old) in order.iter().enumerate() {
+            new[old] = s;
+        }
+        fn moved<T: Default>(xs: &mut [T], order: &[usize]) -> Vec<T> {
+            order.iter().map(|&s| std::mem::take(&mut xs[s])).collect()
+        }
+        self.states = moved(&mut self.states, order);
+        self.action = moved(&mut self.action, order);
+        self.goto = moved(&mut self.goto, order);
+        for a in self.action.iter_mut().flat_map(|row| row.values_mut()) {
+            if let Action::Shift(to) = a {
+                *to = new[*to];
+            }
+        }
+        for to in self.states.iter_mut().flat_map(|st| st.trans.values_mut()).chain(self.goto.iter_mut().flat_map(|row| row.values_mut())) {
+            *to = new[*to];
+        }
+        for c in &mut self.conflicts {
+            c.state = new[c.state];
+        }
+        self.conflicts.sort_by_key(|c| c.state);
+        self.extra = std::mem::take(&mut self.extra).into_iter().map(|((s, t), a)| ((new[s], t), a)).collect();
+    }
+
     /// For each state, the first state with the same items: itself, unless `ielr` split a state
     /// that LALR(1) tables would have only once.
     pub fn originals(&self) -> Vec<usize> {
@@ -192,6 +223,8 @@ fn resolved(g: &Grammar, states: Vec<State>, la: &Lookaheads) -> Tables {
     let mut goto: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); states.len()];
     let mut conflicts = Vec::new();
     let mut extra: BTreeMap<(usize, usize), Vec<Action>> = BTreeMap::new();
+    // States where `nonassoc` makes a token an error
+    let mut refuses = vec![false; states.len()];
 
     for (s, st) in states.iter().enumerate() {
         // Reductions possible on each token, in the order of the items
@@ -219,6 +252,7 @@ fn resolved(g: &Grammar, states: Vec<State>, la: &Lookaheads) -> Tables {
             match r.action {
                 None => {
                     action[s].remove(&t);
+                    refuses[s] = true;
                 }
                 Some(Choice::Shift) => {}
                 Some(Choice::Reduce(p)) => {
@@ -234,9 +268,23 @@ fn resolved(g: &Grammar, states: Vec<State>, la: &Lookaheads) -> Tables {
         found.sort_by_key(|&(p, t, _)| (reductions.iter().position(|&q| q == p), t));
         conflicts.extend(found.into_iter().map(|(_, terminal, kind)| Conflict { state: s, terminal, kind }));
     }
-    let start_states = (0..g.starts.len()).collect();
-    let steps = super::classify::steps(g, &action);
-    Tables { states, action, goto, start_states, conflicts, extra, steps }
+    let mut t = Tables { states, action, goto, start_states: (0..g.starts.len()).collect(), reducing: 0, conflicts, extra, steps: vec![] };
+    let only = |s: usize| {
+        let mut row = t.action[s].values();
+        let first = row.next();
+        // The parser would find after the reduction that a token does not fit, but not that
+        // `nonassoc` refuses it: there may be an action for it by then. An idle production, such as
+        // the empty start of a list, is not worth it: nobody sees when it is reduced, and an error
+        // found before it can say better what is expected, and after what.
+        let worth = matches!(first, Some(&Action::Reduce(p)) if !g.prods[p].idle);
+        worth && !refuses[s] && row.all(|a| Some(a) == first)
+    };
+    // A parser starts by asking for a token
+    let (last, order): (Vec<usize>, Vec<usize>) = (0..t.states.len()).partition(|&s| s >= g.starts.len() && only(s));
+    t.reducing = order.len();
+    t.reorder(&[order, last].concat());
+    t.steps = super::classify::steps(g, &t.action);
+    t
 }
 
 /// LR(0) automaton. State i (< number of start symbols) is the start state of the i-th start symbol.

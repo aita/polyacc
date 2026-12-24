@@ -169,7 +169,7 @@ editor, for input that comes in pieces, or for tokens that depend on what has be
 |---|---|---|
 | `InputNeeded` | needs the next token | `offer(token)` |
 | `Shifting` | takes a token | `resume()` |
-| `AboutToReduce` | completes an alternative and runs its action | `resume()` |
+| `AboutToReduce` | completes an alternative and runs its action: before it reads the next token, if that makes no difference | `resume()` |
 | `HandlingError` | has found an error | `resume()`, which [recovers](rules.md#recovery) |
 | `Accepted` | is done, with a value and a list of errors | |
 | `Rejected` | could not recover, with an error and a list of errors | |
@@ -184,7 +184,7 @@ after):
 |---|---|
 | `expected_tokens()` | The names of the tokens that fit: those that are `acceptable`, but for `error` |
 | `acceptable(kind)` | Whether this kind of token fits |
-| `lookahead` | The token that the parser looks at |
+| `lookahead` | The token that the parser looks at, if it has read one |
 | `errors` | The errors so far |
 | `stack()`, `top()`, `pop()` | What has been read and not been put together yet, each with its symbol, value and location; the last of these; the environment without it |
 | `items()` | The [items](cli.md#polyacc-states) of the state: the alternatives that the parser is in |

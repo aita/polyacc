@@ -818,10 +818,10 @@ impl<'a> Emitter<'a> {
             data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
             configs.push(data);
         }
-        let load = |data: &str, shared: &str| format!("_load_tables({}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS)", data, shared);
+        let load = |data: &str, reducing: &str, shared: &str| format!("_load_tables({}, {}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS)", data, reducing, shared);
         if self.c.features.is_empty() {
             self.line(format!("_SHARED = _load_shared({})", Self::data(&shared, "")));
-            self.line(format!("_TABLES = {}", load(&Self::data(&configs[0], ""), "_SHARED")));
+            self.line(format!("_TABLES = {}", load(&Self::data(&configs[0], ""), &l.configs[0].reducing.to_string(), "_SHARED")));
             self.line("");
         } else {
             // Loaded when first used
@@ -832,6 +832,8 @@ impl<'a> Emitter<'a> {
                 self.line(format!("    {},", Self::data(data, "    ")));
             }
             self.line(")");
+            let reducing: Vec<String> = l.configs.iter().map(|s| s.reducing.to_string()).collect();
+            self.line(format!("_REDUCING: tuple[int, ...] = ({})", tuple_body(&reducing)));
             self.line(format!("_TABLES: list[_ParseTables | None] = [None] * {}", configs.len()));
             let by: Vec<String> = self.v.by_config.iter().map(|i| i.to_string()).collect();
             self.line(format!("_BY_CONFIG: tuple[int, ...] = ({})", tuple_body(&by)));
@@ -842,7 +844,7 @@ impl<'a> Emitter<'a> {
             self.line("    shared = _SHARED");
             self.line("    if shared is None:");
             self.line("        shared = _SHARED = _load_shared(_SHARED_DATA)");
-            self.line(format!("    return {}", load("_TABLE_DATA[i]", "shared")));
+            self.line(format!("    return {}", load("_TABLE_DATA[i]", "_REDUCING[i]", "shared")));
             self.line("");
             self.line("");
         }

@@ -201,9 +201,10 @@ static void test_checkpoints_are_persistent(void) {
     CHECK(exp.len > 0 && VALUE_IS(exp.items[0], "end of input"));
     CHECK(calc_env_acceptable(env, CALC_TOK_PLUS) && !calc_env_acceptable(env, CALC_TOK_NUM));
     CalcElement top;
-    CHECK(calc_env_top(env, &top) && STREQ(top.symbol, "NUM") && *(int64_t *)top.value == 1);
+    /* The action that makes an expr of the number has run: it needs no next token */
+    CHECK(calc_env_top(env, &top) && STREQ(top.symbol, "expr") && STREQ(calc_sexp_expr(a, *(CalcExpr **)top.value), "(Num 1)"));
     CalcItems items = calc_env_items(env, -1);
-    CHECK(items.len == 1 && STREQ(calc_item_string(a, items.items[0]), "expr -> NUM ."));
+    CHECK(items.len == 5 && STREQ(calc_item_string(a, items.items[0]), "program -> list(def) expr ."));
     const CalcEnv *popped = calc_env_pop(env);
     CHECK(popped && calc_env_top(popped, &top) && STREQ(top.symbol, "list(def)"));
     CHECK(calc_env_stack(env).len == 2);

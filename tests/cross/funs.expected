@@ -335,9 +335,8 @@ strict error 1:1: expected a prog or end of input, found "x"
 tokens 18:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 61
 rejected
-error {SyntaxError :loc @1:9-1:11 :message "expected \";\" before \"pt\" (repaired by inserting \";\")" :expected ["end of input" "\";\""] :found "\"pt\""}
 error {SyntaxError :loc @1:1-1:8 :message "parse_int: invalid integer 'one'" :expected [] :found ""}
-strict error 1:9: expected ";" before "pt"
+strict error 1:1: parse_int: invalid integer 'one'
 tokens 15:1:1-1:4 3:1:5-1:8 14:1:9-1:11 2:1:12-1:13 2:1:14-1:15 14:1:16-1:18 3:1:19-1:23 11:1:24-1:30 3:1:31-1:32 16:1:33-1:38 2:1:39-1:40 0:1:40-1:40
 # 62
 rejected
@@ -486,8 +485,8 @@ tokens 2:1:1-1:2 9:1:3-1:4 8:1:5-1:6 15:1:7-1:10 11:1:11-1:17 14:1:18-1:20 2:1:2
 # 90
 accepted
 value [(Text "skip") (Text "a skip")]
-error {SyntaxError :loc @1:12-1:16 :message "expected end of input or \";\" after `check ...`, found WORD (repaired by inserting \";\" \"rev\")" :expected ["end of input" "\";\""] :found "WORD"}
-strict error 1:12: expected end of input or ";" after `check ...`, found WORD
+error {SyntaxError :loc @1:12-1:16 :message "expected end of input or \";\", found WORD (repaired by inserting \";\" \"rev\")" :expected ["end of input" "\";\""] :found "WORD"}
+strict error 1:12: expected end of input or ";", found WORD
 tokens 16:1:1-1:6 3:1:7-1:11 3:1:12-1:16 3:1:17-1:18 0:1:18-1:18
 # 91
 rejected
@@ -828,9 +827,8 @@ strict error 1:1: expected a prog or end of input, found "tag"
 tokens 20:1:1-1:4 6:1:5-1:6 8:1:7-1:8 18:1:9-1:10 19:1:11-1:15 14:1:16-1:18 8:1:19-1:20 7:1:21-1:22 3:1:23-1:26 10:1:27-1:31 3:1:32-1:35 3:1:36-1:39 0:1:39-1:39
 # 156
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected end of input or \";\" after `num ...`, found \",\"" :expected ["end of input" "\";\""] :found "\",\""}
 error {SyntaxError :loc @1:1-1:8 :message "parse_int: invalid integer 'bad'" :expected [] :found ""}
-strict error 1:9: expected end of input or ";" after `num ...`, found ","
+strict error 1:1: parse_int: invalid integer 'bad'
 tokens 15:1:1-1:4 3:1:5-1:8 8:1:9-1:10 2:1:11-1:12 6:1:13-1:14 5:1:15-1:16 3:1:17-1:18 3:1:19-1:23 0:1:23-1:23
 # 157
 rejected

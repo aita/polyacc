@@ -458,7 +458,7 @@ tokens 2:1:1-1:2 2:1:3-1:4 12:1:5-1:33 10:1:34-1:49 1:1:50-1:51 6:1:52-1:57 16:1
 accepted
 value [(Warn 3)]
 error {SyntaxError :loc @1:1-1:8 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found QUOTE (repaired by deleting QUOTE)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "QUOTE"}
-error {SyntaxError :loc @1:84-1:85 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found \";\" (repaired by deleting \";\" \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\" CR)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:84-1:85 :message "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found \";\" (repaired by deleting \";\" \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\" CR)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\";\""}
 report warning 1:1 (Dmix "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\") d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found QUOTE
 tokens 7:1:1-1:8 11:1:9-1:76 14:1:77-1:81 16:1:82-1:83 16:1:84-1:85 11:1:86-1:153 4:1:154-1:158 0:1:158-1:158
@@ -515,7 +515,6 @@ tokens 16:1:1-1:2 0:1:2-1:2
 accepted
 value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NL") (Bad "e'\"'\"\"\"'''`$(id)`+pwned(5)+'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NL" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "NL"}
-error {SyntaxError :loc @3:48-3:52 :message "expected \";\", found \"fail\" (repaired by replacing \"fail\" with \";\")" :expected ["\";\""] :found "\"fail\""}
 error {SyntaxError :loc @3:14-3:47 :message "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" :expected [] :found ""}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found NL
 tokens 3:1:1-1:5 8:1:6-2:11 11:2:12-2:79 2:2:80-2:81 13:2:82-2:86 8:2:87-3:11 16:3:12-3:13 12:3:14-3:42 13:3:43-3:47 13:3:48-3:52 0:3:52-3:52
@@ -609,10 +608,10 @@ strict error 1:30: expected NUM, "fail", "warn" or "is", found "c\u{2028}pwned(3
 tokens 12:1:1-1:29 10:1:30-1:45 16:1:46-1:47 6:1:48-1:53 3:1:54-1:58 7:1:59-1:66 2:1:67-1:68 9:1:69-1:81 16:1:82-1:83 4:1:84-1:88 9:1:89-1:101 13:1:102-1:106 12:1:107-1:135 0:1:135-1:135
 # 97
 accepted
-value [(Bad "e'\"'\"\"\"'''`$(id)`+pwned(5)+'")]
+value [(Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:30-1:35 :message "expected NUM, \"fail\", \"warn\" or \"is\", found MIX (repaired by deleting MIX)" :expected ["NUM" "\"fail\"" "\"warn\"" "\"is\""] :found "MIX"}
-error {SyntaxError :loc @1:41-1:42 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:1-1:40 :message "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" :expected [] :found ""}
+error {SyntaxError :loc @1:41-1:42 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:30: expected NUM, "fail", "warn" or "is", found MIX
 tokens 12:1:1-1:29 6:1:30-1:35 13:1:36-1:40 1:1:41-1:42 4:1:43-1:47 3:1:48-1:52 4:1:53-1:57 11:1:58-1:125 10:1:126-1:141 0:1:141-1:141
 # 98
@@ -684,18 +683,17 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 14:1:1-1:5 15:1:6-1:8 6:1:9-1:14 7:1:15-1:22 9:1:23-1:35 1:1:36-1:37 5:1:38-1:42 17:1:43-1:44 2:1:45-1:46 16:1:47-1:48 17:1:49-1:50 7:1:51-1:58 0:1:58-1:58
 # 107
 accepted
-value [(Bad "expected \";\" after `a\npwned(1);# warn`, found LS") (Bad "unexpected character '$'")]
-error {SyntaxError :loc @2:17-2:21 :message "expected \";\" after `a\npwned(1);# warn`, found LS" :expected ["\";\""] :found "LS"}
+value [(Bad "expected \";\", found LS") (Bad "unexpected character '$'")]
+error {SyntaxError :loc @2:17-2:21 :message "expected \";\", found LS" :expected ["\";\""] :found "LS"}
 error {SyntaxError :loc @2:26-2:27 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 2:17: expected ";" after `a
-pwned(1);# warn`, found LS
+strict error 2:17: expected ";", found LS
 tokens 8:1:1-2:11 14:2:12-2:16 5:2:17-2:21 16:2:22-2:23 2:2:24-2:25 1:2:26-2:27 10:2:28-2:43 13:2:44-2:48 12:2:49-2:77 3:2:78-2:82 16:2:83-2:84 0:2:84-2:84
 # 108
 accepted
 value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found MIX") (Bad "a\npwned(1);#") (Str "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" 7)]
 error {SyntaxError :loc @1:1-1:6 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found MIX" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "MIX"}
 error {SyntaxError :loc @2:14-3:41 :message "a\npwned(1);#" :expected [] :found ""}
-error {SyntaxError :loc @3:113-3:117 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found \"warn\" (repaired by deleting \"warn\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"warn\""}
+error {SyntaxError :loc @3:113-3:117 :message "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found \"warn\" (repaired by deleting \"warn\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"warn\""}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found MIX
 tokens 6:1:1-1:6 8:1:7-2:11 16:2:12-2:13 8:2:14-3:11 12:3:12-3:40 11:3:41-3:108 2:3:109-3:110 16:3:111-3:112 14:3:113-3:117 0:3:117-3:117
 # 109
@@ -708,10 +706,10 @@ pwned(1);#`, found QUOTE
 tokens 8:1:1-2:11 7:2:12-2:19 10:2:20-2:35 11:2:36-2:103 8:2:104-3:11 16:3:12-3:13 5:3:14-3:18 12:3:19-3:47 3:3:48-3:52 1:3:53-3:54 5:3:55-3:59 15:3:60-3:62 4:3:63-3:67 7:3:68-3:75 13:3:76-3:80 0:3:80-3:80
 # 110
 accepted
-value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "a\npwned(1);#")]
+value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
-error {SyntaxError :loc @1:113-1:114 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:108-1:112 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:113-1:114 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "fail"
 tokens 13:1:1-1:5 10:1:6-1:21 11:1:22-1:89 16:1:90-1:91 16:1:92-1:93 16:1:94-1:95 14:1:96-1:100 5:1:101-1:105 2:1:106-1:107 13:1:108-1:112 1:1:113-1:114 17:1:115-1:116 16:1:117-1:118 15:1:119-1:121 0:1:121-1:121
 # 111
@@ -825,7 +823,6 @@ tokens 16:1:1-1:2 14:1:3-1:7 6:1:8-1:13 13:1:14-1:18 0:1:18-1:18
 accepted
 value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"is\"") (Bad "c pwned(3);//‮⁦")]
 error {SyntaxError :loc @1:1-1:3 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"is\"" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"is\""}
-error {SyntaxError :loc @2:44-2:48 :message "expected \";\" after `c pwned(3);//‮⁦ fail`, found \"warn\" (repaired by deleting \"warn\")" :expected ["\";\""] :found "\"warn\""}
 error {SyntaxError :loc @2:23-2:43 :message "c pwned(3);//‮⁦" :expected [] :found ""}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "is"
 tokens 15:1:1-1:3 4:1:4-1:8 14:1:9-1:13 17:1:14-1:15 8:1:16-2:11 4:2:12-2:16 17:2:17-2:18 16:2:19-2:20 16:2:21-2:22 10:2:23-2:38 13:2:39-2:43 14:2:44-2:48 16:2:49-2:50 0:2:50-2:50
@@ -970,8 +967,8 @@ accepted
 value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NUM") (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NUM") (Bad "expected CR after `(b\rpwned(2);#`, found NL") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NUM" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "NUM"}
 error {SyntaxError :loc @2:72-2:76 :message "expected CR after `(b\rpwned(2);#`, found NL" :expected ["CR"] :found "NL"}
-error {SyntaxError :loc @2:82-2:83 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @2:77-2:81 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @2:82-2:83 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found NUM
 tokens 2:1:1-1:2 10:1:3-1:18 16:1:19-1:20 12:1:21-1:49 8:1:50-2:11 6:2:12-2:17 7:2:18-2:25 12:2:26-2:54 16:2:55-2:56 17:2:57-2:58 9:2:59-2:71 3:2:72-2:76 13:2:77-2:81 1:2:82-2:83 10:2:84-2:99 0:2:99-2:99
 # 151
@@ -989,10 +986,9 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 4:1:1-1:5 5:1:6-1:10 11:1:11-1:78 13:1:79-1:83 2:1:84-1:85 12:1:86-1:114 14:1:115-1:119 12:1:120-1:148 17:1:149-1:150 12:1:151-1:179 8:1:180-2:11 3:2:12-2:16 0:2:16-2:16
 # 153
 accepted
-value [(Bad "expected \";\" after `a\npwned(1);# ...`, found NL")]
-error {SyntaxError :loc @2:14-2:18 :message "expected \";\" after `a\npwned(1);# ...`, found NL" :expected ["\";\""] :found "NL"}
-strict error 2:14: expected ";" after `a
-pwned(1);# ...`, found NL
+value [(Bad "expected \";\", found NL")]
+error {SyntaxError :loc @2:14-2:18 :message "expected \";\", found NL" :expected ["\";\""] :found "NL"}
+strict error 2:14: expected ";", found NL
 tokens 8:1:1-2:11 2:2:12-2:13 3:2:14-2:18 9:2:19-2:31 8:2:32-3:11 9:3:12-3:24 13:3:25-3:29 9:3:30-3:42 15:3:43-3:45 16:3:46-3:47 5:3:48-3:52 17:3:53-3:54 0:3:54-3:54
 # 154
 accepted
@@ -1022,7 +1018,7 @@ value [(Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/
 error {SyntaxError :loc @1:69-2:11 :message "expected NUM, \"fail\", \"warn\" or \"is\" after `d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\`, found \"a\\npwned(1);#\" (repaired by inserting \"fail\" \";\")" :expected ["NUM" "\"fail\"" "\"warn\"" "\"is\""] :found "\"a\\npwned(1);#\""}
 error {SyntaxError :loc @1:1-1:69 :message "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" :expected [] :found ""}
 error {SyntaxError :loc @1:69-2:16 :message "a\npwned(1);#" :expected [] :found ""}
-error {SyntaxError :loc @3:20-3:24 :message "expected \";\" after `a\npwned(1);# is ...`, found \"fail\" (repaired by replacing \"fail\" NUM with \";\")" :expected ["\";\""] :found "\"fail\""}
+error {SyntaxError :loc @3:20-3:24 :message "expected \";\", found \"fail\" (repaired by replacing \"fail\" NUM with \";\")" :expected ["\";\""] :found "\"fail\""}
 strict error 1:69: expected NUM, "fail", "warn" or "is" after `d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \`, found "a\npwned(1);#"
 tokens 11:1:1-1:68 8:1:69-2:11 13:2:12-2:16 16:2:17-2:18 5:2:19-2:23 8:2:24-3:11 15:3:12-3:14 3:3:15-3:19 13:3:20-3:24 2:3:25-3:26 0:3:26-3:26
 # 158
@@ -1128,10 +1124,10 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 13:1:1-1:5 8:1:6-2:11 15:2:12-2:14 17:2:15-2:16 17:2:17-2:18 17:2:19-2:20 2:2:21-2:22 0:2:22-2:22
 # 174
 accepted
-value [(Bad "a\npwned(1);#")]
+value [(Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\" (repaired by inserting \"a\\npwned(1);#\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
-error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:1-1:5 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "fail"
 tokens 13:1:1-1:5 1:1:6-1:7 14:1:8-1:12 6:1:13-1:18 2:1:19-1:20 11:1:21-1:88 15:1:89-1:91 15:1:92-1:94 3:1:95-1:99 17:1:100-1:101 0:1:101-1:101
 # 175
@@ -1163,7 +1159,7 @@ tokens 16:1:1-1:2 6:1:3-1:8 12:1:9-1:37 6:1:38-1:43 8:1:44-2:11 13:2:12-2:16 5:2
 accepted
 value [(Str "c pwned(3);//‮⁦" 7)]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NUM (repaired by deleting NUM)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "NUM"}
-error {SyntaxError :loc @1:23-1:30 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found QUOTE (repaired by deleting QUOTE MIX \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "QUOTE"}
+error {SyntaxError :loc @1:23-1:30 :message "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found QUOTE (repaired by deleting QUOTE MIX \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "QUOTE"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found NUM
 tokens 2:1:1-1:2 10:1:3-1:18 2:1:19-1:20 16:1:21-1:22 7:1:23-1:30 6:1:31-1:36 11:1:37-1:104 0:1:104-1:104
 # 180
@@ -1343,8 +1339,8 @@ tokens 7:1:1-1:8 8:1:9-2:11 10:2:12-2:27 14:2:28-2:32 8:2:33-3:11 1:3:12-3:13 11
 accepted
 value [(Bad "expected LS after `c pwned(3);//‮⁦ is`, found NL") (Bad "unexpected character '$'") (Bad "expected NL after `a\npwned(1);# is`, found \"(\"")]
 error {SyntaxError :loc @1:20-1:24 :message "expected LS after `c pwned(3);//‮⁦ is`, found NL" :expected ["LS"] :found "NL"}
-error {SyntaxError :loc @1:36-1:37 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:31-1:35 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:36-1:37 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @2:15-2:16 :message "expected NL after `a\npwned(1);# is`, found \"(\"" :expected ["NL"] :found "\"(\""}
 strict error 1:20: expected LS after `c pwned(3);//‮⁦ is`, found NL
 tokens 10:1:1-1:16 15:1:17-1:19 3:1:20-1:24 6:1:25-1:30 13:1:31-1:35 1:1:36-1:37 16:1:38-1:39 8:1:40-2:11 15:2:12-2:14 17:2:15-2:16 17:2:17-2:18 0:2:18-2:18
@@ -1537,10 +1533,10 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 5:1:1-1:5 2:1:6-1:7 16:1:8-1:9 0:1:9-1:9
 # 236
 accepted
-value [(Bad "a\npwned(1);#") (Bad "c pwned(3);//‮⁦") (Bad "c pwned(3);//‮⁦")]
+value [(Bad "unexpected character '$'") (Bad "c pwned(3);//‮⁦") (Bad "c pwned(3);//‮⁦")]
 error {SyntaxError :loc @1:1-1:2 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NUM (repaired by replacing NUM with \"a\\npwned(1);#\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "NUM"}
-error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:3-1:7 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:21-1:41 :message "c pwned(3);//‮⁦" :expected [] :found ""}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found NUM
 tokens 2:1:1-1:2 13:1:3-1:7 1:1:8-1:9 2:1:10-1:11 15:1:12-1:14 6:1:15-1:20 10:1:21-1:36 13:1:37-1:41 16:1:42-1:43 7:1:44-1:51 14:1:52-1:56 5:1:57-1:61 8:1:62-2:11 2:2:12-2:13 12:2:14-2:42 0:2:42-2:42
@@ -1613,7 +1609,6 @@ tokens 8:1:1-2:11 17:2:12-2:13 11:2:14-2:81 7:2:82-2:89 16:2:90-2:91 9:2:92-2:10
 accepted
 value [(Is true) (Bad "e'\"'\"\"\"'''`$(id)`+pwned(5)+'") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:6 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found MIX (repaired by inserting \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\" \"is\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "MIX"}
-error {SyntaxError :loc @1:43-2:11 :message "expected \";\" before \"a\\npwned(1);#\" (repaired by replacing \"a\\npwned(1);#\" \"warn\" with \";\")" :expected ["\";\""] :found "\"a\\npwned(1);#\""}
 error {SyntaxError :loc @1:9-1:42 :message "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" :expected [] :found ""}
 error {SyntaxError :loc @2:85-2:86 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found MIX
@@ -1815,9 +1810,8 @@ tokens 13:1:1-1:5 2:1:6-1:7 16:1:8-1:9 15:1:10-1:12 7:1:13-1:20 5:1:21-1:25 0:1:
 # 277
 accepted
 value [(Str "b\rpwned(2);#" 7) (Bad "b\rpwned(2);#") (Bad "b\rpwned(2);#") (Bad "b\rpwned(2);#")]
-error {SyntaxError :loc @1:36-1:51 :message "expected \";\" before \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" :expected ["\";\""] :found "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\""}
 error {SyntaxError :loc @1:18-1:35 :message "b\rpwned(2);#" :expected [] :found ""}
-strict error 1:36: expected ";" before "c\u{2028}pwned(3);//\u{202e}\u{2066}"
+strict error 1:18: bpwned(2);#
 tokens 9:1:1-1:13 2:1:14-1:15 16:1:16-1:17 9:1:18-1:30 13:1:31-1:35 10:1:36-1:51 16:1:52-1:53 6:1:54-1:59 11:1:60-1:127 16:1:128-1:129 4:1:130-1:134 7:1:135-1:142 6:1:143-1:148 16:1:149-1:150 6:1:151-1:156 0:1:156-1:156
 # 278
 accepted
@@ -2029,9 +2023,9 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 4:1:1-1:5 0:1:5-1:5
 # 309
 accepted
-value [(Bad "unexpected character '$'") (Bad "expected \";\" after `b\rpwned(2);# ...`, found \"is\"") (Is true) (Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")]
+value [(Bad "unexpected character '$'") (Bad "expected \";\", found \"is\"") (Is true) (Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")]
 error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:36-1:38 :message "expected \";\" after `b\rpwned(2);# ...`, found \"is\"" :expected ["\";\""] :found "\"is\""}
+error {SyntaxError :loc @1:36-1:38 :message "expected \";\", found \"is\"" :expected ["\";\""] :found "\"is\""}
 error {SyntaxError :loc @1:119-1:120 :message "expected NUM, \"fail\", \"warn\" or \"is\" after `d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\`, found \"(\" (repaired by replacing \"(\" with \"fail\")" :expected ["NUM" "\"fail\"" "\"warn\"" "\"is\""] :found "\"(\""}
 error {SyntaxError :loc @1:51-1:121 :message "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" :expected [] :found ""}
 strict error 1:17: unexpected character '$'
@@ -2333,12 +2327,12 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 15:1:1-1:3 6:1:4-1:9 13:1:10-1:14 10:1:15-1:30 5:1:31-1:35 14:1:36-1:40 6:1:41-1:46 12:1:47-1:75 7:1:76-1:83 13:1:84-1:88 10:1:89-1:104 16:1:105-1:106 3:1:107-1:111 12:1:112-1:140 10:1:141-1:156 0:1:156-1:156
 # 356
 accepted
-value [(Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "c pwned(3);//‮⁦")]
+value [(Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found NL (repaired by deleting NL)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "NL"}
 error {SyntaxError :loc @1:35-1:36 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:39-1:40 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:106-1:107 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:85-1:105 :message "c pwned(3);//‮⁦" :expected [] :found ""}
+error {SyntaxError :loc @1:106-1:107 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found NL
 tokens 3:1:1-1:5 12:1:6-1:34 1:1:35-1:36 16:1:37-1:38 1:1:39-1:40 9:1:41-1:53 12:1:54-1:82 17:1:83-1:84 10:1:85-1:100 13:1:101-1:105 1:1:106-1:107 3:1:108-1:112 14:1:113-1:117 5:1:118-1:122 12:1:123-1:151 0:1:151-1:151
 # 357
@@ -2457,9 +2451,9 @@ strict error 1:20: expected LS after `c pwned(3);//‮⁦ is`, found CR
 tokens 10:1:1-1:16 15:1:17-1:19 4:1:20-1:24 4:1:25-1:29 12:1:30-1:58 15:1:59-1:61 1:1:62-1:63 9:1:64-1:76 6:1:77-1:82 7:1:83-1:90 1:1:91-1:92 13:1:93-1:97 7:1:98-1:105 3:1:106-1:110 9:1:111-1:123 0:1:123-1:123
 # 374
 accepted
-value [(Warn 3) (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found QUOTE")]
+value [(Warn 3) (Bad "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found QUOTE")]
 error {SyntaxError :loc @1:1-1:3 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"is\" (repaired by deleting \"is\" QUOTE)" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"is\""}
-error {SyntaxError :loc @1:87-1:94 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found QUOTE" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "QUOTE"}
+error {SyntaxError :loc @1:87-1:94 :message "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found QUOTE" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "QUOTE"}
 report warning 1:1 (Dmix "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\") d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "is"
 tokens 15:1:1-1:3 7:1:4-1:11 11:1:12-1:79 14:1:80-1:84 16:1:85-1:86 7:1:87-1:94 2:1:95-1:96 5:1:97-1:101 13:1:102-1:106 10:1:107-1:122 8:1:123-2:11 9:2:12-2:24 3:2:25-2:29 12:2:30-2:58 14:2:59-2:63 0:2:63-2:63
@@ -2566,9 +2560,8 @@ tokens 0:1:1-1:1
 # 390
 accepted
 value [(Bad "b\rpwned(2);#")]
-error {SyntaxError :loc @1:19-1:21 :message "expected \";\" after `b\rpwned(2);# fail`, found \"is\" (repaired by replacing \"is\" with \";\")" :expected ["\";\""] :found "\"is\""}
 error {SyntaxError :loc @1:1-1:18 :message "b\rpwned(2);#" :expected [] :found ""}
-strict error 1:19: expected ";" after `bpwned(2);# fail`, found "is"
+strict error 1:1: bpwned(2);#
 tokens 9:1:1-1:13 13:1:14-1:18 15:1:19-1:21 0:1:21-1:21
 # 391
 accepted
@@ -2644,9 +2637,8 @@ tokens 5:1:1-1:5 13:1:6-1:10 2:1:11-1:12 16:1:13-1:14 7:1:15-1:22 16:1:23-1:24 1
 # 402
 accepted
 value [(Bad "b\rpwned(2);#") (Bad "b\rpwned(2);#")]
-error {SyntaxError :loc @1:19-1:86 :message "expected \";\" before \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" :expected ["\";\""] :found "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\""}
 error {SyntaxError :loc @1:1-1:18 :message "b\rpwned(2);#" :expected [] :found ""}
-strict error 1:19: expected ";" before "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\"
+strict error 1:1: bpwned(2);#
 tokens 9:1:1-1:13 13:1:14-1:18 11:1:19-1:86 5:1:87-1:91 4:1:92-1:96 16:1:97-1:98 13:1:99-1:103 8:1:104-2:11 3:2:12-2:16 13:2:17-2:21 0:2:21-2:21
 # 403
 accepted
@@ -2769,10 +2761,10 @@ strict error 1:3: expected "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);
 tokens 17:1:1-1:2 15:1:3-1:5 11:1:6-1:73 0:1:73-1:73
 # 421
 accepted
-value [(Bad "a\npwned(1);#")]
+value [(Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\" (repaired by inserting \"a\\npwned(1);#\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
-error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:1-1:5 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "fail"
 tokens 13:1:1-1:5 1:1:6-1:7 5:1:8-1:12 14:1:13-1:17 17:1:18-1:19 17:1:20-1:21 14:1:22-1:26 0:1:26-1:26
 # 422
@@ -2783,10 +2775,10 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 5:1:1-1:5 0:1:5-1:5
 # 423
 accepted
-value [(Bad "unexpected character '$'") (Bad "a\npwned(1);#")]
+value [(Bad "unexpected character '$'") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @3:17-3:18 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @2:20-3:16 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @3:17-3:18 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 12:1:7-1:35 8:1:36-2:11 5:2:12-2:16 15:2:17-2:19 8:2:20-3:11 13:3:12-3:16 1:3:17-3:18 11:3:19-3:86 6:3:87-3:92 5:3:93-3:97 5:3:98-3:102 0:3:102-3:102
 # 424
@@ -2902,9 +2894,9 @@ strict error 1:30: expected NUM, "fail", "warn" or "is", found "e'\"'\"\"\"'''`$
 tokens 12:1:1-1:29 12:1:30-1:58 17:1:59-1:60 8:1:61-2:11 13:2:12-2:16 10:2:17-2:32 3:2:33-2:37 10:2:38-2:53 10:2:54-2:69 0:2:69-2:69
 # 442
 accepted
-value [(Str "b\rpwned(2);#b\rpwned(2);#" 1) (Bad "expected \";\" after `c pwned(3);//‮⁦ warn`, found \"warn\"")]
+value [(Str "b\rpwned(2);#b\rpwned(2);#" 1) (Bad "expected \";\", found \"warn\"")]
 error {SyntaxError :loc @1:16-1:17 :message "expected CR before \";\" (repaired by replacing \";\" with CR)" :expected ["CR"] :found "\";\""}
-error {SyntaxError :loc @1:41-1:45 :message "expected \";\" after `c pwned(3);//‮⁦ warn`, found \"warn\"" :expected ["\";\""] :found "\"warn\""}
+error {SyntaxError :loc @1:41-1:45 :message "expected \";\", found \"warn\"" :expected ["\";\""] :found "\"warn\""}
 strict error 1:16: expected CR before ";"
 tokens 17:1:1-1:2 9:1:3-1:15 16:1:16-1:17 16:1:18-1:19 10:1:20-1:35 14:1:36-1:40 14:1:41-1:45 8:1:46-2:11 2:2:12-2:13 17:2:14-2:15 0:2:15-2:15
 # 443
@@ -2930,14 +2922,13 @@ strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{
 tokens 6:1:1-1:6 10:1:7-1:22 2:1:23-1:24 17:1:25-1:26 9:1:27-1:39 15:1:40-1:42 7:1:43-1:50 15:1:51-1:53 11:1:54-1:121 16:1:122-1:123 8:1:124-2:11 8:2:12-3:11 0:3:11-3:11
 # 446
 accepted
-value [(Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\") (Bad "unexpected character '$'") (Str "<quote>e'\"'\"\"\"'''`$(id)`+pwned(5)+'" 4) (Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found \"fail\"") (Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")]
-error {SyntaxError :loc @1:74-1:78 :message "expected \";\" after `d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\ fail`, found \"fail\" (repaired by inserting \";\" \"a\\npwned(1);#\")" :expected ["\";\""] :found "\"fail\""}
+value [(Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\") (Bad "unexpected character '$'") (Str "<quote>e'\"'\"\"\"'''`$(id)`+pwned(5)+'" 4) (Bad "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found \"fail\"") (Bad "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")]
 error {SyntaxError :loc @1:1-1:73 :message "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" :expected [] :found ""}
-error {SyntaxError :loc @1:79-1:80 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:74-1:78 :message "a\npwned(1);#" :expected [] :found ""}
-error {SyntaxError :loc @1:120-1:124 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\" after `;`, found \"fail\"" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
+error {SyntaxError :loc @1:79-1:80 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:120-1:124 :message "expected a\npwned(1);#, b\rpwned(2);#, c pwned(3);//‮⁦, d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\, e'\"'\"\"\"'''`$(id)`+pwned(5)+' or end of input, found \"fail\"" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
 error {SyntaxError :loc @2:14-2:81 :message "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" :expected [] :found ""}
-strict error 1:74: expected ";" after `d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ fail`, found "fail"
+strict error 1:1: d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \
 tokens 11:1:1-1:68 13:1:69-1:73 13:1:74-1:78 1:1:79-1:80 12:1:81-1:109 7:1:110-1:117 16:1:118-1:119 13:1:120-1:124 8:1:125-2:11 16:2:12-2:13 11:2:14-2:81 0:2:81-2:81
 # 447
 accepted
@@ -2973,10 +2964,10 @@ strict error 1:17: expected NUM, "fail", "warn" or "is" after `c pwned(3);//�
 tokens 10:1:1-1:16 7:1:17-1:24 17:1:25-1:26 3:1:27-1:31 0:1:31-1:31
 # 452
 accepted
-value [(Bad "expected \";\" after `d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\ warn`, found CR") (Bad "unexpected character '$'")]
-error {SyntaxError :loc @1:74-1:78 :message "expected \";\" after `d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\ warn`, found CR" :expected ["\";\""] :found "CR"}
+value [(Bad "expected \";\", found CR") (Bad "unexpected character '$'")]
+error {SyntaxError :loc @1:74-1:78 :message "expected \";\", found CR" :expected ["\";\""] :found "CR"}
 error {SyntaxError :loc @2:111-2:112 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:74: expected ";" after `d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \ warn`, found CR
+strict error 1:74: expected ";", found CR
 tokens 11:1:1-1:68 14:1:69-1:73 4:1:74-1:78 6:1:79-1:84 7:1:85-1:92 9:1:93-1:105 15:1:106-1:108 8:1:109-2:11 12:2:12-2:40 16:2:41-2:42 11:2:43-2:110 1:2:111-2:112 0:2:112-2:112
 # 453
 accepted
@@ -2988,16 +2979,16 @@ tokens 7:1:1-1:8 7:1:9-1:16 2:1:17-1:18 17:1:19-1:20 9:1:21-1:33 13:1:34-1:38 4:
 accepted
 value [(Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\" (repaired by inserting \"a\\npwned(1);#\")" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
-error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:1-1:5 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "fail"
 tokens 13:1:1-1:5 1:1:6-1:7 3:1:8-1:12 0:1:12-1:12
 # 455
 accepted
 value [(Bad "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:5 :message "expected end of input, \"a\\npwned(1);#\", \"b\\rpwned(2);#\", \"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\", \"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\", \"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\" or \"(\", found \"fail\"" :expected ["end of input" "\"a\\npwned(1);#\"" "\"b\\rpwned(2);#\"" "\"c\\u{2028}pwned(3);//\\u{202e}\\u{2066}\"" "\"d*/pwned(4); *) \\\\u000a\\\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\\\\"" "\"e'\\\"'\\\"\\\"\\\"'''`$(id)`+pwned(5)+'\"" "\"(\""] :found "\"fail\""}
-error {SyntaxError :loc @1:110-1:111 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:105-1:109 :message "a\npwned(1);#" :expected [] :found ""}
+error {SyntaxError :loc @1:110-1:111 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected end of input, "a\npwned(1);#", "b\rpwned(2);#", "c\u{2028}pwned(3);//\u{202e}\u{2066}", "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" or "(", found "fail"
 tokens 13:1:1-1:5 3:1:6-1:10 13:1:11-1:15 11:1:16-1:83 17:1:84-1:85 6:1:86-1:91 13:1:92-1:96 4:1:97-1:101 15:1:102-1:104 13:1:105-1:109 1:1:110-1:111 0:1:111-1:111
 # 456

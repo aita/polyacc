@@ -261,13 +261,13 @@ tests/run/tests.polyacc:25:1: test e \"1\" ... FAILED
 
 #[test]
 fn graphviz() {
-    let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--state", "11", "--depth", "1"], None);
+    let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--state", "10", "--depth", "1"], None);
     assert_eq!(code, 0);
     assert!(out.starts_with("digraph lr {\n"), "{}", out);
-    assert!(out.contains("  s11 [label=\"state 11\\lprogram -> list(def) expr .\\l"), "{}", out);
-    assert!(out.contains("  s2 -> s11 [label=\"expr\", style=dashed];\n"), "{}", out);
-    assert!(out.contains("  s11 -> s19 [label=\"\\\"+\\\"\"];\n"), "{}", out);
-    // Only the neighbours of state 11
+    assert!(out.contains("  s10 [label=\"state 10\\lprogram -> list(def) expr .\\l"), "{}", out);
+    assert!(out.contains("  s2 -> s10 [label=\"expr\", style=dashed];\n"), "{}", out);
+    assert!(out.contains("  s10 -> s16 [label=\"\\\"+\\\"\"];\n"), "{}", out);
+    // Only the neighbours of state 10
     assert_eq!(out.matches(" [label=\"state ").count(), 6, "{}", out);
     let (code, out, _) = polyacc(&["graph", "examples/calc/calc.polyacc", "--lexer"], None);
     assert_eq!(code, 0);
@@ -436,12 +436,22 @@ fn trace_shows_every_error() {
     assert!(!out.contains("error   1:9: unexpected character '$'\nerror"), "{}", out);
     let (_, out, _) = polyacc(&["run", "examples/calc/calc.polyacc", "-e", "x ↑", "--trace"], None);
     assert!(out.contains("read    error \"↑\" at 1:3-1:4\nerror   1:3: unexpected character '↑'\nrecover\nreject"), "{}", out);
-    // An action error raised by a default reduction during recovery, as `polyacc run` reports it
+    // An action error comes before one at the next token
     let input = "check 0 ; ( ;";
     let (_, _, err) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input], None);
-    assert_eq!(err, "<-e>:1:11: error: expected \"print\" before \"(\"\n<-e>:1:1: error: check failed\n");
-    let (_, out, _) = polyacc(&["run", "tests/python/recover.polyacc", "-e", input, "--trace"], None);
-    assert!(out.contains("error   1:11: expected \"print\" before \"(\"\nrecover\nerror   1:1: check failed\nshift   error\n"), "{}", out);
+    assert_eq!(err, "<-e>:1:1: error: check failed\n");
+    // One raised by a default reduction during recovery, as `polyacc run` reports it. Only
+    // `nonassoc` leaves such a reduction to the recovery.
+    let dir = polyacc::files::temp_dir(&format!("polyacc-run-trace-{}", std::process::id())).unwrap();
+    let spec = dir.join("less.polyacc");
+    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence = | nonassoc \"<\"\nstart s\n\
+               rule s = | e=e \";\" { e } | error \";\" { 0 }\nrule e = | n=N { n } | e \"<\" e { if true then fail(\"no\") else 1 }\n";
+    std::fs::write(&spec, src).unwrap();
+    let (_, _, err) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);
+    let (_, out, _) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;", "--trace"], None);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(err, "<-e>:1:7: error: expected \";\" after `< ...`, found \"<\"\n<-e>:1:1: error: no\n");
+    assert!(out.contains("recover\nerror   1:1: no\nshift   error\n"), "{}", out);
 }
 
 #[test]

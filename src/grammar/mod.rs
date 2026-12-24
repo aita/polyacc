@@ -12,8 +12,9 @@ pub mod lalr;
 #[cfg(test)]
 mod table_tests;
 
-use crate::ast::Assoc;
-use crate::elab::types::Ty;
+use crate::ast::{Assoc, BinOp};
+use crate::elab::texpr::{Callee, TExpr, TExprKind};
+use crate::elab::types::{Builtin, Ty};
 use crate::elab::features::When;
 use crate::elab::{Checked, Macro, PrecSym, Sym};
 use crate::span::Span;
@@ -115,6 +116,8 @@ pub struct Production {
     pub when: Option<When>,
     /// `#[prefer]` on the alternative (or an `#[inline]` alternative) this production comes from
     pub prefer: bool,
+    /// An empty production whose action only makes a value: nobody sees when the parser reduces it
+    pub idle: bool,
     pub span: Span,
 }
 
@@ -337,6 +340,7 @@ pub fn build(c: &Checked) -> Grammar {
             prec: None,
             when: None,
             prefer: false,
+            idle: false,
             span: c.rules[s].span,
         });
         b.g.starts.push((s, start));
@@ -379,6 +383,12 @@ pub fn build(c: &Checked) -> Grammar {
             b.g.missing.push((target, p));
         }
     }
+    for p in b.g.prods.iter_mut().filter(|p| p.rhs.is_empty()) {
+        p.idle = match &p.action {
+            ProdAction::User(a) => !acts(c, a),
+            _ => true,
+        };
+    }
     // Keep production numbering stable: augmented rules first, then creation order
     let mut prods_of = vec![vec![]; b.g.nonterms.len()];
     for (i, p) in b.g.prods.iter().enumerate() {
@@ -386,6 +396,28 @@ pub fn build(c: &Checked) -> Grammar {
     }
     b.g.prods_of = prods_of;
     b.g
+}
+
+/// Whether an action may do more than make a value: fail, report, perform an operation, call an extern
+fn acts(c: &Checked, a: &UserAction) -> bool {
+    fn expr(c: &Checked, e: &TExpr, seen: &mut Vec<usize>) -> bool {
+        let here = match &e.kind {
+            TExprKind::Fail(..) => true,
+            TExprKind::Binary(BinOp::Div | BinOp::Rem | BinOp::Shl | BinOp::Shr, _, _) => true,
+            TExprKind::Call(Callee::Builtin(b), _) => matches!(b, Builtin::IntOfString | Builtin::FloatOfString | Builtin::Trace),
+            TExprKind::Call(Callee::Fun(f), _) => {
+                !seen.contains(f) && {
+                    seen.push(*f);
+                    expr(c, &c.funs[*f].body, seen)
+                }
+            }
+            TExprKind::Call(..) => true,
+            _ => false,
+        };
+        here || e.children().into_iter().any(|x| expr(c, x, seen))
+    }
+    let inline = |s: &SlotSrc| matches!(s, SlotSrc::Inline(a) if acts(c, a));
+    expr(c, &c.rules[a.rule].alts[a.alt].action, &mut vec![]) || a.slots.iter().any(inline)
 }
 
 /// An expanded right-hand side: (symbols, slots, `#[prec]`, `#[when]` and `#[prefer]` from the `#[inline]` side)
@@ -507,7 +539,7 @@ impl<'a> Builder<'a> {
         let n = self.add_nonterm(name, ty, NontermKind::Macro(m, args.clone()));
         self.macro_nt.insert(key, n);
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
         match m {
             Macro::Option => {
                 prod(&mut self.g, vec![], ProdAction::OptNone);
@@ -519,7 +551,7 @@ impl<'a> Builder<'a> {
             }
             Macro::SeparatedList => {
                 let ne = self.macro_nonterm(Macro::SeparatedNonemptyList, args);
-                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
+                let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
                 prod(&mut self.g, vec![], ProdAction::ListEmpty);
                 prod(&mut self.g, vec![GSym::N(ne)], ProdAction::Identity);
             }
@@ -539,7 +571,7 @@ impl<'a> Builder<'a> {
         self.builder_nt.insert(key, n);
         let x = *args.last().unwrap();
         let span = Span::default();
-        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, span });
+        let prod = |g: &mut Grammar, rhs: Vec<GSym>, action| g.prods.push(Production { lhs: n, rhs, action, prec: None, when: None, prefer: false, idle: false, span });
         match m {
             Macro::List => {
                 prod(&mut self.g, vec![], ProdAction::BuilderNil);
@@ -630,6 +662,7 @@ impl<'a> Builder<'a> {
                     prec,
                     when: When::and(own_when.as_ref(), inner_when.as_ref()),
                     prefer: self.c.rules[r].alts[a].prefer || inner_prefer,
+                    idle: false,
                     span,
                 });
             }

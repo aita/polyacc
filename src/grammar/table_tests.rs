@@ -50,7 +50,7 @@ fn grammar(text: &str, prec: &[(Assoc, &str)]) -> Grammar {
 }
 
 fn production(lhs: usize, rhs: Vec<GSym>, action: ProdAction, prec: Option<(usize, Assoc)>) -> Production {
-    Production { lhs, rhs, action, prec, when: None, prefer: false, span: Span::default() }
+    Production { lhs, rhs, action, prec, when: None, prefer: false, idle: false, span: Span::default() }
 }
 
 fn finish(terminals: Vec<Terminal>, nonterms: Vec<Nonterm>, prods: Vec<Production>) -> Grammar {
@@ -514,4 +514,50 @@ fn random_grammars() {
     println!("{} grammars without conflicts ({} words), {} with, {} that only LR(1) can do", clean, words, conflicting, merged);
     assert!(clean > 3000 && conflicting > 3000 && words > 5000);
     assert_eq!(merged > 0, !LR1, "is the construction of LR(1) strength now? Then set LR1");
+}
+
+/// The states that only reduce come last. A start state is not one, nor is a state where
+/// `nonassoc` refuses a token, or one that reduces an idle production.
+#[test]
+fn states_that_only_reduce() {
+    // (the items of these states, a dot being the end of a production)
+    let reducing = |g: &Grammar, t: &Tables| -> Vec<String> {
+        for s in 0..t.states.len() {
+            let mut row = t.action[s].values().collect::<Vec<_>>();
+            row.dedup();
+            assert!(s < t.reducing || matches!(row[..], [Action::Reduce(_)]), "{} in {}", s, show(g));
+        }
+        assert!(t.start_states.iter().all(|&s| s < t.reducing));
+        let name = |&(p, dot): &(usize, usize)| {
+            let sym = |s: &GSym| match *s {
+                GSym::T(t) => g.terminals[t].name.clone(),
+                GSym::N(n) => g.nonterms[n].name.clone(),
+            };
+            let p = &g.prods[p];
+            format!("{}->{}.{}", g.nonterms[p.lhs].name, p.rhs[..dot].iter().map(sym).collect::<String>(), p.rhs[dot..].iter().map(sym).collect::<String>())
+        };
+        let mut found: Vec<String> = t.states[t.reducing..].iter().map(|st| st.kernel.iter().map(name).collect::<Vec<_>>().join(" ")).collect();
+        found.sort();
+        found
+    };
+    let (g, t) = table("s -> a s b | c");
+    assert_eq!(reducing(&g, &t), ["s->asb.", "s->c."]);
+    // `e + e .` reads on, or fails, at a `+`
+    let (g, t) = table("e -> e + e | x");
+    assert_eq!(reducing(&g, &t), ["e->x."]);
+    // With `left` the row has nothing but the reduction, but the state has another item; what
+    // counts is the row. With `nonassoc` the `+` is an error, which only this state can find.
+    let g = grammar("e -> e + e | x", &[(Assoc::Left, "+")]);
+    assert_eq!(reducing(&g, &lalr::build(&g)), ["e->e.+e e->e+e.", "e->x."]);
+    let g = grammar("e -> e + e | x", &[(Assoc::Nonassoc, "+")]);
+    assert_eq!(reducing(&g, &lalr::build(&g)), ["e->x."]);
+    // An empty production, in the state after `a`
+    let mut g = grammar("s -> a m b ; m -> ", &[]);
+    assert_eq!(reducing(&g, &lalr::build(&g)), ["s->a.mb", "s->amb."]);
+    let p = g.prods.iter().position(|p| p.rhs.is_empty()).unwrap();
+    g.prods[p].idle = true;
+    assert_eq!(reducing(&g, &lalr::build(&g)), ["s->amb."]);
+    // In a start state, and where a token is shifted instead
+    let (g, t) = table("s -> m b | m b c ; m -> ");
+    assert_eq!(reducing(&g, &t), ["s->mbc."]);
 }

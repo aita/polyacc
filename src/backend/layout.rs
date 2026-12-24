@@ -8,7 +8,9 @@
 //!   column. States with equal rows share the row by having the same base: sharing costs no load.
 //! - The reduction a state has most often is replaced by `DEFAULT` in its row and kept per state
 //!   (`act_default`), so the many states that differ only in the production they reduce share
-//!   rows too. This is not a default reduction: a terminal without an action has no cell.
+//!   rows too. This is not a default reduction: a terminal without an action has no cell. But the
+//!   states that only reduce come last (`reducing`), and there the parsing loops go by
+//!   `act_default` before they read a token.
 //! - What a state has besides its actions (kernel items, error messages) is a number in shared tables.
 //! - The lexers of all configurations are merged into one minimal DFA with a start state for each.
 //!
@@ -245,6 +247,8 @@ pub struct StateLayout {
     pub kernel: Nums,
     /// Index into `ParseLayout::errors`
     pub error: Nums,
+    /// The states from this one on only reduce, by `act_default` (`Tables::reducing`)
+    pub reducing: usize,
 }
 
 /// Numbers for distinct values, in the order they are first seen
@@ -320,7 +324,8 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
     let mut states: Vec<StateLayout> = Vec::new();
     let (act, goto) = (based(act, &act_bases), based(goto, &goto_bases));
     for ((((act_base, act_default), goto_base), kernel), error) in act.into_iter().zip(Nums::all(default)).zip(goto).zip(Nums::all(kernel)).zip(Nums::all(error)) {
-        states.push(StateLayout { act_base, act_default, goto_base, kernel, error });
+        let reducing = v.tables[states.len()].1.reducing;
+        states.push(StateLayout { act_base, act_default, goto_base, kernel, error, reducing });
     }
     let mut cat_names = Interner::<&str>::new();
     let mut cats: Vec<usize> = Vec::new();

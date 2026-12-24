@@ -110,6 +110,9 @@ impl<'f, 'a> Machine<'f, 'a> {
 
     /// The step the lookahead leads to, as `ty_decide`, after picking the lookahead's reading.
     fn decide(&mut self, mut env: Env<'a>) -> Checkpoint<'a> {
+        if let Some(production) = ty_reducing(&env) {
+            return Checkpoint::AboutToReduce { env, production };
+        }
         let Some(la) = env.lookahead.clone() else { return Checkpoint::InputNeeded(env) };
         let t = env.tables;
         if !self.decided {
@@ -259,7 +262,7 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
                     let mut e = env.clone();
                     let states = m.fx.states();
                     e.top = frame(e.tables.goto(e.top.state, nt), tok.value, &states, tok.loc, Some(env.top.clone()));
-                    m.cp = Checkpoint::InputNeeded(e);
+                    m.cp = m.decide(e);
                 }
                 Some(TyInsert { nt: None, tok }) => {
                     m.offer_as(tok, true);
@@ -271,7 +274,7 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
             },
             Checkpoint::HandlingError(h) => {
                 let at = h.env.lookahead.as_ref().map(|la| la.loc.start.offset);
-                let may = !h.env.tables.repair_terms.is_empty() && h.pop == 0 && !h.consume && pending.is_empty() && !m.guard_failed && at != repaired;
+                let may = !h.env.tables.repair_terms.is_empty() && h.pop == 0 && !h.consume && at.is_some() && pending.is_empty() && !m.guard_failed && at != repaired;
                 let mut h = h.clone();
                 let repair = may.then(|| {
                     m.unread(&mut h.env);

@@ -140,8 +140,8 @@ strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 8:1:14-1:15 10:1:16-1:22 0:1:22-1:22
 # 28
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\" or \")\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
-strict error 1:9: expected "*", "+" or ")", found IDENT
+error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\" or \")\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
+strict error 1:9: expected "*", "+" or ")" after `(...`, found IDENT
 tokens 6:1:1-1:2 3:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 29
 accepted
@@ -150,8 +150,8 @@ strict ok [(Bin "*" (Lam "y" (Var "y")) (Num 2))]
 tokens 6:1:1-1:2 10:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 30
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\", \")\" or \"**\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
-strict error 1:9: expected "*", "+", ")" or "**", found IDENT
+error {SyntaxError :loc @1:9-1:10 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
+strict error 1:9: expected "*", "+", ")" or "**" after `(...`, found IDENT
 tokens 6:1:1-1:2 3:1:2-1:8 3:1:9-1:10 8:1:10-1:11 3:1:12-1:13 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 31
 accepted
@@ -2400,8 +2400,8 @@ strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:2:2-2:3 0:2:3-2:3
 # 480
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\" or \")\", found \"(\"" :expected ["\"*\"" "\"+\"" "\")\""] :found "\"(\""}
-strict error 1:14: expected "*", "+" or ")", found "("
+error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\" or \")\" after `(...`, found \"(\"" :expected ["\"*\"" "\"+\"" "\")\""] :found "\"(\""}
+strict error 1:14: expected "*", "+" or ")" after `(...`, found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:13 6:1:14-1:15 6:1:16-1:17 3:1:18-1:24 1:1:25-1:26 3:1:26-1:27 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 481
 rejected
@@ -2410,8 +2410,8 @@ strict error 1:14: expected IDENT after `lambda`, found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 10:1:7-1:13 6:1:14-1:15 6:1:16-1:17 10:1:18-1:24 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 482
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\", \")\" or \"**\", found \"(\"" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "\"(\""}
-strict error 1:14: expected "*", "+", ")" or "**", found "("
+error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found \"(\"" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "\"(\""}
+strict error 1:14: expected "*", "+", ")" or "**" after `(...`, found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:13 6:1:14-1:15 6:1:16-1:17 3:1:18-1:24 1:1:25-1:26 3:1:26-1:27 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 483
 rejected
@@ -2900,8 +2900,8 @@ strict error 2:2: expected a prog, found "*"
 tokens 4:2:2-2:3 5:2:4-2:5 0:2:31-2:31
 # 580
 rejected
-error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\" or \";\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
-strict error 1:17: expected end of input, "*", "+" or ";", found IDENT
+error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\" or \";\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
+strict error 1:17: expected end of input, "*", "+" or ";" after `; ...`, found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 9:1:26-1:27 6:1:28-1:29 3:1:30-1:36 1:1:37-1:38 0:1:38-1:38
 # 581
 rejected
@@ -2910,8 +2910,8 @@ strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 10:1:10-1:16 10:1:17-1:23 0:1:38-1:38
 # 582
 rejected
-error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\", \";\" or \"**\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
-strict error 1:17: expected end of input, "*", "+", ";" or "**", found IDENT
+error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\", \";\" or \"**\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
+strict error 1:17: expected end of input, "*", "+", ";" or "**" after `; ...`, found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 9:1:26-1:27 6:1:28-1:29 3:1:30-1:36 1:1:37-1:38 0:1:38-1:38
 # 583
 rejected
@@ -3200,8 +3200,8 @@ strict error 2:5: expected an expr after `**`, found ":"
 tokens 2:1:1-1:2 11:2:2-2:4 8:2:5-2:6 11:2:7-2:9 10:3:2-3:8 7:3:9-3:10 3:3:11-3:12 5:3:13-3:14 3:3:15-3:16 11:3:17-3:19 0:3:19-3:19
 # 640
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\" or \")\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
-strict error 1:14: expected "*", "+" or ")", found IDENT
+error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\" or \")\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
+strict error 1:14: expected "*", "+" or ")" after `(...`, found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 1:1:16-1:17 2:1:18-1:19 4:1:20-1:21 4:1:21-1:22 3:1:23-1:29 4:1:30-1:31 4:1:32-1:33 7:1:34-1:35 1:1:36-1:37 3:1:37-1:38 0:2:1-2:1
 # 641
 rejected
@@ -3210,8 +3210,8 @@ strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 0:2:1-2:1
 # 642
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\", \")\" or \"**\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
-strict error 1:14: expected "*", "+", ")" or "**", found IDENT
+error {SyntaxError :loc @1:14-1:15 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
+strict error 1:14: expected "*", "+", ")" or "**" after `(...`, found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 1:1:16-1:17 2:1:18-1:19 11:1:20-1:22 3:1:23-1:29 4:1:30-1:31 4:1:32-1:33 7:1:34-1:35 1:1:36-1:37 3:1:37-1:38 0:2:1-2:1
 # 643
 rejected
@@ -3240,8 +3240,8 @@ strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 9:1:10-1:11 4:2:2-2:3 0:2:3-2:3
 # 648
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"*\", \"+\" or \")\", found NUM" :expected ["\"*\"" "\"+\"" "\")\""] :found "NUM"}
-strict error 1:10: expected "*", "+" or ")", found NUM
+error {SyntaxError :loc @1:10-1:11 :message "expected \"*\", \"+\" or \")\" after `(...`, found NUM" :expected ["\"*\"" "\"+\"" "\")\""] :found "NUM"}
+strict error 1:10: expected "*", "+" or ")" after `(...`, found NUM
 tokens 6:1:1-1:2 3:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 1:1:30-1:31 1:1:32-1:33 3:1:33-1:34 0:2:1-2:1
 # 649
 rejected
@@ -3250,8 +3250,8 @@ strict error 1:10: expected IDENT after `lambda`, found NUM
 tokens 6:1:1-1:2 10:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 0:2:1-2:1
 # 650
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"*\", \"+\", \")\" or \"**\", found NUM" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "NUM"}
-strict error 1:10: expected "*", "+", ")" or "**", found NUM
+error {SyntaxError :loc @1:10-1:11 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found NUM" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "NUM"}
+strict error 1:10: expected "*", "+", ")" or "**" after `(...`, found NUM
 tokens 6:1:1-1:2 3:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 1:1:30-1:31 1:1:32-1:33 3:1:33-1:34 0:2:1-2:1
 # 651
 rejected
@@ -4030,8 +4030,8 @@ strict error 1:8: expected IDENT after `lambda`, found "*"
 tokens 10:1:1-1:7 4:1:8-1:9 10:1:10-1:16 10:1:17-1:23 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 0:2:20-2:20
 # 806
 rejected
-error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\", \";\" or \"**\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
-strict error 1:17: expected end of input, "*", "+", ";" or "**", found IDENT
+error {SyntaxError :loc @1:17-1:23 :message "expected end of input, \"*\", \"+\", \";\" or \"**\" after `* ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
+strict error 1:17: expected end of input, "*", "+", ";" or "**" after `* ...`, found IDENT
 tokens 3:1:1-1:7 4:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 3:1:25-1:26 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 1:2:8-2:9 11:2:10-2:12 9:2:13-2:14 9:2:15-2:16 1:2:17-2:18 5:2:19-2:20 0:2:20-2:20
 # 807
 rejected
@@ -4680,23 +4680,23 @@ strict error 2:8: expected an expr after `+`, found ";"
 tokens 6:2:2-2:3 3:2:4-2:5 5:2:6-2:7 9:2:8-2:9 5:2:10-2:11 5:3:2-3:3 8:3:4-3:5 6:3:6-3:7 4:3:8-3:9 2:3:10-3:11 6:3:12-3:13 4:3:14-3:15 10:3:16-3:22 0:3:22-3:22
 # 936
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\" or \";\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
-strict error 1:7: expected end of input, "*", "+" or ";", found IDENT
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\" or \";\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
+strict error 1:7: expected end of input, "*", "+" or ";" after `; ...`, found IDENT
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 1:1:11-1:12 3:1:13-1:19 6:1:20-1:21 1:1:22-1:23 3:1:23-1:24 7:2:2-2:3 4:2:4-2:5 4:2:5-2:6 6:2:7-2:8 9:2:9-2:10 4:2:11-2:12 0:2:12-2:12
 # 937
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\" or \";\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
-strict error 1:7: expected end of input, "*", "+" or ";", found IDENT
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\" or \";\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\""] :found "IDENT"}
+strict error 1:7: expected end of input, "*", "+" or ";" after `; ...`, found IDENT
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 7:2:2-2:3 4:2:4-2:5 4:2:5-2:6 6:2:7-2:8 9:2:9-2:10 4:2:11-2:12 0:2:12-2:12
 # 938
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\", \";\" or \"**\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
-strict error 1:7: expected end of input, "*", "+", ";" or "**", found IDENT
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\", \";\" or \"**\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
+strict error 1:7: expected end of input, "*", "+", ";" or "**" after `; ...`, found IDENT
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 1:1:11-1:12 3:1:13-1:19 6:1:20-1:21 1:1:22-1:23 3:1:23-1:24 7:2:2-2:3 11:2:4-2:6 6:2:7-2:8 9:2:9-2:10 4:2:11-2:12 0:2:12-2:12
 # 939
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\", \";\" or \"**\", found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
-strict error 1:7: expected end of input, "*", "+", ";" or "**", found IDENT
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"*\", \"+\", \";\" or \"**\" after `; ...`, found IDENT" :expected ["end of input" "\"*\"" "\"+\"" "\";\"" "\"**\""] :found "IDENT"}
+strict error 1:7: expected end of input, "*", "+", ";" or "**" after `; ...`, found IDENT
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 3:1:7-1:8 9:1:9-1:10 7:2:2-2:3 11:2:4-2:6 6:2:7-2:8 9:2:9-2:10 4:2:11-2:12 0:2:12-2:12
 # 940
 rejected
@@ -5800,23 +5800,23 @@ strict error 1:1: expected a prog, found "*"
 tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 1160
 rejected
-error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\" or \")\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
-strict error 1:5: expected "*", "+" or ")", found IDENT
+error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\" or \")\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\""] :found "IDENT"}
+strict error 1:5: expected "*", "+" or ")" after `(...`, found IDENT
 tokens 6:1:1-1:2 3:1:3-1:4 3:1:5-1:11 9:1:12-1:13 1:1:14-1:15 1:1:16-1:17 4:1:18-1:19 3:1:20-1:26 4:1:27-1:28 1:1:29-1:30 4:1:31-1:32 1:1:33-1:34 0:1:34-1:34
 # 1161
 rejected
-error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\" or \")\", found \"lambda\"" :expected ["\"*\"" "\"+\"" "\")\""] :found "\"lambda\""}
-strict error 1:5: expected "*", "+" or ")", found "lambda"
+error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\" or \")\" after `(...`, found \"lambda\"" :expected ["\"*\"" "\"+\"" "\")\""] :found "\"lambda\""}
+strict error 1:5: expected "*", "+" or ")" after `(...`, found "lambda"
 tokens 6:1:1-1:2 3:1:3-1:4 10:1:5-1:11 9:1:12-1:13 0:1:34-1:34
 # 1162
 rejected
-error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\", \")\" or \"**\", found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
-strict error 1:5: expected "*", "+", ")" or "**", found IDENT
+error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found IDENT" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "IDENT"}
+strict error 1:5: expected "*", "+", ")" or "**" after `(...`, found IDENT
 tokens 6:1:1-1:2 3:1:3-1:4 3:1:5-1:11 9:1:12-1:13 1:1:14-1:15 1:1:16-1:17 4:1:18-1:19 3:1:20-1:26 4:1:27-1:28 1:1:29-1:30 4:1:31-1:32 1:1:33-1:34 0:1:34-1:34
 # 1163
 rejected
-error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\", \")\" or \"**\", found \"lambda\"" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "\"lambda\""}
-strict error 1:5: expected "*", "+", ")" or "**", found "lambda"
+error {SyntaxError :loc @1:5-1:11 :message "expected \"*\", \"+\", \")\" or \"**\" after `(...`, found \"lambda\"" :expected ["\"*\"" "\"+\"" "\")\"" "\"**\""] :found "\"lambda\""}
+strict error 1:5: expected "*", "+", ")" or "**" after `(...`, found "lambda"
 tokens 6:1:1-1:2 3:1:3-1:4 10:1:5-1:11 9:1:12-1:13 0:1:34-1:34
 # 1164
 rejected

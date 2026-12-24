@@ -73,7 +73,7 @@ fn main() -> std::process::ExitCode {
   `Table::classify` and `Callee::Operation`. A spec without them gives the IR of version 2 with
   these fields empty. Version 4 removed `ErrorTable::message`, the hand-written messages of states.
   Version 5 replaced `ErrorTable::desc` and `ErrorTable::single` with `categories` and `expects`.
-  Version 6 added the location of `ExprKind::Fail`.
+  Version 6 added the location of `ExprKind::Fail` and `Table::reducing`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -161,6 +161,7 @@ fn main() -> std::process::ExitCode {
   - `action` rows, sorted by terminal. A code ≥ 0 shifts to that state, −1 accepts, ≤ −2
     reduces production −code−2.
   - `goto` rows.
+  - `reducing`: the states from this one on only reduce, all by the production of their row.
   - The same data packed by row displacement (`action_comb`, `goto_comb`): row r, column c is
     `value[base[r]+c]` if `check[base[r]+c] == r`.
   - `glr_extra`: the further actions of GLR conflicts.
@@ -189,6 +190,9 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The end-of-input token is empty and sits at the end.
 - **LR driving.**
   - Checkpoints are InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted and Rejected.
+  - In a state from `reducing` on, reduce before reading the next token: no InputNeeded, and
+    AboutToReduce without a lookahead. But right after a recovery, before a token has been shifted,
+    read the token first (an action that always fails would otherwise never let it be discarded).
   - The location of a reduction runs from the first symbol's start to the last symbol's end.
     For an empty right-hand side it is the empty range at the end of the symbol below it.
   - An action error is a syntax error at the action's location, with that message, and enters

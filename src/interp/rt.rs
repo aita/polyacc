@@ -182,6 +182,7 @@ pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTabl
         goto_cells: TyCells::new(sh.goto_cells),
         act_base: TyNums::new(leak(st.act_base.bytes())),
         act_default: TyNums::new(leak(st.act_default.bytes())),
+        reducing: st.reducing,
         goto_base: TyNums::new(leak(st.goto_base.bytes())),
         prods: sh.prods,
         term_names: sh.term_names,

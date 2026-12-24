@@ -607,6 +607,9 @@ type ty_tables = {
   (* Of each state: where its rows are, its most frequent reduction, its kernel, its error record *)
   act_base : string;
   act_default : string;
+  (* The states from this one on only reduce, by act_default, so the parser does it before it reads
+     the next token *)
+  reducing : int;
   goto_base : string;
   state_kernel : string;
   state_error : string;
@@ -863,11 +866,14 @@ let ty_syntax_error (env : env) : syntax_error =
   { loc = la.loc; message = !msg; expected = List.map (fun k -> t.term_names.(k)) kinds; found }
 
 let ty_decide (env : env) : 'a checkpoint =
+  let t = env.tables and s = env.top.fstate in
   match env.lookahead with
+  (* Right after a recovery the token is read first: if the action fails, that token is discarded, so
+     recovery comes to an end *)
+  | la when s >= t.reducing && (Option.is_some la || env.err_shifts < ty_err_shifts) -> AboutToReduce (env, ty_act_default t.act_default s)
   | None -> InputNeeded env
   | Some la ->
-      let t = env.tables in
-      let code = ty_action t env.top.fstate la.kind in
+      let code = ty_action t s la.kind in
       if code = ty_none then begin
         if la.kind = 1 then HandlingError { info = ty_token_error la; env; error = None; pop = 0; consume = true }
         else
@@ -1046,45 +1052,51 @@ let ty_env_of (t : ty_tables) (s : ty_stack) (la : token option) (x : externs) :
    checkpoint API would have reached there, and a lexer error token still to be offered to it *)
 type 'a ty_fast_end = Fast_accepted of Obj.t | Fast_stopped of 'a checkpoint * token option
 
+(* No token: the next one has not been read *)
+let ty_no_token : token = { kind = -1; value = ty_unit; loc = no_loc; text = "" }
+
 (* The parsing loop without checkpoints. The top of the stack is in the arguments: its state, value and
    location, and what is below. So a production of one symbol that passes its value on, the most
-   frequent kind in expressions, makes no new block. *)
+   frequent kind in expressions, makes no new block. `tok` is the next token, or `ty_no_token`. *)
 let rec ty_loop (t : ty_tables) (src : ty_source) (x : externs) (tok : token) (state : int) (v : Obj.t) (l : loc) (below : ty_stack) : 'a ty_fast_end =
-  let code = ty_action t state tok.kind in
-  if code >= 0 then begin
-    let below = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
+  if state >= t.reducing then ty_reduce t src x tok state v l below (ty_act_default t.act_default state)
+  else if tok.kind < 0 then begin
     let next = src () in
-    if next.kind = 1 then
-      Fast_stopped (InputNeeded (ty_env_of t { ty_s = code; ty_v = tok.value; ty_l = tok.loc; ty_b = below } None x), Some next)
-    else ty_loop t src x next code tok.value tok.loc below
+    if next.kind = 1 then Fast_stopped (InputNeeded (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } None x), Some next)
+    else ty_act t src x next state v l below
   end
+  else ty_act t src x tok state v l below
+
+(* What the state does at the token *)
+and ty_act t src x tok state v l below =
+  let code = ty_action t state tok.kind in
+  if code >= 0 then ty_loop t src x ty_no_token code tok.value tok.loc { ty_s = state; ty_v = v; ty_l = l; ty_b = below }
   else if code = -1 then Fast_accepted v
   else if code = ty_none then
     Fast_stopped (ty_decide (ty_env_of t { ty_s = state; ty_v = v; ty_l = l; ty_b = below } (Some tok) x), None)
+  else ty_reduce t src x tok state v l below (-code - 2)
+
+and ty_reduce t src x tok state v l below prod =
+  (* A reduction in the tables is of a production, so the arrays have it *)
+  let n = Array.unsafe_get t.prod_len prod and nt = Array.unsafe_get t.prod_lhs prod in
+  let action = Array.unsafe_get t.prod_fn prod in
+  if n = 1 && action == ty_m_last then ty_loop t src x tok (ty_goto t below.ty_s nt) v l below
   else begin
-    (* A reduction in the tables is of a production, so the arrays have it *)
-    let prod = -code - 2 in
-    let n = Array.unsafe_get t.prod_len prod and nt = Array.unsafe_get t.prod_lhs prod in
-    let action = Array.unsafe_get t.prod_fn prod in
-    if n = 1 && action == ty_m_last then ty_loop t src x tok (ty_goto t below.ty_s nt) v l below
-    else begin
-      let s = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
-      let first = if n < 2 then s else ty_nth below (n - 2) in
-      let loc = if n = 1 then l else if n = 0 then ty_empty_loc l.end_ else ty_range_loc first.ty_l l in
-      match action s loc x with
-      | value ->
-          let below = if n = 0 then s else first.ty_b in
-          ty_loop t src x tok (ty_goto t below.ty_s nt) value loc below
-      | exception Ty_error (m, l) ->
-          let info = ty_error_of m l in
-          Fast_stopped (HandlingError { env = ty_env_of t s (Some tok) x; error = Some info; info; pop = n; consume = false }, None)
-    end
+    let s = { ty_s = state; ty_v = v; ty_l = l; ty_b = below } in
+    let first = if n < 2 then s else ty_nth below (n - 2) in
+    let loc = if n = 1 then l else if n = 0 then ty_empty_loc l.end_ else ty_range_loc first.ty_l l in
+    match action s loc x with
+    | value ->
+        let below = if n = 0 then s else first.ty_b in
+        ty_loop t src x tok (ty_goto t below.ty_s nt) value loc below
+    | exception Ty_error (m, l) ->
+        let info = ty_error_of m l in
+        let la = if tok.kind < 0 then None else Some tok in
+        Fast_stopped (HandlingError { env = ty_env_of t s la x; error = Some info; info; pop = n; consume = false }, None)
   end
 
 let ty_fast (t : ty_tables) (state : int) (src : ty_source) (x : externs) : 'a ty_fast_end =
-  let tok = src () in
-  if tok.kind = 1 then Fast_stopped (InputNeeded (ty_env_of t { ty_no_stack with ty_s = state } None x), Some tok)
-  else ty_loop t src x tok state ty_unit no_loc ty_no_stack
+  ty_loop t src x ty_no_token state ty_unit no_loc ty_no_stack
 
 (* Parse without recovery: stop at the first error *)
 let ty_run (t : ty_tables) (state : int) (src : ty_source) (x : externs) : Obj.t =
@@ -1262,14 +1274,14 @@ let ty_run_recover (t : ty_tables) (state : int) (src : ty_source) (x : externs)
             match !pending with
             | { nt; itok } :: rest when nt >= 0 ->
                 pending := rest;
-                cp := InputNeeded { env with top = { fstate = ty_goto t env.top.fstate nt; fvalue = itok.value; floc = itok.loc; below = Some env.top } }
+                cp := ty_decide { env with top = { fstate = ty_goto t env.top.fstate nt; fvalue = itok.value; floc = itok.loc; below = Some env.top } }
             | { itok; _ } :: rest ->
                 pending := rest;
                 cp := offer !cp itok
             | [] ->
                 let tok = match !buf with tk :: rest -> buf := rest; tk | [] -> src () in
                 cp := offer !cp tok)
-        | HandlingError h when Array.length t.repair_terms > 0 && h.pop = 0 && (not h.consume) && !pending = [] -> (
+        | HandlingError h when Array.length t.repair_terms > 0 && h.pop = 0 && (not h.consume) && Option.is_some h.env.lookahead && !pending = [] -> (
             match ty_try_repair h pending buf src with Some r -> cp := r | None -> cp := resume !cp)
         | Accepted (v, errs) -> result := Some (Some v, errs, true)
         | Rejected (_, errs) -> result := Some (None, errs, false)

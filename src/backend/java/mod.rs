@@ -996,10 +996,11 @@ impl<'a> Emitter<'a> {
             for x in [&st.act_base, &st.act_default, &st.goto_base, &st.kernel, &st.error] {
                 b.tables.nums(x);
             }
+            let reducing = st.reducing;
             let extra = crate::backend::glr_extra(c, t);
             b.tables.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
             self.line(format!("private static final class TyTab{} {{", i));
-            self.line(format!("    static final TyParseTables T = new TyParseTables(TySh.S, new TyReader({}));", b.finish()));
+            self.line(format!("    static final TyParseTables T = new TyParseTables(TySh.S, {}, new TyReader({}));", reducing, b.finish()));
             self.line("}");
             self.line("");
         }

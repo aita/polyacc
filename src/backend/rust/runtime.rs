@@ -504,6 +504,9 @@ struct TyParseTables {
     goto_cells: TyGotoCells,
     act_base: TyActBase,
     act_default: TyActDefault,
+    // The states from this one on only reduce, by act_default, so the parser does it before it reads
+    // the next token
+    reducing: usize,
     goto_base: TyGotoBase,
     // (lhs, rhs length, action)
     prods: &'static [(usize, usize, TyActionFn)],
@@ -801,7 +804,17 @@ fn ty_token_error(tok: &Token<'_>) -> SyntaxError {
     }
 }
 
+/// The production by which the state reduces whatever the next token is. Right after a recovery the
+/// token is read first: if the action fails, that token is discarded, so recovery comes to an end.
+fn ty_reducing(env: &Env<'_>) -> Option<usize> {
+    let (t, s) = (env.tables, env.top.state);
+    (s >= t.reducing && (env.lookahead.is_some() || env.err_shifts < TY_ERR_SHIFTS)).then(|| t.act_default.at(s))
+}
+
 fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
+    if let Some(production) = ty_reducing(&env) {
+        return Checkpoint::AboutToReduce { env, production };
+    }
     let Some(la) = env.lookahead.clone() else { return Checkpoint::InputNeeded(env) };
     let t = env.tables;
     let Some(code) = t.action(env.top.state, la.kind) else {
@@ -1087,7 +1100,35 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
     let mut values: Vec<TyV<'a>> = vec![ty_unit()];
     let mut locs: Vec<Loc> = vec![NO_LOC];
     let mut state = state;
+    // Run the action of a production; the new state is on the stacks
+    macro_rules! reduce {
+        ($prod:expr, $tok:expr) => {{
+            let (lhs, n, fun) = t.prods[$prod];
+            let base = values.len() - n;
+            let loc = if n > 0 { Loc { start: locs[base].start, end: locs[base + n - 1].end } } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
+            match fun(&values[base..], &locs[base..], loc, x) {
+                Ok(value) => {
+                    states.truncate(base);
+                    values.truncate(base);
+                    locs.truncate(base);
+                    state = t.goto(states[base - 1], lhs);
+                    states.push(state);
+                    values.push(value);
+                    locs.push(loc);
+                }
+                Err(e) => {
+                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
+                    let env = ty_env_of(t, &states, &values, &locs, $tok, x);
+                    return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, consume: false }), None);
+                }
+            }
+        }};
+    }
     loop {
+        // What needs no token comes before reading it
+        while state >= t.reducing {
+            reduce!(t.act_default.at(state), None);
+        }
         let tok = it.next().or_else(|| last.clone()).expect("polyacc: token sequence must end with EOF");
         if tok.kind == 0 {
             *last = Some(tok.clone());
@@ -1109,25 +1150,9 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
             if code == -1 {
                 return TyFastEnd::Accepted(values.pop().unwrap());
             }
-            let prod = (-code - 2) as usize;
-            let (lhs, n, fun) = t.prods[prod];
-            let base = values.len() - n;
-            let loc = if n > 0 { Loc { start: locs[base].start, end: locs[base + n - 1].end } } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
-            match fun(&values[base..], &locs[base..], loc, x) {
-                Ok(value) => {
-                    states.truncate(base);
-                    values.truncate(base);
-                    locs.truncate(base);
-                    state = t.goto(states[base - 1], lhs);
-                    states.push(state);
-                    values.push(value);
-                    locs.push(loc);
-                }
-                Err(e) => {
-                    let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
-                    let env = ty_env_of(t, &states, &values, &locs, Some(tok), x);
-                    return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, consume: false }), None);
-                }
+            reduce!((-code - 2) as usize, Some(tok));
+            while state >= t.reducing {
+                reduce!(t.act_default.at(state), Some(tok));
             }
         }
     }
@@ -1179,7 +1204,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                 Some(TyInsert { nt: Some(nt), tok }) => {
                     let mut e = env.clone();
                     e.top = Rc::new(TyFrame { state: t.goto(e.top.state, nt), value: tok.value, loc: tok.loc, below: Some(env.top.clone()) });
-                    Checkpoint::InputNeeded(e)
+                    ty_decide(e)
                 }
                 Some(TyInsert { nt: None, tok }) => cp.offer(tok),
                 None => {
@@ -1190,7 +1215,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     cp.offer(tok)
                 }
             },
-            Checkpoint::HandlingError(h) if !t.repair_terms.is_empty() && h.pop == 0 && !h.consume && pending.is_empty() => {
+            Checkpoint::HandlingError(h) if !t.repair_terms.is_empty() && h.pop == 0 && !h.consume && h.env.lookahead.is_some() && pending.is_empty() => {
                 match ty_try_repair(h, &mut pending, &mut buf, &mut next) {
                     Some(r) => r,
                     None => cp.resume(),

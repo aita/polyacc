@@ -100,10 +100,11 @@ func TestCheckpointsArePersistent(t *testing.T) {
 		t.Fatal(env.ExpectedTokens())
 	}
 	top := env.Top()
-	if top == nil || top.Symbol != "NUM" || top.Value.(int64) != 1 {
+	// The action that makes an expr of the number has run: it needs no next token
+	if top == nil || top.Symbol != "expr" || ToSexp(top.Value) != "(Num 1)" {
 		t.Fatalf("top %+v", top)
 	}
-	if items := env.Items(-1); len(items) != 1 || items[0].String() != "expr -> NUM ." {
+	if items := env.Items(-1); len(items) != 5 || items[0].String() != "program -> list(def) expr ." {
 		t.Fatalf("items %v", items)
 	}
 	if env.Pop().Top().Symbol != "list(def)" || StartProgram().Env.Top() != nil {

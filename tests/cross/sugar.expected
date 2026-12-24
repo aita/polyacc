@@ -48,7 +48,7 @@ tokens 9:1:1-1:4 25:1:4-1:5 9:1:6-1:9 2:1:10-1:11 25:1:11-1:12 9:1:13-1:16 26:1:
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected NUM, \"[\" or \"}\" after `{`, found \";\"; \"{\" at 1:5 has no matching \"}\"" :expected ["NUM" "\"[\"" "\"}\""] :found "\";\""}
 error {SyntaxError :loc @1:35-1:36 :message "expected \";\" before \"}\"" :expected ["NUM" "\"[\"" "\";\""] :found "\"}\""}
-error {SyntaxError :loc @1:49-1:49 :message "expected NUM, \"[\" or \";\", found end of input" :expected ["NUM" "\"[\"" "\";\""] :found "end of input"}
+error {SyntaxError :loc @1:49-1:49 :message "expected an atom or \";\", found end of input" :expected ["NUM" "\"[\"" "\";\""] :found "end of input"}
 strict error 1:6: expected NUM, "[" or "}" after `{`, found ";"; "{" at 1:5 has no matching "}"
 tokens 20:1:1-1:2 21:1:2-1:3 25:1:3-1:4 20:1:5-1:6 25:1:6-1:7 21:1:7-1:8 25:1:8-1:9 20:1:10-1:11 2:1:11-1:12 25:1:12-1:13 2:1:14-1:15 18:1:16-1:17 3:1:17-1:18 19:1:18-1:19 25:1:19-1:20 18:1:21-1:22 3:1:22-1:23 16:1:23-1:24 2:1:24-1:25 17:1:25-1:26 19:1:26-1:27 25:1:27-1:28 21:1:28-1:29 25:1:29-1:30 20:1:31-1:32 2:1:32-1:33 2:1:34-1:35 21:1:35-1:36 25:1:36-1:37 20:1:38-1:39 3:1:39-1:40 25:1:40-1:41 21:1:41-1:42 25:1:42-1:43 20:1:44-1:45 2:1:45-1:46 25:1:46-1:47 2:1:48-1:49 0:1:49-1:49
 # 8
@@ -465,9 +465,8 @@ strict error 1:1: expected "use" before "::"
 tokens 27:1:1-1:3 15:1:4-1:5 22:1:6-1:7 27:1:8-1:10 15:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 86
 rejected
-error {SyntaxError :loc @1:6-1:9 :message "expected \";\" before \"let\"" :expected ["NUM" "\";\""] :found "\"let\""}
 error {SyntaxError :loc @1:4-1:5 :message "odd" :expected [] :found ""}
-strict error 1:6: expected ";" before "let"
+strict error 1:4: odd
 tokens 10:1:1-1:3 2:1:4-1:5 4:1:6-1:9 19:1:10-1:11 7:1:12-1:15 16:1:16-1:17 21:1:18-1:19 16:1:20-1:21 15:1:22-1:23 14:1:24-1:25 4:1:26-1:29 0:1:29-1:29
 # 87
 accepted
@@ -496,8 +495,8 @@ strict error 1:1: expected "use" before "::"
 tokens 27:1:1-1:3 0:1:3-1:3
 # 92
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "unexpected \";\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"let\"" "\"fn\"" "\"use\"" "\"set\"" "\"map\"" "\"opt\"" "\"if\"" "\"go\"" "\"-\"" "\"(\"" "\"{\"" "\"@\""] :found "\";\""}
-strict error 1:5: unexpected ";" after `;`
+error {SyntaxError :loc @1:5-1:6 :message "expected an item or end of input, found \";\"" :expected ["end of input" "NUM" "IDENT" "\"let\"" "\"fn\"" "\"use\"" "\"set\"" "\"map\"" "\"opt\"" "\"if\"" "\"go\"" "\"-\"" "\"(\"" "\"{\"" "\"@\""] :found "\";\""}
+strict error 1:5: expected an item or end of input, found ";"
 tokens 3:1:1-1:2 25:1:3-1:4 25:1:5-1:6 3:1:7-1:8 2:1:9-1:10 5:1:11-1:13 20:1:14-1:15 4:1:16-1:19 14:1:20-1:21 0:1:21-1:21
 # 93
 rejected
@@ -567,8 +566,8 @@ strict error 1:3: expected ";" before "map"
 tokens 2:1:1-1:2 8:1:3-1:6 8:1:7-1:10 3:1:11-1:12 24:1:13-1:14 14:1:15-1:16 28:1:17-1:18 17:1:19-1:20 28:1:21-1:22 25:1:23-1:24 26:1:25-1:26 20:1:27-1:28 10:1:29-1:31 22:1:32-1:33 18:1:34-1:35 0:1:35-1:35
 # 106
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected IDENT, \"*\", \";\" or \"::\" after `*`, found \")\"" :expected ["IDENT" "\"*\"" "\";\"" "\"::\""] :found "\")\""}
-strict error 1:7: expected IDENT, "*", ";" or "::" after `*`, found ")"
+error {SyntaxError :loc @1:7-1:8 :message "expected IDENT, \"*\", \";\" or \"::\", found \")\"" :expected ["IDENT" "\"*\"" "\";\"" "\"::\""] :found "\")\""}
+strict error 1:7: expected IDENT, "*", ";" or "::", found ")"
 tokens 6:1:1-1:4 14:1:5-1:6 17:1:7-1:8 3:1:9-1:10 19:1:11-1:12 5:1:13-1:15 28:1:16-1:17 13:1:18-1:19 27:1:20-1:22 10:1:23-1:25 14:1:26-1:27 6:1:28-1:31 0:1:31-1:31
 # 107
 rejected
@@ -578,7 +577,7 @@ tokens 3:1:1-1:2 20:1:3-1:4 28:1:5-1:6 7:1:7-1:10 9:1:11-1:14 27:1:15-1:17 27:1:
 # 108
 rejected
 error {SyntaxError :loc @1:4-1:5 :message "expected \"(\" after `fn`, found \"}\"" :expected ["\"(\""] :found "\"}\""}
-error {SyntaxError :loc @1:14-1:15 :message "unexpected \"+\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"let\"" "\"fn\"" "\"use\"" "\"set\"" "\"map\"" "\"opt\"" "\"if\"" "\"go\"" "\"-\"" "\"(\"" "\"{\"" "\"@\""] :found "\"+\""}
+error {SyntaxError :loc @1:14-1:15 :message "expected an item or end of input, found \"+\"" :expected ["end of input" "NUM" "IDENT" "\"let\"" "\"fn\"" "\"use\"" "\"set\"" "\"map\"" "\"opt\"" "\"if\"" "\"go\"" "\"-\"" "\"(\"" "\"{\"" "\"@\""] :found "\"+\""}
 strict error 1:4: expected "(" after `fn`, found "}"
 tokens 5:1:1-1:3 21:1:4-1:5 21:1:6-1:7 25:1:8-1:9 29:1:10-1:11 25:1:12-1:13 12:1:14-1:15 27:1:16-1:18 12:1:19-1:20 28:1:21-1:22 6:1:23-1:26 6:1:27-1:30 25:1:31-1:32 16:1:33-1:34 7:1:35-1:38 0:1:38-1:38
 # 109
@@ -1861,7 +1860,7 @@ tokens 11:1:1-1:3 18:1:4-1:5 14:1:6-1:7 20:1:8-1:9 11:1:10-1:12 0:1:12-1:12
 # 358
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \"=\"" :expected ["end of input" "NUM" "IDENT" "\"let\"" "\"fn\"" "\"use\"" "\"set\"" "\"map\"" "\"opt\"" "\"if\"" "\"go\"" "\"-\"" "\"(\"" "\"{\"" "\"@\""] :found "\"=\""}
-error {SyntaxError :loc @1:11-1:12 :message "expected \";\" after `{ ... }`, found \")\"" :expected ["\";\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
 strict error 1:1: unexpected "="
 tokens 15:1:1-1:2 22:1:3-1:4 25:1:5-1:6 20:1:7-1:8 21:1:9-1:10 17:1:11-1:12 28:1:13-1:14 28:1:15-1:16 16:1:17-1:18 8:1:19-1:22 26:1:23-1:24 24:1:25-1:26 0:1:26-1:26
 # 359
@@ -2068,7 +2067,7 @@ tokens 13:1:1-1:2 14:1:3-1:4 26:1:5-1:6 7:1:7-1:10 8:1:11-1:14 4:1:15-1:18 14:1:
 # 399
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `let`, found \"@\"" :expected ["IDENT"] :found "\"@\""}
-error {SyntaxError :loc @1:23-1:24 :message "expected \"<\", \">\", \";\", \"!\" or \"@\" after `!`, found \"*\"" :expected ["\"<\"" "\">\"" "\";\"" "\"!\"" "\"@\""] :found "\"*\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected \"<\", \">\", \";\", \"!\" or \"@\", found \"*\"" :expected ["\"<\"" "\">\"" "\";\"" "\"!\"" "\"@\""] :found "\"*\""}
 strict error 1:5: expected IDENT after `let`, found "@"
 tokens 4:1:1-1:4 29:1:5-1:6 18:1:7-1:8 20:1:9-1:10 21:1:11-1:12 18:1:13-1:14 20:1:15-1:16 25:1:17-1:18 29:1:19-1:20 28:1:21-1:22 14:1:23-1:24 6:1:25-1:28 0:1:28-1:28
 # 400

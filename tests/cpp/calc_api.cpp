@@ -155,9 +155,10 @@ static void test_checkpoints_are_persistent() {
     CHECK(!exp.empty() && exp[0] == "end of input");
     CHECK(env.acceptable(calc::TOK_PLUS) && !env.acceptable(calc::TOK_NUM));
     auto top = env.top();
-    CHECK(top && std::string(top->symbol) == "NUM" && *calc::value_as<int64_t>(top->value) == 1);
+    // The action that makes an expr of the number has run: it needs no next token
+    CHECK(top && std::string(top->symbol) == "expr" && calc::to_sexp(*calc::value_as<calc::Expr>(top->value)) == "(Num 1)");
     std::vector<calc::Item> items = env.items();
-    CHECK(items.size() == 1 && items[0].to_string() == "expr -> NUM .");
+    CHECK(items.size() == 5 && items[0].to_string() == "program -> list(def) expr .");
     auto popped = env.pop();
     CHECK(popped && std::string(popped->top()->symbol) == "list(def)");
     CHECK(env.stack().size() == 2);

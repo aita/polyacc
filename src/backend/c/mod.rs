@@ -549,6 +549,7 @@ impl Emitter<'_> {
             "ty_goto_cells".into(),
             states[0].1.clone(),
             states[1].1.clone(),
+            self.tables.parse.configs[i].reducing.to_string(),
             states[2].1.clone(),
             "ty_prods".into(),
             g.terminals.len().to_string(),

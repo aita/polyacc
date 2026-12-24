@@ -791,6 +791,7 @@ impl<'a> Emitter<'a> {
             ("gotoCells", "tyGotoCells".into()),
             ("actBase", Self::nums("ActBase", &st.act_base)),
             ("actDefault", Self::nums("ActDefault", &st.act_default)),
+            ("reducing", st.reducing.to_string()),
             ("gotoBase", Self::nums("GotoBase", &st.goto_base)),
             ("prods", "tyProds".into()),
             ("termNames", "tyTermNames".into()),

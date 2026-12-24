@@ -256,3 +256,51 @@ fn groups_run_in_order() {
     let (code, out, _) = polyacc(&["test", "tests/run/group_effects.polyacc"]);
     assert_eq!(code, 0, "{}", out);
 }
+
+/// Where the parser can only reduce, the effects of the action come before the next token is read:
+/// those of a marker, and those of the end of a statement. An empty rule that only makes a value
+/// waits for the token.
+#[test]
+fn effects_before_the_next_token() {
+    let src = r##"
+grammar Early
+effect Log =
+  | note(string) -> ()
+handler Seen : Log
+  state names: List<string> = []
+  | note(n) -> ((), [n, ..names])
+token NAME(string) = /[a-z]+/
+token "{" "}" ";" "#"
+skip /[ \n]+/
+start prog
+rule prog = | xs=list(item) { xs }
+rule item =
+  | "{" open n=NAME "}" { n }
+  | n=NAME ";" { note(n); n }
+  | "#" xs=nothing n=NAME { concat([n, ..xs]) }
+rule open = | { note("{") }
+rule nothing = | { [""] }
+"##;
+    let dir = std::env::temp_dir().join(format!("polyacc-early-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("early.polyacc");
+    std::fs::write(&file, src).unwrap();
+    let (code, out, err) = polyacc(&["run", file.to_str().unwrap(), "-e", "{ a } b; # c", "--trace"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(code, 0, "{}", err);
+    let steps: Vec<String> = format!("{}{}", out, err).lines().filter(|l| ["read", "effect", "reduce  nothing"].iter().any(|p| l.starts_with(p))).map(|l| l.split(" at ").next().unwrap().to_string()).collect();
+    let want = [
+        r#"read    "{" "{""#,
+        r#"effect  Seen = ["{"]"#,
+        r#"read    NAME "a""#,
+        r#"read    "}" "}""#,
+        r#"read    NAME "b""#,
+        r#"read    ";" ";""#,
+        r#"effect  Seen = ["b" "{"]"#,
+        r##"read    "#" "#""##,
+        r#"read    NAME "c""#,
+        r#"reduce  nothing ->   => [""]"#,
+        r#"read    end of input """#,
+    ];
+    assert_eq!(steps, want);
+}

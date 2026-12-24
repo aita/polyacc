@@ -1,0 +1,2863 @@
+# 0
+accepted
+value [(Num 1) (Num 2)]
+strict ok [(Num 1) (Num 2)]
+tokens 2:1:1-1:2 7:1:2-1:3 2:1:4-1:5 7:1:5-1:6 0:1:6-1:6
+# 1
+accepted
+value [(Neg (Missing @1:3-1:3))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \";\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:3: expected an e after `-`, found ";"
+tokens 3:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 2
+accepted
+value [(Neg (Neg (Missing @1:5-1:5))) (Num 1)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \";\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:5: expected an e after `-`, found ";"
+tokens 3:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 7:1:8-1:9 0:1:9-1:9
+# 3
+accepted
+value [(Two (Num 1) (Missing @1:5-1:5))]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(...,`, found \")\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:5: expected an e after `(...,`, found ")"
+tokens 4:1:1-1:2 2:1:2-1:3 6:1:3-1:4 5:1:5-1:6 7:1:6-1:7 0:1:7-1:7
+# 4
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:2-1:3 :message "expected an e after `(`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:2: expected an e after `(`, found ","
+tokens 4:1:1-1:2 6:1:2-1:3 5:1:4-1:5 7:1:5-1:6 0:1:6-1:6
+# 5
+accepted
+value [(Two (Num 1) (Num 2))]
+error {SyntaxError :loc @1:4-1:5 :message "expected \",\" before NUM (repaired by inserting \",\")" :expected ["\",\"" "\"?\""] :found "NUM"}
+strict error 1:4: expected "," before NUM
+tokens 4:1:1-1:2 2:1:2-1:3 2:1:4-1:5 5:1:5-1:6 7:1:6-1:7 0:1:7-1:7
+# 6
+accepted
+value [(Two (Missing @1:3-1:3) (Num 0))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"]\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:3: expected an e after `[`, found "]"
+tokens 10:1:1-1:2 11:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 7
+accepted
+value [(Two (Num 1) (Num 2))]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"]\" before \";\" (repaired by inserting \"]\")" :expected ["\"]\""] :found "\";\""}
+strict error 1:7: expected "]" before ";"
+tokens 10:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 0:1:8-1:8
+# 8
+accepted
+value [(Two (Neg (Missing @1:5-1:5)) (Num 0))]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \"]\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:5: expected an e after `-`, found "]"
+tokens 10:1:1-1:2 3:1:3-1:4 11:1:5-1:6 7:1:7-1:8 0:1:8-1:8
+# 9
+accepted
+value [(Missing @1:1-1:5)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 7:1:4-1:5 0:1:5-1:5
+# 10
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:8)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:6 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:6 7:1:7-1:8 0:1:8-1:8
+# 11
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 6:1:4-1:5 7:1:6-1:7 0:1:7-1:7
+# 12
+accepted
+value [(Missing @1:1-1:7) (Num 2)]
+error {SyntaxError :loc @1:1-1:6 :message "why" :expected [] :found ""}
+strict error 1:1: why
+tokens 4:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 13
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:1-1:6 :message "why" :expected [] :found ""}
+strict error 1:1: why
+tokens 4:1:1-1:2 2:1:3-1:4 9:1:5-1:6 7:1:7-1:8 0:1:8-1:8
+# 14
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"?\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:1-1:4 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found "?"
+tokens 4:1:1-1:2 9:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 15
+accepted
+value [(Missing @1:1-1:3) (Num 1)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 16
+accepted
+value [(Missing @1:1-1:3) (Missing @1:3-1:5) (Num 1) (Num 2)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 8:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 7:1:11-1:12 0:1:12-1:12
+# 17
+accepted
+value [(Missing @1:1-1:4)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 18
+accepted
+value [(Num 1) (Num 2) (Missing @1:7-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM (repaired by inserting \";\")" :expected ["\";\""] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected an e after `(`, found \";\" (repaired by inserting an e \"?\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:9 :message "why" :expected [] :found ""}
+strict error 1:3: expected ";" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 7:1:5-1:6 4:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 19
+accepted
+value [(Missing @1:1-1:11) (Missing @1:11-1:15)]
+error {SyntaxError :loc @1:6-1:7 :message "expected an e after `-`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:6: expected an e after `-`, found ","
+tokens 3:1:1-1:2 4:1:3-1:4 3:1:4-1:5 6:1:6-1:7 3:1:8-1:9 5:1:9-1:10 2:1:11-1:13 7:1:14-1:15 0:1:15-1:15
+# 20
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"!\" (repaired by replacing \"!\" with \";\")" :expected ["\";\""] :found "\"!\""}
+strict error 1:3: expected ";" before "!"
+tokens 2:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 21
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" \";\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 7:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 22
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 0:1:2-1:2
+# 23
+accepted
+value [(Missing @1:1-1:14) (Missing @1:15-1:24)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected \",\" or \"?\" after `(...`, found \")\"" :expected ["\",\"" "\"?\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 9:1:5-1:6 9:1:7-1:8 3:1:9-1:10 11:1:11-1:12 7:1:13-1:14 4:1:15-1:16 2:1:17-1:18 5:1:19-1:20 2:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 24
+accepted
+value [(Missing @1:1-1:11)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 8:1:5-1:6 2:1:7-1:9 10:1:10-1:11 0:1:11-1:11
+# 25
+accepted
+value [(Missing @1:1-1:5) (Missing @1:6-1:19)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:8 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 7:1:4-1:5 2:1:6-1:8 2:1:9-1:11 9:1:12-1:13 5:1:14-1:15 8:1:16-1:17 6:1:18-1:19 0:1:19-1:19
+# 26
+accepted
+value [(Missing @1:1-1:12) (Missing @1:12-1:20)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:18 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 6:1:6-1:7 6:1:8-1:9 9:1:10-1:11 2:1:12-1:13 6:1:14-1:15 2:1:16-1:18 8:1:19-1:20 0:1:20-1:20
+# 27
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\" (repaired by replacing \"(\" with \";\")" :expected ["\";\""] :found "\"(\""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 28
+accepted
+value [(Missing @1:1-1:16) (Missing @1:16-1:23)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:22-1:23 :message "expected an e after `[`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 4:1:4-1:5 8:1:6-1:7 2:1:8-1:9 9:1:10-1:11 8:1:12-1:13 2:1:14-1:15 2:1:16-1:17 3:1:18-1:19 10:1:20-1:21 11:1:22-1:23 0:1:23-1:23
+# 29
+accepted
+value [(Missing @1:1-1:15)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 6:1:3-1:4 6:1:5-1:6 2:1:7-1:9 4:1:10-1:11 8:1:12-1:13 11:1:14-1:15 0:1:15-1:15
+# 30
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 31
+accepted
+value [(Missing @1:1-1:9)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 9:1:3-1:4 10:1:5-1:6 2:1:7-1:9 0:1:9-1:9
+# 32
+accepted
+value [(Missing @1:1-1:17)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:3: expected ";", found ")"
+tokens 2:1:1-1:2 5:1:3-1:4 10:1:5-1:6 2:1:7-1:9 5:1:10-1:11 6:1:12-1:13 6:1:14-1:15 10:1:16-1:17 0:1:17-1:17
+# 33
+accepted
+value [(Missing @1:3-1:31)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by replacing \")\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an e after `-`, found \")\" (repaired by replacing \")\" \"]\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:19 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 5:1:9-1:10 11:1:11-1:12 2:1:13-1:14 4:1:15-1:16 2:1:17-1:19 3:1:20-1:21 4:1:22-1:23 8:1:24-1:25 3:1:26-1:27 5:1:28-1:29 10:1:30-1:31 0:1:31-1:31
+# 34
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM (repaired by replacing NUM \"(\" with \";\")" :expected ["\";\""] :found "NUM"}
+strict error 1:3: expected ";" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 35
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 36
+accepted
+value [(Missing @1:1-1:6) (Missing @1:9-1:22) (Missing @1:23-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an e after `(`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:26-1:26 :message "expected an e after `-`, found end of input (repaired by inserting an e \"?\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+error {SyntaxError :loc @1:23-1:26 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 7:1:5-1:6 9:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 4:1:15-1:16 6:1:17-1:18 3:1:19-1:20 7:1:21-1:22 4:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 37
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 38
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:16) (Missing @1:17-1:17) (Missing @1:19-1:23)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:16 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:21-1:23 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 2:1:6-1:8 2:1:9-1:10 4:1:11-1:12 4:1:13-1:14 7:1:15-1:16 7:1:17-1:18 10:1:19-1:20 2:1:21-1:23 0:1:23-1:23
+# 39
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 40
+accepted
+value [(Two (Missing @1:3-1:3) (Num 0)) (Missing @1:5-1:27)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \";\" (repaired by inserting an e \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \",\" or \"?\" after `(...`, found \"!\" (repaired by replacing \"!\" with \",\" \"[\")" :expected ["\",\"" "\"?\""] :found "\"!\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ";"
+tokens 10:1:1-1:2 7:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:13 10:1:14-1:15 10:1:16-1:17 11:1:18-1:19 4:1:20-1:21 10:1:22-1:23 5:1:24-1:25 7:1:26-1:27 5:1:28-1:29 0:1:29-1:29
+# 41
+accepted
+value [(Missing @1:1-1:19) (Missing @1:20-1:32)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:20-1:22 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 5:1:5-1:6 9:1:7-1:8 2:1:9-1:11 5:1:12-1:13 9:1:14-1:15 4:1:16-1:17 7:1:18-1:19 2:1:20-1:22 5:1:23-1:24 5:1:25-1:26 4:1:27-1:28 2:1:29-1:30 11:1:31-1:32 0:1:32-1:32
+# 42
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 43
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:20)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"(\" \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:1-1:4 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 9:1:3-1:4 7:1:5-1:6 2:1:7-1:9 4:1:10-1:11 2:1:12-1:14 5:1:15-1:16 10:1:17-1:18 7:1:19-1:20 0:1:20-1:20
+# 44
+accepted
+value [(Missing @1:1-1:12) (Missing @1:12-1:19) (Missing @1:19-1:29)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\"" :expected ["\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:12-1:14 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:7 5:1:8-1:9 6:1:10-1:11 2:1:12-1:14 11:1:15-1:16 2:1:17-1:18 2:1:19-1:21 9:1:22-1:23 11:1:24-1:25 6:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 45
+accepted
+value [(Missing @1:1-1:29)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 8:1:3-1:4 10:1:5-1:6 8:1:7-1:8 8:1:9-1:10 2:1:11-1:13 5:1:14-1:15 5:1:16-1:17 3:1:18-1:19 10:1:20-1:21 8:1:22-1:23 2:1:24-1:25 4:1:26-1:27 9:1:28-1:29 0:1:29-1:29
+# 46
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 47
+accepted
+value [(Two (Num 1) (Num 1)) (Missing @1:14-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by replacing \";\" NUM with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:12-1:13 :message "expected \";\", found \"]\" (repaired by replacing \"]\" with \";\")" :expected ["\";\""] :found "\"]\""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 2:1:3-1:5 2:1:6-1:7 2:1:8-1:9 11:1:10-1:11 11:1:12-1:13 2:1:14-1:16 7:1:17-1:18 0:1:18-1:18
+# 48
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 49
+accepted
+value [(Missing @1:1-1:4) (Num 1) (Missing @1:8-1:22) (Missing @1:23-1:26)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:20 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:26 :message "expected an e after `[`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 7:1:6-1:7 3:1:8-1:9 4:1:10-1:11 10:1:12-1:13 3:1:14-1:15 3:1:16-1:17 2:1:18-1:20 7:1:21-1:22 10:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 50
+accepted
+value [(Missing @1:1-1:11)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 4:1:1-1:2 2:1:3-1:5 5:1:6-1:7 9:1:8-1:9 6:1:10-1:11 0:1:11-1:11
+# 51
+accepted
+value [(Missing @1:3-1:14) (Missing @1:14-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:20-1:22 :message "expected \")\" after `(..., ...`, found NUM" :expected ["\")\""] :found "NUM"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 10:1:3-1:4 2:1:5-1:6 10:1:7-1:8 2:1:9-1:11 8:1:12-1:13 6:1:14-1:15 3:1:16-1:17 2:1:18-1:19 2:1:20-1:22 5:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 52
+accepted
+value [(Missing @1:1-1:7) (Missing @1:7-1:10) (Missing @1:10-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:14 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 2:1:5-1:6 2:1:7-1:9 3:1:10-1:11 2:1:12-1:14 6:1:15-1:16 2:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 53
+accepted
+value [(Missing @1:1-1:12) (Missing @1:12-1:27)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+strict error 1:5: expected an e after `(`, found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 5:1:5-1:6 2:1:7-1:9 6:1:10-1:11 8:1:12-1:13 10:1:14-1:15 2:1:16-1:17 8:1:18-1:19 9:1:20-1:21 4:1:22-1:23 5:1:24-1:25 5:1:26-1:27 0:1:27-1:27
+# 54
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:18)]
+error {SyntaxError :loc @1:5-1:6 :message "expected a x after `[...`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\")\""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+strict error 1:5: expected a x after `[...`, found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:8 8:1:9-1:10 8:1:11-1:12 11:1:13-1:14 3:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 55
+accepted
+value [(Missing @1:1-1:19)]
+error {SyntaxError :loc @1:5-1:6 :message "expected a x after `[...`, found \"?\" (repaired by inserting \"[\" \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\"?\""}
+error {SyntaxError :loc @1:5-1:6 :message "why" :expected [] :found ""}
+strict error 1:5: expected a x after `[...`, found "?"
+tokens 10:1:1-1:2 2:1:3-1:4 9:1:5-1:6 10:1:7-1:8 2:1:9-1:11 5:1:12-1:13 10:1:14-1:15 5:1:16-1:17 4:1:18-1:19 0:1:19-1:19
+# 56
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:15) (Missing @1:15-1:22) (Missing @1:23-1:30)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \",\" or \"?\" after `(...`, found \"!\" (repaired by inserting \"?\" \"?\" \";\")" :expected ["\",\"" "\"?\""] :found "\"!\""}
+error {SyntaxError :loc @1:11-1:15 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:16 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:16 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 9:1:3-1:4 11:1:5-1:6 5:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 8:1:15-1:16 10:1:17-1:18 4:1:19-1:20 7:1:21-1:22 4:1:23-1:24 5:1:25-1:26 10:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 57
+accepted
+value [(Missing @1:1-1:9)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 11:1:4-1:5 8:1:6-1:7 2:1:8-1:9 0:1:9-1:9
+# 58
+accepted
+value [(Missing @1:1-1:6) (Missing @1:13-1:21) (Missing @1:21-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:26 :message "expected an e after `[`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 5:1:3-1:4 7:1:5-1:6 11:1:7-1:8 8:1:9-1:10 2:1:11-1:12 8:1:13-1:14 3:1:15-1:16 3:1:17-1:18 5:1:19-1:20 2:1:21-1:22 3:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 59
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 11:1:3-1:4 6:1:5-1:6 9:1:7-1:8 2:1:9-1:10 6:1:11-1:12 11:1:13-1:14 7:1:15-1:16 0:1:16-1:16
+# 60
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 6:1:3-1:4 7:1:5-1:6 2:1:7-1:9 4:1:10-1:11 11:1:12-1:13 8:1:14-1:15 11:1:16-1:17 8:1:18-1:19 6:1:20-1:21 0:1:21-1:21
+# 61
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:15) (Missing @1:15-1:18) (Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:16 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found ")"
+tokens 4:1:1-1:2 5:1:3-1:4 6:1:5-1:6 9:1:7-1:8 7:1:9-1:10 5:1:11-1:12 6:1:13-1:14 9:1:15-1:16 7:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 62
+accepted
+value [(Missing @1:1-1:23)]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"!\" (repaired by replacing \"!\" \",\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected an e after `(`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:7: expected an e after `-`, found "!"
+tokens 10:1:1-1:2 4:1:3-1:4 3:1:5-1:6 8:1:7-1:8 6:1:9-1:10 2:1:11-1:12 11:1:13-1:14 6:1:15-1:16 4:1:17-1:18 6:1:19-1:20 2:1:21-1:23 0:1:23-1:23
+# 63
+accepted
+value [(Num 1) (Num 1) (Missing @1:12-1:19)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"!\" (repaired by replacing \"!\" NUM with \";\")" :expected ["\";\""] :found "\"!\""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+strict error 1:3: expected ";" before "!"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:7 2:1:8-1:9 7:1:10-1:11 8:1:12-1:13 3:1:14-1:15 8:1:16-1:17 6:1:18-1:19 0:1:19-1:19
+# 64
+accepted
+value [(Missing @1:3-1:5) (Missing @1:5-1:31)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before \"-\" (repaired by inserting \",\")" :expected ["\",\"" "\"?\""] :found "\"-\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 8:1:3-1:4 3:1:5-1:6 10:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 3:1:15-1:16 4:1:17-1:18 4:1:19-1:20 9:1:21-1:22 9:1:23-1:24 11:1:25-1:26 2:1:27-1:29 8:1:30-1:31 0:1:31-1:31
+# 65
+accepted
+value [(Missing @1:1-1:10) (Missing @1:10-1:25) (Missing @1:26-1:32)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:28 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 11:1:4-1:5 2:1:6-1:7 5:1:8-1:9 3:1:10-1:11 10:1:12-1:13 2:1:14-1:16 2:1:17-1:18 2:1:19-1:21 3:1:22-1:23 7:1:24-1:25 2:1:26-1:28 5:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 66
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 67
+accepted
+value [(Missing @1:1-1:3)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 0:1:3-1:3
+# 68
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 10:1:4-1:5 3:1:6-1:7 0:1:7-1:7
+# 69
+accepted
+value [(Missing @1:1-1:3)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 0:1:3-1:3
+# 70
+accepted
+value [(Two (Num 1) (Num 0))]
+error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:6: expected ";" at end of input
+tokens 10:1:1-1:2 2:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 71
+accepted
+value [(Missing @1:1-1:16) (Missing @1:17-1:24) (Missing @1:24-1:31)]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:24-1:26 :message "unlucky" :expected [] :found ""}
+strict error 1:7: expected an e after `-`, found "]"
+tokens 3:1:1-1:2 10:1:3-1:4 3:1:5-1:6 11:1:7-1:8 9:1:9-1:10 9:1:11-1:12 11:1:13-1:14 7:1:15-1:16 6:1:17-1:18 5:1:19-1:20 2:1:21-1:23 2:1:24-1:26 10:1:27-1:28 2:1:29-1:31 0:1:31-1:31
+# 72
+accepted
+value [(Missing @1:1-1:7) (Missing @1:7-1:15)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 3:1:3-1:4 8:1:5-1:6 2:1:7-1:9 3:1:10-1:11 10:1:12-1:13 6:1:14-1:15 0:1:15-1:15
+# 73
+accepted
+value [(Missing @1:3-1:9)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by replacing \")\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 2:1:3-1:5 3:1:6-1:7 3:1:8-1:9 0:1:9-1:9
+# 74
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 75
+accepted
+value [(Missing @1:3-1:14) (Missing @1:14-1:23) (Missing @1:23-1:27)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by replacing \",\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:23-1:25 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 2:1:3-1:4 10:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:13 2:1:14-1:16 10:1:17-1:18 4:1:19-1:20 11:1:21-1:22 2:1:23-1:25 7:1:26-1:27 0:1:27-1:27
+# 76
+accepted
+value [(Missing @1:3-1:11) (Missing @1:12-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:14 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 4:1:3-1:4 10:1:5-1:6 2:1:7-1:9 7:1:10-1:11 2:1:12-1:14 9:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 77
+accepted
+value [(Missing @1:1-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by inserting \"[\" \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 4:1:3-1:4 2:1:5-1:6 5:1:7-1:8 5:1:9-1:10 8:1:11-1:12 8:1:13-1:14 2:1:15-1:17 2:1:18-1:20 6:1:21-1:22 9:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 78
+accepted
+value [(Missing @1:1-1:5) (Missing @1:5-1:10)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `[`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+strict error 1:5: expected an e after `[`, found "!"
+tokens 10:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 79
+accepted
+value [(Missing @1:1-1:17)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:6 2:1:7-1:8 2:1:9-1:11 4:1:12-1:13 5:1:14-1:15 2:1:16-1:17 0:1:17-1:17
+# 80
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" \"-\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 81
+accepted
+value [(Missing @1:1-1:21)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 9:1:6-1:7 9:1:8-1:9 11:1:10-1:11 4:1:12-1:13 5:1:14-1:15 11:1:16-1:17 10:1:18-1:19 9:1:20-1:21 0:1:21-1:21
+# 82
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:3: expected an e after `[`, found "?"
+tokens 10:1:1-1:2 9:1:3-1:4 5:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 83
+accepted
+value [(Missing @1:1-1:10) (Missing @1:17-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:18-1:18 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:18 :message "no" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 6:1:5-1:6 4:1:7-1:8 7:1:9-1:10 9:1:11-1:12 4:1:13-1:14 11:1:15-1:16 8:1:17-1:18 2:1:19-1:21 7:1:22-1:23 5:1:24-1:25 8:1:26-1:27 0:1:27-1:27
+# 84
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:3: expected an e after `(`, found "!"
+tokens 4:1:1-1:2 8:1:3-1:4 6:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 85
+accepted
+value [(Neg (Num 1))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \"?\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 9:1:3-1:4 3:1:5-1:6 2:1:7-1:8 7:1:9-1:10 0:1:10-1:10
+# 86
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \";\" (repaired by deleting \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ";"
+tokens 10:1:1-1:2 7:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:13 0:1:13-1:13
+# 87
+accepted
+value [(Missing @1:1-1:15) (Missing @1:16-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:9 3:1:10-1:11 9:1:12-1:13 7:1:14-1:15 11:1:16-1:17 5:1:18-1:19 5:1:20-1:21 11:1:22-1:23 0:1:23-1:23
+# 88
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 89
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `[`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:5: expected an e after `[`, found "?"
+tokens 10:1:1-1:2 10:1:3-1:4 9:1:5-1:6 4:1:7-1:8 11:1:9-1:10 6:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 90
+accepted
+value [(Missing @1:1-1:11) (Missing @1:11-1:19)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 11:1:5-1:6 8:1:7-1:8 11:1:9-1:10 2:1:11-1:13 4:1:14-1:15 10:1:16-1:17 9:1:18-1:19 0:1:19-1:19
+# 91
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 92
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 0:1:2-1:2
+# 93
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 8:1:4-1:5 5:1:6-1:7 4:1:8-1:9 6:1:10-1:11 7:1:12-1:13 9:1:14-1:15 9:1:16-1:17 4:1:18-1:19 0:1:19-1:19
+# 94
+accepted
+value [(Missing @1:1-1:4)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 9:1:3-1:4 0:1:4-1:4
+# 95
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"-\"" :expected ["\";\""] :found "\"-\""}
+strict error 1:3: expected ";" before "-"
+tokens 2:1:1-1:2 3:1:3-1:4 5:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 96
+accepted
+value [(Two (Missing @1:1-1:1) (Num 0)) (Missing @1:5-1:7)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 7:1:3-1:4 2:1:5-1:7 0:1:7-1:7
+# 97
+accepted
+value [(Missing @1:3-1:18) (Missing @1:18-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by replacing \")\" with \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an e after `-`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:18-1:20 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 6:1:3-1:4 3:1:5-1:6 3:1:7-1:8 6:1:9-1:10 8:1:11-1:12 2:1:13-1:15 2:1:16-1:17 2:1:18-1:20 6:1:21-1:22 4:1:23-1:24 7:1:25-1:26 0:1:26-1:26
+# 98
+accepted
+value [(Missing @1:3-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by replacing \"?\" with \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:5 6:1:6-1:7 2:1:8-1:10 2:1:11-1:13 3:1:14-1:15 6:1:16-1:17 5:1:18-1:19 3:1:20-1:21 0:1:21-1:21
+# 99
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 100
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \",\" (repaired by replacing \",\" with \";\")" :expected ["\";\""] :found "\",\""}
+strict error 1:3: expected ";", found ","
+tokens 2:1:1-1:2 6:1:3-1:4 0:1:4-1:4
+# 101
+accepted
+value [(Missing @1:1-1:15)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 4:1:1-1:2 2:1:3-1:5 11:1:6-1:7 9:1:8-1:9 2:1:10-1:11 11:1:12-1:13 5:1:14-1:15 0:1:15-1:15
+# 102
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:30)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:11 :message "expected an e after `-`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 6:1:6-1:7 3:1:8-1:9 8:1:10-1:11 3:1:12-1:13 8:1:14-1:15 2:1:16-1:18 3:1:19-1:20 11:1:21-1:22 2:1:23-1:24 3:1:25-1:26 5:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 103
+accepted
+value [(Missing @1:1-1:3)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 0:1:3-1:3
+# 104
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\"" :expected ["\";\""] :found "\"(\""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:6 6:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 105
+accepted
+value [(Missing @1:1-1:19) (Missing @1:20-1:32)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 4:1:5-1:6 9:1:7-1:8 2:1:9-1:11 8:1:12-1:13 8:1:14-1:15 5:1:16-1:17 7:1:18-1:19 6:1:20-1:21 2:1:22-1:23 3:1:24-1:25 11:1:26-1:27 5:1:28-1:29 2:1:30-1:32 0:1:32-1:32
+# 106
+accepted
+value [(Missing @1:1-1:21) (Neg (Num 1)) (Missing @1:26-1:33)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \")\" (repaired by deleting \")\" \"!\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:27 :message "expected \";\" before \"(\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:32-1:33 :message "expected \",\" or \"?\" after `(...`, found \"]\"" :expected ["\",\"" "\"?\""] :found "\"]\""}
+strict error 1:3: expected an e after `[`, found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:9 4:1:10-1:11 2:1:12-1:14 2:1:15-1:17 10:1:18-1:19 7:1:20-1:21 3:1:22-1:23 2:1:24-1:25 4:1:26-1:27 4:1:28-1:29 2:1:30-1:31 11:1:32-1:33 0:1:33-1:33
+# 107
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:27)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 7:1:3-1:4 6:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:13 2:1:14-1:16 10:1:17-1:18 11:1:19-1:20 5:1:21-1:22 3:1:23-1:24 2:1:25-1:27 0:1:27-1:27
+# 108
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:11) (Missing @1:11-1:18) (Missing @1:19-1:20) (Missing @1:21-1:28)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:10 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an e after `-`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:21-1:23 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 4:1:6-1:7 2:1:8-1:10 2:1:11-1:12 6:1:13-1:14 3:1:15-1:16 7:1:17-1:18 7:1:19-1:20 2:1:21-1:23 2:1:24-1:26 3:1:27-1:28 0:1:28-1:28
+# 109
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:11) (Missing @1:11-1:26) (Missing @1:26-1:34)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:4 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:15 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:28 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 9:1:3-1:4 10:1:5-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 2:1:13-1:15 5:1:16-1:17 2:1:18-1:20 2:1:21-1:23 8:1:24-1:25 2:1:26-1:28 6:1:29-1:30 10:1:31-1:32 9:1:33-1:34 0:1:34-1:34
+# 110
+accepted
+value [(Missing @1:1-1:11) (Missing @1:11-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 5:1:3-1:4 11:1:5-1:6 9:1:7-1:8 4:1:9-1:10 2:1:11-1:13 11:1:14-1:15 7:1:16-1:17 7:1:18-1:19 7:1:20-1:21 0:1:21-1:21
+# 111
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 112
+accepted
+value [(Missing @1:1-1:16)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"?\" (repaired by replacing \"?\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \",\" or \"?\" after `(...`, found \";\"" :expected ["\",\"" "\"?\""] :found "\";\""}
+strict error 1:5: expected an e after `(`, found "?"
+tokens 3:1:1-1:2 4:1:3-1:4 9:1:5-1:6 2:1:7-1:8 3:1:9-1:10 4:1:11-1:12 2:1:13-1:14 7:1:15-1:16 9:1:17-1:18 2:1:19-1:21 0:1:21-1:21
+# 113
+accepted
+value [(Missing @1:1-1:5) (Missing @1:5-1:19)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 8:1:3-1:4 2:1:5-1:7 11:1:8-1:9 9:1:10-1:11 4:1:12-1:13 11:1:14-1:15 6:1:16-1:17 5:1:18-1:19 0:1:19-1:19
+# 114
+accepted
+value [(Missing @1:1-1:11)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 10:1:1-1:2 2:1:3-1:5 4:1:6-1:7 6:1:8-1:9 10:1:10-1:11 0:1:11-1:11
+# 115
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:15) (Missing @1:15-1:23) (Missing @1:24-1:31)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 10:1:3-1:4 7:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 6:1:13-1:14 2:1:15-1:17 4:1:18-1:19 4:1:20-1:21 7:1:22-1:23 2:1:24-1:25 6:1:26-1:27 5:1:28-1:29 2:1:30-1:31 0:1:31-1:31
+# 116
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:19) (Missing @1:19-1:25)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"?\" (repaired by inserting \"[\" \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:3-1:4 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found "?"
+tokens 3:1:1-1:2 9:1:3-1:4 10:1:5-1:6 2:1:7-1:8 8:1:9-1:10 10:1:11-1:12 10:1:13-1:14 5:1:15-1:16 4:1:17-1:18 2:1:19-1:21 11:1:22-1:23 2:1:24-1:25 0:1:25-1:25
+# 117
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:20)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 11:1:4-1:5 2:1:6-1:8 7:1:9-1:10 5:1:11-1:12 8:1:13-1:14 5:1:15-1:16 2:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 118
+accepted
+value [(Missing @1:1-1:18)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"]\" (repaired by replacing \"]\" \"]\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:3: expected an e after `(`, found "]"
+tokens 4:1:1-1:2 11:1:3-1:4 11:1:5-1:6 2:1:7-1:8 3:1:9-1:10 10:1:11-1:12 5:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 119
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 120
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:4) (Missing @1:5-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 7:1:3-1:4 11:1:5-1:6 10:1:7-1:8 2:1:9-1:11 9:1:12-1:13 5:1:14-1:15 10:1:16-1:17 10:1:18-1:19 6:1:20-1:21 4:1:22-1:23 0:1:23-1:23
+# 121
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:16) (Missing @1:17-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 9:1:3-1:4 4:1:5-1:6 5:1:7-1:8 5:1:9-1:10 3:1:11-1:12 5:1:13-1:14 7:1:15-1:16 6:1:17-1:18 11:1:19-1:20 2:1:21-1:22 6:1:23-1:24 5:1:25-1:26 5:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 122
+accepted
+value [(Missing @1:1-1:15) (Missing @1:15-1:18) (Neg (Neg (Neg (Missing @1:25-1:25))))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:24-1:25 :message "expected an e after `-`, found \",\" (repaired by replacing \",\" with an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 11:1:5-1:6 2:1:7-1:8 10:1:9-1:10 6:1:11-1:12 11:1:13-1:14 2:1:15-1:17 3:1:18-1:19 3:1:20-1:21 3:1:22-1:23 6:1:24-1:25 0:1:25-1:25
+# 123
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 8:1:3-1:4 9:1:5-1:6 2:1:7-1:9 2:1:10-1:12 10:1:13-1:14 8:1:15-1:16 6:1:17-1:18 0:1:18-1:18
+# 124
+accepted
+value [(Missing @1:3-1:8) (Missing @1:8-1:17) (Missing @1:18-1:24) (Missing @1:24-1:31)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by replacing \"?\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:15 :message "expected \")\" after `(..., ...`, found \"]\"" :expected ["\")\""] :found "\"]\""}
+error {SyntaxError :loc @1:30-1:31 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 2:1:5-1:7 2:1:8-1:9 6:1:10-1:11 2:1:12-1:13 11:1:14-1:15 7:1:16-1:17 9:1:18-1:19 5:1:20-1:21 2:1:22-1:23 2:1:24-1:25 10:1:26-1:27 4:1:28-1:29 9:1:30-1:31 0:1:31-1:31
+# 125
+accepted
+value [(Two (Two (Missing @1:5-1:5) (Num 0)) (Num 0)) (Missing @1:9-1:15) (Missing @1:16-1:22)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `[`, found \"]\" (repaired by inserting an e \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:20 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected an e after `[`, found "]"
+tokens 10:1:1-1:2 10:1:3-1:4 11:1:5-1:6 7:1:7-1:8 2:1:9-1:11 8:1:12-1:13 7:1:14-1:15 10:1:16-1:17 2:1:18-1:20 7:1:21-1:22 6:1:23-1:24 2:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 126
+accepted
+value [(Missing @1:1-1:8) (Missing @1:8-1:11) (Missing @1:12-1:26) (Missing @1:31-1:31)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:9 :message "why" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:5 6:1:6-1:7 9:1:8-1:9 7:1:10-1:11 2:1:12-1:13 4:1:14-1:15 2:1:16-1:18 4:1:19-1:20 8:1:21-1:22 11:1:23-1:24 7:1:25-1:26 11:1:27-1:28 3:1:29-1:30 7:1:31-1:32 0:1:32-1:32
+# 127
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 128
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 11:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 5:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 129
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `-`, found \",\" (repaired by replacing \",\" with \"[\" \"(\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:13-1:15 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:15 9:1:16-1:17 3:1:18-1:19 10:1:20-1:21 0:1:21-1:21
+# 130
+accepted
+value [(Missing @1:1-1:11)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 3:1:3-1:4 5:1:5-1:6 8:1:7-1:8 2:1:9-1:11 0:1:11-1:11
+# 131
+accepted
+value [(Missing @1:7-1:13)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \";\" \"?\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 7:1:3-1:4 9:1:5-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:13 0:1:13-1:13
+# 132
+accepted
+value [(Missing @1:1-1:8) (Missing @1:8-1:10) (Missing @1:10-1:19) (Missing @1:19-1:30)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:9 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:9 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 9:1:6-1:7 8:1:8-1:9 3:1:10-1:11 2:1:12-1:13 2:1:14-1:16 5:1:17-1:18 2:1:19-1:21 6:1:22-1:23 2:1:24-1:26 2:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 133
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:17)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found "!"
+tokens 10:1:1-1:2 8:1:3-1:4 7:1:5-1:6 2:1:7-1:9 2:1:10-1:11 10:1:12-1:13 5:1:14-1:15 7:1:16-1:17 5:1:18-1:19 10:1:20-1:21 0:1:21-1:21
+# 134
+accepted
+value [(Neg (Num 1)) (Neg (Neg (Missing @1:14-1:14)))]
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \"]\" (repaired by deleting \"]\" \"(\")" :expected ["\";\""] :found "\"]\""}
+error {SyntaxError :loc @1:14-1:14 :message "expected an e after `-`, found end of input (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:5: expected ";", found "]"
+tokens 3:1:1-1:2 2:1:3-1:4 11:1:5-1:6 4:1:7-1:8 7:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 135
+accepted
+value [(Missing @1:1-1:17)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"!\" (repaired by deleting \"!\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found "!"
+tokens 10:1:1-1:2 8:1:3-1:4 4:1:5-1:6 3:1:7-1:8 2:1:9-1:11 10:1:12-1:13 9:1:14-1:15 9:1:16-1:17 0:1:17-1:17
+# 136
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 5:1:3-1:4 10:1:5-1:6 3:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 137
+accepted
+value [(Missing @1:1-1:13) (Missing @1:13-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:18-1:18 :message "expected \",\" or \"?\" after `(...`, found end of input (repaired by inserting \"?\" \"]\" \";\")" :expected ["\",\"" "\"?\""] :found "end of input"}
+error {SyntaxError :loc @1:15-1:18 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 2:1:3-1:4 9:1:5-1:6 5:1:7-1:8 8:1:9-1:10 5:1:11-1:12 10:1:13-1:14 4:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 138
+accepted
+value [(Missing @1:1-1:9)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 9:1:6-1:7 10:1:8-1:9 0:1:9-1:9
+# 139
+accepted
+value [(Two (Two (Missing @1:1-1:1) (Num 0)) (Num 1))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"(\" \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" after `(..., ...`, found \"!\" (repaired by replacing \"!\" with \")\" \";\")" :expected ["\")\""] :found "\"!\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 140
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:12-1:12 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:12 :message "no" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 8:1:5-1:6 8:1:7-1:8 7:1:9-1:10 8:1:11-1:12 5:1:13-1:14 10:1:15-1:16 8:1:17-1:18 6:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 141
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:6)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ";"
+tokens 10:1:1-1:2 7:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 142
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:15) (Missing @1:16-1:19) (Missing @1:19-1:22) (Missing @1:22-1:32)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:18 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:28-1:30 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 2:1:3-1:5 2:1:6-1:7 6:1:8-1:9 8:1:10-1:11 4:1:12-1:13 7:1:14-1:15 2:1:16-1:18 2:1:19-1:21 10:1:22-1:23 3:1:24-1:25 2:1:26-1:27 2:1:28-1:30 8:1:31-1:32 0:1:32-1:32
+# 143
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \",\" or \"?\" after `(...`, found \"!\" (repaired by replacing \"!\" with \"?\" \";\")" :expected ["\",\"" "\"?\""] :found "\"!\""}
+error {SyntaxError :loc @1:1-1:6 :message "why" :expected [] :found ""}
+strict error 1:5: expected "," or "?" after `(...`, found "!"
+tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 144
+accepted
+value [(Missing @1:1-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 3:1:5-1:6 5:1:7-1:8 3:1:9-1:10 9:1:11-1:12 4:1:13-1:14 3:1:15-1:16 6:1:17-1:18 8:1:19-1:20 7:1:21-1:22 0:1:22-1:22
+# 145
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 146
+accepted
+value [(Neg (Missing @1:3-1:3)) (Missing @1:3-1:7) (Missing @1:7-1:19) (Missing @1:20-1:29)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"!\" (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:24-1:26 :message "expected \",\" before NUM" :expected ["\",\"" "\"?\""] :found "NUM"}
+strict error 1:3: expected an e after `-`, found "!"
+tokens 3:1:1-1:2 8:1:3-1:4 10:1:5-1:6 2:1:7-1:9 6:1:10-1:11 4:1:12-1:13 11:1:14-1:15 6:1:16-1:17 7:1:18-1:19 4:1:20-1:21 2:1:22-1:23 2:1:24-1:26 2:1:27-1:29 0:1:29-1:29
+# 147
+accepted
+value [(Missing @1:1-1:9) (Missing @1:10-1:11) (Missing @1:12-1:25)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:20-1:21 :message "expected an e after `-`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 2:1:5-1:7 7:1:8-1:9 7:1:10-1:11 11:1:12-1:13 6:1:14-1:15 4:1:16-1:17 3:1:18-1:19 11:1:20-1:21 6:1:22-1:23 7:1:24-1:25 9:1:26-1:27 10:1:28-1:29 6:1:30-1:31 0:1:31-1:31
+# 148
+accepted
+value [(Missing @1:1-1:6) (Two (Missing @1:8-1:8) (Num 0))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 7:1:5-1:6 10:1:7-1:8 0:1:8-1:8
+# 149
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 150
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 151
+accepted
+value [(Missing @1:1-1:6) (Missing @1:9-1:15)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 3:1:3-1:4 7:1:5-1:6 6:1:7-1:8 4:1:9-1:10 2:1:11-1:13 6:1:14-1:15 0:1:15-1:15
+# 152
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:5: expected an e after `(`, found "?"
+tokens 3:1:1-1:2 4:1:3-1:4 9:1:5-1:6 0:1:6-1:6
+# 153
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" \"!\" \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 8:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 154
+accepted
+value [(Missing @1:3-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by replacing \"?\" with \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:12-1:12 :message "expected an e after `(`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 6:1:5-1:6 10:1:7-1:8 3:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 155
+accepted
+value [(Missing @1:1-1:8) (Two (Missing @1:10-1:10) (Num 0))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:3: expected an e after `[`, found ","
+tokens 10:1:1-1:2 6:1:3-1:4 8:1:5-1:6 7:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 156
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 8:1:3-1:4 8:1:5-1:6 2:1:7-1:9 3:1:10-1:11 9:1:12-1:13 9:1:14-1:15 5:1:16-1:17 5:1:18-1:19 2:1:20-1:21 3:1:22-1:23 0:1:23-1:23
+# 157
+accepted
+value [(Missing @1:1-1:19)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 9:1:5-1:6 2:1:7-1:9 8:1:10-1:11 10:1:12-1:13 7:1:14-1:15 4:1:16-1:17 7:1:18-1:19 0:1:19-1:19
+# 158
+accepted
+value [(Missing @1:1-1:28)]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:7: expected an e after `(`, found ")"
+tokens 4:1:1-1:2 3:1:3-1:4 4:1:5-1:6 5:1:7-1:8 2:1:9-1:11 2:1:12-1:14 6:1:15-1:16 5:1:17-1:18 4:1:19-1:20 11:1:21-1:22 7:1:23-1:24 5:1:25-1:26 7:1:27-1:28 0:1:28-1:28
+# 159
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `(`, found end of input (repaired by inserting an e \"?\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+strict error 1:2: expected an e after `(`, found end of input
+tokens 4:1:1-1:2 0:1:2-1:2
+# 160
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:4) (Missing @1:5-1:14)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 7:1:3-1:4 6:1:5-1:6 10:1:7-1:8 9:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 161
+accepted
+value [(Missing @1:3-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `[`, found \"]\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:14 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 10:1:3-1:4 10:1:5-1:6 4:1:7-1:8 10:1:9-1:10 11:1:11-1:12 9:1:13-1:14 11:1:15-1:16 2:1:17-1:18 2:1:19-1:21 9:1:22-1:23 0:1:23-1:23
+# 162
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:12)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 7:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 163
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:2: expected ";" at end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 164
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 165
+accepted
+value [(Missing @1:1-1:20) (Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 9:1:5-1:6 4:1:7-1:8 6:1:9-1:10 5:1:11-1:12 5:1:13-1:14 11:1:15-1:16 2:1:17-1:19 2:1:20-1:21 7:1:22-1:23 0:1:23-1:23
+# 166
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 167
+accepted
+value [(Missing @1:1-1:8) (Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 5:1:5-1:6 7:1:7-1:8 2:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 168
+accepted
+value [(Neg (Neg (Missing @1:4-1:4)))]
+error {SyntaxError :loc @1:4-1:4 :message "expected an e after `-`, found end of input (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:4: expected an e after `-`, found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 169
+accepted
+value [(Missing @1:3-1:14) (Missing @1:15-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by replacing \",\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected a x after `[...`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:8 10:1:9-1:10 2:1:11-1:12 7:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 170
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 3:1:1-1:2 2:1:3-1:5 7:1:6-1:7 9:1:8-1:9 4:1:10-1:11 0:1:11-1:11
+# 171
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:12) (Missing @1:13-1:16) (Missing @1:19-1:25)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 9:1:5-1:6 9:1:7-1:8 3:1:9-1:10 7:1:11-1:12 8:1:13-1:14 7:1:15-1:16 6:1:17-1:18 2:1:19-1:21 9:1:22-1:23 10:1:24-1:25 0:1:25-1:25
+# 172
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:28)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ","
+tokens 10:1:1-1:2 6:1:3-1:4 6:1:5-1:6 7:1:7-1:8 2:1:9-1:11 8:1:12-1:13 9:1:14-1:15 5:1:16-1:17 9:1:18-1:19 5:1:20-1:21 11:1:22-1:23 2:1:24-1:26 8:1:27-1:28 0:1:28-1:28
+# 173
+accepted
+value [(Two (Two (Missing @1:3-1:3) (Num 0)) (Neg (Num 1))) (Missing @1:11-1:29)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"]\" (repaired by inserting \"[\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected \")\" after `(..., ...`, found \"[\" (repaired by inserting \")\" \";\")" :expected ["\")\""] :found "\"[\""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found "]"
+tokens 4:1:1-1:2 11:1:3-1:4 6:1:5-1:6 3:1:7-1:8 2:1:9-1:10 10:1:11-1:12 3:1:13-1:14 4:1:15-1:16 10:1:17-1:18 2:1:19-1:21 3:1:22-1:23 11:1:24-1:25 3:1:26-1:27 3:1:28-1:29 0:1:29-1:29
+# 174
+accepted
+value [(Missing @1:5-1:17) (Missing @1:17-1:20) (Missing @1:20-1:31)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by replacing \")\" \"[\" with \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:17-1:19 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:27 :message "expected \",\" before \"(\"" :expected ["\",\"" "\"?\""] :found "\"(\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 10:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 2:1:11-1:13 2:1:14-1:16 2:1:17-1:19 3:1:20-1:21 4:1:22-1:23 2:1:24-1:25 4:1:26-1:27 11:1:28-1:29 10:1:30-1:31 0:1:31-1:31
+# 175
+accepted
+value [(Missing @1:1-1:14) (Missing @1:15-1:18)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \"?\" (repaired by inserting \"(\" \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:5-1:6 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:18 :message "expected an e after `(`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:5: expected an e after `-`, found "?"
+tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:6 6:1:7-1:8 10:1:9-1:10 5:1:11-1:12 7:1:13-1:14 10:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 176
+accepted
+value [(Missing @1:1-1:2) (Missing @1:9-1:20) (Missing @1:21-1:31)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:27-1:29 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 11:1:3-1:4 9:1:5-1:6 5:1:7-1:8 10:1:9-1:10 2:1:11-1:13 2:1:14-1:16 10:1:17-1:18 7:1:19-1:20 3:1:21-1:22 10:1:23-1:24 4:1:25-1:26 2:1:27-1:29 8:1:30-1:31 0:1:31-1:31
+# 177
+accepted
+value [(Missing @1:1-1:26)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:3: expected an e after `(`, found "]"
+tokens 4:1:1-1:2 11:1:3-1:4 10:1:5-1:6 9:1:7-1:8 9:1:9-1:10 6:1:11-1:12 5:1:13-1:14 6:1:15-1:16 2:1:17-1:19 11:1:20-1:21 5:1:22-1:23 2:1:24-1:26 0:1:26-1:26
+# 178
+accepted
+value [(Two (Missing @1:1-1:1) (Num 0)) (Num 1) (Two (Missing @1:7-1:7) (Neg (Num 1)))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \",\" (repaired by inserting \";\" \"(\" an e)" :expected ["\";\""] :found "\",\""}
+error {SyntaxError :loc @1:12-1:12 :message "expected \")\" after `(..., ...`, found end of input (repaired by inserting \")\" \";\")" :expected ["\")\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 7:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 179
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:19)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found ";"
+tokens 4:1:1-1:2 7:1:3-1:4 8:1:5-1:6 5:1:7-1:8 9:1:9-1:10 5:1:11-1:12 2:1:13-1:15 3:1:16-1:17 11:1:18-1:19 0:1:19-1:19
+# 180
+accepted
+value [(Missing @1:1-1:8) (Missing @1:11-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected \"]\", found \",\"" :expected ["\"]\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 2:1:5-1:6 7:1:7-1:8 5:1:9-1:10 10:1:11-1:12 3:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 6:1:21-1:22 9:1:23-1:24 7:1:25-1:26 0:1:26-1:26
+# 181
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:12) (Missing @1:13-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:16-1:16 :message "expected an e after `[`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 6:1:3-1:4 11:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 10:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 182
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:3: expected an e after `(`, found "!"
+tokens 4:1:1-1:2 8:1:3-1:4 9:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 183
+accepted
+value [(Missing @1:1-1:15)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 3:1:5-1:6 5:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:15 0:1:15-1:15
+# 184
+accepted
+value [(Missing @1:1-1:15) (Missing @1:15-1:24)]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an e after `[`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:7: expected an e after `-`, found "?"
+tokens 3:1:1-1:2 10:1:3-1:4 3:1:5-1:6 9:1:7-1:8 9:1:9-1:10 9:1:11-1:12 9:1:13-1:14 4:1:15-1:16 10:1:17-1:18 10:1:19-1:20 11:1:21-1:22 9:1:23-1:24 0:1:24-1:24
+# 185
+accepted
+value [(Missing @1:1-1:6) (Missing @1:6-1:23)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:15 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:3: unlucky
+tokens 10:1:1-1:2 2:1:3-1:5 4:1:6-1:7 4:1:8-1:9 4:1:10-1:11 4:1:12-1:13 9:1:14-1:15 8:1:16-1:17 6:1:18-1:19 8:1:20-1:21 8:1:22-1:23 0:1:23-1:23
+# 186
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \"!\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 187
+accepted
+value [(Two (Missing @1:2-1:2) (Num 0))]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `[`, found end of input (repaired by inserting an e \"]\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:2: expected an e after `[`, found end of input
+tokens 10:1:1-1:2 0:1:2-1:2
+# 188
+accepted
+value [(Missing @1:1-1:9) (Missing @1:10-1:18) (Missing @1:18-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:20-1:22 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 2:1:3-1:5 8:1:6-1:7 7:1:8-1:9 2:1:10-1:11 2:1:12-1:13 4:1:14-1:15 11:1:16-1:17 2:1:18-1:19 2:1:20-1:22 11:1:23-1:24 4:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 189
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 11:1:4-1:5 9:1:6-1:7 6:1:8-1:9 2:1:10-1:11 7:1:12-1:13 5:1:14-1:15 11:1:16-1:17 0:1:17-1:17
+# 190
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by deleting \")\" \"?\" NUM)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 9:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 191
+accepted
+value [(Neg (Two (Num 1) (Num 1))) (Missing @1:15-1:32)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"]\" (repaired by deleting \"]\" \"!\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \")\" after `(..., ...`, found \"[\" (repaired by inserting \")\" \";\")" :expected ["\")\""] :found "\"[\""}
+error {SyntaxError :loc @1:17-1:19 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected an e after `(`, found "]"
+tokens 3:1:1-1:2 4:1:3-1:4 11:1:5-1:6 8:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 10:1:15-1:16 2:1:17-1:19 3:1:20-1:21 9:1:22-1:23 2:1:24-1:26 10:1:27-1:28 8:1:29-1:30 8:1:31-1:32 0:1:32-1:32
+# 192
+accepted
+value [(Missing @1:1-1:5) (Missing @1:6-1:12) (Missing @1:12-1:17)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:7 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:13 :message "no" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 7:1:4-1:5 9:1:6-1:7 3:1:8-1:9 3:1:10-1:11 8:1:12-1:13 10:1:14-1:15 4:1:16-1:17 0:1:17-1:17
+# 193
+accepted
+value [(Num 1) (Missing @1:3-1:13) (Missing @1:13-1:24) (Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\" (repaired by inserting \";\")" :expected ["\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:3-1:8 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:16 :message "why" :expected [] :found ""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 9:1:7-1:8 4:1:9-1:10 11:1:11-1:12 2:1:13-1:14 9:1:15-1:16 2:1:17-1:19 4:1:20-1:21 6:1:22-1:23 2:1:24-1:25 7:1:26-1:27 0:1:27-1:27
+# 194
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"]\" (repaired by deleting \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `[`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:3: expected an e after `[`, found "]"
+tokens 10:1:1-1:2 11:1:3-1:4 3:1:5-1:6 4:1:7-1:8 10:1:9-1:10 6:1:11-1:12 0:1:12-1:12
+# 195
+accepted
+value [(Two (Neg (Missing @1:7-1:7)) (Num 0)) (Missing @1:9-1:26)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \")\" (repaired by replacing \")\" with an e \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected a x after `[...`, found \"?\" (repaired by inserting \"[\" \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\"?\""}
+error {SyntaxError :loc @1:13-1:14 :message "why" :expected [] :found ""}
+strict error 1:5: expected an e after `-`, found ")"
+tokens 10:1:1-1:2 3:1:3-1:4 5:1:5-1:6 7:1:7-1:8 10:1:9-1:10 2:1:11-1:12 9:1:13-1:14 10:1:15-1:16 10:1:17-1:18 6:1:19-1:20 6:1:21-1:22 9:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 196
+accepted
+value [(Missing @1:1-1:20)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 4:1:3-1:4 10:1:5-1:6 8:1:7-1:8 2:1:9-1:10 8:1:11-1:12 11:1:13-1:14 9:1:15-1:16 10:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 197
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 198
+accepted
+value [(Missing @1:1-1:27)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"]\" (repaired by deleting \"]\" \"?\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found "]"
+tokens 3:1:1-1:2 11:1:3-1:4 9:1:5-1:6 10:1:7-1:8 4:1:9-1:10 2:1:11-1:13 6:1:14-1:15 5:1:16-1:17 8:1:18-1:19 3:1:20-1:21 9:1:22-1:23 2:1:24-1:25 5:1:26-1:27 0:1:27-1:27
+# 199
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 6:1:9-1:10 10:1:11-1:12 6:1:13-1:14 0:1:14-1:14
+# 200
+accepted
+value [(Missing @1:1-1:16) (Missing @1:17-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:3: expected an e after `[`, found "]"
+tokens 10:1:1-1:2 11:1:3-1:4 4:1:5-1:6 8:1:7-1:8 4:1:9-1:10 8:1:11-1:12 6:1:13-1:14 7:1:15-1:16 10:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 201
+accepted
+value [(Missing @1:1-1:26)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:5 8:1:6-1:7 4:1:8-1:9 11:1:10-1:11 10:1:12-1:13 6:1:14-1:15 10:1:16-1:17 8:1:18-1:19 2:1:20-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 202
+accepted
+value [(Missing @1:1-1:16) (Two (Num 1) (Num 0))]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:5: expected an e after `(`, found "?"
+tokens 3:1:1-1:2 4:1:3-1:4 9:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:13 8:1:14-1:15 2:1:16-1:17 11:1:18-1:19 7:1:20-1:21 0:1:21-1:21
+# 203
+accepted
+value [(Missing @1:1-1:11) (Missing @1:12-1:13) (Missing @1:14-1:19)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 4:1:1-1:2 2:1:3-1:5 8:1:6-1:7 9:1:8-1:9 7:1:10-1:11 7:1:12-1:13 10:1:14-1:15 5:1:16-1:17 6:1:18-1:19 0:1:19-1:19
+# 204
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:12) (Neg (Missing @1:14-1:14))]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 5:1:3-1:4 5:1:5-1:6 3:1:7-1:8 3:1:9-1:10 7:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 205
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 8:1:4-1:5 2:1:6-1:8 8:1:9-1:10 8:1:11-1:12 0:1:12-1:12
+# 206
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:14) (Missing @1:15-1:27)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 11:1:7-1:8 5:1:9-1:10 4:1:11-1:12 7:1:13-1:14 2:1:15-1:16 2:1:17-1:19 10:1:20-1:21 8:1:22-1:23 3:1:24-1:25 5:1:26-1:27 0:1:27-1:27
+# 207
+accepted
+value [(Missing @1:1-1:22) (Missing @1:23-1:31)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 10:1:5-1:6 8:1:7-1:8 2:1:9-1:10 4:1:11-1:12 8:1:13-1:14 5:1:15-1:16 6:1:17-1:18 6:1:19-1:20 7:1:21-1:22 2:1:23-1:24 11:1:25-1:26 8:1:27-1:28 2:1:29-1:31 0:1:31-1:31
+# 208
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 209
+accepted
+value [(Missing @1:1-1:9)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 9:1:4-1:5 11:1:6-1:7 11:1:8-1:9 0:1:9-1:9
+# 210
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:6)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found ";"
+tokens 4:1:1-1:2 7:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 211
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 212
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 9:1:3-1:4 3:1:5-1:6 2:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 213
+accepted
+value [(Missing @1:1-1:8) (Missing @1:8-1:10) (Missing @1:10-1:24) (Two (Num 1) (Neg (Num 1)))]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:9 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:9 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:30-1:31 :message "expected \"]\", found \"?\" (repaired by replacing \"?\" with \"]\" \";\")" :expected ["\"]\""] :found "\"?\""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 4:1:4-1:5 8:1:6-1:7 8:1:8-1:9 3:1:10-1:11 3:1:12-1:13 2:1:14-1:16 6:1:17-1:18 5:1:19-1:20 2:1:21-1:23 2:1:24-1:25 3:1:26-1:27 2:1:28-1:29 9:1:30-1:31 0:1:31-1:31
+# 214
+accepted
+value [(Missing @1:3-1:14) (Two (Missing @1:16-1:16) (Num 0))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by replacing \"?\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \",\" or \"?\" after `(...`, found \";\"" :expected ["\",\"" "\"?\""] :found "\";\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 10:1:5-1:6 10:1:7-1:8 4:1:9-1:10 2:1:11-1:12 7:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 215
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 5:1:3-1:4 7:1:5-1:6 9:1:7-1:8 2:1:9-1:11 10:1:12-1:13 0:1:13-1:13
+# 216
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 217
+accepted
+value [(Missing @1:7-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \")\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an e after `-`, found \"?\" (repaired by replacing \"?\" \"!\" with \"(\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 7:1:5-1:6 4:1:7-1:8 10:1:9-1:10 3:1:11-1:12 9:1:13-1:14 8:1:15-1:16 3:1:17-1:18 2:1:19-1:21 6:1:22-1:23 2:1:24-1:26 9:1:27-1:28 0:1:28-1:28
+# 218
+accepted
+value [(Missing @1:1-1:28)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 3:1:5-1:6 8:1:7-1:8 6:1:9-1:10 6:1:11-1:12 4:1:13-1:14 8:1:15-1:16 6:1:17-1:18 2:1:19-1:21 2:1:22-1:24 10:1:25-1:26 11:1:27-1:28 0:1:28-1:28
+# 219
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 3:1:4-1:5 6:1:6-1:7 8:1:8-1:9 5:1:10-1:11 7:1:12-1:13 0:1:13-1:13
+# 220
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:17) (Missing @1:17-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:17-1:19 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 7:1:3-1:4 6:1:5-1:6 8:1:7-1:8 5:1:9-1:10 9:1:11-1:12 8:1:13-1:14 5:1:15-1:16 2:1:17-1:19 9:1:20-1:21 7:1:22-1:23 0:1:23-1:23
+# 221
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 222
+accepted
+value [(Missing @1:1-1:8) (Neg (Two (Num 1) (Num 1)))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected \"]\", found \")\" (repaired by replacing \")\" with \"]\" \";\")" :expected ["\"]\""] :found "\")\""}
+strict error 1:3: expected an e after `-`, found "!"
+tokens 3:1:1-1:2 8:1:3-1:4 4:1:5-1:6 7:1:7-1:8 5:1:9-1:10 10:1:11-1:12 9:1:13-1:14 3:1:15-1:16 10:1:17-1:18 2:1:19-1:20 2:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 223
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 224
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 11:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:10 8:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 225
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:23) (Missing @1:23-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+error {SyntaxError :loc @1:29-1:30 :message "expected an e after `(`, found \";\" (repaired by inserting an e \"?\" \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:27-1:29 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 3:1:5-1:6 9:1:7-1:8 3:1:9-1:10 2:1:11-1:12 11:1:13-1:14 11:1:15-1:16 10:1:17-1:18 9:1:19-1:20 6:1:21-1:22 3:1:23-1:24 10:1:25-1:26 4:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 226
+accepted
+value [(Num 1) (Missing @1:3-1:13) (Missing @1:14-1:18)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM (repaired by inserting \";\" \"[\" \"(\")" :expected ["\";\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:6 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:16 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:9 5:1:10-1:11 7:1:12-1:13 2:1:14-1:16 7:1:17-1:18 0:1:18-1:18
+# 227
+accepted
+value [(Missing @1:1-1:4) (Missing @1:7-1:14)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:14 :message "expected an e after `(`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:2: no
+tokens 8:1:1-1:2 7:1:3-1:4 5:1:5-1:6 3:1:7-1:8 2:1:9-1:10 10:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 228
+accepted
+value [(Missing @1:5-1:11) (Missing @1:12-1:17)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:17 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 3:1:5-1:6 2:1:7-1:9 7:1:10-1:11 10:1:12-1:13 10:1:14-1:15 5:1:16-1:17 0:1:17-1:17
+# 229
+accepted
+value [(Missing @1:3-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by deleting \")\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 8:1:3-1:4 3:1:5-1:6 10:1:7-1:8 0:1:8-1:8
+# 230
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 231
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \";\" (repaired by replacing \";\" with \"(\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:5-1:8 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ";"
+tokens 10:1:1-1:2 7:1:3-1:4 2:1:5-1:6 9:1:7-1:8 2:1:9-1:11 2:1:12-1:13 0:1:13-1:13
+# 232
+accepted
+value [(Missing @1:5-1:22) (Missing @1:23-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by replacing \"?\" \"]\" with \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `(...,`, found \"!\" (repaired by deleting \"!\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 11:1:3-1:4 3:1:5-1:6 2:1:7-1:8 6:1:9-1:10 8:1:11-1:12 3:1:13-1:14 4:1:15-1:16 4:1:17-1:18 4:1:19-1:20 7:1:21-1:22 10:1:23-1:24 8:1:25-1:26 2:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 233
+accepted
+value [(Missing @1:1-1:10) (Missing @1:10-1:25)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \",\" (repaired by replacing \",\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:17 :message "expected an e after `-`, found \"]\" (repaired by inserting \"(\" \"[\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:16-1:19 :message "why" :expected [] :found ""}
+strict error 1:5: expected an e after `(`, found ","
+tokens 4:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:9 3:1:10-1:11 2:1:12-1:13 3:1:14-1:15 11:1:16-1:17 9:1:18-1:19 11:1:20-1:21 9:1:22-1:23 2:1:24-1:25 0:1:25-1:25
+# 234
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:21) (Missing @1:21-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:26-1:26 :message "expected an e after `[`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 4:1:5-1:6 7:1:7-1:8 6:1:9-1:10 8:1:11-1:12 2:1:13-1:14 5:1:15-1:16 5:1:17-1:18 9:1:19-1:20 2:1:21-1:22 4:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 235
+accepted
+value [(Missing @1:1-1:12) (Missing @1:13-1:19)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 8:1:3-1:4 10:1:5-1:6 6:1:7-1:8 6:1:9-1:10 7:1:11-1:12 3:1:13-1:14 2:1:15-1:17 4:1:18-1:19 0:1:19-1:19
+# 236
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 9:1:3-1:4 6:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:12 11:1:13-1:14 7:1:15-1:16 11:1:17-1:18 0:1:18-1:18
+# 237
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 238
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:13) (Missing @1:14-1:26)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \",\" or \"?\" after `(...`, found \")\"" :expected ["\",\"" "\"?\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected "," or "?" after `(...`, found ")"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 9:1:7-1:8 2:1:9-1:11 7:1:12-1:13 10:1:14-1:15 11:1:16-1:17 11:1:18-1:19 8:1:20-1:21 2:1:22-1:24 6:1:25-1:26 0:1:26-1:26
+# 239
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \"!\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 240
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:14) (Missing @1:14-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:20 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 9:1:3-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:11 6:1:12-1:13 2:1:14-1:15 11:1:16-1:17 2:1:18-1:20 7:1:21-1:22 11:1:23-1:24 8:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 241
+accepted
+value [(Missing @1:1-1:18)]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"]\", found NUM" :expected ["\"]\""] :found "NUM"}
+strict error 1:7: expected "]", found NUM
+tokens 10:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 2:1:11-1:12 6:1:13-1:14 11:1:15-1:16 9:1:17-1:18 0:1:18-1:18
+# 242
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 9:1:4-1:5 3:1:6-1:7 0:1:7-1:7
+# 243
+accepted
+value [(Missing @1:1-1:5) (Missing @1:5-1:15) (Missing @1:16-1:32)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"!\"" :expected ["\";\""] :found "\"!\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:20-1:21 :message "expected \",\" before \"[\" (repaired by inserting \",\")" :expected ["\",\"" "\"?\""] :found "\"[\""}
+error {SyntaxError :loc @1:30-1:32 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";" before "!"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 11:1:7-1:8 2:1:9-1:11 3:1:12-1:13 7:1:14-1:15 4:1:16-1:17 2:1:18-1:19 10:1:20-1:21 2:1:22-1:23 10:1:24-1:25 10:1:26-1:27 10:1:28-1:29 2:1:30-1:32 0:1:32-1:32
+# 244
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:12) (Missing @1:12-1:21)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:19 :message "expected an e after `-`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:3: expected an e after `-`, found ";"
+tokens 3:1:1-1:2 7:1:3-1:4 2:1:5-1:7 10:1:8-1:9 11:1:10-1:11 10:1:12-1:13 4:1:14-1:15 3:1:16-1:17 8:1:18-1:19 7:1:20-1:21 6:1:22-1:23 10:1:24-1:25 5:1:26-1:27 0:1:27-1:27
+# 245
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:31)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"!\"" :expected ["\";\""] :found "\"!\""}
+strict error 1:5: expected ";" before "!"
+tokens 3:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:8 6:1:9-1:10 8:1:11-1:12 11:1:13-1:14 5:1:15-1:16 2:1:17-1:19 10:1:20-1:21 9:1:22-1:23 3:1:24-1:25 5:1:26-1:27 10:1:28-1:29 6:1:30-1:31 0:1:31-1:31
+# 246
+accepted
+value [(Missing @1:1-1:23) (Missing @1:23-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:24-1:24 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:24-1:24 :message "no" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 5:1:5-1:6 11:1:7-1:8 9:1:9-1:10 3:1:11-1:12 9:1:13-1:14 9:1:15-1:16 3:1:17-1:18 8:1:19-1:20 6:1:21-1:22 8:1:23-1:24 4:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 247
+accepted
+value [(Num 1) (Missing @1:5-1:25) (Missing @1:25-1:32)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e, end of input or \"!\", found \"?\" (repaired by inserting \"[\" \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:5-1:6 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:25-1:27 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected an e, end of input or "!", found "?"
+tokens 2:1:1-1:2 7:1:3-1:4 9:1:5-1:6 3:1:7-1:8 3:1:9-1:10 9:1:11-1:12 6:1:13-1:14 11:1:15-1:16 4:1:17-1:18 4:1:19-1:20 9:1:21-1:22 8:1:23-1:24 2:1:25-1:27 2:1:28-1:30 11:1:31-1:32 0:1:32-1:32
+# 248
+accepted
+value [(Neg (Missing @1:1-1:1)) (Missing @1:3-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by inserting \"-\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 4:1:3-1:4 3:1:5-1:6 7:1:7-1:8 7:1:9-1:10 10:1:11-1:12 6:1:13-1:14 0:1:14-1:14
+# 249
+accepted
+value [(Missing @1:1-1:29)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \",\" (repaired by deleting \",\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:14 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ","
+tokens 10:1:1-1:2 6:1:3-1:4 10:1:5-1:6 10:1:7-1:8 4:1:9-1:10 2:1:11-1:12 9:1:13-1:14 6:1:15-1:16 2:1:17-1:19 6:1:20-1:21 11:1:22-1:23 6:1:24-1:25 8:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+# 250
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:6) (Missing @1:7-1:13) (Missing @1:13-1:24) (Missing @1:24-1:32)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:5 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:26-1:28 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 4:1:3-1:4 7:1:5-1:6 8:1:7-1:8 4:1:9-1:10 5:1:11-1:12 10:1:13-1:14 2:1:15-1:17 4:1:18-1:19 9:1:20-1:21 5:1:22-1:23 2:1:24-1:25 2:1:26-1:28 11:1:29-1:30 6:1:31-1:32 0:1:32-1:32
+# 251
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by deleting \")\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 252
+accepted
+value [(Missing @1:1-1:8) (Missing @1:11-1:18) (Missing @1:19-1:22) (Num 1)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:11-1:16 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:20 :message "why" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 11:1:3-1:4 3:1:5-1:6 7:1:7-1:8 9:1:9-1:10 3:1:11-1:12 2:1:13-1:14 9:1:15-1:16 7:1:17-1:18 9:1:19-1:20 7:1:21-1:22 2:1:23-1:24 8:1:25-1:26 9:1:27-1:28 0:1:28-1:28
+# 253
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
+# 254
+accepted
+value [(Missing @1:1-1:9) (Missing @1:10-1:11) (Missing @1:12-1:25)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:14 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 10:1:4-1:5 9:1:6-1:7 7:1:8-1:9 7:1:10-1:11 2:1:12-1:14 3:1:15-1:16 9:1:17-1:18 4:1:19-1:20 2:1:21-1:23 3:1:24-1:25 0:1:25-1:25
+# 255
+accepted
+value [(Missing @1:1-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"?\" (repaired by replacing \"?\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an e after `(`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 4:1:3-1:4 3:1:5-1:6 9:1:7-1:8 2:1:9-1:10 4:1:11-1:12 10:1:13-1:14 4:1:15-1:16 8:1:17-1:18 8:1:19-1:20 9:1:21-1:22 10:1:23-1:24 5:1:25-1:26 0:1:26-1:26
+# 256
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 5:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:11 4:1:12-1:13 10:1:14-1:15 11:1:16-1:17 9:1:18-1:19 4:1:20-1:21 8:1:22-1:23 0:1:23-1:23
+# 257
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:3: expected an e after `-`, found "?"
+tokens 3:1:1-1:2 9:1:3-1:4 11:1:5-1:6 10:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 258
+accepted
+value [(Missing @1:1-1:7) (Missing @1:7-1:14)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found "!"
+tokens 10:1:1-1:2 8:1:3-1:4 3:1:5-1:6 8:1:7-1:8 4:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 259
+accepted
+value [(Missing @1:1-1:12) (Missing @1:13-1:18) (Missing @1:19-1:20)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:20-1:20 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:20-1:20 :message "no" :expected [] :found ""}
+strict error 1:5: expected an e after `-`, found ","
+tokens 3:1:1-1:2 3:1:3-1:4 6:1:5-1:6 9:1:7-1:8 5:1:9-1:10 7:1:11-1:12 3:1:13-1:14 4:1:15-1:16 7:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 260
+accepted
+value [(Neg (Neg (Neg (Missing @1:8-1:8))))]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"]\" (repaired by replacing \"]\" with an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:7: expected an e after `-`, found "]"
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 11:1:7-1:8 0:1:8-1:8
+# 261
+accepted
+value [(Missing @1:1-1:15)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:3: unlucky
+tokens 4:1:1-1:2 2:1:3-1:5 2:1:6-1:7 3:1:8-1:9 5:1:10-1:11 10:1:12-1:13 10:1:14-1:15 0:1:15-1:15
+# 262
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\"" :expected ["\";\""] :found "\"(\""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 8:1:5-1:6 11:1:7-1:8 6:1:9-1:10 3:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 263
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:2: expected ";" at end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 264
+accepted
+value [(Missing @1:1-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 3:1:3-1:4 2:1:5-1:7 2:1:8-1:10 8:1:11-1:12 6:1:13-1:14 2:1:15-1:16 8:1:17-1:18 5:1:19-1:20 7:1:21-1:22 6:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 265
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 0:1:2-1:2
+# 266
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 267
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 268
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:12)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:12 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 10:1:4-1:5 2:1:6-1:7 10:1:8-1:9 2:1:10-1:12 0:1:12-1:12
+# 269
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"]\" (repaired by deleting \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:10-1:10 :message "expected \",\" or \"?\" after `(...`, found end of input (repaired by inserting \"?\" \"]\" \";\")" :expected ["\",\"" "\"?\""] :found "end of input"}
+error {SyntaxError :loc @1:7-1:10 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found "]"
+tokens 3:1:1-1:2 11:1:3-1:4 10:1:5-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 270
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 271
+accepted
+value [(Missing @1:1-1:10) (Missing @1:15-1:18) (Two (Missing @1:18-1:18) (Num 0)) (Missing @1:22-1:28)]
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `[`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:22-1:24 :message "unlucky" :expected [] :found ""}
+strict error 1:7: expected an e after `[`, found ","
+tokens 10:1:1-1:2 3:1:3-1:4 10:1:5-1:6 6:1:7-1:8 7:1:9-1:10 5:1:11-1:12 6:1:13-1:14 2:1:15-1:17 11:1:18-1:19 7:1:20-1:21 2:1:22-1:24 6:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 272
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:16) (Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected a x after `[...`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\"!\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 3:1:5-1:6 11:1:7-1:8 10:1:9-1:10 2:1:11-1:12 8:1:13-1:14 7:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 273
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:3: expected ";" before NUM
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 10:1:7-1:8 0:1:8-1:8
+# 274
+accepted
+value [(Missing @1:1-1:10) (Missing @1:10-1:21) (Missing @1:22-1:29)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:17 :message "expected an e after `-`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 10:1:4-1:5 3:1:6-1:7 11:1:8-1:9 4:1:10-1:11 4:1:12-1:13 3:1:14-1:15 11:1:16-1:17 3:1:18-1:19 7:1:20-1:21 2:1:22-1:23 6:1:24-1:25 6:1:26-1:27 11:1:28-1:29 0:1:29-1:29
+# 275
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \";\" \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 276
+accepted
+value [(Missing @1:3-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:8-1:8 :message "expected an e after `(`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 4:1:3-1:4 3:1:5-1:6 4:1:7-1:8 0:1:8-1:8
+# 277
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:10)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 7:1:3-1:4 4:1:5-1:6 10:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 278
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:11) (Missing @1:11-1:17)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"(\"" :expected ["\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:10 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";" before "("
+tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:8 8:1:9-1:10 3:1:11-1:12 10:1:13-1:14 2:1:15-1:17 0:1:17-1:17
+# 279
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:13) (Missing @1:13-1:18) (Missing @1:18-1:22) (Missing @1:23-1:28) (Neg (Missing @1:30-1:30))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:13-1:15 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:18-1:20 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 10:1:3-1:4 7:1:5-1:6 6:1:7-1:8 9:1:9-1:10 9:1:11-1:12 2:1:13-1:15 4:1:16-1:17 2:1:18-1:20 7:1:21-1:22 10:1:23-1:24 5:1:25-1:26 7:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 280
+accepted
+value [(Missing @1:1-1:14) (Missing @1:15-1:16)]
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:16 :message "why" :expected [] :found ""}
+strict error 1:11: expected an e after `[`, found ")"
+tokens 3:1:1-1:2 4:1:3-1:4 10:1:5-1:6 3:1:7-1:8 10:1:9-1:10 5:1:11-1:12 7:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 281
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `(`, found end of input (repaired by inserting an e \"?\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+strict error 1:2: expected an e after `(`, found end of input
+tokens 4:1:1-1:2 0:1:2-1:2
+# 282
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:18)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:10 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 4:1:4-1:5 10:1:6-1:7 2:1:8-1:10 5:1:11-1:12 10:1:13-1:14 8:1:15-1:16 6:1:17-1:18 0:1:18-1:18
+# 283
+accepted
+value [(Missing @1:1-1:11) (Missing @1:12-1:15)]
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:5: unlucky
+tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:7 8:1:8-1:9 7:1:10-1:11 4:1:12-1:13 11:1:14-1:15 0:1:15-1:15
+# 284
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" \"]\" \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 11:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 285
+accepted
+value [(Missing @1:1-1:15)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 4:1:4-1:5 8:1:6-1:7 4:1:8-1:9 9:1:10-1:11 11:1:12-1:13 7:1:14-1:15 0:1:15-1:15
+# 286
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 287
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by deleting \")\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 288
+accepted
+value [(Missing @1:1-1:17)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 10:1:4-1:5 11:1:6-1:7 9:1:8-1:9 10:1:10-1:11 5:1:12-1:13 10:1:14-1:15 5:1:16-1:17 0:1:17-1:17
+# 289
+accepted
+value [(Missing @1:7-1:25)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" \"-\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 3:1:3-1:4 7:1:5-1:6 8:1:7-1:8 4:1:9-1:10 2:1:11-1:13 8:1:14-1:15 6:1:16-1:17 9:1:18-1:19 11:1:20-1:21 3:1:22-1:23 5:1:24-1:25 0:1:25-1:25
+# 290
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 291
+accepted
+value [(Num 1) (Missing @1:7-1:14) (Two (Num 1) (Num 0))]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"[\" (repaired by replacing \"[\" \",\" with \";\")" :expected ["\";\""] :found "\"[\""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:23-1:24 :message "expected an e, end of input or \"!\", found \"]\" (repaired by deleting \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:3: expected ";" before "["
+tokens 2:1:1-1:2 10:1:3-1:4 6:1:5-1:6 8:1:7-1:8 4:1:9-1:10 4:1:11-1:12 7:1:13-1:14 11:1:15-1:16 2:1:17-1:18 11:1:19-1:20 7:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 292
+accepted
+value [(Missing @1:1-1:15) (Missing @1:15-1:29)]
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an e after `(`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:11: expected an e after `(`, found ")"
+tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 5:1:11-1:12 4:1:13-1:14 2:1:15-1:16 11:1:17-1:18 4:1:19-1:20 6:1:21-1:22 9:1:23-1:24 10:1:25-1:26 2:1:27-1:29 0:1:29-1:29
+# 293
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" \"(\" \"!\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 4:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 294
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 295
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 11:1:3-1:4 6:1:5-1:6 9:1:7-1:8 0:1:8-1:8
+# 296
+accepted
+value [(Missing @1:1-1:14) (Missing @1:15-1:27) (Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:3: expected ";", found ")"
+tokens 2:1:1-1:2 5:1:3-1:4 11:1:5-1:6 5:1:7-1:8 4:1:9-1:10 8:1:11-1:12 7:1:13-1:14 5:1:15-1:16 3:1:17-1:18 11:1:19-1:20 9:1:21-1:22 3:1:23-1:24 9:1:25-1:26 2:1:27-1:28 7:1:29-1:30 0:1:30-1:30
+# 297
+accepted
+value [(Neg (Missing @1:2-1:2))]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `-`, found end of input (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:2: expected an e after `-`, found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 298
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:18)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \"?\" (repaired by inserting \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:3-1:4 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `(`, found "?"
+tokens 4:1:1-1:2 9:1:3-1:4 6:1:5-1:6 3:1:7-1:8 7:1:9-1:10 6:1:11-1:12 9:1:13-1:14 10:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 299
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 2:1:3-1:5 2:1:6-1:7 2:1:8-1:9 3:1:10-1:11 11:1:12-1:13 10:1:14-1:15 2:1:16-1:18 0:1:18-1:18
+# 300
+accepted
+value [(Missing @1:5-1:7) (Missing @1:7-1:13) (Missing @1:13-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:6-1:6 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an e after `[`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:14-1:14 :message "no" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 10:1:3-1:4 8:1:5-1:6 4:1:7-1:8 10:1:9-1:10 10:1:11-1:12 8:1:13-1:14 10:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 301
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 11:1:3-1:4 0:1:4-1:4
+# 302
+accepted
+value [(Missing @1:1-1:8) (Num 1) (Missing @1:11-1:16) (Two (Two (Missing @1:19-1:19) (Num 0)) (Two (Num 1) (Num 0)))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \",\" or \"?\" after `(...`, found \";\"" :expected ["\",\"" "\"?\""] :found "\";\""}
+error {SyntaxError :loc @1:11-1:14 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:24-1:24 :message "expected a x after `[...`, found end of input (repaired by inserting \"]\" \"]\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 2:1:11-1:12 9:1:13-1:14 7:1:15-1:16 10:1:17-1:18 11:1:19-1:20 10:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 303
+accepted
+value [(Missing @1:1-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:4 9:1:5-1:6 8:1:7-1:8 11:1:9-1:10 5:1:11-1:12 9:1:13-1:14 3:1:15-1:16 8:1:17-1:18 9:1:19-1:20 7:1:21-1:22 0:1:22-1:22
+# 304
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:3: expected an e after `[`, found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 3:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 305
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 306
+accepted
+value [(Missing @1:1-1:14) (Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"(\" \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" after `(..., ...`, found \"]\"" :expected ["\")\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 6:1:3-1:4 2:1:5-1:6 11:1:7-1:8 4:1:9-1:10 10:1:11-1:12 7:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:21 0:1:21-1:21
+# 307
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \")\" (repaired by deleting \")\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:14-1:14 :message "expected an e after `[`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:3: expected an e after `(`, found ")"
+tokens 4:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 6:1:9-1:10 3:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 308
+accepted
+value [(Missing @1:1-1:4)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 309
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:6) (Missing @1:7-1:16) (Missing @1:16-1:24) (Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:15 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:20-1:22 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ";"
+tokens 10:1:1-1:2 7:1:3-1:4 7:1:5-1:6 10:1:7-1:8 7:1:9-1:10 7:1:11-1:12 2:1:13-1:15 3:1:16-1:17 3:1:18-1:19 2:1:20-1:22 7:1:23-1:24 2:1:25-1:26 6:1:27-1:28 11:1:29-1:30 7:1:31-1:32 0:1:32-1:32
+# 310
+accepted
+value [(Missing @1:1-1:3) (Two (Num 1) (Neg (Num 1))) (Missing @1:11-1:13) (Missing @1:13-1:31)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"]\", found \"-\" (repaired by replacing \"-\" with \"]\" \";\")" :expected ["\"]\""] :found "\"-\""}
+error {SyntaxError :loc @1:12-1:12 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:12 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 8:1:11-1:12 3:1:13-1:14 2:1:15-1:17 11:1:18-1:19 4:1:20-1:21 6:1:22-1:23 5:1:24-1:25 9:1:26-1:27 10:1:28-1:29 9:1:30-1:31 0:1:31-1:31
+# 311
+accepted
+value [(Missing @1:1-1:7) (Missing @1:7-1:22) (Missing @1:23-1:30) (Neg (Missing @1:32-1:32))]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:9 9:1:10-1:11 9:1:12-1:13 8:1:14-1:15 11:1:16-1:17 2:1:18-1:20 7:1:21-1:22 9:1:23-1:24 5:1:25-1:26 6:1:27-1:28 7:1:29-1:30 3:1:31-1:32 0:1:32-1:32
+# 312
+accepted
+value [(Missing @1:1-1:4) (Two (Missing @1:5-1:5) (Num 1))]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:10 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:2: no
+tokens 8:1:1-1:2 7:1:3-1:4 6:1:5-1:6 2:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 313
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\" \"(\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 314
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 315
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 0:1:2-1:2
+# 316
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 317
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:31)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:21-1:23 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 4:1:3-1:4 7:1:5-1:6 3:1:7-1:8 5:1:9-1:10 2:1:11-1:12 3:1:13-1:14 10:1:15-1:16 10:1:17-1:18 2:1:19-1:20 2:1:21-1:23 9:1:24-1:25 6:1:26-1:27 5:1:28-1:29 8:1:30-1:31 0:1:31-1:31
+# 318
+accepted
+value [(Missing @1:1-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 10:1:3-1:4 2:1:5-1:7 6:1:8-1:9 4:1:10-1:11 9:1:12-1:13 6:1:14-1:15 11:1:16-1:17 11:1:18-1:19 8:1:20-1:21 11:1:22-1:23 4:1:24-1:25 2:1:26-1:28 7:1:29-1:30 9:1:31-1:32 0:1:32-1:32
+# 319
+accepted
+value [(Missing @1:1-1:18) (Two (Neg (Num 1)) (Neg (Missing @1:23-1:23)))]
+error {SyntaxError :loc @1:3-1:5 :message "expected \";\" before NUM" :expected ["\";\""] :found "NUM"}
+error {SyntaxError :loc @1:23-1:23 :message "expected an e after `-`, found end of input (repaired by inserting an e \"]\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:3: expected ";" before NUM
+tokens 2:1:1-1:2 2:1:3-1:5 9:1:6-1:7 8:1:8-1:9 11:1:10-1:11 11:1:12-1:13 6:1:14-1:15 5:1:16-1:17 3:1:18-1:19 2:1:20-1:21 3:1:22-1:23 0:1:23-1:23
+# 320
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 321
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:3: expected an e after `-`, found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 322
+accepted
+value [(Missing @1:1-1:19) (Num 1)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 3:1:4-1:5 6:1:6-1:7 11:1:8-1:9 3:1:10-1:11 3:1:12-1:13 11:1:14-1:15 4:1:16-1:17 7:1:18-1:19 2:1:20-1:21 9:1:22-1:23 4:1:24-1:25 0:1:25-1:25
+# 323
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:27)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 2:1:3-1:4 8:1:5-1:6 9:1:7-1:8 5:1:9-1:10 2:1:11-1:13 3:1:14-1:15 8:1:16-1:17 10:1:18-1:19 5:1:20-1:21 8:1:22-1:23 8:1:24-1:25 2:1:26-1:27 0:1:27-1:27
+# 324
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 0:1:2-1:2
+# 325
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"-\" (repaired by replacing \"-\" with \";\")" :expected ["\";\""] :found "\"-\""}
+strict error 1:3: expected ";" before "-"
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 326
+accepted
+value [(Missing @1:1-1:14)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:3: expected an e after `-`, found ","
+tokens 3:1:1-1:2 6:1:3-1:4 6:1:5-1:6 6:1:7-1:8 9:1:9-1:10 4:1:11-1:12 7:1:13-1:14 11:1:15-1:16 0:1:16-1:16
+# 327
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by deleting \"]\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 0:1:2-1:2
+# 328
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:25) (Num 1) (Neg (Missing @1:30-1:30))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:30-1:30 :message "expected an e after `-`, found end of input (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 11:1:3-1:4 6:1:5-1:6 7:1:7-1:8 5:1:9-1:10 10:1:11-1:12 5:1:13-1:14 6:1:15-1:16 5:1:17-1:18 10:1:19-1:20 5:1:21-1:22 6:1:23-1:24 2:1:25-1:26 7:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 329
+accepted
+value [(Missing @1:1-1:25) (Missing @1:26-1:31)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \",\" (repaired by deleting \",\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `[`, found \")\" (repaired by deleting \")\" \"]\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:27-1:27 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:27-1:27 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found ","
+tokens 3:1:1-1:2 6:1:3-1:4 3:1:5-1:6 4:1:7-1:8 10:1:9-1:10 5:1:11-1:12 11:1:13-1:14 10:1:15-1:16 4:1:17-1:18 2:1:19-1:21 8:1:22-1:23 7:1:24-1:25 8:1:26-1:27 5:1:28-1:29 10:1:30-1:31 0:1:31-1:31
+# 330
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 9:1:3-1:4 5:1:5-1:6 6:1:7-1:8 11:1:9-1:10 7:1:11-1:12 5:1:13-1:14 0:1:14-1:14
+# 331
+accepted
+value [(Neg (Missing @1:3-1:3)) (Missing @1:3-1:8) (Missing @1:9-1:25) (Two (Missing @1:27-1:27) (Num 0))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"!\" (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found "!"
+tokens 3:1:1-1:2 8:1:3-1:4 2:1:5-1:6 7:1:7-1:8 9:1:9-1:10 2:1:11-1:13 3:1:14-1:15 5:1:16-1:17 3:1:18-1:19 9:1:20-1:21 3:1:22-1:23 7:1:24-1:25 10:1:26-1:27 0:1:27-1:27
+# 332
+accepted
+value [(Missing @1:1-1:12) (Missing @1:12-1:26)]
+error {SyntaxError :loc @1:5-1:6 :message "expected a x after `[...`, found \"?\" (repaired by replacing \"?\" with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\"?\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:14 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected a x after `[...`, found "?"
+tokens 10:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:9 10:1:10-1:11 2:1:12-1:14 6:1:15-1:16 10:1:17-1:18 5:1:19-1:20 11:1:21-1:22 8:1:23-1:24 7:1:25-1:26 7:1:27-1:28 3:1:29-1:30 9:1:31-1:32 0:1:32-1:32
+# 333
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:9) (Two (Two (Num 1) (Num 0)) (Num 0))]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \";\", found \")\" (repaired by replacing \")\" with \";\")" :expected ["\";\""] :found "\")\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 3:1:3-1:4 9:1:5-1:6 8:1:7-1:8 2:1:9-1:10 11:1:11-1:12 11:1:13-1:14 5:1:15-1:16 0:1:16-1:16
+# 334
+accepted
+value [(Num 1)]
+error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:2: expected ";" at end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 335
+accepted
+value [(Missing @1:1-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `-`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 10:1:3-1:4 3:1:5-1:6 8:1:7-1:8 11:1:9-1:10 8:1:11-1:12 9:1:13-1:14 5:1:15-1:16 2:1:17-1:19 3:1:20-1:21 6:1:22-1:23 0:1:23-1:23
+# 336
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:20)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `[`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:13-1:14 :message "why" :expected [] :found ""}
+strict error 1:5: expected an e after `[`, found ","
+tokens 10:1:1-1:2 10:1:3-1:4 6:1:5-1:6 4:1:7-1:8 7:1:9-1:10 10:1:11-1:12 9:1:13-1:14 9:1:15-1:16 10:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 337
+accepted
+value [(Missing @1:1-1:20)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 11:1:3-1:4 8:1:5-1:6 9:1:7-1:8 10:1:9-1:10 3:1:11-1:12 9:1:13-1:14 2:1:15-1:16 5:1:17-1:18 7:1:19-1:20 0:1:20-1:20
+# 338
+accepted
+value [(Missing @1:1-1:3) (Missing @1:3-1:24)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 8:1:3-1:4 4:1:5-1:6 10:1:7-1:8 9:1:9-1:10 4:1:11-1:12 6:1:13-1:14 6:1:15-1:16 6:1:17-1:18 5:1:19-1:20 2:1:21-1:22 9:1:23-1:24 0:1:24-1:24
+# 339
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 340
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:10) (Missing @1:11-1:14) (Missing @1:15-1:16) (Missing @1:17-1:24)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:3: expected an e after `-`, found ","
+tokens 3:1:1-1:2 6:1:3-1:4 7:1:5-1:6 9:1:7-1:8 7:1:9-1:10 11:1:11-1:12 7:1:13-1:14 7:1:15-1:16 3:1:17-1:18 11:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 341
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 2:1:5-1:6 10:1:7-1:8 11:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 342
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:20)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an e after `[`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 6:1:3-1:4 4:1:5-1:6 7:1:7-1:8 4:1:9-1:10 10:1:11-1:12 5:1:13-1:14 10:1:15-1:16 9:1:17-1:18 6:1:19-1:20 0:1:20-1:20
+# 343
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \"?\" \",\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 9:1:3-1:4 6:1:5-1:6 0:1:6-1:6
+# 344
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 345
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:5: expected an e after `(`, found "]"
+tokens 3:1:1-1:2 4:1:3-1:4 11:1:5-1:6 0:1:6-1:6
+# 346
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:8) (Num 1)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 9:1:3-1:4 3:1:5-1:6 7:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 347
+accepted
+value [(Missing @1:1-1:19)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \";\" (repaired by deleting \";\" \",\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an e after `[`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:3: expected an e after `-`, found ";"
+tokens 3:1:1-1:2 7:1:3-1:4 6:1:5-1:6 10:1:7-1:8 4:1:9-1:10 10:1:11-1:12 11:1:13-1:14 8:1:15-1:16 2:1:17-1:19 0:1:19-1:19
+# 348
+accepted
+value [(Missing @1:3-1:5) (Missing @1:5-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `(`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 8:1:3-1:4 10:1:5-1:6 3:1:7-1:8 4:1:9-1:10 11:1:11-1:12 2:1:13-1:14 8:1:15-1:16 7:1:17-1:18 5:1:19-1:20 0:1:20-1:20
+# 349
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 7:1:6-1:7 5:1:8-1:9 0:1:9-1:9
+# 350
+accepted
+value [(Missing @1:1-1:27)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 9:1:4-1:5 6:1:6-1:7 2:1:8-1:9 10:1:10-1:11 11:1:12-1:13 8:1:14-1:15 9:1:16-1:17 5:1:18-1:19 3:1:20-1:21 7:1:22-1:23 4:1:24-1:25 7:1:26-1:27 0:1:27-1:27
+# 351
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 352
+accepted
+value [(Missing @1:1-1:7) (Missing @1:8-1:13) (Num 1)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:12-1:13 :message "expected an e after `[`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:3: unlucky
+tokens 4:1:1-1:2 2:1:3-1:5 7:1:6-1:7 4:1:8-1:9 10:1:10-1:11 7:1:12-1:13 2:1:14-1:15 4:1:16-1:17 8:1:18-1:19 0:1:19-1:19
+# 353
+accepted
+value [(Missing @1:1-1:14) (Missing @1:15-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:25-1:26 :message "expected \"?\" before \"]\"" :expected ["\",\"" "\"?\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:5 2:1:6-1:8 6:1:9-1:10 5:1:11-1:12 7:1:13-1:14 10:1:15-1:16 10:1:17-1:18 10:1:19-1:20 4:1:21-1:22 2:1:23-1:24 11:1:25-1:26 9:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 354
+accepted
+value [(Missing @1:3-1:9) (Missing @1:10-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\" (repaired by deleting \")\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 3:1:3-1:4 2:1:5-1:7 7:1:8-1:9 3:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:17 11:1:18-1:19 5:1:20-1:21 0:1:21-1:21
+# 355
+accepted
+value [(Missing @1:1-1:6) (Missing @1:6-1:13) (Missing @1:16-1:26)]
+error {SyntaxError :loc @1:3-1:5 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:7 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:7 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:22-1:23 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:3: unlucky
+tokens 10:1:1-1:2 2:1:3-1:5 8:1:6-1:7 10:1:8-1:9 2:1:10-1:11 7:1:12-1:13 11:1:14-1:15 3:1:16-1:17 4:1:18-1:19 4:1:20-1:21 5:1:22-1:23 2:1:24-1:26 0:1:26-1:26
+# 356
+accepted
+value [(Missing @1:3-1:16) (Missing @1:16-1:29)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:16-1:18 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 10:1:3-1:4 2:1:5-1:6 2:1:7-1:9 5:1:10-1:11 4:1:12-1:13 2:1:14-1:15 2:1:16-1:18 10:1:19-1:20 10:1:21-1:22 6:1:23-1:24 6:1:25-1:26 2:1:27-1:29 0:1:29-1:29
+# 357
+accepted
+value [(Two (Two (Missing @1:1-1:1) (Num 0)) (Num 0)) (Missing @1:7-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"[\" \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an e after `(`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 11:1:3-1:4 7:1:5-1:6 4:1:7-1:8 11:1:9-1:10 6:1:11-1:12 8:1:13-1:14 9:1:15-1:16 4:1:17-1:18 2:1:19-1:21 0:1:21-1:21
+# 358
+accepted
+value [(Missing @1:1-1:10)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:5: expected an e after `-`, found ")"
+tokens 3:1:1-1:2 3:1:3-1:4 5:1:5-1:6 2:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 359
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:10) (Missing @1:11-1:27)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \";\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+strict error 1:5: expected an e after `(`, found ";"
+tokens 3:1:1-1:2 4:1:3-1:4 7:1:5-1:6 11:1:7-1:8 7:1:9-1:10 11:1:11-1:12 2:1:13-1:15 2:1:16-1:17 2:1:18-1:20 8:1:21-1:22 11:1:23-1:24 2:1:25-1:27 0:1:27-1:27
+# 360
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" NUM NUM)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 2:1:3-1:5 2:1:6-1:8 0:1:8-1:8
+# 361
+accepted
+value [(Missing @1:1-1:13) (Missing @1:13-1:29)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"?\"" :expected ["\";\""] :found "\"?\""}
+error {SyntaxError :loc @1:17-1:19 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";", found "?"
+tokens 2:1:1-1:2 9:1:3-1:4 11:1:5-1:6 2:1:7-1:8 11:1:9-1:10 5:1:11-1:12 4:1:13-1:14 3:1:15-1:16 2:1:17-1:19 8:1:20-1:21 9:1:22-1:23 10:1:24-1:25 11:1:26-1:27 4:1:28-1:29 0:1:29-1:29
+# 362
+accepted
+value [(Num 1) (Missing @1:7-1:16)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e, end of input or \"!\", found \")\" (repaired by replacing \")\" with \"[\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+strict error 1:5: expected an e, end of input or "!", found ")"
+tokens 2:1:1-1:2 7:1:3-1:4 5:1:5-1:6 2:1:7-1:8 10:1:9-1:10 2:1:11-1:13 2:1:14-1:16 0:1:16-1:16
+# 363
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:8 6:1:9-1:10 7:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 364
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \"?\" \"-\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 9:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 365
+accepted
+value [(Missing @1:1-1:5) (Missing @1:5-1:11)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"!\"" :expected ["\";\""] :found "\"!\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected ";" before "!"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:7 11:1:8-1:9 6:1:10-1:11 0:1:11-1:11
+# 366
+accepted
+value [(Num 1)]
+strict ok [(Num 1)]
+tokens 2:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 367
+accepted
+value [(Missing @1:1-1:12)]
+error {SyntaxError :loc @1:11-1:12 :message "expected a x after `[...`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\"" "\"]\""] :found "\"!\""}
+strict error 1:11: expected a x after `[...`, found "!"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 10:1:7-1:8 2:1:9-1:10 8:1:11-1:12 0:1:12-1:12
+# 368
+accepted
+value [(Missing @1:1-1:14) (Missing @1:14-1:27)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:20-1:21 :message "expected an e after `-`, found \")\" (repaired by deleting \")\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:27-1:27 :message "expected an e after `-`, found end of input" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 11:1:4-1:5 3:1:6-1:7 6:1:8-1:9 2:1:10-1:11 4:1:12-1:13 6:1:14-1:15 4:1:16-1:17 3:1:18-1:19 5:1:20-1:21 10:1:22-1:23 3:1:24-1:25 3:1:26-1:27 0:1:27-1:27
+# 369
+accepted
+value [(Two (Missing @1:1-1:1) (Num 0))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 370
+accepted
+value [(Missing @1:1-1:2)]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `(`, found end of input (repaired by inserting an e \"?\" \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+strict error 1:2: expected an e after `(`, found end of input
+tokens 4:1:1-1:2 0:1:2-1:2
+# 371
+accepted
+value [(Missing @1:1-1:16) (Missing @1:21-1:23) (Missing @1:23-1:30)]
+error {SyntaxError :loc @1:1-1:10 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:22-1:22 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:22-1:22 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:25-1:27 :message "unlucky" :expected [] :found ""}
+strict error 1:1: why
+tokens 4:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 9:1:9-1:10 6:1:11-1:12 10:1:13-1:14 7:1:15-1:16 11:1:17-1:18 5:1:19-1:20 8:1:21-1:22 10:1:23-1:24 2:1:25-1:27 2:1:28-1:30 0:1:30-1:30
+# 372
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:7)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by inserting \"(\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:1-1:2 :message "why" :expected [] :found ""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 7:1:3-1:4 2:1:5-1:7 0:1:7-1:7
+# 373
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:21) (Two (Neg (Num 1)) (Num 1))]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:27-1:29 :message "expected \"]\", found NUM (repaired by replacing NUM with \"]\" \";\")" :expected ["\"]\""] :found "NUM"}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 2:1:3-1:4 6:1:5-1:6 7:1:7-1:8 11:1:9-1:10 5:1:11-1:12 4:1:13-1:14 11:1:15-1:16 5:1:17-1:18 9:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:29 0:1:29-1:29
+# 374
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 375
+accepted
+value [(Missing @1:1-1:7)]
+error {SyntaxError :loc @1:5-1:7 :message "expected \",\" before NUM (repaired by replacing NUM with \"?\" \";\")" :expected ["\",\"" "\"?\""] :found "NUM"}
+error {SyntaxError :loc @1:1-1:7 :message "why" :expected [] :found ""}
+strict error 1:5: expected "," before NUM
+tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:7 0:1:7-1:7
+# 376
+accepted
+value [(Missing @1:1-1:13)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 8:1:4-1:5 6:1:6-1:7 5:1:8-1:9 3:1:10-1:11 7:1:12-1:13 9:1:14-1:15 0:1:15-1:15
+# 377
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 0:1:2-1:2
+# 378
+accepted
+value [(Missing @1:1-1:7) (Missing @1:7-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 9:1:3-1:4 11:1:5-1:6 3:1:7-1:8 2:1:9-1:11 11:1:12-1:13 5:1:14-1:15 2:1:16-1:17 8:1:18-1:19 9:1:20-1:21 9:1:22-1:23 2:1:24-1:26 11:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 379
+accepted
+value [(Neg (Missing @1:1-1:1)) (Missing @1:3-1:23)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by inserting \"-\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an e after `(`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 3:1:3-1:4 4:1:5-1:6 9:1:7-1:8 2:1:9-1:11 5:1:12-1:13 2:1:14-1:16 2:1:17-1:19 10:1:20-1:21 8:1:22-1:23 0:1:23-1:23
+# 380
+accepted
+value [(Missing @1:1-1:8) (Missing @1:9-1:27)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 6:1:3-1:4 8:1:5-1:6 7:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 9:1:15-1:16 3:1:17-1:18 2:1:19-1:21 8:1:22-1:23 11:1:24-1:25 2:1:26-1:27 0:1:27-1:27
+# 381
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 382
+accepted
+value [(Missing @1:1-1:16) (Missing @1:17-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an e after `-`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 11:1:5-1:6 10:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:14 7:1:15-1:16 10:1:17-1:18 3:1:19-1:20 9:1:21-1:22 8:1:23-1:24 4:1:25-1:26 9:1:27-1:28 9:1:29-1:30 0:1:30-1:30
+# 383
+accepted
+value [(Neg (Missing @1:2-1:2))]
+error {SyntaxError :loc @1:2-1:2 :message "expected an e after `-`, found end of input (repaired by inserting an e \";\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "end of input"}
+strict error 1:2: expected an e after `-`, found end of input
+tokens 3:1:1-1:2 0:1:2-1:2
+# 384
+accepted
+value [(Missing @1:1-1:9) (Missing @1:9-1:19)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:3: expected an e after `-`, found "?"
+tokens 3:1:1-1:2 9:1:3-1:4 9:1:5-1:6 5:1:7-1:8 2:1:9-1:11 9:1:12-1:13 3:1:14-1:15 6:1:16-1:17 11:1:18-1:19 0:1:19-1:19
+# 385
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \")\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "why" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ")"
+tokens 5:1:1-1:2 4:1:3-1:4 8:1:5-1:6 10:1:7-1:8 7:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 386
+accepted
+value [(Missing @1:1-1:3)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 0:1:3-1:3
+# 387
+accepted
+value [(Missing @1:1-1:5)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 5:1:4-1:5 0:1:5-1:5
+# 388
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 389
+accepted
+value [(Missing @1:7-1:17) (Missing @1:18-1:25)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by deleting \";\" \"-\" \",\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:11 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 3:1:3-1:4 6:1:5-1:6 10:1:7-1:8 2:1:9-1:11 10:1:12-1:13 3:1:14-1:15 7:1:16-1:17 4:1:18-1:19 8:1:20-1:21 5:1:22-1:23 5:1:24-1:25 0:1:25-1:25
+# 390
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:4 9:1:5-1:6 0:1:6-1:6
+# 391
+accepted
+value [(Two (Neg (Missing @1:5-1:5)) (Num 0)) (Missing @1:9-1:14)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `-`, found \"]\" (repaired by inserting an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected an e after `(`, found \",\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+strict error 1:5: expected an e after `-`, found "]"
+tokens 10:1:1-1:2 3:1:3-1:4 11:1:5-1:6 7:1:7-1:8 4:1:9-1:10 6:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 392
+accepted
+value [(Missing @1:1-1:13) (Missing @1:13-1:22)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected an e after `-`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:3: expected an e after `[`, found "!"
+tokens 10:1:1-1:2 8:1:3-1:4 8:1:5-1:6 11:1:7-1:8 8:1:9-1:10 9:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 9:1:19-1:20 7:1:21-1:22 11:1:23-1:24 0:1:24-1:24
+# 393
+accepted
+value [(Missing @1:1-1:11) (Neg (Num 1))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `-`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an e, end of input or \"!\", found \",\" (repaired by deleting \",\" \"?\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:3: expected an e after `-`, found ")"
+tokens 3:1:1-1:2 5:1:3-1:4 11:1:5-1:6 9:1:7-1:8 11:1:9-1:10 3:1:11-1:12 2:1:13-1:14 7:1:15-1:16 6:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 394
+accepted
+value [(Missing @1:1-1:4) (Missing @1:4-1:10) (Two (Missing @1:10-1:10) (Num 0)) (Num 1)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:11 :message "expected an e after `(...,`, found \"]\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:15-1:15 :message "expected \";\" at end of input (repaired by inserting \";\")" :expected ["\";\""] :found "end of input"}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 11:1:6-1:7 6:1:8-1:9 11:1:10-1:11 7:1:12-1:13 2:1:14-1:15 0:1:15-1:15
+# 395
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\" (repaired by deleting \",\" \";\")" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 0:1:4-1:4
+# 396
+accepted
+value [(Missing @1:1-1:21)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 8:1:3-1:4 5:1:5-1:6 11:1:7-1:8 8:1:9-1:10 2:1:11-1:13 2:1:14-1:16 5:1:17-1:18 2:1:19-1:21 0:1:21-1:21
+# 397
+accepted
+value [(Missing @1:1-1:10) (Missing @1:11-1:20)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"!\"" :expected ["\";\""] :found "\"!\""}
+strict error 1:5: expected ";" before "!"
+tokens 3:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:8 7:1:9-1:10 11:1:11-1:12 5:1:13-1:14 11:1:15-1:16 10:1:17-1:18 11:1:19-1:20 0:1:20-1:20
+# 398
+accepted
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\" (repaired by deleting \"?\" NUM)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 2:1:3-1:5 0:1:5-1:5
+# 399
+accepted
+value [(Neg (Missing @1:1-1:1)) (Missing @1:3-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\" (repaired by inserting \"-\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \",\"" :expected ["\";\""] :found "\",\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 3:1:3-1:4 2:1:5-1:6 6:1:7-1:8 8:1:9-1:10 4:1:11-1:12 11:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 400
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:8) (Missing @1:9-1:14) (Missing @1:15-1:25)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:15-1:17 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 7:1:7-1:8 11:1:9-1:10 6:1:11-1:12 7:1:13-1:14 2:1:15-1:17 10:1:18-1:19 9:1:20-1:21 8:1:22-1:23 7:1:24-1:25 0:1:25-1:25
+# 401
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 8:1:3-1:4 7:1:5-1:6 6:1:7-1:8 6:1:9-1:10 6:1:11-1:12 5:1:13-1:14 5:1:15-1:16 6:1:17-1:18 10:1:19-1:20 11:1:21-1:22 0:1:22-1:22
+# 402
+accepted
+value [(Missing @1:1-1:4) (Missing @1:5-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 7:1:3-1:4 10:1:5-1:6 9:1:7-1:8 10:1:9-1:10 5:1:11-1:12 8:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 403
+accepted
+value [(Missing @1:1-1:11) (Missing @1:11-1:28)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:19-1:21 :message "unlucky" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 2:1:3-1:4 3:1:5-1:6 8:1:7-1:8 9:1:9-1:10 3:1:11-1:12 3:1:13-1:14 4:1:15-1:16 10:1:17-1:18 2:1:19-1:21 5:1:22-1:23 2:1:24-1:25 2:1:26-1:28 0:1:28-1:28
+# 404
+accepted
+value [(Two (Missing @1:1-1:1) (Num 0)) (Missing @1:5-1:11)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\" (repaired by inserting \"[\" an e)" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+error {SyntaxError :loc @1:7-1:9 :message "unlucky" :expected [] :found ""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 7:1:3-1:4 3:1:5-1:6 2:1:7-1:9 4:1:10-1:11 0:1:11-1:11
+# 405
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 406
+accepted
+value [(Missing @1:1-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 10:1:5-1:6 5:1:7-1:8 0:1:8-1:8
+# 407
+accepted
+value [(Missing @1:1-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"]\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"]\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "]"
+tokens 11:1:1-1:2 5:1:3-1:4 4:1:5-1:6 11:1:7-1:8 5:1:9-1:10 3:1:11-1:12 4:1:13-1:14 6:1:15-1:16 7:1:17-1:18 7:1:19-1:20 7:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 408
+accepted
+value [(Missing @1:1-1:17)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"-\"" :expected ["\";\""] :found "\"-\""}
+strict error 1:3: expected ";" before "-"
+tokens 2:1:1-1:2 3:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:11 3:1:12-1:13 11:1:14-1:15 11:1:16-1:17 0:1:17-1:17
+# 409
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an e after `(`, found \"!\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"!\""}
+strict error 1:5: expected an e after `(`, found "!"
+tokens 4:1:1-1:2 4:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 410
+accepted
+value [(Missing @1:1-1:2) (Missing @1:3-1:4) (Missing @1:5-1:24)]
+error {SyntaxError :loc @1:1-1:2 :message "expected NUM before \";\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\";\""}
+strict error 1:1: expected NUM before ";"
+tokens 7:1:1-1:2 7:1:3-1:4 4:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 3:1:15-1:16 5:1:17-1:18 2:1:19-1:21 2:1:22-1:24 0:1:24-1:24
+# 411
+accepted
+value [(Missing @1:1-1:16)]
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+strict error 1:5: unlucky
+tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:7 2:1:8-1:10 5:1:11-1:12 9:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 412
+accepted
+value [(Missing @1:1-1:6)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \"?\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\"?\""}
+strict error 1:3: expected an e after `[`, found "?"
+tokens 10:1:1-1:2 9:1:3-1:4 9:1:5-1:6 0:1:6-1:6
+# 413
+accepted
+value [(Missing @1:1-1:19) (Missing @1:19-1:27)]
+error {SyntaxError :loc @1:1-1:3 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:25-1:27 :message "unlucky" :expected [] :found ""}
+strict error 1:1: unlucky
+tokens 2:1:1-1:3 2:1:4-1:5 5:1:6-1:7 3:1:8-1:9 10:1:10-1:11 9:1:12-1:13 11:1:14-1:15 2:1:16-1:18 2:1:19-1:20 3:1:21-1:22 10:1:23-1:24 2:1:25-1:27 0:1:27-1:27
+# 414
+accepted
+value [(Missing @1:1-1:11) (Missing @1:11-1:22) (Missing @1:22-1:31)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `(`, found \";\" (repaired by replacing \";\" NUM with \"[\")" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\";\""}
+error {SyntaxError :loc @1:8-1:10 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:11-1:13 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:28-1:29 :message "expected an e after `(`, found \")\"" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\")\""}
+strict error 1:3: expected an e after `(`, found ";"
+tokens 4:1:1-1:2 7:1:3-1:4 2:1:5-1:7 2:1:8-1:10 2:1:11-1:13 11:1:14-1:15 11:1:16-1:17 11:1:18-1:19 6:1:20-1:21 3:1:22-1:23 4:1:24-1:25 4:1:26-1:27 5:1:28-1:29 4:1:30-1:31 0:1:31-1:31
+# 415
+accepted
+value [(Missing @1:1-1:4)]
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+strict error 1:2: no
+tokens 8:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 416
+accepted
+value [(Missing @1:1-1:19)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \",\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\",\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found ","
+tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 11:1:11-1:12 2:1:13-1:15 8:1:16-1:17 11:1:18-1:19 0:1:19-1:19
+# 417
+accepted
+value [(Missing @1:1-1:6) (Missing @1:7-1:11) (Two (Two (Num 1) (Num 0)) (Num 0))]
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\", found \"]\"" :expected ["\";\""] :found "\"]\""}
+error {SyntaxError :loc @1:17-1:19 :message "expected \";\" before NUM (repaired by replacing NUM \"(\" with \";\")" :expected ["\";\""] :found "NUM"}
+strict error 1:3: expected ";", found "]"
+tokens 2:1:1-1:2 11:1:3-1:4 7:1:5-1:6 5:1:7-1:8 9:1:9-1:10 2:1:11-1:12 11:1:13-1:14 11:1:15-1:16 2:1:17-1:19 4:1:20-1:21 0:1:21-1:21
+# 418
+accepted
+value [(Missing @1:1-1:18)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, NUM, \"-\", \"(\", \"!\" or \"[\", found \"?\"" :expected ["end of input" "NUM" "\"-\"" "\"(\"" "\"!\"" "\"[\""] :found "\"?\""}
+strict error 1:1: expected end of input, NUM, "-", "(", "!" or "[", found "?"
+tokens 9:1:1-1:2 9:1:3-1:4 3:1:5-1:6 11:1:7-1:8 5:1:9-1:10 10:1:11-1:12 6:1:13-1:14 11:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 419
+accepted
+value [(Missing @1:1-1:10) (Missing @1:10-1:15) (Missing @1:15-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an e after `[`, found \",\" (repaired by inserting \"(\" an e)" :expected ["NUM" "\"-\"" "\"(\"" "\"[\""] :found "\",\""}
+error {SyntaxError :loc @1:5-1:7 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:10-1:12 :message "unlucky" :expected [] :found ""}
+error {SyntaxError :loc @1:15-1:18 :message "why" :expected [] :found ""}
+strict error 1:3: expected an e after `[`, found ","
+tokens 10:1:1-1:2 6:1:3-1:4 2:1:5-1:7 5:1:8-1:9 2:1:10-1:12 11:1:13-1:14 2:1:15-1:16 9:1:17-1:18 3:1:19-1:20 0:1:20-1:20

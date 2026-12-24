@@ -1044,6 +1044,9 @@ cdef class ParseData:
 
     cdef int* action
     cdef int* goto
+    # The production by which the states from `reducing` on reduce before the next token is read
+    cdef int* default
+    cdef int reducing
     cdef Py_ssize_t nterms, nnts
 
     def __init__(self, tables):
@@ -1051,6 +1054,8 @@ cdef class ParseData:
         sh = tables.shared
         self.nterms = len(tables.term_names)
         self.nnts = len(tables.nt_names)
+        self.default = numbers(tables.act_default)
+        self.reducing = tables.reducing
         self.action = ints(n * self.nterms, NO_ACTION)
         self.goto = ints(n * self.nnts, -1)
         expand(self.action, self.nterms, tables.act_row, sh.act_ptr, sh.act_cols, sh.act_codes, None)
@@ -1058,6 +1063,7 @@ cdef class ParseData:
         expand(self.goto, self.nnts, tables.goto_row, sh.goto_ptr, sh.goto_cols, sh.goto_codes, None)
 
     def __dealloc__(self):
+        PyMem_Free(self.default)
         PyMem_Free(self.action)
         PyMem_Free(self.goto)
 
@@ -1258,8 +1264,8 @@ cdef class Runtime:
         return parse(tables, self.tables_data(tables), state, it, externs)
 
     def reduce_unwatched(self, tables, top, int kind, watch, externs):
-        """The loop of the module's _decide_watching: the reductions before terminal kind of the
-        productions not in watch, on the stack of _Frames top. Returns (top, -1, None), or (top, p,
+        """The loop of the module's _decide_watching: the reductions before terminal kind (-1: no token
+        is read) of the productions not in watch, on the stack of _Frames top. Returns (top, -1, None), or (top, p,
         error) when the action of production p raised an ActionError."""
         return reduce_unwatched(self.tables_data(tables), top, kind, watch, externs)
 
@@ -1650,7 +1656,11 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
     cdef ty_entry new_
     cdef ty_act a
     cdef PyObject* r
-    cdef int kind, code, p, n
+    cdef int kind = -1, code, p, n
+    cdef const int* default = d.default
+    cdef int reducing = d.reducing
+    # Whether the next token is read
+    cdef bint held = False
     s.e[0].state = state
     s.e[0].value = <PyObject*>None
     s.e[0].start = s.e[0].end = <PyObject*>START_POS
@@ -1663,100 +1673,104 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
     a.externs = <PyObject*>externs
     tok = None
     while True:
-        if lx is not None:
-            kind = lx.advance()
+        if state >= reducing:
+            code = -default[state] - 2
         else:
-            tok = next(it, None)
-            if tok is None:
-                raise Unreachable()
-            kind = tok.kind
-        if kind == 1:
-            if lx is not None:
-                tok = lx.token()
-            return False, InputNeeded(s.env(tables, None, externs)), tok
-        while True:
-            code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
-            if code <= -2 and code != NO_ACTION:
-                p = -code - 2
-                top = &s.e[s.sp]
-                if ty_prod_kind[p] == TY_UNIT:
-                    # The production renames its one symbol: the value and location stay
-                    state = goto[(top - 1).state * nnts + ty_prod_lhs[p]]
-                    if state < 0:
-                        raise Unreachable()
-                    top.state = state
-                    continue
-                n = ty_prod_len[p]
-                a.rhs = top - n + 1
-                a.n = n
-                a.settle = ty_prod_settle[p]
-                a.depth = 0
-                a.end = top.end
-                a.start = a.rhs.start if n else top.end
-                a.loc = NULL
-                if ty_prod_kind[p] == TY_FUNC:
-                    try:
-                        r = run_action(p, &a)
-                    except (ActionError, ActionError_) as ex:
-                        r = ty_act_loc(&a)
-                        rloc = <object>r
-                        Py_XDECREF(r)
-                        info = SyntaxErrorInfo(ex.loc if isinstance(ex, ActionError_) else rloc, ex.message, FrozenList(), "")
-                        if lx is not None:
-                            tok = lx.token()
-                        return False, HandlingError(s.env(tables, tok, externs), info, info, n, False), None
-                    except:
-                        Py_XDECREF(a.loc)
-                        raise
+            if not held:
+                if lx is not None:
+                    kind = lx.advance()
                 else:
-                    r = ty_simple(p, &a)
-                new_.value = r
-                new_.loc = a.loc
-                new_.start = a.start
-                new_.end = a.end
-                Py_INCREF(<object>a.start)
-                Py_INCREF(<object>a.end)
-                s.sp -= n
-                e = a.rhs
-                while e <= top:
-                    ty_free_entry(e)
-                    e += 1
-                state = goto[s.e[s.sp].state * nnts + ty_prod_lhs[p]]
-                new_.state = state
-                if s.sp + 1 == s.cap:
-                    s.grow()
-                s.sp += 1
-                s.e[s.sp] = new_
+                    tok = next(it, None)
+                    if tok is None:
+                        raise Unreachable()
+                    kind = tok.kind
+                if kind == 1:
+                    if lx is not None:
+                        tok = lx.token()
+                    return False, InputNeeded(s.env(tables, None, externs)), tok
+                held = True
+            code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
+        if code <= -2 and code != NO_ACTION:
+            p = -code - 2
+            top = &s.e[s.sp]
+            if ty_prod_kind[p] == TY_UNIT:
+                # The production renames its one symbol: the value and location stay
+                state = goto[(top - 1).state * nnts + ty_prod_lhs[p]]
                 if state < 0:
                     raise Unreachable()
-            elif code >= 0:
-                # Shift
-                state = code
-                if s.sp + 1 == s.cap:
-                    s.grow()
-                e = &s.e[s.sp + 1]
-                if lx is not None:
-                    e.value = <PyObject*>lx.value
-                    e.start = <PyObject*>lx.first
-                    e.end = <PyObject*>lx.last
-                    e.loc = NULL
-                else:
-                    value = tok.value
-                    loc = tok.loc
-                    fill(e, value, loc)
-                    Py_INCREF(loc)
-                e.state = code
-                Py_INCREF(<object>e.value)
-                Py_INCREF(<object>e.start)
-                Py_INCREF(<object>e.end)
-                s.sp += 1
-                break
-            elif code == -1:
-                return True, <object>s.e[s.sp].value, None
+                top.state = state
+                continue
+            n = ty_prod_len[p]
+            a.rhs = top - n + 1
+            a.n = n
+            a.settle = ty_prod_settle[p]
+            a.depth = 0
+            a.end = top.end
+            a.start = a.rhs.start if n else top.end
+            a.loc = NULL
+            if ty_prod_kind[p] == TY_FUNC:
+                try:
+                    r = run_action(p, &a)
+                except (ActionError, ActionError_) as ex:
+                    r = ty_act_loc(&a)
+                    rloc = <object>r
+                    Py_XDECREF(r)
+                    info = SyntaxErrorInfo(ex.loc if isinstance(ex, ActionError_) else rloc, ex.message, FrozenList(), "")
+                    if held and lx is not None:
+                        tok = lx.token()
+                    return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, False), None
+                except:
+                    Py_XDECREF(a.loc)
+                    raise
             else:
-                if lx is not None:
-                    tok = lx.token()
-                return False, decide(s.env(tables, tok, externs)), None
+                r = ty_simple(p, &a)
+            new_.value = r
+            new_.loc = a.loc
+            new_.start = a.start
+            new_.end = a.end
+            Py_INCREF(<object>a.start)
+            Py_INCREF(<object>a.end)
+            s.sp -= n
+            e = a.rhs
+            while e <= top:
+                ty_free_entry(e)
+                e += 1
+            state = goto[s.e[s.sp].state * nnts + ty_prod_lhs[p]]
+            new_.state = state
+            if s.sp + 1 == s.cap:
+                s.grow()
+            s.sp += 1
+            s.e[s.sp] = new_
+            if state < 0:
+                raise Unreachable()
+        elif code >= 0:
+            # Shift
+            state = code
+            if s.sp + 1 == s.cap:
+                s.grow()
+            e = &s.e[s.sp + 1]
+            if lx is not None:
+                e.value = <PyObject*>lx.value
+                e.start = <PyObject*>lx.first
+                e.end = <PyObject*>lx.last
+                e.loc = NULL
+            else:
+                value = tok.value
+                loc = tok.loc
+                fill(e, value, loc)
+                Py_INCREF(loc)
+            e.state = code
+            Py_INCREF(<object>e.value)
+            Py_INCREF(<object>e.start)
+            Py_INCREF(<object>e.end)
+            s.sp += 1
+            held = False
+        elif code == -1:
+            return True, <object>s.e[s.sp].value, None
+        else:
+            if lx is not None:
+                tok = lx.token()
+            return False, decide(s.env(tables, tok, externs)), None
 
 
 cdef tuple reduce_unwatched(ParseData d, top, int kind, watch, externs):
@@ -1769,13 +1783,15 @@ cdef tuple reduce_unwatched(ParseData d, top, int kind, watch, externs):
     cdef ty_entry under
     cdef PyObject* r
     cdef tuple f
-    if not 0 <= kind < nterms:
-        return top, -1, None
     a.externs = <PyObject*>externs
     a.rhs = rhs
     while True:
         f = <tuple>top
-        code = action[<int>f[0] * nterms + kind]
+        state = <int>f[0]
+        if state >= d.reducing:
+            code = -d.default[state] - 2
+        else:
+            code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
         if code == NO_ACTION or code >= -1:
             return top, -1, None
         p = -code - 2

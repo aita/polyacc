@@ -672,6 +672,9 @@
         // Of each state: where its rows are, its most frequent reduction, its kernel, its error record
         final TyActBase[] actBase;
         final TyActDefault[] actDefault;
+        // The states from this one on only reduce, by actDefault, so the parser does it before it reads
+        // the next token
+        final int reducing;
         final TyGotoBase[] gotoBase;
         final TyStateKernel[] kernel;
         final TyStateError[] error;
@@ -683,8 +686,9 @@
         final TyGotoCol[] gotoCols;
         final TyGotoCode[] gotoCodes;
 
-        TyParseTables(TyShared sh, TyReader r) {
+        TyParseTables(TyShared sh, int reducing, TyReader r) {
             this.sh = sh;
+            this.reducing = reducing;
             nterms = sh.termNames.length;
             actCols = sh.actCols;
             actCodes = sh.actCodes;
@@ -1273,10 +1277,15 @@
 
     static Checkpoint tyDecide(Env env) {
         Token la = env.lookahead;
+        TyParseTables t = env.tables;
+        // Right after a recovery the token is read first: if the action fails, that token is discarded,
+        // so recovery comes to an end
+        if (env.top.state >= t.reducing && (la != null || env.errShifts < TY_ERR_SHIFTS)) {
+            return new AboutToReduce(env, t.actDefault[env.top.state]);
+        }
         if (la == null) {
             return new InputNeeded(env);
         }
-        TyParseTables t = env.tables;
         int code = t.act(env.top.state, la.kind());
         if (code == TyParseTables.NONE) {
             if (la.kind() == 1) {
@@ -1592,15 +1601,23 @@
         TyActCol[] actCols = t.actCols;
         TyActCode[] actCodes = t.actCodes;
         int prods = t.sh.prodLen.length;
+        int reducing = t.reducing;
+        // The next token, once it is read
+        Token tok = null;
         while (true) {
-            Token tok = c.next();
-            int kind = tok.kind();
-            if (kind == 1) {
-                c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
-                c.errTok = tok;
-                return null;
-            }
-            while (true) {
+            int p;
+            if (state >= reducing) {
+                p = t.actDefault[state];
+            } else {
+                if (tok == null) {
+                    tok = c.next();
+                    if (tok.kind() == 1) {
+                        c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
+                        c.errTok = tok;
+                        return null;
+                    }
+                }
+                int kind = tok.kind();
                 int ai = actBase[state] + kind;
                 if (actCols[ai] != kind) {
                     c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
@@ -1619,45 +1636,46 @@
                     values[sp] = tok.value();
                     locs[sp] = tok.loc();
                     sp++;
-                    break;
+                    tok = null;
+                    continue;
                 }
                 if (code == -1) {
                     return values[sp - 1];
                 }
-                int p = -code - 2;
+                p = -code - 2;
                 if (p == prods) {
                     p = t.actDefault[state];
                 }
-                int n = t.prodLen(p);
-                int base = sp - n;
-                Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
-                Object value;
-                try {
-                    value = tyAction(p, values, locs, base, loc, x);
-                } catch (TyActionFailure | ActionError e) {
-                    SyntaxError info = e instanceof TyActionFailure f
-                        ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
-                        : new SyntaxError(loc, e.getMessage(), List.of(), "");
-                    Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
-                    c.cp = new HandlingError(env, Optional.of(info), info, n, false);
-                    return null;
-                }
-                for (int k = base; k < sp; k++) {
-                    values[k] = null;
-                }
-                sp = base;
-                if (sp == states.length) { // an empty production pushes without popping
-                    int cap = sp * 2;
-                    states = Arrays.copyOf(states, cap);
-                    values = Arrays.copyOf(values, cap);
-                    locs = Arrays.copyOf(locs, cap);
-                }
-                state = t.gotoOf(states[base - 1], t.prodLhs(p));
-                states[sp] = state;
-                values[sp] = value;
-                locs[sp] = loc;
-                sp++;
             }
+            int n = t.prodLen(p);
+            int base = sp - n;
+            Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
+            Object value;
+            try {
+                value = tyAction(p, values, locs, base, loc, x);
+            } catch (TyActionFailure | ActionError e) {
+                SyntaxError info = e instanceof TyActionFailure f
+                    ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
+                    : new SyntaxError(loc, e.getMessage(), List.of(), "");
+                Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
+                c.cp = new HandlingError(env, Optional.of(info), info, n, false);
+                return null;
+            }
+            for (int k = base; k < sp; k++) {
+                values[k] = null;
+            }
+            sp = base;
+            if (sp == states.length) { // an empty production pushes without popping
+                int cap = sp * 2;
+                states = Arrays.copyOf(states, cap);
+                values = Arrays.copyOf(values, cap);
+                locs = Arrays.copyOf(locs, cap);
+            }
+            state = t.gotoOf(states[base - 1], t.prodLhs(p));
+            states[sp] = state;
+            values[sp] = value;
+            locs[sp] = loc;
+            sp++;
         }
     }
 
@@ -1712,7 +1730,7 @@
                         if (ins.nt() >= 0) {
                             Env e = in.env();
                             e = e.withTop(new TyFrame(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top));
-                            cp = new InputNeeded(e);
+                            cp = tyDecide(e);
                         } else {
                             cp = in.offer(ins.tok());
                         }
@@ -1726,7 +1744,7 @@
                 case AboutToReduce r -> cp = r.resume();
                 case HandlingError h -> {
                     Checkpoint rep = null;
-                    if (t.sh.repairTerms.length > 0 && h.pop == 0 && !h.consume && pending.isEmpty()) {
+                    if (t.sh.repairTerms.length > 0 && h.pop == 0 && !h.consume && h.env.lookahead != null && pending.isEmpty()) {
                         rep = tyTryRepair(h, pending, buf, c);
                     }
                     cp = rep != null ? rep : h.resume();

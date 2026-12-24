@@ -570,6 +570,9 @@ struct TyParseTables {
     const TyGotoCell* goto_cells;
     const TyActBase* act_base;
     const TyActDefault* act_default;
+    // The states from this one on only reduce, by act_default, so the parser does it before it reads
+    // the next token
+    size_t reducing;
     const TyGotoBase* goto_base;
     const TyProd* prods;
     int num_terms;
@@ -898,6 +901,12 @@ static Checkpoint ty_handling(Env env, std::optional<SyntaxError> error, SyntaxE
 }
 
 static Checkpoint ty_decide(Env env) {
+    // Right after a recovery the token is read first: if the action fails, that token is discarded, so
+    // recovery comes to an end
+    if (env.ty_top->state >= env.ty_tables->reducing && (env.ty_lookahead || env.ty_err_shifts < TY_ERR_SHIFTS)) {
+        size_t prod = env.ty_tables->act_default[env.ty_top->state];
+        return Checkpoint(AboutToReduce{std::move(env), prod});
+    }
     if (!env.ty_lookahead) return Checkpoint(InputNeeded{std::move(env)});
     const Token& la = *env.ty_lookahead;
     const TyParseTables* t = env.ty_tables;
@@ -1125,45 +1134,55 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
     st.locs.reserve(256);
     st.push(state, Value(), NO_LOC);
     TyCtx cx{&arena, x, {}, NO_LOC};
+    const size_t reducing = t->reducing;
+    // The next token, once it is read
+    const Token* tok = nullptr;
     for (;;) {
-        const Token& tok = tokens.next();
-        if (tok.kind == 1) {
-            cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt)});
-            pending = tok;
-            return false;
-        }
-        for (;;) {
+        size_t prod;
+        if (state >= reducing) {
+            prod = t->act_default[state];
+        } else {
+            if (!tok) {
+                tok = &tokens.next();
+                if (tok->kind == 1) {
+                    cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt)});
+                    pending = *tok;
+                    return false;
+                }
+            }
             int32_t code;
-            if (!ty_action(t, state, tok.kind, &code)) {
-                cp = ty_decide(ty_env_of(arena, t, x, st, tok));
+            if (!ty_action(t, state, tok->kind, &code)) {
+                cp = ty_decide(ty_env_of(arena, t, x, st, *tok));
                 return false;
             }
             if (code >= 0) {
                 state = (size_t)code;
-                st.push(state, Value(tok.value), tok.loc);
-                break;
+                st.push(state, Value(tok->value), tok->loc);
+                tok = nullptr;
+                continue;
             }
             if (code == -1) {
                 value = std::move(st.vals.back());
                 return true;
             }
-            const TyProd* p = &t->prods[-code - 2];
-            size_t n = (size_t)p->n;
-            size_t base = st.size() - n;
-            const Loc* l = st.locs.data() + base;
-            Loc loc = n > 0 ? Loc{l[0].start, l[n - 1].end} : Loc{st.locs[base - 1].end, st.locs[base - 1].end};
-            Value out;
-            // The action reads its arguments in place; it moves out of them only when it cannot
-            // fail (the EBNF actions), so on failure the stack is intact
-            if (!p->fn(cx, st.vals.data() + base, l, loc, out)) {
-                SyntaxError e = ty_action_error(cx);
-                cp = ty_handling(ty_env_of(arena, t, x, st, tok), e, e, n, false);
-                return false;
-            }
-            st.resize(base);
-            state = ty_goto(t, st.states.back(), p->lhs);
-            st.push(state, std::move(out), loc);
+            prod = (size_t)(-code - 2);
         }
+        const TyProd* p = &t->prods[prod];
+        size_t n = (size_t)p->n;
+        size_t base = st.size() - n;
+        const Loc* l = st.locs.data() + base;
+        Loc loc = n > 0 ? Loc{l[0].start, l[n - 1].end} : Loc{st.locs[base - 1].end, st.locs[base - 1].end};
+        Value out;
+        // The action reads its arguments in place; it moves out of them only when it cannot
+        // fail (the EBNF actions), so on failure the stack is intact
+        if (!p->fn(cx, st.vals.data() + base, l, loc, out)) {
+            SyntaxError e = ty_action_error(cx);
+            cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, n, false);
+            return false;
+        }
+        st.resize(base);
+        state = ty_goto(t, st.states.back(), p->lhs);
+        st.push(state, std::move(out), loc);
     }
 }
 
@@ -1383,7 +1402,7 @@ static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp
                 if (s.nt >= 0) {
                     Env e = in->env;
                     e.ty_top = ty_frame(ty_goto(t, e.ty_top->state, s.nt), s.tok.value, s.tok.loc, e.ty_top);
-                    cp = Checkpoint(InputNeeded{std::move(e)});
+                    cp = ty_decide(std::move(e));
                 } else {
                     cp = cp->offer(s.tok);
                 }
@@ -1393,7 +1412,7 @@ static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp
             continue;
         }
         if (const HandlingError* h = cp->get_if<HandlingError>()) {
-            if (t->repair_terms_len > 0 && h->ty_pop == 0 && !h->ty_consume && iins == ins.size()) {
+            if (t->repair_terms_len > 0 && h->ty_pop == 0 && !h->ty_consume && h->env.ty_lookahead && iins == ins.size()) {
                 std::optional<Checkpoint> r;
                 if (ty_try_repair(*h, tokens, ins, r)) {
                     iins = 0;

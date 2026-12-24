@@ -68,8 +68,8 @@ strict error 1:4: expected a node after `_X`, found "redX"
 tokens 9:1:1-1:3 13:1:4-1:8 9:1:9-1:11 3:1:12-1:15 3:1:16-1:19 0:1:19-1:19
 # 12
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 2:1:8-1:9 11:1:10-1:13 4:1:14-1:18 8:1:19-1:21 6:1:22-1:25 13:1:26-1:30 0:1:30-1:30
 # 13
 rejected
@@ -163,8 +163,8 @@ strict error 1:6: expected NUM after `_x`, found "x"
 tokens 17:1:1-1:2 8:1:3-1:5 7:1:6-1:7 5:1:8-1:13 11:1:14-1:17 14:1:18-1:23 4:1:24-1:28 11:1:29-1:32 5:1:33-1:38 0:1:38-1:38
 # 31
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:7: expected ";" after `red_x`, found ")"
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:7: expected ";", found ")"
 tokens 14:1:1-1:6 18:1:7-1:8 5:1:9-1:14 12:1:15-1:19 12:1:20-1:24 13:1:25-1:29 2:1:30-1:31 2:1:32-1:33 15:1:34-1:35 12:1:36-1:40 16:1:41-1:42 2:1:43-1:44 13:1:45-1:49 0:1:49-1:49
 # 32
 rejected
@@ -218,8 +218,8 @@ strict error 1:5: expected NUM, "x" or "_x" after `rec`, found "rec"
 tokens 3:1:1-1:4 3:1:5-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:16 2:1:17-1:18 4:1:19-1:23 4:1:24-1:28 10:1:29-1:32 0:1:32-1:32
 # 42
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "unexpected NUM after `;`" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "NUM"}
-strict error 1:8: unexpected NUM after `;`
+error {SyntaxError :loc @1:8-1:9 :message "expected an item or end of input, found NUM" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "NUM"}
+strict error 1:8: expected an item or end of input, found NUM
 tokens 13:1:1-1:5 16:1:6-1:7 2:1:8-1:9 14:1:10-1:15 14:1:16-1:21 12:1:22-1:26 5:1:27-1:32 12:1:33-1:37 2:1:38-1:39 0:1:39-1:39
 # 43
 rejected
@@ -238,8 +238,8 @@ strict error 1:1: expected an items or end of input, found NUM
 tokens 2:1:1-1:2 12:1:3-1:7 2:1:8-1:9 16:1:10-1:11 14:1:12-1:17 10:1:18-1:21 18:1:22-1:23 17:1:24-1:25 2:1:26-1:27 7:1:28-1:29 5:1:30-1:35 9:1:36-1:38 14:1:39-1:44 0:1:44-1:44
 # 46
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:6: expected ";" after `red_`, found ")"
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:6: expected ";", found ")"
 tokens 12:1:1-1:5 18:1:6-1:7 13:1:8-1:12 14:1:13-1:18 4:1:19-1:23 16:1:24-1:25 13:1:26-1:30 8:1:31-1:33 0:1:33-1:33
 # 47
 rejected
@@ -408,8 +408,8 @@ strict error 1:4: expected NUM, "x" or "_x" after `rec`, found end of input
 tokens 3:1:1-1:4 0:1:4-1:4
 # 80
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `red`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `red`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 10:1:1-1:4 2:1:5-1:6 16:1:7-1:8 3:1:9-1:12 8:1:13-1:15 5:1:16-1:21 2:1:22-1:23 16:1:24-1:25 2:1:26-1:27 0:1:27-1:27
 # 81
 rejected
@@ -453,8 +453,8 @@ strict error 1:6: expected ";" before "x"
 tokens 12:1:1-1:5 7:1:6-1:7 15:1:8-1:9 2:1:10-1:11 9:1:12-1:14 2:1:15-1:16 17:1:17-1:18 0:1:18-1:18
 # 89
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:7: expected ";" after `red_x`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:7: expected ";", found NUM
 tokens 14:1:1-1:6 2:1:7-1:8 8:1:9-1:11 6:1:12-1:15 3:1:16-1:19 4:1:20-1:24 10:1:25-1:28 17:1:29-1:30 11:1:31-1:34 4:1:35-1:39 11:1:40-1:43 3:1:44-1:47 6:1:48-1:51 6:1:52-1:55 0:1:55-1:55
 # 90
 rejected
@@ -553,8 +553,8 @@ strict error 1:1: expected an items or end of input, found ")"
 tokens 18:1:1-1:2 13:1:3-1:7 11:1:8-1:11 13:1:12-1:16 9:1:17-1:19 11:1:20-1:23 2:1:24-1:25 5:1:26-1:31 12:1:32-1:36 2:1:37-1:38 17:1:39-1:40 3:1:41-1:44 12:1:45-1:49 14:1:50-1:55 9:1:56-1:58 0:1:58-1:58
 # 109
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `redX`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `redX`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 13:1:1-1:5 2:1:6-1:7 11:1:8-1:11 5:1:12-1:17 4:1:18-1:22 15:1:23-1:24 7:1:25-1:26 6:1:27-1:30 5:1:31-1:36 3:1:37-1:40 10:1:41-1:44 5:1:45-1:50 0:1:50-1:50
 # 110
 rejected
@@ -588,8 +588,8 @@ strict error 1:6: expected ";" before "rec"
 tokens 13:1:1-1:5 3:1:6-1:9 15:1:10-1:11 17:1:12-1:13 17:1:14-1:15 17:1:16-1:17 16:1:18-1:19 0:1:19-1:19
 # 116
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `redX`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `redX`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 13:1:1-1:5 2:1:6-1:7 14:1:8-1:13 11:1:14-1:17 16:1:18-1:19 6:1:20-1:23 15:1:24-1:25 15:1:26-1:27 8:1:28-1:30 17:1:31-1:32 0:1:32-1:32
 # 117
 rejected
@@ -643,13 +643,13 @@ strict error 1:5: expected ";" before "("
 tokens 10:1:1-1:4 17:1:5-1:6 4:1:7-1:11 15:1:12-1:13 0:1:13-1:13
 # 127
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `RED`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `RED`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 11:1:1-1:4 2:1:5-1:6 15:1:7-1:8 14:1:9-1:14 2:1:15-1:16 7:1:17-1:18 13:1:19-1:23 4:1:24-1:28 12:1:29-1:33 2:1:34-1:35 5:1:36-1:41 0:1:41-1:41
 # 128
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `red`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `red`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 10:1:1-1:4 2:1:5-1:6 7:1:7-1:8 0:1:8-1:8
 # 129
 rejected
@@ -673,8 +673,8 @@ strict ok []
 tokens 0:1:1-1:1
 # 133
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 9:1:8-1:10 5:1:11-1:16 16:1:17-1:18 5:1:19-1:24 6:1:25-1:28 17:1:29-1:30 2:1:31-1:32 13:1:33-1:37 12:1:38-1:42 6:1:43-1:46 14:1:47-1:52 0:1:52-1:52
 # 134
 rejected
@@ -713,8 +713,8 @@ strict error 1:1: expected an items or end of input, found NUM
 tokens 2:1:1-1:2 11:1:3-1:6 13:1:7-1:11 0:1:11-1:11
 # 141
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:7: expected ";" after `red_x`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:7: expected ";", found NUM
 tokens 14:1:1-1:6 2:1:7-1:8 13:1:9-1:13 8:1:14-1:16 6:1:17-1:20 7:1:21-1:22 0:1:22-1:22
 # 142
 rejected
@@ -728,8 +728,8 @@ strict error 1:4: expected NUM after `_x`, found "own"
 tokens 8:1:1-1:3 6:1:4-1:7 14:1:8-1:13 13:1:14-1:18 11:1:19-1:22 17:1:23-1:24 11:1:25-1:28 2:1:29-1:30 11:1:31-1:34 5:1:35-1:40 18:1:41-1:42 0:1:42-1:42
 # 144
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `RED`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:5: expected ";" after `RED`, found ")"
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:5: expected ";", found ")"
 tokens 11:1:1-1:4 18:1:5-1:6 5:1:7-1:12 17:1:13-1:14 2:1:15-1:16 6:1:17-1:20 3:1:21-1:24 5:1:25-1:30 2:1:31-1:32 0:1:32-1:32
 # 145
 rejected
@@ -893,8 +893,8 @@ strict error 1:7: expected NUM after `auto_`, found "auto"
 tokens 5:1:1-1:6 4:1:7-1:11 16:1:12-1:13 12:1:14-1:18 2:1:19-1:20 9:1:21-1:23 9:1:24-1:26 16:1:27-1:28 0:1:28-1:28
 # 177
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "unexpected \")\" after `;`" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
-strict error 1:7: unexpected ")" after `;`
+error {SyntaxError :loc @1:7-1:8 :message "expected an item or end of input, found \")\"" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
+strict error 1:7: expected an item or end of input, found ")"
 tokens 10:1:1-1:4 16:1:5-1:6 18:1:7-1:8 0:1:8-1:8
 # 178
 rejected
@@ -953,13 +953,13 @@ strict error 1:5: expected NUM, "x" or "_x" after `rec`, found "("
 tokens 3:1:1-1:4 17:1:5-1:6 6:1:7-1:10 12:1:11-1:15 2:1:16-1:17 4:1:18-1:22 10:1:23-1:26 12:1:27-1:31 18:1:32-1:33 14:1:34-1:39 13:1:40-1:44 9:1:45-1:47 0:1:47-1:47
 # 189
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `RED`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `RED`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 11:1:1-1:4 2:1:5-1:6 7:1:7-1:8 13:1:9-1:13 3:1:14-1:17 14:1:18-1:23 6:1:24-1:27 2:1:28-1:29 15:1:30-1:31 4:1:32-1:36 0:1:36-1:36
 # 190
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 5:1:8-1:13 7:1:14-1:15 2:1:16-1:17 14:1:18-1:23 16:1:24-1:25 8:1:26-1:28 3:1:29-1:32 0:1:32-1:32
 # 191
 rejected
@@ -1013,8 +1013,8 @@ strict error 1:7: expected NUM after `own`, found "RED"
 tokens 17:1:1-1:2 6:1:3-1:6 11:1:7-1:10 5:1:11-1:16 8:1:17-1:19 9:1:20-1:22 14:1:23-1:28 12:1:29-1:33 13:1:34-1:38 2:1:39-1:40 6:1:41-1:44 12:1:45-1:49 13:1:50-1:54 8:1:55-1:57 0:1:57-1:57
 # 201
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "unexpected \")\" after `;`" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
-strict error 1:7: unexpected ")" after `;`
+error {SyntaxError :loc @1:7-1:8 :message "expected an item or end of input, found \")\"" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
+strict error 1:7: expected an item or end of input, found ")"
 tokens 11:1:1-1:4 16:1:5-1:6 18:1:7-1:8 14:1:9-1:14 6:1:15-1:18 16:1:19-1:20 14:1:21-1:26 6:1:27-1:30 0:1:30-1:30
 # 202
 rejected
@@ -1068,8 +1068,8 @@ strict error 1:1: expected an items or end of input, found NUM
 tokens 2:1:1-1:2 8:1:3-1:5 5:1:6-1:11 9:1:12-1:14 14:1:15-1:20 15:1:21-1:22 11:1:23-1:26 0:1:26-1:26
 # 212
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:14: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:14-1:15 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:14: expected ";", found NUM
 tokens 14:1:1-1:6 16:1:7-1:8 12:1:9-1:13 2:1:14-1:15 17:1:16-1:17 2:1:18-1:19 9:1:20-1:22 14:1:23-1:28 6:1:29-1:32 13:1:33-1:37 14:1:38-1:43 12:1:44-1:48 6:1:49-1:52 4:1:53-1:57 3:1:58-1:61 0:1:61-1:61
 # 213
 rejected
@@ -1078,8 +1078,8 @@ strict error 1:3: expected NUM after `x`, found "red"
 tokens 7:1:1-1:2 10:1:3-1:6 18:1:7-1:8 13:1:9-1:13 12:1:14-1:18 13:1:19-1:23 13:1:24-1:28 8:1:29-1:31 0:1:31-1:31
 # 214
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:7: expected ";" after `red_x`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:7: expected ";", found NUM
 tokens 14:1:1-1:6 2:1:7-1:8 17:1:9-1:10 14:1:11-1:16 4:1:17-1:21 14:1:22-1:27 16:1:28-1:29 0:1:29-1:29
 # 215
 rejected
@@ -1088,8 +1088,8 @@ strict error 1:6: expected NUM after `auto`, found "red"
 tokens 4:1:1-1:5 10:1:6-1:9 2:1:10-1:11 15:1:12-1:13 2:1:14-1:15 8:1:16-1:18 8:1:19-1:21 14:1:22-1:27 0:1:27-1:27
 # 216
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "unexpected NUM after `;`" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "NUM"}
-strict error 1:8: unexpected NUM after `;`
+error {SyntaxError :loc @1:8-1:9 :message "expected an item or end of input, found NUM" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "NUM"}
+strict error 1:8: expected an item or end of input, found NUM
 tokens 13:1:1-1:5 16:1:6-1:7 2:1:8-1:9 7:1:10-1:11 0:1:11-1:11
 # 217
 rejected
@@ -1098,8 +1098,8 @@ strict error 1:6: expected NUM after `auto_`, found end of input
 tokens 5:1:1-1:6 0:1:6-1:6
 # 218
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "unexpected \")\" after `;`" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
-strict error 1:8: unexpected ")" after `;`
+error {SyntaxError :loc @1:8-1:9 :message "expected an item or end of input, found \")\"" :expected ["end of input" "\"rec\"" "\"auto\"" "\"auto_\"" "\"own\"" "\"x\"" "\"_x\"" "\"_X\"" "\"red\"" "\"RED\"" "\"red_\"" "\"redX\"" "\"red_x\"" "\"f\"" "\"(\""] :found "\")\""}
+strict error 1:8: expected an item or end of input, found ")"
 tokens 13:1:1-1:5 16:1:6-1:7 18:1:8-1:9 15:1:10-1:11 12:1:12-1:16 10:1:17-1:20 0:1:20-1:20
 # 219
 rejected
@@ -1138,8 +1138,8 @@ strict error 1:4: expected NUM before ";"
 tokens 8:1:1-1:3 16:1:4-1:5 11:1:6-1:9 12:1:10-1:14 16:1:15-1:16 15:1:17-1:18 7:1:19-1:20 16:1:21-1:22 6:1:23-1:26 16:1:27-1:28 12:1:29-1:33 12:1:34-1:38 0:1:38-1:38
 # 226
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 0:1:7-1:7
 # 227
 rejected
@@ -1183,8 +1183,8 @@ strict error 1:5: expected ";" before "redX"
 tokens 11:1:1-1:4 13:1:5-1:9 15:1:10-1:11 17:1:12-1:13 5:1:14-1:19 18:1:20-1:21 9:1:22-1:24 17:1:25-1:26 2:1:27-1:28 18:1:29-1:30 2:1:31-1:32 18:1:33-1:34 6:1:35-1:38 3:1:39-1:42 2:1:43-1:44 0:1:44-1:44
 # 235
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:7: expected ";" after `red_x`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:7: expected ";", found NUM
 tokens 14:1:1-1:6 2:1:7-1:8 10:1:9-1:12 18:1:13-1:14 7:1:15-1:16 7:1:17-1:18 12:1:19-1:23 0:1:23-1:23
 # 236
 rejected
@@ -1263,8 +1263,8 @@ strict error 1:3: expected a node after `_X`, found end of input
 tokens 9:1:1-1:3 0:1:3-1:3
 # 251
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \";\" after `auto_ ...`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:9: expected ";" after `auto_ ...`, found NUM
+error {SyntaxError :loc @1:9-1:10 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:9: expected ";", found NUM
 tokens 5:1:1-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:15 16:1:16-1:17 15:1:18-1:19 14:1:20-1:25 10:1:26-1:29 2:1:30-1:31 6:1:32-1:35 17:1:36-1:37 18:1:38-1:39 0:1:39-1:39
 # 252
 rejected
@@ -1288,8 +1288,8 @@ strict error 1:4: expected NUM after `_x`, found "_x"
 tokens 8:1:1-1:3 8:1:4-1:6 11:1:7-1:10 6:1:11-1:14 6:1:15-1:18 0:1:18-1:18
 # 256
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "expected \";\" after `red_`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:12: expected ";" after `red_`, found ")"
+error {SyntaxError :loc @1:12-1:13 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:12: expected ";", found ")"
 tokens 10:1:1-1:4 16:1:5-1:6 12:1:7-1:11 18:1:12-1:13 18:1:14-1:15 0:1:15-1:15
 # 257
 rejected
@@ -1308,8 +1308,8 @@ strict error 1:1: expected an items or end of input, found NUM
 tokens 2:1:1-1:2 10:1:3-1:6 18:1:7-1:8 15:1:9-1:10 14:1:11-1:16 13:1:17-1:21 4:1:22-1:26 18:1:27-1:28 9:1:29-1:31 0:1:31-1:31
 # 260
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `RED`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `RED`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 11:1:1-1:4 2:1:5-1:6 7:1:7-1:8 3:1:9-1:12 0:1:12-1:12
 # 261
 rejected
@@ -1318,8 +1318,8 @@ strict error 1:5: expected ";" before "red_"
 tokens 11:1:1-1:4 12:1:5-1:9 13:1:10-1:14 7:1:15-1:16 17:1:17-1:18 10:1:19-1:22 17:1:23-1:24 15:1:25-1:26 2:1:27-1:28 9:1:29-1:31 13:1:32-1:36 4:1:37-1:41 4:1:42-1:46 2:1:47-1:48 0:1:48-1:48
 # 262
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "expected \";\" after `auto ...`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:8: expected ";" after `auto ...`, found NUM
+error {SyntaxError :loc @1:8-1:9 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:8: expected ";", found NUM
 tokens 4:1:1-1:5 2:1:6-1:7 2:1:8-1:9 0:1:9-1:9
 # 263
 rejected
@@ -1358,8 +1358,8 @@ strict error 1:1: expected an items or end of input, found ";"
 tokens 16:1:1-1:2 10:1:3-1:6 7:1:7-1:8 4:1:9-1:13 9:1:14-1:16 11:1:17-1:20 15:1:21-1:22 3:1:23-1:26 0:1:26-1:26
 # 270
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" after `red`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:5: expected ";" after `red`, found NUM
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:5: expected ";", found NUM
 tokens 10:1:1-1:4 2:1:5-1:6 16:1:7-1:8 9:1:9-1:11 15:1:12-1:13 14:1:14-1:19 14:1:20-1:25 0:1:25-1:25
 # 271
 rejected
@@ -1548,8 +1548,8 @@ strict ok []
 tokens 0:1:1-1:1
 # 308
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:6: expected ";" after `red_`, found ")"
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:6: expected ";", found ")"
 tokens 12:1:1-1:5 18:1:6-1:7 2:1:8-1:9 3:1:10-1:13 11:1:14-1:17 0:1:17-1:17
 # 309
 rejected
@@ -1733,8 +1733,8 @@ strict error 1:6: expected NUM after `auto`, found "redX"
 tokens 4:1:1-1:5 13:1:6-1:10 6:1:11-1:14 10:1:15-1:18 9:1:19-1:21 18:1:22-1:23 13:1:24-1:28 3:1:29-1:32 8:1:33-1:35 13:1:36-1:40 0:1:40-1:40
 # 345
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found \")\"" :expected ["\";\""] :found "\")\""}
-strict error 1:7: expected ";" after `red_x`, found ")"
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found \")\"" :expected ["\";\""] :found "\")\""}
+strict error 1:7: expected ";", found ")"
 tokens 14:1:1-1:6 18:1:7-1:8 5:1:9-1:14 6:1:15-1:18 11:1:19-1:22 0:1:22-1:22
 # 346
 rejected
@@ -1748,8 +1748,8 @@ strict error 1:3: expected NUM after `f`, found "RED"
 tokens 15:1:1-1:2 11:1:3-1:6 9:1:7-1:9 0:1:9-1:9
 # 348
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 9:1:8-1:10 18:1:11-1:12 16:1:13-1:14 2:1:15-1:16 9:1:17-1:19 5:1:20-1:25 5:1:26-1:31 17:1:32-1:33 2:1:34-1:35 17:1:36-1:37 3:1:38-1:41 8:1:42-1:44 0:1:44-1:44
 # 349
 rejected
@@ -1823,8 +1823,8 @@ strict error 1:3: expected a node after `(`, found "f"
 tokens 17:1:1-1:2 15:1:3-1:4 6:1:5-1:8 0:1:8-1:8
 # 363
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `redX`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `redX`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 13:1:1-1:5 2:1:6-1:7 10:1:8-1:11 14:1:12-1:17 17:1:18-1:19 17:1:20-1:21 14:1:22-1:27 0:1:27-1:27
 # 364
 rejected
@@ -1838,8 +1838,8 @@ strict error 1:1: expected an items or end of input, found NUM
 tokens 2:1:1-1:2 16:1:3-1:4 16:1:5-1:6 7:1:7-1:8 3:1:9-1:12 10:1:13-1:16 15:1:17-1:18 3:1:19-1:22 13:1:23-1:27 2:1:28-1:29 6:1:30-1:33 11:1:34-1:37 10:1:38-1:41 10:1:42-1:45 0:1:45-1:45
 # 366
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `red_`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `red_`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 12:1:1-1:5 2:1:6-1:7 11:1:8-1:11 13:1:12-1:16 11:1:17-1:20 14:1:21-1:26 8:1:27-1:29 10:1:30-1:33 4:1:34-1:38 9:1:39-1:41 0:1:41-1:41
 # 367
 rejected
@@ -1933,8 +1933,8 @@ strict error 1:12: expected ";" before "auto_"
 tokens 17:1:1-1:2 4:1:3-1:7 2:1:8-1:9 18:1:10-1:11 5:1:12-1:17 14:1:18-1:23 14:1:24-1:29 3:1:30-1:33 16:1:34-1:35 17:1:36-1:37 0:1:37-1:37
 # 385
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" after `red_x`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:7: expected ";" after `red_x`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:7: expected ";", found NUM
 tokens 14:1:1-1:6 2:1:7-1:8 0:1:8-1:8
 # 386
 rejected
@@ -1988,8 +1988,8 @@ strict error 1:6: expected ";" before "red_"
 tokens 12:1:1-1:5 12:1:6-1:10 16:1:11-1:12 17:1:13-1:14 4:1:15-1:19 13:1:20-1:24 9:1:25-1:27 15:1:28-1:29 0:1:29-1:29
 # 396
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \";\" after `redX`, found NUM" :expected ["\";\""] :found "NUM"}
-strict error 1:6: expected ";" after `redX`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected \";\", found NUM" :expected ["\";\""] :found "NUM"}
+strict error 1:6: expected ";", found NUM
 tokens 13:1:1-1:5 2:1:6-1:7 8:1:8-1:10 0:1:10-1:10
 # 397
 rejected

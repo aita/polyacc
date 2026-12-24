@@ -310,8 +310,8 @@ strict ok {Out :log ["none"] :final (Map) :colors (Map) :flags (Map (false []) (
 tokens 0:1:1-1:1
 # 62
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+strict error 1:6: expected an op or end of input, found NUM
 tokens 8:1:1-1:5 3:1:6-1:7 2:1:8-1:9 3:1:10-1:11 2:1:12-1:13 12:1:14-1:18 2:1:19-1:20 11:1:21-1:26 12:1:27-1:31 3:1:32-1:33 11:1:34-1:39 12:1:40-1:44 0:1:44-1:44
 # 63
 rejected
@@ -345,8 +345,8 @@ strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 12:1:5-1:9 12:1:10-1:14 3:1:15-1:16 6:1:17-1:20 9:1:21-1:26 2:1:27-1:28 3:1:29-1:30 11:1:31-1:36 10:1:37-1:40 0:1:40-1:40
 # 69
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found WORD
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:6: expected an op or end of input, found WORD
 tokens 8:1:1-1:5 2:1:6-1:7 4:1:8-1:11 8:1:12-1:16 0:1:16-1:16
 # 70
 rejected
@@ -425,8 +425,8 @@ strict error 1:5: expected WORD after `get`, found "green"
 tokens 6:1:1-1:4 11:1:5-1:10 3:1:11-1:12 8:1:13-1:17 12:1:18-1:22 2:1:23-1:24 5:1:25-1:28 9:1:29-1:34 5:1:35-1:38 2:1:39-1:40 5:1:41-1:44 5:1:45-1:48 0:1:48-1:48
 # 85
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found WORD
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:6: expected an op or end of input, found WORD
 tokens 8:1:1-1:5 2:1:6-1:7 2:1:8-1:9 5:1:10-1:13 11:1:14-1:19 9:1:20-1:25 2:1:26-1:27 2:1:28-1:29 5:1:30-1:33 0:1:33-1:33
 # 86
 rejected
@@ -485,8 +485,8 @@ strict error 1:5: expected WORD before "paint"
 tokens 5:1:1-1:4 9:1:5-1:10 8:1:11-1:15 5:1:16-1:19 3:1:20-1:21 6:1:22-1:25 10:1:26-1:29 7:1:30-1:34 5:1:35-1:38 2:1:39-1:40 6:1:41-1:44 10:1:45-1:48 10:1:49-1:52 3:1:53-1:54 3:1:55-1:56 0:1:56-1:56
 # 97
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found NUM
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+strict error 1:6: expected an op or end of input, found NUM
 tokens 8:1:1-1:5 3:1:6-1:7 12:1:8-1:12 6:1:13-1:16 9:1:17-1:22 9:1:23-1:28 6:1:29-1:32 4:1:33-1:36 6:1:37-1:40 12:1:41-1:45 0:1:45-1:45
 # 98
 accepted
@@ -690,8 +690,8 @@ strict error 1:4: expected WORD after `set`, found end of input
 tokens 4:1:1-1:4 0:1:4-1:4
 # 138
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `red`, found WORD" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM after `red`, found WORD
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `paint ...`, found WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM after `paint ...`, found WORD
 tokens 9:1:1-1:6 10:1:7-1:10 2:1:11-1:12 9:1:13-1:18 6:1:19-1:22 3:1:23-1:24 12:1:25-1:29 0:1:29-1:29
 # 139
 rejected
@@ -1020,8 +1020,8 @@ strict ok {Out :log ["none"] :final (Map) :colors (Map) :flags (Map (false []) (
 tokens 0:1:1-1:1
 # 204
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found WORD
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:6: expected an op or end of input, found WORD
 tokens 8:1:1-1:5 2:1:6-1:7 10:1:8-1:11 6:1:12-1:15 9:1:16-1:21 9:1:22-1:27 8:1:28-1:32 8:1:33-1:37 11:1:38-1:43 7:1:44-1:48 2:1:49-1:50 9:1:51-1:56 11:1:57-1:62 0:1:62-1:62
 # 205
 rejected
@@ -1280,8 +1280,8 @@ strict error 1:5: expected WORD before NUM
 tokens 4:1:1-1:4 3:1:5-1:6 11:1:7-1:12 11:1:13-1:18 8:1:19-1:23 0:1:23-1:23
 # 256
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:6: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found WORD
+error {SyntaxError :loc @1:6-1:7 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:6: expected an op or end of input, found WORD
 tokens 8:1:1-1:5 2:1:6-1:7 9:1:8-1:13 7:1:14-1:18 11:1:19-1:24 0:1:24-1:24
 # 257
 rejected
@@ -1305,8 +1305,8 @@ strict error 1:5: expected WORD after `set`, found "peek"
 tokens 4:1:1-1:4 7:1:5-1:9 2:1:10-1:11 7:1:12-1:16 0:1:16-1:16
 # 261
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `undo`, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
-strict error 1:11: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `undo`, found NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected an op or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+strict error 1:11: expected an op or end of input, found NUM
 tokens 8:1:1-1:5 8:1:6-1:10 3:1:11-1:12 8:1:13-1:17 10:1:18-1:21 11:1:22-1:27 9:1:28-1:33 3:1:34-1:35 7:1:36-1:40 10:1:41-1:44 2:1:45-1:46 3:1:47-1:48 3:1:49-1:50 6:1:51-1:54 0:1:54-1:54
 # 262
 rejected
@@ -1600,8 +1600,8 @@ strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:10 5:1:11-1:14 7:1:15-1:19 3:1:20-1:21 3:1:22-1:23 3:1:24-1:25 8:1:26-1:30 11:1:31-1:36 10:1:37-1:40 12:1:41-1:45 2:1:46-1:47 12:1:48-1:52 2:1:53-1:54 0:1:54-1:54
 # 320
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `del ...`, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
-strict error 1:7: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `del ...`, found NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected an op or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+strict error 1:7: expected an op or end of input, found NUM
 tokens 5:1:1-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 9:1:11-1:16 2:1:17-1:18 5:1:19-1:22 12:1:23-1:27 0:1:27-1:27
 # 321
 rejected
@@ -1890,8 +1890,8 @@ strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 7:1:5-1:9 8:1:10-1:14 0:1:14-1:14
 # 378
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `get ...`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:12: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `get ...`, found WORD
+error {SyntaxError :loc @1:12-1:13 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:12: expected an op or end of input, found WORD
 tokens 8:1:1-1:5 6:1:6-1:9 2:1:10-1:11 2:1:12-1:13 10:1:14-1:17 4:1:18-1:21 12:1:22-1:26 0:1:26-1:26
 # 379
 rejected
@@ -1900,8 +1900,8 @@ strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 12:1:6-1:10 5:1:11-1:14 2:1:15-1:16 8:1:17-1:21 6:1:22-1:25 9:1:26-1:31 12:1:32-1:36 5:1:37-1:40 2:1:41-1:42 10:1:43-1:46 7:1:47-1:51 0:1:51-1:51
 # 380
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `peek ...`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:8: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `peek ...`, found WORD
+error {SyntaxError :loc @1:8-1:9 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:8: expected an op or end of input, found WORD
 tokens 7:1:1-1:5 2:1:6-1:7 2:1:8-1:9 6:1:10-1:13 2:1:14-1:15 11:1:16-1:21 2:1:22-1:23 6:1:24-1:27 9:1:28-1:33 8:1:34-1:38 0:1:38-1:38
 # 381
 rejected
@@ -2005,8 +2005,8 @@ strict error 1:5: expected WORD after `del`, found "green"
 tokens 5:1:1-1:4 11:1:5-1:10 7:1:11-1:15 12:1:16-1:20 11:1:21-1:26 10:1:27-1:30 2:1:31-1:32 11:1:33-1:38 10:1:39-1:42 3:1:43-1:44 5:1:45-1:48 2:1:49-1:50 0:1:50-1:50
 # 401
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \"set\", \"del\", \"get\", \"peek\", \"undo\" or \"paint\" after `del ...`, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
-strict error 1:7: expected end of input, "set", "del", "get", "peek", "undo" or "paint" after `del ...`, found WORD
+error {SyntaxError :loc @1:7-1:8 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+strict error 1:7: expected an op or end of input, found WORD
 tokens 5:1:1-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:12 6:1:13-1:16 11:1:17-1:22 11:1:23-1:28 2:1:29-1:30 4:1:31-1:34 10:1:35-1:38 8:1:39-1:43 12:1:44-1:48 8:1:49-1:53 11:1:54-1:59 0:1:59-1:59
 # 402
 rejected

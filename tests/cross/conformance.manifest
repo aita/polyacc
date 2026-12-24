@@ -128,6 +128,22 @@ starts = ["main"]
 vocab = ["a", "b", "x", "y", "z", "(", ")", "+", "-", ",", ";", "=", "?"]
 configs = []
 
+[early]
+path = tests/cross/early.polyacc
+inputs = tests/cross/early.inputs
+expected = tests/cross/early.expected
+starts = ["main", "one"]
+vocab = ["a", "b", "bad", "(", ")", ":=", ",", ";", "<", "!", "?", "#", "{", "}", "$"]
+configs = [[], ["tuples=true"]]
+
+[early_repair]
+path = tests/cross/early_repair.polyacc
+inputs = tests/cross/early_repair.inputs
+expected = tests/cross/early_repair.expected
+starts = ["main"]
+vocab = ["1", "13", "-", "(", ")", ",", ";", "!", "?", "[", "]"]
+configs = []
+
 [unicode]
 path = tests/cross/unicode.polyacc
 inputs = tests/cross/unicode.inputs

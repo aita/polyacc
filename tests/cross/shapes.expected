@@ -275,8 +275,8 @@ strict error 1:1: expected "pos", found N
 tokens 2:1:1-1:3 3:1:4-1:7 2:1:8-1:9 10:1:10-1:12 0:1:12-1:12
 # 55
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input after `?`, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
-strict error 1:3: expected end of input after `?`, found "dot"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
+strict error 1:3: expected end of input, found "dot"
 tokens 7:1:1-1:2 11:1:3-1:6 12:1:7-1:10 12:1:11-1:14 2:1:15-1:17 3:1:18-1:21 11:1:22-1:25 9:1:26-1:29 1:1:30-1:31 2:1:32-1:33 2:1:34-1:36 3:1:37-1:39 7:1:40-1:41 0:1:41-1:41
 # 56
 rejected
@@ -460,8 +460,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 2:1:3-1:5 0:1:5-1:5
 # 92
 rejected
-error {SyntaxError :loc @1:5-1:7 :message "expected end of input after `dot`, found N" :expected ["end of input"] :found "N"}
-strict error 1:5: expected end of input after `dot`, found N
+error {SyntaxError :loc @1:5-1:7 :message "expected end of input, found N" :expected ["end of input"] :found "N"}
+strict error 1:5: expected end of input, found N
 tokens 11:1:1-1:4 2:1:5-1:7 11:1:8-1:11 1:1:12-1:13 2:1:14-1:15 0:1:15-1:15
 # 93
 rejected
@@ -885,8 +885,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 4:1:3-1:4 2:1:5-1:6 9:1:7-1:10 12:1:11-1:14 2:1:15-1:16 2:1:17-1:18 7:1:19-1:20 12:1:21-1:24 0:1:24-1:24
 # 177
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input after `dot`, found \"box\"" :expected ["end of input"] :found "\"box\""}
-strict error 1:5: expected end of input after `dot`, found "box"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input, found \"box\"" :expected ["end of input"] :found "\"box\""}
+strict error 1:5: expected end of input, found "box"
 tokens 11:1:1-1:4 8:1:5-1:8 2:1:9-1:11 3:1:12-1:14 2:1:15-1:16 12:1:17-1:20 3:1:21-1:23 7:1:24-1:25 12:1:26-1:29 3:1:30-1:33 6:1:34-1:35 2:1:36-1:38 3:1:39-1:41 0:1:41-1:41
 # 178
 rejected
@@ -910,8 +910,8 @@ strict error 1:1: expected an opt, found "box"
 tokens 8:1:1-1:4 9:1:5-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:18 2:1:19-1:20 2:1:21-1:23 4:1:24-1:25 10:1:26-1:28 1:1:29-1:30 3:1:31-1:34 0:1:34-1:34
 # 182
 rejected
-error {SyntaxError :loc @1:5-1:7 :message "expected end of input after `dot`, found W" :expected ["end of input"] :found "W"}
-strict error 1:5: expected end of input after `dot`, found W
+error {SyntaxError :loc @1:5-1:7 :message "expected end of input, found W" :expected ["end of input"] :found "W"}
+strict error 1:5: expected end of input, found W
 tokens 11:1:1-1:4 3:1:5-1:7 2:1:8-1:9 3:1:10-1:13 1:1:14-1:15 12:1:16-1:19 12:1:20-1:23 7:1:24-1:25 9:1:26-1:29 11:1:30-1:33 10:1:34-1:36 0:1:36-1:36
 # 183
 rejected
@@ -990,8 +990,8 @@ strict error 1:1: expected "(", found ","
 tokens 6:1:1-1:2 2:1:3-1:4 9:1:5-1:8 1:1:9-1:10 6:1:11-1:12 1:1:13-1:14 11:1:15-1:18 3:1:19-1:22 6:1:23-1:24 3:1:25-1:27 0:1:27-1:27
 # 198
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input after `dot`, found \",\"" :expected ["end of input"] :found "\",\""}
-strict error 1:5: expected end of input after `dot`, found ","
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \",\"" :expected ["end of input"] :found "\",\""}
+strict error 1:5: expected end of input, found ","
 tokens 11:1:1-1:4 6:1:5-1:6 3:1:7-1:9 10:1:10-1:12 12:1:13-1:16 2:1:17-1:18 12:1:19-1:22 3:1:23-1:25 2:1:26-1:27 2:1:28-1:30 2:1:31-1:32 2:1:33-1:34 0:1:34-1:34
 # 199
 rejected
@@ -1010,8 +1010,8 @@ strict error 1:1: expected "(", found ","
 tokens 6:1:1-1:2 9:1:3-1:6 3:1:7-1:9 6:1:10-1:11 1:1:12-1:13 12:1:14-1:17 4:1:18-1:19 0:1:19-1:19
 # 202
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input after `?`, found \"box\"" :expected ["end of input"] :found "\"box\""}
-strict error 1:3: expected end of input after `?`, found "box"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input, found \"box\"" :expected ["end of input"] :found "\"box\""}
+strict error 1:3: expected end of input, found "box"
 tokens 7:1:1-1:2 8:1:3-1:6 6:1:7-1:8 2:1:9-1:10 8:1:11-1:14 0:1:14-1:14
 # 203
 rejected
@@ -1045,8 +1045,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 0:1:2-1:2
 # 209
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "expected end of input after `?`, found \"if\"" :expected ["end of input"] :found "\"if\""}
-strict error 1:3: expected end of input after `?`, found "if"
+error {SyntaxError :loc @1:3-1:5 :message "expected end of input, found \"if\"" :expected ["end of input"] :found "\"if\""}
+strict error 1:3: expected end of input, found "if"
 tokens 7:1:1-1:2 10:1:3-1:5 2:1:6-1:7 2:1:8-1:10 12:1:11-1:14 0:1:14-1:14
 # 210
 rejected
@@ -1060,8 +1060,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 3:1:3-1:6 11:1:7-1:10 7:1:11-1:12 4:1:13-1:14 8:1:15-1:18 6:1:19-1:20 3:1:21-1:23 0:1:23-1:23
 # 212
 rejected
-error {SyntaxError :loc @1:5-1:7 :message "expected end of input after `dot`, found N" :expected ["end of input"] :found "N"}
-strict error 1:5: expected end of input after `dot`, found N
+error {SyntaxError :loc @1:5-1:7 :message "expected end of input, found N" :expected ["end of input"] :found "N"}
+strict error 1:5: expected end of input, found N
 tokens 11:1:1-1:4 2:1:5-1:7 2:1:8-1:10 2:1:11-1:12 1:1:13-1:14 1:1:15-1:16 0:1:16-1:16
 # 213
 rejected
@@ -1225,8 +1225,8 @@ strict error 1:1: expected "pos", found "tag"
 tokens 9:1:1-1:4 5:1:5-1:6 10:1:7-1:9 1:1:10-1:11 6:1:12-1:13 4:1:14-1:15 2:1:16-1:17 1:1:18-1:19 1:1:20-1:21 10:1:22-1:24 3:1:25-1:28 11:1:29-1:32 3:1:33-1:35 2:1:36-1:37 8:1:38-1:41 0:1:41-1:41
 # 245
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input after `?`, found \",\"" :expected ["end of input"] :found "\",\""}
-strict error 1:3: expected end of input after `?`, found ","
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \",\"" :expected ["end of input"] :found "\",\""}
+strict error 1:3: expected end of input, found ","
 tokens 7:1:1-1:2 6:1:3-1:4 12:1:5-1:8 4:1:9-1:10 3:1:11-1:14 3:1:15-1:18 10:1:19-1:21 0:1:21-1:21
 # 246
 rejected
@@ -1735,8 +1735,8 @@ strict error 1:1: expected a shape, found W
 tokens 3:1:1-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 347
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input after `?`, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
-strict error 1:3: expected end of input after `?`, found "dot"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
+strict error 1:3: expected end of input, found "dot"
 tokens 7:1:1-1:2 11:1:3-1:6 2:1:7-1:8 2:1:9-1:11 10:1:12-1:14 2:1:15-1:16 7:1:17-1:18 10:1:19-1:21 3:1:22-1:24 4:1:25-1:26 7:1:27-1:28 4:1:29-1:30 2:1:31-1:32 0:1:32-1:32
 # 348
 rejected
@@ -1885,8 +1885,8 @@ strict error 1:3: expected end of input, found N
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:7 2:1:8-1:9 2:1:10-1:12 6:1:13-1:14 2:1:15-1:17 2:1:18-1:19 12:1:20-1:23 3:1:24-1:26 0:1:26-1:26
 # 377
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input after `dot`, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
-strict error 1:5: expected end of input after `dot`, found "dot"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
+strict error 1:5: expected end of input, found "dot"
 tokens 11:1:1-1:4 11:1:5-1:8 5:1:9-1:10 10:1:11-1:13 5:1:14-1:15 11:1:16-1:19 2:1:20-1:21 2:1:22-1:23 4:1:24-1:25 2:1:26-1:28 5:1:29-1:30 2:1:31-1:33 2:1:34-1:35 0:1:35-1:35
 # 378
 rejected
@@ -1975,8 +1975,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 8:1:3-1:6 3:1:7-1:10 10:1:11-1:13 2:1:14-1:16 7:1:17-1:18 1:1:19-1:20 3:1:21-1:23 12:1:24-1:27 9:1:28-1:31 0:1:31-1:31
 # 395
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input after `?`, found N" :expected ["end of input"] :found "N"}
-strict error 1:3: expected end of input after `?`, found N
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found N" :expected ["end of input"] :found "N"}
+strict error 1:3: expected end of input, found N
 tokens 7:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 396
 rejected
@@ -2015,8 +2015,8 @@ strict error 1:1: expected "pos", found end of input
 tokens 0:1:1-1:1
 # 403
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input after `?`, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
-strict error 1:3: expected end of input after `?`, found "dot"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
+strict error 1:3: expected end of input, found "dot"
 tokens 7:1:1-1:2 11:1:3-1:6 6:1:7-1:8 9:1:9-1:12 0:1:12-1:12
 # 404
 rejected
@@ -2025,8 +2025,8 @@ strict error 1:3: expected end of input, found N
 tokens 2:1:1-1:2 2:1:3-1:5 2:1:6-1:7 6:1:8-1:9 10:1:10-1:12 3:1:13-1:16 2:1:17-1:18 2:1:19-1:20 5:1:21-1:22 10:1:23-1:25 10:1:26-1:28 2:1:29-1:31 0:1:31-1:31
 # 405
 rejected
-error {SyntaxError :loc @1:5-1:7 :message "expected end of input after `dot`, found W" :expected ["end of input"] :found "W"}
-strict error 1:5: expected end of input after `dot`, found W
+error {SyntaxError :loc @1:5-1:7 :message "expected end of input, found W" :expected ["end of input"] :found "W"}
+strict error 1:5: expected end of input, found W
 tokens 11:1:1-1:4 3:1:5-1:7 5:1:8-1:9 6:1:10-1:11 2:1:12-1:13 8:1:14-1:17 11:1:18-1:21 3:1:22-1:24 0:1:24-1:24
 # 406
 rejected

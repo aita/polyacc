@@ -223,29 +223,29 @@ $ polyacc run sums.polyacc -e '1 + 2;' --trace
   state 0
 read    NUM "1" at 1:1-1:2
 reduce  list_rev(line) ->   => []
-  state 3
+  state 2
 shift   NUM
-  state 6
-read    "+" "+" at 1:3-1:4
-reduce  sum -> NUM  => (Num 1)
   state 8
+reduce  sum -> NUM  => (Num 1)
+  state 5
+read    "+" "+" at 1:3-1:4
 shift   "+"
-  state 10
+  state 6
 read    NUM "2" at 1:5-1:6
 shift   NUM
   state 12
-read    ";" ";" at 1:6-1:7
 reduce  sum -> sum "+" NUM  => (Add (Num 1) (Num 2))
-  state 8
+  state 5
+read    ";" ";" at 1:6-1:7
 shift   ";"
   state 11
-read    end of input "" at 1:7-1:7
 reduce  line -> sum ";"  => (Add (Num 1) (Num 2))
-  state 7
+  state 9
 reduce  list_rev(line) -> list_rev(line) line  => [(Add (Num 1) (Num 2))]
-  state 3
-reduce  list(line) -> list_rev(line)  => [(Add (Num 1) (Num 2))]
   state 2
+read    end of input "" at 1:7-1:7
+reduce  list(line) -> list_rev(line)  => [(Add (Num 1) (Num 2))]
+  state 7
 reduce  sums -> list(line)
 accept  [(Add (Num 1) (Num 2))]
 ```
@@ -395,17 +395,17 @@ need it to understand a [conflict](rules.md#conflicts), or the numbers in a trac
 ```console
 $ polyacc states sums.polyacc
 ...
-state 8
+state 5
     line -> sum . ";"
     sum -> sum . "+" NUM
     sum -> sum . "-" NUM
-    on "+"          shift 10
-    on ";"          shift 11
-    on "-"          shift 12
+    on "+"          shift 6
+    on ";"          shift 12
+    on "-"          shift 7
 ...
 ```
 
-In state 8 a `sum` has been read. A `"+"` leads to state 10, and so on. An item such as
+In state 5 a `sum` has been read. A `"+"` leads to state 6, and so on. An item such as
 `line -> sum . ";"` is an alternative with a dot for the place that has been reached.
 
 With features, there is a table for each combination that has a grammar of its own.
@@ -431,11 +431,11 @@ digraph lr {
   edge [fontname="monospace", fontsize=10];
   s0 [label="state 0\lsums' -> . sums EOF\lreduce list_rev(line) -> ε on $ error NUM\l", style="bold,filled", fillcolor=lightyellow];
   s1 [label="state 1\lsums' -> sums . EOF\laccept\l"];
-  s2 [label="state 2\lsums -> list(line) .\lreduce sums -> list(line) on $\l"];
-  s3 [label="state 3\llist_rev(line) -> list_rev(line) . line\llist(line) -> list_rev(line) .\lreduce list(line) -> list_rev(line) on $\l"];
+  s2 [label="state 2\llist_rev(line) -> list_rev(line) . line\llist(line) -> list_rev(line) .\lreduce list(line) -> list_rev(line) on $\l"];
+  s7 [label="state 7\lsums -> list(line) .\lreduce sums -> list(line) on $\l"];
   s0 -> s1 [label="sums", style=dashed];
-  s0 -> s2 [label="list(line)", style=dashed];
-  s0 -> s3 [label="list_rev(line)", style=dashed];
+  s0 -> s7 [label="list(line)", style=dashed];
+  s0 -> s2 [label="list_rev(line)", style=dashed];
 }
 ```
 

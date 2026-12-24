@@ -685,8 +685,10 @@ impl<'a> Emitter<'a> {
         self.line("");
         // The states of each configuration, loaded when first used
         self.line(format!("const $TABLES: ($Tables | null)[] = [{}];", vec!["null"; l.configs.len()].join(", ")));
+        let reducing: Vec<String> = l.configs.iter().map(|s| s.reducing.to_string()).collect();
+        self.line(format!("const $REDUCING: readonly number[] = [{}];", reducing.join(", ")));
         self.line("function $tables(i: number): $Tables {");
-        self.line("  return ($TABLES[i] ??= $loadTables($tableData(i), $sh()));");
+        self.line("  return ($TABLES[i] ??= $loadTables($tableData(i), $REDUCING[i]!, $sh()));");
         self.line("}");
         self.line("function $tableData(i: number): $Reader {");
         self.line("  switch (i) {");

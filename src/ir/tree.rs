@@ -206,6 +206,7 @@ fn table(t: &Table) -> Tree {
         vec![
             ("num_states", int(t.num_states)),
             ("start_states", ints(&t.start_states)),
+            ("reducing", int(t.reducing)),
             ("productions", ints(&t.productions)),
             ("action", list(&t.action, |row| pairs(row))),
             ("goto", list(&t.goto, |row| pairs(row))),

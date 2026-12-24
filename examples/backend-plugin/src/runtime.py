@@ -853,6 +853,7 @@ class Tables:
         e = t["errors"]
         self.categories, self.err_expects, self.err_ctx, self.err_bracket = e["categories"], e["expects"], e["ctx"], e["bracket"]
         self.start_states = t["start_states"]
+        self.reducing = t["reducing"]
         self.x = x
 
     def prod(self, p):
@@ -981,9 +982,13 @@ def _token_error(tok):
 
 def _decide(env):
     la = env.la
+    t = env.t
+    # The states from `reducing` on only reduce, by one production: that needs no token. Right after a
+    # recovery the token is read first: if the action fails, it is discarded, so recovery comes to an end
+    if env.top.state >= t.reducing and (la is not None or env.err_shifts < _ERR_SHIFTS):
+        return AboutToReduce(env, _only_reduction(t.action[env.top.state]))
     if la is None:
         return InputNeeded(env)
-    t = env.t
     code = t.action[env.top.state].get(la.kind)
     if code is None:
         if la.kind == 1:
@@ -1223,10 +1228,10 @@ def run_recover(t, state, tokens):
             if isinstance(nxt, _Insert):
                 e = cp.env
                 fr = _Frame(t.goto[e.top.state][nxt.nt], nxt.value, nxt.loc, e.top)
-                cp = InputNeeded(Env(e.t, fr, e.la, e.err_shifts, e.errors))
+                cp = _decide(Env(e.t, fr, e.la, e.err_shifts, e.errors))
             else:
                 cp = cp.offer(nxt)
-        elif isinstance(cp, HandlingError) and REPAIR_TERMS and cp.pop == 0 and not cp.consume and not pending:
+        elif isinstance(cp, HandlingError) and REPAIR_TERMS and cp.pop == 0 and not cp.consume and cp.env.la is not None and not pending:
             rep = _try_repair(cp, pending, buf, it)
             cp = rep if rep is not None else cp.resume()
         elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):

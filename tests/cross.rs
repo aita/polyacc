@@ -2185,6 +2185,41 @@ fn cross_fails() {
 }
 
 #[test]
+fn cross_early() {
+    run_spec(&Spec {
+        path: "tests/cross/early.polyacc",
+        starts: &[("main", "Main"), ("one", "One")],
+        vocab: &["a", "b", "bad", "(", ")", ":=", ",", ";", "<", "!", "?", "#", "{", "}", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["default_features", "{ tuples = true }"],
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(tuples=True)", "m.Features{Tuples: true}", "m::Features { tuples: true }", "{.tuples = true}"],
+        ],
+    });
+}
+
+#[test]
+fn cross_early_repair() {
+    run_spec(&Spec {
+        path: "tests/cross/early_repair.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["1", "13", "-", "(", ")", ",", ";", "!", "?", "[", "]"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_unicode() {
     run_spec(&Spec {
         path: "tests/cross/unicode.polyacc",

@@ -658,6 +658,9 @@ type tyParseTables struct {
 	gotoCells  []tyGotoCell
 	actBase    []tyActBase
 	actDefault []tyActDefault
+	// The states from this one on only reduce, by actDefault, so the parser does it before it reads
+	// the next token
+	reducing int
 	gotoBase   []tyGotoBase
 	prods      []tyProd
 	termNames  []string
@@ -981,10 +984,15 @@ func tyTokenError(tok *Token) *SyntaxError {
 
 func tyDecide(env *Env) Checkpoint {
 	la := env.lookahead
+	t := env.tables
+	// Right after a recovery the token is read first: if the action fails, that token is discarded, so
+	// recovery comes to an end
+	if s := env.top.state; s >= t.reducing && (la != nil || env.errShifts < tyErrShifts) {
+		return &AboutToReduce{env, int(t.actDefault[s])}
+	}
 	if la == nil {
 		return &InputNeeded{env}
 	}
-	t := env.tables
 	code, ok := t.act(env.top.state, la.Kind)
 	if !ok {
 		if la.Kind == 1 {
@@ -1328,53 +1336,63 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any
 	locs := make([]Loc, 1, 256)
 	states[0] = state
 	locs[0] = NoLoc
+	reducing := t.reducing
+	// The next token, once it is read
+	var tok *Token
 	for {
-		tok := tokens[*i]
-		if *i < len(tokens)-1 {
-			*i++
-		}
-		if tok.Kind == 1 {
-			return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, x)}, &tok
-		}
-		for {
+		var prod int
+		if state >= reducing {
+			prod = int(t.actDefault[state])
+		} else {
+			if tok == nil {
+				tok = &tokens[*i]
+				if *i < len(tokens)-1 {
+					*i++
+				}
+				if tok.Kind == 1 {
+					return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, x)}, tok
+				}
+			}
 			code, ok := t.act(state, tok.Kind)
 			if !ok {
-				return nil, tyDecide(tyEnvOf(t, states, values, locs, &tok, x)), nil
+				return nil, tyDecide(tyEnvOf(t, states, values, locs, tok, x)), nil
 			}
 			if code >= 0 {
 				state = code
 				states = append(states, state)
 				values = append(values, tok.Value)
 				locs = append(locs, tok.Loc)
-				break
+				tok = nil
+				continue
 			}
 			if code == -1 {
 				return values[len(values)-1], nil, nil
 			}
-			p := t.prods[-code-2]
-			base := len(values) - p.n
-			var loc Loc
-			if p.n > 0 {
-				loc = Loc{locs[base].Start, locs[base+p.n-1].End}
-			} else {
-				loc = Loc{locs[base-1].End, locs[base-1].End}
-			}
-			value, info := tyCall(p.fn, values[base:], locs[base:], loc, x)
-			if info != nil {
-				env := tyEnvOf(t, states, values, locs, &tok, x)
-				return nil, &HandlingError{env, info, info, p.n, false}, nil
-			}
-			for k := base; k < len(values); k++ {
-				values[k] = nil
-			}
-			states = states[:base]
-			values = values[:base]
-			locs = locs[:base]
-			state = t.gotoOf(states[base-1], p.lhs)
-			states = append(states, state)
-			values = append(values, value)
-			locs = append(locs, loc)
+			prod = -code - 2
 		}
+		p := t.prods[prod]
+		base := len(values) - p.n
+		var loc Loc
+		if p.n > 0 {
+			loc = Loc{locs[base].Start, locs[base+p.n-1].End}
+		} else {
+			loc = Loc{locs[base-1].End, locs[base-1].End}
+		}
+		value, info := tyCall(p.fn, values[base:], locs[base:], loc, x)
+		if info != nil {
+			env := tyEnvOf(t, states, values, locs, tok, x)
+			return nil, &HandlingError{env, info, info, p.n, false}, nil
+		}
+		for k := base; k < len(values); k++ {
+			values[k] = nil
+		}
+		states = states[:base]
+		values = values[:base]
+		locs = locs[:base]
+		state = t.gotoOf(states[base-1], p.lhs)
+		states = append(states, state)
+		values = append(values, value)
+		locs = append(locs, loc)
 	}
 }
 
@@ -1400,6 +1418,11 @@ func tyEnvOf(t *tyParseTables, states []int, values []any, locs []Loc, la *Token
 	var top *tyFrame
 	for k := range states {
 		top = &tyFrame{states[k], values[k], locs[k], top}
+	}
+	if la != nil {
+		// Not the caller's token
+		tok := *la
+		la = &tok
 	}
 	return &Env{t, top, la, x, 0, nil}
 }
@@ -1450,7 +1473,7 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 				if ins.nt >= 0 {
 					e := c.Env.with()
 					e.top = &tyFrame{t.gotoOf(e.top.state, ins.nt), ins.tok.Value, ins.tok.Loc, e.top}
-					cp = &InputNeeded{e}
+					cp = tyDecide(e)
 				} else {
 					cp = c.Offer(ins.tok)
 				}
@@ -1467,7 +1490,7 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 			cp = c.Resume()
 		case *HandlingError:
 			var rep Checkpoint
-			if len(t.repairTerms) > 0 && c.pop == 0 && !c.consume && len(pending) == 0 {
+			if len(t.repairTerms) > 0 && c.pop == 0 && !c.consume && c.Env.lookahead != nil && len(pending) == 0 {
 				rep = tyTryRepair(c, &pending, &buf, next)
 			}
 			if rep != nil {

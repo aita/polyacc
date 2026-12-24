@@ -1234,6 +1234,9 @@ typedef struct {
     const TyGotoCell *goto_cells;
     const TyActBase *act_base;
     const TyActDefault *act_default;
+    /* The states from this one on only reduce, by act_default, so the parser does it before it reads the
+     * next token */
+    int reducing;
     const TyGotoBase *goto_base;
     const TyProd *prods;
     int num_terms;
@@ -1661,8 +1664,15 @@ static TyPCheckpoint ty_handling(const TyPEnv *env, TyPSyntaxError *error, TyPSy
 
 static TyPCheckpoint ty_decide(const TyPEnv *env) {
     const TyPToken *la = env->lookahead;
-    if (!la) return ty_cp(TYP_INPUT_NEEDED, env);
     const TyParseTables *t = env->tables;
+    /* Right after a recovery the token is read first: if the action fails, that token is discarded, so
+     * recovery comes to an end */
+    if (env->top->state >= t->reducing && (la || env->err_shifts < TY_ERR_SHIFTS)) {
+        TyPCheckpoint c = ty_cp(TYP_ABOUT_TO_REDUCE, env);
+        c.production = (int)t->act_default[env->top->state];
+        return c;
+    }
+    if (!la) return ty_cp(TYP_INPUT_NEEDED, env);
     int32_t code;
     if (!ty_action(t, env->top->state, la->kind, &code)) {
         if (la->kind == 1) return ty_handling(env, NULL, ty_token_error(env->arena, la), 0, true);
@@ -1904,14 +1914,22 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
     TyCtx cx = {a, x, {0}, ty_no_loc, NULL};
     bool ok = false;
     *pending = NULL;
+    const int reducing = t->reducing;
+    /* The next token, once it is read */
+    const TyPToken *tok = NULL;
     for (;;) {
-        const TyPToken *tok = ty_next(src);
-        if (tok->kind == 1) {
-            *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL));
-            *pending = tok;
-            goto done;
-        }
-        for (;;) {
+        int prod;
+        if (state >= reducing) {
+            prod = (int)t->act_default[state];
+        } else {
+            if (!tok) {
+                tok = ty_next(src);
+                if (tok->kind == 1) {
+                    *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL));
+                    *pending = tok;
+                    goto done;
+                }
+            }
             int32_t code;
             if (!ty_action(t, state, tok->kind, &code)) {
                 *cp = ty_decide(ty_env_of(t, a, x, &s, tok));
@@ -1923,40 +1941,42 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
                 s.states[s.n] = code;
                 s.vals[s.n] = tok->value;
                 s.locs[s.n++] = tok->loc;
-                break;
+                tok = NULL;
+                continue;
             }
             if (code == -1) {
                 *value = s.vals[s.n - 1];
                 ok = true;
                 goto done;
             }
-            const TyProd *p = &t->prods[-code - 2];
-            /* An empty production grows the stack */
-            if (s.n == s.cap) ty_stack_grow(&s);
-            size_t base = s.n - (size_t)p->n;
-            TyPLoc *l = s.locs + base;
-            if (p->pick >= 0) {
-                /* The value of one symbol: the location is all that may change */
-                if (p->n > 1) {
-                    s.vals[base] = s.vals[base + (size_t)p->pick];
-                    l->end = l[p->n - 1].end;
-                }
-            } else {
-                TyPLoc loc = p->n > 0 ? (TyPLoc){l->start, l[p->n - 1].end} : (TyPLoc){l[-1].end, l[-1].end};
-                void *out = NULL;
-                if (!p->fn(&cx, s.vals + base, l, &loc, &out)) {
-                    TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-                    *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, TY_STR("")};
-                    *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, p->n, false);
-                    goto done;
-                }
-                s.vals[base] = out;
-                *l = loc;
-            }
-            state = ty_goto(t, s.states[base - 1], p->lhs);
-            s.states[base] = state;
-            s.n = base + 1;
+            prod = -code - 2;
         }
+        const TyProd *p = &t->prods[prod];
+        /* An empty production grows the stack */
+        if (s.n == s.cap) ty_stack_grow(&s);
+        size_t base = s.n - (size_t)p->n;
+        TyPLoc *l = s.locs + base;
+        if (p->pick >= 0) {
+            /* The value of one symbol: the location is all that may change */
+            if (p->n > 1) {
+                s.vals[base] = s.vals[base + (size_t)p->pick];
+                l->end = l[p->n - 1].end;
+            }
+        } else {
+            TyPLoc loc = p->n > 0 ? (TyPLoc){l->start, l[p->n - 1].end} : (TyPLoc){l[-1].end, l[-1].end};
+            void *out = NULL;
+            if (!p->fn(&cx, s.vals + base, l, &loc, &out)) {
+                TyPSyntaxError *e = ty_alloc(a, sizeof *e);
+                *e = (TyPSyntaxError){cx.err_loc, cx.err_msg, {0, NULL}, TY_STR("")};
+                *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, p->n, false);
+                goto done;
+            }
+            s.vals[base] = out;
+            *l = loc;
+        }
+        state = ty_goto(t, s.states[base - 1], p->lhs);
+        s.states[base] = state;
+        s.n = base + 1;
     }
 done:
     free(s.states);
@@ -2208,7 +2228,7 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TySo
                     TyFrame *nf = ty_alloc(a, sizeof *nf);
                     *nf = (TyFrame){ty_goto(t, e->top->state, s->nt), s->tok.value, s->tok.loc, e->top};
                     e->top = nf;
-                    cp = ty_cp(TYP_INPUT_NEEDED, e);
+                    cp = ty_decide(e);
                 } else {
                     cp = tyP_offer(cp, s->tok);
                 }
@@ -2218,7 +2238,7 @@ static void *ty_run_recover(const TyParseTables *t, int state, TyPArena *a, TySo
             break;
         }
         case TYP_HANDLING_ERROR:
-            if (t->repair_terms_len > 0 && cp.ty_pop == 0 && !cp.ty_consume && iins == nins) {
+            if (t->repair_terms_len > 0 && cp.ty_pop == 0 && !cp.ty_consume && cp.env->lookahead && iins == nins) {
                 TyPCheckpoint r;
                 if (ty_try_repair(cp, tokens, &p, ins, &nins, &r)) {
                     iins = 0;

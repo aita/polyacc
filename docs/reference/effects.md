@@ -161,42 +161,42 @@ $ polyacc run typedefs.polyacc -e 'typedef a; a * b;' --trace
   state 0
 read    "typedef" "typedef" at 1:1-1:8
 reduce  list_rev(stmt) ->   => []
-  state 3
+  state 2
 shift   "typedef"
-  state 6
+  state 5
 read    NAME "a" at 1:9-1:10
 shift   NAME
-  state 11
+  state 8
 read    ";" ";" at 1:10-1:11
 shift   ";"
-  state 14
-read    NAME "a" at 1:12-1:13
+  state 15
 reduce  stmt -> "typedef" NAME ";"  => (Typedef "a")
-  state 8
+  state 14
 effect  Known = (Map ("a" true))
 reduce  list_rev(stmt) -> list_rev(stmt) stmt  => [(Typedef "a")]
-  state 3
+  state 2
+read    NAME "a" at 1:12-1:13
 guard   NAME (type_name) => true
 shift   NAME (type_name)
-  state 7
-read    "*" "*" at 1:14-1:15
+  state 13
 reduce  type_name -> NAME (type_name)  => "a"
-  state 9
+  state 6
+read    "*" "*" at 1:14-1:15
 shift   "*"
-  state 12
+  state 9
 read    NAME "b" at 1:16-1:17
 shift   NAME
-  state 15
+  state 11
 read    ";" ";" at 1:17-1:18
 shift   ";"
   state 17
-read    end of input "" at 1:18-1:18
 reduce  stmt -> type_name "*" NAME ";"  => (Declare "a" "b")
-  state 8
+  state 14
 reduce  list_rev(stmt) -> list_rev(stmt) stmt  => [(Typedef "a") (Declare "a" "b")]
-  state 3
-reduce  list(stmt) -> list_rev(stmt)  => [(Typedef "a") (Declare "a" "b")]
   state 2
+read    end of input "" at 1:18-1:18
+reduce  list(stmt) -> list_rev(stmt)  => [(Typedef "a") (Declare "a" "b")]
+  state 12
 reduce  program -> list(stmt)
 accept  [(Typedef "a") (Declare "a" "b")]
 ```

@@ -608,6 +608,7 @@ impl<'a> Emitter<'a> {
             for ((name, ty), x) in fields.iter().zip([&s.act_base, &s.act_default, &s.goto_base, &s.kernel, &s.error]) {
                 let _ = writeln!(configs, "  {} = {};", name, nums_literal(x, self.offset(ty)));
             }
+            let _ = writeln!(configs, "  reducing = {};", s.reducing);
             let mut extra = Vec::new();
             for ((s, k), codes) in crate::backend::glr_extra(self.c, t) {
                 extra.extend([codes.len() as i64 + 2, s as i64, k as i64]);

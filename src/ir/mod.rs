@@ -373,6 +373,9 @@ pub struct Table {
     pub num_states: usize,
     /// The start state of each start rule (as `Ir::starts`)
     pub start_states: Vec<usize>,
+    /// The states from this one on only reduce, all entries of their rows by the same production: a
+    /// parser does it before it reads the next token. (Added in IR version 5.)
+    pub reducing: usize,
     /// The productions present (the others' `#[when]` fails)
     pub productions: Vec<usize>,
     /// Per state, sorted by terminal: (terminal, code); code >= 0 shift to that state, -1
@@ -1010,6 +1013,7 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
     Table {
         num_states: t.states.len(),
         start_states: t.start_states.clone(),
+        reducing: t.reducing,
         productions: {
             let mut ps: Vec<usize> = g.live_prods().collect();
             ps.sort();

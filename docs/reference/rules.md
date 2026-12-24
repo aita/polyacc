@@ -618,14 +618,16 @@ $ polyacc run messages.polyacc -e 'x = (1 + 2;'
 - If an opening bracket has no partner, the message points to it. polyacc finds out from the grammar
   which tokens are pairs; `polyacc states` lists them at the end.
 
-An action can make its own error with [`fail`](pact.md#errors).
+An action can make its own error with [`fail`](pact.md#errors). When the parser can only complete an
+alternative, whatever comes next, it does so before it reads the next token. So the error of the
+action then comes first, also if the next token is wrong.
 
 A token in the list of expected tokens is one that the parser would have taken there. So this list
 has no `)`, which can follow a `sum` elsewhere:
 
 ```console exit=1
 $ polyacc run messages.polyacc -e 'x = 1 }'
-<-e>:1:7: error: expected ";" or "+", found "}"
+<-e>:1:7: error: expected ";" or "+" after `= ...`, found "}"
 ```
 
 - An LR parser may leave a token out: before it finds an error it may have put things together that

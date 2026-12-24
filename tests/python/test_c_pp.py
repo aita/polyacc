@@ -110,7 +110,7 @@ assert cond("defined __has_include") == '(Defined "__has_include")'
 # ---------------- Errors ----------------
 
 for src, msg in [
-    ("#if 1\nint x;\n", '3:1: expected "#elif", "#elifdef", "#elifndef", "#else" or "#endif" after `#if ...`, found end of input'),
+    ("#if 1\nint x;\n", '3:1: expected an elif group, "#else" or "#endif", found end of input'),
     ("#define F(a\n", '1:12: expected ")" before NL'),
 ]:
     try:

@@ -105,9 +105,11 @@ public class CalcApi {
         eq(env.expectedTokens().get(0), "end of input");
         check(env.acceptable(Calc.TOK_PLUS) && !env.acceptable(Calc.TOK_NUM), "acceptable");
         Element top = env.top().get();
-        eq(top.symbol(), "NUM");
-        eq(top.value(), 1L);
-        eq(env.items(-1).stream().map(Item::toString).toList(), List.of("expr -> NUM ."));
+        // The action that makes an expr of the number has run: it needs no next token
+        eq(top.symbol(), "expr");
+        eq(Calc.toSexp(top.value()), "(Num 1)");
+        eq(env.items(-1).size(), 5);
+        eq(env.items(-1).get(0).toString(), "program -> list(def) expr .");
         eq(env.pop().get().top().get().symbol(), "list(def)");
         check(Calc.startProgram().env().top().isEmpty(), "empty stack");
     }

@@ -1,0 +1,61 @@
+// States that only reduce do so before the next token is read: an action that fails comes before an
+// error in the token after it, be it a syntax or a lexical error.
+grammar Early
+
+type E =
+  | Name(string)
+  | Pair(E, E)
+  | Less(E, E)
+  | Empty(loc)
+  | Bad(string, loc)
+
+type Item = { mark: loc, e: E }
+
+feature tuples
+
+token NAME(string) = /[a-z]+/
+token "(" ")" ":=" "," ";" "<" "!" "?" "#" "{" "}"
+skip /[ \n]+/
+
+precedence =
+  | left ","
+  | nonassoc "<"
+
+start main
+start one
+
+rule main = | xs=list(item) { xs }
+
+rule item =
+  | m=here e=s ";" { Item { mark: m, e: e } }
+  // A state that needs no token right after a recovery: the token is read first, so that the
+  // action, which always fails, does not run for ever
+  | error "!"      { fail("again") }
+  | e=error ";"    { Item { mark: $loc, e: Bad(e.message, $loc(e)) } }
+
+// The end of the last symbol, which needs no token
+rule here = | { $loc }
+
+rule s =
+  | e=atom         { e }
+  | a=s "," b=atom { Pair(a, b) }
+  // `a < b < c` is an error, though the state after `a < b` does nothing but reduce
+  | a=s "<" b=s    { Less(a, b) }
+
+rule atom =
+  | n=NAME                        { if n == "bad" then fail("bad name") else Name(n) }
+  | "(" e=s ")"                   { e }
+  | "(" s ":="                    { fail("cannot assign") }
+  | "(" ")"                       { Empty($loc) }
+  | #[when(tuples)] "(" s "," ")" { fail("no tuples yet") }
+  // An empty rule that fails
+  | "?" never NAME                { Name("never") }
+  // One that only makes a value: what `#` misses is found before it is reduced
+  | "#" x=nothing n=NAME          { Pair(x, Name(n)) }
+  | "{" xs=list(NAME) "}"         { Name(concat(xs)) }
+
+rule never = | { if true then fail("never") else () }
+rule nothing = | { Empty($loc) }
+
+// The parser stops after the first symbol only when it sees the end of the input
+rule one = | e=atom { e }

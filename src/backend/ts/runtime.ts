@@ -970,6 +970,9 @@ interface $Tables extends $Shared {
   // Of each state: where its rows are, its most frequent reduction, its kernel, its error record
   readonly actBase: $Nums;
   readonly actDefault: $Nums;
+  // The states from this one on only reduce, by actDefault, so the parser does it before it reads the
+  // next token
+  readonly reducing: number;
   readonly gotoBase: $Nums;
   readonly stateKernel: $Nums;
   readonly stateError: $Nums;
@@ -1023,7 +1026,7 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
 }
 
 /** The tables of a configuration. */
-function $loadTables(r: $Reader, sh: $Shared): $Tables {
+function $loadTables(r: $Reader, reducing: number, sh: $Shared): $Tables {
   const nTerms = sh.termNames.length;
   const states = { actBase: r.nums(), actDefault: r.nums(), gotoBase: r.nums(), stateKernel: r.nums(), stateError: r.nums() };
   // Groups of a state, a terminal, the number of codes and the codes
@@ -1032,7 +1035,7 @@ function $loadTables(r: $Reader, sh: $Shared): $Tables {
   for (let i = 0; i < more.length; i += 3 + more[i + 2]!) {
     extra.set(more[i]! * nTerms + more[i + 1]!, Array.from(more.subarray(i + 3, i + 3 + more[i + 2]!)));
   }
-  return { ...sh, ...states, nTerms, extra };
+  return { ...sh, ...states, reducing, nTerms, extra };
 }
 
 class $Frame {
@@ -1318,8 +1321,13 @@ function $tokenError(tok: Token): SyntaxErrorInfo {
 
 function $decide(env: Env): $Cp {
   const la = env.$la;
-  if (la === null) return new InputNeeded(env);
   const t = env.$t;
+  // Right after a recovery the token is read first: if the action fails, that token is discarded, so
+  // recovery comes to an end
+  if (env.$top.state >= t.reducing && (la !== null || env.$errShifts < $ERR_SHIFTS)) {
+    return new AboutToReduce(env, t.actDefault[env.$top.state]!);
+  }
+  if (la === null) return new InputNeeded(env);
   const code = $act(t, env.$top.state, la.kind);
   if (code === $NONE) {
     if (la.kind === 1) return new HandlingError(env, null, $tokenError(la), 0, true);
@@ -1578,13 +1586,21 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
   const states: number[] = [state];
   const values: unknown[] = [null];
   const locs: Loc[] = [NO_LOC];
+  const reducing = t.reducing;
+  // The next token, once it is read
+  let tok: Token | null = null;
   for (;;) {
-    const tok = next();
-    const kind = tok.kind;
-    if (kind === 1) {
-      return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
-    }
-    for (;;) {
+    let p: number;
+    if (state >= reducing) {
+      p = t.actDefault[state]!;
+    } else {
+      if (tok === null) {
+        tok = next();
+        if (tok.kind === 1) {
+          return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
+        }
+      }
+      const kind = tok.kind;
       const ai = actBase[state]! + kind;
       if (actCols[ai] !== kind) {
         return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
@@ -1595,50 +1611,52 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
         states.push(code);
         values.push(tok.value);
         locs.push(tok.loc);
-        break;
+        tok = null;
+        continue;
       }
       if (code === -1) {
         return { ok: true, value: values[values.length - 1] };
       }
-      const p = -code - 2;
-      const [lhs, n, fn] = prods[p === nProds ? t.actDefault[state]! : p]!;
-      if (fn === $mFirst && n === 1) {
-        // The production renames its one symbol: the value and location stay
-        state = gotoCodes[gotoBase[states[states.length - 2]!]! + lhs]!;
-        states[states.length - 1] = state;
-        continue;
-      }
-      let sts: number[];
-      let vals: unknown[];
-      let ls: Loc[];
-      let loc: Loc;
-      if (n > 0) {
-        const m = states.length - n;
-        sts = states.splice(m, n);
-        vals = values.splice(m, n);
-        ls = locs.splice(m, n);
-        loc = n === 1 ? ls[0]! : new Loc(ls[0]!.start, ls[n - 1]!.end);
-      } else {
-        sts = [];
-        vals = [];
-        ls = [];
-        const end = locs[locs.length - 1]!.end;
-        loc = new Loc(end, end);
-      }
-      let value: unknown;
-      try {
-        value = fn(vals, ls, loc, x);
-      } catch (e) {
-        const ae = $asActionError(e, loc);
-        const info = $syntaxError(ae.loc, ae.message, [], "");
-        const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
-        return { ok: false, cp: new HandlingError(env, info, info, n, false), tok: null };
-      }
-      state = gotoCodes[gotoBase[states[states.length - 1]!]! + lhs]!;
-      states.push(state);
-      values.push(value);
-      locs.push(loc);
+      p = -code - 2;
+      if (p === nProds) p = t.actDefault[state]!;
     }
+    const [lhs, n, fn] = prods[p]!;
+    if (fn === $mFirst && n === 1) {
+      // The production renames its one symbol: the value and location stay
+      state = gotoCodes[gotoBase[states[states.length - 2]!]! + lhs]!;
+      states[states.length - 1] = state;
+      continue;
+    }
+    let sts: number[];
+    let vals: unknown[];
+    let ls: Loc[];
+    let loc: Loc;
+    if (n > 0) {
+      const m = states.length - n;
+      sts = states.splice(m, n);
+      vals = values.splice(m, n);
+      ls = locs.splice(m, n);
+      loc = n === 1 ? ls[0]! : new Loc(ls[0]!.start, ls[n - 1]!.end);
+    } else {
+      sts = [];
+      vals = [];
+      ls = [];
+      const end = locs[locs.length - 1]!.end;
+      loc = new Loc(end, end);
+    }
+    let value: unknown;
+    try {
+      value = fn(vals, ls, loc, x);
+    } catch (e) {
+      const ae = $asActionError(e, loc);
+      const info = $syntaxError(ae.loc, ae.message, [], "");
+      const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
+      return { ok: false, cp: new HandlingError(env, info, info, n, false), tok: null };
+    }
+    state = gotoCodes[gotoBase[states[states.length - 1]!]! + lhs]!;
+    states.push(state);
+    values.push(value);
+    locs.push(loc);
   }
 }
 
@@ -1683,14 +1701,14 @@ function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x
         if ("nt" in nxt) {
           const e = cp.env;
           const fr = new $Frame($goto(t, e.$top.state, nxt.nt), nxt.value, nxt.loc, e.$top);
-          cp = new InputNeeded(new Env(e.$t, fr, e.$la, e.$x, e.$errShifts, e.$errors));
+          cp = $decide(new Env(e.$t, fr, e.$la, e.$x, e.$errShifts, e.$errors));
         } else {
           cp = cp.offer(nxt);
         }
         break;
       }
       case "HandlingError":
-        if (t.repairTerms.length > 0 && cp.$pop === 0 && !cp.$consume && pending.length === 0) {
+        if (t.repairTerms.length > 0 && cp.$pop === 0 && !cp.$consume && cp.env.$la !== null && pending.length === 0) {
           cp = $tryRepair(cp, pending, buf, next) ?? cp.resume();
         } else {
           cp = cp.resume();

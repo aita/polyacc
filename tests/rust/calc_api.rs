@@ -97,9 +97,10 @@ fn checkpoints_are_persistent() {
     assert_eq!(env.expected_tokens()[0], "end of input");
     assert!(env.acceptable(TOK_PLUS) && !env.acceptable(TOK_NUM));
     let top = env.top().unwrap();
-    assert_eq!((top.symbol, top.value.get::<i64>()), ("NUM", Some(1)));
+    // The action that makes an expr of the number has run: it needs no next token
+    assert_eq!((top.symbol, to_sexp(&top.value.get::<Expr>().unwrap())), ("expr", "(Num 1)".to_string()));
     let items: Vec<String> = env.items(None).iter().map(|i| i.to_string()).collect();
-    assert_eq!(items, ["expr -> NUM ."]);
+    assert_eq!((items.len(), &items[0][..]), (5, "program -> list(def) expr ."));
     assert_eq!(env.pop().unwrap().top().unwrap().symbol, "list(def)");
     let Checkpoint::InputNeeded(e0) = start_program(&arena) else { panic!() };
     assert!(e0.top().is_none());

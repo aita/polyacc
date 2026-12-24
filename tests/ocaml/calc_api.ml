@@ -66,8 +66,11 @@ let checkpoints_are_persistent () =
   | InputNeeded env -> (
       assert (List.hd (env_expected_tokens env) = "end of input");
       assert (env_acceptable env tok_plus && not (env_acceptable env tok_num));
-      (match env_top env with Some top -> assert (top.symbol = "NUM" && (Obj.obj top.value : int) = 1) | None -> assert false);
-      assert (List.map string_of_item (env_items env) = [ "expr -> NUM ." ]);
+      (* The action that makes an expr of the number has run: it needs no next token *)
+      (match env_top env with
+       | Some top -> assert (top.symbol = "expr" && (Obj.obj top.value : expr).kind = Num 1)
+       | None -> assert false);
+      assert (List.length (env_items env) = 5 && string_of_item (List.hd (env_items env)) = "program -> list(def) expr .");
       (match env_pop env with
        | Some e -> (match env_top e with Some t -> assert (t.symbol = "list(def)") | None -> assert false)
        | None -> assert false);
