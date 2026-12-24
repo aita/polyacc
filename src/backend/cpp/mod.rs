@@ -1123,6 +1123,8 @@ impl<'a> Emitter<'a> {
             "ty_prod_rhs".into(),
             states[4].1.clone(),
             "ty_errors".into(),
+            "ty_cats".into(),
+            "ty_cat_names".into(),
             nm("ty_extra"),
             n_extra.to_string(),
             "ty_prefer".into(),

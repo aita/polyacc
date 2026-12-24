@@ -950,12 +950,15 @@ interface $Shared {
   // Kernel items: (production, dot) pairs of kernel k at kernelPtr[k] * 2 .. kernelPtr[k + 1] * 2
   readonly kernelPtr: $Nums;
   readonly items: $Nums;
-  // Records for syntax error messages (see $syntaxErrorOf): what a state expects, what was just read,
-  // whether it expects a single category, +close / -close for bracket states
-  readonly errDesc: readonly string[];
+  // Records for syntax error messages (see $syntaxErrorOf): where the list of the categories that a
+  // state expects starts in cats, what was just read, +close / -close for bracket states
+  readonly errExpects: $Nums;
   readonly errCtx: readonly string[];
-  readonly errSingle: $Nums;
   readonly errBracket: $Nums;
+  // Categories: the number of the name in catNames, the number of terminals, the terminals. A list
+  // of them: its length, then where each starts in cats
+  readonly cats: $Nums;
+  readonly catNames: readonly string[];
 }
 
 interface $Tables extends $Shared {
@@ -1011,7 +1014,7 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
     prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts,
     actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
     kernelPtr: r.nums(), items: r.nums(),
-    errDesc: r.strs(strs), errCtx: r.strs(strs), errSingle: r.nums(), errBracket: r.nums(),
+    errExpects: r.nums(), errCtx: r.strs(strs), errBracket: r.nums(), cats: r.nums(), catNames: r.strs(strs),
   };
 }
 
@@ -1114,17 +1117,15 @@ export class Env {
     return $errsList(this.$errors);
   }
 
-  /** Names of the terminals acceptable in this state (excluding error). */
+  /** Names of the terminals that are acceptable now (excluding error). */
   expectedTokens(): string[] {
-    const t = this.$t;
-    const out: string[] = [];
-    for (let k = 0; k < t.nTerms; k++) {
-      if (k !== 1 && $act(t, this.$top.state, k) !== $NONE) out.push(t.termNames[k]!);
-    }
-    return out;
+    return $expected(this).map((k) => this.$t.termNames[k]!);
   }
 
-  /** Whether feeding terminal kind next leads to at least one shift (or accept). */
+  /**
+   * Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is
+   * not known after 1000 reductions.
+   */
   acceptable(kind: number): boolean {
     return $feed(this.$t, this.$top, kind) !== null;
   }
@@ -1448,15 +1449,22 @@ function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
 }
 
 /**
+ * The reductions one terminal may cause when it is only tried. With more, it counts as taken: an error
+ * must not cost a walk down a stack as deep as the input is long for each terminal.
+ */
+const $TRIAL_STEPS = 1000;
+
+/**
  * Run the reductions terminal kind causes and shift it, on states only (no values). Null if kind is an
  * error there. Accepting returns the frame unchanged.
  */
 function $feed(t: $Tables, top: $Frame, kind: number): $Frame | null {
-  for (;;) {
+  for (let steps = 0; ; steps++) {
     const code = $act(t, top.state, kind);
     if (code === $NONE) return null;
     if (code === -1) return top;
     if (code >= 0) return new $Frame(code, null, top.loc, top);
+    if (steps === $TRIAL_STEPS) return top;
     const [lhs, n] = t.prods[-code - 2]!;
     let f = top;
     for (let i = 0; i < n; i++) f = f.below!;
@@ -1464,27 +1472,68 @@ function $feed(t: $Tables, top: $Frame, kind: number): $Frame | null {
   }
 }
 
+/**
+ * The terminals of the state's row that the parser would take with this stack, but for error: a
+ * lookahead of a reduction may be an error after it, since a state serves several contexts.
+ */
+function $expected(env: Env): number[] {
+  const kinds: number[] = [];
+  for (let k = 0; k < env.$t.nTerms; k++) {
+    if (k !== 1 && $feed(env.$t, env.$top, k) !== null) kinds.push(k);
+  }
+  return kinds;
+}
+
+/** With more alternatives than this, a message does not name what is expected. */
+const $MAX_ALTERNATIVES = 8;
+
+/**
+ * What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether
+ * that is a single category. A category stands for its terminals only if all of them are in kinds.
+ */
+function $describe(t: $Tables, at: readonly number[], kinds: readonly number[]): [string, boolean] {
+  const names: string[] = [];
+  let rest = kinds;
+  const list = at.flatMap((s) => {
+    const i = t.errExpects[t.stateError[s]!]!;
+    return Array.from({ length: t.cats[i]! }, (_, j) => t.cats[i + 1 + j]!);
+  });
+  for (const c of list) {
+    const terms = Array.from({ length: t.cats[c + 1]! }, (_, j) => t.cats[c + 2 + j]!);
+    if (!terms.every((k) => kinds.includes(k)) || !terms.some((k) => rest.includes(k))) continue;
+    rest = rest.filter((k) => !terms.includes(k));
+    const name = t.catNames[t.cats[c]!]!;
+    if (!names.includes(name)) names.push(name);
+  }
+  const single = names.length === 1 && rest.length === 0;
+  names.push(...rest.map((k) => t.termNames[k]!));
+  if (names.length > $MAX_ALTERNATIVES) return ["", false];
+  const last = names.pop();
+  if (last === undefined) return ["", false];
+  return [names.length === 0 ? last : names.join(", ") + " or " + last, single];
+}
+
 function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
   const la = env.$la!;
   const t = env.$t;
   const s = env.$top.state;
   const found = la.kind === 0 ? "end of input" : t.termNames[la.kind]!;
-  const expected = env.expectedTokens();
+  const kinds = $expected(env);
   // Tokens whose insertion would let the parser take the lookahead
   const fits: number[] = [];
-  for (let k = 2; k < t.nTerms; k++) {
-    if ($act(t, s, k) === $NONE) continue;
-    const f = $feed(t, env.$top, k);
+  for (const k of kinds) {
+    const f = k > 1 ? $feed(t, env.$top, k) : null;
     if (f !== null && $feed(t, f, la.kind) !== null) fits.push(k);
   }
+  const [desc, single] = $describe(t, [s], kinds);
   const r = t.stateError[s]!;
   let msg = "";
-  if (!t.errSingle[r] && fits.length === 1) {
+  if (!single && fits.length === 1) {
     const where = la.kind === 0 ? "at end of input" : "before " + found;
     msg = `expected ${t.termNames[fits[0]!]} ${where}`;
   }
   if (!msg) {
-    msg = t.errDesc[r] ? `expected ${t.errDesc[r]}${t.errCtx[r]}, found ${found}` : `unexpected ${found}${t.errCtx[r]}`;
+    msg = desc ? `expected ${desc}${t.errCtx[r]}, found ${found}` : `unexpected ${found}${t.errCtx[r]}`;
   }
   // The innermost unclosed bracket, if inserting its closing bracket would fix the error
   const pending: number[] = [];
@@ -1503,7 +1552,7 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
       if (pending.pop() !== b) break;
     }
   }
-  return $syntaxError(la.loc, msg, expected, found);
+  return $syntaxError(la.loc, msg, kinds.map((k) => t.termNames[k]!), found);
 }
 
 /** The result of the fast loop: the value, or the checkpoint at the first error (and a lexer error token still to offer). */
@@ -1968,6 +2017,7 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: nu
     const queue: [$GNode, number, $GEdge | null, number][] = [];
     const empty: $GEdge[] = [];
     work.max = limit > 0 ? limit * (at + 1 + $GLR_TOKENS) : Infinity;
+    const live = [...frontier];
     for (const n of frontier) {
       for (const code of $glrActions(t, n.state, kind)) {
         if (code <= -2) queue.push([n, -code - 2, null, num]);
@@ -2030,29 +2080,61 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: nu
         }
       }
     }
-    if (nxt.length === 0) throw new $GlrFail($glrSyntaxError(t, frontier, tok));
+    if (nxt.length === 0) throw new $GlrFail($glrSyntaxError(t, frontier, live, tok));
     frontier = nxt;
     end = tok.loc.end;
   }
 }
 
-function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], tok: Token): SyntaxErrorInfo {
+/** Whether a stack that ends in one of the nodes from takes terminal kind, as $feed. */
+function $glrTakes(t: $Tables, from: readonly $GNode[], kind: number): boolean {
+  const todo = [...from];
+  const first = todo.length;
+  for (let i = 0; i < todo.length; i++) {
+    for (const code of $glrActions(t, todo[i]!.state, kind)) {
+      if (code >= -1) return true;
+      const [lhs, size] = t.prods[-code - 2]!;
+      let at = new Set([todo[i]!]);
+      for (let j = 0; j < size; j++) {
+        const below = new Set<$GNode>();
+        for (const n of at) for (const e of n.edges) below.add(e.to);
+        at = below;
+      }
+      for (const to of at) {
+        const state = $goto(t, to.state, lhs);
+        if (todo.some((n, j) => j >= first && n.state === state && n.edges[0]!.to === to)) continue;
+        if (todo.length - first === $TRIAL_STEPS) return true;
+        const n = new $GNode(state, NO_LOC.end, 0);
+        n.add(new $GEdge(0, state, to, null, []));
+        todo.push(n);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * live: the nodes of the frontier before the reductions that the token caused. What they take is
+ * expected. What was just read is that of the first stack that died.
+ */
+function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly $GNode[], tok: Token): SyntaxErrorInfo {
   const kind = tok.kind;
   let dead = frontier.filter((n) => $glrActions(t, n.state, kind).length === 0);
   if (dead.length === 0) dead = [...frontier];
   const r = t.stateError[dead[0]!.state]!;
   const found = kind === 0 ? "end of input" : t.termNames[kind]!;
-  const kinds: string[] = [];
+  const kinds: number[] = [];
   for (let k = 0; k < t.nTerms; k++) {
-    if (k !== 1 && dead.some((n) => $act(t, n.state, k) !== $NONE)) kinds.push(t.termNames[k]!);
+    if (k !== 1 && $glrTakes(t, live, k)) kinds.push(k);
   }
+  const [desc] = $describe(t, [dead[0]!, ...frontier].map((n) => n.state), kinds);
   let msg: string;
-  if (t.errDesc[r]) {
-    msg = `expected ${t.errDesc[r]}${t.errCtx[r]}, found ${found}`;
+  if (desc) {
+    msg = `expected ${desc}${t.errCtx[r]}, found ${found}`;
   } else {
     msg = `unexpected ${found}${t.errCtx[r]}`;
   }
-  return $syntaxError(tok.loc, msg, kinds, found);
+  return $syntaxError(tok.loc, msg, kinds.map((k) => t.termNames[k]!), found);
 }
 
 /** The input an edge covers, following its first reading (for ambiguity reports). */

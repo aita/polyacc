@@ -70,9 +70,10 @@ int tyP_env_state(const TyPEnv *env);
 const TyPToken *tyP_env_lookahead(const TyPEnv *env);
 /* Errors reported so far, in input order. */
 TyPErrors tyP_env_errors(const TyPEnv *env);
-/* Names of the terminals acceptable in this state (excluding error). */
+/* Names of the terminals that are acceptable now (excluding error). */
 TyPList_str tyP_env_expected_tokens(const TyPEnv *env);
-/* Whether feeding terminal kind next leads to at least one shift (or accept). */
+/* Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is not
+ * known after 1000 reductions. */
 bool tyP_env_acceptable(const TyPEnv *env, int kind);
 /* Top of the stack; false if the stack holds only the start state. */
 bool tyP_env_top(const TyPEnv *env, TyPElement *out);

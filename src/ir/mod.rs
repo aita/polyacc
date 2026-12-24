@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 4;
+pub const IR_VERSION: u32 = 5;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -485,14 +485,22 @@ pub struct Comb {
 /// Per state (see docs/IR.md, "Syntax error messages")
 #[derive(Clone, Debug)]
 pub struct ErrorTable {
-    /// What the state expects ("an expression"); "" if too long to help
-    pub desc: Vec<String>,
-    /// `desc` is a single category
-    pub single: Vec<bool>,
+    /// The rules that messages call by their names ("an expression") in place of the terminals they
+    /// can start with
+    pub categories: Vec<Category>,
+    /// The categories the state expects, in the order in which a message names them (indices into
+    /// `categories`)
+    pub expects: Vec<Vec<usize>>,
     /// What was just read (" after `if (...)`")
     pub ctx: Vec<String>,
     /// +t: the state is entered on an opening bracket closed by terminal t; -t: on closing bracket t
     pub bracket: Vec<i64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Category {
+    pub name: String,
+    pub terminals: Vec<usize>,
 }
 
 /// `#[repair]` tables, shared by all configurations
@@ -1013,7 +1021,12 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
         glr_extra: crate::backend::glr_extra(c, t),
         state_symbol: t.states.iter().map(|st| st.kernel.iter().find(|&&(_, d)| d > 0).map(|&(p, d)| sym(g.prods[p].rhs[d - 1]))).collect(),
         state_items: t.states.iter().map(|st| st.kernel.clone()).collect(),
-        errors: ErrorTable { desc: ei.desc, single: ei.single, ctx: ei.ctx, bracket: ei.bracket },
+        errors: ErrorTable {
+            categories: ei.categories.into_iter().map(|x| Category { name: x.name, terminals: x.terminals }).collect(),
+            expects: ei.expects,
+            ctx: ei.ctx,
+            bracket: ei.bracket,
+        },
         classify: t
             .steps
             .iter()

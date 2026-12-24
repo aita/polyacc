@@ -6,6 +6,7 @@
 use polyacc::backend::layout::{lex_layout, parse_layout, Cells, LexLayout, Nums, ParseLayout, Rows, Sections};
 use polyacc::backend::{action_code, error_info};
 use polyacc::elab::{Checked, LexTarget};
+use polyacc::grammar::errors::Category;
 use polyacc::grammar::{Grammar, Variants, FIRST_TOKEN};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -40,9 +41,12 @@ fn check_parse(name: &str, c: &Checked, g: &Grammar, v: &Variants, l: &ParseLayo
             let items: Vec<(usize, usize)> = items.chunks(2).map(|x| (x[0] as usize, x[1] as usize)).collect();
             assert_eq!(items, t.states[s].kernel, "{}: table {}, state {}", name, i, s);
             let e = &l.errors[st.error.values[s] as usize];
+            let cat = |i: usize| l.cats.values[i] as usize;
+            let category = |c: usize| Category { name: l.cat_names[cat(c)].clone(), terminals: (0..cat(c + 1)).map(|j| cat(c + 2 + j)).collect() };
+            let expects: Vec<Category> = (1..=cat(e.expects)).map(|i| category(cat(e.expects + i))).collect();
             assert_eq!(
-                (&e.desc, &e.ctx, e.single, e.bracket),
-                (&ei.desc[s], &ei.ctx[s], ei.single[s], ei.bracket[s]),
+                (expects, &e.ctx, e.bracket),
+                (ei.expects[s].iter().map(|&x| ei.categories[x].clone()).collect(), &ei.ctx[s], ei.bracket[s]),
                 "{}: table {}, state {}",
                 name,
                 i,

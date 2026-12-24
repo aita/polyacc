@@ -60,7 +60,7 @@ An error has
   and a byte `offset` from 0,
 - [`message`](rules.md#error-messages), a text,
 - `found`, the token that did not fit (empty for errors that an action made),
-- `expected`, the tokens that would have fitted. It is [not always exact](rules.md#error-messages).
+- `expected`, the tokens that would have fitted. It [may lack some](rules.md#error-messages).
 
 Errors of the lexer, of actions and of externs have the same form.
 
@@ -182,8 +182,8 @@ after):
 
 | In `env` | |
 |---|---|
-| `expected_tokens()` | The names of the tokens that may come next |
-| `acceptable(kind)` | Whether this kind of token fits. This is exact, while the list may have a token too many |
+| `expected_tokens()` | The names of the tokens that fit: those that are `acceptable`, but for `error` |
+| `acceptable(kind)` | Whether this kind of token fits |
 | `lookahead` | The token that the parser looks at |
 | `errors` | The errors so far |
 | `stack()`, `top()`, `pop()` | What has been read and not been put together yet, each with its symbol, value and location; the last of these; the environment without it |

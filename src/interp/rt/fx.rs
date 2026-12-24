@@ -123,7 +123,7 @@ impl<'f, 'a> Machine<'f, 'a> {
                 }
                 Some(Step::Guards(tries)) => {
                     for y in tries {
-                        if y.probe && ty_feed(t, env.top.clone(), y.terminal).is_none() {
+                        if y.probe && ty_feed(t, env.top.clone(), y.terminal, usize::MAX).is_none() {
                             continue;
                         }
                         match (self.fx.guard)(y.terminal, &la.value.0, la.loc) {
@@ -297,19 +297,17 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
 /// takes the token plainly too. A hidden terminal is not among the expected tokens where its token
 /// is: it adds nothing to "IDENT".
 fn syntax_error(fx: &Fx, env: &Env<'_>) -> SyntaxError {
-    let mut e = ty_syntax_error(env);
     let t = env.tables;
-    let mut names: Vec<String> = Vec::new();
-    for (k, _) in t.actions(env.top.state).filter(|&(k, _)| k != 1) {
-        let covered = fx.base(k) != k && t.action(env.top.state, fx.base(k)).is_some();
-        let name = t.term_names[k].to_string();
+    let kinds = ty_expected(env);
+    let mut named: Vec<usize> = Vec::new();
+    for &k in &kinds {
+        let covered = fx.base(k) != k && kinds.contains(&fx.base(k));
         // Rules with the same `#[name]` may have hidden terminals
-        if !covered && !names.contains(&name) {
-            names.push(name);
+        if !covered && !named.iter().any(|&x| t.term_names[x] == t.term_names[k]) {
+            named.push(k);
         }
     }
-    e.expected = names;
-    e
+    ty_syntax_error_of(env, &kinds, &named)
 }
 
 /// `TyRepairSearch`, where the tokens after the repair may be taken through any reading. A repair

@@ -25,12 +25,12 @@ strict ok [(Tagged "t" (Num 4))]
 tokens 15:1:1-1:4 3:1:5-1:6 12:1:6-1:7 2:1:8-1:9 11:1:9-1:10 0:1:10-1:10
 # 5
 rejected
-error {SyntaxError :loc @1:6-1:6 :message "expected \")\", \"]\", \"}\", \",\" or \";\", found end of input" :expected ["\")\"" "\"]\"" "\"}\"" "\",\"" "\";\""] :found "end of input"}
-strict error 1:6: expected ")", "]", "}", "," or ";", found end of input
+error {SyntaxError :loc @1:6-1:6 :message "expected \"]\" or \";\", found end of input" :expected ["\"]\"" "\";\""] :found "end of input"}
+strict error 1:6: expected "]" or ";", found end of input
 tokens 6:1:1-1:2 2:1:2-1:3 11:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 6
 rejected
-error {SyntaxError :loc @1:9-1:10 :message "expected \",\" before NUM" :expected ["\")\"" "\"]\"" "\"}\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected \",\" before NUM" :expected ["\",\""] :found "NUM"}
 strict error 1:9: expected "," before NUM
 tokens 14:1:1-1:5 4:1:6-1:7 2:1:7-1:8 2:1:9-1:10 5:1:10-1:11 11:1:11-1:12 0:1:12-1:12
 # 7
@@ -605,8 +605,8 @@ strict error 1:1: expected "[" before NUM
 tokens 2:1:1-1:2 12:1:3-1:4 13:1:5-1:6 3:1:7-1:8 10:1:9-1:10 0:1:10-1:10
 # 121
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \")\", \"]\", \"}\", \",\" or \";\", found \"[\"" :expected ["\")\"" "\"]\"" "\"}\"" "\",\"" "\";\""] :found "\"[\""}
-strict error 1:5: expected ")", "]", "}", "," or ";", found "["
+error {SyntaxError :loc @1:5-1:6 :message "expected \"]\" or \";\", found \"[\"" :expected ["\"]\"" "\";\""] :found "\"[\""}
+strict error 1:5: expected "]" or ";", found "["
 tokens 6:1:1-1:2 3:1:3-1:4 6:1:5-1:6 4:1:7-1:8 11:1:9-1:10 15:1:11-1:14 0:1:14-1:14
 # 122
 rejected
@@ -925,7 +925,7 @@ strict error 1:1: expected a main or end of input, found "}"
 tokens 9:1:1-1:2 5:1:3-1:4 3:1:5-1:6 5:1:7-1:8 8:1:9-1:10 11:1:11-1:12 0:1:12-1:12
 # 185
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before NUM" :expected ["\")\"" "\"]\"" "\"}\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before NUM" :expected ["\"]\"" "\";\""] :found "NUM"}
 strict error 1:5: expected ";" before NUM
 tokens 6:1:1-1:2 3:1:3-1:4 2:1:5-1:6 15:1:7-1:10 12:1:11-1:12 3:1:13-1:14 14:1:15-1:19 12:1:20-1:21 10:1:22-1:23 8:1:24-1:25 2:1:26-1:27 15:1:28-1:31 9:1:32-1:33 0:1:33-1:33
 # 186
@@ -1460,7 +1460,7 @@ strict error 1:1: expected a main or end of input, found WORD
 tokens 3:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 # 292
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"(\"" :expected ["\")\"" "\"]\"" "\"}\"" "\",\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"(\"" :expected ["\"]\"" "\";\""] :found "\"(\""}
 strict error 1:5: expected ";" before "("
 tokens 6:1:1-1:2 3:1:3-1:4 4:1:5-1:6 3:1:7-1:8 10:1:9-1:10 4:1:11-1:12 11:1:13-1:14 2:1:15-1:16 7:1:17-1:18 8:1:19-1:20 5:1:21-1:22 10:1:23-1:24 0:1:24-1:24
 # 293

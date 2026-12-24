@@ -557,13 +557,16 @@ type ty_tables = {
   (* The items of kernel k: (production, dot) pairs kernel_off k .. kernel_off (k + 1) - 1 *)
   kernel_off : string;
   kernel_items : string;
-  (* Records for syntax error messages (see ty_syntax_error), and the strings they refer to: what a
-     state expects, what was just read *)
+  (* Records for syntax error messages (see ty_syntax_error), and the strings they refer to: where the
+     list of the categories that a state expects starts in cats, what was just read *)
   strings : string array;
-  err_desc : string;
+  err_expects : int array;
   err_ctx : string;
-  err_single : bool array;
   err_bracket : int array;
+  (* Categories: the number of the name in cat_names, the number of terminals, the terminals. A list
+     of them: its length, then where each starts in cats *)
+  cats : string;
+  cat_names : string;
   (* Of each state: where its rows are, its most frequent reduction, its kernel, its error record *)
   act_base : string;
   act_default : string;
@@ -656,28 +659,36 @@ let env_lookahead (e : env) = e.lookahead
 (** Errors reported so far, in input order. *)
 let env_errors (e : env) = List.rev e.errs
 
-(** Names of the terminals acceptable in this state (excluding error). *)
-let env_expected_tokens (e : env) : string list =
-  let t = e.tables and s = e.top.fstate in
-  List.filter_map (fun k -> if k = 1 then None else Some t.term_names.(k)) (ty_terms t s)
+(* The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
+   error must not cost a walk down a stack as deep as the input is long for each terminal. *)
+let ty_trial_steps = 1000
 
-(* Run the reductions terminal [kind] causes and shift it, on states only. None if [kind] is an
-   error there. Accepting returns the frame unchanged. *)
-let rec ty_feed (t : ty_tables) (top : ty_frame) (kind : int) : ty_frame option =
+(* Run the reductions terminal [kind] causes, at most [steps], and shift it, on states only. None if
+   [kind] is an error there. Accepting returns the frame unchanged. *)
+let rec ty_feed ?(steps = ty_trial_steps) (t : ty_tables) (top : ty_frame) (kind : int) : ty_frame option =
   let code = ty_action t top.fstate kind in
   if code = ty_none then None
   else if code = -1 then Some top
   else if code >= 0 then Some { fstate = code; fvalue = ty_unit; floc = top.floc; below = Some top }
+  else if steps = 0 then Some top
   else begin
     let p = -code - 2 in
     let f = ref top in
     for _ = 1 to t.prod_len.(p) do
       match !f.below with Some b -> f := b | None -> assert false
     done;
-    ty_feed t { fstate = ty_goto t !f.fstate t.prod_lhs.(p); fvalue = ty_unit; floc = !f.floc; below = Some !f } kind
+    ty_feed ~steps:(steps - 1) t { fstate = ty_goto t !f.fstate t.prod_lhs.(p); fvalue = ty_unit; floc = !f.floc; below = Some !f } kind
   end
 
-(** Whether feeding terminal [kind] next leads to at least one shift (or accept). *)
+(* The terminals of the state's row that the parser would take with this stack, but for error: a
+   lookahead of a reduction may be an error after it, since a state serves several contexts. *)
+let ty_expected (e : env) : int list = List.filter (fun k -> k <> 1 && ty_feed e.tables e.top k <> None) (ty_terms e.tables e.top.fstate)
+
+(** Names of the terminals that are acceptable now (excluding error). *)
+let env_expected_tokens (e : env) : string list = List.map (fun k -> e.tables.term_names.(k)) (ty_expected e)
+
+(** Whether feeding terminal [kind] next leads to at least one shift (or accept). True also if that
+    is not known after 1000 reductions. *)
 let env_acceptable (e : env) (kind : int) = ty_feed e.tables e.top kind <> None
 
 let ty_element (t : ty_tables) (f : ty_frame) : element =
@@ -738,8 +749,34 @@ let ty_token_error (tok : token) : syntax_error =
   if tok.kind = 1 then (Obj.obj tok.value : syntax_error)
   else { loc = tok.loc; message = "invalid token"; expected = []; found = ty_py_repr tok.text }
 
-(* Of an error record: the strings *)
-let ty_err_desc (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_desc r)
+(* With more alternatives than this, a message does not name what is expected *)
+let ty_max_alternatives = 8
+
+(* What a message says that the states of the error records [rs] expect, whose terminals are [kinds]
+   ("": nothing), and whether that is a single category. A category stands for its terminals only if all
+   of them are in [kinds]. *)
+let ty_describe (t : ty_tables) (rs : int list) (kinds : int list) : string * bool =
+  let at = ty_cat t.cats in
+  let categories r =
+    let list = t.err_expects.(r) in
+    List.init (at list) (fun i -> at (list + 1 + i))
+  in
+  let add (names, rest) c =
+    let terms = List.init (at (c + 1)) (fun j -> at (c + 2 + j)) in
+    if (not (List.for_all (fun k -> List.mem k kinds) terms)) || not (List.exists (fun k -> List.mem k rest) terms) then (names, rest)
+    else
+      let name = t.strings.(ty_err_string t.cat_names (at c)) in
+      ((if List.mem name names then names else name :: names), List.filter (fun k -> not (List.mem k terms)) rest)
+  in
+  let names, rest = List.fold_left add ([], kinds) (List.concat_map categories rs) in
+  let all = List.rev_append (List.map (fun k -> t.term_names.(k)) rest) names in
+  match all with
+  | [] -> ("", false)
+  | [ x ] -> (x, rest = [])
+  | last :: init ->
+      if List.length all > ty_max_alternatives then ("", false) else (String.concat ", " (List.rev init) ^ " or " ^ last, false)
+
+(* Of an error record: what was just read *)
 let ty_err_ctx (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_ctx r)
 
 let ty_syntax_error (env : env) : syntax_error =
@@ -747,17 +784,18 @@ let ty_syntax_error (env : env) : syntax_error =
   let t = env.tables in
   let s = env.top.fstate in
   let found = if la.kind = 0 then "end of input" else t.term_names.(la.kind) in
-  let expected = env_expected_tokens env in
+  let kinds = ty_expected env in
   let r = ty_state_error t.state_error s in
+  let desc, single = ty_describe t [ r ] kinds in
   (* Tokens whose insertion would let the parser take the lookahead *)
-  let fits = List.filter (fun k -> k > 1 && match ty_feed t env.top k with Some f -> ty_feed t f la.kind <> None | None -> false) (ty_terms t s) in
+  let fits = List.filter (fun k -> k > 1 && match ty_feed t env.top k with Some f -> ty_feed t f la.kind <> None | None -> false) kinds in
   let msg =
     match fits with
-    | [ k ] when not t.err_single.(r) ->
+    | [ k ] when not single ->
         let place = if la.kind = 0 then "at end of input" else "before " ^ found in
         "expected " ^ t.term_names.(k) ^ " " ^ place
     | _ ->
-        if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
+        if desc <> "" then "expected " ^ desc ^ ty_err_ctx t r ^ ", found " ^ found
         else "unexpected " ^ found ^ ty_err_ctx t r
   in
   (* The innermost unclosed bracket, if inserting its closing bracket would fix the error *)
@@ -780,7 +818,7 @@ let ty_syntax_error (env : env) : syntax_error =
         else scan below pending
   in
   scan env.top [];
-  { loc = la.loc; message = !msg; expected; found }
+  { loc = la.loc; message = !msg; expected = List.map (fun k -> t.term_names.(k)) kinds; found }
 
 let ty_decide (env : env) : 'a checkpoint =
   match env.lookahead with
@@ -1333,16 +1371,53 @@ let ty_glr_paths (w : ty_gwalk) (n : int) (k : int) (via : int) (bound : int) : 
   if via < 0 then walk n k [] else find n k [];
   List.rev !out
 
-let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (tok : token) : syntax_error =
+(* Whether a stack that ends in one of the nodes [from] takes terminal [kind], as ty_feed. The
+   reductions add nodes to the graph, each with one edge, which nothing leads to. *)
+let ty_glr_takes (t : ty_tables) (g : ty_gss) (from : int list) (kind : int) : bool =
+  let todo = Queue.of_seq (List.to_seq from) and seen = Hashtbl.create 16 in
+  let below at = List.sort_uniq compare (List.concat_map (fun n -> List.map (fun e -> (ty_edge g e).gto) (Array.to_list (Array.sub (ty_node g n).gedges 0 (ty_node g n).glen))) at) in
+  let found = ref false in
+  let reduce n code =
+    if code >= -1 then found := true
+    else begin
+      let p = -code - 2 in
+      let at = ref [ n ] in
+      for _ = 1 to t.prod_len.(p) do
+        at := below !at
+      done;
+      List.iter
+        (fun gto ->
+          let gstate = ty_goto t (ty_node g gto).gstate t.prod_lhs.(p) in
+          if not (Hashtbl.mem seen (gstate, gto)) then
+            if Hashtbl.length seen = ty_trial_steps then found := true
+            else begin
+              Hashtbl.add seen (gstate, gto) ();
+              ty_vec_push g.edges { gfrom = g.nodes.len; gto; eup = -1; leaf = None; derivs = []; score = 0; best = None; ties = 0; gvalue = None };
+              ty_vec_push g.nodes { gstate; gend = no_loc.end_; gedges = [| g.edges.len - 1 |]; glen = 1; gup = -1 };
+              Queue.add (g.nodes.len - 1) todo
+            end)
+        !at
+    end
+  in
+  while (not !found) && not (Queue.is_empty todo) do
+    let n = Queue.pop todo in
+    List.iter (reduce n) (ty_glr_actions t (ty_node g n).gstate kind)
+  done;
+  !found
+
+(* [live]: the nodes of the frontier before the reductions that the token caused. What they take is
+   expected. What was just read is that of the first stack that died. *)
+let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (live : int list) (tok : token) : syntax_error =
   let kind = tok.kind in
   let dead = List.filter (fun n -> ty_glr_actions t (ty_node g n).gstate kind = []) frontier in
   let dead = if dead = [] then frontier else dead in
   let r = ty_state_error t.state_error (ty_node g (List.hd dead)).gstate in
   let found = if kind = 0 then "end of input" else t.term_names.(kind) in
-  let kinds = List.concat_map (fun n -> List.filter (fun k -> k <> 1) (ty_terms t (ty_node g n).gstate)) dead in
-  let expected = List.map (fun k -> t.term_names.(k)) (List.sort_uniq compare kinds) in
+  let kinds = List.filter (fun k -> k <> 1 && ty_glr_takes t g live k) (List.init (Array.length t.term_names) Fun.id) in
+  let expected = List.map (fun k -> t.term_names.(k)) kinds in
+  let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds in
   let msg =
-    if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
+    if desc <> "" then "expected " ^ desc ^ ty_err_ctx t r ^ ", found " ^ found
     else "unexpected " ^ found ^ ty_err_ctx t r
   in
   { loc = tok.loc; message = msg; expected; found }
@@ -1467,6 +1542,7 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) 
     w.gempty <- [];
     (* What is older than this token *)
     let old_nodes = List.hd !frontier and old_edges = g.edges.len in
+    let live = !frontier in
     let queue = { items = [||]; len = 0 } in
     List.iter
       (fun n -> List.iter (fun code -> if code <= -2 then ty_vec_push queue (n, -code - 2, -1, old_edges)) (ty_glr_actions t (ty_node g n).gstate kind))
@@ -1535,7 +1611,7 @@ let ty_glr_run (t : ty_tables) (state : int) (toks : token array) (limit : int) 
               end)
             (ty_glr_actions t (ty_node g n).gstate kind))
         !frontier;
-      if !next = [] then raise (Parse_error (ty_glr_syntax_error t g !frontier tok));
+      if !next = [] then raise (Parse_error (ty_glr_syntax_error t g !frontier live tok));
       frontier := !next;
       gend := tok.loc.end_
     end

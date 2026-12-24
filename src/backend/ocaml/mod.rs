@@ -10,7 +10,7 @@
 //! or a tuple right to left, so operands that may fail or report are bound with `let` first, in
 //! source order (`Fx::args`); everything else is left as written.
 
-use super::layout::{self, Cells, ErrorRecord, LexLayout, Nums, ParseLayout, StateLayout};
+use super::layout::{self, Cells, LexLayout, Nums, ParseLayout, StateLayout};
 use super::{camel_case, snake_case, terminal_idents, OutputFile};
 use crate::ast::{BinOp, UnOp};
 use crate::elab::texpr::{Callee, TArm, TExpr, TExprKind, TPat, VarRef};
@@ -94,9 +94,10 @@ pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions
     let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c));
     let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
     for r in e.tables.errors.clone() {
-        for s in [&r.desc, &r.ctx] {
-            e.intern(s);
-        }
+        e.intern(&r.ctx);
+    }
+    for s in e.tables.cat_names.clone() {
+        e.intern(&s);
     }
     e.err_strings = e.pool.len();
     e.emit_all();
@@ -841,8 +842,8 @@ impl<'a> Emitter<'a> {
         self.line(format!("let ty_repair_nts = (let a = ty_unpack {} in Array.init (Array.length a / 2) (fun i -> (a.(2 * i), a.(2 * i + 1))))", pack(flat)));
         self.line("");
         let l = &self.tables;
-        let err_strings = |field: fn(&ErrorRecord) -> &str| {
-            nums_literal(&Nums { bits: self.err_bits(), values: l.errors.iter().map(|e| self.pool_ix[field(e)] as u64).collect() }, self.offset("TyErrString"))
+        let err_strings = |strings: Vec<&String>| {
+            nums_literal(&Nums { bits: self.err_bits(), values: strings.into_iter().map(|s| self.pool_ix[s] as u64).collect() }, self.offset("TyErrString"))
         };
         let [act, goto] = self.cells();
         let shared = [
@@ -850,10 +851,11 @@ impl<'a> Emitter<'a> {
             ("goto_cells", goto.literal()),
             ("kernel_off", nums_literal(&l.kernel_off, self.offset("TyKernelOff"))),
             ("kernel_items", nums_literal(&l.kernel_items, self.offset("TyKernelItem"))),
-            ("err_desc", err_strings(|e| &e.desc)),
-            ("err_ctx", err_strings(|e| &e.ctx)),
-            ("err_single", format!("Array.map (fun x -> x <> 0) (ty_unpack {})", pack(l.errors.iter().map(|e| e.single as i64)))),
+            ("err_expects", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.expects as i64)))),
+            ("err_ctx", err_strings(l.errors.iter().map(|e| &e.ctx).collect())),
             ("err_bracket", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.bracket)))),
+            ("cats", nums_literal(&l.cats, self.offset("TyCat"))),
+            ("cat_names", err_strings(l.cat_names.iter().collect())),
         ];
         // The tables of each configuration
         let fields = [("act_base", "TyActBase"), ("act_default", "TyActDefault"), ("goto_base", "TyGotoBase"), ("state_kernel", "TyStateKernel"), ("state_error", "TyStateError")];
@@ -871,7 +873,7 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(configs, "  extra = ty_extra (Array.length ty_term_names) {};", pack(extra));
             let _ = writeln!(configs, "  strings = ty_pool;");
             for f in [
-                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_desc", "err_ctx", "err_single", "err_bracket",
+                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "cats", "cat_names",
                 "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
             ] {
                 let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);
@@ -920,6 +922,7 @@ impl<'a> Emitter<'a> {
             "TyStateError" => configs(|s| &s.error),
             "TyKernelOff" => vec![&l.kernel_off],
             "TyKernelItem" => vec![&l.kernel_items],
+            "TyCat" => vec![&l.cats],
             "TyLexClass" => lex(|l| &l.class),
             "TyLexTrans" => lex(|l| &l.trans),
             "TyLexAccept" => lex(|l| &l.accept),

@@ -50,9 +50,10 @@ public:
     const std::optional<Token>& lookahead() const { return ty_lookahead; }
     /// Errors reported so far, in input order.
     std::vector<SyntaxError> errors() const;
-    /// Names of the terminals acceptable in this state (excluding error).
+    /// Names of the terminals that are `acceptable` now (excluding error).
     std::vector<std::string> expected_tokens() const;
-    /// Whether feeding terminal `kind` next leads to at least one shift (or accept).
+    /// Whether feeding terminal `kind` next leads to at least one shift (or accept). True also if
+    /// that is not known after 1000 reductions.
     bool acceptable(int kind) const;
     /// Top of the stack, or nothing if the stack holds only the start state.
     std::optional<Element> top() const;

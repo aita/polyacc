@@ -763,9 +763,10 @@ impl<'a> Emitter<'a> {
         }
         out.push_str("}\n\nvar tyErrors = []tyErrInfo{\n");
         for e in &t.errors {
-            let _ = writeln!(out, "\t{{{}, {}, {}, {}}},", go_str(&e.desc), go_str(&e.ctx), e.single, e.bracket);
+            let _ = writeln!(out, "\t{{{}, {}, {}}},", e.expects, go_str(&e.ctx), e.bracket);
         }
-        out.push_str("}\n");
+        let names: Vec<String> = t.cat_names.iter().map(|x| go_str(x)).collect();
+        let _ = writeln!(out, "}}\n\nvar tyCats = {}\n\nvar tyCatNames = []string{{{}}}", Self::nums("Cat", &t.cats), names.join(", "));
         self.line(out);
         let multi = !self.c.features.is_empty();
         for (i, (_, t)) in self.v.tables.iter().enumerate() {
@@ -799,6 +800,8 @@ impl<'a> Emitter<'a> {
             ("prodRhs", "tyProdRhs".into()),
             ("stateError", Self::nums("StateError", &st.error)),
             ("errors", "tyErrors".into()),
+            ("cats", "tyCats".into()),
+            ("catNames", "tyCatNames".into()),
         ];
         for (field, value) in fields {
             self.line(format!("\t{}: {},", field, value));

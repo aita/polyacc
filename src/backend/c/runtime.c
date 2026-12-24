@@ -1212,11 +1212,10 @@ static inline bool ty_call(const TyProd *p, TyCtx *cx, void **v, const TyPLoc *l
 
 /* What a syntax error message needs to know about a state (see ty_syntax_error) */
 typedef struct {
-    /* what it expects ("": nothing to say) and what was just read */
-    const char *desc;
+    /* where the list of the categories it expects starts in cats */
+    int expects;
+    /* what was just read */
     const char *ctx;
-    /* desc is a single category */
-    bool single;
     /* +close / -close for bracket states */
     int bracket;
 } TyErrInfo;
@@ -1245,6 +1244,10 @@ typedef struct {
     /* Syntax error messages of state s: errors[state_error[s]] */
     const TyStateError *state_error;
     const TyErrInfo *errors;
+    /* Categories: the number of the name in cat_names, the number of terminals, the terminals. A list
+     * of them: its length, then where each starts in cats */
+    const TyCat *cats;
+    const char *const *cat_names;
     /* GLR (empty unless #[glr]): actions besides the one in the action table, as triples
      * (state, terminal, code) sorted by (state, terminal), extra_len of them; #[prefer] of each
      * production; display name of each nonterminal */
@@ -1344,19 +1347,6 @@ const TyPToken *tyP_env_lookahead(const TyPEnv *env) { return env->lookahead; }
 
 TyPErrors tyP_env_errors(const TyPEnv *env) { return ty_errs_list(env->arena, env->errors); }
 
-TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
-    const TyParseTables *t = env->tables;
-    int s = env->top->state;
-    int32_t code;
-    size_t n = 0;
-    for (int k = 0; k < t->num_terms; k++) n += k != 1 && ty_action(t, s, k, &code);
-    tyP_str *items = ty_alloc_n(env->arena, n ? n : 1, sizeof *items);
-    size_t i = 0;
-    for (int k = 0; k < t->num_terms; k++)
-        if (k != 1 && ty_action(t, s, k, &code)) items[i++] = tyP_str_of(t->term_names[k]);
-    return (TyPList_str){n, items};
-}
-
 /* The states a TyTrial holds without an allocation (a test makes it 1, to reach the allocations) */
 #ifndef TY_TRIAL_BUF
 #define TY_TRIAL_BUF 32
@@ -1386,9 +1376,14 @@ static void ty_trial_pop(TyTrial *s, size_t n) {
     for (; n; n--) s->base = s->base->below;
 }
 
-/* Run the reductions terminal kind causes and shift it. False if kind is an error there. */
+/* The reductions one terminal may cause when it is only tried. With more, it counts as taken: an error
+ * must not cost a walk down a stack as deep as the input is long for each terminal. */
+#define TY_TRIAL_STEPS 1000
+
+/* Run the reductions terminal kind causes, at most TY_TRIAL_STEPS, and shift it. False if kind is an
+ * error there. */
 static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
-    for (;;) {
+    for (int steps = 0;; steps++) {
         int32_t code;
         if (!ty_action(t, s->n ? s->st[s->n - 1] : s->base->state, kind, &code)) return false;
         if (code == -1) return true;
@@ -1396,6 +1391,7 @@ static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
             ty_trial_push(s, code);
             return true;
         }
+        if (steps == TY_TRIAL_STEPS) return true;
         const TyProd *p = &t->prods[-code - 2];
         ty_trial_pop(s, (size_t)p->n);
         ty_trial_push(s, ty_goto(t, s->n ? s->st[s->n - 1] : s->base->state, p->lhs));
@@ -1416,6 +1412,33 @@ static bool ty_acceptable(const TyParseTables *t, const TyFrame *top, int kind, 
 
 bool tyP_env_acceptable(const TyPEnv *env, int kind) {
     return ty_acceptable(env->tables, env->top, kind, -1);
+}
+
+/* The terminals of the state's row that the parser would take with this stack, but for error, as flags
+ * (to be freed): a lookahead of a reduction may be an error after it, since a state serves several
+ * contexts. */
+static bool *ty_expected(const TyPEnv *env) {
+    const TyParseTables *t = env->tables;
+    bool *kinds = ty_realloc(NULL, (size_t)t->num_terms, sizeof *kinds);
+    for (int k = 0; k < t->num_terms; k++) kinds[k] = k != 1 && ty_acceptable(t, env->top, k, -1);
+    return kinds;
+}
+
+static TyPList_str ty_names_of(const TyParseTables *t, TyPArena *a, const bool *kinds) {
+    size_t n = 0;
+    for (int k = 0; k < t->num_terms; k++) n += kinds[k];
+    tyP_str *items = ty_alloc_n(a, n ? n : 1, sizeof *items);
+    size_t i = 0;
+    for (int k = 0; k < t->num_terms; k++)
+        if (kinds[k]) items[i++] = tyP_str_of(t->term_names[k]);
+    return (TyPList_str){n, items};
+}
+
+TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
+    bool *kinds = ty_expected(env);
+    TyPList_str names = ty_names_of(env->tables, env->arena, kinds);
+    free(kinds);
+    return names;
 }
 
 bool tyP_env_top(const TyPEnv *env, TyPElement *out) {
@@ -1501,20 +1524,85 @@ static TyPSyntaxError *ty_token_error(TyPArena *a, const TyPToken *tok) {
     return e;
 }
 
+/* With more alternatives than this, a message does not name what is expected */
+#define TY_MAX_ALTERNATIVES 8
+
+/* What a message says that a state expects */
+typedef struct {
+    const char *names[TY_MAX_ALTERNATIVES];
+    int n; /* 0: nothing to say */
+    bool single; /* a single category */
+} TyExpects;
+
+static void ty_expects_add(TyExpects *e, const char *name) {
+    if (e->n < TY_MAX_ALTERNATIVES) e->names[e->n] = name;
+    e->n++;
+}
+
+/* What the nat states at expect, whose terminals are kinds. A category stands for its terminals
+ * only if all of them are in kinds. */
+static TyExpects ty_describe(const TyParseTables *t, const int *at, size_t nat, const bool *kinds) {
+    TyExpects e = {{NULL}, 0, false};
+    /* (Categories may have terminals in common) */
+    bool *rest = ty_realloc(NULL, (size_t)t->num_terms, sizeof *rest);
+    memcpy(rest, kinds, (size_t)t->num_terms * sizeof *rest);
+    for (size_t s = 0; s < nat; s++) {
+        const TyCat *list = t->cats + t->errors[t->state_error[at[s]]].expects;
+        for (size_t i = 1; i <= list[0]; i++) {
+            const TyCat *c = t->cats + list[i];
+            bool all = true, more = false, known = false;
+            for (size_t j = 0; j < c[1]; j++) {
+                all = all && kinds[c[2 + j]];
+                more = more || rest[c[2 + j]];
+            }
+            if (!all || !more) continue;
+            for (size_t j = 0; j < c[1]; j++) rest[c[2 + j]] = false;
+            for (int j = 0; j < e.n && j < TY_MAX_ALTERNATIVES; j++) known = known || !strcmp(e.names[j], t->cat_names[c[0]]);
+            if (!known) ty_expects_add(&e, t->cat_names[c[0]]);
+        }
+    }
+    e.single = e.n == 1;
+    for (int k = 0; k < t->num_terms; k++)
+        if (rest[k]) {
+            ty_expects_add(&e, t->term_names[k]);
+            e.single = false;
+        }
+    free(rest);
+    if (e.n > TY_MAX_ALTERNATIVES) e.n = 0;
+    return e;
+}
+
+/* "expected a, b or c after `x`, found y" */
+static void ty_buf_expects(TyBuf *b, const TyExpects *e, const char *ctx, const char *found) {
+    ty_buf_str(b, e->n ? "expected " : "unexpected ");
+    for (int i = 0; i < e->n; i++) {
+        if (i) ty_buf_str(b, i + 1 == e->n ? " or " : ", ");
+        ty_buf_str(b, e->names[i]);
+    }
+    if (!e->n) ty_buf_str(b, found);
+    ty_buf_str(b, ctx);
+    if (!e->n) return;
+    ty_buf_str(b, ", found ");
+    ty_buf_str(b, found);
+}
+
 static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     const TyPToken *la = env->lookahead;
     const TyParseTables *t = env->tables;
     int s = env->top->state;
     const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
-    TyPList_str expected = tyP_env_expected_tokens(env);
+    bool *kinds = ty_expected(env);
+    TyPList_str expected = ty_names_of(t, env->arena, kinds);
+    TyExpects expects = ty_describe(t, &s, 1, kinds);
     const TyErrInfo *info = &t->errors[t->state_error[s]];
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
     int first_fit = -1;
     for (int k = 2; k < t->num_terms; k++)
-        if (ty_acceptable(t, env->top, k, la->kind) && nfits++ == 0) first_fit = k;
+        if (kinds[k] && ty_acceptable(t, env->top, k, la->kind) && nfits++ == 0) first_fit = k;
+    free(kinds);
     TyBuf b = {env->arena, 0, 0, 0};
-    if (!info->single && nfits == 1) {
+    if (!expects.single && nfits == 1) {
         ty_buf_str(&b, "expected ");
         ty_buf_str(&b, t->term_names[first_fit]);
         if (la->kind == 0) {
@@ -1523,16 +1611,8 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
             ty_buf_str(&b, " before ");
             ty_buf_str(&b, found);
         }
-    } else if (info->desc[0]) {
-        ty_buf_str(&b, "expected ");
-        ty_buf_str(&b, info->desc);
-        ty_buf_str(&b, info->ctx);
-        ty_buf_str(&b, ", found ");
-        ty_buf_str(&b, found);
     } else {
-        ty_buf_str(&b, "unexpected ");
-        ty_buf_str(&b, found);
-        ty_buf_str(&b, info->ctx);
+        ty_buf_expects(&b, &expects, info->ctx, found);
     }
     /* The innermost unclosed bracket, if inserting its closing bracket would fix the error */
     TyTrial pending;
@@ -2319,7 +2399,63 @@ typedef struct {
     size_t bound;
 } TyGItem;
 
-static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, TyVec *frontier, const TyPToken *tok) {
+/* Whether a stack that ends in one of the nodes from takes terminal kind, as ty_trial_feed. The nodes that
+ * the reductions add have one edge. */
+static bool ty_glr_takes(const TyParseTables *t, TyGWalk *w, void **from, size_t nfrom, int kind) {
+    int32_t acts[64];
+    TyVec todo = {0}, at = {0}, below = {0};
+    bool ok = false;
+    for (size_t i = 0; i < nfrom; i++) ty_vec_push(&todo, from[i]);
+    for (size_t i = 0; i < todo.len; i++) {
+        int na = ty_glr_actions(t, ((TyGNode *)todo.p[i])->state, kind, acts);
+        for (int c = 0; c < na; c++) {
+            if (acts[c] >= -1) {
+                ok = true;
+                goto done;
+            }
+            const TyProd *p = &t->prods[-acts[c] - 2];
+            at.len = 0;
+            ty_vec_push(&at, todo.p[i]);
+            for (int d = 0; d < p->n; d++) {
+                below.len = 0;
+                for (size_t j = 0; j < at.len; j++)
+                    for (TyGEdge *e = ((TyGNode *)at.p[j])->edges; e; e = e->next) {
+                        size_t f = 0;
+                        while (f < below.len && below.p[f] != e->to) f++;
+                        if (f == below.len) ty_vec_push(&below, e->to);
+                    }
+                TyVec tmp = at;
+                at = below;
+                below = tmp;
+            }
+            for (size_t j = 0; j < at.len; j++) {
+                TyGNode *to = at.p[j];
+                int state = ty_goto(t, to->state, p->lhs);
+                size_t f = nfrom;
+                while (f < todo.len && !(((TyGNode *)todo.p[f])->state == state && ((TyGNode *)todo.p[f])->edges->to == to)) f++;
+                if (f < todo.len) continue;
+                if (todo.len - nfrom == TY_TRIAL_STEPS) {
+                    ok = true;
+                    goto done;
+                }
+                TyGNode *m = tyP_arena_alloc(w->a, sizeof *m);
+                m->state = state;
+                ty_glr_edge(w, m, to, NULL, NULL);
+                ty_vec_push(&todo, m);
+            }
+        }
+    }
+done:
+    free(todo.p);
+    free(at.p);
+    free(below.p);
+    return ok;
+}
+
+/* The first live nodes of the frontier are those before the reductions that the token caused: what they
+ * take is expected. What was just read is that of the first stack that died. */
+static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyGWalk *w, TyVec *frontier, size_t live, const TyPToken *tok) {
+    TyPArena *a = w->a;
     int32_t acts[64];
     int kind = tok->kind;
     TyVec dead = {0};
@@ -2330,39 +2466,20 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
     TyVec *d = dead.len ? &dead : frontier;
     int s = ((TyGNode *)d->p[0])->state;
     const char *found = kind == 0 ? "end of input" : t->term_names[kind];
-    /* Union of the terminals the dead states accept, in terminal order */
-    bool *seen = tyP_arena_alloc(a, (size_t)t->num_terms);
-    size_t count = 0;
-    for (size_t i = 0; i < d->len; i++) {
-        int st = ((TyGNode *)d->p[i])->state;
-        for (int k = 0; k < t->num_terms; k++) {
-            int32_t code;
-            if (k != 1 && !seen[k] && ty_action(t, st, k, &code)) {
-                seen[k] = true;
-                count++;
-            }
-        }
-    }
-    tyP_str *items = ty_alloc_n(a, count ? count : 1, sizeof *items);
-    size_t c = 0;
-    for (int k = 0; k < t->num_terms; k++)
-        if (seen[k]) items[c++] = tyP_str_of(t->term_names[k]);
-    const TyErrInfo *info = &t->errors[t->state_error[s]];
-    TyBuf b = {a, NULL, 0, 0};
-    if (info->desc[0]) {
-        ty_buf_str(&b, "expected ");
-        ty_buf_str(&b, info->desc);
-        ty_buf_str(&b, info->ctx);
-        ty_buf_str(&b, ", found ");
-        ty_buf_str(&b, found);
-    } else {
-        ty_buf_str(&b, "unexpected ");
-        ty_buf_str(&b, found);
-        ty_buf_str(&b, info->ctx);
-    }
+    bool *kinds = ty_realloc(NULL, (size_t)t->num_terms, sizeof *kinds);
+    for (int k = 0; k < t->num_terms; k++) kinds[k] = k != 1 && ty_glr_takes(t, w, frontier->p, live, k);
+    TyPList_str expected = ty_names_of(t, a, kinds);
+    int *at = ty_realloc(NULL, frontier->len + 1, sizeof *at);
+    at[0] = s;
+    for (size_t i = 0; i < frontier->len; i++) at[i + 1] = ((TyGNode *)frontier->p[i])->state;
+    TyExpects expects = ty_describe(t, at, frontier->len + 1, kinds);
+    free(at);
+    free(kinds);
     free(dead.p);
+    TyBuf b = {a, NULL, 0, 0};
+    ty_buf_expects(&b, &expects, t->errors[t->state_error[s]].ctx, found);
     TyPSyntaxError *e = ty_alloc(a, sizeof *e);
-    *e = (TyPSyntaxError){tok->loc, ty_buf_done(&b), {count, items}, tyP_str_of(found)};
+    *e = (TyPSyntaxError){tok->loc, ty_buf_done(&b), expected, tyP_str_of(found)};
     return e;
 }
 
@@ -2503,7 +2620,7 @@ static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTok
         w.max = a->glr_limit && a->glr_limit <= UINT64_MAX / count ? a->glr_limit * count : UINT64_MAX;
         w.empty.len = 0;
         size_t first = w.edges; /* the first edge of this token */
-        size_t qlen = 0;
+        size_t qlen = 0, live = frontier.len;
 #define TY_QPUSH(N, P, V)                                         \
     do {                                                          \
         if (qlen == qcap) {                                       \
@@ -2615,7 +2732,7 @@ static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTok
             }
         }
         if (next.len == 0) {
-            *err = ty_glr_syntax_error(t, a, &frontier, tok);
+            *err = ty_glr_syntax_error(t, &w, &frontier, live, tok);
             goto done;
         }
         TyVec tmp = frontier;

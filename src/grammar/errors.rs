@@ -2,33 +2,36 @@
 //!
 //! For each state the generated parser may detect an error in, this computes:
 //!
-//! - `desc`: what the state expects, with tokens grouped into grammar categories. When the
-//!   expected tokens include FIRST(N) of a rule N that the state is about to parse, they are
-//!   shown as "an initializer" rather than listed one by one. Empty if the description would be
-//!   too long to help.
-//! - `single`: `desc` is exactly one category (nothing else is expected). The runtime then
-//!   prefers it to a missing-token guess.
+//! - `expects`: the grammar categories among what the state expects. When the terminals of its row
+//!   include FIRST(N) of a rule N that the state is about to parse, they are shown as "an
+//!   initializer" rather than listed one by one.
 //! - `ctx`: what was just read, from the state's kernel item, e.g. " after `if (...)`".
 //! - `bracket`: whether the state's accessing symbol is an opening (+close terminal) or a
 //!   closing (-close terminal) bracket, so the runtime can find an unclosed one on the stack.
 //!   Bracket pairs are inferred from the grammar (see `bracket_pairs`), not from token text.
 //!
-//! The runtimes combine these with two things only known at parse time: whether inserting a
-//! single token would let the parser go on, and where an unclosed bracket was opened.
+//! The runtimes combine these with three things only known at parse time: which terminals of the row
+//! the parser would take with the stack it has, whether inserting a single token would let it go on,
+//! and where an unclosed bracket was opened.
 
 use super::lalr::Tables;
 use super::{GSym, Grammar, NontermKind, T_ERROR};
 
 /// Error-message data of every state, indexed by state number.
 pub struct ErrorInfo {
-    pub desc: Vec<String>,
-    pub single: Vec<bool>,
+    pub categories: Vec<Category>,
+    /// Indices into `categories`, in the order in which a message names them
+    pub expects: Vec<Vec<usize>>,
     pub ctx: Vec<String>,
     pub bracket: Vec<i64>,
 }
 
-/// More alternatives than this and the description is left out.
-const MAX_ALTERNATIVES: usize = 8;
+/// A rule as messages call it ("an initializer"), and the terminals it can start with
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Category {
+    pub name: String,
+    pub terminals: Vec<usize>,
+}
 
 /// `rule_name(i)` gives the display name of user rule `i` (e.g. "an initializer"), or None if
 /// messages show what is in it instead;
@@ -55,11 +58,10 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
         })
         .collect();
 
-    let mut info = ErrorInfo { desc: vec![], single: vec![], ctx: vec![], bracket: vec![] };
+    let mut number: Vec<Option<usize>> = vec![None; g.nonterms.len()];
+    let mut info = ErrorInfo { categories: vec![], expects: vec![], ctx: vec![], bracket: vec![] };
     for (s, st) in t.states.iter().enumerate() {
         let expected: Vec<usize> = t.action[s].keys().copied().filter(|&k| k != T_ERROR).collect();
-        // A hidden terminal adds nothing to its token
-        let covered = |x: &usize| g.terminals[*x].guarded.is_some_and(|(base, _)| expected.contains(&base));
 
         // Categories, nearest to the kernel first (closure items are in breadth-first order)
         let mut chosen: Vec<usize> = Vec::new();
@@ -81,20 +83,14 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
         // Drop categories contained in another chosen one
         let snapshot = chosen.clone();
         chosen.retain(|&n| !snapshot.iter().any(|&m| m != n && first[n].len() < first[m].len() && first[n].iter().all(|x| first[m].contains(x))));
-        let mut names: Vec<String> = Vec::new();
-        for &n in &chosen {
-            let name = category[n].clone().unwrap();
-            if !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        let rest: Vec<usize> = expected.iter().copied().filter(|x| !covered(x) && !chosen.iter().any(|&c| first[c].contains(x))).collect();
-        let single = names.len() == 1 && rest.is_empty();
-        names.extend(rest.iter().map(|&x| if x == 0 { "end of input".to_string() } else { g.terminals[x].shown().to_string() }));
-        let desc = if names.is_empty() || names.len() > MAX_ALTERNATIVES { String::new() } else { join_or(&names) };
-
-        info.desc.push(desc);
-        info.single.push(single);
+        let expects = chosen.iter().map(|&n| {
+            *number[n].get_or_insert_with(|| {
+                info.categories.push(Category { name: category[n].clone().unwrap(), terminals: first[n].clone() });
+                info.categories.len() - 1
+            })
+        });
+        let expects = expects.collect();
+        info.expects.push(expects);
         info.ctx.push(context(g, st.kernel.as_slice(), &marker, literals));
         info.bracket.push(bracket(g, st.kernel.as_slice(), &pairs));
     }
@@ -171,15 +167,6 @@ fn first_sets(g: &Grammar) -> Vec<Vec<usize>> {
         f.sort();
     }
     first
-}
-
-/// "a", "a or b", "a, b or c"
-fn join_or(xs: &[String]) -> String {
-    match xs {
-        [] => String::new(),
-        [x] => x.clone(),
-        [init @ .., last] => format!("{} or {}", init.join(", "), last),
-    }
 }
 
 /// What the parser just read, rendered from the kernel item with the longest prefix:

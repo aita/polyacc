@@ -94,7 +94,7 @@ const RESERVED_TYPES: &[&str] = &[
     "Arena", "ArenaValue", "Family", "Owned", "Borrowed", "PhantomData", "TypeId", "Cell", "MaybeUninit",
     // Internal names of the generated code; those of the runtime are found by `declared_type`
     "TyActionFn", "TyConvertFn", "TyCx", "TyV", "TyActCells", "TyGotoCells",
-    "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyLexClass", "TyLexTrans", "TyLexAccept",
+    "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyCat", "TyLexClass", "TyLexTrans", "TyLexAccept",
     "TyLexer", "TyShared", "TyScratch", "TyStack", "TyDiag",
 ];
 
@@ -889,14 +889,14 @@ impl<'a> Emitter<'a> {
         for e in &t.errors {
             let _ = writeln!(
                 out,
-                "    TyErrInfo {{ desc: {}, ctx: {}, single: {}, bracket: {} }},",
-                rs_str(&e.desc),
+                "    TyErrInfo {{ expects: {}, ctx: {}, bracket: {} }},",
+                e.expects,
                 rs_str(&e.ctx),
-                e.single,
                 e.bracket
             );
         }
-        out.push_str("];\n");
+        let names: Vec<String> = t.cat_names.iter().map(|x| rs_str(x)).collect();
+        let _ = writeln!(out, "];\nstatic TY_CATS: &[u8] = {};\nstatic TY_CAT_NAMES: &[&str] = &[{}];", rs_bytes(&t.cats.bytes()), names.join(", "));
         self.line(out);
         let multi = !self.c.features.is_empty();
         for (i, (_, t)) in self.v.tables.iter().enumerate() {
@@ -931,6 +931,8 @@ impl<'a> Emitter<'a> {
             ("prod_rhs", "TY_PROD_RHS".into()),
             ("state_error", nums(&st.error)),
             ("errors", "TY_ERRORS".into()),
+            ("cats", "TyNums::new(TY_CATS)".into()),
+            ("cat_names", "TY_CAT_NAMES".into()),
         ];
         for (field, value) in fields {
             self.line(format!("    {}: {},", field, value));

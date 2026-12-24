@@ -162,7 +162,8 @@ fn main() -> std::process::ExitCode {
     `value[base[r]+c]` if `check[base[r]+c] == r`.
   - `glr_extra`: the further actions of GLR conflicts.
   - `state_symbol` and `state_items`: the inspection API and error messages.
-  - `errors`: the per-state data of the automatic syntax error messages.
+  - `errors`: the data of the automatic syntax error messages: `categories`, each with a `name` and
+    `terminals`, and per state `expects` (indices of categories), `ctx` and `bracket`.
   - `classify`: per state, the tokens whose reading matters there (see "Effects and guarded
     terminals"). A token without an entry is plain.
 - **`repair_tables`.** What a repair may insert: terminals (with the `#[missing]` production
@@ -203,13 +204,23 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
     appended.
 - **Syntax error messages** (§7.4). In order:
-  1. If exactly one terminal fits before the lookahead and the state is not a
-     single category: `expected X before Y` (`at end of input` at the end).
-  2. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `desc` is empty.
-  3. In every case, an unclosed bracket whose closing token fits adds
+  1. Find the *expected* terminals: those with an action in the state, except `error`, that would be
+     shifted (or accept) after their reductions, simulated on the states of the stack. After 1000
+     reductions a terminal counts as expected. `acceptable` and `expected_tokens` do the same.
+  2. Name them. Take the state's categories (`expects`) in order: if all terminals of one are
+     expected, its name stands for them (once, if several have the same name). Then come the names of
+     the terminals that no category covers, in number order. If there are 1 to 8 names, `<desc>` is
+     `a, b or c`, else it is empty.
+  3. If exactly one expected terminal, inserted, lets the parser take the lookahead, and the names are
+     not a single category: `expected X before Y` (`at end of input` at the end).
+  4. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `<desc>` is empty.
+  5. In every case, an unclosed bracket whose closing token fits adds
      `; X at l:c has no matching Y`.
 
-  `expected` lists the terminals of the state except `error`, in number order.
+  `expected` of the error lists the expected terminals in number order. For a GLR parser they are those
+  that some stack takes, simulated from the nodes there were before the reductions of the wrong token.
+  The categories are those of the first node without an action for the token (which also gives `ctx`),
+  then of all others; one whose terminals are all covered already is left out.
 - **GLR.**
   - Parse with a graph-structured stack; actions are evaluated after the parse.
   - Among several derivations, the one with the most `#[prefer]` productions wins.
@@ -258,7 +269,7 @@ DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/in
     checkpoint) and look up again, still undecided.
   - `Guards(tries)`: for each `Try` in order, skip it if `probe` is set and the hidden terminal
     cannot be shifted: simulate its reductions on the states of the stack (as `acceptable`
-    does), running no actions. Otherwise evaluate the guard with the current states, which it
+    does, but without its limit), running no actions. Otherwise evaluate the guard with the current states, which it
     may change. The first one that is true makes the lookahead that hidden terminal. If none is,
     the token is plain. Either way the reading is now decided: it stays through the reductions
     that follow, until the token is shifted.
@@ -269,8 +280,8 @@ DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/in
 - **A guard that raises an error** makes a syntax error at the location of the error, with its
   message and nothing expected. It enters recovery at once: such an error is not repaired.
 - **Syntax errors.** A plain token without an action is an error as usual, and is named as the
-  declared token. `expected` leaves out a hidden terminal in a state that also has an action for
-  its token (`IDENT` covers `IDENT (type_name)`), and lists a name once. If the parser has done
+  declared token. `expected` leaves out a hidden terminal where its token is expected too
+   (`IDENT` covers `IDENT (type_name)`), and lists a name once. If the parser has done
   `Reduce` steps for a token that turned out to be plain, and the token had no plain action in
   the state before the first such step without one, the message is about that state, not
   about the one the reductions led to. Recovery starts from the current one all the same.
