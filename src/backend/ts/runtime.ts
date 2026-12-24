@@ -896,10 +896,9 @@ interface $Shared {
   readonly kernelPtr: $Nums;
   readonly items: $Nums;
   // Records for syntax error messages (see $syntaxErrorOf): what a state expects, what was just read,
-  // a hand-written message, whether it expects a single category, +close / -close for bracket states
+  // whether it expects a single category, +close / -close for bracket states
   readonly errDesc: readonly string[];
   readonly errCtx: readonly string[];
-  readonly errMessage: readonly string[];
   readonly errSingle: $Nums;
   readonly errBracket: $Nums;
 }
@@ -957,7 +956,7 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
     prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts,
     actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
     kernelPtr: r.nums(), items: r.nums(),
-    errDesc: r.strs(strs), errCtx: r.strs(strs), errMessage: r.strs(strs), errSingle: r.nums(), errBracket: r.nums(),
+    errDesc: r.strs(strs), errCtx: r.strs(strs), errSingle: r.nums(), errBracket: r.nums(),
   };
 }
 
@@ -1424,7 +1423,6 @@ function $syntaxErrorOf(env: Env): SyntaxErrorInfo {
     if (f !== null && $feed(t, f, la.kind) !== null) fits.push(k);
   }
   const r = t.stateError[s]!;
-  if (t.errMessage[r]) return $syntaxError(la.loc, t.errMessage[r]!, expected, found);
   let msg = "";
   if (!t.errSingle[r] && fits.length === 1) {
     const where = la.kind === 0 ? "at end of input" : "before " + found;
@@ -1914,9 +1912,7 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], tok: Token): S
     if (k !== 1 && dead.some((n) => $act(t, n.state, k) !== $NONE)) kinds.push(t.termNames[k]!);
   }
   let msg: string;
-  if (t.errMessage[r]) {
-    msg = t.errMessage[r]!;
-  } else if (t.errDesc[r]) {
+  if (t.errDesc[r]) {
     msg = `expected ${t.errDesc[r]}${t.errCtx[r]}, found ${found}`;
   } else {
     msg = `unexpected ${found}${t.errCtx[r]}`;

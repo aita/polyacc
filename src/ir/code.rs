@@ -5,7 +5,7 @@
 //! things, self tail calls are jumps, and patterns are nested as in the source. `crate::lower`
 //! builds it from the checked actions; `verify` checks its invariants; `text` prints it.
 //!
-//! It is part of version 4 of the IR, which is being built beside version 3 (`super::Ir`): the
+//! It is part of the next version of the IR, which is being built beside the present one (`super::Ir`): the
 //! interpreter runs it, the backends move to it one at a time (docs/DESIGN.md §5). Until they
 //! have, it is not an interface for other crates.
 

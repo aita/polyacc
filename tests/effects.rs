@@ -22,12 +22,8 @@ fn check(name: &str, src: &str) -> (polyacc::elab::Checked, polyacc::grammar::Gr
     (c, g, v)
 }
 
-fn interp(name: &str, src: &str, messages: Option<&str>) -> Interp {
-    let (c, g, mut v) = check(name, src);
-    if let Some(m) = messages {
-        let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, "messages", m);
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
+fn interp(name: &str, src: &str) -> Interp {
+    let (c, g, v) = check(name, src);
     Interp::new(c, g, v)
 }
 
@@ -49,7 +45,7 @@ fn c_effects_is_c() {
             .filter(|l| !l.is_empty() && !l.starts_with("//"))
             .map(|l| ("translation_unit".to_string(), l.replace("\\n", "\n")))
             .collect();
-        let its = ["examples/c.polyacc", "examples/c_effects.polyacc"].map(|p| interp(p, &read(p), None));
+        let its = ["examples/c.polyacc", "examples/c_effects.polyacc"].map(|p| interp(p, &read(p)));
         for settings in [&[][..], &["std=c17", "gnu=false"][..], &["std=c23", "gnu=true"][..]] {
             let [a, b] = its.each_ref().map(|it| {
                 let config = it.config(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
@@ -160,39 +156,10 @@ rule item =
 #[test]
 fn test_declarations() {
     let ok = "test prog \"a * b; type a; a * b; T * b;\" = [Mul(\"a\", \"b\"), Type(\"a\"), Var(\"a\", \"b\"), Var(\"T\", \"b\")]\n";
-    let it = interp("t.polyacc", &format!("{}{}test prog \"T b;\" fails \"expected \\\"*\\\"\"\ntest prog \"a * b;\" = [Var(\"a\", \"b\")]\n", TYPES, ok), None);
+    let it = interp("t.polyacc", &format!("{}{}test prog \"T b;\" fails \"expected \\\"*\\\"\"\ntest prog \"a * b;\" = [Var(\"a\", \"b\")]\n", TYPES, ok));
     assert_eq!(it.run_test(0), Ok(()));
     assert_eq!(it.run_test(1), Ok(()));
     assert!(it.run_test(2).unwrap_err().contains("(Mul \"a\" \"b\")"));
-}
-
-/// `.messages`: a sentence can take a token through a guarded occurrence, by its shown name
-#[test]
-fn messages() {
-    let messages = "prog: \"goto\" IDENT (label) EOF\nA semicolon must follow the label.\n\nprog: \"typedef\" IDENT\nOnly types stand here.\n";
-    let it = interp("effects.polyacc", &read("tests/cross/effects.polyacc"), Some(messages));
-    assert_eq!(parse(&it, "prog", "x: goto x x"), "1:11: A semicolon must follow the label.");
-    // The message holds for a token whose guard fails
-    assert_eq!(parse(&it, "prog", "x: typedef x y;"), "1:12: Only types stand here.");
-}
-
-#[test]
-fn messages_reject() {
-    let src = read("tests/cross/effects.polyacc");
-    let (c, g, mut v) = check("effects.polyacc", &src);
-    // No token is erroneous as a guarded occurrence: the plain one is
-    let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, "messages", "prog: \"typedef\" IDENT (ty)\nNo.\n\nprog: \"goto\" IDENT (nope) EOF\nNo.\n");
-    println!("{}", errors.join("\n"));
-    assert_eq!(errors.len(), 2, "{}", errors.join("\n"));
-}
-
-/// The template of `list-errors` is one that `--messages` reads
-#[test]
-fn messages_template() {
-    let (code, out, _) = polyacc(&["list-errors", "tests/cross/effects.polyacc"]);
-    assert_eq!(code, 0);
-    assert!(out.contains("\nprog: \"goto\" IDENT (label) EOF\n"), "{}", out);
-    interp("effects.polyacc", &read("tests/cross/effects.polyacc"), Some(&out));
 }
 
 /// LALR(1) lookaheads are merged: after `b c`, the table offers the reduction to `x` for a guarded
@@ -214,7 +181,7 @@ rule s =
 rule x = | "c" { () }
 rule y = | "c" { () }
 "#;
-    let it = interp("p.polyacc", src, None);
+    let it = interp("p.polyacc", src);
     for (text, want) in [("a c yes", "\"guarded yes\""), ("a c no", "\"plain no\""), ("a c stop", "1:5: asked"), ("b c !", "\"none\""), ("b c yes", "\"b yes\""), ("b c stop", "\"b stop\"")] {
         assert_eq!(parse(&it, "s", text), want, "{}", text);
     }
@@ -245,7 +212,7 @@ rule decl =
   | "hide" n=ID ";"           { hide(n); "hide " ++ n }
   | t=ID if is_type(t) x=ID ";" { t ++ " " ++ x }
 "#;
-    let it = interp("r.polyacc", src, None);
+    let it = interp("r.polyacc", src);
     let run = |text: &str| {
         let r = it.try_parse(0, "s", text).unwrap();
         (r.value.map(|v| it.to_sexp(&v)), r.errors.iter().map(|e| format!("{}: {}", e.loc.start, e.message)).collect::<Vec<_>>(), r.states.iter().map(|s| it.to_sexp(s)).collect::<Vec<_>>())

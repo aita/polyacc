@@ -430,8 +430,6 @@ struct TyErrInfo {
     // what it expects ("": nothing to say) and what was just read
     desc: &'static str,
     ctx: &'static str,
-    // hand-written message from a .messages file ("": none)
-    message: &'static str,
     // desc is a single category
     single: bool,
     // +close / -close for bracket states
@@ -913,9 +911,6 @@ fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
     let found = if la.kind == 0 { "end of input".to_string() } else { t.term_names[la.kind].to_string() };
     let expected = env.expected_tokens();
     let info = t.error(s);
-    if !info.message.is_empty() {
-        return SyntaxError { loc: la.loc, message: info.message.to_string(), expected: expected, found };
-    }
     // Tokens whose insertion would let the parser take the lookahead
     let fits: Vec<usize> = t
         .actions(s)
@@ -1440,9 +1435,7 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok
     kinds.dedup();
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
     let info = t.error(s);
-    let msg = if !info.message.is_empty() {
-        info.message.to_string()
-    } else if !info.desc.is_empty() {
+    let msg = if !info.desc.is_empty() {
         format!("expected {}{}, found {}", info.desc, info.ctx, found)
     } else {
         format!("unexpected {}{}", found, info.ctx)

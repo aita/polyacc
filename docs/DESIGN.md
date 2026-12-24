@@ -377,7 +377,6 @@ rule type_specifier =
 - **A guard cannot see the next token.** Where the choice depends on it, the grammar has both readings and lets the parser decide. C's labels are the example: in a block, `T` before `:` may be a label though `T` is a typedef name. Polycparser's driver looked at the next token; `c_effects.polyacc` has a rule `typedef_label = IDENT if is_typedef(x)` that, like the type name, is followed by its own token (`:`), so no lookahead is needed (as in Jourdan and Leroy's grammar).
 - **Guards that change states or fail.** A guard may call any operation; its effects stay, whatever its value. An error raised in a guard is a syntax error at the token with that message; recovery follows at once, without a search for a repair.
 - **Names.** A hidden terminal is called by the `#[name]` of the rule of its first occurrence, else `IDENT (type_name)`, after that rule. In messages and expected-token sets it is left out where the token itself is expected too ("expected IDENT" covers it). A syntax error names the token found as the declared token (`found IDENT`), whatever guards were tried, and takes it plainly when it guesses that one token is missing before it.
-- **`.messages`** (§7.4): sentences may contain hidden terminals, spelled `IDENT (type_name)` whatever the rule's `#[name]` is; `list-errors` writes them so. The last token of a sentence, the erroneous one, is always a declared token: it is one that was read plainly.
 - **`acceptable(IDENT)`** of the checkpoint API (§8) is true if the token can be taken in some reading. No guard is evaluated, so it is an upper bound.
 - **Recovery and repair:** see §3.8.
 - Checks: guards are allowed on terminals only, not on `error`, and not in GLR parsers (§6.8). A guard that no table ever evaluates is warned about. Value conversions stay with the token (`token HEX(int) = /0x[0-9a-f]+/ => parse_hex`).
@@ -607,7 +606,7 @@ Grammar IR essentials:
 
 ### 5.1 The action IR
 
-The aim is one lowering of actions, functions, guards and handlers for all targets. **State:** `lower` makes the action IR, `ir::verify` checks it, the interpreter runs it, and `emit` has what backends share to print it. The eight backends still print the typed actions themselves; they move one at a time, C and OCaml first since they are the extremes (statements only, and expressions with an unspecified order of evaluation). Then `Ir` gets the new form (version 4), and `elab/tail.rs`, the expressions of version 3 and the backends' own namers go.
+The aim is one lowering of actions, functions, guards and handlers for all targets. **State:** `lower` makes the action IR, `ir::verify` checks it, the interpreter runs it, and `emit` has what backends share to print it. The eight backends still print the typed actions themselves; they move one at a time, C and OCaml first since they are the extremes (statements only, and expressions with an unspecified order of evaluation). Then `Ir` gets the new form (its next version), and `elab/tail.rs`, the expressions of the present one and the backends' own namers go.
 
 `ir::code` is in A-normal form: every operation takes variables and literals and gives its value a name, so the order of evaluation is the order of the statements, and nothing is left for a backend to decide.
 
@@ -1156,7 +1155,7 @@ polyacc run examples/c.polyacc file.i -F std=c11 -F gnu --start translation_unit
 polyacc run spec.polyacc input --trace
 ```
 
-- The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their first value, booleans off), `--messages` loads a `.messages` file.
+- The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their first value, booleans off).
 - `--strict` stops at the first error, like `parse_*`; otherwise the input is parsed with recovery (and repairs with `#[repair]`), like `try_parse_*`.
 - `--tokens` prints the tokens instead of parsing, laid out as values are: a list of `{Token :kind "NUM" :text "12" :value 12 :loc @1:1-1:3}` (no `:value` for a token without one; an ERROR token's value is its error, a `SyntaxError` record). `--tokens --table` prints the former listing, one token per line (location, terminal, text, tab-separated). A lexical error fails the run (exit code 1). `polyacc lex spec input` is `run --tokens` on a file that also reports the lexical errors on standard error.
 - `--cst` prints the concrete syntax tree in place of the value: `(expr 4 (expr 1 (NUM "1")) "+" (expr 1 (NUM "2")))` is the fourth alternative of `expr`, whose children are those of its symbols. A token that is its own text is a string, any other `(NUM "1")`; what `list`, `option` and the like read is a list in brackets, separators included; `#[inline]` rules have nodes of their own, while a group or a standard rule has none: what it reads is where it is written. What recovery skips is `(error "text")`, what a repair inserts `(missing expr)` or a token without text. With `--json`: `{"rule": "expr", "alternative": 4, "children": [...], "loc": ...}`, `{"kind": "NUM", "text": "1", "loc": ...}`, `{"missing": "expr", "loc": ...}` and arrays; `--no-locs` leaves out all the locations. In a GLR parse it is the tree of the reading that wins. The actions still run, since they may reject the input.
@@ -1338,7 +1337,6 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 | L1 | **yacc-compatible `error` symbol** (below) |
 | L2 | **Automatic repair** (search over token insertions, deletions, replacements; `#[repair]`, §7.3) |
 | Aux | **Automatic error messages** derived from the automaton (§7.4) |
-| Aux | **Hand-written per-state messages** (like Menhir's `.messages`, §7.5) |
 
 ### 7.2 L1: the `error` symbol
 
@@ -1412,26 +1410,6 @@ rule expr = ...
 - Otherwise: `expected <description><context>, found <token>`, or `unexpected <token><context>` when there is no usable description.
 - `SyntaxError.expected` and `found` are unchanged and still list every acceptable terminal.
 - Limitation: `expected`, and the description made from the state, are read off the state's row, which may differ from the tokens that would really be accepted. A state stands for several canonical LR(1) states, and is split only where an *action* depends on it (§4.1), so it lists reductions on tokens that fail after them. And the reductions the erroneous token caused before the error was found have already left out some alternatives. In c.polyacc, `expected` is not the exact set for about half of the errors: it lists impossible tokens in 47% (42 tokens on average where 35 are possible) and misses possible ones in 5%; 9% of the descriptions cover an impossible token. Missing-token suggestions and bracket notes are checked by simulation, so they never suggest a token that fails.
-
-### 7.5 Hand-written per-state messages
-
-```text
-# lexdialects.messages
-prog: "lambda" EOF
-prog: "lambda" ")"
-A lambda names its parameter: `lambda x: ...`.
-
-prog: "lambda" IDENT EOF
-Write `:` between a lambda's parameter
-and its body.
-```
-
-- An entry is one or more **sentences**, then its message (one or more lines, kept as written); entries are separated by blank lines, and `#` starts a comment line. A sentence is a start rule and the tokens of an input, written as in the spec (`IDENT`, `"lambda"`, `EOF` for the end of input), **whose last token causes the error**.
-- State numbers change when the grammar changes, so the file stores sentences, not states. `polyacc build ... --messages file.messages` runs each sentence on the parse table (as the runtimes do: reduce while the table says so, then shift) and gives its message to the state where the last token is found to be an error; that message replaces the computed one (§7.4) in `SyntaxError.message`, while `expected` and `found` stay as they are. With features (§3.7) every table is tried, so a sentence covers its state in each configuration where it ends in an error. In a GLR parser the message of the first stack that cannot go on is used.
-- Problems are reported with the file's line numbers. Errors: an unknown start rule or token, `EOF` before the last token, a malformed sentence, an entry without a message. Warnings: a sentence that does not end in an error (already an error before its last token, accepted, or not an error at all; the grammar changed), and a sentence that ends in the same state as an earlier one with a different message (the earlier one wins).
-- `polyacc list-errors spec.polyacc` prints a template: for each state in which an error can be found, a shortest sentence reaching it (breadth-first over the stacks reached by shifting), the state's default message as a comment, and `<YOUR SYNTAX ERROR MESSAGE HERE>`. Entries whose message is still that placeholder are ignored, so the template can be filled in gradually. With features, a state of another table is listed only if no sentence listed before already ends there.
-- The tables carry a message per state (Python a tuple, Go a map, Rust a sorted slice, C an array or NULL), so a parser without a `.messages` file costs nothing extra but a tuple of empty strings in Python.
-- The library has `polyacc::compile_with_messages(target, name, src, Some((file name, contents)))`. The cross-language test lexdialects uses `tests/cross/lexdialects.messages` (the harness takes `<spec>.messages` when it exists).
 
 ## 8. Interactive API (like Menhir's incremental / inspection API)
 
@@ -1530,7 +1508,6 @@ polyacc/
       table_tests.rs      tests of the tables by their behaviour, and against a canonical LR(1) construction
       counterexample.rs   counterexamples and ambiguity proofs for conflicts
       errors.rs           automatic syntax error messages (§7.4)
-      messages.rs         .messages files: parsing, mapping sentences to states, list-errors
       dot.rs              Graphviz drawings of the LR automaton, the rules' references and lexer DFAs
     backend/
       mod.rs              naming shared by all languages (TokenKind names, ...)
@@ -1584,7 +1561,7 @@ polyacc/
     conformance.rs        `polyacc conformance`: the cross tests' cases through any backend's driver
     cli.rs                `polyacc::cli::main_with`; the commands themselves are in main.rs (kept
                           at that path, included as a module of cli)
-    main.rs               CLI: check / dump / lex / states / graph / list-errors / build / run / test / generate / fmt / ir / conformance
+    main.rs               CLI: check / dump / lex / states / graph / build / run / test / generate / fmt / ir / conformance
     bin/polyacc.rs        the binary: `main_with(vec![])`
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/effects.rs        effects and guarded terminals in the interpreter
@@ -1620,7 +1597,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Cross-language conformance tests (`tests/cross.rs`; OCaml runs twice per spec, with `int=int64` compared exactly and with its default 63-bit `int` compared case by case by `compare_native`, which lets a case differ only by an overflow error where an integer beyond 63 bits is involved, and `ocaml_ints` checks the overflow errors of the default mode):
   1. Each backend also generates a function converting the AST to a **canonical S-expression**.
   2. The same inputs are parsed in every language. For each input the driver prints: accepted or rejected, the S-expression of the recovered value, every error (as a `SyntaxError` S-expression), the result of the non-recovering entry point, and the token kinds and locations. The outputs must be byte-identical.
-  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs`, 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery, and generated valid inputs (below). For the first two the output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features, with a `.messages` file), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options), `tests/cross/names.polyacc` (tokens whose texts are no names in some target, a start rule without the check of the other), `tests/cross/reserved.polyacc` (400 names that mean something in some target, for everything a spec names; it says which it leaves out), `tests/cross/hostile.polyacc` (strings and messages that try to leave the literals and comments of generated code), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
+  3. Inputs are the hand-written cases in `tests/cross/<spec>.inputs`, 400 random token sequences per spec (fixed seed), mostly erroneous, which exercises recovery, and generated valid inputs (below). For the first two the output must also match `tests/cross/<spec>.expected` (`BLESS=1` updates it), so a change in every language at once is caught too. Specs: `examples/calc.polyacc`, `tests/cross/strs.polyacc` (an `extern` conversion that reports errors), `tests/python/feat.polyacc` (every action-language feature, externs), `tests/python/recover.polyacc` (error recovery), `tests/cross/glr.polyacc` (GLR: `#[prefer]`, ambiguities, empty rules), `tests/cross/dialects.polyacc` (features), `tests/cross/lexdialects.polyacc` (tokens and skips that depend on features), `tests/cross/params.polyacc` (parameterized rules), `tests/cross/unicode.polyacc` (Unicode classes), `tests/cross/repair.polyacc` (L2 repairs and `#[missing]`), `tests/cross/shapes.polyacc` (tuples, all kinds of options), `tests/cross/names.polyacc` (tokens whose texts are no names in some target, a start rule without the check of the other), `tests/cross/reserved.polyacc` (400 names that mean something in some target, for everything a spec names; it says which it leaves out), `tests/cross/hostile.polyacc` (strings and messages that try to leave the literals and comments of generated code), `examples/c.polyacc` (a large grammar with features, in three dialects; its inputs use no typedef names), `examples/c_pp.polyacc` (two start symbols) and `examples/cpp17.polyacc` (a large GLR grammar).
   4. The interpreter (`polyacc run`, §6.9) runs every case first; its output is the one the targets are compared with. The targets of a spec are built and run side by side.
   5. The drivers of the arena languages parse every other input in an arena that was reset, and the others in a new one. Those of Rust and C++ also copy each accepted value with `to_owned` and compare the copy; Rust also parses again with `Owned::new_result`. The Rust driver is built with debug assertions, which check the type of every value read from the parser's stack, and those of C and C++ with the sanitizers.
   6. Java runs when `javac` and `java` are on the `PATH`; the driver and the generated parser are compiled with `javac -Xlint:all -Werror`.
@@ -1642,7 +1619,7 @@ Still a single crate with no external crates. Splitting it into `polyacc-core` a
 - Python (`tests/python.rs`): scripts in `tests/python` on the generated parsers, each run plain and with the extension of `--cython`; polycparser's tests run both ways too. An extension takes 10 to 30 s to build, so `tests/common` builds each once and keeps it in the target directory, keyed by its source and the versions of the tools; all the test programs share it. Every extension a test uses is also compared with the plain module member by member (`tests/python/test_typed.py`): signatures, attributes, errors, equality, hashes, `repr`, copies, pickles, matching, subclasses. `tests/python/test_gc.py` checks what the garbage collector tracks, and that cycles through extern objects are collected.
 - LR tables (`tests/ielr.rs`, §4.1): against canonical LR(1) tables.
 - Table layout (`tests/layout.rs`, §6.7): for every spec, each action, goto, kernel, error record and lexer transition read through the shared layout equals the original table, in the 16-bit and the 32-bit format; a grammar with 35,000 states, whose cells need 32 bits, runs in every target. The two-array form and Python's rows are checked against the tables in the same way.
-- Effects and guarded terminals (`tests/effects.rs`, §3.8): the interpreter's command line, `.messages`, the refusals of the backends, and `c_effects.polyacc` compared with `c.polyacc`. The cases of `tests/cross/effects*.polyacc` run with the conformance kit.
+- Effects and guarded terminals (`tests/effects.rs`, §3.8): the interpreter's command line, the refusals of the backends, and `c_effects.polyacc` compared with `c.polyacc`. The cases of `tests/cross/effects*.polyacc` run with the conformance kit.
 - Suffixes, groups, standard rules and imports: `tests/cross/sugar.polyacc`, with the files it imports in `tests/cross/parts`.
 - Formatter (`tests/fmt.rs`, §3.10): every spec of the repository is formatted at several widths, and the comments, the AST, the diagnostics and `polyacc dump` must be unchanged and the output a fixed point; the specs outside `tests/ui` must be formatted already.
 - Linting generated code: `mypy --strict`, `go vet`, `rustc -D warnings`, `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, `ocamlopt -w +a-4-9-40-41-42-44-45-70 -warn-error +a` (the generated module, the drivers and the API test), `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly`, `javac -Xlint:all -Werror`, `g++ -std=c++17 -Wall -Wextra -Werror` (`CXX=clang++` runs the C++ part of the conformance tests with clang instead)

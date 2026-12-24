@@ -15,7 +15,7 @@ use polyacc::ir::{Callee, Expr, ExprKind, Ir};
 use polyacc::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 /// The IR version this backend reads (`polyacc::ir::IR_VERSION` when it was written)
-const IR_VERSION: u32 = 3;
+const IR_VERSION: u32 = 4;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const DRIVER: &str = include_str!("driver.py");

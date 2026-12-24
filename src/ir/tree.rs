@@ -223,7 +223,6 @@ fn table(t: &Table) -> Tree {
                         ("single", list(&t.errors.single, |&b| Tree::Bool(b))),
                         ("ctx", strs(&t.errors.ctx)),
                         ("bracket", ints(&t.errors.bracket)),
-                        ("message", strs(&t.errors.message)),
                     ],
                 ),
             ),

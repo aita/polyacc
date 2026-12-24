@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 3;
+pub const IR_VERSION: u32 = 4;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -493,8 +493,6 @@ pub struct ErrorTable {
     pub ctx: Vec<String>,
     /// +t: the state is entered on an opening bracket closed by terminal t; -t: on closing bracket t
     pub bracket: Vec<i64>,
-    /// The hand-written message of a `.messages` file ("" if none)
-    pub message: Vec<String>,
 }
 
 /// `#[repair]` tables, shared by all configurations
@@ -773,8 +771,7 @@ fn fields(fs: &[crate::elab::types::Field]) -> Vec<Field> {
     fs.iter().map(|f| Field { name: Some(f.name.clone()), ty: ty(&f.ty) }).collect()
 }
 
-/// Build the IR. `v` holds the tables with any `.messages` file already applied
-/// (`polyacc::apply_messages`).
+/// Build the IR.
 pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
     use crate::grammar::ProdAction as PA;
     let types = c
@@ -1016,7 +1013,7 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
         glr_extra: crate::backend::glr_extra(c, t),
         state_symbol: t.states.iter().map(|st| st.kernel.iter().find(|&&(_, d)| d > 0).map(|&(p, d)| sym(g.prods[p].rhs[d - 1]))).collect(),
         state_items: t.states.iter().map(|st| st.kernel.clone()).collect(),
-        errors: ErrorTable { desc: ei.desc, single: ei.single, ctx: ei.ctx, bracket: ei.bracket, message: ei.message },
+        errors: ErrorTable { desc: ei.desc, single: ei.single, ctx: ei.ctx, bracket: ei.bracket },
         classify: t
             .steps
             .iter()
@@ -1036,24 +1033,7 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
 }
 
 /// `polyacc ir`: write the IR of a checked spec as an S-expression or JSON, laid out by `layout`.
-pub fn command(c: &Checked, g: &Grammar, mut v: Variants, messages: Option<&str>, json: bool, layout: &crate::interp::Layout, out: Option<&str>) -> std::process::ExitCode {
-    use std::process::ExitCode;
-    if let Some(mp) = messages {
-        let msrc = match std::fs::read_to_string(mp) {
-            Ok(s) => s,
-            Err(e) => {
-                crate::report!("error: cannot read {}: {}", mp, e);
-                return ExitCode::from(2);
-            }
-        };
-        let (warnings, errors) = crate::apply_messages(c, g, &mut v, mp, &msrc);
-        for w in warnings.iter().chain(&errors) {
-            crate::report!("{}", w);
-        }
-        if !errors.is_empty() {
-            return ExitCode::from(1);
-        }
-    }
+pub fn command(c: &Checked, g: &Grammar, v: Variants, json: bool, layout: &crate::interp::Layout, out: Option<&str>) -> std::process::ExitCode {
     let ir = build(c, g, &v);
     let t = tree::to_tree(&ir);
     let mut text = if json { t.json(layout) } else { t.sexp(layout) };

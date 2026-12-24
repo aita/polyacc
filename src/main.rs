@@ -45,7 +45,6 @@ usage:
                                            --json, {rule, alternative, children, loc} and
                                            {kind, text, loc} objects. What `list`, `option`
                                            and the like read is a list
-                 [--messages <file>]       Use the syntax error messages of a .messages file
                  [-W <diagnostic>=<level>] Report a diagnostic of the `#[check]` function (its
                                            name, as in `duplicate-case`, or its code) at level
                                            none, warning or error instead (repeatable)
@@ -74,8 +73,6 @@ usage:
                  [-F <feature>[=<value>]]  The table of that configuration
   polyacc test   <spec.polyacc>            Run the spec's `test` declarations with the interpreter
   polyacc states <spec.polyacc>            Print the LR(1) automaton
-  polyacc list-errors <spec.polyacc>       Print a .messages template: a sentence for each state
-                                           in which a syntax error can be found
   polyacc fmt    <spec.polyacc>...         Format specs in place (`-` formats standard input to
                                            standard output); unchanged files are not written
                  [--check]                 Write nothing; list the files that would change and
@@ -83,7 +80,6 @@ usage:
                  [--width <n>]             Line width (default 100)
   polyacc build  <spec.polyacc> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
                                            Generate a parser
-                 [--messages <file>]       with the syntax error messages of a .messages file
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
                                            overflow is an error) or int=int64
                  [--cython]                Python: also write _polyacc_<module>.pyx, the parser and
@@ -96,7 +92,6 @@ usage:
                  [--json]                  As JSON instead
                  [--width <n>] [--indent <n>] [--compact]
                                            Layout, as for `run` (tables fill their lines)
-                 [--messages <file>]       With the syntax error messages of a .messages file
                  [--code]                  Write the actions as the interpreter runs them, as text
                                            (for reading; the form may change)
   polyacc conformance --target <name> [--spec <spec.polyacc>]... [--keep <dir>]
@@ -153,7 +148,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--messages", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -213,7 +208,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     };
     let out_path = opt("-o");
     let out_dir = out_path.clone().unwrap_or_else(|| ".".into());
-    let messages_path = opt("--messages");
     let start = opt("--start");
     let text = opt("-e");
     let graph_state = opt("--state");
@@ -229,7 +223,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         }
     };
     let need = match cmd {
-        "check" | "dump" | "states" | "build" | "list-errors" | "test" | "graph" | "ir" | "generate" => 1,
+        "check" | "dump" | "states" | "build" | "test" | "graph" | "ir" | "generate" => 1,
         "lex" => 2,
         "run" if (1..=2).contains(&rest.len()) => rest.len(),
         "-h" | "--help" | "help" => {
@@ -287,7 +281,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
         "ir" if code => polyacc::ir::code_command(&checked, &g, out_path.as_deref()),
         "ir" => {
             let indent = if run_flags.compact { 0 } else { indent };
-            polyacc::ir::command(&checked, &g, tables, messages_path.as_deref(), run_flags.json, &polyacc::interp::Layout { width, indent, fill: true }, out_path.as_deref())
+            polyacc::ir::command(&checked, &g, tables, run_flags.json, &polyacc::interp::Layout { width, indent, fill: true }, out_path.as_deref())
         }
         "lex" => {
             let it = polyacc::interp::Interp::new(checked, g, tables);
@@ -397,23 +391,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
             }
         }
         "run" => {
-            let mut tables = tables;
-            if let Some(mp) = &messages_path {
-                let msrc = match std::fs::read_to_string(mp) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        polyacc::report!("error: cannot read {}: {}", mp, e);
-                        return ExitCode::from(2);
-                    }
-                };
-                let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
-                for w in warnings.iter().chain(&errors) {
-                    polyacc::report!("{}", w);
-                }
-                if !errors.is_empty() {
-                    return ExitCode::from(1);
-                }
-            }
             if text.is_some() && rest.len() > 1 {
                 polyacc::report!("error: give the input either with -e or as a file, not both");
                 return ExitCode::from(2);
@@ -460,20 +437,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 it.promote_warnings();
             }
             run(&it, &input, start.as_deref(), &features, &run_flags, polyacc::interp::Layout { width, indent, fill: false })
-        }
-        "list-errors" => {
-            let names: Vec<String> = checked.rules.iter().map(|r| r.name.clone()).collect();
-            let infos: Vec<_> = tables.tables.iter().map(|(rg, t)| polyacc::backend::error_info(&checked, rg, t)).collect();
-            let default = |ti: usize, s: usize| {
-                let ei = &infos[ti];
-                if ei.desc[s].is_empty() {
-                    format!("unexpected token{}", ei.ctx[s])
-                } else {
-                    format!("expected {}{}", ei.desc[s], ei.ctx[s])
-                }
-            };
-            print!("{}", polyacc::grammar::messages::list_errors(&tables, &names, &default));
-            ExitCode::SUCCESS
         }
         "states" => {
             if tables.tables.len() == 1 {
@@ -527,23 +490,6 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                         polyacc::report!("error: {}", e);
                         return ExitCode::from(2);
                     }
-                    let mut tables = tables;
-                    if let Some(mp) = &messages_path {
-                        let msrc = match std::fs::read_to_string(mp) {
-                            Ok(s) => s,
-                            Err(e) => {
-                                polyacc::report!("error: cannot read {}: {}", mp, e);
-                                return ExitCode::from(2);
-                            }
-                        };
-                        let (warnings, errors) = polyacc::apply_messages(&checked, &g, &mut tables, mp, &msrc);
-                        for w in warnings.iter().chain(&errors) {
-                            polyacc::report!("{}", w);
-                        }
-                        if !errors.is_empty() {
-                            return ExitCode::from(1);
-                        }
-                    }
                     let mut files = if matches!(tgt, "ocaml" | "ml") {
                         vec![polyacc::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
                     } else {
@@ -574,7 +520,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                 }
                 Some(name) if backends.iter().any(|b| b.name() == name) => {
                     let b = backends.iter().find(|b| b.name() == name).unwrap();
-                    polyacc::plugin::build(b.as_ref(), &checked, &g, tables, messages_path.as_deref(), &backend_opts, &out_dir)
+                    polyacc::plugin::build(b.as_ref(), &checked, &g, tables, &backend_opts, &out_dir)
                 }
                 Some(other) => {
                     let mut names = vec!["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"];

@@ -25,8 +25,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 5
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 6
 accepted
@@ -35,8 +35,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 7
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 8
 rejected
@@ -90,13 +90,13 @@ strict error 1:4: expected an expr after `*`, found "*"
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 4:1:6-1:7 3:1:8-1:9 0:1:9-1:9
 # 18
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:7 :message "expected an expr after `**`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:6: expected an expr after `**`, found "*"
 tokens 3:1:1-1:2 11:1:3-1:5 4:1:6-1:7 3:1:8-1:9 0:1:9-1:9
 # 19
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:7 :message "expected an expr after `**`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:6: expected an expr after `**`, found "*"
 tokens 3:1:1-1:2 11:1:3-1:5 4:1:6-1:7 3:1:8-1:9 0:1:9-1:9
 # 20
 rejected
@@ -125,8 +125,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:14 8:1:14-1:15 3:1:16-1:22 0:1:22-1:22
 # 25
 rejected
-error {SyntaxError :loc @1:8-1:14 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:14 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 8:1:14-1:15 10:1:16-1:22 0:1:22-1:22
 # 26
 rejected
@@ -135,8 +135,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:14 8:1:14-1:15 3:1:16-1:22 0:1:22-1:22
 # 27
 rejected
-error {SyntaxError :loc @1:8-1:14 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:14 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 8:1:14-1:15 10:1:16-1:22 0:1:22-1:22
 # 28
 rejected
@@ -165,8 +165,8 @@ strict error 1:8: expected end of input, "*", "+" or ";", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 0:1:9-1:9
 # 33
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 0:1:9-1:9
 # 34
 rejected
@@ -175,8 +175,8 @@ strict error 1:8: expected end of input, "*", "+", ";" or "**", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 0:1:9-1:9
 # 35
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 0:1:9-1:9
 # 36
 rejected
@@ -225,8 +225,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 7:2:2-2:3 4:2:4-2:5 4:2:5-2:6 9:2:7-2:8 4:2:9-2:10 4:2:10-2:11 4:2:12-2:13 4:2:13-2:14 7:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:20-2:21 3:2:22-2:23 3:2:24-2:30 0:2:30-2:30
 # 45
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 2:2: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:2:2-2:3 4:2:4-2:5 4:2:5-2:6 9:2:7-2:8 4:2:9-2:10 4:2:10-2:11 4:2:12-2:13 4:2:13-2:14 7:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:20-2:21 3:2:22-2:23 10:2:24-2:30 0:2:30-2:30
 # 46
 rejected
@@ -235,8 +235,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 7:2:2-2:3 11:2:4-2:6 9:2:7-2:8 11:2:9-2:11 11:2:12-2:14 7:2:15-2:16 3:2:17-2:18 11:2:19-2:21 3:2:22-2:23 3:2:24-2:30 0:2:30-2:30
 # 47
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 2:2: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:2:2-2:3 11:2:4-2:6 9:2:7-2:8 11:2:9-2:11 11:2:12-2:14 7:2:15-2:16 3:2:17-2:18 11:2:19-2:21 3:2:22-2:23 10:2:24-2:30 0:2:30-2:30
 # 48
 rejected
@@ -465,8 +465,8 @@ strict error 1:9: expected an expr after `;`, found end of input
 tokens 3:1:1-1:7 9:1:8-1:9 0:1:9-1:9
 # 93
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 0:1:9-1:9
 # 94
 rejected
@@ -475,8 +475,8 @@ strict error 1:9: expected an expr after `;`, found end of input
 tokens 3:1:1-1:7 9:1:8-1:9 0:1:9-1:9
 # 95
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 0:1:9-1:9
 # 96
 rejected
@@ -540,23 +540,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 2:1:3-1:4 9:1:5-1:6 3:1:7-1:8 0:1:22-1:22
 # 108
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 109
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 110
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 111
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 112
 rejected
@@ -625,8 +625,8 @@ strict error 1:10: expected an expr after `+`, found "*"
 tokens 3:1:1-1:7 5:1:8-1:9 4:1:10-1:11 4:1:11-1:12 3:1:13-1:19 8:1:20-1:21 1:1:22-1:23 3:1:23-1:24 7:2:2-2:3 3:2:4-2:10 3:2:11-2:17 0:2:17-2:17
 # 125
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 4:1:10-1:11 4:1:11-1:12 10:1:13-1:19 8:1:20-1:21 7:2:2-2:3 10:2:4-2:10 10:2:11-2:17 0:2:17-2:17
 # 126
 rejected
@@ -635,8 +635,8 @@ strict error 1:10: expected an expr after `+`, found "**"
 tokens 3:1:1-1:7 5:1:8-1:9 11:1:10-1:12 3:1:13-1:19 8:1:20-1:21 1:1:22-1:23 3:1:23-1:24 7:2:2-2:3 3:2:4-2:10 3:2:11-2:17 0:2:17-2:17
 # 127
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 11:1:10-1:12 10:1:13-1:19 8:1:20-1:21 7:2:2-2:3 10:2:4-2:10 10:2:11-2:17 0:2:17-2:17
 # 128
 rejected
@@ -700,23 +700,23 @@ strict error 1:1: expected a prog, found end of input
 tokens 0:1:1-1:1
 # 140
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 5:1:7-1:8 7:1:9-1:10 7:1:11-1:12 8:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 141
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 0:1:16-1:16
 # 142
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 5:1:7-1:8 7:1:9-1:10 7:1:11-1:12 8:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 143
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 0:1:16-1:16
 # 144
 rejected
@@ -905,8 +905,8 @@ strict error 1:8: expected end of input, "*", "+" or ";", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 4:1:10-1:11 4:1:12-1:13 0:1:13-1:13
 # 181
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 4:1:10-1:11 4:1:12-1:13 0:1:13-1:13
 # 182
 rejected
@@ -915,8 +915,8 @@ strict error 1:8: expected end of input, "*", "+", ";" or "**", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 4:1:10-1:11 4:1:12-1:13 0:1:13-1:13
 # 183
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 4:1:10-1:11 4:1:12-1:13 0:1:13-1:13
 # 184
 rejected
@@ -1040,23 +1040,23 @@ strict error 1:1: expected a prog, found ":"
 tokens 8:1:1-1:2 6:1:3-1:4 9:1:5-1:6 6:1:7-1:8 0:1:18-1:18
 # 208
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 3:1:5-1:11 4:1:12-1:13 2:1:14-1:15 4:1:16-1:17 4:1:17-1:18 7:1:19-1:20 1:1:21-1:22 5:1:23-1:24 5:1:25-1:26 3:1:27-1:28 2:1:29-1:30 6:1:31-1:32 4:1:33-1:34 4:1:35-1:36 4:1:36-1:37 0:1:37-1:37
 # 209
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 10:1:5-1:11 4:1:12-1:13 2:1:14-1:15 4:1:16-1:17 4:1:17-1:18 7:1:19-1:20 0:1:37-1:37
 # 210
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 3:1:5-1:11 4:1:12-1:13 2:1:14-1:15 11:1:16-1:18 7:1:19-1:20 1:1:21-1:22 5:1:23-1:24 5:1:25-1:26 3:1:27-1:28 2:1:29-1:30 6:1:31-1:32 4:1:33-1:34 11:1:35-1:37 0:1:37-1:37
 # 211
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 10:1:5-1:11 4:1:12-1:13 2:1:14-1:15 11:1:16-1:18 7:1:19-1:20 0:1:37-1:37
 # 212
 rejected
@@ -1100,23 +1100,23 @@ strict error 1:1: expected a prog, found end of input
 tokens 0:1:1-1:1
 # 220
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "end of input"}
-strict error 1:2: An expression must follow `(`.
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
 # 221
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 1:2: An expression must follow `(`.
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
 # 222
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "end of input"}
-strict error 1:2: An expression must follow `(`.
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
 # 223
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 1:2: An expression must follow `(`.
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:2-1:2
 # 224
 rejected
@@ -1280,23 +1280,23 @@ strict error 1:3: expected end of input, "*", "+", ")", ";" or "**", found ":"
 tokens 3:1:1-1:2 8:1:3-1:4 6:1:5-1:6 10:1:7-1:13 8:1:14-1:15 0:2:1-2:1
 # 256
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 1:1:15-1:16 0:1:16-1:16
 # 257
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:16-1:16
 # 258
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 1:1:15-1:16 0:1:16-1:16
 # 259
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:16-1:16
 # 260
 rejected
@@ -1325,8 +1325,8 @@ strict error 1:8: expected end of input, "*", "+" or ";", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 9:1:10-1:11 3:1:12-1:18 2:1:19-1:20 0:1:20-1:20
 # 265
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 9:1:10-1:11 10:1:12-1:18 2:1:19-1:20 0:1:20-1:20
 # 266
 rejected
@@ -1335,8 +1335,8 @@ strict error 1:8: expected end of input, "*", "+", ";" or "**", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 9:1:10-1:11 3:1:12-1:18 2:1:19-1:20 0:1:20-1:20
 # 267
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 9:1:10-1:11 10:1:12-1:18 2:1:19-1:20 0:1:20-1:20
 # 268
 rejected
@@ -1345,8 +1345,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 1:2:2-2:3 1:2:4-2:5 5:2:6-2:7 2:2:8-2:9 1:2:10-2:11 3:2:11-2:12 0:3:1-3:1
 # 269
 rejected
-error {SyntaxError :loc @3:1-3:1 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 3:1: An expression must follow `(`.
+error {SyntaxError :loc @3:1-3:1 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 3:1: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:3:1-3:1
 # 270
 rejected
@@ -1355,8 +1355,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 1:2:2-2:3 1:2:4-2:5 5:2:6-2:7 2:2:8-2:9 1:2:10-2:11 3:2:11-2:12 0:3:1-3:1
 # 271
 rejected
-error {SyntaxError :loc @3:1-3:1 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 3:1: An expression must follow `(`.
+error {SyntaxError :loc @3:1-3:1 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 3:1: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:3:1-3:1
 # 272
 rejected
@@ -1365,8 +1365,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 0:1:9-1:9
 # 273
 rejected
-error {SyntaxError :loc @1:9-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:9-1:9 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:9: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:9-1:9
 # 274
 rejected
@@ -1375,8 +1375,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 0:1:9-1:9
 # 275
 rejected
-error {SyntaxError :loc @1:9-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:9-1:9 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:9: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:9-1:9
 # 276
 rejected
@@ -1445,8 +1445,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:8 3:2:9-2:15 4:2:16-2:17 4:2:17-2:18 0:2:18-2:18
 # 289
 rejected
-error {SyntaxError :loc @2:9-2:15 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 2:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:9-2:15 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 2:9: expected IDENT after `lambda`, found "lambda"
 tokens 10:2:2-2:8 10:2:9-2:15 4:2:16-2:17 4:2:17-2:18 0:2:18-2:18
 # 290
 rejected
@@ -1455,8 +1455,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:8 3:2:9-2:15 11:2:16-2:18 0:2:18-2:18
 # 291
 rejected
-error {SyntaxError :loc @2:9-2:15 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 2:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:9-2:15 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 2:9: expected IDENT after `lambda`, found "lambda"
 tokens 10:2:2-2:8 10:2:9-2:15 11:2:16-2:18 0:2:18-2:18
 # 292
 rejected
@@ -1645,8 +1645,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 3:1:9-1:10 0:2:1-2:1
 # 329
 rejected
-error {SyntaxError :loc @2:1-2:1 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 2:1: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:1-2:1 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 2:1: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:2:1-2:1
 # 330
 rejected
@@ -1655,28 +1655,28 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 3:1:9-1:10 0:2:1-2:1
 # 331
 rejected
-error {SyntaxError :loc @2:1-2:1 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 2:1: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:1-2:1 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 2:1: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:2:1-2:1
 # 332
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:8-1:9 7:2:2-2:3 0:2:3-2:3
 # 333
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 7:2:2-2:3 0:2:3-2:3
 # 334
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:8-1:9 7:2:2-2:3 0:2:3-2:3
 # 335
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 2:1:5-1:6 7:2:2-2:3 0:2:3-2:3
 # 336
 rejected
@@ -1720,23 +1720,23 @@ strict error 1:34: expected a prog, found end of input
 tokens 0:1:34-1:34
 # 344
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 3:1:5-1:11 8:1:12-1:13 5:1:14-1:15 3:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 0:1:23-1:23
 # 345
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 10:1:5-1:11 8:1:12-1:13 5:1:14-1:15 3:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 0:1:23-1:23
 # 346
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 3:1:5-1:11 8:1:12-1:13 5:1:14-1:15 3:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 0:1:23-1:23
 # 347
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 10:1:5-1:11 8:1:12-1:13 5:1:14-1:15 3:1:16-1:17 4:1:18-1:19 4:1:20-1:21 2:1:22-1:23 0:1:23-1:23
 # 348
 rejected
@@ -1825,8 +1825,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 365
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 366
 accepted
@@ -1835,28 +1835,28 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 367
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 368
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 4:1:6-1:7 3:1:8-1:9 5:1:10-1:11 0:1:11-1:11
 # 369
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 4:1:6-1:7 3:1:8-1:9 5:1:10-1:11 0:1:11-1:11
 # 370
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 11:1:5-1:7 3:1:8-1:9 5:1:10-1:11 0:1:11-1:11
 # 371
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 11:1:5-1:7 3:1:8-1:9 5:1:10-1:11 0:1:11-1:11
 # 372
 rejected
@@ -1885,8 +1885,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 3:1:10-1:11 2:1:12-1:13 3:1:14-1:15 4:1:16-1:17 5:1:18-1:19 1:1:20-1:21 3:1:21-1:22 2:2:2-2:3 2:2:4-2:5 9:2:6-2:7 4:2:8-2:9 4:2:9-2:10 4:2:11-2:12 8:2:13-2:14 1:2:15-2:16 0:2:16-2:16
 # 377
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 3:1:10-1:11 2:1:12-1:13 3:1:14-1:15 4:1:16-1:17 5:1:18-1:19 2:2:2-2:3 2:2:4-2:5 9:2:6-2:7 4:2:8-2:9 4:2:9-2:10 4:2:11-2:12 8:2:13-2:14 0:2:16-2:16
 # 378
 rejected
@@ -1895,48 +1895,48 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 3:1:10-1:11 2:1:12-1:13 3:1:14-1:15 4:1:16-1:17 5:1:18-1:19 1:1:20-1:21 3:1:21-1:22 2:2:2-2:3 2:2:4-2:5 9:2:6-2:7 11:2:8-2:10 4:2:11-2:12 8:2:13-2:14 1:2:15-2:16 0:2:16-2:16
 # 379
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 3:1:10-1:11 2:1:12-1:13 3:1:14-1:15 4:1:16-1:17 5:1:18-1:19 2:2:2-2:3 2:2:4-2:5 9:2:6-2:7 11:2:8-2:10 4:2:11-2:12 8:2:13-2:14 0:2:16-2:16
 # 380
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:8-1:9 7:1:10-1:11 1:1:12-1:13 1:1:14-1:15 3:1:15-1:16 1:2:2-2:3 3:2:4-2:10 1:2:11-2:12 2:2:13-2:14 5:2:15-2:16 0:2:16-2:16
 # 381
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:8-1:9 7:1:10-1:11 0:2:16-2:16
 # 382
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 11:1:7-1:9 7:1:10-1:11 1:1:12-1:13 1:1:14-1:15 3:1:15-1:16 1:2:2-2:3 3:2:4-2:10 1:2:11-2:12 2:2:13-2:14 5:2:15-2:16 0:2:16-2:16
 # 383
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 11:1:7-1:9 7:1:10-1:11 0:2:16-2:16
 # 384
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 3:1:6-1:7 3:2:2-2:3 2:2:4-2:5 3:2:6-2:7 1:2:8-2:9 7:2:10-2:11 2:2:12-2:13 4:2:14-2:15 4:2:15-2:16 3:2:17-2:18 3:2:19-2:25 0:2:25-2:25
 # 385
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 3:2:2-2:3 2:2:4-2:5 3:2:6-2:7 0:2:25-2:25
 # 386
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 3:1:6-1:7 3:2:2-2:3 2:2:4-2:5 3:2:6-2:7 1:2:8-2:9 7:2:10-2:11 2:2:12-2:13 11:2:14-2:16 3:2:17-2:18 3:2:19-2:25 0:2:25-2:25
 # 387
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 3:2:2-2:3 2:2:4-2:5 3:2:6-2:7 0:2:25-2:25
 # 388
 rejected
@@ -2020,23 +2020,23 @@ strict error 1:1: expected a prog, found "*"
 tokens 4:1:1-1:2 6:1:3-1:4 11:1:5-1:7 11:2:2-2:4 7:2:5-2:6 0:2:6-2:6
 # 404
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 6:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:12-1:13 1:2:2-2:3 3:2:3-2:4 3:3:2-3:8 3:3:9-3:10 0:3:10-3:10
 # 405
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 6:1:7-1:8 3:1:9-1:10 10:3:2-3:8 3:3:9-3:10 0:3:10-3:10
 # 406
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 6:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:12-1:13 1:2:2-2:3 3:2:3-2:4 3:3:2-3:8 3:3:9-3:10 0:3:10-3:10
 # 407
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 6:1:7-1:8 3:1:9-1:10 10:3:2-3:8 3:3:9-3:10 0:3:10-3:10
 # 408
 rejected
@@ -2160,23 +2160,23 @@ strict error 1:1: expected a prog, found end of input
 tokens 0:1:1-1:1
 # 432
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:7: An expression must follow `(`.
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:7: expected an expr after `(`, found "+"
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:14 7:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 433
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:7: An expression must follow `(`.
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:7: expected an expr after `(`, found "+"
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:14 7:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 434
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:7: An expression must follow `(`.
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:7: expected an expr after `(`, found "+"
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:14 7:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 435
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:7: An expression must follow `(`.
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:7: expected an expr after `(`, found "+"
 tokens 2:1:1-1:2 5:1:3-1:4 6:1:5-1:6 5:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:14 7:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 0:1:22-1:22
 # 436
 rejected
@@ -2365,8 +2365,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 3:1:8-1:9 3:2:2-2:8 0:2:8-2:8
 # 473
 rejected
-error {SyntaxError :loc @2:8-2:8 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 2:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:8-2:8 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 2:8: expected IDENT after `lambda`, found end of input
 tokens 6:1:1-1:2 10:2:2-2:8 0:2:8-2:8
 # 474
 rejected
@@ -2375,28 +2375,28 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 3:1:8-1:9 3:2:2-2:8 0:2:8-2:8
 # 475
 rejected
-error {SyntaxError :loc @2:8-2:8 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 2:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:8-2:8 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 2:8: expected IDENT after `lambda`, found end of input
 tokens 6:1:1-1:2 10:2:2-2:8 0:2:8-2:8
 # 476
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:10-1:11 4:2:2-2:3 0:2:3-2:3
 # 477
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:2:2-2:3 0:2:3-2:3
 # 478
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:9-1:10 3:1:10-1:11 4:2:2-2:3 0:2:3-2:3
 # 479
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 4:2:2-2:3 0:2:3-2:3
 # 480
 rejected
@@ -2405,8 +2405,8 @@ strict error 1:14: expected end of input, "*", "+", ")" or ";", found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:13 6:1:14-1:15 6:1:16-1:17 3:1:18-1:24 1:1:25-1:26 3:1:26-1:27 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 481
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:14: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:14-1:15 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:14: expected IDENT after `lambda`, found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 10:1:7-1:13 6:1:14-1:15 6:1:16-1:17 10:1:18-1:24 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 482
 rejected
@@ -2415,8 +2415,8 @@ strict error 1:14: expected end of input, "*", "+", ")", ";" or "**", found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 3:1:7-1:13 6:1:14-1:15 6:1:16-1:17 3:1:18-1:24 1:1:25-1:26 3:1:26-1:27 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 483
 rejected
-error {SyntaxError :loc @1:14-1:15 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:14: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:14-1:15 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:14: expected IDENT after `lambda`, found "("
 tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 10:1:7-1:13 6:1:14-1:15 6:1:16-1:17 10:1:18-1:24 7:2:2-2:3 4:2:4-2:5 9:2:6-2:7 4:2:8-2:9 2:2:10-2:11 0:2:11-2:11
 # 484
 rejected
@@ -2590,13 +2590,13 @@ strict error 1:4: expected an expr after `*`, found "*"
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 4:1:6-1:7 4:1:7-1:8 0:1:8-1:8
 # 518
 rejected
-error {SyntaxError :loc @1:6-1:8 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:8 :message "expected an expr after `**`, found \"**\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
+strict error 1:6: expected an expr after `**`, found "**"
 tokens 3:1:1-1:2 11:1:3-1:5 11:1:6-1:8 0:1:8-1:8
 # 519
 rejected
-error {SyntaxError :loc @1:6-1:8 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:8 :message "expected an expr after `**`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 1:6: expected an expr after `**`, found "**"
 tokens 3:1:1-1:2 11:1:3-1:5 11:1:6-1:8 0:1:8-1:8
 # 520
 rejected
@@ -2650,13 +2650,13 @@ strict error 1:4: expected an expr after `*`, found "*"
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 4:1:6-1:7 4:1:7-1:8 8:1:9-1:10 4:1:11-1:12 4:1:12-1:13 5:1:14-1:15 6:1:16-1:17 10:1:18-1:24 2:1:25-1:26 8:1:27-1:28 6:1:29-1:30 0:1:30-1:30
 # 530
 rejected
-error {SyntaxError :loc @1:6-1:8 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:8 :message "expected an expr after `**`, found \"**\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
+strict error 1:6: expected an expr after `**`, found "**"
 tokens 3:1:1-1:2 11:1:3-1:5 11:1:6-1:8 8:1:9-1:10 11:1:11-1:13 5:1:14-1:15 6:1:16-1:17 3:1:18-1:24 2:1:25-1:26 8:1:27-1:28 6:1:29-1:30 0:1:30-1:30
 # 531
 rejected
-error {SyntaxError :loc @1:6-1:8 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:8 :message "expected an expr after `**`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 1:6: expected an expr after `**`, found "**"
 tokens 3:1:1-1:2 11:1:3-1:5 11:1:6-1:8 8:1:9-1:10 11:1:11-1:13 5:1:14-1:15 6:1:16-1:17 10:1:18-1:24 2:1:25-1:26 8:1:27-1:28 6:1:29-1:30 0:1:30-1:30
 # 532
 rejected
@@ -2905,8 +2905,8 @@ strict error 1:17: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 9:1:26-1:27 6:1:28-1:29 3:1:30-1:36 1:1:37-1:38 0:1:38-1:38
 # 581
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 10:1:10-1:16 10:1:17-1:23 0:1:38-1:38
 # 582
 rejected
@@ -2915,8 +2915,8 @@ strict error 1:17: expected end of input, "*", "+", ")", ";" or "**", found IDEN
 tokens 3:1:1-1:7 9:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 9:1:26-1:27 6:1:28-1:29 3:1:30-1:36 1:1:37-1:38 0:1:38-1:38
 # 583
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 10:1:10-1:16 10:1:17-1:23 0:1:38-1:38
 # 584
 rejected
@@ -2985,8 +2985,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 5:1:10-1:11 3:1:12-1:18 4:1:19-1:20 4:1:20-1:21 1:1:22-1:23 3:1:23-1:24 4:2:2-2:3 4:2:3-2:4 2:2:5-2:6 6:2:7-2:8 8:2:9-2:10 3:2:11-2:17 0:2:17-2:17
 # 597
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 5:1:10-1:11 10:1:12-1:18 4:1:19-1:20 4:1:20-1:21 4:2:2-2:3 4:2:3-2:4 2:2:5-2:6 6:2:7-2:8 8:2:9-2:10 10:2:11-2:17 0:2:17-2:17
 # 598
 rejected
@@ -2995,8 +2995,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 5:1:10-1:11 3:1:12-1:18 11:1:19-1:21 1:1:22-1:23 3:1:23-1:24 11:2:2-2:4 2:2:5-2:6 6:2:7-2:8 8:2:9-2:10 3:2:11-2:17 0:2:17-2:17
 # 599
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 5:1:10-1:11 10:1:12-1:18 11:1:19-1:21 11:2:2-2:4 2:2:5-2:6 6:2:7-2:8 8:2:9-2:10 10:2:11-2:17 0:2:17-2:17
 # 600
 rejected
@@ -3195,8 +3195,8 @@ strict error 1:3: unexpected character '#'
 tokens 2:1:1-1:2 1:1:3-1:4 3:1:4-1:5 11:2:2-2:4 8:2:5-2:6 11:2:7-2:9 1:2:10-2:11 3:2:11-2:12 3:3:2-3:8 7:3:9-3:10 3:3:11-3:12 5:3:13-3:14 3:3:15-3:16 11:3:17-3:19 0:3:19-3:19
 # 639
 rejected
-error {SyntaxError :loc @2:5-2:6 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 2:5: `**` needs a right operand.
+error {SyntaxError :loc @2:5-2:6 :message "expected an expr after `**`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 2:5: expected an expr after `**`, found ":"
 tokens 2:1:1-1:2 11:2:2-2:4 8:2:5-2:6 11:2:7-2:9 10:3:2-3:8 7:3:9-3:10 3:3:11-3:12 5:3:13-3:14 3:3:15-3:16 11:3:17-3:19 0:3:19-3:19
 # 640
 rejected
@@ -3205,8 +3205,8 @@ strict error 1:14: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 1:1:16-1:17 2:1:18-1:19 4:1:20-1:21 4:1:21-1:22 3:1:23-1:29 4:1:30-1:31 4:1:32-1:33 7:1:34-1:35 1:1:36-1:37 3:1:37-1:38 0:2:1-2:1
 # 641
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 0:2:1-2:1
 # 642
 rejected
@@ -3215,8 +3215,8 @@ strict error 1:14: expected end of input, "*", "+", ")", ";" or "**", found IDEN
 tokens 3:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 1:1:16-1:17 2:1:18-1:19 11:1:20-1:22 3:1:23-1:29 4:1:30-1:31 4:1:32-1:33 7:1:34-1:35 1:1:36-1:37 3:1:37-1:38 0:2:1-2:1
 # 643
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\";\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \";\"" :expected ["IDENT"] :found "\";\""}
+strict error 1:8: expected IDENT after `lambda`, found ";"
 tokens 10:1:1-1:7 9:1:8-1:9 6:1:10-1:11 2:1:12-1:13 3:1:14-1:15 0:2:1-2:1
 # 644
 rejected
@@ -3225,8 +3225,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 9:1:10-1:11 1:1:12-1:13 1:1:14-1:15 4:1:16-1:17 4:1:17-1:18 6:1:19-1:20 2:1:21-1:22 4:1:23-1:24 4:1:24-1:25 6:1:26-1:27 3:1:28-1:29 4:1:30-1:31 4:1:31-1:32 1:1:33-1:34 3:1:34-1:35 4:2:2-2:3 0:2:3-2:3
 # 645
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 9:1:10-1:11 4:2:2-2:3 0:2:3-2:3
 # 646
 rejected
@@ -3235,8 +3235,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found NUM
 tokens 3:1:1-1:7 2:1:8-1:9 9:1:10-1:11 1:1:12-1:13 1:1:14-1:15 11:1:16-1:18 6:1:19-1:20 2:1:21-1:22 11:1:23-1:25 6:1:26-1:27 3:1:28-1:29 11:1:30-1:32 1:1:33-1:34 3:1:34-1:35 4:2:2-2:3 0:2:3-2:3
 # 647
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:8: expected IDENT after `lambda`, found NUM
 tokens 10:1:1-1:7 2:1:8-1:9 9:1:10-1:11 4:2:2-2:3 0:2:3-2:3
 # 648
 rejected
@@ -3245,8 +3245,8 @@ strict error 1:10: expected end of input, "*", "+", ")" or ";", found NUM
 tokens 6:1:1-1:2 3:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 1:1:30-1:31 1:1:32-1:33 3:1:33-1:34 0:2:1-2:1
 # 649
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:10: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:10-1:11 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:10: expected IDENT after `lambda`, found NUM
 tokens 6:1:1-1:2 10:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 0:2:1-2:1
 # 650
 rejected
@@ -3255,8 +3255,8 @@ strict error 1:10: expected end of input, "*", "+", ")", ";" or "**", found NUM
 tokens 6:1:1-1:2 3:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 1:1:30-1:31 1:1:32-1:33 3:1:33-1:34 0:2:1-2:1
 # 651
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 1:10: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:10-1:11 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:10: expected IDENT after `lambda`, found NUM
 tokens 6:1:1-1:2 10:1:3-1:9 2:1:10-1:11 9:1:12-1:13 5:1:14-1:15 3:1:16-1:17 8:1:18-1:19 2:1:20-1:21 6:1:22-1:23 2:1:24-1:25 3:1:26-1:27 9:1:28-1:29 0:2:1-2:1
 # 652
 rejected
@@ -3345,8 +3345,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 6:2:2-2:3 4:2:4-2:5 4:2:5-2:6 3:2:7-2:13 3:2:14-2:15 4:2:16-2:17 7:2:18-2:19 3:2:20-2:26 3:2:27-2:28 0:2:28-2:28
 # 669
 rejected
-error {SyntaxError :loc @2:4-2:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 2:4: An expression must follow `(`.
+error {SyntaxError :loc @2:4-2:5 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 2:4: expected an expr after `(`, found "*"
 tokens 6:2:2-2:3 4:2:4-2:5 4:2:5-2:6 10:2:7-2:13 3:2:14-2:15 4:2:16-2:17 7:2:18-2:19 10:2:20-2:26 3:2:27-2:28 0:2:28-2:28
 # 670
 rejected
@@ -3355,8 +3355,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 6:2:2-2:3 11:2:4-2:6 3:2:7-2:13 3:2:14-2:15 4:2:16-2:17 7:2:18-2:19 3:2:20-2:26 3:2:27-2:28 0:2:28-2:28
 # 671
 rejected
-error {SyntaxError :loc @2:4-2:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 2:4: An expression must follow `(`.
+error {SyntaxError :loc @2:4-2:6 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 2:4: expected an expr after `(`, found "**"
 tokens 6:2:2-2:3 11:2:4-2:6 10:2:7-2:13 3:2:14-2:15 4:2:16-2:17 7:2:18-2:19 10:2:20-2:26 3:2:27-2:28 0:2:28-2:28
 # 672
 rejected
@@ -3380,23 +3380,23 @@ strict error 1:3: expected end of input, "*", "+", ";" or "**", found ")"
 tokens 2:1:1-1:2 7:1:3-1:4 6:2:2-2:3 7:2:4-2:5 3:2:6-2:7 6:2:8-2:9 7:3:2-3:3 11:3:4-3:6 10:3:7-3:13 10:3:14-3:20 4:3:21-3:22 0:3:22-3:22
 # 676
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 3:1:7-1:13 4:1:14-1:15 4:1:15-1:16 9:1:17-1:18 4:1:19-1:20 3:1:21-1:27 0:1:27-1:27
 # 677
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 10:1:7-1:13 4:1:14-1:15 4:1:15-1:16 9:1:17-1:18 4:1:19-1:20 10:1:21-1:27 0:1:27-1:27
 # 678
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 3:1:7-1:13 11:1:14-1:16 9:1:17-1:18 4:1:19-1:20 3:1:21-1:27 0:1:27-1:27
 # 679
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
 tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 10:1:7-1:13 11:1:14-1:16 9:1:17-1:18 4:1:19-1:20 10:1:21-1:27 0:1:27-1:27
 # 680
 rejected
@@ -3460,43 +3460,43 @@ strict error 3:2: expected an expr after `;`, found ";"
 tokens 2:2:2-2:3 11:2:4-2:6 3:2:7-2:8 9:2:9-2:10 9:3:2-3:3 9:3:4-3:5 8:3:6-3:7 7:3:8-3:9 0:3:9-3:9
 # 692
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 3:1:7-1:8 1:1:9-1:10 3:1:10-1:11 3:2:2-2:3 4:2:4-2:5 4:2:5-2:6 1:2:7-2:8 3:2:8-2:9 1:3:2-3:3 3:3:3-3:4 6:4:2-4:3 4:4:4-4:5 0:4:5-4:5
 # 693
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:2:2-2:3 4:2:4-2:5 4:2:5-2:6 6:4:2-4:3 4:4:4-4:5 0:4:5-4:5
 # 694
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 3:1:7-1:8 1:1:9-1:10 3:1:10-1:11 3:2:2-2:3 11:2:4-2:6 1:2:7-2:8 3:2:8-2:9 1:3:2-3:3 3:3:3-3:4 6:4:2-4:3 4:4:4-4:5 0:4:5-4:5
 # 695
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 7:1:5-1:6 3:1:7-1:8 3:2:2-2:3 11:2:4-2:6 6:4:2-4:3 4:4:4-4:5 0:4:5-4:5
 # 696
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
 # 697
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
 # 698
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
 # 699
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 0:1:4-1:4
 # 700
 rejected
@@ -3660,23 +3660,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 9:1:7-1:8 8:1:9-1:10 9:1:11-1:12 0:1:12-1:12
 # 732
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:8-1:9 1:2:2-2:3 3:2:4-2:5 3:2:6-2:12 8:2:13-2:14 6:2:15-2:16 2:2:17-2:18 4:2:19-2:20 4:2:20-2:21 1:2:22-2:23 3:2:23-2:24 4:3:2-3:3 0:3:3-3:3
 # 733
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:3:2-3:3 0:3:3-3:3
 # 734
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:8-1:9 1:2:2-2:3 3:2:4-2:5 3:2:6-2:12 8:2:13-2:14 6:2:15-2:16 2:2:17-2:18 11:2:19-2:21 1:2:22-2:23 3:2:23-2:24 4:3:2-3:3 0:3:3-3:3
 # 735
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:3:2-3:3 0:3:3-3:3
 # 736
 rejected
@@ -3685,8 +3685,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 1:2:2-2:3 3:2:3-2:4 6:3:2-3:3 4:3:4-3:5 8:3:6-3:7 5:3:8-3:9 1:3:10-3:11 5:3:12-3:13 6:3:14-3:15 7:3:16-3:17 0:3:17-3:17
 # 737
 rejected
-error {SyntaxError :loc @3:4-3:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 3:4: An expression must follow `(`.
+error {SyntaxError :loc @3:4-3:5 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 3:4: expected an expr after `(`, found "*"
 tokens 6:3:2-3:3 4:3:4-3:5 8:3:6-3:7 5:3:8-3:9 0:3:17-3:17
 # 738
 rejected
@@ -3695,8 +3695,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 1:2:2-2:3 3:2:3-2:4 6:3:2-3:3 4:3:4-3:5 8:3:6-3:7 5:3:8-3:9 1:3:10-3:11 5:3:12-3:13 6:3:14-3:15 7:3:16-3:17 0:3:17-3:17
 # 739
 rejected
-error {SyntaxError :loc @3:4-3:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 3:4: An expression must follow `(`.
+error {SyntaxError :loc @3:4-3:5 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 3:4: expected an expr after `(`, found "*"
 tokens 6:3:2-3:3 4:3:4-3:5 8:3:6-3:7 5:3:8-3:9 0:3:17-3:17
 # 740
 rejected
@@ -3780,23 +3780,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 2:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:15 10:1:16-1:22 6:1:23-1:24 2:2:2-2:3 0:2:3-2:3
 # 756
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 9:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 9:1:15-1:16 9:1:17-1:18 5:1:19-1:20 4:1:21-1:22 4:1:22-1:23 6:1:24-1:25 0:1:25-1:25
 # 757
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 9:1:7-1:8 0:1:25-1:25
 # 758
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 9:1:7-1:8 1:1:9-1:10 3:1:11-1:12 3:1:13-1:14 9:1:15-1:16 9:1:17-1:18 5:1:19-1:20 11:1:21-1:23 6:1:24-1:25 0:1:25-1:25
 # 759
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:3: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 9:1:7-1:8 0:1:25-1:25
 # 760
 rejected
@@ -3805,8 +3805,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 1:1:10-1:11 1:1:12-1:13 6:1:14-1:15 5:1:16-1:17 9:1:18-1:19 5:1:20-1:21 6:1:22-1:23 3:1:24-1:25 0:1:25-1:25
 # 761
 rejected
-error {SyntaxError :loc @1:25-1:25 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:25: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:25-1:25 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:25: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:25-1:25
 # 762
 rejected
@@ -3815,8 +3815,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 1:1:10-1:11 1:1:12-1:13 6:1:14-1:15 5:1:16-1:17 9:1:18-1:19 5:1:20-1:21 6:1:22-1:23 3:1:24-1:25 0:1:25-1:25
 # 763
 rejected
-error {SyntaxError :loc @1:25-1:25 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:25: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:25-1:25 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:25: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:25-1:25
 # 764
 rejected
@@ -3845,8 +3845,8 @@ strict error 1:10: expected an expr after `+`, found "*"
 tokens 3:1:1-1:7 5:1:8-1:9 4:1:10-1:11 3:1:12-1:18 3:1:19-1:25 1:1:26-1:27 6:1:28-1:29 0:1:29-1:29
 # 769
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 4:1:10-1:11 10:1:12-1:18 10:1:19-1:25 0:1:29-1:29
 # 770
 rejected
@@ -3855,8 +3855,8 @@ strict error 1:10: expected an expr after `+`, found "*"
 tokens 3:1:1-1:7 5:1:8-1:9 4:1:10-1:11 3:1:12-1:18 3:1:19-1:25 1:1:26-1:27 6:1:28-1:29 0:1:29-1:29
 # 771
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 4:1:10-1:11 10:1:12-1:18 10:1:19-1:25 0:1:29-1:29
 # 772
 rejected
@@ -3985,8 +3985,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 797
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 798
 accepted
@@ -3995,8 +3995,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 799
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 800
 rejected
@@ -4025,8 +4025,8 @@ strict error 1:17: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 4:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 3:1:25-1:26 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 1:2:8-2:9 4:2:10-2:11 4:2:11-2:12 9:2:13-2:14 9:2:15-2:16 1:2:17-2:18 5:2:19-2:20 0:2:20-2:20
 # 805
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:8: expected IDENT after `lambda`, found "*"
 tokens 10:1:1-1:7 4:1:8-1:9 10:1:10-1:16 10:1:17-1:23 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 0:2:20-2:20
 # 806
 rejected
@@ -4035,8 +4035,8 @@ strict error 1:17: expected end of input, "*", "+", ")", ";" or "**", found IDEN
 tokens 3:1:1-1:7 4:1:8-1:9 3:1:10-1:16 3:1:17-1:23 1:1:24-1:25 3:1:25-1:26 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 1:2:8-2:9 11:2:10-2:12 9:2:13-2:14 9:2:15-2:16 1:2:17-2:18 5:2:19-2:20 0:2:20-2:20
 # 807
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:8: expected IDENT after `lambda`, found "*"
 tokens 10:1:1-1:7 4:1:8-1:9 10:1:10-1:16 10:1:17-1:23 2:2:2-2:3 5:2:4-2:5 4:2:6-2:7 0:2:20-2:20
 # 808
 rejected
@@ -4045,8 +4045,8 @@ strict error 1:8: expected end of input, "*", "+" or ";", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 9:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
 # 809
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 9:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
 # 810
 rejected
@@ -4055,8 +4055,8 @@ strict error 1:8: expected end of input, "*", "+", ";" or "**", found ")"
 tokens 3:1:1-1:7 7:1:8-1:9 9:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
 # 811
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\")\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \")\"" :expected ["IDENT"] :found "\")\""}
+strict error 1:8: expected IDENT after `lambda`, found ")"
 tokens 10:1:1-1:7 7:1:8-1:9 9:1:10-1:11 5:1:12-1:13 4:1:14-1:15 3:1:16-1:17 5:1:18-1:19 4:1:20-1:21 0:1:21-1:21
 # 812
 rejected
@@ -4225,8 +4225,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 845
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 846
 accepted
@@ -4235,8 +4235,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 847
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 848
 rejected
@@ -4245,8 +4245,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 1:2:2-2:3 3:2:3-2:4 3:3:2-3:8 6:3:9-3:10 1:3:11-3:12 3:3:12-3:13 2:4:2-4:3 8:4:4-4:5 0:4:5-4:5
 # 849
 rejected
-error {SyntaxError :loc @3:9-3:10 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 3:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @3:9-3:10 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 3:9: expected IDENT after `lambda`, found "("
 tokens 10:3:2-3:8 6:3:9-3:10 2:4:2-4:3 8:4:4-4:5 0:4:5-4:5
 # 850
 rejected
@@ -4255,8 +4255,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 1:2:2-2:3 3:2:3-2:4 3:3:2-3:8 6:3:9-3:10 1:3:11-3:12 3:3:12-3:13 2:4:2-4:3 8:4:4-4:5 0:4:5-4:5
 # 851
 rejected
-error {SyntaxError :loc @3:9-3:10 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 3:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @3:9-3:10 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 3:9: expected IDENT after `lambda`, found "("
 tokens 10:3:2-3:8 6:3:9-3:10 2:4:2-4:3 8:4:4-4:5 0:4:5-4:5
 # 852
 rejected
@@ -4365,8 +4365,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 873
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 874
 accepted
@@ -4375,8 +4375,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 875
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 876
 rejected
@@ -4425,8 +4425,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 4:2:2-2:3 4:2:3-2:4 1:2:5-2:6 4:2:7-2:8 4:2:8-2:9 6:2:10-2:11 2:2:12-2:13 7:2:14-2:15 8:2:16-2:17 6:2:18-2:19 3:2:20-2:21 5:2:22-2:23 0:2:23-2:23
 # 885
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 2:2: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:2:2-2:3 4:2:3-2:4 0:2:23-2:23
 # 886
 rejected
@@ -4435,8 +4435,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 11:2:2-2:4 1:2:5-2:6 11:2:7-2:9 6:2:10-2:11 2:2:12-2:13 7:2:14-2:15 8:2:16-2:17 6:2:18-2:19 3:2:20-2:21 5:2:22-2:23 0:2:23-2:23
 # 887
 rejected
-error {SyntaxError :loc @2:2-2:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:4 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 2:2: expected an expr after `(`, found "**"
 tokens 6:1:1-1:2 11:2:2-2:4 0:2:23-2:23
 # 888
 rejected
@@ -4560,23 +4560,23 @@ strict error 1:1: expected a prog, found ";"
 tokens 9:1:1-1:2 0:1:4-1:4
 # 912
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:12-1:13 6:2:2-2:3 1:2:4-2:5 3:2:5-2:6 4:3:2-3:3 3:3:4-3:10 3:3:11-3:17 9:3:18-3:19 9:3:20-3:21 0:3:21-3:21
 # 913
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 6:2:2-2:3 4:3:2-3:3 10:3:4-3:10 10:3:11-3:17 9:3:18-3:19 9:3:20-3:21 0:3:21-3:21
 # 914
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:12-1:13 6:2:2-2:3 1:2:4-2:5 3:2:5-2:6 4:3:2-3:3 3:3:4-3:10 3:3:11-3:17 9:3:18-3:19 9:3:20-3:21 0:3:21-3:21
 # 915
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
 tokens 6:1:1-1:2 9:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 6:2:2-2:3 4:3:2-3:3 10:3:4-3:10 10:3:11-3:17 9:3:18-3:19 9:3:20-3:21 0:3:21-3:21
 # 916
 rejected
@@ -4705,8 +4705,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 6:1:10-1:11 8:1:12-1:13 3:1:14-1:20 4:1:21-1:22 2:1:23-1:24 8:1:25-1:26 5:1:27-1:28 4:1:29-1:30 4:1:31-1:32 4:1:32-1:33 9:1:34-1:35 4:1:36-1:37 2:1:38-1:39 4:1:40-1:41 4:1:41-1:42 0:1:42-1:42
 # 941
 rejected
-error {SyntaxError :loc @1:42-1:42 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:42: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:42-1:42 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:42: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:42-1:42
 # 942
 rejected
@@ -4715,8 +4715,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 6:1:10-1:11 8:1:12-1:13 3:1:14-1:20 4:1:21-1:22 2:1:23-1:24 8:1:25-1:26 5:1:27-1:28 4:1:29-1:30 11:1:31-1:33 9:1:34-1:35 4:1:36-1:37 2:1:38-1:39 11:1:40-1:42 0:1:42-1:42
 # 943
 rejected
-error {SyntaxError :loc @1:42-1:42 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:42: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:42-1:42 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:42: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:42-1:42
 # 944
 rejected
@@ -4745,8 +4745,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 3:1:11-1:17 3:1:18-1:24 3:1:25-1:26 4:1:27-1:28 1:1:29-1:30 8:1:31-1:32 9:1:33-1:34 2:1:35-1:36 1:1:37-1:38 0:1:38-1:38
 # 949
 rejected
-error {SyntaxError :loc @1:38-1:38 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 1:38: An expression must follow `(`.
+error {SyntaxError :loc @1:38-1:38 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 1:38: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:38-1:38
 # 950
 rejected
@@ -4755,8 +4755,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 3:1:11-1:17 3:1:18-1:24 3:1:25-1:26 4:1:27-1:28 1:1:29-1:30 8:1:31-1:32 9:1:33-1:34 2:1:35-1:36 1:1:37-1:38 0:1:38-1:38
 # 951
 rejected
-error {SyntaxError :loc @1:38-1:38 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
-strict error 1:38: An expression must follow `(`.
+error {SyntaxError :loc @1:38-1:38 :message "expected an expr after `(`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "end of input"}
+strict error 1:38: expected an expr after `(`, found end of input
 tokens 6:1:1-1:2 0:1:38-1:38
 # 952
 rejected
@@ -4785,8 +4785,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 957
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 958
 accepted
@@ -4795,8 +4795,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 959
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 960
 rejected
@@ -4945,8 +4945,8 @@ strict error 1:10: expected an expr after `+`, found ":"
 tokens 3:1:1-1:7 5:1:8-1:9 8:1:10-1:11 3:1:12-1:13 7:1:14-1:15 5:1:16-1:17 6:1:18-1:19 6:1:20-1:21 7:1:22-1:23 1:1:24-1:25 3:1:25-1:26 0:2:1-2:1
 # 989
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 8:1:10-1:11 3:1:12-1:13 7:1:14-1:15 5:1:16-1:17 6:1:18-1:19 6:1:20-1:21 7:1:22-1:23 0:2:1-2:1
 # 990
 rejected
@@ -4955,8 +4955,8 @@ strict error 1:10: expected an expr after `+`, found ":"
 tokens 3:1:1-1:7 5:1:8-1:9 8:1:10-1:11 3:1:12-1:13 7:1:14-1:15 5:1:16-1:17 6:1:18-1:19 6:1:20-1:21 7:1:22-1:23 1:1:24-1:25 3:1:25-1:26 0:2:1-2:1
 # 991
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 8:1:10-1:11 3:1:12-1:13 7:1:14-1:15 5:1:16-1:17 6:1:18-1:19 6:1:20-1:21 7:1:22-1:23 0:2:1-2:1
 # 992
 rejected
@@ -4980,23 +4980,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 8:1:3-1:4 6:1:5-1:6 6:1:7-1:8 0:1:8-1:8
 # 996
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 8:1:5-1:6 1:1:7-1:8 7:1:9-1:10 8:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 997
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 8:1:5-1:6 0:1:14-1:14
 # 998
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 8:1:5-1:6 1:1:7-1:8 7:1:9-1:10 8:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 999
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 8:1:5-1:6 0:1:14-1:14
 # 1000
 rejected
@@ -5045,8 +5045,8 @@ strict error 1:10: expected an expr after `+`, found "*"
 tokens 3:1:1-1:7 5:1:8-1:9 4:1:10-1:11 4:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 5:1:19-1:20 7:1:21-1:22 1:1:23-1:24 4:1:25-1:26 8:1:27-1:28 4:1:29-1:30 0:1:30-1:30
 # 1009
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 4:1:10-1:11 4:1:11-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 5:1:19-1:20 7:1:21-1:22 0:1:30-1:30
 # 1010
 rejected
@@ -5055,8 +5055,8 @@ strict error 1:10: expected an expr after `+`, found "**"
 tokens 3:1:1-1:7 5:1:8-1:9 11:1:10-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 5:1:19-1:20 7:1:21-1:22 1:1:23-1:24 4:1:25-1:26 8:1:27-1:28 4:1:29-1:30 0:1:30-1:30
 # 1011
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 11:1:10-1:12 7:1:13-1:14 3:1:15-1:16 2:1:17-1:18 5:1:19-1:20 7:1:21-1:22 0:1:30-1:30
 # 1012
 rejected
@@ -5205,8 +5205,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 5:2:8-2:9 4:2:10-2:11 4:2:11-2:12 7:2:13-2:14 4:2:15-2:16 6:2:17-2:18 0:2:18-2:18
 # 1041
 rejected
-error {SyntaxError :loc @2:8-2:9 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 2:8: An expression must follow `(`.
+error {SyntaxError :loc @2:8-2:9 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 2:8: expected an expr after `(`, found "+"
 tokens 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 5:2:8-2:9 4:2:10-2:11 4:2:11-2:12 7:2:13-2:14 4:2:15-2:16 6:2:17-2:18 0:2:18-2:18
 # 1042
 rejected
@@ -5215,8 +5215,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 5:2:8-2:9 11:2:10-2:12 7:2:13-2:14 4:2:15-2:16 6:2:17-2:18 0:2:18-2:18
 # 1043
 rejected
-error {SyntaxError :loc @2:8-2:9 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 2:8: An expression must follow `(`.
+error {SyntaxError :loc @2:8-2:9 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 2:8: expected an expr after `(`, found "+"
 tokens 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 5:2:8-2:9 11:2:10-2:12 7:2:13-2:14 4:2:15-2:16 6:2:17-2:18 0:2:18-2:18
 # 1044
 rejected
@@ -5270,33 +5270,33 @@ strict error 1:4: expected an expr after `*`, found "*"
 tokens 3:1:1-1:2 4:1:3-1:4 4:1:4-1:5 5:1:6-1:7 0:1:7-1:7
 # 1054
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:7 :message "expected an expr after `**`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:6: expected an expr after `**`, found "+"
 tokens 3:1:1-1:2 11:1:3-1:5 5:1:6-1:7 0:1:7-1:7
 # 1055
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "`**` needs a right operand." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:6: `**` needs a right operand.
+error {SyntaxError :loc @1:6-1:7 :message "expected an expr after `**`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:6: expected an expr after `**`, found "+"
 tokens 3:1:1-1:2 11:1:3-1:5 5:1:6-1:7 0:1:7-1:7
 # 1056
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:8-1:9 0:1:9-1:9
 # 1057
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:8-1:9 0:1:9-1:9
 # 1058
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 11:1:7-1:9 0:1:9-1:9
 # 1059
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 11:1:7-1:9 0:1:9-1:9
 # 1060
 rejected
@@ -5440,23 +5440,23 @@ strict error 1:1: expected a prog, found ")"
 tokens 7:1:1-1:2 5:2:2-2:3 0:2:3-2:3
 # 1088
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:5: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 6:1:3-1:4 8:1:5-1:6 0:1:6-1:6
 # 1089
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:5: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 6:1:3-1:4 8:1:5-1:6 0:1:6-1:6
 # 1090
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\""] :found "\":\""}
+strict error 1:5: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 6:1:3-1:4 8:1:5-1:6 0:1:6-1:6
 # 1091
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 1:5: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 6:1:3-1:4 8:1:5-1:6 0:1:6-1:6
 # 1092
 rejected
@@ -5620,23 +5620,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 10:1:3-1:9 5:1:10-1:11 4:1:12-1:13 9:1:14-1:15 5:1:16-1:17 8:1:18-1:19 5:1:20-1:21 7:1:22-1:23 2:1:24-1:25 7:1:26-1:27 9:1:28-1:29 3:1:30-1:31 0:2:1-2:1
 # 1124
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 1125
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 1126
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 1127
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 1128
 rejected
@@ -5680,23 +5680,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 9:1:3-1:4 11:2:2-2:4 0:2:4-2:4
 # 1136
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:5: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:8-1:9 5:1:10-1:11 9:1:12-1:13 4:1:14-1:15 4:1:15-1:16 4:1:17-1:18 7:1:19-1:20 4:1:21-1:22 4:1:22-1:23 1:1:24-1:25 3:1:26-1:32 3:1:33-1:34 6:1:35-1:36 2:1:37-1:38 0:1:38-1:38
 # 1137
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:5: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 4:1:7-1:8 4:1:8-1:9 5:1:10-1:11 9:1:12-1:13 4:1:14-1:15 4:1:15-1:16 4:1:17-1:18 7:1:19-1:20 4:1:21-1:22 4:1:22-1:23 0:1:38-1:38
 # 1138
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:5: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 11:1:7-1:9 5:1:10-1:11 9:1:12-1:13 11:1:14-1:16 4:1:17-1:18 7:1:19-1:20 11:1:21-1:23 1:1:24-1:25 3:1:26-1:32 3:1:33-1:34 6:1:35-1:36 2:1:37-1:38 0:1:38-1:38
 # 1139
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:5: An expression must follow `(`.
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:5: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 11:1:7-1:9 5:1:10-1:11 9:1:12-1:13 11:1:14-1:16 4:1:17-1:18 7:1:19-1:20 11:1:21-1:23 0:1:38-1:38
 # 1140
 rejected
@@ -5840,23 +5840,23 @@ strict error 1:1: expected a prog, found "+"
 tokens 5:1:1-1:2 4:1:3-1:4 5:1:5-1:6 7:1:7-1:8 6:1:9-1:10 3:1:11-1:12 7:1:13-1:14 6:1:15-1:16 10:1:17-1:23 5:1:24-1:25 11:1:26-1:28 0:1:28-1:28
 # 1168
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 3:1:5-1:11 3:1:12-1:18 1:1:19-1:20 0:1:20-1:20
 # 1169
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 10:1:5-1:11 10:1:12-1:18 0:1:20-1:20
 # 1170
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 3:1:5-1:11 3:1:12-1:18 1:1:19-1:20 0:1:20-1:20
 # 1171
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
 tokens 6:1:1-1:2 5:1:3-1:4 10:1:5-1:11 10:1:12-1:18 0:1:20-1:20
 # 1172
 rejected
@@ -5945,8 +5945,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 8:2:2-2:3 4:2:4-2:5 4:2:5-2:6 5:2:7-2:8 2:2:9-2:10 9:2:11-2:12 5:2:13-2:14 4:2:15-2:16 8:2:17-2:18 1:2:19-2:20 6:2:21-2:22 4:2:23-2:24 1:2:25-2:26 3:2:26-2:27 2:3:2-3:3 0:3:3-3:3
 # 1189
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 2:2: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:2:2-2:3 4:2:4-2:5 4:2:5-2:6 5:2:7-2:8 2:2:9-2:10 9:2:11-2:12 5:2:13-2:14 4:2:15-2:16 8:2:17-2:18 2:3:2-3:3 0:3:3-3:3
 # 1190
 rejected
@@ -5955,8 +5955,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 8:2:2-2:3 11:2:4-2:6 5:2:7-2:8 2:2:9-2:10 9:2:11-2:12 5:2:13-2:14 4:2:15-2:16 8:2:17-2:18 1:2:19-2:20 6:2:21-2:22 4:2:23-2:24 1:2:25-2:26 3:2:26-2:27 2:3:2-3:3 0:3:3-3:3
 # 1191
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \":\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\":\""}
+strict error 2:2: expected an expr after `(`, found ":"
 tokens 6:1:1-1:2 8:2:2-2:3 11:2:4-2:6 5:2:7-2:8 2:2:9-2:10 9:2:11-2:12 5:2:13-2:14 4:2:15-2:16 8:2:17-2:18 2:3:2-3:3 0:3:3-3:3
 # 1192
 rejected
@@ -5965,8 +5965,8 @@ strict error 1:10: unexpected character '#'
 tokens 6:1:1-1:2 3:1:3-1:9 1:1:10-1:11 8:1:12-1:13 7:1:14-1:15 5:1:16-1:17 8:1:18-1:19 4:1:20-1:21 4:1:21-1:22 9:1:23-1:24 1:1:25-1:26 3:1:27-1:33 4:1:34-1:35 5:1:36-1:37 1:1:38-1:39 8:1:40-1:41 0:1:41-1:41
 # 1193
 rejected
-error {SyntaxError :loc @1:41-1:41 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:41: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:41-1:41 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:41: expected IDENT after `lambda`, found end of input
 tokens 6:1:1-1:2 10:1:3-1:9 0:1:41-1:41
 # 1194
 rejected
@@ -5975,8 +5975,8 @@ strict error 1:10: unexpected character '#'
 tokens 6:1:1-1:2 3:1:3-1:9 1:1:10-1:11 8:1:12-1:13 7:1:14-1:15 5:1:16-1:17 8:1:18-1:19 11:1:20-1:22 9:1:23-1:24 1:1:25-1:26 3:1:27-1:33 4:1:34-1:35 5:1:36-1:37 1:1:38-1:39 8:1:40-1:41 0:1:41-1:41
 # 1195
 rejected
-error {SyntaxError :loc @1:41-1:41 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:41: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:41-1:41 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:41: expected IDENT after `lambda`, found end of input
 tokens 6:1:1-1:2 10:1:3-1:9 0:1:41-1:41
 # 1196
 rejected
@@ -6105,8 +6105,8 @@ strict error 1:12: expected an expr after `*`, found "*"
 tokens 6:1:1-1:2 3:1:3-1:9 4:1:10-1:11 4:1:12-1:13 4:1:13-1:14 5:1:15-1:16 5:1:17-1:18 1:1:19-1:20 3:1:20-1:21 9:2:2-2:3 2:2:4-2:5 6:2:6-2:7 9:2:8-2:9 3:2:10-2:16 6:2:17-2:18 9:2:19-2:20 4:2:21-2:22 0:2:22-2:22
 # 1221
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:10: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:10-1:11 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:10: expected IDENT after `lambda`, found "*"
 tokens 6:1:1-1:2 10:1:3-1:9 4:1:10-1:11 4:1:12-1:13 4:1:13-1:14 5:1:15-1:16 5:1:17-1:18 9:2:2-2:3 2:2:4-2:5 6:2:6-2:7 9:2:8-2:9 10:2:10-2:16 6:2:17-2:18 9:2:19-2:20 4:2:21-2:22 0:2:22-2:22
 # 1222
 rejected
@@ -6115,8 +6115,8 @@ strict error 1:12: expected an expr after `*`, found "**"
 tokens 6:1:1-1:2 3:1:3-1:9 4:1:10-1:11 11:1:12-1:14 5:1:15-1:16 5:1:17-1:18 1:1:19-1:20 3:1:20-1:21 9:2:2-2:3 2:2:4-2:5 6:2:6-2:7 9:2:8-2:9 3:2:10-2:16 6:2:17-2:18 9:2:19-2:20 4:2:21-2:22 0:2:22-2:22
 # 1223
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:10: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:10-1:11 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:10: expected IDENT after `lambda`, found "*"
 tokens 6:1:1-1:2 10:1:3-1:9 4:1:10-1:11 11:1:12-1:14 5:1:15-1:16 5:1:17-1:18 9:2:2-2:3 2:2:4-2:5 6:2:6-2:7 9:2:8-2:9 10:2:10-2:16 6:2:17-2:18 9:2:19-2:20 4:2:21-2:22 0:2:22-2:22
 # 1224
 rejected
@@ -6365,9 +6365,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:9 4:1:10-1:11 4:1:11-1:12 5:1:13-1:14 8:1:15-1:16 9:1:17-1:18 1:1:19-1:20 3:1:20-1:21 0:2:1-2:1
 # 1273
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "Write `:` between a lambda's parameter\nand its body." :expected ["\":\""] :found "\"*\""}
-strict error 1:10: Write `:` between a lambda's parameter
-and its body.
+error {SyntaxError :loc @1:10-1:11 :message "expected \":\" after `lambda ...`, found \"*\"" :expected ["\":\""] :found "\"*\""}
+strict error 1:10: expected ":" after `lambda ...`, found "*"
 tokens 10:1:1-1:7 3:1:8-1:9 4:1:10-1:11 4:1:11-1:12 5:1:13-1:14 8:1:15-1:16 9:1:17-1:18 0:2:1-2:1
 # 1274
 rejected
@@ -6376,9 +6375,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:9 11:1:10-1:12 5:1:13-1:14 8:1:15-1:16 9:1:17-1:18 1:1:19-1:20 3:1:20-1:21 0:2:1-2:1
 # 1275
 rejected
-error {SyntaxError :loc @1:10-1:12 :message "Write `:` between a lambda's parameter\nand its body." :expected ["\":\""] :found "\"**\""}
-strict error 1:10: Write `:` between a lambda's parameter
-and its body.
+error {SyntaxError :loc @1:10-1:12 :message "expected \":\" after `lambda ...`, found \"**\"" :expected ["\":\""] :found "\"**\""}
+strict error 1:10: expected ":" after `lambda ...`, found "**"
 tokens 10:1:1-1:7 3:1:8-1:9 11:1:10-1:12 5:1:13-1:14 8:1:15-1:16 9:1:17-1:18 0:2:1-2:1
 # 1276
 rejected
@@ -6387,8 +6385,8 @@ strict error 1:10: expected an expr after `+`, found ":"
 tokens 3:1:1-1:7 5:1:8-1:9 8:1:10-1:11 5:1:12-1:13 6:1:14-1:15 2:1:16-1:17 6:1:18-1:19 6:1:20-1:21 6:1:22-1:23 7:1:24-1:25 8:1:26-1:27 6:1:28-1:29 1:1:30-1:31 3:1:31-1:32 0:2:1-2:1
 # 1277
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 8:1:10-1:11 5:1:12-1:13 6:1:14-1:15 2:1:16-1:17 6:1:18-1:19 6:1:20-1:21 6:1:22-1:23 7:1:24-1:25 8:1:26-1:27 6:1:28-1:29 0:2:1-2:1
 # 1278
 rejected
@@ -6397,8 +6395,8 @@ strict error 1:10: expected an expr after `+`, found ":"
 tokens 3:1:1-1:7 5:1:8-1:9 8:1:10-1:11 5:1:12-1:13 6:1:14-1:15 2:1:16-1:17 6:1:18-1:19 6:1:20-1:21 6:1:22-1:23 7:1:24-1:25 8:1:26-1:27 6:1:28-1:29 1:1:30-1:31 3:1:31-1:32 0:2:1-2:1
 # 1279
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"+\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:8: expected IDENT after `lambda`, found "+"
 tokens 10:1:1-1:7 5:1:8-1:9 8:1:10-1:11 5:1:12-1:13 6:1:14-1:15 2:1:16-1:17 6:1:18-1:19 6:1:20-1:21 6:1:22-1:23 7:1:24-1:25 8:1:26-1:27 6:1:28-1:29 0:2:1-2:1
 # 1280
 rejected
@@ -6427,8 +6425,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 3:1:10-1:11 5:1:12-1:13 8:1:14-1:15 7:1:16-1:17 3:1:18-1:19 7:1:20-1:21 0:1:21-1:21
 # 1285
 rejected
-error {SyntaxError :loc @1:21-1:21 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:21: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:21-1:21 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:21: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:21-1:21
 # 1286
 rejected
@@ -6437,8 +6435,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 3:1:10-1:11 5:1:12-1:13 8:1:14-1:15 7:1:16-1:17 3:1:18-1:19 7:1:20-1:21 0:1:21-1:21
 # 1287
 rejected
-error {SyntaxError :loc @1:21-1:21 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:21: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:21-1:21 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:21: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:21-1:21
 # 1288
 rejected
@@ -6727,8 +6725,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:14 4:1:15-1:16 3:1:17-1:18 7:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 1:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 1345
 rejected
-error {SyntaxError :loc @1:8-1:14 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:14 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 4:1:15-1:16 3:1:17-1:18 7:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:30-1:30
 # 1346
 rejected
@@ -6737,8 +6735,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found IDENT
 tokens 3:1:1-1:7 3:1:8-1:14 4:1:15-1:16 3:1:17-1:18 7:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 1:1:27-1:28 7:1:29-1:30 0:1:30-1:30
 # 1347
 rejected
-error {SyntaxError :loc @1:8-1:14 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"lambda\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:14 :message "expected IDENT after `lambda`, found \"lambda\"" :expected ["IDENT"] :found "\"lambda\""}
+strict error 1:8: expected IDENT after `lambda`, found "lambda"
 tokens 10:1:1-1:7 10:1:8-1:14 4:1:15-1:16 3:1:17-1:18 7:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:30-1:30
 # 1348
 rejected
@@ -7022,23 +7020,23 @@ strict error 1:1: expected a prog, found "**"
 tokens 11:1:1-1:3 11:1:4-1:6 11:1:7-1:9 6:1:10-1:11 3:1:12-1:13 4:1:14-1:15 0:1:17-1:17
 # 1404
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 4:1:4-1:5 9:1:6-1:7 9:1:8-1:9 3:1:10-1:11 1:1:12-1:13 6:1:14-1:15 0:1:15-1:15
 # 1405
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 4:1:4-1:5 9:1:6-1:7 9:1:8-1:9 3:1:10-1:11 0:1:15-1:15
 # 1406
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:5 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
+strict error 1:3: expected an expr after `(`, found "**"
 tokens 6:1:1-1:2 11:1:3-1:5 9:1:6-1:7 9:1:8-1:9 3:1:10-1:11 1:1:12-1:13 6:1:14-1:15 0:1:15-1:15
 # 1407
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:5 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 1:3: expected an expr after `(`, found "**"
 tokens 6:1:1-1:2 11:1:3-1:5 9:1:6-1:7 9:1:8-1:9 3:1:10-1:11 0:1:15-1:15
 # 1408
 rejected
@@ -7102,23 +7100,23 @@ strict error 1:1: expected a prog, found "*"
 tokens 4:1:1-1:2 0:2:1-2:1
 # 1420
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 3:1:7-1:13 1:1:14-1:15 3:1:16-1:17 0:1:17-1:17
 # 1421
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 10:1:7-1:13 0:1:17-1:17
 # 1422
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 3:1:7-1:13 1:1:14-1:15 3:1:16-1:17 0:1:17-1:17
 # 1423
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 5:1:5-1:6 10:1:7-1:13 0:1:17-1:17
 # 1424
 rejected
@@ -7187,8 +7185,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:8 2:2:9-2:10 5:2:11-2:12 8:2:13-2:14 2:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:21-2:22 4:2:23-2:24 9:2:25-2:26 1:2:27-2:28 4:2:29-2:30 7:2:31-2:32 0:2:32-2:32
 # 1437
 rejected
-error {SyntaxError :loc @2:9-2:10 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 2:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:9-2:10 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 2:9: expected IDENT after `lambda`, found NUM
 tokens 10:2:2-2:8 2:2:9-2:10 5:2:11-2:12 8:2:13-2:14 2:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:21-2:22 4:2:23-2:24 9:2:25-2:26 0:2:32-2:32
 # 1438
 rejected
@@ -7197,8 +7195,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:8 2:2:9-2:10 5:2:11-2:12 8:2:13-2:14 2:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:21-2:22 4:2:23-2:24 9:2:25-2:26 1:2:27-2:28 4:2:29-2:30 7:2:31-2:32 0:2:32-2:32
 # 1439
 rejected
-error {SyntaxError :loc @2:9-2:10 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "NUM"}
-strict error 2:9: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @2:9-2:10 :message "expected IDENT after `lambda`, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 2:9: expected IDENT after `lambda`, found NUM
 tokens 10:2:2-2:8 2:2:9-2:10 5:2:11-2:12 8:2:13-2:14 2:2:15-2:16 3:2:17-2:18 4:2:19-2:20 4:2:21-2:22 4:2:23-2:24 9:2:25-2:26 0:2:32-2:32
 # 1440
 rejected
@@ -7267,8 +7265,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found "("
 tokens 3:1:1-1:7 6:1:8-1:9 9:1:10-1:11 0:1:11-1:11
 # 1453
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:8: expected IDENT after `lambda`, found "("
 tokens 10:1:1-1:7 6:1:8-1:9 9:1:10-1:11 0:1:11-1:11
 # 1454
 rejected
@@ -7277,8 +7275,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found "("
 tokens 3:1:1-1:7 6:1:8-1:9 9:1:10-1:11 0:1:11-1:11
 # 1455
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:8: expected IDENT after `lambda`, found "("
 tokens 10:1:1-1:7 6:1:8-1:9 9:1:10-1:11 0:1:11-1:11
 # 1456
 rejected
@@ -7467,8 +7465,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 4:1:10-1:11 4:1:11-1:12 4:1:13-1:14 8:1:15-1:16 4:1:17-1:18 4:1:18-1:19 0:1:19-1:19
 # 1493
 rejected
-error {SyntaxError :loc @1:19-1:19 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:19: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:19-1:19 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:19: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:19-1:19
 # 1494
 rejected
@@ -7477,8 +7475,8 @@ strict error 1:8: unexpected character '#'
 tokens 3:1:1-1:7 1:1:8-1:9 11:1:10-1:12 4:1:13-1:14 8:1:15-1:16 11:1:17-1:19 0:1:19-1:19
 # 1495
 rejected
-error {SyntaxError :loc @1:19-1:19 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:19: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:19-1:19 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:19: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:19-1:19
 # 1496
 accepted
@@ -7487,8 +7485,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 1497
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 1498
 accepted
@@ -7497,8 +7495,8 @@ strict ok [(Var "lambda")]
 tokens 3:1:1-1:7 0:1:7-1:7
 # 1499
 rejected
-error {SyntaxError :loc @1:7-1:7 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 1:7: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:7: expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 1500
 rejected
@@ -7547,8 +7545,8 @@ strict error 1:5: unexpected character '#'
 tokens 2:1:1-1:2 5:1:3-1:4 1:1:5-1:6 3:1:6-1:7 1:2:2-2:3 1:2:4-2:5 7:2:6-2:7 3:2:8-2:14 1:2:15-2:16 9:2:17-2:18 2:2:19-2:20 1:2:21-2:22 3:2:22-2:23 3:3:2-3:8 0:3:8-3:8
 # 1509
 rejected
-error {SyntaxError :loc @3:8-3:8 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 3:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @3:8-3:8 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 3:8: expected IDENT after `lambda`, found end of input
 tokens 2:1:1-1:2 5:1:3-1:4 10:3:2-3:8 0:3:8-3:8
 # 1510
 rejected
@@ -7557,8 +7555,8 @@ strict error 1:5: unexpected character '#'
 tokens 2:1:1-1:2 5:1:3-1:4 1:1:5-1:6 3:1:6-1:7 1:2:2-2:3 1:2:4-2:5 7:2:6-2:7 3:2:8-2:14 1:2:15-2:16 9:2:17-2:18 2:2:19-2:20 1:2:21-2:22 3:2:22-2:23 3:3:2-3:8 0:3:8-3:8
 # 1511
 rejected
-error {SyntaxError :loc @3:8-3:8 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "end of input"}
-strict error 3:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @3:8-3:8 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 3:8: expected IDENT after `lambda`, found end of input
 tokens 2:1:1-1:2 5:1:3-1:4 10:3:2-3:8 0:3:8-3:8
 # 1512
 rejected
@@ -7607,8 +7605,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 4:2:8-2:9 4:2:9-2:10 7:2:11-2:12 1:2:13-2:14 3:2:14-2:15 8:3:2-3:3 6:3:4-3:5 2:3:6-3:7 3:3:8-3:14 1:3:15-3:16 0:3:16-3:16
 # 1521
 rejected
-error {SyntaxError :loc @2:8-2:9 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 2:8: An expression must follow `(`.
+error {SyntaxError :loc @2:8-2:9 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 2:8: expected an expr after `(`, found "*"
 tokens 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 4:2:8-2:9 4:2:9-2:10 7:2:11-2:12 8:3:2-3:3 6:3:4-3:5 2:3:6-3:7 10:3:8-3:14 0:3:16-3:16
 # 1522
 rejected
@@ -7617,8 +7615,8 @@ strict error 1:1: unexpected character '#'
 tokens 1:1:1-1:2 3:1:2-1:3 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 11:2:8-2:10 7:2:11-2:12 1:2:13-2:14 3:2:14-2:15 8:3:2-3:3 6:3:4-3:5 2:3:6-3:7 3:3:8-3:14 1:3:15-3:16 0:3:16-3:16
 # 1523
 rejected
-error {SyntaxError :loc @2:8-2:10 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 2:8: An expression must follow `(`.
+error {SyntaxError :loc @2:8-2:10 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 2:8: expected an expr after `(`, found "**"
 tokens 3:2:2-2:3 4:2:4-2:5 6:2:6-2:7 11:2:8-2:10 7:2:11-2:12 8:3:2-3:3 6:3:4-3:5 2:3:6-3:7 10:3:8-3:14 0:3:16-3:16
 # 1524
 rejected
@@ -7627,8 +7625,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 4:2:2-2:3 7:2:4-2:5 4:2:6-2:7 4:2:7-2:8 6:2:9-2:10 1:2:11-2:12 3:2:12-2:13 6:3:2-3:3 2:3:4-3:5 6:3:6-3:7 0:3:7-3:7
 # 1525
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 2:2: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:2:2-2:3 7:2:4-2:5 4:2:6-2:7 4:2:7-2:8 6:2:9-2:10 6:3:2-3:3 2:3:4-3:5 6:3:6-3:7 0:3:7-3:7
 # 1526
 rejected
@@ -7637,8 +7635,8 @@ strict error 1:3: unexpected character '#'
 tokens 6:1:1-1:2 1:1:3-1:4 3:1:4-1:5 4:2:2-2:3 7:2:4-2:5 11:2:6-2:8 6:2:9-2:10 1:2:11-2:12 3:2:12-2:13 6:3:2-3:3 2:3:4-3:5 6:3:6-3:7 0:3:7-3:7
 # 1527
 rejected
-error {SyntaxError :loc @2:2-2:3 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 2:2: An expression must follow `(`.
+error {SyntaxError :loc @2:2-2:3 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 2:2: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:2:2-2:3 7:2:4-2:5 11:2:6-2:8 6:2:9-2:10 6:3:2-3:3 2:3:4-3:5 6:3:6-3:7 0:3:7-3:7
 # 1528
 rejected
@@ -7742,23 +7740,23 @@ strict error 2:3: expected a prog, found end of input
 tokens 0:2:3-2:3
 # 1548
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 4:1:4-1:5 3:1:6-1:12 8:1:13-1:14 3:1:15-1:21 2:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:1:27-1:27
 # 1549
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"*\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"*\""}
+strict error 1:3: expected an expr after `(`, found "*"
 tokens 6:1:1-1:2 4:1:3-1:4 4:1:4-1:5 10:1:6-1:12 8:1:13-1:14 10:1:15-1:21 2:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:1:27-1:27
 # 1550
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:5 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\""] :found "\"**\""}
+strict error 1:3: expected an expr after `(`, found "**"
 tokens 6:1:1-1:2 11:1:3-1:5 3:1:6-1:12 8:1:13-1:14 3:1:15-1:21 2:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:1:27-1:27
 # 1551
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "An expression must follow `(`." :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
-strict error 1:3: An expression must follow `(`.
+error {SyntaxError :loc @1:3-1:5 :message "expected an expr after `(`, found \"**\"" :expected ["NUM" "IDENT" "\"(\"" "\"lambda\""] :found "\"**\""}
+strict error 1:3: expected an expr after `(`, found "**"
 tokens 6:1:1-1:2 11:1:3-1:5 10:1:6-1:12 8:1:13-1:14 10:1:15-1:21 2:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:1:27-1:27
 # 1552
 rejected
@@ -7887,8 +7885,8 @@ strict error 1:10: expected an expr after `*`, found ":"
 tokens 3:1:1-1:7 4:1:8-1:9 8:1:10-1:11 1:1:12-1:13 3:1:13-1:14 0:2:1-2:1
 # 1577
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:8: expected IDENT after `lambda`, found "*"
 tokens 10:1:1-1:7 4:1:8-1:9 8:1:10-1:11 0:2:1-2:1
 # 1578
 rejected
@@ -7897,8 +7895,8 @@ strict error 1:10: expected an expr after `*`, found ":"
 tokens 3:1:1-1:7 4:1:8-1:9 8:1:10-1:11 1:1:12-1:13 3:1:13-1:14 0:2:1-2:1
 # 1579
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"*\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"*\"" :expected ["IDENT"] :found "\"*\""}
+strict error 1:8: expected IDENT after `lambda`, found "*"
 tokens 10:1:1-1:7 4:1:8-1:9 8:1:10-1:11 0:2:1-2:1
 # 1580
 rejected
@@ -8087,8 +8085,8 @@ strict error 1:8: expected end of input, "*", "+", ")" or ";", found "("
 tokens 3:1:1-1:7 6:1:8-1:9 3:1:10-1:16 6:1:17-1:18 4:1:19-1:20 4:1:20-1:21 8:1:22-1:23 7:1:24-1:25 9:1:26-1:27 1:1:28-1:29 3:1:29-1:30 0:2:1-2:1
 # 1617
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:8: expected IDENT after `lambda`, found "("
 tokens 10:1:1-1:7 6:1:8-1:9 10:1:10-1:16 6:1:17-1:18 4:1:19-1:20 4:1:20-1:21 8:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:2:1-2:1
 # 1618
 rejected
@@ -8097,8 +8095,8 @@ strict error 1:8: expected end of input, "*", "+", ")", ";" or "**", found "("
 tokens 3:1:1-1:7 6:1:8-1:9 3:1:10-1:16 6:1:17-1:18 11:1:19-1:21 8:1:22-1:23 7:1:24-1:25 9:1:26-1:27 1:1:28-1:29 3:1:29-1:30 0:2:1-2:1
 # 1619
 rejected
-error {SyntaxError :loc @1:8-1:9 :message "A lambda names its parameter: `lambda x: ...`." :expected ["IDENT"] :found "\"(\""}
-strict error 1:8: A lambda names its parameter: `lambda x: ...`.
+error {SyntaxError :loc @1:8-1:9 :message "expected IDENT after `lambda`, found \"(\"" :expected ["IDENT"] :found "\"(\""}
+strict error 1:8: expected IDENT after `lambda`, found "("
 tokens 10:1:1-1:7 6:1:8-1:9 10:1:10-1:16 6:1:17-1:18 11:1:19-1:21 8:1:22-1:23 7:1:24-1:25 9:1:26-1:27 0:2:1-2:1
 # 1620
 rejected

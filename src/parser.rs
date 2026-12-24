@@ -1890,7 +1890,7 @@ mod tests {
             assert!(!out.diags.has_errors(), "{}: {:?}", &f[..60], out.diags);
             #[cfg(not(debug_assertions))]
             for t in ["python", "go", "rust", "java", "c", "cpp", "ocaml", "ts"] {
-                crate::compile_with_messages(t, "t", &spec, None).unwrap();
+                crate::compile_target(t, "t", &spec).unwrap();
             }
         }
     }

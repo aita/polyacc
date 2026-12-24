@@ -1,6 +1,6 @@
 // Strings that try to leave the literals and comments of the generated code: as tokens, names in messages,
-// values, patterns, messages of errors and diagnostics, and hand-written syntax error messages. If the
-// code of one were ever taken for code, `pwned` would be undefined. Comments too: */ pwned(0); /* *) pwned(0) (* """
+// values, patterns, messages of errors and diagnostics. If the code of one were ever taken for code,
+// `pwned` would be undefined. Comments too: */ pwned(0); /* *) pwned(0) (* """
 // \u000a pwned(0); ??/
 #[repair]
 grammar Hostile

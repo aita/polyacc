@@ -157,7 +157,7 @@ fn run(tool: &str, repair: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let main = |name: &str| std::fs::read_to_string(root.join("tests/growth").join(name)).unwrap();
     let src = spec(repair);
-    let compile = |target: &str| polyacc::compile_with_messages(target, "growth.polyacc", &src, None).unwrap_or_else(|e| panic!("{}", e.join("\n"))).0;
+    let compile = |target: &str| polyacc::compile_target(target, "growth.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let name = format!("growth{}-{}", if repair { "-repair" } else { "" }, tool);
     let lang = format!("{}{}", tool, if repair { " with repairs" } else { "" });
     let built = |target: &str, extra: &[(&str, &str)], commands: &[Vec<&str>]| {

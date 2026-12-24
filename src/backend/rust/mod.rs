@@ -866,10 +866,9 @@ impl<'a> Emitter<'a> {
         for e in &t.errors {
             let _ = writeln!(
                 out,
-                "    TyErrInfo {{ desc: {}, ctx: {}, message: {}, single: {}, bracket: {} }},",
+                "    TyErrInfo {{ desc: {}, ctx: {}, single: {}, bracket: {} }},",
                 rs_str(&e.desc),
                 rs_str(&e.ctx),
-                rs_str(&e.message),
                 e.single,
                 e.bracket
             );

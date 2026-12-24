@@ -244,24 +244,7 @@ pub fn compile_ocaml(name: &str, src: &str) -> Result<backend::OutputFile, Vec<S
 /// Generate an OCaml parser module with generator options (`int64`). On error, return the
 /// diagnostics in one-line format.
 pub fn compile_ocaml_with(name: &str, src: &str, opts: backend::ocaml::OcamlOptions) -> Result<backend::OutputFile, Vec<String>> {
-    compile_ocaml_with_messages(name, src, None, opts).map(|(f, _)| f)
-}
-
-/// [`compile_with_messages`] for OCaml with generator options.
-pub fn compile_ocaml_with_messages(
-    name: &str,
-    src: &str,
-    messages: Option<(&str, &str)>,
-    opts: backend::ocaml::OcamlOptions,
-) -> Result<(backend::OutputFile, Vec<String>), Vec<String>> {
-    let mut warnings = Vec::new();
-    let mut set = |c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants| -> Vec<String> {
-        let Some((mname, msrc)) = messages else { return vec![] };
-        let (problems, errors) = apply_messages(c, g, v, mname, msrc);
-        warnings = problems;
-        errors
-    };
-    compile_inner(name, src, backend::ocaml::unsupported, |c, g, v| backend::ocaml::generate_with(c, g, v, &opts), &mut set).map(|f| (f, warnings))
+    compile(name, src, backend::ocaml::unsupported, |c, g, v| backend::ocaml::generate_with(c, g, v, &opts))
 }
 
 /// Generate a C parser (`<name>.h` and `<name>.c`) from a spec. On error, return the diagnostics in one-line format.
@@ -279,51 +262,25 @@ pub fn compile_ts(name: &str, src: &str) -> Result<backend::OutputFile, Vec<Stri
     compile(name, src, backend::ts::unsupported, backend::ts::generate)
 }
 
-/// Generate a parser for `target` (python, go, rust, c, cpp, ocaml, ts or java), with the hand-written syntax error
-/// messages of a `.messages` file given as (file name, contents). On error, return the diagnostics
-/// in one-line format; warnings about the messages file are returned with the output.
-pub fn compile_with_messages(target: &str, name: &str, src: &str, messages: Option<(&str, &str)>) -> Result<(Vec<backend::OutputFile>, Vec<String>), Vec<String>> {
-    let mut warnings = Vec::new();
-    let mut set = |c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants| -> Vec<String> {
-        let Some((mname, msrc)) = messages else { return vec![] };
-        let (problems, errors) = apply_messages(c, g, v, mname, msrc);
-        warnings = problems;
-        errors
-    };
+/// Generate a parser for `target` (python, go, rust, c, cpp, ocaml, ts or java). On error, return the
+/// diagnostics in one-line format.
+pub fn compile_target(target: &str, name: &str, src: &str) -> Result<Vec<backend::OutputFile>, Vec<String>> {
     match target {
-        "python" => compile_inner(name, src, backend::python::unsupported, |c, g, v| vec![backend::python::generate(c, g, v)], &mut set),
-        "go" => compile_inner(name, src, backend::go::unsupported, |c, g, v| vec![backend::go::generate(c, g, v)], &mut set),
-        "rust" => compile_inner(name, src, backend::rust::unsupported, |c, g, v| vec![backend::rust::generate(c, g, v)], &mut set),
-        "java" => compile_inner(name, src, backend::java::unsupported, |c, g, v| vec![backend::java::generate(c, g, v)], &mut set),
-        "c" => compile_inner(name, src, backend::c::unsupported, backend::c::generate, &mut set),
-        "cpp" => compile_inner(name, src, backend::cpp::unsupported, backend::cpp::generate, &mut set),
-        "ocaml" => return compile_ocaml_with_messages(name, src, messages, Default::default()).map(|(f, w)| (vec![f], w)),
-        "ts" | "typescript" => compile_inner(name, src, backend::ts::unsupported, |c, g, v| vec![backend::ts::generate(c, g, v)], &mut set),
+        "python" => compile_python(name, src).map(|f| vec![f]),
+        "go" => compile_go(name, src).map(|f| vec![f]),
+        "rust" => compile_rust(name, src).map(|f| vec![f]),
+        "java" => compile_java(name, src).map(|f| vec![f]),
+        "c" => compile_c(name, src),
+        "cpp" => compile_cpp(name, src),
+        "ocaml" => compile_ocaml(name, src).map(|f| vec![f]),
+        "ts" | "typescript" => compile_ts(name, src).map(|f| vec![f]),
         _ => Err(vec![format!("unknown target `{}`", target)]),
     }
-    .map(|files| (files, warnings))
-}
-
-/// Read a `.messages` file into the tables. Returns (warnings, errors), each as `file:line: text`.
-pub fn apply_messages(c: &elab::Checked, g: &grammar::Grammar, v: &mut grammar::Variants, name: &str, src: &str) -> (Vec<String>, Vec<String>) {
-    let (entries, mut problems) = grammar::messages::parse(src);
-    let names: Vec<String> = c.rules.iter().map(|r| r.name.clone()).collect();
-    problems.extend(grammar::messages::apply(g, v, &names, &entries));
-    problems.sort_by_key(|p| p.1);
-    let show = |p: &grammar::messages::Problem| format!("{}:{}: {}: {}", name, p.1, if p.0 { "error" } else { "warning" }, p.2);
-    (problems.iter().filter(|p| !p.0).map(show).collect(), problems.iter().filter(|p| p.0).map(show).collect())
 }
 
 type Unsupported = fn(&elab::Checked, &grammar::Grammar) -> Vec<String>;
-type Generate<T> = fn(&elab::Checked, &grammar::Grammar, &grammar::Variants) -> T;
 
-fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: Generate<T>) -> Result<T, Vec<String>> {
-    compile_inner(name, src, unsupported, generate, &mut |_, _, _| vec![])
-}
-
-type SetMessages<'a> = dyn FnMut(&elab::Checked, &grammar::Grammar, &mut grammar::Variants) -> Vec<String> + 'a;
-
-fn compile_inner<T>(name: &str, src: &str, unsupported: Unsupported, generate: impl FnOnce(&elab::Checked, &grammar::Grammar, &grammar::Variants) -> T, set: &mut SetMessages) -> Result<T, Vec<String>> {
+fn compile<T>(name: &str, src: &str, unsupported: Unsupported, generate: impl FnOnce(&elab::Checked, &grammar::Grammar, &grammar::Variants) -> T) -> Result<T, Vec<String>> {
     let out = check(name, src);
     let errors: Vec<String> = out
         .diags
@@ -332,13 +289,9 @@ fn compile_inner<T>(name: &str, src: &str, unsupported: Unsupported, generate: i
         .filter(|d| d.severity == diag::Severity::Error)
         .map(|d| diag::render_short(&out.file, d))
         .collect();
-    let (Some(c), Some((g, mut v))) = (out.checked, out.grammar) else {
+    let (Some(c), Some((g, v))) = (out.checked, out.grammar) else {
         return Err(errors);
     };
-    let errors = set(&c, &g, &mut v);
-    if !errors.is_empty() {
-        return Err(errors);
-    }
     let problems = unsupported(&c, &g);
     if !problems.is_empty() {
         return Err(problems);
