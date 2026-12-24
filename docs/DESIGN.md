@@ -1178,20 +1178,19 @@ Benchmark (`python3 bench/bench.py`, the C11 parser on 905 KiB of generated C; s
 | Rust | 0.06 | 0.05 | 0.46 | 0.20 |
 | C | 0.04 | 0.05 | 0.36 | 0.12 |
 
-All targets measured together (same input; best of two rounds of three, one program at a time on a quiet 4-core machine). Parsing includes the grammar's `#[check]`, the C semantic checks, which are about 190 Pact functions; the measurements elsewhere in this section are from before the grammar had them:
+All targets measured together (same input; best of three, one program at a time on a quiet 4-core machine). Parsing includes the grammar's `#[check]`, the C semantic checks, which are about 190 Pact functions, and its typedef scopes, which are an effect; the measurements elsewhere in this section are from before the grammar had them:
 
 | Language | Tokenize | Parse and check | Relative to C |
 |---|---|---|---|
-| Rust, arena tier (now the only one, §6.5) | 0.024 | 0.121 | 0.7 |
-| C++ (§6.13) | 0.034 | 0.164 | 0.9 |
-| Java (warmed up; the first parse takes 0.6) | 0.016 | 0.174 | 1.0 |
-| C | 0.035 | 0.180 | 1.0 |
-| Rust, owned tier (removed) | 0.064 | 0.219 | 1.2 |
-| OCaml | 0.114 | 0.252 | 1.4 |
-| Go | 0.082 | 0.260 | 1.4 |
-| TypeScript (Node 22) | 0.077 | 0.301 | 1.7 |
-| Python with `--cython` (§6.3) | 0.172 | 0.379 | 2.1 |
-| Python | 1.405 | 4.457 | 25 |
+| C | 0.017 | 0.089 | 1.0 |
+| Rust (§6.5) | 0.022 | 0.104 | 1.2 |
+| C++ (§6.13) | 0.025 | 0.106 | 1.2 |
+| OCaml | 0.100 | 0.162 | 1.8 |
+| Java (warmed up; the first parse takes 0.6) | 0.015 | 0.163 | 1.8 |
+| Go | 0.081 | 0.208 | 2.3 |
+| TypeScript (Node 22) | 0.080 | 0.352 | 4.0 |
+| Python with `--cython` (§6.3) | 0.140 | 0.374 | 4.2 |
+| Python | 1.445 | 5.476 | 62 |
 
 **Rust: values in an arena (§6.5).** Before that, every Rust value was an `Rc` (each node, each list, each `Rc<dyn Any>` on the parser's stack, each builder cell of `list(...)`), every string and every token's text a `String`, all freed by reference counting. Callgrind on a tenth of the input (90 KiB), instructions executed by the whole program:
 
