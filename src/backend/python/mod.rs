@@ -80,10 +80,19 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         }
         tys.push((format!("the result of `{}`", f.name), f.ret.clone()));
     }
-    tys.into_iter()
-        .filter(|(_, t)| nested_option(t))
-        .map(|(w, t)| format!("{} has type `{}`; nested options cannot be represented in Python (`T | None`)", w, c.types.show(&t)))
-        .collect()
+    let nested = |w: &str, t: &str| format!("{} has type `{}`; nested options cannot be represented in Python (`T | None`)", w, t);
+    let mut out: Vec<String> = tys.into_iter().filter(|(_, t)| nested_option(t)).map(|(w, t)| nested(&w, &c.types.show(&t))).collect();
+    if out.is_empty() {
+        // The values that are only inside an action or function
+        let mut code = crate::lower::lower(c, g, false);
+        let facts = crate::ir::facts::facts(c, g, &mut code);
+        for f in &code.funs {
+            if let Some(v) = f.vars.iter().find(|v| facts[v.ty.index()].nested_option) {
+                out.push(nested(&format!("a value in `{}`", f.name), &code.types.show(v.ty)));
+            }
+        }
+    }
+    out
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
