@@ -2504,9 +2504,10 @@ let ty_glr_choose (ed : ty_gedge) : ty_gderiv * int = match ed.best with Some d 
 
 (* Run the actions of the chosen readings, children first and left to right. What has no value because of an
    error is void, and so is what it is a part of, whose action does not run. The value, if there is one, and
-   the errors, the newest first, up to [max]; [errors] are those of the syntax. [seen] gets what the readings are made of: the
-   tokens (true) and productions (false). *)
-let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error list) (max : int) (x : ty_cx) (seen : bool -> int -> loc -> unit) : Obj.t option * syntax_error list =
+   the errors, the newest first, up to [max]; [errors] are those of the syntax. If only what the
+   readings are made of is asked for, that an action fails is no error: [seen] gets the tokens (true) and productions
+   (false). *)
+let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error list) (max : int) (x : ty_cx) (seen : (bool -> int -> loc -> unit) option) : Obj.t option * syntax_error list =
   (* After a syntax error, only the input as repaired may be ambiguous: the first reading does *)
   let first = errors <> [] in
   let errors = ref errors and count = ref (List.length errors) in
@@ -2525,7 +2526,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
         let ed = ty_edge g e in
         match ed.leaf with
         | _ when ed.gvalue <> None -> go rest
-        | Some tok -> seen true tok.kind tok.loc; finish ed tok.value tok.loc 0; go rest
+        | Some tok -> Option.iter (fun f -> f true tok.kind tok.loc) seen; finish ed tok.value tok.loc 0; go rest
         | None -> (
             let d, ties = ty_glr_choose ed in
             if ties > 1 && not first then begin
@@ -2541,7 +2542,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
                   let push below k = let v, l, d = get k in { ty_s = 0; ty_v = v; ty_l = l; ty_d = d; ty_b = below } in
                   let s = Array.fold_left push ty_no_stack d.dkids in
                   let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_range_loc (let _, l, _ = get d.dkids.(0) in l) s.ty_l in
-                  seen false d.dprod loc;
+                  Option.iter (fun f -> f false d.dprod loc) seen;
                   if Array.exists (fun k -> (ty_edge g k).gvoid) d.dkids then begin
                     ed.gvoid <- true;
                     finish ed ty_unit loc 0
@@ -2551,6 +2552,9 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
                     let depth = if Array.length nesting = 0 then (if Array.length d.dkids = 1 then s.ty_d else 0) else ty_depth nesting s in
                     match if depth > t.max_depth then ty_nested_too_deep t.max_depth loc else t.prod_fn.(d.dprod) s loc x with
                     | v -> finish ed v loc depth
+                    | exception Ty_error _ when Option.is_some seen ->
+                        ed.gvoid <- true;
+                        finish ed ty_unit loc 0
                     | exception Ty_error (m, l) -> fail ed (ty_error_of m l) loc
                   end;
                   go rest))
@@ -2563,7 +2567,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
 
 (* Parse with a graph-structured stack, and go on after errors as [ty_go_on], up to [max] of them.
    [limit]: reductions per token. (0: the default for both.) *)
-let ty_glr_run ?(seen = fun (_ : bool) (_ : int) (_ : loc) -> ()) (t : ty_tables) (state : int) (input : ty_input) (max : int) (limit : int) (max_depth : int) (x : ty_cx) : Obj.t option * syntax_error list =
+let ty_glr_run ?(seen : (bool -> int -> loc -> unit) option) (t : ty_tables) (state : int) (input : ty_input) (max : int) (limit : int) (max_depth : int) (x : ty_cx) : Obj.t option * syntax_error list =
   let max = if max > 0 then max else ty_max_errors and limit = if limit > 0 then limit else ty_glr_limit in
   let t = ty_with_max_depth t max_depth in
   let src = ty_source t input in
@@ -2777,72 +2781,97 @@ type ty_dialects = {
 
 let ty_has (d : ty_dialects) (w : int) (config : int) : bool = w = 0 || d.d_holds.((w * Array.length d.d_states) + config) <> 0
 
-(* The skips of a text that the chosen dialect does not have, as far as it was looked at *)
-type ty_skips = {
-  sd : ty_dialects;
-  schosen : int;
-  sl : ty_lex_tables;
-  stext : string;
-  mutable spos : pos;
+(* What the lexer skips in the text, in pieces: one match, or all until the lexical context that it enters is left. Of
+   each, where it starts and ends, and the skips in it that the chosen dialect does not have: places that need a
+   condition, by its number, the last one first *)
+let ty_skips (d : ty_dialects) (chosen : int) (l : ty_lex_tables) (text : string) : (int * int * (loc * int) list) list =
+  let n = String.length text in
+  let far = { far_states = [||]; far_end = 0 } in
+  let out = ref [] and pos = ref start_pos in
+  (* The piece that is being read: where it starts (-1: there is none), and what is in it *)
+  let piece = ref (-1) and notes = ref [] in
   (*@if contexts*)
-  (* The lexical contexts that were entered *)
-  mutable sstack : int list;
+  (* The lexical contexts that were entered, and how many; how many there are around the piece, and around the last
+     noted skip while its context lasts (-1: there is none) *)
+  let stack = ref [] and depth = ref 0 and around = ref 0 and noted = ref (-1) in
   (*@end*)
-  (* Places that need a condition, by its number, the last one first *)
-  mutable snotes : (loc * int) list;
-}
-
-let ty_skips_of (sd : ty_dialects) (schosen : int) (sl : ty_lex_tables) (stext : string) : ty_skips =
-  {
-    sd;
-    schosen;
-    sl;
-    stext;
-    spos = start_pos;
+  while !pos.offset < n do
+    let start = !pos in
     (*@if contexts*)
-    sstack = [];
+    let first = match !stack with c :: _ -> l.starts.(c) | [] -> l.start_state in
+    let len, code = ty_far_match far l first text start.offset in
+    (*@else*)
+    (*@- let first = l.start_state in *)
+    (*@- let len, code = ty_far_match far l text start.offset in *)
     (*@end*)
-    snotes = [];
-  }
-
-(* Look at the text up to this token, which is the next one *)
-let ty_skips_upto (s : ty_skips) (tok : loc) : unit =
-  let l = s.sl and text = s.stext in
-  (*@if contexts*)
-  (* (The token may enter a context too) *)
-  let stop = tok.end_.offset in
-  (*@else*)
-  (*@- let stop = tok.start.offset in *)
-  (*@end*)
-  let rec longest state i last accepted =
-    if i >= stop then (last, accepted)
-    else
-      let state = ty_lex_trans l.trans ((state * l.num_classes) + ty_lex_class l.byte_class (Char.code text.[i])) in
-      if state = 0 then (last, accepted) else if ty_lex_accept l.accept state <> 0 then longest state (i + 1) (i + 1) state else longest state (i + 1) last accepted
-  in
-  let rec go (pos : pos) =
-    if pos.offset < stop then begin
-      (*@if contexts*)
-      let start = match s.sstack with c :: _ -> l.starts.(c) | [] -> l.start_state in
-      (*@else*)
-      (*@- let start = l.start_state in *)
-      (*@end*)
-      let last, accepted = longest start pos.offset pos.offset 0 in
-      if last > pos.offset then begin
-        let end_ = ty_advance text pos (last - pos.offset) in
+    let state = ref first in
+    for i = start.offset to start.offset + len - 1 do
+      state := ty_lex_trans l.trans ((!state * l.num_classes) + ty_lex_class l.byte_class (Char.code text.[i]))
+    done;
+    pos := ty_advance text start (max len 1);
+    (*@if contexts*)
+    let before = !depth in
+    let kind, _, step = if code >= l.special_from then l.special.(code - l.special_from) else (code, 0, 0) in
+    if step > 1 then begin stack := (step - 2) :: !stack; incr depth end
+    else if step = 1 && before > 0 then begin stack := List.tl !stack; decr depth end;
+    (*@else*)
+    (*@- let kind = code in *)
+    (*@end*)
+    (*@if kept*)
+    let skip = kind = 1 || kind >= l.kinds in
+    (*@else*)
+    (*@- let skip = kind = 1 in *)
+    (*@end*)
+    if skip then begin
+      if !piece < 0 then begin
+        piece := start.offset;
         (*@if contexts*)
-        let code = ty_lex_accept l.accept accepted in
-        let step = if code >= l.special_from then (let _, _, step = l.special.(code - l.special_from) in step) else 0 in
-        if step > 1 then s.sstack <- (step - 2) :: s.sstack else if step = 1 && s.sstack <> [] then s.sstack <- List.tl s.sstack;
+        around := before;
         (*@end*)
-        let w = Option.value (List.assoc_opt accepted s.sd.d_skips) ~default:0 in
-        if not (ty_has s.sd w s.schosen) then s.snotes <- ({ start = pos; end_ }, w) :: s.snotes;
-        go end_
+        notes := []
+      end;
+      let w = Option.value (List.assoc_opt !state d.d_skips) ~default:0 in
+      (*@if contexts*)
+      if !noted < 0 && not (ty_has d w chosen) then begin
+        notes := ({ start; end_ = !pos }, w) :: !notes;
+        noted := before
+      end;
+      if !depth <= !noted then noted := -1;
+      if !depth <= !around then begin
+        (*@else*)
+        (*@- if not (ty_has d w chosen) then notes := ({ start; end_ = !pos }, w) :: !notes; *)
+        (*@- begin *)
+        (*@end*)
+        out := (!piece, !pos.offset, !notes) :: !out;
+        piece := -1
       end
     end
-  in
-  if s.sd.d_skips <> [] then go s.spos;
-  s.spos <- tok.end_
+    else begin
+      (*@if contexts*)
+      noted := -1;
+      (*@end*)
+      piece := -1
+    end
+  done;
+  List.rev !out
+
+(* The skips of the text as another dialect that the chosen one does not have, unless it skips the same text *)
+let ty_note_skips (d : ty_dialects) (chosen : int) (other : int) (text : string) : (loc * int) list =
+  let mine = d.d_lexer chosen and theirs = d.d_lexer other in
+  if d.d_skips = [] || mine == theirs then []
+  else
+    match List.filter (fun (_, _, notes) -> notes <> []) (ty_skips d chosen theirs text) with
+    | [] -> []
+    | theirs ->
+        (* [start] to [stop]: what the chosen dialect skips without a token between *)
+        let rec go start stop mine notes = function
+          | [] -> List.rev notes
+          | ((a, b, more) :: rest) as theirs -> (
+              match mine with
+              | (p, q, _) :: mine when stop < b -> go (if p = stop then start else p) q mine notes theirs
+              | _ -> go start stop mine (if start > a || stop < b then List.rev_append (List.rev more) notes else notes) rest)
+        in
+        go 0 0 (ty_skips d chosen mine text) [] theirs
 
 (* Whether the condition [a] is enough for [b] *)
 let ty_implies (d : ty_dialects) (a : int) (b : int) : bool =
@@ -2882,7 +2911,14 @@ type ty_text_read = {
   (* For each nonterminal, once it is known, a state that can go on after it and the one that this leads to. What a
      phrase can be does not depend on the state *)
   starts : (int, (int * int) option) Hashtbl.t;
+  (* Of each phrase: 1 once it was explained, 2 with a token *)
+  explained : Bytes.t;
+  (* How many parts were read *)
+  mutable reads : int;
 }
+
+(* The work that explaining takes: each phrase is explained once, and at most this many times part of the text is read *)
+let ty_max_reads = 1000
 
 (* The stack after a reduction: by the code, if it is one, else by the production that the state reduces by most often
    (what follows a phrase may not be possible where it is read here). None if there is none, or not on this stack. *)
@@ -2970,14 +3006,18 @@ let ty_read (r : ty_text_read) (state : int) (goal : int option) (span : ty_span
         (* (None: only precedences differ) *)
         | _ -> List.rev found)
   in
-  go span.first from []
+  r.reads <- r.reads + 1;
+  if r.reads > ty_max_reads then [] else go span.first from []
 
 (* What the chosen dialect does not have, at most [ty_max_errors] *)
 let ty_reasons (r : ty_text_read) (state : int) : (loc * int) list =
   let note notes loc w = ty_note r.rd r.chosen notes (loc, w) in
   (* Phrases that the chosen dialect does not have, each with the token where it fails (None: its condition says nothing) *)
   let rec go notes = function
+    (* (One that contains it may have it too) *)
+    | (k, at) :: todo when Char.code (Bytes.get r.explained k) >= (if at = None then 1 else 2) -> go notes todo
     | (k, at) :: todo when List.length notes < ty_max_errors ->
+        Bytes.set r.explained k (if at = None then '\001' else '\002');
         let { prod; span; parts; from } = r.phrases.(k) in
         let notes =
           match at with
@@ -3034,21 +3074,20 @@ let ty_seen_reduce (r : ty_seen) (t : ty_tables) (prod : int) (at : int) : unit 
 let ty_seen_reasons (r : ty_seen) (state : int) : (loc * int) list =
   let array l = Array.of_list (List.rev l) in
   let rd = r.xd and chosen = r.xchosen in
-  List.rev (ty_reasons { rd; chosen; rt = rd.d_tables chosen; toks = array r.toks_; phrases = array r.phrases_; starts = Hashtbl.create 16 } state)
+  List.rev (ty_reasons { rd; chosen; rt = rd.d_tables chosen; toks = array r.toks_; phrases = array r.phrases_; starts = Hashtbl.create 16; explained = Bytes.make (r.nphrases + 1) '\000'; reads = 0 } state)
 
 //@fx
 (* Read the text, of which [src] gives the tokens, as the dialect [other] from the start state, and note what the
    chosen one does not have. None if it is an error there too. The actions run, since what a token is may depend on
    their effects, and an error of one is an error. *)
-let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (src : ty_source) (x : externs) (states : ty_states) : (loc * int) list option =
+let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (limits : int * int) (src : ty_source) (x : externs) (states : ty_states) : (loc * int) list option =
   let t = d.d_tables other in
-  let r = ty_seen_of d chosen and skips = ty_skips_of d chosen (d.d_lexer other) text in
+  let r = ty_seen_of d chosen in
   let rec go : Obj.t checkpoint -> (loc * int) list option = function
     | InputNeeded _ as cp ->
         let tok = src () in
         if tok.kind = 1 then None
         else begin
-          ty_skips_upto skips tok.loc;
           r.toks_ <- (tok.kind, tok.loc) :: r.toks_;
           r.ntoks <- r.ntoks + 1;
           go (offer cp tok)
@@ -3060,23 +3099,22 @@ let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : 
     | AboutToReduce (env, prod) as cp ->
         ty_seen_reduce r t prod (if env.lookahead = None then r.ntoks else r.ntoks - 1);
         go (resume cp)
-    | Accepted _ -> Some (List.rev_append skips.snotes (ty_seen_reasons r state))
+    | Accepted _ -> Some (ty_seen_reasons r state @ ty_note_skips d chosen other text)
     | HandlingError _ | Rejected _ -> None
   in
-  go (ty_start t state x states)
+  go (ty_start (ty_with_max_depth t (snd limits)) state x states)
 
 //@plain
 //- (* Read the text, of which [src] gives the tokens, as the dialect [other] from the start state, and note what the
 //-    chosen one does not have. None if it is an error there too. *)
-//- let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (src : ty_source) (_ : externs) : (loc * int) list option =
+//- let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (_ : int * int) (src : ty_source) (_ : externs) : (loc * int) list option =
 //-   let t = d.d_tables other in
-//-   let r = ty_seen_of d chosen and skips = ty_skips_of d chosen (d.d_lexer other) text in
+//-   let r = ty_seen_of d chosen in
 //-   let rec drop n l = if n = 0 then l else drop (n - 1) (List.tl l) in
 //-   let rec token stack =
 //-     let tok = src () in
 //-     if tok.kind = 1 then None
 //-     else begin
-//-       ty_skips_upto skips tok.loc;
 //-       r.toks_ <- (tok.kind, tok.loc) :: r.toks_;
 //-       r.ntoks <- r.ntoks + 1;
 //-       step tok stack
@@ -3084,7 +3122,7 @@ let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : 
 //-   and step tok stack =
 //-     let code = ty_action t (List.hd stack) tok.kind in
 //-     if code = ty_none then None
-//-     else if code = -1 then Some (List.rev_append skips.snotes (ty_seen_reasons r state))
+//-     else if code = -1 then Some (ty_seen_reasons r state @ ty_note_skips d chosen other text)
 //-     else if code >= 0 then begin
 //-       ty_seen_shift r tok.kind;
 //-       token (code :: stack)
@@ -3104,56 +3142,56 @@ let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : 
 (* Read the text, of which [src] gives the tokens, as the dialect [other] from the start state, and note what the
    chosen one does not have. None if it is an error there too. The actions do run: which reading is the best is
    known only then. *)
-let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (src : ty_source) (x : externs) : (loc * int) list option =
+let ty_try (d : ty_dialects) (chosen : int) (other : int) (state : int) (text : string) (limits : int * int) (src : ty_source) (x : externs) : (loc * int) list option =
   let notes = ref [] in
   let seen token i loc =
     if List.length !notes < ty_max_errors then notes := ty_note d chosen !notes (loc, if token then d.d_terms.(i) else d.d_prods.(i))
   in
-  let toks = ty_tokens src in
-  match ty_glr_run ~seen (d.d_tables other) state (ty_listed toks) 1 0 0 x with
+  let limit, max_depth = limits in
+  match ty_glr_run ~seen (d.d_tables other) state { ty_list = []; ty_more = src } 1 limit max_depth x with
   | _, _ :: _ -> None
-  | _ ->
-      let skips = ty_skips_of d chosen (d.d_lexer other) text in
-      List.iter (fun (tok : token) -> ty_skips_upto skips tok.loc) toks;
-      Some (List.rev_append !notes (List.rev skips.snotes))
+  | _ -> Some (List.rev_append !notes (ty_note_skips d chosen other text))
 
 (* #end *)
 (* #if dialects *)
 let ty_in_order (errors : syntax_error list) : syntax_error list =
   List.stable_sort (fun (a : syntax_error) (b : syntax_error) -> compare a.loc.start.offset b.loc.start.offset) errors
 
-(* The nearest dialect that takes the text, and why the chosen one does not, in the order of the text *)
+(* The nearest dialect that takes the text, and why the chosen one does not, in the order of the text (at
+   most [ty_max_errors]): the first with reasons, else the first (only precedences may differ). [limits]: of a GLR parser
+   and of the depth *)
 //@fx
-let ty_dialect (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> unit -> ty_input) (x : externs) (states : ty_states) : (int * syntax_error list) option =
+let ty_dialect (d : ty_dialects) (chosen : int) (state : int) (text : string) (limits : int * int) (source : bool -> int -> unit -> ty_input) (x : externs) (states : ty_states) : (int * syntax_error list) option =
 //@plain
-//- let ty_dialect (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> ty_input) (x : externs) : (int * syntax_error list) option =
+//- let ty_dialect (d : ty_dialects) (chosen : int) (state : int) (text : string) (limits : int * int) (source : bool -> int -> ty_input) (x : externs) : (int * syntax_error list) option =
 //@end
   let say (loc, w) =
     let what, text = d.d_whens.(w) in
     ty_error_of (if what = "" then ty_msg "requires {0}" [ ty_text text ] else ty_msg "{0} requires {1}" [ ty_text what; ty_text text ]) loc
   in
   let n = Array.length d.d_tries / Array.length d.d_states in
-  let rec go i =
-    if i = n then None
+  let rec go first i =
+    if i = n then Option.map (fun other -> (other, [])) first
     else
       let other = d.d_tries.((chosen * n) + i) in
 //@fx
-      match ty_try d chosen other state text (ty_source (d.d_tables other) (source true other ())) x states with
+      match ty_try d chosen other state text limits (ty_source (d.d_tables other) (source true other ())) x states with
 //@plain
-//-       match ty_try d chosen other state text (ty_source (d.d_tables other) (source true other)) x with
+//-       match ty_try d chosen other state text limits (ty_source (d.d_tables other) (source true other)) x with
 //@end
-      | None | Some [] -> go (i + 1)
-      | Some notes -> Some (other, ty_in_order (List.map say notes))
+      | None -> go first (i + 1)
+      | Some [] -> go (if first = None then Some other else first) (i + 1)
+      | Some notes -> Some (other, List.filteri (fun i _ -> i < ty_max_errors) (ty_in_order (List.map say notes)))
   in
-  go 0
+  go None 0
 
 (* Parse the text as the chosen dialect, by [run]; [source] gives the tokens of a dialect (true: only to look at
    them). If it is of another one, the errors say so, or with a level it is parsed as that, and the reports of that level
    come with it. *)
 //@fx
-let ty_run_dialects (run : ty_tables -> (unit -> ty_input) -> Obj.t option * syntax_error list) (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> unit -> ty_input) (max : int) (x : externs) (states : ty_states) (lenient : Level.t option) : (Obj.t option * syntax_error list) * 'd report list =
+let ty_run_dialects (run : ty_tables -> (unit -> ty_input) -> Obj.t option * syntax_error list) (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> unit -> ty_input) (max : int) (limits : int * int) (x : externs) (states : ty_states) (lenient : Level.t option) : (Obj.t option * syntax_error list) * 'd report list =
 //@plain
-//- let ty_run_dialects (run : ty_tables -> ty_input -> Obj.t option * syntax_error list) (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> ty_input) (max : int) (x : externs) (lenient : Level.t option) : (Obj.t option * syntax_error list) * 'd report list =
+//- let ty_run_dialects (run : ty_tables -> ty_input -> Obj.t option * syntax_error list) (d : ty_dialects) (chosen : int) (state : int) (text : string) (source : bool -> int -> ty_input) (max : int) (limits : int * int) (x : externs) (lenient : Level.t option) : (Obj.t option * syntax_error list) * 'd report list =
 //@end
   let parse config = run (d.d_tables config) (source false config) in
   let ((value, errors) as r) = parse chosen in
@@ -3161,17 +3199,20 @@ let ty_run_dialects (run : ty_tables -> (unit -> ty_input) -> Obj.t option * syn
   if List.for_all (fun (e : syntax_error) -> e.found = "") errors then (r, [])
   else
 //@fx
-    match (ty_dialect d chosen state text source x states, lenient) with
+    match (ty_dialect d chosen state text limits source x states, lenient) with
 //@plain
-//-     match (ty_dialect d chosen state text source x, lenient) with
+//-     match (ty_dialect d chosen state text limits source x, lenient) with
 //@end
     | None, _ -> (r, [])
+    | Some (_, []), None -> (r, [])
     | Some (_, why), None ->
         let errors = ty_in_order (why @ List.filter (fun (e : syntax_error) -> e.found = "") errors) in
         let max = if max > 0 then max else ty_max_errors in
         ((value, List.filteri (fun i _ -> i < max) errors), [])
     | Some (other, _), Some Level.None -> (parse other, [])
     | Some (other, why), Some level ->
+        (* (If it is not known why, the errors tell where) *)
+        let why = if why = [] then List.filter (fun (e : syntax_error) -> e.found <> "") errors else why in
         let r = { level_of = (fun _ -> None); out = [] } in
         List.iter (fun (e : syntax_error) -> ty_report_add r level None (ty_said e) e.loc) why;
         (parse other, List.rev r.out)

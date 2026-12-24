@@ -2,6 +2,7 @@
 //! productions, tokens and skips, and the configurations to try after a syntax error.
 
 use super::{GSym, Grammar, Variants};
+use crate::elab::contexts::{LexDecl, Step};
 use crate::elab::features::{FeatureInfo, When};
 use crate::elab::{Checked, LexTarget};
 use std::collections::HashMap;
@@ -113,7 +114,15 @@ pub fn dialects(c: &Checked, g: &Grammar, v: &Variants) -> Option<Dialects> {
         .iter()
         .map(|t| t.when.as_ref().map_or(0, |w| add(Condition { what: t.shown().to_string(), text: w.show(&c.features), holds: holds(w) })))
         .collect();
-    let skip_when = c.lex.iter().map(|d| d.when.as_ref().filter(|_| matches!(d.target, LexTarget::Skip(_))).map_or(0, |w| add(Condition { what: String::new(), text: w.show(&c.features), holds: holds(w) }))).collect();
+    // Of a skip, what messages call it is its name, or that of the lexical context that it enters
+    let skip = |d: &LexDecl| {
+        let LexTarget::Skip(kept) = d.target else { return 0 };
+        let Some(w) = &d.when else { return 0 };
+        let entered = if let Step::Enter(x) = d.step { c.contexts[x].display.clone() } else { None };
+        let what = kept.map(|k| c.kept[k].clone()).or(entered).unwrap_or_default();
+        add(Condition { what, text: w.show(&c.features), holds: holds(w) })
+    };
+    let skip_when = c.lex.iter().map(skip).collect();
     let tries = (0..n)
         .map(|k| {
             let mut others: Vec<usize> = (0..n).filter(|&o| !same(k, o)).collect();

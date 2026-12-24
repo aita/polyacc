@@ -635,7 +635,7 @@ impl<'a> Emitter<'a> {
                     self.line("  const d = $dia();");
                     self.line("  const parse = (k: number): $Parsed =>");
                     self.line(format!("    {}(d.table(k), {}, $lex(d.lexer(k), text, {}{}), {}, options.maxDepth ?? 0, {});", run, state, ext_arg, skipped, max, host));
-                    self.line(format!("  const r = $runDialects(parse, d, $config(options.features), {}, text, options.maxErrors ?? 0, {}{}, options.lenient, first);", state, thunk, host));
+                    self.line(format!("  const r = $runDialects(parse, d, $config(options.features), {}, text, options.maxErrors ?? 0, [{}, options.maxDepth ?? 0], {}{}, options.lenient, first);", state, if c.glr { "options.glrLimit ?? 0" } else { "0" }, thunk, host));
                     self.line(format!("  return $value<{}>(r, options.reports, {}, {}, first);", ret, check.as_deref().unwrap_or("null"), level_of));
                 } else {
                     self.line(format!("  return {};", parse(&format!("$lex({}, text, {}{})", lex, ext_arg, skipped))));

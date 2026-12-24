@@ -1027,11 +1027,12 @@ impl<'a> Emitter<'a> {
                     self.line(format!("            return {}(arena, d.tables[k], {}, {}, {}, options.{}, options.max_depth{});", run, state, lexer, ext_arg, max, if c.has_effects() { ", states" } else { "" }));
                     self.line("        };");
                     self.line(format!(
-                        "        return ty_run_dialects<{}>(run, d, ty_config(options.features), {}, arena, text, {}{}, options.max_errors, options.lenient, first);",
+                        "        return ty_run_dialects<{}>(run, d, ty_config(options.features), {}, arena, text, {}{}, options.max_errors, {}, options.max_depth, options.lenient, first);",
                         d,
                         state,
                         ext_arg,
-                        if c.has_effects() { ", states" } else { "" }
+                        if c.has_effects() { ", states" } else { "" },
+                        if c.glr { "options.glr_limit" } else { "0" }
                     ));
                     self.line("    };");
                     "parse".to_string()

@@ -3526,6 +3526,46 @@ fn cross_nesting() {
     });
 }
 
+/// Skips of another dialect, which the chosen one may have in another way
+#[test]
+fn cross_requires_skips() {
+    run_spec(&Spec {
+        path: "tests/cross/requires_skips.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["a", "bad", "1", ";", ";", "+", "!", "!", "\t", "#c\n", "/*b*/", "/*", "*/", "{", "}"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["default_features", "{ ext = true }"],
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true }", "{.ext = true}"],
+        ],
+    });
+}
+
+/// The same with a GLR parser, and with actions that fail in the other dialect
+#[test]
+fn cross_requires_glr() {
+    run_spec(&Spec {
+        path: "tests/cross/requires_glr.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["a", "bad", "1", ";", ";", "+", "!", "!", "\t", "#c\n", "/*b*/", "/*", "*/", "{", "}"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["default_features", "{ ext = true }"],
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(ext=True)", "m.Features{Ext: true}", "m::Features { ext: true }", "{.ext = true}"],
+        ],
+    });
+}
+
 /// What an input requires that the features do not have, and parsing it all the same
 #[test]
 fn cross_requires() {

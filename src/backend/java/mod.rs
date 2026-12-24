@@ -964,7 +964,7 @@ impl<'a> Emitter<'a> {
                     self.line("    TyDialects d = TyDia.T;");
                     self.line("    TyParsed r = tyRunDialects(");
                     self.line(format!("        k -> {}(d.table.apply(k), {}, tyLex(d.lexer.apply(k), text, {}{}), options.{}, options.maxDepth, {}),", run, state, xarg, skipped, max, host));
-                    self.line(format!("        d, tyConfig(options.features), {}, text, options.maxErrors, {}{}, options.lenient, first);", state, if fx { "() -> " } else { "" }, host));
+                    self.line(format!("        d, tyConfig(options.features), {}, text, options.maxErrors, new int[] {{{}, options.maxDepth}}, {}{}, options.lenient, first);", state, if c.glr { "options.glrLimit" } else { "0" }, if fx { "() -> " } else { "" }, host));
                     self.line(format!("    return ({}) tyResult(r, {}, first, options.reports);", ret, check));
                 }
                 self.line("}");

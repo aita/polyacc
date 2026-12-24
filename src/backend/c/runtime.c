@@ -3774,7 +3774,8 @@ struct TySeen {
 
 /* Run the actions of the chosen readings, children first and left to right. What has no value because of an
  * error is void, and so is what it is a part of, whose action does not run. Returns whether there is a
- * value; errs gets the errors, up to max, and seen, if there, what the readings are made of. */
+ * value; errs gets the errors, up to max. If only what the readings are made of is asked for
+ * (seen), that an action fails is no error. */
 static bool ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, TyVec *errs, size_t max, uint32_t max_depth,
                         void **value, TySeen *seen) {
     /* After a syntax error, only the input as repaired may be ambiguous: the first reading does */
@@ -3833,7 +3834,7 @@ static bool ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x
                 e->depth += p->nesting[0];
             }
             if (!e->is_void && (e->depth > max_depth ? !ty_nested_too_deep(&cx, max_depth, e->loc) : !ty_call(p, &cx, v, l, &e->loc, &e->value))) {
-                ty_vec_push(errs, ty_failure(a, cx.err_loc, cx.err_msg, TY_STR("")));
+                if (!seen) ty_vec_push(errs, ty_failure(a, cx.err_loc, cx.err_msg, TY_STR("")));
                 e->is_void = true;
                 e->depth = 0;
             }
@@ -4160,82 +4161,113 @@ typedef struct {
 
 static bool ty_has(const TyDialects *d, size_t when, size_t config) { return when == 0 || d->holds[when * d->configs + config] != 0; }
 
-/* The skips of a text that the chosen dialect does not have, as far as it was looked at. Free the arrays */
+/* What a lexer skips in a text, piece by piece */
 typedef struct {
     const TyDialects *d;
     size_t chosen;
-    const TyLexTables *l;
-    const char *text;
-    TyPPos pos;
+    TyLexer lx;
+    /* The skips so far that the chosen dialect does not have (free the array) */
     TyNotes notes;
-    //@if contexts
-    /* The lexical contexts that were entered */
-    struct {
-        int *p;
-        size_t len, cap;
-    } stack;
-    //@end
 } TySkips;
 
-static TySkips ty_skips(const TyDialects *d, size_t chosen, const TyLexTables *l, const char *text) {
-    TySkips s;
-    memset(&s, 0, sizeof s);
-    s.d = d;
-    s.chosen = chosen;
-    s.l = l;
-    s.text = text;
-    s.pos = ty_no_loc.end;
-    return s;
-}
+/* A piece: one match, or all until the lexical context that it enters is left */
+typedef struct {
+    /* Where it starts and ends, and the first of its notes, which are the last ones */
+    size_t start, end, notes;
+} TySkip;
 
-/* Look at the text up to this token, which is the next one */
-static void ty_skips_upto(TySkips *s, TyPLoc tok) {
+/* The next piece. False: there is none */
+static bool ty_skips_next(TySkips *s, TySkip *p) {
     const TyDialects *d = s->d;
-    const TyLexTables *l = s->l;
-    TyPPos pos = s->pos;
-    s->pos = tok.end;
+    TyLexer *lx = &s->lx;
+    const TyLexTables *l = lx->t;
+    bool open = false;
     //@if contexts
-    /* (The token may enter a context too) */
-    size_t to = tok.end.offset;
-    //@else
-    //@- size_t to = tok.start.offset;
+    /* How many lexical contexts there are around the piece, and around the last noted skip while its context lasts */
+    size_t around = 0, noted = SIZE_MAX;
     //@end
-    while (d->nskips && pos.offset < to) {
+    while (lx->pos.offset < lx->n) {
+        TyPPos pos = lx->pos;
         //@if contexts
-        size_t state = (size_t)(s->stack.len ? l->starts[s->stack.p[s->stack.len - 1]] : l->start);
+        size_t state = lx->start;
         //@else
-        //@- size_t state = (size_t)l->start;
+        //@- size_t state = l->start;
         //@end
-        size_t last = pos.offset, accepted = 0, w = 0;
-        for (size_t i = pos.offset; i < to; i++) {
-            state = ty_lex_step(l, state, s->text[i]);
-            if (state == 0) break;
-            if (l->accept[state]) {
-                last = i + 1;
-                accepted = state;
-            }
-        }
-        if (last == pos.offset) return;
-        TyPPos end = ty_advance(s->text, pos, last);
+        int kind = 0;
+        size_t last = ty_lex_far(lx, pos.offset, &kind);
+        for (size_t i = pos.offset; i < last; i++) state = ty_lex_step(l, state, lx->data[i]);
+        lx->pos = ty_advance(lx->data, pos, last > pos.offset ? last : pos.offset + 1);
         //@if contexts
-        int code = (int)l->accept[accepted], step = code >= l->special_from ? l->special[code - l->special_from][2] : 0;
-        if (step > 1) TY_ADD(s->stack, step - 2);
-        if (step == 1 && s->stack.len) s->stack.len--;
+        size_t depth = lx->stack ? lx->stack->depth : 0;
+        if (kind >= l->special_from) {
+            const int *special = l->special[kind - l->special_from];
+            kind = special[0];
+            if (!ty_step_context(lx, special[2], pos)) return false;
+        }
+        size_t inside = lx->stack ? lx->stack->depth : 0;
         //@end
+        //@if kept
+        bool skip = kind == 1 || kind >= l->kinds;
+        //@else
+        //@- bool skip = kind == 1;
+        //@end
+        if (!skip) {
+            open = false;
+            //@if contexts
+            noted = SIZE_MAX;
+            //@end
+            continue;
+        }
+        if (!open) {
+            open = true;
+            *p = (TySkip){pos.offset, 0, s->notes.len};
+            //@if contexts
+            around = depth;
+            //@end
+        }
+        size_t w = 0;
         for (size_t k = 0; k < d->nskips; k++)
-            if (d->skips[2 * k] == accepted) w = d->skips[2 * k + 1];
-        if (!ty_has(d, w, s->chosen)) TY_ADD(s->notes, (TyNote){{pos, end}, w});
-        pos = end;
+            if (d->skips[2 * k] == state) w = d->skips[2 * k + 1];
+        //@if contexts
+        if (noted != SIZE_MAX) w = 0;
+        //@end
+        if (!ty_has(d, w, s->chosen)) {
+            TY_ADD(s->notes, (TyNote){{pos, lx->pos}, w});
+            //@if contexts
+            noted = depth;
+            //@end
+        }
+        //@if contexts
+        if (noted != SIZE_MAX && inside <= noted) noted = SIZE_MAX;
+        if (inside > around) continue;
+        //@end
+        p->end = lx->pos.offset;
+        return true;
     }
+    return false;
 }
 
-/* Add what was found to the notes, and free the rest */
-static void ty_skips_end(TySkips *s, TyNotes *notes) {
-    for (size_t i = 0; i < s->notes.len; i++) TY_ADD(*notes, s->notes.p[i]);
-    free(s->notes.p);
-    //@if contexts
-    free(s->stack.p);
-    //@end
+static TySource ty_source_of(const TyLexTables *l, TyPArena *a, const char *text, size_t len, const TyPExterns *x);
+
+/* Note the skips of the text as another dialect that the chosen one does not have, unless it skips the same text */
+static void ty_note_skips(const TyDialects *d, size_t chosen, size_t other, TyPArena *a, const char *text, size_t len, const TyPExterns *x, TyNotes *notes) {
+    if (!d->nskips || d->lexers[chosen] == d->lexers[other]) return;
+    TySkips theirs = {d, chosen, ty_source_of(d->lexers[other], a, text, len, x).lexer, {0}};
+    TySkips mine = {d, chosen, ty_source_of(d->lexers[chosen], a, text, len, x).lexer, {0}};
+    /* What the chosen dialect skips without a token between */
+    size_t start = 0, end = 0;
+    TySkip p, q;
+    while (ty_skips_next(&theirs, &p)) {
+        if (theirs.notes.len == p.notes) continue;
+        while (end < p.end && ty_skips_next(&mine, &q)) {
+            if (q.start != end) start = q.start;
+            end = q.end;
+        }
+        if (start > p.start || end < p.end)
+            for (size_t i = p.notes; i < theirs.notes.len; i++) TY_ADD(*notes, theirs.notes.p[i]);
+    }
+    free(theirs.notes.p);
+    free(mine.notes.p);
 }
 
 static TySource ty_source_of(const TyLexTables *l, TyPArena *a, const char *text, size_t len, const TyPExterns *x) {
@@ -4336,7 +4368,14 @@ typedef struct {
         int *p;
         size_t len, cap;
     } starts;
+    /* Of each phrase: 1 once it was explained, 2 with a token */
+    unsigned char *explained;
+    /* How many parts were read */
+    size_t reads;
 } TyReading;
+
+/* The work that explaining takes: each phrase is explained once, and at most this many times part of the text is read */
+#define TY_MAX_READS 1000
 
 static int ty_start_of(TyReading *r, int nt) {
     while (r->starts.len <= (size_t)nt) TY_ADD(r->starts, 0);
@@ -4413,6 +4452,7 @@ static bool ty_ends(TyReading *r, size_t top, int goal, int next) {
  * fails, a phrase of the other dialect is why, which counts as read then. Adds these to found, each with the token.
  * from: the first phrase in the span */
 static void ty_read_span(TyReading *r, int state, int goal, TySpan span, size_t from, TyFounds *found) {
+    if (++r->reads > TY_MAX_READS) return;
     r->stacks.len = 0;
     TY_ADD(r->stacks, (TyBelow){state, 0});
     /* The stack before each token */
@@ -4449,11 +4489,17 @@ static void ty_read_span(TyReading *r, int state, int goal, TySpan span, size_t 
 static void ty_reasons(TyReading *r, int state, TyNotes *notes) {
     /* The first one last */
     TyFounds todo = {0}, inner = {0};
+    r->explained = ty_realloc(NULL, r->phrases.len + 1, 1);
+    memset(r->explained, 0, r->phrases.len + 1);
     ty_read_span(r, state, -1, (TySpan){0, 0, r->tokens.len - 1, r->phrases.len}, 0, &inner);
     for (;;) {
         while (inner.len) TY_ADD(todo, inner.p[--inner.len]);
         if (!todo.len || notes->len >= TY_MAX_ERRORS) break;
         TyFound f = todo.p[--todo.len];
+        /* (One that contains it may have it too) */
+        unsigned char how = f.at == TY_NO_TOKEN ? 1 : 2;
+        if (r->explained[f.phrase] >= how) continue;
+        r->explained[f.phrase] = how;
         TyPhrase p = r->phrases.p[f.phrase];
         if (f.at != TY_NO_TOKEN)
             ty_note(r->d, r->chosen, notes, p.span.first <= f.at && f.at < p.span.end ? r->tokens.p[f.at].loc : ty_span_loc(r, p.span), r->d->prods[2 * p.prod]);
@@ -4496,6 +4542,7 @@ static void ty_reading_free(TyReading *r) {
     free(r->symbols.p);
     free(r->stacks.p);
     free(r->starts.p);
+    free(r->explained);
 }
 
 /* The other dialect reads the last token, as this terminal */
@@ -4521,20 +4568,18 @@ static void ty_reading_reduce(TyReading *r, int prod, const TyProd *p, size_t at
 /* Read the text as the dialect other from the start state, and note what the chosen one does not have. False if
  * it is an error there too. The actions run, since what a token is may depend on their effects, and an error of one is an
  * error. */
-static bool ty_try(const TyDialects *d, size_t chosen, size_t other, int state, TyPArena *a, const char *text, size_t len, const TyPExterns *x, TyNotes *notes, TyStates states) {
+static bool ty_try(const TyDialects *d, size_t chosen, size_t other, int state, TyPArena *a, const char *text, size_t len, const TyPExterns *x, TyNotes *notes, size_t max_depth, TyStates states) {
     const TyParseTables *t = d->tables[other];
     const TyLexTables *l = d->lexers[other];
     TyReading r = ty_reading_new(d, chosen);
-    TySkips skips = ty_skips(d, chosen, l, text);
     TySource src = ty_source_of(l, a, text, len, x);
     bool ok = false;
-    TyPCheckpoint cp = ty_start(t, state, a, x, states);
+    TyPCheckpoint cp = tyP_with_max_depth(ty_start(t, state, a, x, states), max_depth);
     for (;; cp = tyP_resume(cp)) {
         while (cp.kind == TYP_INPUT_NEEDED) {
             TyPToken tok;
             ty_lex_next(&src.lexer, &tok, false);
             if (tok.kind == 1) goto done;
-            ty_skips_upto(&skips, tok.loc);
             TY_ADD(r.tokens, tok);
             cp = ty_offer(cp.env, tok);
         }
@@ -4550,8 +4595,10 @@ static bool ty_try(const TyDialects *d, size_t chosen, size_t other, int state, 
         }
     }
 done:
-    if (ok) ty_reasons(&r, state, notes);
-    ty_skips_end(&skips, notes);
+    if (ok) {
+        ty_reasons(&r, state, notes);
+        ty_note_skips(d, chosen, other, a, text, len, x, notes);
+    }
     ty_reading_free(&r);
     return ok;
 }
@@ -4563,7 +4610,6 @@ done:
 //-     const TyParseTables *t = d->tables[other];
 //-     const TyLexTables *l = d->lexers[other];
 //-     TyReading r = ty_reading_new(d, chosen);
-//-     TySkips skips = ty_skips(d, chosen, l, text);
 //-     TySource src = ty_source_of(l, a, text, len, x);
 //-     bool ok = false;
 //-     struct {
@@ -4575,7 +4621,6 @@ done:
 //-         TyPToken tok;
 //-         ty_lex_next(&src.lexer, &tok, false);
 //-         if (tok.kind == 1) break;
-//-         ty_skips_upto(&skips, tok.loc);
 //-         size_t at = r.tokens.len;
 //-         TY_ADD(r.tokens, tok);
 //-         int32_t code;
@@ -4591,8 +4636,10 @@ done:
 //-         ty_reading_shift(&r, tok.kind);
 //-         ok = false;
 //-     }
-//-     if (ok) ty_reasons(&r, state, notes);
-//-     ty_skips_end(&skips, notes);
+//-     if (ok) {
+//-         ty_reasons(&r, state, notes);
+//-         ty_note_skips(d, chosen, other, a, text, len, x, notes);
+//-     }
 //-     ty_reading_free(&r);
 //-     free(stack.p);
 //-     return ok;
@@ -4616,22 +4663,15 @@ static void ty_noting_see(TySeen *seen, bool token, int i, TyPLoc loc) {
 
 /* Read the text as the dialect other from the start state, and note what the chosen one does not have. False if
  * it is an error there too. The actions do run: which reading is the best is known only then. */
-static bool ty_try(const TyDialects *d, size_t chosen, size_t other, int state, TyPArena *a, const char *text, size_t len, const TyPExterns *x, TyNotes *notes) {
+static bool ty_try(const TyDialects *d, size_t chosen, size_t other, int state, TyPArena *a, const char *text, size_t len, const TyPExterns *x, TyNotes *notes,
+                   uint64_t limit, size_t max_depth) {
     TyNoting seen = {{ty_noting_see}, d, chosen, notes};
-    const TyLexTables *l = d->lexers[other];
     void *value = NULL;
     TyPErrors errors = {0};
-    TySource src = ty_source_of(l, a, text, len, x);
-    ty_glr_parse(d->tables[other], state, a, &src, x, 1, 0, 0, &value, &errors, &seen.seen);
+    TySource src = ty_source_of(d->lexers[other], a, text, len, x);
+    ty_glr_parse(d->tables[other], state, a, &src, x, 1, limit, max_depth, &value, &errors, &seen.seen);
     if (errors.len) return false;
-    TySkips skips = ty_skips(d, chosen, l, text);
-    src = ty_source_of(l, a, text, len, x);
-    TyPToken tok;
-    do {
-        ty_lex_next(&src.lexer, &tok, false);
-        ty_skips_upto(&skips, tok.loc);
-    } while (tok.kind != 0);
-    ty_skips_end(&skips, notes);
+    ty_note_skips(d, chosen, other, a, text, len, x, notes);
     return true;
 }
 
@@ -4698,31 +4738,44 @@ static TyPParseError ty_run_dialects(const TyTextParse *p, const TyDialects *d, 
     for (size_t i = 0; i < r.errors.len; i++) made += r.errors.items[i]->found.len == 0;
     if (made == r.errors.len) return r;
     TyNotes notes = {0};
-    size_t other = 0, k = 0;
-    for (; k < d->ntries; k++) {
-        other = d->tries[chosen * d->ntries + k];
-        notes.len = 0;
+    /* The first dialect that takes the text with reasons, else the first (only precedences may differ) */
+    size_t other = SIZE_MAX;
+    for (size_t k = 0; k < d->ntries && !notes.len; k++) {
+        size_t next = d->tries[chosen * d->ntries + k];
         TyPArena *s = ty_scratch_open(a);
+        bool ok;
+        /* #end */
+        /* #if glr-dialects */
+        ok = ty_try(d, chosen, next, p->state, s, p->text, p->len, p->x, &notes, p->limit, p->max_depth);
+        /* #end */
+        /* #if lr-dialects */
         //@fx
-        bool ok = ty_try(d, chosen, other, p->state, s, p->text, p->len, p->x, &notes, p->states);
+        ok = ty_try(d, chosen, next, p->state, s, p->text, p->len, p->x, &notes, p->max_depth, p->states);
         //@plain
-        //- bool ok = ty_try(d, chosen, other, p->state, s, p->text, p->len, p->x, &notes);
+        //- ok = ty_try(d, chosen, next, p->state, s, p->text, p->len, p->x, &notes);
         //@end
+        /* #end */
+        /* #if dialects */
         ty_scratch_close(a, s);
-        if (ok && notes.len) break;
+        if (!ok) notes.len = 0;
+        if (ok && (other == SIZE_MAX || notes.len)) other = next;
     }
-    if (k == d->ntries) {
+    if (other == SIZE_MAX || (!notes.len && lenient == TYP_LEVEL_DEFAULT)) {
         free(notes.p);
         return r;
     }
-    TyPErrors why = {0, ty_alloc_n(a, ty_sum(notes.len, made), sizeof *why.items)};
+    TyPErrors why = {0, ty_alloc_n(a, ty_sum(notes.len, r.errors.len), sizeof *why.items)};
     for (size_t i = 0; i < notes.len; i++) {
         const char *const *w = d->whens + 2 * notes.p[i].when;
         tyP_str when = ty_name(a, w[1]);
         tyP_str message = w[0][0] ? ty_msg(a, "{0} requires {1}", TY_ARGS(ty_name(a, w[0]), when)) : ty_msg(a, "requires {0}", TY_ARGS(when));
         ty_insert_error(&why, ty_failure(a, notes.p[i].loc, message, TY_STR("")));
     }
+    /* (If it is not known why, the errors tell where) */
+    for (size_t i = 0; !notes.len && i < r.errors.len; i++)
+        if (r.errors.items[i]->found.len) ty_insert_error(&why, r.errors.items[i]);
     free(notes.p);
+    if (why.len > TY_MAX_ERRORS) why.len = TY_MAX_ERRORS;
     if (lenient == TYP_LEVEL_DEFAULT) {
         for (size_t i = 0; i < r.errors.len; i++)
             if (r.errors.items[i]->found.len == 0) ty_insert_error(&why, r.errors.items[i]);

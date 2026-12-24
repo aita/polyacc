@@ -1067,7 +1067,7 @@ impl<'a> Emitter<'a> {
                     self.line("  in");
                     self.line(format!("  let parse {} =", arg));
                     self.line(format!("    let run t input = {} t {} input {} max_depth externs{} in", run_fn, state, max, pass_states));
-                    self.line(format!("    ty_run_dialects run ty_dialects (ty_config features) {} text source max_errors externs{} lenient", state, pass_states));
+                    self.line(format!("    ty_run_dialects run ty_dialects (ty_config features) {} text source max_errors ({}, max_depth) externs{} lenient", state, if c.glr { "glr_limit" } else { "0" }, pass_states));
                     self.line("  in");
                     self.line(format!("  ty_parse_{}{}{} parse", base, pass, xpass));
                 } else {

@@ -1103,12 +1103,16 @@ accepted
 value [Wrong]
 error {SyntaxError :loc @1:5-1:11 :message "expected \";\" before \"pragma\"" :expected ["NAME" "\";\""] :found "\"pragma\""}
 strict error 1:5: expected ";" before "pragma"
+lenient ok [(Let "pragma" (Num 1))]
+note warning 1:5 expected ";" before "pragma"
 tokens 4:1:1-1:4 17:1:5-1:11 8:1:12-1:13 2:1:14-1:15 13:1:15-1:16 0:1:16-1:16
 # 151
 accepted
 value [Wrong]
 error {SyntaxError :loc @1:5-1:11 :message "expected NAME after `let`, found \"pragma\"" :expected ["NAME"] :found "\"pragma\""}
 strict error 1:5: expected NAME after `let`, found "pragma"
+lenient ok [(Let "pragma" (Num 1))]
+note warning 1:5 expected NAME after `let`, found "pragma"
 tokens 4:1:1-1:4 17:1:5-1:11 8:1:12-1:13 2:1:14-1:15 13:1:15-1:16 0:1:16-1:16
 # 152
 accepted
@@ -1125,12 +1129,16 @@ accepted
 value [Wrong]
 error {SyntaxError :loc @1:7-1:8 :message "expected NAME before \";\"" :expected ["NAME"] :found "\";\""}
 strict error 1:7: expected NAME before ";"
+lenient ok [(Do (Var "pragma"))]
+note warning 1:7 expected NAME before ";"
 tokens 17:1:1-1:7 13:1:7-1:8 0:1:8-1:8
 # 155
 accepted
 value [Wrong]
 error {SyntaxError :loc @1:7-1:8 :message "expected NUM or NAME after `pragma`, found \";\"" :expected ["NUM" "NAME"] :found "\";\""}
 strict error 1:7: expected NUM or NAME after `pragma`, found ";"
+lenient ok [(Do (Var "pragma"))]
+note warning 1:7 expected NUM or NAME after `pragma`, found ";"
 tokens 17:1:1-1:7 13:1:7-1:8 0:1:8-1:8
 # 156
 accepted

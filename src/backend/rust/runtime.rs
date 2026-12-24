@@ -2633,24 +2633,13 @@ struct TyDialects {
 /// A place that needs a condition, by its number
 type TyNote = (Loc, usize);
 
-/// How far the text was looked at for skips
-struct TyAt {
-    pos: Pos,
-    //@if contexts
-    /// The lexical contexts that were entered
-    stack: Vec<usize>,
-    //@end
-}
-
-impl TyAt {
-    fn new() -> Self {
-        TyAt {
-            pos: START_POS,
-            //@if contexts
-            stack: Vec::new(),
-            //@end
-        }
-    }
+/// A piece of the text that a lexer skips: one match, or all until the lexical context that it enters is left
+struct TySkip {
+    /// Where it starts and ends
+    start: usize,
+    end: usize,
+    /// The skips in it that the chosen dialect does not have
+    notes: Vec<TyNote>,
 }
 
 impl TyDialects {
@@ -2689,49 +2678,113 @@ impl TyDialects {
         notes.push((at, w));
     }
 
-    /// The skips in the text from `end` to the token that the dialect does not have. Then `end` is that of the token
-    fn skipped(&self, chosen: usize, l: &TyLexTables, data: &[u8], end: &mut TyAt, tok: Loc, notes: &mut Vec<TyNote>) {
-        let mut pos = std::mem::replace(&mut end.pos, tok.end);
+    /// What the lexer skips in the text
+    fn skips(&self, chosen: usize, l: &TyLexTables, data: &[u8]) -> Vec<TySkip> {
+        let mut out = Vec::new();
+        let mut far = TyFar { states: Vec::new(), end: 0 };
+        let mut pos = START_POS;
+        let mut piece: Option<TySkip> = None;
         //@if contexts
-        // (The token may enter a context too)
-        let to = tok.end.offset;
-        //@else
-        //@- let to = tok.start.offset;
+        // The lexical contexts that were entered; how many there are around the piece, and around the last noted
+        // skip while its context lasts
+        let mut stack: Vec<usize> = Vec::new();
+        let (mut around, mut noted) = (0, None);
         //@end
-        while !self.skips.is_empty() && pos.offset < to {
+        while pos.offset < data.len() {
             //@if contexts
-            let start = l.starts[end.stack.last().copied().unwrap_or(0)];
+            let mut state = l.starts[stack.last().copied().unwrap_or(0)];
+            let (n, _) = far.longest_match(l, state, data, pos.offset);
             //@else
-            //@- let start = l.start;
+            //@- let mut state = l.start;
+            //@- let (n, _) = far.longest_match(l, data, pos.offset);
             //@end
-            let (mut state, mut last, mut accepted) = (start, pos.offset, 0);
-            for i in pos.offset..to {
-                state = l.step(state, data[i]);
-                if state == 0 {
-                    break;
-                }
-                if l.accept.at(state) != 0 {
-                    (last, accepted) = (i + 1, state);
-                }
+            let end = ty_advance(data, pos, n.max(1));
+            for &b in &data[pos.offset..pos.offset + n] {
+                state = l.step(state, b);
             }
-            if last == pos.offset {
-                return;
-            }
-            let after = ty_advance(data, pos, last - pos.offset);
+            let code = if n == 0 { 0 } else { l.accept.at(state) };
             //@if contexts
-            let code = l.accept.at(accepted);
-            match if code < l.special_from { 0 } else { l.special[code - l.special_from].2 } {
+            let depth = stack.len();
+            let (kind, _, step) = if code < l.special_from { (code, 0, 0) } else { l.special[code - l.special_from] };
+            match step {
                 0 => {}
-                1 => drop(end.stack.pop()),
-                step => end.stack.push(step - 2),
+                1 => drop(stack.pop()),
+                step => stack.push(step - 2),
+            }
+            //@else
+            //@- let kind = code;
+            //@end
+            //@if kept
+            let skip = kind == 1 || kind >= l.kinds;
+            //@else
+            //@- let skip = kind == 1;
+            //@end
+            if !skip {
+                piece = None;
+                //@if contexts
+                noted = None;
+                //@end
+                pos = end;
+                continue;
+            }
+            //@if contexts
+            if piece.is_none() {
+                around = depth;
             }
             //@end
-            if let Some(&(_, w)) = self.skips.iter().find(|x| x.0 as usize == accepted) {
+            let p = piece.get_or_insert(TySkip { start: pos.offset, end: 0, notes: Vec::new() });
+            p.end = end.offset;
+            //@if contexts
+            let quiet = noted.is_some();
+            //@else
+            //@- let quiet = false;
+            //@end
+            if let Some(&(_, w)) = self.skips.iter().find(|x| !quiet && x.0 as usize == state) {
                 if !self.holds(w as usize, chosen) {
-                    notes.push((Loc { start: pos, end: after }, w as usize));
+                    p.notes.push((Loc { start: pos, end }, w as usize));
+                    //@if contexts
+                    noted = Some(depth);
+                    //@end
                 }
             }
-            pos = after;
+            //@if contexts
+            noted = noted.filter(|&n| stack.len() > n);
+            if stack.len() <= around {
+                out.extend(piece.take());
+            }
+            //@else
+            //@- out.extend(piece.take());
+            //@end
+            pos = end;
+        }
+        out
+    }
+
+    /// Add the skips of the text as another dialect that the chosen one does not have, unless it skips the same text
+    fn note_skips(&self, chosen: usize, other: usize, text: &str, notes: &mut Vec<TyNote>) {
+        let (mine, theirs) = (self.lexer(chosen), self.lexer(other));
+        if self.skips.is_empty() || std::ptr::eq(mine, theirs) {
+            return;
+        }
+        let mut theirs = self.skips(chosen, theirs, text.as_bytes());
+        theirs.retain(|p| !p.notes.is_empty());
+        if theirs.is_empty() {
+            return;
+        }
+        let mut mine = self.skips(chosen, mine, text.as_bytes()).into_iter();
+        // What the chosen dialect skips without a token between
+        let (mut start, mut end) = (0, 0);
+        for p in theirs {
+            while end < p.end {
+                let Some(q) = mine.next() else { break };
+                if q.start != end {
+                    start = q.start;
+                }
+                end = q.end;
+            }
+            if start > p.start || end < p.end {
+                notes.extend(p.notes);
+            }
         }
     }
 }
@@ -2771,28 +2824,33 @@ struct TyReading<'d> {
     /// For each nonterminal, once it is known, a state that can go on after it and the one that this leads to.
     /// What a phrase can be does not depend on the state
     starts: Vec<Option<Option<(usize, usize)>>>,
+    /// Of each phrase: 1 once it was explained, 2 with a token
+    explained: Vec<u8>,
+    /// How many parts were read, at most TY_MAX_READS
+    reads: usize,
 }
+
+/// The work that explaining takes: each phrase is explained once, and at most this many times part of the text is read
+const TY_MAX_READS: usize = 1000;
 
 /// Read the text as the dialect `other` from the start state, and note what the chosen one does not have.
 /// None if it is an error there too.
 fn ty_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &'a str, x: TyCx<'a>) -> Option<Vec<TyNote>> {
     let (t, l) = (d.table(other), d.lexer(other));
     let mut r = TyReading::new(d, chosen);
-    let mut skips = Vec::new();
     let mut stack = vec![state];
-    let mut end = TyAt::new();
     for tok in ty_lexer_new(l, text, x) {
         if tok.kind == 1 {
             return None;
         }
-        d.skipped(chosen, l, text.as_bytes(), &mut end, tok.loc, &mut skips);
         let at = r.tokens.len();
         r.tokens.push((tok.kind, tok.loc));
         loop {
             let code = t.action(stack[stack.len() - 1], tok.kind)?;
             if code == -1 {
-                skips.extend(r.notes(state, at));
-                return Some(skips);
+                let mut notes = r.notes(state, at);
+                d.note_skips(chosen, other, text, &mut notes);
+                return Some(notes);
             }
             if code >= 0 {
                 stack.push(code as usize);
@@ -2811,13 +2869,11 @@ fn ty_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &
 
 //@fx
 /// `ty_try` with effects. The actions run, since what a token is may depend on them, and an error of one is an error.
-fn ty_fx_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &'a str, x: TyCx<'a>, states: TyStates<'a>) -> Option<Vec<TyNote>> {
+fn ty_fx_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &'a str, max_depth: usize, x: TyCx<'a>, states: TyStates<'a>) -> Option<Vec<TyNote>> {
     let (t, l) = (d.table(other), d.lexer(other));
     let mut r = TyReading::new(d, chosen);
-    let mut skips = Vec::new();
-    let mut end = TyAt::new();
     let mut tokens = ty_lexer_new(l, text, x);
-    let mut cp = ty_start(t, state, x, states);
+    let mut cp = ty_start(t, state, x, states).with_max_depth(max_depth);
     loop {
         cp = match &cp {
             Checkpoint::InputNeeded(env) => {
@@ -2825,7 +2881,6 @@ fn ty_fx_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text
                 if tok.kind == 1 {
                     return None;
                 }
-                d.skipped(chosen, l, text.as_bytes(), &mut end, tok.loc, &mut skips);
                 r.tokens.push((tok.kind, tok.loc));
                 ty_offer(env, tok)
             }
@@ -2841,8 +2896,9 @@ fn ty_fx_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text
             }
             Checkpoint::Accepted { .. } => {
                 let last = r.tokens.len() - 1;
-                skips.extend(r.notes(state, last));
-                return Some(skips);
+                let mut notes = r.notes(state, last);
+                d.note_skips(chosen, other, text, &mut notes);
+                return Some(notes);
             }
             Checkpoint::HandlingError(_) | Checkpoint::Rejected { .. } => return None,
         };
@@ -2853,7 +2909,7 @@ fn ty_fx_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text
 impl<'d> TyReading<'d> {
     fn new(d: &'d TyDialects, chosen: usize) -> Self {
         let t = d.table(chosen);
-        TyReading { d, chosen, t, tokens: vec![], phrases: vec![], symbols: vec![], stacks: vec![], starts: vec![None; t.nt_names.len()] }
+        TyReading { d, chosen, t, tokens: vec![], phrases: vec![], symbols: vec![], stacks: vec![], starts: vec![None; t.nt_names.len()], explained: vec![], reads: 0 }
     }
 
     /// The other dialect reads the last token, as this terminal
@@ -2881,10 +2937,17 @@ impl<'d> TyReading<'d> {
         // its condition says nothing)
         let mut todo = self.read(state, None, TySpan { sym: 0, first: 0, end, upto: self.phrases.len() }, 0);
         todo.reverse();
+        self.explained = vec![0; self.phrases.len()];
         while let Some((k, at)) = todo.pop() {
             if notes.len() >= TY_MAX_ERRORS {
                 break;
             }
+            // (One that contains it may have it too)
+            let how = 1 + at.is_some() as u8;
+            if self.explained[k] >= how {
+                continue;
+            }
+            self.explained[k] = how;
             let TyPhrase { prod, span, mut from, .. } = self.phrases[k];
             if let Some(i) = at {
                 let loc = if span.first <= i && i < span.end { self.tokens[i].1 } else { self.loc(span) };
@@ -2923,6 +2986,10 @@ impl<'d> TyReading<'d> {
     /// token. `from`: the first phrase in the span.
     fn read(&mut self, state: usize, goal: Option<usize>, span: TySpan, mut from: usize) -> Vec<(usize, Option<usize>)> {
         let mut found = Vec::new();
+        self.reads += 1;
+        if self.reads > TY_MAX_READS {
+            return found;
+        }
         self.stacks.clear();
         self.stacks.push((state, 0));
         // The stack before each token
@@ -3021,27 +3088,30 @@ impl<'d> TyReading<'d> {
     }
 }
 
-/// The nearest dialect that takes the text, and why the chosen one does not, in the order of the text.
-/// None if there is none.
+/// The nearest dialect that takes the text, and why the chosen one does not, in the order of the text (at most
+/// TY_MAX_ERRORS): the first with reasons, else the first (only precedences may differ). None if there is none.
 //@fx
-fn ty_dialect<'a>(d: &TyDialects, chosen: usize, state: usize, text: &'a str, x: TyCx<'a>, states: TyStates<'a>) -> Option<(usize, Vec<SyntaxError>)> {
+fn ty_dialect<'a>(d: &TyDialects, chosen: usize, state: usize, text: &'a str, limit: usize, max_depth: usize, x: TyCx<'a>, states: TyStates<'a>) -> Option<(usize, Vec<SyntaxError>)> {
 //@plain
-//- fn ty_dialect<'a>(d: &TyDialects, chosen: usize, state: usize, text: &'a str, x: TyCx<'a>) -> Option<(usize, Vec<SyntaxError>)> {
+//- fn ty_dialect<'a>(d: &TyDialects, chosen: usize, state: usize, text: &'a str, limit: usize, max_depth: usize, x: TyCx<'a>) -> Option<(usize, Vec<SyntaxError>)> {
 //@end
+    let mut first = None;
     for &other in d.tries[chosen] {
         let other = other as usize;
         let notes = match d.glr {
-            true => ty_glr_try(d, chosen, other, state, text, x),
+            true => ty_glr_try(d, chosen, other, state, text, limit, max_depth, x),
             //@fx
-            false if d.fx => ty_fx_try(d, chosen, other, state, text, x, states.clone()),
+            false if d.fx => ty_fx_try(d, chosen, other, state, text, max_depth, x, states.clone()),
             //@end
             false => ty_try(d, chosen, other, state, text, x),
         };
         let Some(mut notes) = notes else { continue };
         if notes.is_empty() {
+            first.get_or_insert(other);
             continue;
         }
         notes.sort_by_key(|n| n.0.start.offset);
+        notes.truncate(TY_MAX_ERRORS);
         let say = |(loc, w): TyNote| {
             let (what, when) = d.whens[w];
             let message = if what.is_empty() { ty_msg("requires {0}", &[&ty_text(when)]) } else { ty_msg("{0} requires {1}", &[&ty_text(what), &ty_text(when)]) };
@@ -3049,7 +3119,12 @@ fn ty_dialect<'a>(d: &TyDialects, chosen: usize, state: usize, text: &'a str, x:
         };
         return Some((other, notes.into_iter().map(say).collect()));
     }
-    None
+    first.map(|other| (other, vec![]))
+}
+
+/// The reports of a lenient parse: why the chosen dialect does not take the text, or if that is not known, its errors
+fn ty_reasons(errors: Vec<SyntaxError>, why: Vec<SyntaxError>) -> Vec<SyntaxError> {
+    if why.is_empty() { errors.into_iter().filter(|e| !e.found.is_empty()).collect() } else { why }
 }
 
 /// The error as one that an action could make
@@ -3062,8 +3137,11 @@ fn ty_misread(errors: &[SyntaxError]) -> bool {
     errors.iter().any(|e| !e.found.is_empty())
 }
 
-/// The errors with `why` in place of those of the grammar, at most `max`
+/// The errors with `why`, if there is any, in place of those of the grammar, at most `max`
 fn ty_requires(errors: Vec<SyntaxError>, why: Vec<SyntaxError>, max: usize) -> Vec<SyntaxError> {
+    if why.is_empty() {
+        return errors;
+    }
     let mut all: Vec<SyntaxError> = why.into_iter().chain(errors.into_iter().filter(|e| e.found.is_empty())).collect();
     all.sort_by_key(|e| e.loc.start.offset);
     all.truncate(if max == 0 { TY_MAX_ERRORS } else { max });
@@ -3454,10 +3532,13 @@ fn ty_glr_scores(t: &TyParseTables, g: &mut TyGss<'_>, root: usize) {
     }
 }
 
+/// Gets what the chosen readings are made of: the tokens (true) and productions (false)
+type TySeen<'s> = &'s mut dyn FnMut(bool, usize, Loc);
+
 /// Run the actions of the chosen readings, children first and left to right. What has no value because
-/// of an error is void, and so is what it is a part of, whose action does not run. `seen` gets what these
-/// readings are made of: the tokens (true) and productions (false).
-fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &mut Vec<SyntaxError>, max: usize, max_depth: u32, x: TyCx<'a>, seen: &mut impl FnMut(bool, usize, Loc)) -> Option<TyV<'a>> {
+/// of an error is void, and so is what it is a part of, whose action does not run. If only what these
+/// readings are made of is asked for (`seen`), that an action fails is no error.
+fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &mut Vec<SyntaxError>, max: usize, max_depth: u32, x: TyCx<'a>, mut seen: Option<TySeen<'_>>) -> Option<TyV<'a>> {
     // After a syntax error, only the input as repaired may be ambiguous: the first reading does
     let first = !errors.is_empty();
     ty_glr_scores(t, g, root);
@@ -3469,7 +3550,9 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &m
             continue;
         }
         if let Some(tok) = &edge.leaf {
-            seen(true, tok.kind, tok.loc);
+            if let Some(seen) = &mut seen {
+                seen(true, tok.kind, tok.loc);
+            }
             g.edges[e].value = Some((tok.value.clone(), tok.loc, 0));
             stack.pop();
             continue;
@@ -3490,7 +3573,9 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &m
             let vals: Vec<TyV<'a>> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().0.clone()).collect();
             let locs: Vec<Loc> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().1).collect();
             let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { Loc { start: locs[0].start, end: locs[locs.len() - 1].end } };
-            seen(false, d.prod, loc);
+            if let Some(seen) = &mut seen {
+                seen(false, d.prod, loc);
+            }
             if d.kids.iter().any(|&k| g.edges[k].void) {
                 Ok((None, loc, 0))
             } else {
@@ -3498,6 +3583,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &m
                 let depth = ty_depth(nesting, d.kids.len(), |i| g.edges[d.kids[i]].value.as_ref().unwrap().2);
                 match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&vals, &locs, loc, x) } {
                     Ok(v) => Ok((Some(v), loc, depth)),
+                    Err(_) if seen.is_some() => Ok((None, loc, 0)),
                     Err(e) => Err((ty_action_error(e), loc)),
                 }
             }
@@ -3641,11 +3727,11 @@ impl<'a> TyGlr<'a> {
 /// Parse with the GLR parser, and go on after errors as `ty_go_on`, up to `max` of them. `limit`: reductions
 /// per token. (0: the default for both.)
 fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, limit: usize, max_depth: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
-    ty_glr_parse(t, state, tokens, max, limit, max_depth, x, &mut |_, _, _| {})
+    ty_glr_parse(t, state, tokens, max, limit, max_depth, x, None)
 }
 
 /// `seen`: see `ty_glr_eval`
-fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, limit: usize, max_depth: usize, x: TyCx<'a>, seen: &mut impl FnMut(bool, usize, Loc)) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, limit: usize, max_depth: usize, x: TyCx<'a>, seen: Option<TySeen<'_>>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
     let limit = if limit == 0 { TY_GLR_LIMIT } else { limit };
     let max = if max == 0 { TY_MAX_ERRORS } else { max };
     let mut next = move || tokens.next().expect("polypact: token sequence must end with EOF");
@@ -3752,21 +3838,17 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
 
 // #if dialects
 /// `ty_try` with the GLR parser. It runs the actions, and every alternative of another dialect is noted.
-fn ty_glr_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &'a str, x: TyCx<'a>) -> Option<Vec<TyNote>> {
-    let (t, l) = (d.table(other), d.lexer(other));
+fn ty_glr_try<'a>(d: &TyDialects, chosen: usize, other: usize, state: usize, text: &'a str, limit: usize, max_depth: usize, x: TyCx<'a>) -> Option<Vec<TyNote>> {
     let mut notes: Vec<TyNote> = Vec::new();
     let mut seen = |token: bool, i: usize, loc: Loc| {
         if notes.len() < TY_MAX_ERRORS {
             d.note(chosen, &mut notes, loc, if token { d.terms[i] } else { d.prods[i].0 } as usize);
         }
     };
-    if !ty_glr_parse(t, state, ty_lexer_new(l, text, x), 1, TY_GLR_LIMIT, 0, x, &mut seen).1.is_empty() {
+    if !ty_glr_parse(d.table(other), state, ty_lexer_new(d.lexer(other), text, x), 1, limit, max_depth, x, Some(&mut seen)).1.is_empty() {
         return None;
     }
-    let mut end = TyAt::new();
-    for tok in ty_lexer_new(l, text, x) {
-        d.skipped(chosen, l, text.as_bytes(), &mut end, tok.loc, &mut notes);
-    }
+    d.note_skips(chosen, other, text, &mut notes);
     Some(notes)
 }
 // #end

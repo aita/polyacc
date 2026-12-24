@@ -263,6 +263,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         tokens: flag("--tokens"),
         trace: flag("--trace"),
         trace_items: flag("--trace-items"),
+        lenient: values.iter().any(|x| x.0 == "--lenient"),
         lexer: flag("--lexer"),
         rules: flag("--rules"),
         cst: flag("--cst"),
@@ -981,6 +982,7 @@ struct RunFlags {
     tokens: bool,
     trace: bool,
     trace_items: bool,
+    lenient: bool,
     lexer: bool,
     rules: bool,
     cst: bool,
@@ -1049,6 +1051,9 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
     };
     if f.json && (f.trace || f.trace_items) {
         return fail("--json cannot be used with --trace".into());
+    }
+    if f.lenient && (f.trace || f.trace_items) {
+        return fail("--lenient cannot be used with --trace".into());
     }
     if f.cst && (f.tokens || f.trace || f.trace_items) {
         return fail("--cst cannot be used with --tokens or --trace".into());

@@ -803,12 +803,20 @@ $ polypact run dialects.polypact -e 'x; async f; define g;' --lenient warning
 ["x" "async f" "define g"]
 ```
 
-- The parser tries the other combinations of features, up to 16, and takes the first one that reads the whole text.
+- The parser tries the other combinations of features, up to 16, and takes the first one that reads the whole text
+  and tells what it needs.
   Those come first that change least: later values of `std` before `macros` turned on, and features set back
   to an earlier value, or off, last.
-- If there is none, the errors are those of the chosen features.
-- A place is reported once, with the strongest condition, by the name of the token if that has the same one. A
-  `skip` with a condition, such as that of a comment, is reported too. There are at most 100 places.
+- If there is none, the errors are those of the chosen features. A combination may read the whole text though nothing
+  that it needs can be named, for example where only a precedence differs. The errors stay the same then too, and
+  with `lenient` they are the reports.
+- The value beside the errors is that of the chosen features, with what [recovery](rules.md#recovery) and repairs made of
+  the text, even where the errors do not tell of these.
+- A place is reported once, with the strongest condition, by the name of the token if that has the same one. There
+  are at most 100 places.
+- A `skip` with a condition, such as that of a comment, is reported too, by its name, or by the `#[name]` of the context
+  that it enters. What is in such a context is not reported again, and neither is a text that the chosen features skip as
+  well, by another `skip`.
 - What the chosen features can read in another way needs nothing. So an alternative that has a `#[when]` only because it
   is written in two ways is not reported.
 - In a part that the chosen features have no rule for at all, only the place where it begins to differ is reported, and
@@ -818,6 +826,8 @@ $ polypact run dialects.polypact -e 'x; async f; define g;' --lenient warning
   features: the tokens are already made.
 - Trying runs no actions, but for specs with [effects](effects.md) and `#[glr]`: what a token is, or which reading is
   the best, is known only from them. With effects an action that fails there is an error like others.
+  With `#[glr]` it is none, and every alternative with a false condition is reported, also if there is another way to read
+  the text.
 
 ## `test`
 

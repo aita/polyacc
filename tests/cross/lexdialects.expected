@@ -31,6 +31,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 6
 accepted
@@ -41,6 +43,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 8
 rejected
@@ -1980,6 +1984,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 366
 accepted
@@ -1990,6 +1996,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 368
 rejected
@@ -4373,6 +4381,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 798
 accepted
@@ -4383,6 +4393,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 800
 rejected
@@ -4637,6 +4649,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 846
 accepted
@@ -4647,6 +4661,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 848
 rejected
@@ -4804,6 +4820,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 874
 accepted
@@ -4814,6 +4832,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 876
 rejected
@@ -5286,6 +5306,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 958
 accepted
@@ -5296,6 +5318,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 960
 rejected
@@ -8267,6 +8291,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 1498
 accepted
@@ -8277,6 +8303,8 @@ tokens 3:1:1-1:7 0:1:7-1:7
 rejected
 error {SyntaxError :loc @1:7-1:7 :message "expected IDENT after `lambda`, found end of input" :expected ["IDENT"] :found "end of input"}
 strict error 1:7: expected IDENT after `lambda`, found end of input
+lenient ok [(Var "lambda")]
+note warning 1:7 expected IDENT after `lambda`, found end of input
 tokens 10:1:1-1:7 0:1:7-1:7
 # 1500
 rejected

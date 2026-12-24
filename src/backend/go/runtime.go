@@ -3344,7 +3344,8 @@ func tyGlrScores(t *tyParseTables, root *tyGEdge) {
 type tySeen func(token bool, i int, loc Loc)
 
 // tyGlrEval runs the actions of the chosen readings, children first and left to right. What has no value
-// because of an error is void, and so is what it is a part of, whose action does not run. seen, if set, gets what the readings are made of.
+// because of an error is void, and so is what it is a part of, whose action does not run. If only what the
+// readings are made of is asked for (seen), that an action fails is no error.
 func tyGlrEval(t *tyParseTables, root *tyGEdge, errors []*SyntaxError, maxErrors, maxDepth int, x tyCx, seen tySeen) (any, bool, []*SyntaxError) {
 	// After a syntax error, only the input as repaired may be ambiguous: the first reading does
 	first := len(errors) > 0
@@ -3406,6 +3407,9 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, errors []*SyntaxError, maxErrors
 					e.depth = d.kids[0].depth
 				}
 				e.value, info = tyCall(p.fn, vals, locs, e.loc, e.depth, maxDepth, x)
+				if info != nil && seen != nil {
+					e.void, e.depth, info = true, 0, nil
+				}
 			}
 		}
 		if info != nil {
@@ -3716,59 +3720,135 @@ type tyNote struct {
 	when int
 }
 
-// tySkips has the skips of a text that the chosen dialect does not have, as far as it was looked at.
-type tySkips struct {
-	d      *tyDialectTables
-	chosen int
-	l      *tyLexTables
-	text   string
-	pos    Pos
-	//@if contexts
-	// The lexical contexts that were entered
-	contexts tyContexts
-	//@end
+// tySkip is a piece of the text that a lexer skips: one match, or all until the lexical context that it enters is left.
+type tySkip struct {
+	// Where it starts and ends
+	start, end int
+	// The skips in it that the chosen dialect does not have
 	notes []tyNote
 }
 
-// upto looks at the text up to this token, which is the next one.
-func (s *tySkips) upto(tok Loc) {
-	d, l, pos := s.d, s.l, s.pos
-	s.pos = tok.End
+// skipsOf is what the lexer skips in the text.
+func (d *tyDialectTables) skipsOf(chosen int, l *tyLexTables, text string) []tySkip {
+	var out []tySkip
+	var far tyFar
+	pos := StartPos
+	// The piece that is being read, if there is one
+	var piece tySkip
+	open := false
 	//@if contexts
-	// (The token may enter a context too)
-	to := tok.End.Offset
-	//@else
-	//@- to := tok.Start.Offset
+	// The lexical contexts that were entered; how many there are around the piece, and around the last noted
+	// skip while its context lasts (-1: there is none)
+	var contexts tyContexts
+	around, noted := 0, -1
 	//@end
-	for len(d.skips) > 0 && pos.Offset < to {
+	for pos.Offset < len(text) {
 		//@if contexts
-		state := s.contexts.start(l)
+		state := contexts.start(l)
+		n, acc := far.match(l, state, text, pos.Offset)
 		//@else
 		//@- state := l.start
+		//@- n, acc := far.match(l, text, pos.Offset)
 		//@end
-		last, accepted := pos.Offset, 0
-		for i := pos.Offset; i < to; i++ {
-			if state = l.step(state, s.text[i]); state == 0 {
-				break
-			}
-			if l.accept[state] != 0 {
-				last, accepted = i+1, state
-			}
+		for i := pos.Offset; i < pos.Offset+n; i++ {
+			state = l.step(state, text[i])
 		}
-		if last == pos.Offset {
-			return
-		}
-		end := tyAdvance(s.text, pos, last-pos.Offset)
+		end := tyAdvance(text, pos, max(n, 1))
+		kind := int(acc)
 		//@if contexts
-		if code := int(l.accept[accepted]); code >= l.specialFrom {
-			s.contexts.step(l.special[code-l.specialFrom][2], pos)
+		depth := len(contexts)
+		if kind >= l.specialFrom {
+			special := l.special[kind-l.specialFrom]
+			kind = special[0]
+			if special[2] > 1 {
+				contexts = append(contexts, tyContext{special[2] - 2, pos})
+			} else {
+				contexts.step(special[2], pos)
+			}
 		}
 		//@end
-		if w := d.skips[accepted]; !d.has(w, s.chosen) {
-			s.notes = append(s.notes, tyNote{Loc{pos, end}, w})
+		//@if kept
+		skip := kind == 1 || kind >= l.kinds
+		//@else
+		//@- skip := kind == 1
+		//@end
+		if !skip {
+			open = false
+			//@if contexts
+			noted = -1
+			//@end
+			pos = end
+			continue
+		}
+		if !open {
+			open = true
+			piece = tySkip{start: pos.Offset}
+			//@if contexts
+			around = depth
+			//@end
+		}
+		w := d.skips[state]
+		//@if contexts
+		if noted >= 0 {
+			w = 0
+		}
+		//@end
+		if !d.has(w, chosen) {
+			piece.notes = append(piece.notes, tyNote{Loc{pos, end}, w})
+			//@if contexts
+			noted = depth
+			//@end
+		}
+		//@if contexts
+		if len(contexts) <= noted {
+			noted = -1
+		}
+		open = len(contexts) > around
+		//@else
+		//@- open = false
+		//@end
+		if !open {
+			piece.end = end.Offset
+			out = append(out, piece)
 		}
 		pos = end
 	}
+	return out
+}
+
+// noteSkips gives the skips of the text as another dialect that the chosen one does not have, unless it skips the
+// same text.
+func (d *tyDialectTables) noteSkips(chosen, other int, text string) []tyNote {
+	if len(d.skips) == 0 || d.lexer(chosen) == d.lexer(other) {
+		return nil
+	}
+	theirs := d.skipsOf(chosen, d.lexer(other), text)
+	some := false
+	for _, p := range theirs {
+		some = some || len(p.notes) > 0
+	}
+	if !some {
+		return nil
+	}
+	mine := d.skipsOf(chosen, d.lexer(chosen), text)
+	var notes []tyNote
+	// What the chosen dialect skips without a token between
+	start, end := 0, 0
+	for _, p := range theirs {
+		if len(p.notes) == 0 {
+			continue
+		}
+		for ; end < p.end && len(mine) > 0; mine = mine[1:] {
+			if mine[0].start != end {
+				start = mine[0].start
+			}
+			end = mine[0].end
+		}
+		if start > p.start || end < p.end {
+			notes = append(notes, p.notes...)
+		}
+	}
+	return notes
 }
 
 func tyRelex(l *tyLexTables, text string, x Externs) []Token {
@@ -3850,7 +3930,12 @@ type tyReading struct {
 	// For each nonterminal, once it is known, a state that can go on after it and the one that this leads to (-1:
 	// none). What a phrase can be does not depend on the state
 	starts map[int][2]int
+	// How many parts were read
+	reads int
 }
+
+// The work that explaining takes: each phrase is explained once, and at most this many times part of the text is read.
+const tyMaxReads = 1000
 
 // shift: the other dialect reads the last token, as this terminal.
 func (r *tyReading) shift(kind int) {
@@ -3884,9 +3969,20 @@ func (r *tyReading) notes(state int) []tyNote {
 	for i, j := 0, len(todo)-1; i < j; i, j = i+1, j-1 {
 		todo[i], todo[j] = todo[j], todo[i]
 	}
+	// Of each phrase: 1 once it was explained, 2 with a token
+	explained := make([]uint8, len(r.phrases))
 	for len(todo) > 0 && len(notes) < tyMaxErrors {
 		k, at := todo[len(todo)-1].phrase, todo[len(todo)-1].at
 		todo = todo[:len(todo)-1]
+		// (One that contains it may have it too)
+		how := uint8(1)
+		if at >= 0 {
+			how = 2
+		}
+		if explained[k] >= how {
+			continue
+		}
+		explained[k] = how
 		p := &r.phrases[k]
 		if at >= 0 {
 			loc := r.loc(p.span)
@@ -3945,6 +4041,9 @@ func (r *tyReading) loc(s tySpan) Loc {
 // that fails, a phrase of the other dialect is why, which counts as read then. It gives these, each with the token.
 // from: the first phrase in the span.
 func (r *tyReading) read(state, goal int, span tySpan, from int) (found []tyFound) {
+	if r.reads++; r.reads > tyMaxReads {
+		return nil
+	}
 	r.stacks = append(r.stacks[:0], [2]int{state, 0})
 	// The stack before each token
 	before := make([]int, span.end-span.first+1)
@@ -4061,12 +4160,11 @@ func (r *tyReading) reduced(top, code int, ok bool) int {
 // try reads the text as the dialect other from the start state, and notes what the chosen one does not have.
 // False if it is an error there too. The actions run, since what a token is may depend on their effects, and an error of
 // one is an error.
-func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]tyNote, bool) {
+func (d *tyDialectTables) try(chosen, other, state int, text string, limits tyLimits, x tyCx) ([]tyNote, bool) {
 	t, l := d.table(other), d.lexer(other)
 	r := &tyReading{d: d, chosen: chosen, t: d.table(chosen), starts: map[int][2]int{}}
-	skips := tySkips{d: d, chosen: chosen, l: l, text: text, pos: StartPos}
 	tokens := tyRelex(l, text, x.Externs)
-	var cp Checkpoint = tyStart(t, state, x)
+	var cp Checkpoint = tyStart(t, state, x).WithMaxDepth(limits.depth)
 	for {
 		switch c := cp.(type) {
 		case *InputNeeded:
@@ -4074,7 +4172,6 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]
 			if tok.Kind == 1 {
 				return nil, false
 			}
-			skips.upto(tok.Loc)
 			r.tokens = append(r.tokens, tyToken{tok.Kind, tok.Loc})
 			cp = tyOffer(c.Env, tok)
 		case *Shifting:
@@ -4090,7 +4187,7 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]
 			r.reduce(c.Production, &t.prods[c.Production], at)
 			cp = c.Resume()
 		case *Accepted:
-			return append(skips.notes, r.notes(state)...), true
+			return append(r.notes(state), d.noteSkips(chosen, other, text)...), true
 		default:
 			return nil, false
 		}
@@ -4100,16 +4197,14 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]
 //@plain
 //- // try reads the text as the dialect other from the start state, and notes what the chosen one does not have.
 //- // False if it is an error there too.
-//- func (d *tyDialectTables) try(chosen, other, state int, text string, x Externs) ([]tyNote, bool) {
+//- func (d *tyDialectTables) try(chosen, other, state int, text string, limits tyLimits, x Externs) ([]tyNote, bool) {
 //- 	t, l := d.table(other), d.lexer(other)
 //- 	r := &tyReading{d: d, chosen: chosen, t: d.table(chosen), starts: map[int][2]int{}}
-//- 	skips := tySkips{d: d, chosen: chosen, l: l, text: text, pos: StartPos}
 //- 	stack := []int{state}
 //- 	for at, tok := range tyRelex(l, text, x) {
 //- 		if tok.Kind == 1 {
 //- 			return nil, false
 //- 		}
-//- 		skips.upto(tok.Loc)
 //- 		r.tokens = append(r.tokens, tyToken{tok.Kind, tok.Loc})
 //- 		for {
 //- 			code, ok := t.act(stack[len(stack)-1], tok.Kind)
@@ -4117,7 +4212,7 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]
 //- 				return nil, false
 //- 			}
 //- 			if code == -1 {
-//- 				return append(skips.notes, r.notes(state)...), true
+//- 				return append(r.notes(state), d.noteSkips(chosen, other, text)...), true
 //- 			}
 //- 			if code >= 0 {
 //- 				stack = append(stack, code)
@@ -4138,7 +4233,7 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x tyCx) ([]
 // #if glr-dialects
 // try reads the text as the dialect other from the start state, and notes what the chosen one does not have.
 // False if it is an error there too. The actions do run: which reading is the best is known only then.
-func (d *tyDialectTables) try(chosen, other, state int, text string, x Externs) ([]tyNote, bool) {
+func (d *tyDialectTables) try(chosen, other, state int, text string, limits tyLimits, x Externs) ([]tyNote, bool) {
 	var notes []tyNote
 	seen := func(token bool, i int, loc Loc) {
 		if len(notes) >= tyMaxErrors {
@@ -4150,28 +4245,35 @@ func (d *tyDialectTables) try(chosen, other, state int, text string, x Externs) 
 			d.note(chosen, &notes, loc, int(d.prods[i][0]))
 		}
 	}
-	l := d.lexer(other)
-	toks := tyRelex(l, text, x)
-	if _, _, errs := tyGlrParse(d.table(other), state, toks, 1, 0, 0, x, seen); len(errs) > 0 {
+	toks := tyRelex(d.lexer(other), text, x)
+	if _, _, errs := tyGlrParse(d.table(other), state, toks, 1, limits.glr, limits.depth, x, seen); len(errs) > 0 {
 		return nil, false
 	}
-	skips := tySkips{d: d, chosen: chosen, l: l, text: text, pos: StartPos}
-	for _, tok := range toks {
-		skips.upto(tok.Loc)
-	}
-	return append(notes, skips.notes...), true
+	return append(notes, d.noteSkips(chosen, other, text)...), true
 }
 
 // #end
 // #if dialects
+// tyLimits: of a GLR parser, and of the depth of the values (0: the default).
+type tyLimits struct{ glr, depth int }
+
 // dialect is the nearest dialect that takes the text, and why the chosen one does not, in the order of the
-// text. No reasons if there is none.
-func (d *tyDialectTables) dialect(chosen, state int, text string, x tyCx) (int, []*SyntaxError) {
+// text (at most tyMaxErrors): the first with reasons, else the first (only precedences may differ). -1 if there is none.
+func (d *tyDialectTables) dialect(chosen, state int, text string, limits tyLimits, x tyCx) (int, []*SyntaxError) {
+	first := -1
 	for _, other := range d.tries[chosen] {
-		notes, ok := d.try(chosen, other, state, text, x)
-		if !ok || len(notes) == 0 {
+		notes, ok := d.try(chosen, other, state, text, limits, x)
+		if !ok {
 			continue
 		}
+		if len(notes) == 0 {
+			if first < 0 {
+				first = other
+			}
+			continue
+		}
+		sort.SliceStable(notes, func(i, j int) bool { return notes[i].loc.Start.Offset < notes[j].loc.Start.Offset })
+		notes = notes[:min(len(notes), tyMaxErrors)]
 		var why []*SyntaxError
 		for _, n := range notes {
 			what, when := d.whens[n.when][0], tyText(d.whens[n.when][1])
@@ -4183,9 +4285,9 @@ func (d *tyDialectTables) dialect(chosen, state int, text string, x tyCx) (int, 
 			}
 			why = append(why, tyError(n.loc, message, []string{}, ""))
 		}
-		return other, tyInOrder(why)
+		return other, why
 	}
-	return 0, nil
+	return first, nil
 }
 
 // tyInOrder sorts errors in the order of the text.
@@ -4196,7 +4298,7 @@ func tyInOrder(errs []*SyntaxError) []*SyntaxError {
 
 // tyRunDialects parses the text as the chosen dialect, by parse. If it is of another one, the errors say so, or
 // with a level it is parsed as that, and the reports of that level come with it.
-func tyRunDialects(parse func(config int) (any, bool, []*SyntaxError), d *tyDialectTables, chosen, state int, text string, max int, x tyCx, lenient Level) (any, bool, []*SyntaxError, []Report) {
+func tyRunDialects(parse func(config int) (any, bool, []*SyntaxError), d *tyDialectTables, chosen, state int, text string, max int, limits tyLimits, x tyCx, lenient Level) (any, bool, []*SyntaxError, []Report) {
 	v, ok, errs := parse(chosen)
 	// (An error that an action made has no Found)
 	var made []*SyntaxError
@@ -4208,8 +4310,8 @@ func tyRunDialects(parse func(config int) (any, bool, []*SyntaxError), d *tyDial
 	if len(made) == len(errs) {
 		return v, ok, errs, nil
 	}
-	other, why := d.dialect(chosen, state, text, x)
-	if why == nil {
+	other, why := d.dialect(chosen, state, text, limits, x)
+	if other < 0 || why == nil && lenient == LevelDefault {
 		return v, ok, errs, nil
 	}
 	if lenient == LevelDefault {
@@ -4220,6 +4322,14 @@ func tyRunDialects(parse func(config int) (any, bool, []*SyntaxError), d *tyDial
 	}
 	var first tyReporter
 	if lenient != LevelNone {
+		if why == nil {
+			// It is not known why, but the errors tell where
+			for _, e := range errs {
+				if e.Found != "" {
+					why = append(why, e)
+				}
+			}
+		}
 		for _, e := range why {
 			first.add(lenient, nil, tySaid(e), e.Loc)
 		}

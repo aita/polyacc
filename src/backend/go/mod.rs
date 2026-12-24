@@ -740,7 +740,7 @@ impl<'a> Emitter<'a> {
                     }
                     self.line(format!("\t\treturn {}(d.table(k), {}, tyLex(d.lexer(k), text, {}{}), {}, o.MaxDepth, {})", run, state, ext_arg, skipped, max, if fx { "&h" } else { ext_arg }));
                     self.line("\t}");
-                    self.line(format!("\tv, ok, errs, first := tyRunDialects(parse, d, tyConfig(o.Features), {}, text, o.MaxErrors, {}, o.Lenient)", state, if fx { "host" } else { ext_arg }));
+                    self.line(format!("\tv, ok, errs, first := tyRunDialects(parse, d, tyConfig(o.Features), {}, text, o.MaxErrors, tyLimits{{{}, o.MaxDepth}}, {}, o.Lenient)", state, if c.glr { "o.GlrLimit" } else { "0" }, if fx { "host" } else { ext_arg }));
                     self.line(format!("\treturn tyResult[{}](v, ok, errs, {}, o.Reports, first...)", ret, checked));
                 } else {
                     let olex = if c.tokens_vary { "tyLexerFor(tyOptions(opts).Features)" } else { "tyLexer" };

@@ -1041,11 +1041,12 @@ impl Interp {
         let Some(d) = self.dialects else { return Ok(r) };
         let (t, state) = self.start(config, start)?;
         let Ok(states) = self.initial_states() else { return Ok(r) };
-        if let Some((other, why)) = rt::dialect(d, t, config, state, text, &r.errors, rt::value(states)) {
+        if let Some((other, why)) = rt::dialect(d, t, config, state, text, (self.glr_limit().unwrap_or(0), self.max_depth.get()), &r.errors, rt::value(states)) {
             let Some(level) = self.lenient.get() else {
                 r.errors = rt::requires(r.errors, why, max_errors);
                 return Ok(r);
             };
+            let why = rt::reasons(r.errors, why);
             r = self.parse_as(other, start, text, max_errors)?;
             if level != Level::None {
                 r.diagnostics.splice(0..0, why.into_iter().map(|e| rt::lenient(e, level)));

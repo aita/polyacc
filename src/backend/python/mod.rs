@@ -848,7 +848,7 @@ impl<'a> Emitter<'a> {
                     let tokens = format!("{}_lex({}, text, {}{})", if fx { "lambda: " } else { "" }, l, ext_arg, skipped);
                     self.line("    r, why = _run_dialects(");
                     self.line(format!("        lambda c: {}(_config_tables(c), {}, {}, {}, max_depth, {}),", run, state, tokens, limit, host));
-                    self.line(format!("        _DIALECTS, _config(features), {}, text, max_errors, {}{}, lenient,", state, if fx { "lambda: " } else { "" }, host));
+                    self.line(format!("        _DIALECTS, _config(features), {}, text, max_errors, ({}, max_depth), {}{}, lenient,", state, if c.glr { "glr_limit" } else { "0" }, if fx { "lambda: " } else { "" }, host));
                     self.line("    )");
                     self.line(format!("    return _t.cast({}, _result(r, {}, reports, why))", py_str(&ret), check));
                 } else {

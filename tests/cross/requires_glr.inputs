@@ -1,0 +1,23 @@
+// Skips and failing actions of another dialect
+a; b;
+items	a ; b	;
+items	a ;		b ;
+#c\na; #d\nb;
+# first\n a;
+a; /* b */ c;
+a; /* b /* c */ */ d;
+a; /* b /* c */ d;
+items	/* a /* b */ c */ /* d */ x;	x;
+{a} b;
+{ a { b } c } b; { d }
+{ a { b
+!a;
+!bad;
+! a; !bad; ! b; !bad;
+!a; bad; ! ;
+1;
+1+2+3;
+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1;
+{x}1 + 2;#\n
+/*/ a; /**/ b;
+items		

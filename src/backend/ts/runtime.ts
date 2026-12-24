@@ -3151,7 +3151,8 @@ type $Seen = (token: boolean, i: number, loc: Loc) => void;
 /**
  * Run the actions of the chosen readings, children first and left to right (as an LR parser would). What
  * has no value because of an error is void, and so is what it is a part of, whose action does not run. The
- * value ($VOID: none); errors gets the errors, up to max, and seen what the readings are made of.
+ * value ($VOID: none); errors gets the errors, up to max. If only what the readings are
+ * made of is asked for (seen), that an action fails is no error.
  */
 function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: number, maxDepth: number, x: $Cx, seen: $Seen | null): unknown {
   // After a syntax error, only the input as repaired may be ambiguous: the first reading does
@@ -3198,7 +3199,9 @@ function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: numb
           e.value = fn(vals, locs, e.loc, x);
         } catch (ex) {
           const ae = $asActionError(ex, e.loc);
-          info = $syntaxError(ae.loc, ae.message, [], "");
+          if (seen === null) info = $syntaxError(ae.loc, ae.message, [], "");
+          e.void = true;
+          e.depth = 0;
         }
       }
     }
@@ -3454,70 +3457,115 @@ function $has(d: $Dialects, when: number, config: number): boolean {
 /** A place that needs a condition, by its number. */
 type $Note = [Loc, number];
 
-/** The skips of a text that the chosen dialect does not have, as far as it was looked at. */
-class $Skips {
-  readonly d: $Dialects;
-  readonly chosen: number;
-  readonly l: $LexTables;
-  readonly text: string;
-  readonly notes: $Note[] = [];
-  pos = START_POS;
+/** A piece of the text that a lexer skips: one match, or all until the lexical context that it enters is left. */
+interface $Skip {
+  /** Where it starts and ends */
+  readonly start: number;
+  end: number;
+  /** The skips in it that the chosen dialect does not have */
+  readonly notes: $Note[];
+}
+
+/** What the lexer skips in the text. */
+function $skips(d: $Dialects, chosen: number, l: $LexTables, text: string): $Skip[] {
+  const out: $Skip[] = [];
+  const data = $utf8(text);
+  const far: $Far = { states: new Map(), end: 0 };
+  let pos = START_POS;
+  // The piece that is being read
+  let piece: { readonly start: number; readonly notes: $Note[] } | null = null;
   //@if contexts
-  /** The lexical contexts that were entered */
-  readonly stack: number[] = [];
+  // The lexical contexts that were entered; how many there are around the piece, and around the last noted skip
+  // while its context lasts (-1: there is none)
+  const stack: number[] = [];
+  let around = 0;
+  let noted = -1;
   //@end
-
-  constructor(d: $Dialects, chosen: number, l: $LexTables, text: string) {
-    this.d = d;
-    this.chosen = chosen;
-    this.l = l;
-    this.text = text;
-  }
-
-  /** Look at the text up to this token, which is the next one. */
-  upto(tok: Loc): void {
-    const { d, l } = this;
-    let pos = this.pos;
-    this.pos = tok.end;
+  for (let start = 0; start < data.length; ) {
     //@if contexts
-    // (The token may enter a context too)
-    const to = tok.end.offset;
+    let state = stack.length > 0 ? l.starts[stack[stack.length - 1]!]! : l.start;
+    const [length, acc] = $matchFar(far, l, state, data, start);
     //@else
-    //@- const to = tok.start.offset;
+    //@- let state = l.start;
+    //@- const [length, acc] = $matchFar(far, l, data, start);
     //@end
-    if (d.skips.size === 0 || pos.offset >= to) return;
-    const data = $utf8(this.text.slice(pos.offset, to));
-    let start = 0;
-    while (start < data.length) {
+    const last = start + Math.max(length, 1);
+    const code = length > 0 ? acc : 0;
+    if (code !== 0) for (let i = start; i < last; i++) state = l.rows[state * 256 + data[i]!]!;
+    const end = $advance(data, pos, start, last);
+    //@if contexts
+    const depth = stack.length;
+    const { specialFrom, special } = l.modes;
+    const kind = code >= specialFrom ? special[code - specialFrom]![0] : code;
+    const step = code >= specialFrom ? special[code - specialFrom]![2] : 0;
+    if (step > 1) stack.push(step - 2);
+    else if (step === 1) stack.pop();
+    //@else
+    //@- const kind = code;
+    //@end
+    //@if kept
+    const skip = kind === 1 || kind >= l.modes.kinds;
+    //@else
+    //@- const skip = kind === 1;
+    //@end
+    if (skip) {
       //@if contexts
-      let state = this.stack.length > 0 ? l.starts[this.stack[this.stack.length - 1]!]! : l.start;
+      if (piece === null) around = depth;
+      const w = noted < 0 ? d.skips.get(state) ?? 0 : 0;
       //@else
-      //@- let state = l.start;
+      //@- const w = d.skips.get(state) ?? 0;
       //@end
-      let last = start;
-      let accepted = 0;
-      for (let i = start; i < data.length; i++) {
-        state = l.rows[state * 256 + data[i]!]!;
-        if (state === 0) break;
-        if (l.accept[state] !== 0) {
-          last = i + 1;
-          accepted = state;
-        }
+      piece ??= { start: pos.offset, notes: [] };
+      if (!$has(d, w, chosen)) {
+        piece.notes.push([new Loc(pos, end), w]);
+        //@if contexts
+        noted = depth;
+        //@end
       }
-      if (last === start) return;
-      const end = $advance(data, pos, start, last);
       //@if contexts
-      const code = l.accept[accepted]!;
-      const step: number = code >= l.modes.specialFrom ? l.modes.special[code - l.modes.specialFrom]![2] : 0;
-      if (step > 1) this.stack.push(step - 2);
-      else if (step === 1) this.stack.pop();
+      if (stack.length <= noted) noted = -1;
+      if (stack.length <= around) {
+        //@else
+        //@- {
+        //@end
+        // (One piece for several without notes)
+        const before = out[out.length - 1];
+        if (before !== undefined && before.end === piece.start && before.notes.length + piece.notes.length === 0) before.end = end.offset;
+        else out.push({ ...piece, end: end.offset });
+        piece = null;
+      }
+    } else {
+      piece = null;
+      //@if contexts
+      noted = -1;
       //@end
-      const w = d.skips.get(accepted) ?? 0;
-      if (!$has(d, w, this.chosen)) this.notes.push([new Loc(pos, end), w]);
-      start = last;
-      pos = end;
     }
+    start = last;
+    pos = end;
   }
+  return out;
+}
+
+/** The skips of the text as another dialect that the chosen one does not have, unless it skips the same text. */
+function $noteSkips(d: $Dialects, chosen: number, other: number, text: string): $Note[] {
+  if (d.skips.size === 0 || d.lexer(chosen) === d.lexer(other)) return [];
+  const theirs = $skips(d, chosen, d.lexer(other), text).filter((p) => p.notes.length > 0);
+  if (theirs.length === 0) return [];
+  const mine = $skips(d, chosen, d.lexer(chosen), text);
+  const notes: $Note[] = [];
+  // What the chosen dialect skips without a token between
+  let start = 0;
+  let end = 0;
+  let k = 0;
+  for (const p of theirs) {
+    for (; end < p.end && k < mine.length; k++) {
+      const q = mine[k]!;
+      if (q.start !== end) start = q.start;
+      end = q.end;
+    }
+    if (start > p.start || end < p.end) for (const n of p.notes) notes.push(n);
+  }
+  return notes;
 }
 
 function $relex(l: $LexTables, text: string, x: unknown): Token[] {
@@ -3571,6 +3619,9 @@ interface $Phrase {
   readonly from: number;
 }
 
+/** The work that explaining takes: each phrase is explained once, and at most this many times part of the text is read. */
+const $MAX_READS = 1000;
+
 /** The text read as another dialect, against the tables of the chosen one. */
 class $Reading {
   readonly d: $Dialects;
@@ -3588,6 +3639,8 @@ class $Reading {
    * a phrase can be does not depend on the state
    */
   readonly starts: Map<number, readonly [number, number] | null> = new Map();
+  /** How many parts were read */
+  reads = 0;
 
   constructor(d: $Dialects, chosen: number) {
     this.d = d;
@@ -3618,10 +3671,16 @@ class $Reading {
     // Phrases that the chosen dialect does not have, the first one last, each with the token where it fails (-1: its
     // condition says nothing)
     const todo = this.read(state, null, { sym: 0, first: 0, end: tokens.length - 1, upto: this.phrases.length }, 0).reverse();
+    // Of each phrase: 1 once it was explained, 2 with a token
+    const explained = new Uint8Array(this.phrases.length);
     while (notes.length < $MAX_ERRORS) {
       const next = todo.pop();
       if (next === undefined) break;
       const [k, at] = next;
+      // (One that contains it may have it too)
+      const how = at < 0 ? 1 : 2;
+      if (explained[k]! >= how) continue;
+      explained[k] = how;
       const { prod, span, parts } = this.phrases[k]!;
       if (at >= 0) $note(d, this.chosen, notes, span.first <= at && at < span.end ? tokens[at]!.loc : this.loc(span), d.prods[prod]!);
       const inner: [number, number][] = [];
@@ -3671,6 +3730,7 @@ class $Reading {
    */
   read(state: number, goal: number | null, span: $Span, from: number): [number, number][] {
     const found: [number, number][] = [];
+    if (++this.reads > $MAX_READS) return found;
     this.stacks = [[state, 0]];
     // The stack before each token
     const before: number[] = [0];
@@ -3774,19 +3834,17 @@ class $Reading {
  * if it is an error there too. The actions run, since what a token is may depend on their effects, and an error of one is
  * an error.
  */
-function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, host: () => $Cx): $Note[] | null {
+function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, limits: $Limits, host: () => $Cx): $Note[] | null {
   const t = d.table(other);
   const l = d.lexer(other);
   const r = new $Reading(d, chosen);
-  const skips = new $Skips(d, chosen, l, text);
   const x = host();
   const tokens = $relex(l, text, x.x);
-  let cp: $Cp = $start(t, state, x);
+  let cp: $Cp = $start(t, state, x).withMaxDepth(limits[1]);
   for (;;) {
     if (cp.kind === "InputNeeded") {
       const tok = tokens[r.tokens.length]!;
       if (tok.kind === 1) return null;
-      skips.upto(tok.loc);
       r.tokens.push({ kind: tok.kind, loc: tok.loc });
       cp = cp.offer(tok);
     } else if (cp.kind === "Shifting") {
@@ -3799,7 +3857,7 @@ function $try(d: $Dialects, chosen: number, other: number, state: number, text: 
       r.reduce(cp.production, lhs, n, r.tokens.length - (cp.env.$la === null ? 0 : 1));
       cp = cp.resume();
     } else {
-      return cp.kind === "Accepted" ? [...skips.notes, ...r.notes(state)] : null;
+      return cp.kind === "Accepted" ? [...r.notes(state), ...$noteSkips(d, chosen, other, text)] : null;
     }
   }
 }
@@ -3808,21 +3866,19 @@ function $try(d: $Dialects, chosen: number, other: number, state: number, text: 
 //-  * Read the text as the dialect `other` from the start state, and note what the chosen one does not have. Null
 //-  * if it is an error there too.
 //-  */
-//- function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, x: unknown): $Note[] | null {
+//- function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, limits: $Limits, x: unknown): $Note[] | null {
 //-   const t = d.table(other);
 //-   const l = d.lexer(other);
 //-   const r = new $Reading(d, chosen);
-//-   const skips = new $Skips(d, chosen, l, text);
 //-   const stack = [state];
 //-   for (const { kind, loc } of $relex(l, text, x)) {
 //-     if (kind === 1) return null;
-//-     skips.upto(loc);
 //-     const at = r.tokens.length;
 //-     r.tokens.push({ kind, loc });
 //-     for (;;) {
 //-       const code = $act(t, stack[stack.length - 1]!, kind);
 //-       if (code === $NONE) return null;
-//-       if (code === -1) return [...skips.notes, ...r.notes(state)];
+//-       if (code === -1) return [...r.notes(state), ...$noteSkips(d, chosen, other, text)];
 //-       if (code >= 0) {
 //-         stack.push(code);
 //-         r.shift(kind);
@@ -3844,21 +3900,20 @@ function $try(d: $Dialects, chosen: number, other: number, state: number, text: 
  * Read the text as the dialect `other` from the start state, and note what the chosen one does not have. Null
  * if it is an error there too. The actions do run: which reading is the best is known only then.
  */
-function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, x: unknown): $Note[] | null {
+function $try(d: $Dialects, chosen: number, other: number, state: number, text: string, limits: $Limits, x: unknown): $Note[] | null {
   const notes: $Note[] = [];
   const seen = (token: boolean, i: number, loc: Loc): void => {
     if (notes.length < $MAX_ERRORS) $note(d, chosen, notes, loc, token ? d.terms[i]! : d.prods[i]!);
   };
-  const l = d.lexer(other);
-  const toks = $relex(l, text, x);
-  if ($glrRun(d.table(other), state, toks, 1, 0, 0, x, seen).errors.length > 0) return null;
-  const skips = new $Skips(d, chosen, l, text);
-  for (const tok of toks) skips.upto(tok.loc);
-  return [...notes, ...skips.notes];
+  if ($glrRun(d.table(other), state, $relex(d.lexer(other), text, x), 1, limits[0], limits[1], x, seen).errors.length > 0) return null;
+  return [...notes, ...$noteSkips(d, chosen, other, text)];
 }
 
 // #end
 // #if dialects
+/** Of a GLR parser, and of the depth of the values (0: the default) */
+type $Limits = readonly [number, number];
+
 //@fx
 /** Makes what actions get */
 type $Dx = () => $Cx;
@@ -3866,40 +3921,51 @@ type $Dx = () => $Cx;
 //- type $Dx = unknown;
 //@end
 
-/** The nearest dialect that takes the text, and why the chosen one does not, in the order of the text. Null if there is none. */
-function $dialect(d: $Dialects, chosen: number, state: number, text: string, x: $Dx): { readonly other: number; readonly why: SyntaxErrorInfo[] } | null {
+/**
+ * The nearest dialect that takes the text, and why the chosen one does not, in the order of the text (at most $MAX_ERRORS):
+ * the first with reasons, else the first (only precedences may differ). Null if there is none.
+ */
+function $dialect(d: $Dialects, chosen: number, state: number, text: string, limits: $Limits, x: $Dx): { readonly other: number; readonly why: SyntaxErrorInfo[] } | null {
   const n = d.tries.length / d.configs;
+  let first: { readonly other: number; readonly why: SyntaxErrorInfo[] } | null = null;
   for (const other of d.tries.subarray(chosen * n, chosen * n + n)) {
-    const notes = $try(d, chosen, other, state, text, x);
-    if (notes === null || notes.length === 0) continue;
+    const notes = $try(d, chosen, other, state, text, limits, x);
+    if (notes === null) continue;
+    if (notes.length === 0) {
+      first ??= { other, why: [] };
+      continue;
+    }
     notes.sort((a, b) => a[0].start.offset - b[0].start.offset);
-    const why = notes.map(([loc, w]) => {
+    const why = notes.slice(0, $MAX_ERRORS).map(([loc, w]) => {
       const [what, when] = d.whens[w]!;
       return $syntaxError(loc, what === "" ? $msg("requires {0}", $text(when)) : $msg("{0} requires {1}", $text(what), $text(when)), [], "");
     });
     return { other, why };
   }
-  return null;
+  return first;
 }
 
 /**
  * Parse the text as the chosen dialect, by `parse`. If it is of another one, the errors say so, or with a level
  * it is parsed as that, and `first` gets the reports of that level.
  */
-function $runDialects(parse: (config: number) => $Parsed, d: $Dialects, chosen: number, state: number, text: string, max: number, x: $Dx, lenient: Level | undefined, first: Report[]): $Parsed {
+function $runDialects(parse: (config: number) => $Parsed, d: $Dialects, chosen: number, state: number, text: string, max: number, limits: $Limits, x: $Dx, lenient: Level | undefined, first: Report[]): $Parsed {
   const r = parse(chosen);
   // (An error that an action made has no `found`)
   if (r.errors.every((e) => e.found === "")) return r;
-  const found = $dialect(d, chosen, state, text, x);
+  const found = $dialect(d, chosen, state, text, limits, x);
   if (found === null) return r;
   if (lenient === undefined) {
+    if (found.why.length === 0) return r;
     const errors = [...found.why, ...r.errors.filter((e) => e.found === "")];
     errors.sort((a, b) => a.loc.start.offset - b.loc.start.offset);
     return { value: r.value, errors: errors.slice(0, max > 0 ? max : $MAX_ERRORS) };
   }
   if (lenient !== "none") {
     const out = new $Reporter(null);
-    for (const e of found.why) out.add(lenient, null, $said(e), e.loc);
+    // (If it is not known why, the errors tell where)
+    const why = found.why.length > 0 ? found.why : r.errors.filter((e) => e.found !== "");
+    for (const e of why) out.add(lenient, null, $said(e), e.loc);
     first.push(...out.out);
   }
   return parse(found.other);

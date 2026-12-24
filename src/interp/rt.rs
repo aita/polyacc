@@ -361,15 +361,20 @@ pub fn dialects(d: &Dialects, c: &Checked, v: &Variants, tables: &[ParseTables],
     })))
 }
 
-/// The nearest configuration that takes the text after these errors, and why the chosen one does not. `states`: of
-/// the handlers at the start
-pub fn dialect(d: OtherDialects, t: ParseTables, chosen: usize, state: usize, text: &str, errors: &[SyntaxError], states: Value) -> Option<(usize, Vec<SyntaxError>)> {
-    if ty_misread(errors) { ty_dialect(d.0, chosen, state, text, TyCx { x: &NO_EXTERNS, s: t.1 }, states) } else { None }
+/// The nearest configuration that takes the text after these errors, and why the chosen one does not. `limits`: of a
+/// GLR parser and of the depth. `states`: of the handlers at the start
+pub fn dialect(d: OtherDialects, t: ParseTables, chosen: usize, state: usize, text: &str, limits: (usize, usize), errors: &[SyntaxError], states: Value) -> Option<(usize, Vec<SyntaxError>)> {
+    if ty_misread(errors) { ty_dialect(d.0, chosen, state, text, limits.0, limits.1, TyCx { x: &NO_EXTERNS, s: t.1 }, states) } else { None }
 }
 
 /// The errors with `why` in place of those of the grammar
 pub fn requires(errors: Vec<SyntaxError>, why: Vec<SyntaxError>, max_errors: usize) -> Vec<SyntaxError> {
     ty_requires(errors, why, max_errors)
+}
+
+/// The errors that say why the chosen configuration does not take the text
+pub fn reasons(errors: Vec<SyntaxError>, why: Vec<SyntaxError>) -> Vec<SyntaxError> {
+    ty_reasons(errors, why)
 }
 
 /// Such an error as a report

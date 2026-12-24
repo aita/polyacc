@@ -104,6 +104,30 @@ const GLR_KINDS: &[Kind] = &[
     kind("error in brackets", "letters", ["", "(", "x", ")", ""]),
 ];
 
+const fn strict(name: &'static str, start: &'static str, text: [&'static str; 5]) -> Kind {
+    Kind { name, start, show: false, cap: 100_000, text }
+}
+
+/// Of the parser of growth_dialects.polypact, which tries another dialect. The text is of that one, or of none ("nowhere").
+/// Those that show the value are parsed as it (`lenient`)
+const DIALECT_KINDS: &[Kind] = &[
+    strict("phrases on the left", "items", ["x", "+x", "", "", ""]),
+    kind("phrases on the left, lenient", "items", ["x", "+x", "", "", ""]),
+    strict("phrases on the right", "names", ["", "x+", "x", "", ""]),
+    kind("phrases on the right, lenient", "names", ["", "x+", "x", "", ""]),
+    strict("phrases in brackets", "ints", ["", "(", "x", "+)", ""]),
+    strict("phrases without a rule", "ints", ["", "[(", "x", ")]", ""]),
+    kind("phrases without a rule, lenient", "ints", ["", "[(", "x", ");x]", ""]),
+    strict("phrases one after the other", "turned", ["", "x;x+", "", "", ""]),
+    kind("phrases one after the other, lenient", "turned", ["", "x;x+", "", "", ""]),
+    strict("phrases nowhere", "turned", ["", "x;x+", "", "", "x"]),
+    strict("skips", "letters", ["", "x ;~ /* a */", "", "", ""]),
+    kind("skips, lenient", "letters", ["", "x ;~ /* a */", "", "", ""]),
+    strict("comments in comments", "letters", ["", "/*a", "", "b*/", "x;"]),
+    strict("open skips", "letters", ["x~;", "abc", "", "", ""]),
+    strict("skips nowhere", "letters", ["", "x~; aab ", "", "", "+"]),
+];
+
 /// What is known to grow faster: what the name of the driver starts with, the kind, and why
 const KNOWN: &[(&str, &str, &str)] = &[
     // DESIGN.md section 6.2
@@ -176,10 +200,15 @@ enum Parser {
     Plain,
     Repair,
     Glr,
+    Dialects,
 }
 
 fn spec(parser: Parser) -> String {
-    let file = if parser == Parser::Glr { "tests/growth/growth_glr.polypact" } else { "tests/growth/growth.polypact" };
+    let file = match parser {
+        Parser::Glr => "tests/growth/growth_glr.polypact",
+        Parser::Dialects => "tests/growth/growth_dialects.polypact",
+        _ => "tests/growth/growth.polypact",
+    };
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
     if parser == Parser::Repair {
         src.replacen("grammar Growth", "#[repair]\ngrammar Growth", 1)
@@ -188,22 +217,49 @@ fn spec(parser: Parser) -> String {
     }
 }
 
+/// The driver with the option `lenient` for the kinds that show the value
+fn lenient(driver: &str, src: &str) -> String {
+    let (at, new) = match driver {
+        "main.c" => ("max_depth = SIZE_MAX};", "max_depth = SIZE_MAX};\n    if (show) all.lenient = GROWTH_LEVEL_WARNING;"),
+        "main.cpp" => ("all.max_errors = SIZE_MAX;", "all.max_errors = SIZE_MAX;\n        if (show) all.lenient = growth::Level::Warning;"),
+        "driver.rs" => ("..Default::default()", "lenient: (f[2] == \"1\").then_some(growth::Level::Warning), ..Default::default()"),
+        "main.go" => ("MaxDepth: math.MaxInt}", "MaxDepth: math.MaxInt}\n\tif f[2] == \"1\" {\n\t\tall.Lenient = growth.LevelWarning\n\t}"),
+        "main.ml" => ("~max_depth:max_int s", "~max_depth:max_int ?lenient:(if f.(2) = \"1\" then Some Growth.Level.Warning else None) s"),
+        "main.mjs" => ("maxDepth: Infinity }), errors", "maxDepth: Infinity, lenient: lenient ? \"warning\" : undefined }), errors"),
+        "main.py" => ("max_depth=sys.maxsize", "max_depth=sys.maxsize, lenient=growth.Level.WARNING if f[2] == \"1\" else None"),
+        "Main.java" => ("(s, ALL)", "(s, all ? LENIENT : ALL)"),
+        _ => unreachable!(),
+    };
+    assert!(src.contains(at), "{}", driver);
+    let src = src.replace(at, new).replace("function run(start, s)", "function run(start, s, lenient)").replace("run(f[1], s)", "run(f[1], s, f[2] === \"1\")");
+    let options = "static final Growth.ParseOptions ";
+    src.replace(options, &format!("{}LENIENT = new Growth.ParseOptions().maxErrors(Integer.MAX_VALUE).maxDepth(Integer.MAX_VALUE).lenient(Growth.Level.WARNING);\n    {}", options, options))
+}
+
 fn run(tool: &str, parser: Parser) {
     if !have(tool) {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let main = |name: &str| std::fs::read_to_string(root.join("tests/growth").join(name)).unwrap();
+    let main = |name: &str| {
+        let src = std::fs::read_to_string(root.join("tests/growth").join(name)).unwrap();
+        if parser == Parser::Dialects { lenient(name, &src) } else { src }
+    };
     let src = spec(parser);
     let compile = |target: &str| polypact::compile_target(target, "growth.polypact", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let (of_name, of_lang) = match parser {
         Parser::Plain => ("", ""),
         Parser::Repair => ("-repair", " with repairs"),
         Parser::Glr => ("-glr", " with GLR"),
+        Parser::Dialects => ("-dialects", " with dialects"),
     };
     let name = format!("growth{}-{}", of_name, tool);
     let lang = format!("{}{}", tool, of_lang);
-    let kinds = if parser == Parser::Glr { GLR_KINDS } else { KINDS };
+    let kinds = match parser {
+        Parser::Glr => GLR_KINDS,
+        Parser::Dialects => DIALECT_KINDS,
+        _ => KINDS,
+    };
     let built = |target: &str, extra: &[(&str, &str)], commands: &[Vec<&str>]| {
         let files = compile(target);
         let files: Vec<(&str, &str)> = files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).chain(extra.iter().copied()).collect();
@@ -258,6 +314,7 @@ fn run(tool: &str, parser: Parser) {
                 Parser::Plain => "growth",
                 Parser::Repair => "growth_repair",
                 Parser::Glr => "growth_glr",
+                Parser::Dialects => "growth_dialects",
             };
             let dir = std::env::temp_dir().join(format!("polypact-growth-{}-{}", std::process::id(), name));
             std::fs::create_dir_all(&dir).unwrap();
@@ -293,6 +350,7 @@ macro_rules! growth {
             run($tool, Parser::Plain);
             run($tool, Parser::Repair);
             run($tool, Parser::Glr);
+            run($tool, Parser::Dialects);
         }
     )* };
 }

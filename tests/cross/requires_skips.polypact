@@ -1,0 +1,57 @@
+// Skips that the chosen features do not have, or have in another way: nothing is said of what they skip too
+grammar WantsSkips
+
+feature ext
+
+token NAME(string) = /[a-z]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token ";" "+"
+#[when(ext)]
+token "!"
+
+skip / +/
+#[when(ext)]
+skip /[ \t]+/
+#[when(ext)]
+skip HASH = /#[^\n]*\n/
+// Comments, which can be nested in the other dialect only
+#[when(!ext)]
+skip /\/\*([^*]|\*+[^*\/])*\*+\//
+#[when(ext)]
+#[enter(nested)]
+skip /\/\*/
+// One that is only there with the feature
+#[when(ext)]
+#[enter(braces)]
+skip /\{/
+
+#[when(ext)]
+inside nested =
+  #[enter(nested)]
+  skip /\/\*/
+  #[leave]
+  skip /\*\//
+  skip /[^*\/]+|[*\/]/
+
+#[when(ext)]
+#[name = "a comment in braces"]
+inside braces =
+  #[enter(braces)]
+  skip /\{/
+  #[leave]
+  skip /\}/
+  skip /[^{}]+/
+
+start items
+
+rule items = | xs=item* -> xs
+
+rule item =
+  | n=NAME ";"                  -> n
+  | #[when(ext)] n=sum ";"      -> n
+  | #[when(ext)] "!" n=NAME ";" -> if n == "bad" then fail("bad") else n
+
+// Phrases on the left of each other
+rule sum =
+  | n=NUM                        -> int_to_string(n)
+  | #[when(ext)] a=sum "+" n=NUM -> a ++ int_to_string(n)

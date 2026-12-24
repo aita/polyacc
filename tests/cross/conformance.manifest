@@ -246,6 +246,22 @@ starts = ["program"]
 vocab = ["let", "do", "for", "end", "=", "+", "(", ")", ",", ";", ";", ";", "{", "}", "->", "pragma", "!", "#c\n", "~s~", "1", "200", "x", "y"]
 configs = [[], ["std=v2"], ["std=v3"], ["ext=true"]]
 
+[requires_skips]
+path = tests/cross/requires_skips.polypact
+inputs = tests/cross/requires_skips.inputs
+expected = tests/cross/requires_skips.expected
+starts = ["items"]
+vocab = ["a", "bad", "1", ";", ";", "+", "!", "!", "\t", "#c\n", "/*b*/", "/*", "*/", "{", "}"]
+configs = [[], ["ext=true"]]
+
+[requires_glr]
+path = tests/cross/requires_glr.polypact
+inputs = tests/cross/requires_glr.inputs
+expected = tests/cross/requires_glr.expected
+starts = ["items"]
+vocab = ["a", "bad", "1", ";", ";", "+", "!", "!", "\t", "#c\n", "/*b*/", "/*", "*/", "{", "}"]
+configs = [[], ["ext=true"]]
+
 [params]
 path = tests/cross/params.polypact
 inputs = tests/cross/params.inputs

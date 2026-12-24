@@ -1,0 +1,67 @@
+// For tests/growth.rs: how the time of a parse grows with an input of another dialect. The start rules have the names of
+// those in growth.polypact, since the drivers are the same.
+grammar Growth
+
+feature ext
+
+token "x" "+" "(" ")" ";"
+#[when(ext)]
+token "[" "]"
+skip / +/
+#[when(ext)]
+skip /[ \t\n]+/
+skip /[abc]/
+#[when(ext)]
+skip /a[abc]*z/
+skip /\/\/[^\n]*\n/
+#[when(ext)]
+#[enter(comment)]
+skip /\/\*/
+
+#[when(ext)]
+#[name = "a comment"]
+inside comment =
+  #[enter(comment)]
+  skip /\/\*/
+  #[leave]
+  skip /\*\//
+  skip /[^*\/]+|[*\/]/
+
+start items
+start names
+start ints
+start turned
+start letters
+
+// Phrases of the other dialect in each other: on the left, on the right, in brackets
+rule items =
+  | "x"                          -> 1
+  | #[when(ext)] n=items "+" "x" -> n + 1
+
+rule names =
+  | "x"                          -> 1
+  | #[when(ext)] "x" "+" n=names -> n + 1
+
+rule ints =
+  | "x"                             -> 1
+  | "(" n=ints ")"                  -> n
+  | #[when(ext)] "(" n=ints "+" ")" -> n
+  | #[when(ext)] n=brackets         -> n
+
+// Only the other dialect has it
+rule brackets =
+  | "[" n=ints "]"            -> n
+  | "[" n=ints ";" m=ints "]" -> n + m
+
+rule turned = | xs=list(small) -> count(xs)
+
+rule small =
+  | "x" ";"              -> 1
+  | #[when(ext)] "x" "+" -> 2
+
+// Nothing but the skips is of the other dialect
+rule letters = | xs=list(word) -> count(xs)
+
+rule word = | "x" ";" -> 1
+
+fn count(xs: List<int>) -> int = match xs with [] -> 0 | [x, ..rest] -> x

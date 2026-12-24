@@ -217,7 +217,13 @@ impl<'d> Elab<'d> {
         for (t, mut ws) in self.tokens.iter_mut().zip(whens) {
             t.when = match ws.len() {
                 0 | 1 => ws.pop().flatten(),
-                _ => ws.into_iter().collect::<Option<Vec<When>>>().map(When::Any),
+                _ => ws.into_iter().collect::<Option<Vec<When>>>().map(|mut ws| {
+                    // (Declarations in several contexts often have the same)
+                    let all = ws.clone();
+                    let mut k = 0..;
+                    ws.retain(|w| !all[..k.next().unwrap()].contains(w));
+                    if ws.len() == 1 { ws.remove(0) } else { When::Any(ws) }
+                }),
             };
         }
     }

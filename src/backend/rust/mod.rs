@@ -1076,11 +1076,12 @@ impl<'a> Emitter<'a> {
                         // (They were made before)
                         _ => ", o.states.unwrap_or_else(|| ty_states(cx).ok().unwrap())",
                     };
-                    self.line(format!("            if let Some((other, why)) = ty_dialect(&TY_DIALECTS, ty_config(o.features), {}, text, cx{}) {{", state, start));
+                    self.line(format!("            if let Some((other, why)) = ty_dialect(&TY_DIALECTS, ty_config(o.features), {}, text, {}, o.max_depth, cx{}) {{", state, if c.glr { "o.glr_limit" } else { "0" }, start));
                     self.line("                let Some(level) = o.lenient else {");
                     self.line("                    r.errors = ty_requires(r.errors, why, o.max_errors);");
                     self.line("                    return r;");
                     self.line("                };");
+                    self.line("                let why = ty_reasons(r.errors, why);");
                     self.line("                r = parse(TY_DIALECTS.table(other), TY_DIALECTS.lexer(other));");
                     self.line("                if level != Level::None {");
                     self.line("                    r.diagnostics.splice(0..0, why.into_iter().map(|e| ty_report(level, None, ty_unfailed(e))));");

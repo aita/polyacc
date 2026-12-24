@@ -340,8 +340,8 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   of (DESIGN §7.7; `_try` in the runtimes is the reference). After a parse of a text with an error whose `found`
   is not empty:
   1. Read the text with each configuration of `tries`, without actions, until one accepts it with at least one
-     note. A note is a location and a condition that does not hold in the chosen configuration (`holds`). Those of
-     skips (`skips`, by lexer and pattern) are noted here. Keep the tokens, and as *phrases*, in the order of the
+     note. A note is a location and a condition that does not hold in the chosen configuration (`holds`). If none has
+     notes, the first one that accepts counts. Keep the tokens, and as *phrases*, in the order of the
      reductions, the productions where the second condition of `productions` does not hold in the chosen
      configuration, with their symbols and the tokens of each.
   2. Read the tokens with the chosen tables, from the start state. If a token does not fit, look for the first
@@ -357,12 +357,19 @@ to get wrong; the two Python runtimes named at the top are the precise reference
      on it, its own phrase is found, with the token if that is in it, otherwise without one: then its first condition is not noted.
      A note is left out if there is one at the same start whose condition implies its own (holds in no configuration where
      the other does not), and replaces one that its own implies; if both, the one with a `what` stays. Stop at 100 notes.
-  4. The message is `{0} requires {1}` with `what` and `text`, or `requires {0}`. The errors are those of the notes in the order of the
+     Explain a phrase only once, or a second time if it was found without a token first, and stop reading after 1000 times.
+  4. Then the skips (`skips`, by lexer and pattern). A *piece* is one match, or if it enters a context, all matches until
+     there are as many contexts as before. (A token ends it: then it is none.) The matches in a piece whose condition does
+     not hold in the chosen configuration are notes, but for those in a context that such a match entered. A piece has none
+     if the chosen configuration, whose lexer reads the text too, skips the same text, in pieces of its own without
+     anything between.
+  5. Of all notes, in the order of the text, the first 100 count. The message is `{0} requires {1}` with `what` and `text`, or `requires {0}`. The errors are those of the notes in the order of the
      text and those with an empty `found`, at most `max_errors`.
-  5. With `lenient`, parse with that configuration instead, and give the notes as reports of this level before those of the check.
+  6. With `lenient`, parse with that configuration instead, and give the notes as reports of this level before those of the
+     check. Without notes the errors stay, and with `lenient` those with a `found` are the reports.
 
   With effects or guarded terminals the actions run in step 1, an error of one counts as an error, and the tokens are those
-  that the guards chose. In a GLR parser the actions run too, and the notes are the tokens and the productions (by the first condition) of
+  that the guards chose. In a GLR parser the actions run too, but one that fails is no error, and the notes are the tokens and the productions (by the first condition) of
   the reading chosen.
 - **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
