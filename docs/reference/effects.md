@@ -55,7 +55,8 @@ The same text `a * b;` is read in two ways.
 `effect E = | op(A, ...) -> B | ...` declares operations with their types. A spec can have several
 effects.
 
-`handler H(x: T = e) : E = ...` says what the operations of `E` do. It has a **state**, a value with
+`handler H(x: T = e) : E = ...` says what the operations of `E` do. (`E` is the effect it implements, not
+the type of a result, as in `module M : S` of OCaml.) It has a **state**, a value with
 a type and an initial value, and a clause for each operation. A clause gets the arguments and the
 state, and its value is the result of the operation. It may call functions but no operations.
 
