@@ -41,8 +41,6 @@ of memory is a multiple of that, but nothing in the parser stops a long input. E
   a list in the action of each of its elements is quadratic. So is going back and forth between old versions of a
   `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2). Externs are the
   program's.
-- `#[repair]` in OCaml: a repair copies the stack of the parser, so errors in deeply nested input take
-  quadratic time.
 
 **Deep nesting.** The parser itself does not recurse: input nested 100,000 deep parses in every target. What
 walks the value afterwards does, one level or more of the thread's stack per level of the value: Pact functions

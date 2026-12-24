@@ -85,7 +85,6 @@ const GLR_KINDS: &[Kind] = &[
 
 /// The same for some languages: what the name of the driver starts with, the kind, why, and whether to leave it out
 const KNOWN: &[(&str, &str, &str, bool)] = &[
-    ("ocaml with repairs", "errors in depth", "each repair copies the whole stack", false),
     // DESIGN.md section 6.2
     ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies", false),
     // sys.get_int_max_str_digits()
