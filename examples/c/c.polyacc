@@ -358,13 +358,18 @@ skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
 
 // ---------- Precedence: only for the conflicts C's grammar has ----------
 
-precedence =
-  | nonassoc LOWER_THAN_ELSE
-  | nonassoc "else"  // dangling else binds to the innermost if
-  | nonassoc ATOMIC_QUAL
-  | nonassoc "("     // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
-  | nonassoc ENUM_NO_TYPE
-  | nonassoc ":"     // c23: `enum E :` starts an underlying type (not a bit-field width)
+precedence {
+  nonassoc LOWER_THAN_ELSE
+  nonassoc "else"  // dangling else binds to the innermost if
+}
+precedence {
+  nonassoc ATOMIC_QUAL
+  nonassoc "("  // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
+}
+precedence {
+  nonassoc ENUM_NO_TYPE
+  nonassoc ":"  // c23: `enum E :` starts an underlying type (not a bit-field width)
+}
 
 start translation_unit
 

@@ -347,9 +347,10 @@ skip /#([^\n\\]|\\[^\n]|\\\n)*/  // preprocessor lines
 
 // ---------- Precedence: the dangling else only ----------
 
-precedence =
-  | nonassoc LOWER_THAN_ELSE
-  | nonassoc "else"
+precedence {
+  nonassoc LOWER_THAN_ELSE
+  nonassoc "else"
+}
 
 start translation_unit
 

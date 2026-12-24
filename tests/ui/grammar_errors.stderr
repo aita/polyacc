@@ -1,5 +1,5 @@
 grammar_errors.polyacc:6:28: error: `NOPE` has no precedence
-  note: declare it in `precedence = | left ... | right ...`
+  note: declare it in `precedence { left ...  right ... }`
 grammar_errors.polyacc:7:23: error: unknown parameterized rule `sepby`
 grammar_errors.polyacc:8:23: error: `list` takes 1 argument(s), but 2 were given
 grammar_errors.polyacc:9:22: error: unknown token `Q`

@@ -4,7 +4,7 @@
 //! canonical LR(1) construction and with the grammar itself.
 
 use super::lalr::{self, Action, ConflictKind, Tables};
-use super::{GSym, Grammar, Nonterm, NontermKind, ProdAction, Production, Terminal, FIRST_TOKEN, T_EOF};
+use super::{GSym, Grammar, Nonterm, NontermKind, Prec, ProdAction, Production, Terminal, FIRST_TOKEN, T_EOF};
 use crate::ast::Assoc;
 use crate::elab::types::Ty;
 use crate::span::Span;
@@ -27,7 +27,7 @@ fn grammar(text: &str, prec: &[(Assoc, &str)]) -> Grammar {
             letters.push(c);
         }
     }
-    let level = |c: char| prec.iter().enumerate().find(|(_, p)| p.1.contains(c)).map(|(i, p)| (i, p.0));
+    let level = |c: char| prec.iter().enumerate().find(|(_, p)| p.1.contains(c)).map(|(i, p)| Prec { group: 0, level: i, assoc: p.0 });
     let term = |name: &str, prec| Terminal { name: name.into(), ty: Ty::Unit, has_value: false, prec, when: None, display: None, guarded: None };
     let mut terminals = vec![term("EOF", None), term("error", None)];
     terminals.extend(letters.iter().map(|&c| term(&c.to_string(), level(c))));
@@ -49,7 +49,7 @@ fn grammar(text: &str, prec: &[(Assoc, &str)]) -> Grammar {
     finish(terminals, nonterms, prods)
 }
 
-fn production(lhs: usize, rhs: Vec<GSym>, action: ProdAction, prec: Option<(usize, Assoc)>) -> Production {
+fn production(lhs: usize, rhs: Vec<GSym>, action: ProdAction, prec: Option<Prec>) -> Production {
     Production { lhs, rhs, action, prec, when: None, prefer: false, idle: false, span: Span::default() }
 }
 

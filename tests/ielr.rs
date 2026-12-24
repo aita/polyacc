@@ -11,19 +11,18 @@ mod common;
 use polyacc::ast::Assoc;
 use polyacc::grammar::ielr::Keep;
 use polyacc::grammar::lalr::{build, build_as, conflict_diagnostics, describe, Action, ConflictKind, Tables};
-use polyacc::grammar::{GSym, Grammar, ProdAction, FIRST_TOKEN, T_EOF};
+use polyacc::grammar::{GSym, Grammar, Prec, ProdAction, FIRST_TOKEN, T_EOF};
 use polyacc::span::Span;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-type Prec = Option<(usize, Assoc)>;
 /// `Err(t)`: terminal t, `Ok(n)`: nonterminal n; and the production's precedence
-type Alternative = (Vec<Result<usize, usize>>, Prec);
+type Alternative = (Vec<Result<usize, usize>>, Option<Prec>);
 
 // ---------------- Grammars ----------------
 
 /// A grammar with terminals 0.. (their precedences) and nonterminals 0.. (their alternatives). The
 /// first `starts` nonterminals are start symbols. The parts are copied from a real grammar's.
-fn grammar(terms: &[Prec], rules: &[Vec<Alternative>], starts: usize) -> Grammar {
+fn grammar(terms: &[Option<Prec>], rules: &[Vec<Alternative>], starts: usize) -> Grammar {
     let out = polyacc::check("g.polyacc", "grammar G\ntoken \"a\"\nstart s\nrule s = \"a\" { () }\n");
     let (mut g, _) = out.grammar.unwrap_or_else(|| panic!("{:?}", out.diags.items));
     let term = g.terminals.pop().unwrap();
@@ -71,9 +70,9 @@ fn grammar(terms: &[Prec], rules: &[Vec<Alternative>], starts: usize) -> Grammar
 /// A. Precedence levels, lowest first, as `(associativity, terminals)`; a production has that of its
 /// last terminal that has one.
 fn parse_grammar(text: &str, levels: &[(Assoc, &str)], starts: usize) -> Grammar {
-    let level = |c: char| levels.iter().position(|l| l.1.contains(c)).map(|i| (i, levels[i].0));
+    let level = |c: char| levels.iter().position(|l| l.1.contains(c)).map(|i| Prec { group: 0, level: i, assoc: levels[i].0 });
     let last = text.chars().filter(|c| c.is_ascii_lowercase()).max().unwrap();
-    let terms: Vec<Prec> = ('a'..=last).map(level).collect();
+    let terms: Vec<Option<Prec>> = ('a'..=last).map(level).collect();
     let rules: Vec<_> = text
         .split(';')
         .enumerate()
@@ -109,13 +108,15 @@ impl Rng {
 fn random(r: &mut Rng, with_prec: bool) -> Grammar {
     let (nt, nn) = (2 + r.below(4), 2 + r.below(4));
     let levels: Vec<Assoc> = (0..3).map(|_| [Assoc::Left, Assoc::Right, Assoc::Nonassoc][r.below(3)]).collect();
+    // Sometimes the last level is in a declaration of its own
+    let split = r.chance(30);
     let prec = |r: &mut Rng| {
         (with_prec && r.chance(65)).then(|| {
             let l = r.below(3);
-            (l, levels[l])
+            Prec { group: (split && l == 2) as usize, level: l, assoc: levels[l] }
         })
     };
-    let terms: Vec<Prec> = (0..nt).map(|_| prec(r)).collect();
+    let terms: Vec<Option<Prec>> = (0..nt).map(|_| prec(r)).collect();
     let empty = [0, 5, 25][r.below(3)];
     let rules: Vec<Vec<_>> = (0..nn)
         .map(|i| {
@@ -300,14 +301,16 @@ fn decide(g: &Grammar, t: usize, todo: &Todo) -> Done {
         match d.action {
             None => d.action = Some(p),
             Some(SHIFT) => match (g.prods[p].prec, g.terminals[t].prec) {
-                (Some((a, _)), Some((b, _))) if a < b => {}
-                (Some((a, _)), Some((b, _))) if a > b => d.action = Some(p),
-                (Some(_), Some((_, Assoc::Left))) => d.action = Some(p),
-                (Some(_), Some((_, Assoc::Right))) => {}
-                (Some(_), Some((_, Assoc::Nonassoc))) => {
-                    d.action = None;
-                    return d;
-                }
+                (Some(a), Some(b)) if a.group == b.group => match b.assoc {
+                    _ if a.level < b.level => {}
+                    _ if a.level > b.level => d.action = Some(p),
+                    Assoc::Left => d.action = Some(p),
+                    Assoc::Right => {}
+                    Assoc::Nonassoc => {
+                        d.action = None;
+                        return d;
+                    }
+                },
                 _ => {
                     d.extra.insert(p);
                     d.conflicts.insert((p, SHIFT));

@@ -31,12 +31,13 @@ skip /#[^\n]*/
 
 // ---------- Precedence (yacc-compatible; later lines bind tighter) ----------
 
-precedence =
-  | nonassoc "in" "then"  // let / if bodies extend as far right as possible
-  | nonassoc "else"       // dangling else binds to the innermost if
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
+precedence {
+  nonassoc "in" "then"  // let / if bodies extend as far right as possible
+  nonassoc "else"       // dangling else binds to the innermost if
+  left     "+" "-"
+  left     "*" "/"
+  right    UMINUS
+}
 
 // ---------- Rules (result types are inferred from the actions) ----------
 

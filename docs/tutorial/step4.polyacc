@@ -11,10 +11,11 @@ token NUM(int) = /[0-9]+/
 token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+}
 
 start program
 

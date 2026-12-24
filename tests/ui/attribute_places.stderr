@@ -1,5 +1,5 @@
 attribute_places.polyacc:6:1: error: unknown directive `%left`
-  note: precedences are declared as `precedence = | left "+" "-" | right UMINUS`
+  note: precedences are declared as `precedence { left "+" "-"  right UMINUS }`
 attribute_places.polyacc:7:1: error: `#[missing = ...]` applies to a `token` line that declares one token
 attribute_places.polyacc:9:1: error: `#[missing = ...]` applies only to rules and tokens
 attribute_places.polyacc:14:1: error: `#[glr]` applies only to the grammar: write it before `grammar`

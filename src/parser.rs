@@ -224,10 +224,15 @@ impl<'d> Parser<'d> {
             Tok::Kw(Kw::Type | Kw::Token | Kw::Skip | Kw::Start | Kw::Rule | Kw::Extern | Kw::Feature | Kw::Grammar) => true,
             Tok::Hash => true,
             Tok::Directive(_) => true,
-            Tok::LIdent(s) => (s == "precedence" && matches!(self.peek_at(1), Tok::Eq)) || self.at_test() || self.at_fn() || self.at_diagnostic() || self.at_effect() || self.at_handler() || self.at_import(),
+            Tok::LIdent(_) => self.at_precedence() || self.at_test() || self.at_fn() || self.at_diagnostic() || self.at_effect() || self.at_handler() || self.at_import(),
             Tok::Eof => true,
             _ => false,
         }
+    }
+
+    /// `precedence { ... }`; `precedence =` is how it was written before
+    fn at_precedence(&self) -> bool {
+        matches!(self.peek(), Tok::LIdent(s) if s == "precedence") && matches!(self.peek_at(1), Tok::LBrace | Tok::Eq)
     }
 
     /// `import "file"`: `import` is a keyword only at the start of a declaration
@@ -407,10 +412,8 @@ impl<'d> Parser<'d> {
             }
             return Ok(d);
         }
-        if let Tok::LIdent(s) = self.peek() {
-            if s == "precedence" && matches!(self.peek_at(1), Tok::Eq) {
-                return self.precedence_decl();
-            }
+        if self.at_precedence() {
+            return self.precedence_decl();
         }
         if self.at_test() {
             return self.test_decl();
@@ -466,7 +469,7 @@ impl<'d> Parser<'d> {
             Tok::Directive(d) => {
                 let sp = self.span();
                 let hint = match d.as_str() {
-                    "left" | "right" | "nonassoc" => "precedences are declared as `precedence = | left \"+\" \"-\" | right UMINUS`",
+                    "left" | "right" | "nonassoc" => "precedences are declared as `precedence { left \"+\" \"-\"  right UMINUS }`",
                     "prec" => "write `#[prec(...)]` after the `|` of the alternative",
                     "inline" => "write `#[inline]` before `rule`",
                     "glr" => "write `#[glr]` before `grammar`",
@@ -873,18 +876,25 @@ impl<'d> Parser<'d> {
         Ok(Decl::Handler(HandlerDecl { name, effect, state: (sname, ty, init), clauses, span: kw.to(self.prev_span()) }))
     }
 
-    /// `precedence = | left "+" "-" | left "*" "/" | right UMINUS`: loosest first
+    /// `precedence { left "+" "-"  left "*" "/"  right UMINUS }`: loosest first
     fn precedence_decl(&mut self) -> PResult<Decl> {
-        self.bump(); // precedence
-        self.expect(&Tok::Eq, "`=`")?;
-        self.eat(&Tok::Bar);
+        let lo = self.bump().span; // precedence
+        if self.at(&Tok::Eq) {
+            let d = crate::diag::Diagnostic::error(self.span(), "the levels of `precedence` stand in braces");
+            self.diags.push(d.note("write `precedence { left \"+\" \"-\"  right UMINUS }`, without `=` and `|`"));
+            return Err(Reported);
+        }
+        self.expect(&Tok::LBrace, "`{`")?;
+        let mut levels: Vec<PrecLevel> = Vec::new();
         loop {
             let start = self.span();
             let assoc = match self.peek() {
                 Tok::LIdent(a) if a == "left" => Assoc::Left,
                 Tok::LIdent(a) if a == "right" => Assoc::Right,
                 Tok::LIdent(a) if a == "nonassoc" => Assoc::Nonassoc,
-                _ => return self.err("`left`, `right` or `nonassoc`"),
+                Tok::RBrace if !levels.is_empty() => break,
+                _ if levels.is_empty() => return self.err("`left`, `right` or `nonassoc`"),
+                _ => return self.err("a token, another level (`left`, `right` or `nonassoc`) or `}`"),
             };
             self.bump();
             let mut syms = Vec::new();
@@ -904,14 +914,10 @@ impl<'d> Parser<'d> {
             if syms.is_empty() {
                 return self.err("a token name or literal");
             }
-            let sp = start.to(self.prev_span());
-            self.extra.push(Decl::Prec(assoc, syms, sp));
-            if !self.eat(&Tok::Bar) {
-                break;
-            }
+            levels.push(PrecLevel { assoc, syms, span: start.to(self.prev_span()) });
         }
-        // The levels were queued in `extra`; the first is returned as the declaration itself
-        Ok(self.extra.remove(0))
+        let hi = self.bump().span; // }
+        Ok(Decl::Prec(levels, lo.to(hi)))
     }
 
     /// Attributes: `#[name = "an expression"]`, `#[when(gnu)]`, `#[inline]`, `#[prec(UMINUS)]`, ...

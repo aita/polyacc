@@ -16,7 +16,7 @@ glr_cycle.polyacc:10:5: warning: shift/reduce conflict on `";"` (the GLR parser 
   note: shift:  option(";") -> . ";"
   note: example (reduce): `"x" ";" [.]`
   note: example (shift): `"x" ";" [. ";"]`
-  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+  note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
 glr_cycle.polyacc:10:13: warning: `xs` is bound but never used
 glr_cycle.polyacc:11:6: error: `t` can derive itself
   note: through `t -> s` and symbols that can be empty
@@ -25,4 +25,4 @@ glr_cycle.polyacc:12:5: warning: shift/reduce conflict on end of input (the GLR 
   note: reduce: t -> s .
   note: shift:  s' -> s . EOF
   note: ambiguous: `s` is both `s` (reduce) and `s` (shift)
-  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+  note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it

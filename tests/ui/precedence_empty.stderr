@@ -1,0 +1,1 @@
+precedence_empty.polyacc:3:14: error: expected `left`, `right` or `nonassoc`, found `}`

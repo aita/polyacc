@@ -17,9 +17,10 @@ token NAME(string) = /[a-z]+/
 token "(" ")" ":=" "," ";" "<" "!" "?" "#" "{" "}"
 skip /[ \n]+/
 
-precedence =
-  | left ","
-  | nonassoc "<"
+precedence {
+  left     ","
+  nonassoc "<"
+}
 
 start main
 start one

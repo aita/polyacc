@@ -33,7 +33,8 @@ pub enum Decl {
     Tokens(Vec<TokenDecl>),
     /// `skip /re/`, with its attributes
     Skip(Spanned<String>, Vec<Annotation>),
-    Prec(Assoc, Vec<SymRef>, Span),
+    /// The levels of a `precedence { ... }`, loosest first
+    Prec(Vec<PrecLevel>, Span),
     Start(Vec<Name>),
     Extern(ExternDecl),
     /// `fn name(x: T, ...) -> R = body`
@@ -153,6 +154,14 @@ pub enum Assoc {
     Left,
     Right,
     Nonassoc,
+}
+
+/// `left "+" "-"`
+#[derive(Debug, Clone)]
+pub struct PrecLevel {
+    pub assoc: Assoc,
+    pub syms: Vec<SymRef>,
+    pub span: Span,
 }
 
 /// Reference to a token or precedence name: `NAME` or `"lit"`.

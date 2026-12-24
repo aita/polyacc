@@ -3,9 +3,10 @@ type T = A | B(T)
 token X
 token Y
 token V(string)
-precedence =
-  | left X
-  | right UMINUS UNUSEDPREC
+precedence {
+  left X
+  right UMINUS UNUSEDPREC
+}
 start s
 start s
 rule s = | X { A } | l=loop { l } | r=rec_inline { r } | v=V X { A }

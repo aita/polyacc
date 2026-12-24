@@ -14,8 +14,9 @@ token NAME(string) = /[a-z]+/
 token "(" ")" "[" "]" "<" ">" "-" "!" "." ";" ":" "~"
 skip /[ \t\n]+/
 
-precedence =
-  | left "!"
+precedence {
+  left "!"
+}
 
 start main
 start other

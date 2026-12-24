@@ -111,6 +111,8 @@ pub enum PrecSym {
 
 #[derive(Debug, Clone)]
 pub struct PrecLevel {
+    /// The `precedence` declaration it is in: only the levels of one are compared
+    pub group: usize,
     pub assoc: Assoc,
     pub syms: Vec<PrecSym>,
     pub span: Span,
@@ -564,8 +566,9 @@ impl<'d> Elab<'d> {
         }
         // 5. Precedence
         for d in &spec.decls {
-            if let Decl::Prec(assoc, syms, span) = d {
-                self.declare_prec(*assoc, syms, *span);
+            if let Decl::Prec(levels, _) = d {
+                let group = self.precs.last().map_or(0, |l| l.group + 1);
+                levels.iter().for_each(|l| self.declare_prec(group, l));
             }
         }
         // 5b. Features
@@ -1013,10 +1016,10 @@ impl<'d> Elab<'d> {
 
     // ---------- Precedence ----------
 
-    fn declare_prec(&mut self, assoc: Assoc, syms: &[SymRef], span: Span) {
+    fn declare_prec(&mut self, group: usize, l: &ast::PrecLevel) {
         let level = self.precs.len();
         let mut out = Vec::new();
-        for s in syms {
+        for s in &l.syms {
             let (key, ps) = match self.lookup_token(s) {
                 Some(t) => (PrecKey::Token(t), PrecSym::Token(t)),
                 None => match s {
@@ -1037,7 +1040,7 @@ impl<'d> Elab<'d> {
             self.prec_of.insert(key, (level, s.span()));
             out.push(ps);
         }
-        self.precs.push(PrecLevel { assoc, syms: out, span });
+        self.precs.push(PrecLevel { group, assoc: l.assoc, syms: out, span: l.span });
     }
 
     // ---------- Rules ----------
@@ -1445,7 +1448,7 @@ impl<'d> Elab<'d> {
                 };
                 if !self.prec_of.contains_key(&key) {
                     self.diags.push(
-                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it in `precedence = | left ... | right ...`"),
+                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it in `precedence { left ...  right ... }`"),
                     );
                     return None;
                 }

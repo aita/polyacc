@@ -1,0 +1,11 @@
+grammar G
+token NUM(int) = /[0-9]+/
+token "+" "*" "-"
+precedence { left "+"  left "-" }
+precedence { left "*" }
+start e
+rule e =
+  | n=NUM     { n }
+  | a=e "+" b=e { a + b }
+  | a=e "-" b=e { a - b }
+  | a=e "*" b=e { a * b }

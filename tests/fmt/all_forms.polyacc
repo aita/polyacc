@@ -31,10 +31,21 @@ token "," "(" ")" "[" "]" "?" "!" "*" "#" "//" "{"
 skip /\s+/
 skip /\/\/[^\n]*/
 
-precedence =
-  | left ","  // loosest
-  | right "!"
-  | nonassoc "?"
+precedence {
+  left     ","  // loosest
+  right    "!"
+  nonassoc "?"
+}
+// Not compared with the ones above
+precedence { left LOW  right HIGH }
+precedence {
+  // before a level
+  left LOWER
+
+  /* after a blank line */
+  left HIGHER
+  // at the end
+}
 
 extern mk(string, int) -> V
 extern lookup(Map<string, Map<int, int>>, string) -> int

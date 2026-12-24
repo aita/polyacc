@@ -1,0 +1,5 @@
+grammar G
+token "+" "*"
+precedence = | left "+" | left "*"
+start s
+rule s = | "+" { () } | "*" { () }

@@ -11,5 +11,6 @@ rule e =
   | a=e "+" b=e { b }
   | n=NUM       { n }
 
-precedence =
-  | left "+"
+precedence {
+  left "+"
+}

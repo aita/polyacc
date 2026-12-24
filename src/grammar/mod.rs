@@ -105,13 +105,53 @@ pub enum ProdAction {
     BuilderCons { list: usize, elem: usize },
 }
 
+/// The precedence of a token, or of an alternative
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prec {
+    /// The `precedence` declaration: levels of different ones say nothing about each other
+    pub group: usize,
+    /// Higher is tighter
+    pub level: usize,
+    pub assoc: Assoc,
+}
+
+/// What precedences choose when an alternative is complete and the next token could be read, too
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Winner {
+    Reduce,
+    Shift,
+    /// `nonassoc`: the token is an error
+    Neither,
+}
+
+impl Prec {
+    fn of(l: &crate::elab::PrecLevel, level: usize) -> Prec {
+        Prec { group: l.group, level, assoc: l.assoc }
+    }
+
+    /// The precedence of the alternative against that of the token. `None`: one has none, or they
+    /// are in different declarations, so there is a conflict.
+    pub fn winner(alternative: Option<Prec>, token: Option<Prec>) -> Option<Winner> {
+        let (a, t) = (alternative?, token?);
+        (a.group == t.group).then(|| match a.level.cmp(&t.level) {
+            std::cmp::Ordering::Greater => Winner::Reduce,
+            std::cmp::Ordering::Less => Winner::Shift,
+            std::cmp::Ordering::Equal => match t.assoc {
+                Assoc::Left => Winner::Reduce,
+                Assoc::Right => Winner::Shift,
+                Assoc::Nonassoc => Winner::Neither,
+            },
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Production {
     pub lhs: usize,
     pub rhs: Vec<GSym>,
     pub action: ProdAction,
-    /// Precedence used for conflict resolution (level, associativity)
-    pub prec: Option<(usize, Assoc)>,
+    /// Precedence used for conflict resolution
+    pub prec: Option<Prec>,
     /// `#[when(...)]` of the rule and alternatives this production comes from
     pub when: Option<When>,
     /// `#[prefer]` on the alternative (or an `#[inline]` alternative) this production comes from
@@ -126,7 +166,7 @@ pub struct Terminal {
     pub name: String,
     pub ty: Ty,
     pub has_value: bool,
-    pub prec: Option<(usize, Assoc)>,
+    pub prec: Option<Prec>,
     /// `#[when(...)]` of the token: elsewhere the lexer never produces it
     pub when: Option<When>,
     /// How syntax errors name it, if not `name`: a hidden terminal's rule may have a `#[name]`
@@ -436,11 +476,11 @@ struct Builder<'a> {
 impl<'a> Builder<'a> {
     fn terminals(&mut self) {
         let c = self.c;
-        let mut tprec: HashMap<usize, (usize, Assoc)> = HashMap::new();
+        let mut tprec: HashMap<usize, Prec> = HashMap::new();
         for (lv, p) in c.precs.iter().enumerate() {
             for s in &p.syms {
                 if let PrecSym::Token(t) = s {
-                    tprec.insert(*t, (lv, p.assoc));
+                    tprec.insert(*t, Prec::of(p, lv));
                 }
             }
         }
@@ -630,10 +670,10 @@ impl<'a> Builder<'a> {
         acc
     }
 
-    fn prec_of(&self, p: &PrecSym) -> Option<(usize, Assoc)> {
+    fn prec_of(&self, p: &PrecSym) -> Option<Prec> {
         for (lv, l) in self.c.precs.iter().enumerate() {
             if l.syms.contains(p) {
-                return Some((lv, l.assoc));
+                return Some(Prec::of(l, lv));
             }
         }
         None

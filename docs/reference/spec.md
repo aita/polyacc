@@ -60,7 +60,7 @@ list.polyacc:23:1: test items "[1, two]" ... ok
 | `type` | `type Expr = Num(int) \| Neg(Expr)` | [A type](#type) of the tree |
 | `token` | `token NUM(int) = /[0-9]+/` | [A token](#token-and-skip) |
 | `skip` | `skip /[ \n]+/` | [Text between tokens](#token-and-skip) |
-| `precedence` | `precedence = \| left "+" \| left "*"` | [Precedences](rules.md#precedence) of operators |
+| `precedence` | `precedence { left "+"  left "*" }` | [Precedences](rules.md#precedence) of operators |
 | `start` | `start program` | [Where parsing starts](#start) |
 | `rule` | `rule sum = \| a=NUM "+" b=NUM { a + b }` | [A rule](rules.md) of the grammar |
 | `extern` | `extern unquote(string) -> string` | [A function in the target language](#extern) |
@@ -549,7 +549,7 @@ token NUM(int) = /[0-9]+/
 token "+" "-"
 skip / /
 
-precedence = | left "+" "-"
+precedence { left "+" "-" }
 
 start expr
 

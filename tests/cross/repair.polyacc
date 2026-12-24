@@ -22,9 +22,10 @@ token IDENT(string) = /[a-z]+/
 token "let" "print" "=" ";" "," "(" ")" "{" "}" "+" "*"
 skip /[ \t\n]+/
 
-precedence =
-  | left "+"
-  | left "*"
+precedence {
+  left "+"
+  left "*"
+}
 
 start prog
 

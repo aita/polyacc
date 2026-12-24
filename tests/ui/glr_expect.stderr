@@ -5,4 +5,4 @@ glr_expect.polyacc:9:5: warning: shift/reduce conflict on `"+"` (resolved as shi
   note: reduce: s -> s "+" s .
   note: shift:  s -> s . "+" s
   note: ambiguous: `s "+" s "+" s` is both `[s "+" s] "+" s` (reduce) and `s "+" [s "+" s]` (shift)
-  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+  note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it

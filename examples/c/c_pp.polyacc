@@ -136,19 +136,20 @@ skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
 
 // ---------- Precedence of the #if operators ----------
 
-precedence =
-  | right "?" ":"
-  | left "||"
-  | left "&&"
-  | left "|"
-  | left "^"
-  | left "&"
-  | left "==" "!="
-  | left "<" ">" "<=" ">="
-  | left "<<" ">>"
-  | left "+" "-"
-  | left "*" "/" "%"
-  | nonassoc UNARY
+precedence {
+  right    "?" ":"
+  left     "||"
+  left     "&&"
+  left     "|"
+  left     "^"
+  left     "&"
+  left     "==" "!="
+  left     "<" ">" "<=" ">="
+  left     "<<" ">>"
+  left     "+" "-"
+  left     "*" "/" "%"
+  nonassoc UNARY
+}
 
 start source
 start if_expression

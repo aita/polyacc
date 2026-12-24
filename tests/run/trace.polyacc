@@ -4,7 +4,7 @@ type E = N(int) | Add(E, E)
 token NUM(int) = /[0-9]+/ => parse_int
 token "+"
 skip /[ ]+/
-precedence = | left "+"
+precedence { left "+" }
 start e
 rule e =
   | n=NUM       { trace(N(n)) }

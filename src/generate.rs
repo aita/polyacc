@@ -15,10 +15,9 @@
 //! What is not promised is that the *actions* accept a sentence: they may call `fail`, a number may
 //! be out of range, and a GLR parser may find two readings that no `#[prefer]` tells apart.
 
-use crate::ast::Assoc;
 use crate::elab::{Checked, LexTarget, LexerInfo};
 use crate::grammar::lalr::{Action, ConflictKind, Tables};
-use crate::grammar::{GSym, Grammar, NontermKind, Variants, FIRST_TOKEN, T_EOF, T_ERROR};
+use crate::grammar::{GSym, Grammar, NontermKind, Prec, Variants, Winner, FIRST_TOKEN, T_EOF, T_ERROR};
 use crate::lexgen::regex::{ByteSet, CharSet, Re};
 use std::collections::{BTreeSet, VecDeque};
 
@@ -365,19 +364,14 @@ impl<'a> Generator<'a> {
     /// Whether a precedence or a reported conflict took `step` out of the table
     fn explained(&self, s: usize, t: usize, step: Step, got: Option<Action>) -> bool {
         let tp = self.g.terminals[t].prec;
-        // How the shift of t does against reducing p: greater, less, or equal and nonassociative
-        let reduce_wins = |p: usize| match (self.g.prods[p].prec, tp) {
-            (Some((pl, _)), Some((tl, a))) => Some(pl > tl || pl == tl && a == Assoc::Left),
-            _ => None,
-        };
+        let winner = |p: usize| Prec::winner(self.g.prods[p].prec, tp);
         let complete = || self.t.states[s].items.iter().filter(|&&(p, d)| d == self.g.prods[p].rhs.len()).map(|&(p, _)| p);
-        let nonassoc = |p: usize| matches!((self.g.prods[p].prec, tp), (Some((pl, _)), Some((tl, Assoc::Nonassoc))) if pl == tl);
         let conflict = |f: &dyn Fn(&ConflictKind) -> bool| self.t.conflicts.iter().any(|c| c.state == s && c.terminal == t && f(&c.kind));
         match (step, got) {
-            (_, None) => complete().any(nonassoc),
-            (Step::Shift(_), Some(Action::Reduce(_))) => complete().any(|p| reduce_wins(p) == Some(true)),
+            (_, None) => complete().any(|p| winner(p) == Some(Winner::Neither)),
+            (Step::Shift(_), Some(Action::Reduce(_))) => complete().any(|p| winner(p) == Some(Winner::Reduce)),
             (Step::Reduce(p), Some(Action::Reduce(_))) => conflict(&|k| matches!(k, ConflictKind::ReduceReduce { other, .. } if *other == p)),
-            (Step::Reduce(p), Some(_)) => reduce_wins(p) == Some(false) || conflict(&|k| matches!(k, ConflictKind::ShiftReduce { prod } if *prod == p)),
+            (Step::Reduce(p), Some(_)) => matches!(winner(p), Some(Winner::Shift | Winner::Neither)) || conflict(&|k| matches!(k, ConflictKind::ShiftReduce { prod } if *prod == p)),
             _ => false,
         }
     }

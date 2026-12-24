@@ -40,7 +40,7 @@ struct AttrGroup {
 /// A top-level item: a declaration, or the levels of one `precedence` declaration
 enum TopKind<'a> {
     Decl(&'a Decl),
-    Prec(Vec<(Assoc, &'a [SymRef], Span)>),
+    Prec(&'a [PrecLevel], Span),
 }
 
 struct Top<'a> {
@@ -437,14 +437,7 @@ impl<'a> Printer<'a> {
             Decl::Handler(h) => self.tok_idx(h.span.lo as usize),
             Decl::Feature(f) => self.tok_idx(f.span.lo as usize),
             Decl::Test(t) => self.tok_idx(t.rule.span.lo as usize) - 1,
-            Decl::Prec(_, _, sp) => {
-                // `precedence = | left ...`: back over `|` and `=`
-                let mut k = self.tok_idx(sp.lo as usize) - 1;
-                if self.toks[k].tok == Tok::Bar {
-                    k -= 1;
-                }
-                k - 1
-            }
+            Decl::Prec(_, sp) => self.tok_idx(sp.lo as usize),
             Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) => return None,
         })
     }
@@ -463,33 +456,18 @@ impl<'a> Printer<'a> {
             Decl::Handler(h) => h.span.hi,
             Decl::Feature(f) => f.span.hi,
             Decl::Test(t) => t.span.hi,
-            Decl::Prec(_, _, sp) | Decl::Glr(sp) | Decl::Expect(_, sp) | Decl::Repair(sp) | Decl::Missing(_, _, sp) => sp.hi,
+            Decl::Prec(_, sp) | Decl::Glr(sp) | Decl::Expect(_, sp) | Decl::Repair(sp) | Decl::Missing(_, _, sp) => sp.hi,
         }) as usize
-    }
-
-    /// Whether a `|` (another level of the same declaration) comes right before this level
-    fn continues_precedence(&self, sp: Span) -> bool {
-        let k = self.tok_idx(sp.lo as usize);
-        k >= 2 && self.toks[k - 1].tok == Tok::Bar && self.toks[k - 2].tok != Tok::Eq
     }
 
     fn tops(&self, spec: &'a Spec) -> Vec<Top<'a>> {
         let mut out: Vec<Top<'a>> = Vec::new();
         for d in &spec.decls {
-            if let Decl::Prec(a, syms, sp) = d {
-                if self.continues_precedence(*sp) {
-                    if let Some(Top { kind: TopKind::Prec(levels), end, .. }) = out.last_mut() {
-                        levels.push((*a, syms, *sp));
-                        *end = sp.hi as usize;
-                        continue;
-                    }
-                }
-            }
             let Some(kw) = self.keyword_of(d) else { continue };
             let attrs = self.attrs_before(kw);
             let start = attrs.first().map_or(self.toks[kw].span.lo as usize, |&g| self.groups[g].lo);
             let kind = match d {
-                Decl::Prec(a, syms, sp) => TopKind::Prec(vec![(*a, syms, *sp)]),
+                Decl::Prec(levels, sp) => TopKind::Prec(levels, *sp),
                 d => TopKind::Decl(d),
             };
             out.push(Top { kind, attrs, start, kw: self.toks[kw].span.lo as usize, end: Self::end_of(d) });
@@ -583,7 +561,7 @@ impl<'a> Printer<'a> {
     /// One top-level item (without its attributes), ending with its trailing comment
     fn top_item(&mut self, t: &Top<'a>, run_block: usize, eq_col: Option<usize>) -> Doc {
         let d = match &t.kind {
-            TopKind::Prec(levels) => return self.precedence(levels),
+            TopKind::Prec(levels, sp) => return self.precedence(levels, *sp),
             TopKind::Decl(d) => *d,
         };
         // Declarations that print no comments of their own: the comments inside go before them
@@ -898,42 +876,40 @@ impl<'a> Printer<'a> {
 
     // ---------- Precedence ----------
 
-    fn precedence(&mut self, levels: &[(Assoc, &[SymRef], Span)]) -> Doc {
-        let level = |p: &Self, a: Assoc, syms: &[SymRef]| {
-            let a = match a {
-                Assoc::Left => "left",
-                Assoc::Right => "right",
-                Assoc::Nonassoc => "nonassoc",
-            };
-            let syms: Vec<&str> = syms.iter().map(|s| p.slice(s.span())).collect();
-            format!("| {} {}", a, syms.join(" "))
+    fn precedence(&mut self, levels: &[PrecLevel], sp: Span) -> Doc {
+        let word = |l: &PrecLevel| match l.assoc {
+            Assoc::Left => "left",
+            Assoc::Right => "right",
+            Assoc::Nonassoc => "nonassoc",
         };
-        let lo = levels[0].2.lo as usize;
-        let hi = levels.last().unwrap().2.hi as usize;
-        let kw_lo = {
-            let k = self.tok_idx(lo) - 1;
-            let k = if self.toks[k].tok == Tok::Bar { k - 1 } else { k };
-            self.toks[k - 1].span.lo as usize
+        let level = |p: &Self, l: &PrecLevel, pad: usize| {
+            let syms: Vec<&str> = l.syms.iter().map(|s| p.slice(s.span())).collect();
+            format!("{:pad$} {}", word(l), syms.join(" "))
         };
-        let flat = format!("precedence = {}", levels.iter().map(|(a, s, _)| level(self, *a, s)).collect::<Vec<_>>().join(" "));
+        let (lo, end) = (sp.lo as usize, sp.hi as usize);
+        let flat = format!("precedence {{ {} }}", levels.iter().map(|l| level(self, l, 0)).collect::<Vec<_>>().join("  "));
         let block = self.new_block();
-        if !self.has_newline(kw_lo, hi) && !self.has_comment_in(kw_lo, hi) && width(&flat) <= self.width {
-            let tr = self.trailing(hi, block);
+        if !self.has_newline(lo, end) && !self.has_comment_in(lo, end) && width(&flat) <= self.width {
+            let tr = self.trailing(end, block);
             return concat(vec![text(flat), tr]);
         }
-        let mut out = vec![text("precedence =")];
-        let eq = self.toks[self.tok_idx(kw_lo) + 1].span.hi as usize;
-        out.push(self.trailing(eq, block));
+        let brace = self.toks[self.tok_idx(lo) + 1].span.hi as usize;
+        let mut out = vec![text("precedence {")];
+        out.push(self.trailing(brace, block));
+        let pad = levels.iter().map(|l| word(l).len()).max().unwrap();
         let mut first = true;
-        for (a, syms, sp) in levels {
-            let k = self.tok_idx(sp.lo as usize);
-            let start = if self.toks[k - 1].tok == Tok::Bar { self.toks[k - 1].span.lo as usize } else { sp.lo as usize };
-            let lead = self.leading(start, &mut first);
+        for l in levels {
+            let lead = self.leading(l.span.lo as usize, &mut first);
             out.push(Doc::HardLine);
             out.extend(indent_comments(lead, 2));
-            out.push(text(format!("  {}", level(self, *a, syms))));
-            out.push(self.trailing(sp.hi as usize, block));
+            out.push(text(format!("  {}", level(self, l, pad))));
+            out.push(self.trailing(l.span.hi as usize, block));
         }
+        let lead = self.leading(end - 1, &mut first);
+        out.push(Doc::HardLine);
+        out.extend(indent_comments(lead, 2));
+        out.push(text("}"));
+        out.push(self.trailing(end, block));
         concat(out)
     }
 

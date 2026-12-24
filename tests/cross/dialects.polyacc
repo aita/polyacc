@@ -18,12 +18,13 @@ token IDENT(string) = /[a-z]+/
 token "+" "-" "%" "*" "**" "(" ")" "," "?" ":" ";"
 skip /[ \t\n]+/
 
-precedence =
-  | right "?"
-  | left "+" "-" "%"
-  | left "*"
-  | right "**"
-  | nonassoc NEG
+precedence {
+  right    "?"
+  left     "+" "-" "%"
+  left     "*"
+  right    "**"
+  nonassoc NEG
+}
 
 start prog
 

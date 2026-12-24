@@ -33,11 +33,12 @@ skip /#[^\n]*/
 #[when(comments = slashes)]
 skip /\/\/[^\n]*/
 
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
-  | right "**"
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+  right "**"
+}
 
 start program
 

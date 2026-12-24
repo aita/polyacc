@@ -1,0 +1,1 @@
+precedence_bar.polyacc:3:23: error: expected a token, another level (`left`, `right` or `nonassoc`) or `}`, found `|`

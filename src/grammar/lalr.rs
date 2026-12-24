@@ -2,8 +2,7 @@
 //! the split of the states that LALR merges wrongly (`ielr`), and conflict resolution.
 
 use super::classify::Step;
-use super::{GSym, Grammar, ProdAction, T_EOF, T_ERROR};
-use crate::ast::Assoc;
+use super::{GSym, Grammar, Prec, ProdAction, Winner, T_EOF, T_ERROR};
 use crate::diag::Diagnostic;
 use crate::grammar::ielr::Keep;
 use crate::span::Span;
@@ -191,17 +190,14 @@ pub fn resolve(g: &Grammar, t: usize, shift: bool, prods: &[usize]) -> Resolutio
     for &p in prods {
         match r.action {
             None => r.action = Some(Choice::Reduce(p)),
-            Some(Choice::Shift) => match (g.prods[p].prec, g.terminals[t].prec) {
-                (Some((pl, _)), Some((tl, ta))) => {
-                    if pl > tl || (pl == tl && ta == Assoc::Left) {
-                        r.action = Some(Choice::Reduce(p));
-                    } else if pl == tl && ta == Assoc::Nonassoc {
-                        r.action = None;
-                        break;
-                    }
-                    // Otherwise keep the shift
+            Some(Choice::Shift) => match Prec::winner(g.prods[p].prec, g.terminals[t].prec) {
+                Some(Winner::Reduce) => r.action = Some(Choice::Reduce(p)),
+                Some(Winner::Shift) => {}
+                Some(Winner::Neither) => {
+                    r.action = None;
+                    break;
                 }
-                _ => {
+                None => {
                     r.conflicts.push((p, ConflictKind::ShiftReduce { prod: p }));
                     r.extra.push(p);
                 }
@@ -630,7 +626,7 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
             for s in shown {
                 d = d.note(format!("shift:  {}", s));
             }
-            let d = if examples {
+            let mut d = if examples {
                 let reduce = finder.find(state, p1, g.prods[p1].rhs.len(), Some(example));
                 let shift = shift_item.and_then(|(p, dot)| finder.find(state, p, dot, None));
                 counterexample(g, d, [("reduce", reduce), ("shift", shift)], &path)
@@ -638,7 +634,14 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
                 // Tells conflicts in different states apart when they are counted
                 d.note(format!("example: {}", path.join(" ")))
             };
-            d.note("declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it")
+            let separate = |t: usize| matches!((g.prods[p1].prec, g.terminals[t].prec), (Some(a), Some(b)) if a.group != b.group);
+            if terms.iter().any(|&t| separate(t)) {
+                d = d.note("the alternative and the token have precedences, but from different `precedence` declarations, which are not compared");
+            }
+            if !terms.iter().all(|&t| separate(t)) {
+                d = d.note("declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it");
+            }
+            d
         } else {
             let msg = format!("reduce/reduce conflict on {}", toks.join(", "));
             let d = if glr { Diagnostic::warning(prod_span(g, p2, fallback), msg + " (the GLR parser tries both)") } else { Diagnostic::error(prod_span(g, p2, fallback), msg) };

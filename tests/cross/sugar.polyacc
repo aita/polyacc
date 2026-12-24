@@ -28,9 +28,10 @@ type Item =
   | Expr(Expr)
   | Bad(string)
 
-precedence =
-  | left "+" "-"
-  | left "*"
+precedence {
+  left "+" "-"
+  left "*"
+}
 
 start main
 rule main = | xs=(i=item ";" { i } | e=error ";" { Bad(e.message) })* { xs }

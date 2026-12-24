@@ -3,7 +3,7 @@ group_empty.polyacc:6:19: warning: shift/reduce conflict on `"a"` (resolved as s
   note: shift:  option("a") -> . "a"
   note: example (reduce): `[[.] (option("a"))] "b"`
   note: example (shift): `[. "a"] "b"`
-  note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+  note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
 group_empty.polyacc:6:19: error: reduce/reduce conflict on `"b"`
   6:15: conflicts with this alternative (chosen)
   note: reduce: list((option("a"))) -> list_rev((option("a"))) .

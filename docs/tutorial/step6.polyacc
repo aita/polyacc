@@ -19,10 +19,11 @@ token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+}
 
 start program
 

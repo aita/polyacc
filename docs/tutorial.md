@@ -345,7 +345,7 @@ warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
    = note: shift:  expr -> expr . "*" expr
    = note: shift:  expr -> expr . "/" expr
    = note: ambiguous: `expr "*" expr "+" expr` is both `[expr "*" expr] "+" expr` (reduce) and `expr "*" [expr "+" expr]` (shift)
-   = note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+   = note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
 ...
 calc.polyacc: ok (5 warning(s))
 ```
@@ -354,10 +354,11 @@ A `precedence` declaration says which reading is right. The levels go from the l
 tightest:
 
 ```pact edit=calc.polyacc before=start
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+}
 
 rule expr =
   | n=NUM                      { Num(n) }
@@ -399,8 +400,8 @@ test program "1 + " fails "after `+`"
 
 ```console
 $ polyacc test calc.polyacc
-calc.polyacc:32:1: test program "-1 * 2" ... ok
-calc.polyacc:34:1: test program "1 + " ... ok
+calc.polyacc:33:1: test program "-1 * 2" ... ok
+calc.polyacc:35:1: test program "1 + " ... ok
 2 passed; 0 failed
 ```
 
@@ -441,10 +442,11 @@ token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+}
 
 start program
 
@@ -908,11 +910,12 @@ skip /#[^\n]*/
 #[when(comments = slashes)]
 skip /\/\/[^\n]*/
 
-precedence =
-  | left "+" "-"
-  | left "*" "/"
-  | right UMINUS
-  | right "**"
+precedence {
+  left  "+" "-"
+  left  "*" "/"
+  right UMINUS
+  right "**"
+}
 
 #[inline]
 rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div } | #[when(power)] "**" { Pow }

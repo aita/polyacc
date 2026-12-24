@@ -1,0 +1,4 @@
+[env]
+# Some tests parse deeply nested specs in their own thread, which needs a lot of stack without
+# optimization
+RUST_MIN_STACK = "67108864"

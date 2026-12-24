@@ -444,7 +444,7 @@ fn trace_shows_every_error() {
     // `nonassoc` leaves such a reduction to the recovery.
     let dir = polyacc::files::temp_dir(&format!("polyacc-run-trace-{}", std::process::id())).unwrap();
     let spec = dir.join("less.polyacc");
-    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence = | nonassoc \"<\"\nstart s\n\
+    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence { nonassoc \"<\" }\nstart s\n\
                rule s = | e=e \";\" { e } | error \";\" { 0 }\nrule e = | n=N { n } | e \"<\" e { if true then fail(\"no\") else 1 }\n";
     std::fs::write(&spec, src).unwrap();
     let (_, _, err) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);

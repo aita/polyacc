@@ -179,7 +179,7 @@ token NAME(string) = /[a-z]+/
 token "let" "=" ":" "+" "-"
 skip / /
 
-precedence = | left "+" "-"
+precedence { left "+" "-" }
 
 start let_
 
@@ -218,7 +218,7 @@ token NUM(int) = /[0-9]+/
 token "+" "*"
 skip / /
 
-precedence = | left "+" | left "*"
+precedence { left "+"  left "*" }
 
 start expr
 
@@ -401,7 +401,7 @@ warning: shift/reduce conflict on `"else"` (resolved as shift)
    = note: example (reduce): `"if" ["if" stmt .] "else" stmt`
    = note: example (shift): `"if" stmt . "else" stmt`
    = note: `"if" "if" stmt "else" stmt` is ambiguous
-   = note: declare precedences with `precedence = | left ... | right ...` (and `#[prec(...)]`) to resolve it
+   = note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
 
 dangling.polyacc: ok (1 warning(s))
 ```
@@ -415,7 +415,7 @@ You can
 
 - change the grammar,
 - declare [precedences](#precedence), which decide shift/reduce conflicts. Here
-  `precedence = | nonassoc "if" | nonassoc "else"` says that `else` binds tighter,
+  `precedence { nonassoc "if"  nonassoc "else" }` says that `else` binds tighter,
 - accept the shift: `#[expect(1)]` before `grammar` says that the grammar has one conflict. Then
   there is no warning, but an error if the number changes,
 - make a [GLR parser](#glr-parsers), which tries both.
@@ -440,12 +440,13 @@ token NUM(int) = /[0-9]+/
 token "==" "+" "-" "*" "**"
 skip / /
 
-precedence =
-  | nonassoc "=="
-  | left "+" "-"
-  | left "*"
-  | right UMINUS
-  | right "**"
+precedence {
+  nonassoc "=="
+  left     "+" "-"
+  left     "*"
+  right    UMINUS
+  right    "**"
+}
 
 start expr
 
@@ -484,6 +485,48 @@ An alternative has the precedence of the last token in it that has one, or that 
 `UMINUS`. When the parser could either complete an alternative or read on, the alternative's
 precedence is compared with that of the next token: the tighter one wins. If both are on the same
 level, `left` completes, `right` reads on, and `nonassoc` is an error.
+
+A spec can have several `precedence` declarations. Only levels in the same braces are compared.
+Between tokens of different ones there is no order, whichever comes first in the file, and a conflict
+between them is reported like any other. So keep in one declaration what belongs together:
+
+```pact file=separate.polyacc
+grammar Separate
+
+type Stmt = Print(Expr) | If(Expr, Stmt, Option<Stmt>)
+
+type Expr = Num(int) | Add(Expr, Expr) | Mul(Expr, Expr)
+
+token NUM(int) = /[0-9]+/
+token "if" "then" "else" "+" "*"
+skip /[ \n]+/
+
+precedence {
+  left "+"
+  left "*"
+}
+precedence {
+  nonassoc "then"
+  nonassoc "else"  // belongs to the nearest `if`
+}
+
+start stmt
+
+rule stmt =
+  | e=expr                                  { Print(e) }
+  | "if" c=expr "then" a=stmt               { If(c, a, None) }
+  | "if" c=expr "then" a=stmt "else" b=stmt { If(c, a, Some(b)) }
+
+rule expr =
+  | n=NUM             { Num(n) }
+  | a=expr "+" b=expr { Add(a, b) }
+  | a=expr "*" b=expr { Mul(a, b) }
+```
+
+```console
+$ polyacc run separate.polyacc -e 'if 1 then if 2 then 3 else 4 + 5' --compact
+(If (Num 1) (If (Num 2) (Print (Num 3)) (Some (Print (Add (Num 4) (Num 5))))) None)
+```
 
 Precedences do more than operators: any shift/reduce conflict where both sides have one is decided
 so, without a warning. Declare no more than you need, as they can hide a mistake in the grammar.
@@ -710,7 +753,7 @@ token NAME(string) = /[a-z]+/
 token "=" ";" "+"
 skip /[ \n]+/
 
-precedence = | left "+"
+precedence { left "+" }
 
 start program
 

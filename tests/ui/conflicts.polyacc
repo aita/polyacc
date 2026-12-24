@@ -2,9 +2,10 @@ grammar G
 type E = N(int) | Add(E, E) | Mul(E, E) | If(E, E, Option<E>) | Eq(E, E)
 token NUM(int) = /[0-9]+/
 token "+" "*" "if" "then" "else" "==" "x"
-precedence =
-  | nonassoc "=="
-  | left "+"
+precedence {
+  nonassoc "=="
+  left "+"
+}
 start s
 rule s = | x=e { x }
 rule e =
