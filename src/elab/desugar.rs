@@ -238,7 +238,7 @@ impl Elab<'_> {
 
     fn add_fun(&mut self, name: String, params: Vec<(String, Ty)>, ret: Ty, body: TExpr) -> usize {
         let span = body.span;
-        self.funs.push(FunInfo { name, params, ret, body, reports: false, span });
+        self.funs.push(FunInfo { name, params, ret, body, reports: false, collects: false, span });
         self.funs.len() - 1
     }
 
@@ -281,6 +281,7 @@ impl Elab<'_> {
                 let params = [(LIST.to_string(), list.clone())].into_iter().chain(vars).chain([(DONE.to_string(), ty.clone())]).collect();
                 self.funs[f].params = params;
                 self.funs[f].body = body;
+                self.funs[f].collects = true;
                 call(xs.clone(), true, done)
             }
         }

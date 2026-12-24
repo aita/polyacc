@@ -47,6 +47,9 @@ pub struct FunInfo {
     /// It reports (calls `error(...)`, `warning(...)`, `none(...)` or a function that reports):
     /// the targets give it the collector of the reports
     pub reports: bool,
+    /// It is made from a comprehension (`desugar.rs`): what its last parameter has goes nowhere but into its
+    /// value, so a backend may change that list in place
+    pub collects: bool,
     /// The function's name in the spec
     pub span: Span,
 }

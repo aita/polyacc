@@ -61,6 +61,12 @@ impl<'a> Cx<'a> {
         matches!(self.types().get(t), Type::List(_)) && !self.p.facts[t.index()].public
     }
 
+    /// Whether this function makes the array of a comprehension: it pushes the elements on its last
+    /// argument, which has them in the order of the comprehension, and not backwards as in the IR
+    pub fn pushes(&self, f: FunId) -> bool {
+        self.p.c.funs.get(f.index()).is_some_and(|i| i.collects) && !self.linked(self.p.code.fun(f).ret)
+    }
+
     /// Whether `Some(x)` of an option of this type is `{ some: x }`: when `x` may itself be null
     pub fn wrapped(&self, t: TyId) -> bool {
         matches!(self.types().get(t), Type::Option(_))

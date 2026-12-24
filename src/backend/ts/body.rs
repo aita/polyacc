@@ -142,6 +142,7 @@ pub fn functions(x: &Cx) -> Vec<String> {
     for (id, f) in x.p.code.callable() {
         let s = shape(f);
         let mut b = Body::new(x, f);
+        b.done = f.params.last().map(|p| p.var).filter(|_| x.pushes(id));
         let mut ps = vec![];
         ps.extend(s.externs.then(|| "$x: Externs".to_string()));
         ps.extend(s.loc.then(|| "$loc: Loc".to_string()));
@@ -345,6 +346,8 @@ impl Part {
 struct Body<'a> {
     x: &'a Cx<'a>,
     f: &'a Fun,
+    /// In a function that makes the array of a comprehension: the parameter with that array
+    done: Option<VarId>,
     plan: Plan<'a>,
     /// Of the variables; empty for those that are printed in place
     names: Vec<String>,
@@ -385,6 +388,7 @@ impl<'a> Body<'a> {
         Body {
             x,
             f,
+            done: None,
             plan,
             names,
             rests: HashMap::new(),
@@ -802,6 +806,7 @@ impl<'a> Body<'a> {
                 let heads = self.atoms(xs);
                 heads.into_iter().rfold(self.atom(rest), |rest, h| self.of_list("$cons", ty, &[h, rest.s]))
             }
+            Op::Prepend(xs, rest) if self.is_done(rest) => call_of("$push", &[vec![self.atom(rest).s], self.atoms(xs)].concat()),
             Op::Prepend(xs, rest) => {
                 let mut all = self.atoms(xs);
                 all.extend(self.spread(rest, ty));
@@ -813,13 +818,9 @@ impl<'a> Body<'a> {
             }
             Op::Concat(xs) => e(xs.iter().map(|a| self.atom(a).at(PRODUCT)).collect::<Vec<_>>().join(" + "), SUM),
             Op::Call { fun, args, at } => {
-                let f = x.p.code.fun(*fun);
-                let s = shape(f);
-                self.with_errors_at(if s.externs { at } else { &Atom::Here }, || {
-                    let loc = if s.loc { self.atom(at).s } else { String::new() };
-                    let externs = self.externs().s;
-                    call(x, *fun, &externs, &self.atoms(args), &loc)
-                })
+                let v = self.call_fun(*fun, args, at);
+                // (Backwards, as the IR has it)
+                if x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) { e(format!("[...{}].reverse()", v.at(OR)), POSTFIX) } else { v }
             }
             Op::Extern { ext, args, at } => self.with_errors_at(at, || {
                 self.externs().call(&x.p.names.externs[*ext], &self.atoms(args)).s
@@ -827,6 +828,31 @@ impl<'a> Body<'a> {
             Op::RangeLoc { lo, hi } => e(format!("$rangeLoc($l, {}, {}, $loc)", lo, hi), POSTFIX),
             Op::State(h) => e(format!("$x.s.{}", x.p.names.state[*h]), POSTFIX),
             Op::Trace(..) => unreachable!("only in the interpreter"),
+        }
+    }
+
+    /// Whether this is the array that a comprehension is being put in
+    fn is_done(&self, a: &Atom) -> bool {
+        a.var().is_some() && a.var() == self.done
+    }
+
+    fn call_fun(&self, fun: FunId, args: &[Atom], at: &Atom) -> E {
+        let s = shape(self.x.p.code.fun(fun));
+        self.with_errors_at(if s.externs { at } else { &Atom::Here }, || {
+            let loc = if s.loc { self.atom(at).s } else { String::new() };
+            let externs = self.externs().s;
+            call(self.x, fun, &externs, &self.atoms(args), &loc)
+        })
+    }
+
+    /// The array of a comprehension, if this is its elements backwards
+    fn comprehension(&self, a: &Atom) -> Option<E> {
+        let v = a.var().filter(|v| self.plan.place(*v) != Place::Name)?;
+        match self.plan.def(v).clone() {
+            Def::Op(Op::Call { fun, args, at }) if self.x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) => {
+                Some(self.call_fun(*fun, args, at))
+            }
+            _ => None,
         }
     }
 
@@ -887,7 +913,9 @@ impl<'a> Body<'a> {
                 array(all.join(", "))
             }
             Prim::Reverse if x.linked(ty) => self.of_list("$reverse", ty, &self.atoms(xs)),
-            Prim::Reverse => e(format!("[...{}].reverse()", typed(0, ty).at(OR)), POSTFIX),
+            Prim::Reverse => self.comprehension(&xs[0]).unwrap_or_else(|| {
+                e(format!("[...{}].reverse()", typed(0, ty).at(OR)), POSTFIX)
+            }),
             Prim::Len => call_of("BigInt", &[a(0).dot(if x.linked(list()) { "n" } else { "length" }).s]),
             Prim::Chars if x.linked(ty) => self.of_list("$list", ty, &[fun("$chars").s]),
             Prim::Chars => fun("$chars"),

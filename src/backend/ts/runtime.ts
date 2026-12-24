@@ -532,6 +532,12 @@ function $reverse<T>(xs: $List<T>): $List<T> {
   return r;
 }
 
+/** Put the next element of a comprehension in its array. */
+function $push<T>(a: readonly T[], x: T): readonly T[] {
+  (a as T[]).push(x);
+  return a;
+}
+
 function $sameStart(a: Loc, b: Loc): boolean {
   return a.start.offset === b.start.offset && a.start.line === b.start.line && a.start.col === b.start.col;
 }

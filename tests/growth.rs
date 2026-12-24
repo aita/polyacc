@@ -112,8 +112,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("c", "search for a long text", "the search compares at each place; in most specs what is looked for is a short literal"),
     ("ocaml", "search for a long text", "as in C"),
     ("java", "search for a long text", "as in C (String.indexOf)"),
-    ("ts", "comprehension", "it puts the elements on such a list"),
-    ("ts", "comprehension of two lists", "it puts the elements on such a list"),
 ];
 
 fn known(lang: &str, k: &Kind) -> Option<&'static str> {
